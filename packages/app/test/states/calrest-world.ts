@@ -488,8 +488,10 @@ export function worldOf(at: WorldState): World {
               : act.kind === "calendar_event_update"
                 ? act.change
                 : null;
-          if (fields)
+          if (fields) {
             document.body.dataset.writtenTimes = JSON.stringify({ start: fields.start, end: fields.end });
+            if (fields.title !== undefined) document.body.dataset.writtenTitle = fields.title;
+          }
           if (act.kind === "calendar_event_create") {
             const { event: created, eventId, calendarId } = act;
             events.push({

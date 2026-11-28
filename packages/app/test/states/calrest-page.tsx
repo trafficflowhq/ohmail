@@ -6,12 +6,13 @@
  * `calrest-world.ts`. A settings pane stands alone in the sheet's place under its name: Settings' menu lists the
  * calendar's panes once its registration names them, and is compared then.
  */
+import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { calendar } from "../../src/calendar/entry.js";
 import { calendarAccountsPane, calendarViewPane } from "../../src/calsettings/index.js";
 import { SetupPortProvider } from "../../src/calsetup/index.js";
 import { Frame } from "../../src/frame/Frame.js";
-import { useFrame } from "../../src/frame/commands.js";
+import { useFrame, useReport } from "../../src/frame/commands.js";
 import type { CalendarEntry, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import {
   PANE_IDS,
@@ -180,7 +181,26 @@ if (q.has("record-times") || state === "garden-guests") {
       world.engine.store.entries<{ id: string }>(kind).find(({ entity }) => entity.id === id)?.entity,
   });
 }
-const entry: CalendarEntry = { ...calendar, places: { ...calendar.places, calsettings: paneAlone() } };
+function PreviousEventReport() {
+  const report = useReport();
+  useEffect(() => {
+    report("Event updated", { action: "Undo", actionUntilPressed: true, onAction: () => {} });
+  }, [report]);
+  return null;
+}
+
+const entry: CalendarEntry = {
+  ...calendar,
+  places: { ...calendar.places, calsettings: paneAlone() },
+  Above: q.has("undo")
+    ? ({ children }) => (
+        <calendar.Above>
+          <PreviousEventReport />
+          {children}
+        </calendar.Above>
+      )
+    : calendar.Above,
+};
 const look = {
   face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
