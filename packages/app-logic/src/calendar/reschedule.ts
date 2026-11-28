@@ -1,7 +1,7 @@
 import {
   addDays,
+  dayNumber,
   instantOf,
-  resolveWall,
   storedTimeOf,
   wallFromSeconds,
   wallIn,
@@ -16,12 +16,27 @@ import { MINUTES_PER_DAY, wallSpanOf, type GridItem } from "./grid/place.js";
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
-function atMoment(time: EventTime, at: number, zones: ZoneSource): EventTime | null {
+function atMoment(time: EventTime, at: number, zones: ZoneSource, exactEnd = false): EventTime | null {
   if (time.kind === "instant") return { kind: "instant", epochMs: at };
   if (time.kind !== "zoned") return null;
   const wall = wallIn(at, time.tzid, zones);
-  // A provider's zoned form cannot name the second reading of a folded hour.
-  return wall && resolveWall(wall, time.tzid, zones) === at ? { ...time, wall } : null;
+  if (!wall) return null;
+  if (wallInstants(wall, time.tzid, zones)[0] === at) return { ...time, wall };
+  return exactEnd ? { kind: "instant", epochMs: at } : null;
+}
+
+function tripEndOnClock(start: EventTime, end: EventTime, to: number, zones: ZoneSource): EventTime {
+  if (start.kind !== "zoned" || (end.kind !== "instant" && !(end.kind === "zoned" && end.tzid === "UTC")))
+    return end;
+  const wall = wallIn(to, start.tzid, zones);
+  // Read an exact end in the second repeated hour on the start's clock.
+  return wall && wallInstants(wall, start.tzid, zones)[0] !== to ? { ...start, wall } : end;
+}
+
+function crossesDays(from: number, to: number, zone: string, zones: ZoneSource): boolean {
+  const first = wallIn(from, zone, zones);
+  const last = wallIn(to, zone, zones);
+  return !!first && !!last && dayNumber(first) !== dayNumber(last);
 }
 
 /** Move by the viewer's calendar and clock, keeping whole days whole and timed events their length. */
@@ -51,12 +66,14 @@ export function reschedule(
   const to = instantOf(end, zones);
   const shown = from && wallIn(from.epochMs, zone, zones);
   if (!from || !to || !shown || to.epochMs <= from.epochMs) return null;
-  const proposed = wallSeconds(shown) + by;
-  const at = resolveWall(wallFromSeconds(proposed), zone, zones);
-  const target = at === null ? null : wallIn(at, zone, zones);
-  if (at === null || !target || wallSeconds(target) !== proposed || at === from.epochMs) return null;
+  const proposed = wallFromSeconds(wallSeconds(shown) + by);
+  const [at] = wallInstants(proposed, zone, zones);
+  if (at === undefined || at === from.epochMs) return null;
   const first = atMoment(start, at, zones);
-  const last = atMoment(end, at + to.epochMs - from.epochMs, zones);
+  const spanEnd = at + to.epochMs - from.epochMs;
+  const endClock = tripEndOnClock(start, end, to.epochMs, zones);
+  const trip = crossesDays(from.epochMs, to.epochMs, zone, zones);
+  const last = atMoment(endClock, spanEnd, zones, trip);
   return first && last ? { start: storedTimeOf(first), end: storedTimeOf(last) } : null;
 }
 
@@ -77,13 +94,48 @@ export function moveTime(item: GridItem, delta: number, snap: boolean, zone: str
   return { minute, minutes: minute - start, length };
 }
 
+type Endpoints = Pick<GridItem, "start" | "end">;
+
+function resizeSeries(
+  master: Endpoints,
+  occurrenceStart: number,
+  from: number,
+  to: number,
+  zones: ZoneSource,
+) {
+  const { start, end } = master;
+  if (start.kind === "date" || start.kind === "floating" || end.kind === "date" || end.kind === "floating")
+    return null;
+  const first = instantOf(start, zones)?.epochMs;
+  const last = instantOf(end, zones)?.epochMs;
+  if (first === undefined || last === undefined) return null;
+  let shifted = first;
+  // A series repeats on its start's clock, with the elapsed length of the edited occurrence.
+  if (occurrenceStart !== from) {
+    const clock = start.kind === "zoned" ? start.tzid : "UTC";
+    const masterWall = wallIn(first, clock, zones);
+    const oldWall = wallIn(occurrenceStart, clock, zones);
+    const newWall = wallIn(from, clock, zones);
+    if (!masterWall || !oldWall || !newWall) return null;
+    const wall = wallFromSeconds(wallSeconds(masterWall) + wallSeconds(newWall) - wallSeconds(oldWall));
+    const at = wallInstants(wall, clock, zones)[0];
+    if (at === undefined) return null;
+    shifted = at;
+  }
+  const finish = shifted + to - from;
+  const a = shifted === first ? start : atMoment(start, shifted, zones);
+  const b = finish === last ? end : atMoment(tripEndOnClock(start, end, last, zones), finish, zones, true);
+  return a && b ? { start: storedTimeOf(a), end: storedTimeOf(b) } : null;
+}
+
 /** Change one end on the reader's clock and keep the other end in its original form. */
 export function resizeTime(
-  item: GridItem,
+  item: Endpoints,
   edge: "start" | "end",
   minutes: number,
   zone: string,
   zones: ZoneSource,
+  master?: Endpoints,
 ): Pick<CalendarEventFields, "start" | "end"> | null {
   const { start, end } = item;
   if (!minutes || start.kind === "date" || end.kind === "date") return null;
@@ -93,6 +145,7 @@ export function resizeTime(
     end: storedTimeOf(edge === "end" ? changed : end),
   });
   if (start.kind === "floating" && end.kind === "floating" && time.kind === "floating") {
+    if (master) return resizeTime(master, edge, minutes, zone, zones);
     const shifted = wallSeconds(time.wall) + minutes * 60;
     const from = edge === "start" ? shifted : wallSeconds(start.wall);
     const to = edge === "end" ? shifted : wallSeconds(end.wall);
@@ -112,7 +165,11 @@ export function resizeTime(
   );
   const at = candidates.sort((a, b) => Math.abs(a - old - delta) - Math.abs(b - old - delta))[0];
   if (at === undefined || (edge === "start" ? at >= to : at <= from)) return null;
-  const changed = atMoment(time, at, zones);
+  if (master)
+    return resizeSeries(master, from, edge === "start" ? at : from, edge === "end" ? at : to, zones);
+  const trip = edge === "end" && crossesDays(from, to, zone, zones);
+  const clock = edge === "end" ? tripEndOnClock(start, end, to, zones) : time;
+  const changed = atMoment(clock, at, zones, trip);
   return changed && paired(changed);
 }
 

@@ -4,8 +4,8 @@ import type { DraftPreview } from "./NewEvent.js";
 import type { EventActions } from "./use-event-actions.js";
 import type { useEventDrag } from "./use-event-drag.js";
 import type { CalendarViewProps } from "./view.js";
-import { addDays, isoOfDay } from "@ohmail/app-logic/calendar";
-import { resizedDays } from "./event-time-change.js";
+import type { ZoneSource } from "@ohmail/app-logic/calendar";
+import { changedTimes, type EventChange } from "./event-time-change.js";
 import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
 import { DRAFT_EVENT } from "./event-draft.js";
 
@@ -31,6 +31,8 @@ export function calendarDragHandler(
   drafting: boolean,
   preview: DraftPreview | null,
   events: readonly CalendarEventFace[],
+  zone: string,
+  zones: ZoneSource,
 ): CalendarViewProps["onDrag"] {
   if (actions.busy || actions.question) return undefined;
   return (id, press, segment) => {
@@ -39,17 +41,8 @@ export function calendarDragHandler(
       return;
     }
     if (drafting) {
-      if (id === DRAFT_EVENT && preview?.face.start.kind === "date" && preview.face.end.kind === "date") {
-        const { start, end } = preview.face;
-        drag(preview.face, press, (change) => {
-          if (change.kind === "resize") {
-            const span = resizedDays(start, end, change.edge, change.days);
-            if (span) preview.moveRange(span.first, span.last);
-          } else if (change.kind === "time" && change.days) {
-            preview.moveRange(addDays(isoOfDay(start), change.days), addDays(isoOfDay(end), change.days - 1));
-          }
-        });
-      }
+      if (id === DRAFT_EVENT && preview)
+        drag(preview.face, press, (change) => adjustDraft(preview, change, zone, zones), segment);
       return;
     }
     const face = events.find((event) => event.id === id);
@@ -58,14 +51,26 @@ export function calendarDragHandler(
   };
 }
 
+function adjustDraft(preview: DraftPreview, change: EventChange, zone: string, zones: ZoneSource) {
+  const times = changedTimes(change, preview.face, zone, zones);
+  if (times) preview.moveRange(times);
+}
+
 export function calendarResizeHandler(
   actions: EventActions,
   events: readonly CalendarEventFace[],
+  preview: DraftPreview | null,
+  zone: string,
+  zones: ZoneSource,
 ): NonNullable<CalendarViewProps["onResizeTime"]> {
   return (id, edge, minutes, anchor) => {
     const change = { kind: "resize-time", edge, minutes } as const;
     if (id === PROPOSAL_DRAFT) {
       actions.proposal.adjust(change);
+      return;
+    }
+    if (id === DRAFT_EVENT && preview) {
+      adjustDraft(preview, change, zone, zones);
       return;
     }
     const face = events.find((event) => event.id === id);

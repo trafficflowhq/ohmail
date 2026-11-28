@@ -3,7 +3,14 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { MailStateContext, type MailStateBinding } from "@ohmail/app-logic/mail-state";
-import { dayShort, type CalendarEventRecord, type CalendarPort } from "@ohmail/app-logic/calendar";
+import {
+  boundariesOf,
+  dayShort,
+  eventTimeOf,
+  readerZones,
+  type CalendarEventRecord,
+  type CalendarPort,
+} from "@ohmail/app-logic/calendar";
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
 import eventDe from "../../messages/event.de.json" with { type: "json" };
 import eventEn from "../../messages/event.en.json" with { type: "json" };
@@ -17,10 +24,14 @@ import { CALENDAR_DEVICE_START, CalendarDeviceContext } from "../../src/calsetti
 import { gardenGuests, guestOrganizer } from "./guest-fixture.js";
 import { InvitationLetterCard } from "../../src/reader/InvitationLetterCard.js";
 import { fakeMail, mountReader, WORDS as readerWords } from "../reader/support/mail.js";
-import type { EngineMessage, MessageDTO } from "@ohmail/wire";
+import type { CalendarTime, EngineMessage, MessageDTO } from "@ohmail/wire";
 import { letter } from "../reader/support/fake-mail.js";
 import { fakeAddress } from "../support/fake-window.js";
-import { draftOfRecord, eventChanges } from "../../src/calendar/edit-draft.js";
+import { draftOfRecord, eventChanges, patchOnScope } from "../../src/calendar/edit-draft.js";
+import type { CalendarEventFace } from "../../src/calendar/faces.js";
+import type { EditableEvent } from "../../src/calendar/editable-event.js";
+import { reviewedEventAct } from "../../src/calendar/event-action-act.js";
+import { changedTimes } from "../../src/calendar/event-time-change.js";
 import {
   calendarRecord,
   connectionRecord,
@@ -4062,4 +4073,135 @@ it("reopens the refused edit of a generated occurrence with the changed words an
   const reopened = within(await screen.findByRole("dialog", { name: "Edit event" }));
   expect(reopened.getByRole("textbox", { name: "Event title" })).toHaveProperty("value", "Glaze check");
   expect(reopened.getByRole("textbox", { name: "Start time" })).toHaveProperty("value", "09:15");
+});
+
+it.each([
+  { kind: "instant", value: "20261025T013000Z" },
+  { kind: "zoned", value: "20261025T013000", zone: "UTC" },
+] as const)("reopens a trip ending in the second repeated hour from a $kind provider end", (end) => {
+  const record = meeting({ start: { kind: "zoned", value: "20261024T223000", zone: ZURICH }, end });
+  const { draft, timeEditable } = draftOfRecord(record, ZURICH);
+  expect(timeEditable).toBe(true);
+  expect(draft).toMatchObject({ day: "2026-10-24", endDay: "2026-10-25", from: "22:30", to: "02:30" });
+  expect(
+    eventChanges(record, { ...draft, to: "03:00", laterEnd: undefined }, calendarRecord(), ZURICH),
+  ).toMatchObject({ start: record.start, end: { kind: "zoned", zone: ZURICH, value: "20261025T030000" } });
+});
+
+it("keeps a saved overnight event's end date when editing its end time", async () => {
+  const record = meeting({
+    start: { kind: "zoned", value: "20261116T220000", zone: ZURICH },
+    end: { kind: "zoned", value: "20261117T020000", zone: ZURICH },
+  });
+  const { world } = open(record);
+  const press = vi.fn(async () => ({ key: "change" }));
+  world.port.press = press;
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "End time" }), { target: { value: "23:00" } });
+  expect(form.getByRole("button", { name: "End date" }).textContent).toBe("Tue 17 Nov");
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        change: { start: record.start, end: { kind: "zoned", value: "20261117T230000", zone: ZURICH } },
+      }),
+    ),
+  );
+});
+
+it("leaves an exact saved end untouched when its displayed date is chosen again", async () => {
+  const record = meeting({
+    start: { kind: "zoned", value: "20261024T223000", zone: ZURICH },
+    end: { kind: "instant", value: "20261025T013000Z" },
+  });
+  const world = eventWorld(record);
+  mountFrame("#/cal/week/2026-10-24/e/firing", world, NONE, { words: calmail });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+  expect(form.getByText("5 hours")).toBeTruthy();
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(true);
+  fireEvent.click(form.getByRole("button", { name: "End date" }));
+  const picker = screen.getByRole("dialog", { name: "End date" });
+  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-10-25"]')!);
+  expect(form.getByText("5 hours")).toBeTruthy();
+  expect(save.disabled).toBe(true);
+});
+
+it.each([
+  ["autumn", "20261024T223000", "20261025T023000", "20261031T223000", "20261101T023000", 60],
+  ["spring", "20260328T223000", "20260329T013000", "20260404T223000", "20260405T013000", 120],
+] as const)(
+  "saves the end preview's elapsed interval when resizing all events across %s",
+  (_season, first, last, start, end, minutes) => {
+    const time = (value: string): CalendarTime => ({ kind: "zoned", zone: ZURICH, value });
+    const record = meeting({
+      start: time(first),
+      end: time(last),
+      repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] },
+    });
+    const zones = readerZones();
+    const face = { start: eventTimeOf(time(start))!, end: eventTimeOf(time(end))! } as CalendarEventFace;
+    const current = { record, exception: null } as EditableEvent;
+    const drag = { kind: "resize-time", edge: "end", minutes } as const;
+    const preview = changedTimes(drag, face, ZURICH, zones)!;
+    const action = reviewedEventAct(
+      drag,
+      face,
+      current,
+      { kind: "record" },
+      ZURICH,
+      zones,
+      () => "new-trip",
+      {
+        organizer: null,
+        guests: [],
+      },
+    );
+    expect(action?.kind).toBe("calendar_event_update");
+    if (action?.kind !== "calendar_event_update") throw new Error("The series was not resized");
+    const elapsed = (start: CalendarTime, end: CalendarTime) => {
+      const range = boundariesOf({ start: eventTimeOf(start)!, end: eventTimeOf(end)! }, ZURICH, zones)!;
+      return (range.last - range.first) / 3_600_000;
+    };
+    expect(elapsed(preview.start, preview.end)).toBe(5);
+    expect(action.change.start).toEqual(record.start);
+    expect(elapsed(action.change.start!, action.change.end!)).toBe(5);
+  },
+);
+
+it("writes the edited clock time as an exact instant for a CalDAV exception", () => {
+  const record = meeting({
+    recurrenceId: String(Date.UTC(2026, 10, 13, 17)),
+    start: { kind: "zoned", value: "20261113T180000", zone: ZURICH },
+    end: { kind: "instant", value: "20261115T100000Z" },
+    repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] },
+  });
+  const { draft, timeEditable } = draftOfRecord(record, ZURICH);
+  expect(timeEditable).toBe(true);
+  expect(draft.to).toBe("11:00");
+  expect(eventChanges(record, { ...draft, to: "12:00" }, calendarRecord(), ZURICH)).toMatchObject({
+    start: record.start,
+    end: { kind: "instant", value: "20261115T110000Z" },
+  });
+});
+
+it("keeps the edited thirty minutes when shortening every occurrence of a spring trip", () => {
+  const time = (value: string): CalendarTime => ({ kind: "zoned", zone: ZURICH, value });
+  const master = meeting({
+    start: time("20260328T223000"),
+    end: time("20260330T003000"),
+    repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] },
+  });
+  const shown = { ...master, start: time("20260404T223000"), end: time("20260405T233000") };
+  const { draft, timeEditable } = draftOfRecord(shown, ZURICH);
+  expect(timeEditable).toBe(true);
+  const edit = { ...draft, endDay: "2026-04-04", to: "23:00" };
+  const patch = eventChanges(shown, edit, calendarRecord(), ZURICH)!;
+  expect(patch.end).toEqual(time("20260404T230000"));
+  expect(patchOnScope(patch, { kind: "record" }, master, shown)).toMatchObject({
+    start: master.start,
+    end: time("20260328T230000"),
+  });
 });

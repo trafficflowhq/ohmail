@@ -19,6 +19,7 @@ import {
   type PlainDate,
 } from "@ohmail/app-logic/calendar";
 import { newEventsCalendarOf, wayOfConnection } from "@ohmail/app-logic/calendar/setup";
+import type { CalendarEventFields } from "@ohmail/wire";
 import { QuickAdd } from "@ohmail/ui/calendar";
 import { RefusalLine } from "@ohmail/ui/base";
 import { useCalendarDraftSeed, useFrame, type CalendarGuest } from "../frame/commands.js";
@@ -35,6 +36,7 @@ import {
   draftCalendars,
   draftCalendarIsReadOnly,
   draftTimes,
+  draftDropTimes,
   fieldsOfDraft,
   previewOfDraft,
   startDraft,
@@ -56,7 +58,7 @@ interface Props {
 
 export type DraftPreview = {
   face: CalendarEventFace;
-  moveRange: (first: string, last: string) => void;
+  moveRange: (times: Pick<CalendarEventFields, "start" | "end">) => void;
 };
 
 export function NewEvent({ port, now, calendars, tones, connections, preferred, onPreview }: Props) {
@@ -183,7 +185,7 @@ function useNewDraft(port: CalendarPort, now: Props["now"], zone: string) {
   const seed = useCalendarDraftSeed();
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
-    const day = dayOfIso(route.sub) ?? clock.day;
+    const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
     return {
       ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
       title: seed.current?.title ?? "",
@@ -258,9 +260,10 @@ function useNewDraftPreview(
       face
         ? {
             face,
-            moveRange: (day, last) => {
-              if (!request.current)
-                setDraft({ ...draft, typed: undefined, day, endDay: last === day ? null : last });
+            moveRange: (times) => {
+              if (request.current) return;
+              const next = draftDropTimes(times, draft.zone ?? zone);
+              setDraft({ ...draft, typed: undefined, ...next });
             },
           }
         : null,

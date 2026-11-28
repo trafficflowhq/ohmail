@@ -83,6 +83,8 @@ export interface Person {
   goOnline(): Promise<void>;
   /** Deliver a browser reconnection notification without interrupting its requests. */
   signalReconnect(): Promise<void>;
+  /** Hold the Settings script even if the Ohbox asks for it in advance. */
+  holdSettingsScript(): Promise<void>;
   /** Open Settings with its script response held and return to the previous place offline. */
   goOfflineWhileOpeningSettings(): Promise<void>;
   /** Wait for the language the window declares to its screen reader. */

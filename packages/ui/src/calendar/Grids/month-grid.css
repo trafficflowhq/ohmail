@@ -174,7 +174,7 @@
     display: block;
     overflow: hidden auto;
     overflow-anchor: none;
-    scroll-snap-type: y proximity;
+    scroll-snap-type: var(--oh-mo-scroll-snap, y proximity);
     overscroll-behavior: contain;
     scrollbar-width: none;
   }

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct } from "@ohmail/app-logic/calendar";
 import type { ReaderReply } from "../../src/reader/ports.js";
@@ -209,4 +209,26 @@ it("does not open the calendar over a reply", () => {
   expect(address.read()).toBe("#/ohbox/m/m1");
   expect(screen.queryByRole("menuitem", { name: "Add to calendar" })).toBeNull();
   expect(press).not.toHaveBeenCalled();
+});
+
+it("opens a letter's event draft over the last viewed month", async () => {
+  const { address } = mailbox();
+  act(() => address.write("#/cal/month/2026-11-16", "push"));
+  act(() => address.write("#/ohbox/m/m1", "push"));
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(address.read()).toBe("#/cal/month/2026-11-16?panel=new");
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(form.getByRole("button", { name: "Event date" }).textContent).toMatch(/16/);
+});
+
+it("opens a letter's draft over the last calendar search and retains its query", async () => {
+  const { address } = mailbox();
+  const home = "#/cal/find/2026-11-16?q=Workshop";
+  act(() => address.write(home, "push"));
+  act(() => address.write("#/ohbox/m/m1", "push"));
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(address.read()).toBe("#/cal/find/2026-11-16?panel=new&q=Workshop");
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+  expect(address.read()).toBe(home);
 });

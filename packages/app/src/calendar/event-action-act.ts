@@ -1,4 +1,4 @@
-import { eventTimeOf, type ZoneSource } from "@ohmail/app-logic/calendar";
+import { eventTimeOf, resizeTime, type ZoneSource } from "@ohmail/app-logic/calendar";
 import type { CalendarAct, CalendarRemoveScope } from "@ohmail/wire";
 import { editBase, type EditableEvent } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -42,9 +42,12 @@ export function reviewedEventAct(
   const start = wholeSeries ? eventTimeOf(record.start) : face.start;
   const end = wholeSeries ? record.end && eventTimeOf(record.end) : face.end;
   if (!start || !end) return null;
-  const times = changedTimes(change, { ...face, start, end }, zone, zones);
+  const times =
+    wholeSeries && change.kind === "resize-time"
+      ? resizeTime(face, change.edge, change.minutes, zone, zones, { start, end })
+      : changedTimes(change, { ...face, start, end }, zone, zones);
   if (!times) return null;
-  if (change.kind === "resize-time" && (!record.repeat || wholeSeries) && record.end) {
+  if (change.kind === "resize-time" && !record.repeat && record.end) {
     if (change.edge === "start") times.end = record.end;
     else times.start = record.start;
   }

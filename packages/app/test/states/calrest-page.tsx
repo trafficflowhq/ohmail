@@ -167,6 +167,7 @@ const calendarSettings = settingsPlace(settingsPanes, function useBeside() {
 
 const world = worldOf({
   state,
+  recordWrites: q.has("record-times"),
   signedOut: state === "signin",
   secondZone: q.get("zone2") === "1",
   refused: state === "error",
@@ -178,18 +179,6 @@ if (q.has("record-times") || state === "garden-guests") {
     get: (kind: string, id: string) =>
       world.engine.store.entries<{ id: string }>(kind).find(({ entity }) => entity.id === id)?.entity,
   });
-}
-if (q.has("record-times")) {
-  world.port.press = async (act) => {
-    const fields =
-      act.kind === "calendar_event_update"
-        ? act.change
-        : act.kind === "calendar_event_create"
-          ? act.event
-          : null;
-    if (fields) document.body.dataset.writtenTimes = JSON.stringify({ start: fields.start, end: fields.end });
-    return { key: "write" };
-  };
 }
 const entry: CalendarEntry = { ...calendar, places: { ...calendar.places, calsettings: paneAlone() } };
 const look = {

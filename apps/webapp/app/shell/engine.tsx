@@ -29,7 +29,7 @@ import { isDemoRequested } from "../demo-mode";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
 import { cloudLane, cloudPushWakes, cloudWakeStream, createEngine, EngineUnarmedError, syncsWhileHidden } from "./engine-config";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
-import { MailboxOpening } from "./BootSkeleton";
+import { MailboxOpening } from "../(product)/mailbox/MailboxOpening";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
 import { accountCleanupOwed, finishRetiredComposeCleanup, isolateAccountScope, otherAccountCleanup, readIsolatedScope } from "../pending-sign-out-storage";
 import { listenBrowserSession, readSessionFamily } from "../signed-out-signal";

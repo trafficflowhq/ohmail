@@ -1,0 +1,203 @@
+import type { IncomingMessage } from "node:http";
+import { Readable } from "node:stream";
+import { intlZones, parseDateTime, resolveWall } from "@ohmail/cal-core";
+import type { HostResolver, PinnedRequestOptions, PinnedResponse } from "@trafficflow/core/net";
+import { makeReader, makeWriter } from "../../src/google/index.js";
+import { GOOGLE_HOSTS } from "../../src/google/hosts.js";
+import { guardedRequest } from "../../src/request/guarded.js";
+import type { Connection } from "../../src/port.js";
+
+const ZONES = intlZones();
+export const NOW = Date.UTC(2026, 10, 15, 9, 0, 0);
+export const connection: Connection = {
+  provider: "google",
+  start: null,
+  credential: { kind: "bearer", accessToken: async () => ({ ok: true, token: "short-lived" }) },
+};
+
+interface Sent {
+  readonly method: string;
+  readonly url: string;
+  readonly ifMatch: string | null;
+  readonly ifNoneMatch: string | null;
+  readonly authorization: string | null;
+  readonly body: Record<string, unknown> | null;
+  readonly headers: readonly string[];
+}
+
+/** Google's events API for one calendar, as its reference answers: a store of records by id, each with its tag. */
+export function google(
+  o: {
+    refuse?: (s: Sent) => { status: number; body?: unknown; headers?: Record<string, string> } | null;
+    noTags?: boolean;
+    calendarId?: string;
+    losePatch?: (id: string) => boolean;
+    inheritSeriesPatches?: boolean;
+  } = {},
+) {
+  const records = new Map<string, Record<string, unknown>>();
+  const generated = new Map<string, Record<string, unknown>>();
+  const sent: Sent[] = [];
+  let n = 1;
+  const tagged = (r: Record<string, unknown>): Record<string, unknown> =>
+    o.noTags === true ? { ...r, etag: undefined } : r;
+  /** Google sends local times back as timestamps, including the offset for that date. */
+  const withOffset = (t: unknown): unknown => {
+    const v = t as { dateTime?: string; timeZone?: string } | undefined;
+    if (!v?.dateTime || !v.timeZone || !/T\d{2}:\d{2}:\d{2}$/.test(v.dateTime)) return t;
+    const read = parseDateTime(v.dateTime.replaceAll("-", "").replaceAll(":", ""));
+    const epoch = read && resolveWall(read.wall, v.timeZone, ZONES);
+    return epoch === null ? t : { ...v, dateTime: new Date(epoch).toISOString() };
+  };
+  const stored = (b: Record<string, unknown>): Record<string, unknown> => ({
+    ...b,
+    ...(b.start === undefined ? {} : { start: withOffset(b.start) }),
+    ...(b.end === undefined ? {} : { end: withOffset(b.end) }),
+  });
+  const reply = (status: number, body?: unknown, headers: Record<string, string> = {}): PinnedResponse => ({
+    status,
+    headers: { "content-type": "application/json", ...headers },
+    stream: Readable.from([
+      Buffer.from(body === undefined ? "" : JSON.stringify(body)),
+    ]) as unknown as IncomingMessage,
+  });
+  const request = async (url: string, opts: PinnedRequestOptions): Promise<PinnedResponse> => {
+    const h = (opts.headers ?? {}) as Record<string, string>;
+    const s: Sent = {
+      method: opts.method ?? "GET",
+      url,
+      ifMatch: h["if-match"] ?? null,
+      ifNoneMatch: h["if-none-match"] ?? null,
+      authorization: h.authorization ?? null,
+      body:
+        opts.body === undefined ? null : JSON.parse(Buffer.from(opts.body as Uint8Array).toString("utf8")),
+      headers: Object.keys(h).sort(),
+    };
+    sent.push(s);
+    const refused = o.refuse?.(s);
+    if (refused) return reply(refused.status, refused.body, refused.headers);
+    const u = new URL(url);
+    const path = u.pathname.replace(`/calendar/v3/calendars/${o.calendarId ?? "cal-1"}/events`, "");
+    const id = decodeURIComponent(path.split("/")[1] ?? "");
+    const held = records.get(id) ?? [...generated.values()].find((event) => event.id === id);
+    if (s.method === "GET" && path === "" && u.searchParams.get("singleEvents") === "false")
+      return reply(200, {
+        accessRole: "owner",
+        items: [...records.values()].map(tagged),
+        nextSyncToken: "events-read",
+      });
+    if (s.method === "POST" && path === "") {
+      const want = String(s.body!.id);
+      const organizer = records.get("series")?.organizer;
+      if (records.has(want))
+        return reply(409, { error: { code: 409, message: "The requested identifier already exists." } });
+      const made = {
+        kind: "calendar#event",
+        ...stored(s.body!),
+        ...(organizer === undefined ? {} : { organizer }),
+        id: want,
+        etag: `"${n++}"`,
+        status: "confirmed",
+        iCalUID: `${want}@google.com`,
+        updated: "2026-11-15T09:00:00.000Z",
+        created: "2026-11-15T09:00:00.000Z",
+        sequence: 0,
+      };
+      records.set(want, made);
+      return reply(200, tagged(made));
+    }
+    if (s.method === "POST" && path.endsWith("/move"))
+      return held === undefined ? reply(404) : reply(200, tagged(held));
+    if (held === undefined)
+      return reply(s.method === "DELETE" ? 410 : 404, { error: { code: 404, message: "Not Found" } });
+    if (held.status === "cancelled")
+      return reply(410, { error: { code: 410, message: "Resource has been deleted" } });
+    if (s.method === "GET" && path.endsWith("/instances")) {
+      const original = u.searchParams.get("originalStart");
+      const atOriginal = (event: Record<string, unknown>) => {
+        if (event.recurringEventId !== id) return false;
+        const when = event.originalStartTime as { date?: string; dateTime?: string };
+        return (
+          original === when.date ||
+          (when.dateTime !== undefined && Date.parse(original ?? "") === Date.parse(when.dateTime))
+        );
+      };
+      const exceptions = [...records.values()].filter(atOriginal);
+      return reply(200, {
+        items: (exceptions.length > 0 ? exceptions : [...generated.values()].filter(atOriginal)).map(tagged),
+      });
+    }
+    if (s.method === "GET") return reply(200, tagged(held));
+    if (s.ifMatch !== null && s.ifMatch !== held.etag)
+      return reply(412, { error: { code: 412, message: "Precondition Failed" } });
+    if (s.method === "PATCH") {
+      const patch = stored(s.body!);
+      if (
+        patch.attendeesOmitted === true &&
+        Array.isArray(patch.attendees) &&
+        Array.isArray(held.attendees)
+      ) {
+        const replies = new Map(patch.attendees.map((person) => [person.email, person.responseStatus]));
+        patch.attendees = held.attendees.map((person) =>
+          replies.has(person.email) ? { ...person, responseStatus: replies.get(person.email) } : person,
+        );
+        delete patch.attendeesOmitted;
+      }
+      const next = {
+        ...held,
+        ...patch,
+        etag: `"${n++}"`,
+        sequence: Number(held.sequence ?? 0) + 1,
+      };
+      records.set(id, next);
+      if (o.inheritSeriesPatches && Array.isArray(held.recurrence)) {
+        for (const [childId, child] of records) {
+          if (child.recurringEventId !== id || child.status === "cancelled") continue;
+          const inherited = Object.fromEntries(
+            Object.entries(stored(s.body!)).filter(
+              ([field]) => JSON.stringify(child[field]) === JSON.stringify(held[field]),
+            ),
+          );
+          records.set(childId, { ...child, ...inherited, etag: `"${n++}"`, sequence: next.sequence });
+        }
+      }
+      if (o.losePatch?.(id)) throw Object.assign(new Error("lost reply"), { code: "ECONNRESET" });
+      return reply(200, tagged(next));
+    }
+    if (s.method === "DELETE") {
+      records.set(id, { ...held, status: "cancelled", etag: `"${n++}"` });
+      return reply(204);
+    }
+    return reply(400);
+  };
+  const resolver: HostResolver = { resolve: async () => ["203.0.114.7"] };
+  const http = guardedRequest({
+    resolver,
+    request,
+    policy: { kind: "cloud" },
+    hosts: GOOGLE_HOSTS,
+    writes: true,
+    limits: { connectMs: 2_000, totalMs: 4_000, maxRedirects: 0, maxBodyBytes: 1024 * 1024 },
+  });
+  const writer = makeWriter({ http, clock: { now: () => NOW }, zones: ZONES });
+  /** An event Google holds, as if a reading had stored it. */
+  const plant = (id: string, over: Record<string, unknown> = {}): { id: string; version: string } => {
+    const r = {
+      kind: "calendar#event",
+      id,
+      etag: `"${n++}"`,
+      status: "confirmed",
+      summary: "Kiln check",
+      iCalUID: `${id}@google.com`,
+      start: { dateTime: "2026-11-18T10:00:00+01:00", timeZone: "Europe/Zurich" },
+      end: { dateTime: "2026-11-18T11:00:00+01:00", timeZone: "Europe/Zurich" },
+      updated: "2026-11-14T09:00:00.000Z",
+      sequence: 0,
+      ...over,
+    };
+    records.set(id, r);
+    return { id, version: String(r.etag) };
+  };
+  const reader = makeReader({ http, clock: { now: () => NOW }, zones: ZONES });
+  return { writer, reader, http, records, generated, sent, plant };
+}

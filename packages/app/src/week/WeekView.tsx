@@ -78,6 +78,7 @@ export function WeekView(props: CalendarViewProps) {
     room: plan,
     focusMinute: props.cursor,
     spanKey: isoOfDay(days[0]!),
+    temporarySpan: props.temporaryHours,
     openId,
     revealOpen: props.revealOpen,
     openTop: () => model.days.flatMap((d) => d.blocks).find((b) => b.item.id === openId)?.top ?? null,

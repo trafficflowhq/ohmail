@@ -1,5 +1,6 @@
 import { ohbox, reads, receipts, waiting } from "@ohmail/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { storedTimeOf } from "@ohmail/cal-core";
 import { calAttendees, calCalendars, calConnections, calEvents, folderState, mailboxes, mailboxFolders, messages } from "@trafficflow/db";
 import type { Db } from "@trafficflow/services";
 import { seedBody, seedContact, seedMailbox, seedMessage, seedRule, seedThread } from "../../../packages/api/test/helpers.js";
@@ -74,6 +75,8 @@ export function fixturesPlanter(): Planter & {
   };
 }
 
+type CalendarTiming = (today: string) => { start: number; end: number };
+
 const FOLDER: Record<Pile, string> = {
   ohbox: "INBOX", reads: "ohmail/News", receipts: "ohmail/Receipts", screener: "ohmail/Screener",
 };
@@ -81,7 +84,11 @@ const FOLDER: Record<Pile, string> = {
 /** Seeds an account's mail through the server's own tables' test helpers; the far end is the API's answer. */
 export function apiPlanter(db: Db, account: { accountId: string }, now: () => Date): Planter & {
   mailboxId(): Promise<string>;
-  plantCalendarInvitation(title: string): Promise<{ date: string; id: string }>;
+  plantCalendarInvitation(
+    title: string,
+    timing?: CalendarTiming,
+  ): Promise<{ date: string; id: string; connectionId: string }>;
+  plantCaldavException(title: string): Promise<void>;
 } {
   let mailbox: string | null = null;
   const mailboxId = async (address?: string): Promise<string> => {
@@ -91,33 +98,61 @@ export function apiPlanter(db: Db, account: { accountId: string }, now: () => Da
     });
     return mailbox;
   };
+  async function plantCalendarInvitation(title: string, timing?: CalendarTiming) {
+    const accountId = account.accountId;
+    const attendee = ["guest", "example.test"].join("@");
+    const organizer = ["host", "example.test"].join("@");
+    await mailboxId(attendee);
+    const day = now().toISOString().slice(0, 10);
+    const [connection] = await db.insert(calConnections).values({
+      accountId, provider: "google", label: "Studio", status: "active", principal: attendee,
+    }).returning({ id: calConnections.id });
+    const [calendar] = await db.insert(calCalendars).values({
+      accountId, connectionId: connection!.id, providerId: "studio", access: "owner", name: "Studio",
+      shown: true, lastSyncedAt: now(),
+      windowStart: new Date(now().getTime() - 45 * 86_400_000).toISOString().slice(0, 10),
+      windowEnd: new Date(now().getTime() + 45 * 86_400_000).toISOString().slice(0, 10),
+    }).returning({ id: calCalendars.id });
+    const times = timing?.(day);
+    const start = times?.start ?? Date.parse(day) + 10 * 3_600_000;
+    const end = times?.end ?? Date.parse(day) + 11 * 3_600_000;
+    const [event] = await db.insert(calEvents).values({
+      accountId, calendarId: calendar!.id, providerId: "workshop", versionTag: '"1"', uid: "workshop",
+      title, organizer, organizerName: "Workshop organizer", myAnswer: "accepted", busy: true,
+      startKind: "instant", startLocal: storedTimeOf({ kind: "instant", epochMs: start }).value,
+      endKind: "instant", endLocal: storedTimeOf({ kind: "instant", epochMs: end }).value,
+      startsAt: new Date(start), endsAt: new Date(end),
+    }).returning({ id: calEvents.id });
+    await db.insert(calAttendees).values({ accountId, eventId: event!.id, address: attendee, name: "Workshop guest", role: "required", answer: "accepted" });
+    return { date: day, id: event!.id, connectionId: connection!.id };
+  }
   return {
     kind: "api",
     mailboxId: () => mailboxId(),
-    async plantCalendarInvitation(title) {
-      const accountId = account.accountId;
-      const attendee = ["guest", "example.test"].join("@");
-      const organizer = ["host", "example.test"].join("@");
-      await mailboxId(attendee);
-      const day = now().toISOString().slice(0, 10);
-      const [connection] = await db.insert(calConnections).values({
-        accountId, provider: "google", label: "Studio", status: "active", principal: attendee,
-      }).returning({ id: calConnections.id });
-      const [calendar] = await db.insert(calCalendars).values({
-        accountId, connectionId: connection!.id, providerId: "studio", access: "owner", name: "Studio",
-        shown: true, lastSyncedAt: now(),
-        windowStart: new Date(now().getTime() - 45 * 86_400_000).toISOString().slice(0, 10),
-        windowEnd: new Date(now().getTime() + 45 * 86_400_000).toISOString().slice(0, 10),
-      }).returning({ id: calCalendars.id });
-      const at = day.replaceAll("-", "");
-      const [event] = await db.insert(calEvents).values({
-        accountId, calendarId: calendar!.id, providerId: "workshop", versionTag: '"1"', uid: "workshop",
-        title, organizer, organizerName: "Workshop organizer", myAnswer: "accepted", busy: true,
-        startKind: "instant", startLocal: at + "T100000Z", endKind: "instant", endLocal: at + "T110000Z",
-        startsAt: new Date(Date.parse(day) + 10 * 3_600_000), endsAt: new Date(Date.parse(day) + 11 * 3_600_000),
-      }).returning({ id: calEvents.id });
-      await db.insert(calAttendees).values({ accountId, eventId: event!.id, address: attendee, name: "Workshop guest", role: "required", answer: "accepted" });
-      return { date: day, id: event!.id };
+    plantCalendarInvitation,
+    async plantCaldavException(title) {
+      const fixture = await plantCalendarInvitation(title);
+      const { accountId } = account;
+      const zone = "Europe/Zurich";
+      const masterStart = Date.UTC(2026, 10, 6, 17);
+      const recurrence = Date.UTC(2026, 10, 13, 17);
+      const byEvent = and(eq(calEvents.accountId, accountId), eq(calEvents.id, fixture.id));
+      await db.update(calConnections).set({ provider: "caldav", serverUrl: "http://127.0.0.1:8821" })
+        .where(and(eq(calConnections.accountId, accountId), eq(calConnections.id, fixture.connectionId)));
+      await db.delete(calAttendees)
+        .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, fixture.id)));
+      const [master] = await db.update(calEvents).set({
+        organizer: null, organizerName: null, myAnswer: null, portableCopy: true,
+        startKind: "zoned", startZone: zone, startLocal: "20261106T180000", startsAt: new Date(masterStart),
+        endKind: "zoned", endZone: zone, endLocal: "20261108T110000", endsAt: null,
+        repeatRule: "FREQ=WEEKLY",
+      }).where(byEvent).returning({ calendarId: calEvents.calendarId });
+      await db.insert(calEvents).values({
+        accountId, calendarId: master!.calendarId, providerId: "workshop", uid: "workshop",
+        recurrenceId: String(recurrence), occurrenceAt: new Date(recurrence), title, portableCopy: true, versionTag: '"1"',
+        startKind: "zoned", startZone: zone, startLocal: "20261113T180000", startsAt: new Date(recurrence),
+        endKind: "instant", endLocal: "20261115T100000Z", endsAt: new Date(Date.UTC(2026, 10, 15, 10)),
+      });
     },
 
     async plant(spec) {

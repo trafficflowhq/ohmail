@@ -31,8 +31,8 @@ export type DayEdge = "start" | "end";
 export type TimedSegment = { from: number; to: number };
 export type CalendarEventDrag = (
   id: string,
-  event: PointerEvent<HTMLButtonElement>,
-  segment?: TimedSegment,
+  event: PointerEvent<HTMLElement>,
+  origin?: TimedSegment | string,
 ) => void;
 
 export interface CalendarViewProps {
@@ -53,6 +53,7 @@ export interface CalendarViewProps {
   readonly settings: CalendarViewSettings;
   readonly plan: LayoutPlan;
   readonly fixedHourHeight?: boolean;
+  readonly temporaryHours?: boolean;
   /** A panel (the Agenda, the Invitations) stands beside the view. */
   readonly panel: boolean;
   readonly cursor?: number | null;
@@ -60,6 +61,7 @@ export interface CalendarViewProps {
   readonly stepDay?: (direction: -1 | 1) => void;
   /** Opens an event: the frame's named command. */
   readonly onDrag?: CalendarEventDrag;
+  readonly drafting?: boolean;
   readonly onResizeTime?: (id: string, edge: DayEdge, minutes: number, anchor: HTMLElement) => void;
   readonly onSlot?: (day: string, event: PointerEvent<HTMLElement>) => void;
   readonly monthSelection?: { first: string; last: string; tone: CalendarEventView["tone"] };
@@ -88,6 +90,7 @@ export function timedResizeProps(
   const enabled =
     props.onResizeTime &&
     block.item.timeEditable &&
+    (!props.drafting || block.item.state === "draft") &&
     (props.openId === null || props.openId === id || block.item.state === "draft");
   const start = enabled && !block.before;
   const end = enabled && !block.after;

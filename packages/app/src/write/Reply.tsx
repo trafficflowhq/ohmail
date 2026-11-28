@@ -64,7 +64,7 @@ function ForwardAsk({ ask }: { readonly ask: string }) {
       title={t("reply.ask.question")}
       line={askWords(t, ask)}
       onClose={w.closeReply}
-      confirm={{ label: t("reply.ask.confirm"), onPress: w.confirmForward }}
+      confirm={{ label: t("reply.ask.confirm"), onPress: w.confirmForward, guardRepeat: true }}
       cancel={{ label: t("reply.ask.cancel"), keyHint: "Esc" }}
       keysOn="cancel"
     />

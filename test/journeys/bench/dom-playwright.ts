@@ -36,6 +36,7 @@ export class PlaywrightPerson implements Person {
   private readonly outside: string[] = [];
   private readonly asked: string[] = [];
   private readonly tabs: PlaywrightPerson[] = [];
+  private settingsLoad: { requested: boolean; disconnect: () => void } | undefined;
   /** The language the app speaks to this person; English until they choose another (`speak`). */
   lang: Language;
   constructor(readonly page: Page, readonly context: BrowserContext, private readonly origin: string, private readonly base: string, lang: Language) {
@@ -92,35 +93,41 @@ export class PlaywrightPerson implements Person {
 
   async restartForNewBuild(): Promise<void> {
     const version = (url: URL) => url.origin === this.origin && url.pathname === "/version";
-    await this.page.route(version, (route) => route.fulfill({ json: { build: "next-fixture-build" } }), { times: 1 });
+    // Keep the one-shot answer on the same route chain as the request fence.
+    await this.context.route(version, (route) => route.fulfill({ json: { build: "next-fixture-build" } }), { times: 1 });
     await this.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await Promise.all([this.page.waitForEvent("domcontentloaded"), this.act("press", "reload-update")]);
   }
 
-  async goOfflineWhileOpeningSettings(): Promise<void> {
-    const previous = this.page.url();
-    let held = false;
-    let disconnect!: () => void;
-    const cut = new Promise<void>((resolve) => { disconnect = resolve; });
-    let offline = false;
-    await this.page.route("**/*", async (route) => {
-      const isChunk = route.request().resourceType() === "script" &&
-        new URL(route.request().url()).pathname.startsWith("/_next/static/chunks/");
-      if (!offline && !isChunk) return route.fallback();
-      held = true;
-      await cut;
+  async holdSettingsScript(): Promise<void> {
+    // The bench may have visited Settings to pick a language. Start with an empty module cache.
+    if (this.page.url() !== "about:blank") await this.page.goto("about:blank");
+    const cut = Promise.withResolvers<void>();
+    const load = { requested: false, disconnect: cut.resolve };
+    this.settingsLoad = load;
+    // Install the hold before opening the Ohbox, which warms the Settings menu after its first paint.
+    await this.page.route((url) => url.origin === this.origin &&
+      /^\/_next\/static\/chunks\/mail-settings-menu\.[a-f0-9]+\.js$/.test(url.pathname), async (route) => {
+      load.requested = true;
+      await cut.promise;
       await route.abort("internetdisconnected");
     });
+  }
+
+  async goOfflineWhileOpeningSettings(): Promise<void> {
+    const load = this.settingsLoad;
+    if (!load) throw new Error("the Settings script hold must be installed before opening the Ohbox");
+    const previous = this.page.url();
     try {
       await this.page.goto(`${this.origin}${this.base}${PLACES.settings.route}`, { waitUntil: "commit" });
-      await this.until(async () => held, "a Settings script request to be held", 5_000);
+      await this.until(async () => load.requested, "a Settings script request to be held", 5_000);
       await this.page.getByRole("status").filter({ hasText: say("viewError.loading", {}, this.lang) })
         .first().waitFor({ state: "visible", timeout: 5_000 });
       await this.context.setOffline(true);
-      offline = true;
+      await this.page.route("**/*", (route) => route.abort("internetdisconnected"));
       await this.page.goto(previous, { waitUntil: "commit" });
     } finally {
-      disconnect();
+      load.disconnect();
     }
   }
 

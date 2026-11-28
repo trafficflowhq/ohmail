@@ -32,6 +32,7 @@ export interface WorldState {
   /** The setup: our server refuses the sign-in. */
   readonly refused: boolean;
   readonly extraAccounts?: number;
+  readonly recordWrites?: boolean;
 }
 
 const connection = (
@@ -455,11 +456,18 @@ export function worldOf(at: WorldState): World {
     calendar_suggestion: SUGGESTIONS,
   };
   const entries = (type: string) => (kinds[type] ?? []).map((entity) => ({ entity }));
-  const subscribe = () => () => undefined;
+  const watchers = new Set<() => void>();
+  let version = 1;
+  const subscribe = (notify: () => void) => {
+    watchers.add(notify);
+    return () => {
+      watchers.delete(notify);
+    };
+  };
   const engine = {
     store: { entries, get: (type: string, id: string) => kinds[type]?.find((entity) => entity.id === id) },
     subscribe,
-    read: () => ({ version: () => 1 }),
+    read: () => ({ version: () => version }),
   } as unknown as OhmailEngine;
   const settings: CalendarSettingsWire = {
     enabledAt: unconfigured ? null : UPDATED,
@@ -472,7 +480,36 @@ export function worldOf(at: WorldState): World {
   };
   const port: CalendarPort = {
     newId: () => "new",
-    press: () => new Promise(() => undefined),
+    press: at.recordWrites
+      ? async (act) => {
+          const fields =
+            act.kind === "calendar_event_create"
+              ? act.event
+              : act.kind === "calendar_event_update"
+                ? act.change
+                : null;
+          if (fields)
+            document.body.dataset.writtenTimes = JSON.stringify({ start: fields.start, end: fields.end });
+          if (act.kind === "calendar_event_create") {
+            const { event: created, eventId, calendarId } = act;
+            events.push({
+              ...event({
+                id: eventId,
+                cal: calendarId,
+                title: created.title,
+                day: "20261110",
+                from: "09:00",
+                to: "10:00",
+              }),
+              start: created.start,
+              end: created.end,
+            });
+            version++;
+            for (const notify of watchers) notify();
+          }
+          return { key: "write" };
+        }
+      : () => new Promise(() => undefined),
     flush: async () => undefined,
     verdict: () => null,
     events: () =>
@@ -485,7 +522,7 @@ export function worldOf(at: WorldState): World {
     settings: async () => settings,
     held: () => ({ window: { daysBack: 30, daysAhead: 365, maxRows: 5000 }, loaded: [] }),
     load: "none",
-    version: () => 1,
+    version: () => version,
     subscribe,
   };
   const answer = async () =>

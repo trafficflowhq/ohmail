@@ -39,6 +39,6 @@ export interface InvitationRow {
   /** Its calendar's connection waits for the person (the reason it is view only, where it is). */
   readonly connectionStopped: boolean;
   /** Its days and hours on the reader's clock; null where its zone is not known here. */
-  readonly when: DaySpan | null;
+  readonly when: (DaySpan & { readonly endDay?: string }) | null;
   readonly place: string | null;
 }

@@ -59,6 +59,8 @@ export interface BlockChip extends FaceOf {
   readonly second: string | undefined;
   readonly status: { text: string; failed: boolean } | undefined;
   readonly nowCrosses: boolean;
+  readonly before: boolean;
+  readonly after: boolean;
   /** Its edges lengthen it: an event that can be changed, and only on the day it starts and ends. */
   readonly handles: boolean;
 }
@@ -71,6 +73,8 @@ export function blockChip(b: TimeBlock<GridEvent>, open: boolean): BlockChip {
     second: e.second ?? undefined,
     status: e.status === null ? undefined : { text: e.status.text, failed: e.status.failed },
     nowCrosses: b.nowCrosses,
+    before: b.before,
+    after: b.after,
     handles: !e.viewOnly && !b.before && !b.after,
   };
 }

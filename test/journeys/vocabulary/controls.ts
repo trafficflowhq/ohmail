@@ -128,6 +128,18 @@ const entries: Array<[string, Control]> = [
   c("switch-calendar", "button", "frame.products.cal", { within: "products" }),
   c("switch-mail", "button", "frame.products.mail", { within: "products" }),
 
+  c("calendar-month", "button", "calendar.view.month"),
+  c("calendar-day-hours", "region", "day.hours"),
+  c("calendar-new", "button", "calendar.create.title"),
+  c("calendar-draft", "dialog", "calendar.create.title"),
+  c("calendar-draft-title", "textbox", "calendar.create.title", { within: "calendar-draft" }),
+  c("calendar-draft-start-date", "button", "calendar.create.date", { within: "calendar-draft" }),
+  c("calendar-draft-start-time", "textbox", "calendar.create.from", { within: "calendar-draft" }),
+  c("calendar-draft-end-date", "button", "calendar.create.endDate", { within: "calendar-draft" }),
+  c("calendar-draft-end-time", "textbox", "calendar.create.to", { within: "calendar-draft" }),
+  c("calendar-add", "button", "calendar.create.add", { within: "calendar-draft" }),
+  c("calendar-discard", "button", "calendar.edit.cancel", { within: "calendar-draft" }),
+
   // Settings.
   c("settings-menu", "navigation", "settings.navAria", { within: "content" }),
   c("settings-pane", "region", "settings.title", { within: "content" }),

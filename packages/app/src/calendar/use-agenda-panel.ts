@@ -4,6 +4,18 @@ import type { LayoutPlan, Route } from "../frame/contract.js";
 import { useSignal } from "../frame/feeds.js";
 import { isView } from "./where.js";
 
+function agendaOpen(words: Route["words"]) {
+  return words.panel === "agenda" || (words.panel === "new" && words.draftAgenda === "1");
+}
+
+export function draftAgendaWord(words: Route["words"] | undefined): Route["words"] {
+  return words && agendaOpen(words) ? { draftAgenda: "1" } : {};
+}
+
+export function calendarViewWords(words: Route["words"]): Route["words"] {
+  return { ...(words.q && { q: words.q }), ...(agendaOpen(words) && { panel: "agenda" }) };
+}
+
 export function useAgendaPanel(route: Route, plan: LayoutPlan) {
   const { commands, host } = useFrame();
   const { width, posture } = useSignal(host.device.window);
@@ -13,7 +25,7 @@ export function useAgendaPanel(route: Route, plan: LayoutPlan) {
   const visible =
     plan.device !== "phone" &&
     route.place !== "agenda" &&
-    (route.words.panel === "agenda" || (!route.words.panel && wideDay && !closed));
+    (agendaOpen(route.words) || (wideDay && !closed && (!route.words.panel || route.words.panel === "new")));
   const toggle = () => {
     if (visible && wideDay) setClosed(true);
     else if (!visible && closed) setClosed(false);

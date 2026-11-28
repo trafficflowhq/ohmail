@@ -2,10 +2,10 @@
  * THE OHBOX'S HEAD: its name with the hot dot while something waits, and its own tools: the Screener's doorbell,
  * Mark all read, and the list's menu with Pull new mail and Mark all read.
  */
-import { useRef, useState, type MouseEvent } from "react";
+import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
-import { Button, Menu, MenuItem } from "@ohmail/ui/base";
+import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
 import type { FrameNotice, LayoutPlan } from "../frame/contract.js";
@@ -15,24 +15,6 @@ import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import type { OhboxBeside } from "./beside.js";
-
-/** Keep a repeat press at the dismissed item's position off the controls it revealed. */
-function guardRepeatPress(event: MouseEvent<HTMLButtonElement>): void {
-  const win = event.currentTarget.ownerDocument.defaultView;
-  if (!win || event.detail === 0) return;
-  const { clientX, clientY } = event;
-  const stop = () => win.removeEventListener("click", repeat, true);
-  const repeat = (next: globalThis.MouseEvent) => {
-    if (next.detail === 0) return;
-    stop();
-    win.clearTimeout(timer);
-    if (Math.hypot(next.clientX - clientX, next.clientY - clientY) > 16) return;
-    next.preventDefault();
-    next.stopImmediatePropagation();
-  };
-  const timer = win.setTimeout(stop, 350);
-  win.addEventListener("click", repeat, true);
-}
 
 export function OhboxHead({
   model,
