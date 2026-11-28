@@ -107,6 +107,7 @@ describe("the first-run refusal names the outgoing server", () => {
     const { el, press } = await mount("auth", { generic: true });
     await press("Test connection");
     expect(verdict(el)).toContain(copy.probe_auth);
+    expect(verdict(el)).toContain("Check your username and password");
   });
 
   it("behind a named provider, an outgoing server that did not answer is named as the outgoing one", async () => {
