@@ -204,11 +204,7 @@ export function JoinRoute(props: JoinProps) {
     copyCodes: () => { if (c.recovery !== null) c.copyCodes(c.recovery); },
     downloadCodes: () => { if (c.recovery !== null) download(t("codesFileHeader"), c.recovery); },
     save: c.setCodesSaved,
-    codesDone: () => {
-      if (c.codesElsewhere && c.recovery === null) { c.setCodesElsewhere(false); void c.bootstrap(); }
-      // Self-host has no plan to choose: the mailbox is the next real question.
-      else c.setStep(SELF_HOST_BUILD ? "mailbox" : "plan");
-    },
+    codesDone: c.codesDone,
     retryCodes: c.fetchCodes,
     /* The account page's address is the one the server handed the ceremony for this step, as the card linked it. */
     accountPage: c.manageUrl === null ? null : { href: c.manageUrl },

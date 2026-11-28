@@ -46,8 +46,7 @@ type Answer = { status: number; body?: unknown };
 let answers: Record<string, Answer> = {};
 let calls: string[] = [];
 let originalFetch: typeof globalThis.fetch;
-let root: Root | null = null;
-let host: HTMLDivElement | null = null;
+const roots = new Map<HTMLElement, Root>();
 
 const sessionUser = (over: Record<string, unknown> = {}) => ({
   user: {
@@ -60,6 +59,7 @@ const sessionUser = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   answers = {};
   calls = [];
   router.replace.mockClear();
@@ -79,21 +79,25 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
-  host?.remove();
-  root = null;
-  host = null;
+  for (const host of roots.keys()) await unmountJoin(host);
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
 });
 
+async function unmountJoin(host: HTMLElement): Promise<void> {
+  await act(async () => roots.get(host)!.unmount());
+  roots.delete(host);
+  host.remove();
+}
+
 async function mountJoin(publicSignup = false): Promise<HTMLElement> {
   const { JoinRoute: JoinScreen } = await import("../app/(product)/join/JoinRoute.js");
-  host = document.createElement("div");
+  const host = document.createElement("div");
   document.body.appendChild(host);
-  root = createRoot(host);
+  const root = createRoot(host);
+  roots.set(host, root);
   await act(async () => {
-    root!.render(
+    root.render(
       h(NextIntlClientProvider, {
         locale: "en", messages, timeZone: "UTC",
         children: h(JoinScreen, { initialCode: "", publicSignup }),
@@ -139,6 +143,118 @@ describe("the self-host /join journey", () => {
     expect(c.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
     expect(c.textContent).not.toContain("Choose your plan");
     expect(calls.some((u) => u.includes("/billing/"))).toBe(false);
+
+    answers["/api/auth/session"] = { status: 200, body: sessionUser() };
+    await unmountJoin(c);
+    const resumed = await mountJoin();
+    expect(resumed.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+  });
+
+  it.each(["reloaded", "second"])("the %s wizard explains how to replace unsaved recovery codes", async (wizard) => {
+    answers["/api/auth/session"] = {
+      status: 200,
+      body: sessionUser({ twofaEnrolled: { webauthn: false, totp: true, recoveryCodes: false } }),
+    };
+    const route = "/api/auth/2fa/recovery-codes";
+    answers[route] = { status: 200, body: { codes: ["AAAA-" + "1111", "BBBB-" + "2222"] } };
+    answers["/api/mailboxes"] = { status: 200, body: { items: [] } };
+    const original = await mountJoin();
+    expect(original.querySelector(".way-join-codes li")).not.toBeNull();
+    answers["/api/auth/session"] = {
+      status: 200,
+      body: sessionUser({ twofaEnrolled: { webauthn: false, totp: true, recoveryCodes: true } }),
+    };
+
+    if (wizard === "reloaded") await unmountJoin(original);
+    const resumed = await mountJoin();
+    expect(resumed.querySelector('[role="status"]')?.textContent).toBe(messages.join.codesElsewhere);
+    expect(calls.filter((url) => url.includes(route))).toHaveLength(1);
+
+    const proceed = [...resumed.querySelectorAll("button")].find((button) => button.textContent === messages.join.continue);
+    expect(proceed).toBeDefined();
+    await act(async () => proceed!.click());
+    expect(resumed.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+
+    await unmountJoin(resumed);
+    const acknowledged = await mountJoin();
+    expect(acknowledged.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+    expect(calls.filter((url) => url.includes(route))).toHaveLength(1);
+  });
+
+  it("saving the issued codes survives a stale recovery read in a second tab", async () => {
+    const sessionRoute = "/api/auth/session";
+    const codesRoute = "/api/auth/2fa/recovery-codes";
+    answers[sessionRoute] = {
+      status: 200,
+      body: sessionUser({ twofaEnrolled: { webauthn: false, totp: true, recoveryCodes: false } }),
+    };
+    answers[codesRoute] = { status: 200, body: { codes: ["AAAA-" + "1111"] } };
+    answers["/api/mailboxes"] = { status: 200, body: { items: [] } };
+    const reply = globalThis.fetch;
+    let releaseFirst!: () => void;
+    const firstPost = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let releaseStaleRead!: () => void;
+    const staleRead = new Promise<void>((resolve) => { releaseStaleRead = resolve; });
+    let posts = 0;
+    let reads = 0;
+    let delayed = false;
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      const response = await reply(input, init);
+      if (url.includes(codesRoute) && ++posts === 1) await firstPost;
+      if (url.includes(sessionRoute) && ++reads === 4) {
+        delayed = true;
+        await staleRead;
+      }
+      return response;
+    };
+    const first = await mountJoin();
+    expect(posts).toBe(1);
+    const second = await mountJoin();
+    expect(delayed).toBe(true);
+    expect(second.querySelector(".way-join-codes li")).toBeNull();
+
+    answers[sessionRoute] = { status: 200, body: sessionUser() };
+    answers[codesRoute] = { status: 409, body: { error: { code: "recovery_codes_exist", message: "Already issued" } } };
+    await act(async () => { releaseFirst(); });
+    const saved = [...first.querySelectorAll("button")].find((button) => button.textContent === messages.join.codesSaved);
+    expect(saved).toBeDefined();
+    await act(async () => saved!.click());
+    expect(first.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+
+    await act(async () => { releaseStaleRead(); });
+    expect(posts).toBe(2);
+    await unmountJoin(first);
+    const reloaded = await mountJoin();
+    expect(reloaded.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+  });
+
+  it("a later set of recovery codes still asks for acknowledgement", async () => {
+    const route = "/api/auth/2fa/recovery-codes";
+    answers["/api/auth/session"] = {
+      status: 200,
+      body: sessionUser({ twofaEnrolled: { webauthn: false, totp: true, recoveryCodes: false } }),
+    };
+    answers[route] = { status: 200, body: { codes: ["AAAA-" + "1111"] } };
+    answers["/api/mailboxes"] = { status: 200, body: { items: [] } };
+    const first = await mountJoin();
+    const saved = [...first.querySelectorAll("button")].find((button) => button.textContent === messages.join.codesSaved);
+    expect(saved).toBeDefined();
+    await act(async () => saved!.click());
+    expect(first.querySelector("h1")?.textContent?.trim()).toBe(messages.onboarding.providerFirst);
+    await unmountJoin(first);
+
+    // The server still reports no usable codes after the original set is exhausted.
+    answers[route] = { status: 200, body: { codes: ["BBBB-" + "2222"] } };
+    const next = await mountJoin();
+    expect(next.querySelector(".way-join-codes li")).not.toBeNull();
+    expect(calls.filter((url) => url.includes(route))).toHaveLength(2);
+    answers["/api/auth/session"] = { status: 200, body: sessionUser() };
+    await unmountJoin(next);
+
+    const reloaded = await mountJoin();
+    expect(reloaded.querySelector('[role="status"]')?.textContent).toBe(messages.join.codesElsewhere);
+    expect(calls.filter((url) => url.includes(route))).toHaveLength(2);
   });
 
   it("the invite step's reason is the self-host one, never the managed beta sentence", async () => {
