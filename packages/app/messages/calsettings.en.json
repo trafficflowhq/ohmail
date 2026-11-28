@@ -22,7 +22,6 @@
       "errorSince": "Since",
       "checkState": {
         "checking": "Checking…",
-        "current": "Checked",
         "failed": "Couldn’t check"
       },
       "useCalendar": "Use ohcal",

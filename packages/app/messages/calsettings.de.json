@@ -22,7 +22,6 @@
       "errorSince": "Seit",
       "checkState": {
         "checking": "Wird geprüft…",
-        "current": "Geprüft",
         "failed": "Prüfung fehlgeschlagen"
       },
       "useCalendar": "ohcal verwenden",
