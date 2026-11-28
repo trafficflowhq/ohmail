@@ -45,7 +45,8 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
   }
 
   const actions = (shell: HTMLElement) => within(shell).getByRole("toolbar", { name: copy.place.panel });
-  const dialog = () => within(document.body).getByRole("dialog", { name: confirmedLabel });
+  const conditionalLabel = copy.place.unsub.screenedMaybe;
+  const dialog = (name = confirmedLabel) => within(document.body).getByRole("dialog", { name });
   const press = (shell: HTMLElement, name = copy.pileScreenOut) =>
     pressControl(within(actions(shell)).getByRole("button", { name }));
   const sentTo = (dest: Folder, unsubscribeIds?: string[]) => [{
@@ -68,10 +69,10 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
   it("cancelling dispatches nothing and puts the destinations back", async () => {
     const shell = await openSheet();
     await press(shell);
-    await pressControl(within(dialog()).getByRole("button", { name: copy.cancel }));
+    await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: copy.cancel }));
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
-    expect(within(document.body).queryByRole("dialog", { name: confirmedLabel })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: conditionalLabel })).toBeNull();
     expect(within(actions(shell)).getByRole("button", { name: copy.pileScreenOut })).toBeTruthy();
     expect(within(actions(shell)).getByRole("button", { name: copy.pileSpam })).toBeTruthy();
   });
@@ -103,8 +104,8 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
     await press(shell);
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
-    expect(dialog().textContent).toContain("if their waiting mail offers one-click unsubscribe");
-    expect(dialog().textContent).not.toContain("will also send");
+    expect(dialog(conditionalLabel).textContent).toContain("if their waiting mail offers one-click unsubscribe");
+    expect(dialog(conditionalLabel).textContent).not.toContain("will also send");
   });
 
   it("a one-click letter its provider did not confirm: the condition, not the fact", async () => {
@@ -112,17 +113,17 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
     await press(shell);
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
-    expect(dialog().textContent).toContain("if their waiting mail offers one-click unsubscribe");
-    expect(within(dialog()).queryByRole("button", { name: confirmedLabel })).toBeNull();
+    expect(dialog(conditionalLabel).textContent).toContain("if their waiting mail offers one-click unsubscribe");
+    expect(within(dialog(conditionalLabel)).queryByRole("button", { name: confirmedLabel })).toBeNull();
   });
 
   it("a held letter still unread: the same condition, and its commit is Continue rather than a promise", async () => {
     const shell = await openSheet({ bodies: ["no_header", null] });
     await press(shell);
-    expect(dialog().textContent)
+    expect(dialog(conditionalLabel).textContent)
       .toContain("Confirming also asks to unsubscribe you if their waiting mail offers one-click unsubscribe");
-    expect(within(dialog()).queryByRole("button", { name: confirmedLabel })).toBeNull();
-    await pressControl(within(dialog()).getByRole("button", { name: continueLabel }));
+    expect(within(dialog(conditionalLabel)).queryByRole("button", { name: confirmedLabel })).toBeNull();
+    await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: continueLabel }));
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual(sentTo("ohmail/Screened"));
   });
@@ -138,10 +139,10 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
   it("the prop defaults to ON: a caller that passes nothing still discloses", async () => {
     const shell = await openSheet();
     await press(shell);
-    expect(dialog()).toBeTruthy();
+    expect(dialog(conditionalLabel)).toBeTruthy();
     expect(decisions).toEqual([]);
 
-    await pressControl(within(dialog()).getByRole("button", { name: continueLabel }));
+    await pressControl(within(dialog(conditionalLabel)).getByRole("button", { name: continueLabel }));
     expect(screenerReport()).toContain("Screened out");
     expect(screenerReport()).not.toContain("unsubscribe");
     await pressControl(within(document.body).getByRole("button", { name: "Undo" }));

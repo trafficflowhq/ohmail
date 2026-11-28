@@ -326,9 +326,9 @@ export function Rows({
     const dest = acceptDestOf(sender);
     if (dest === null) return { word: t("place.chooseWord"), choose };
     const demoting = dest === "screened" || dest === "spam";
-    const unsub = demoting && model.unsubClaimOf(sender, view.scopeOf(sender)) !== "none";
+    const claim = demoting ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
     const word = t(PILE_VERB_KEY[dest]);
-    const label = unsub ? t(dest === "spam" ? "place.unsub.spam" : "place.unsub.screened") : word;
+    const label = claim === "none" ? word : t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`);
     return { word, accept: { label, onPress: () => view.acceptRow(sender.id) }, choose };
   };
   const renderRow = (row: ScreenerView["rows"][number], slot?: SenderSlot) => {

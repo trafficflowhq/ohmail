@@ -354,7 +354,7 @@ describe("Not spam → Ohbox on a sender marked spam this session (the pinned re
       await click(within(menu).getByRole("menuitemradio", { name: new RegExp(`^${s.copy.place.scopeDomain}`) }));
     }
     await s.press(s.copy.pileSpam);
-    const confirmation = within(document.body).queryByRole("dialog", { name: s.copy.place.unsub.spam });
+    const confirmation = within(document.body).queryByRole("dialog", { name: s.copy.place.unsub.spamMaybe });
     if (confirmation) {
       const alternate = (locale === "de" ? de : en).screening.unsubCommitMaybe;
       await click(within(confirmation).getByRole("button", {

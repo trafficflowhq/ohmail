@@ -42,7 +42,10 @@ export async function decideScreenerRow(
   await tick(0);
   if (destination !== "spam" && destination !== "screened") return;
   const name = copy.place.unsub[destination];
-  const confirmation = within(document.body).queryByRole("dialog", { name });
+  const conditionalName = copy.place.unsub[`${destination}Maybe`];
+  const confirmation = within(document.body).queryByRole("dialog", {
+    name: (label) => label === name || label === conditionalName,
+  });
   if (confirmation) {
     within(confirmation).getByRole("button", {
       name: (label) => label === name || label === messages.screening.unsubCommitMaybe,

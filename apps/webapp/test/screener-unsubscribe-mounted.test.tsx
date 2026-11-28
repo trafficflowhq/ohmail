@@ -65,7 +65,8 @@ const click = (button: HTMLElement): Promise<void> =>
 
 async function confirmScreenOut(shell: HTMLElement, label = confirmedLabel): Promise<void> {
   await click(screenOut(shell));
-  const ask = within(document.body).getByRole("dialog", { name: confirmedLabel });
+  const name = label === confirmedLabel ? confirmedLabel : copy.place.unsub.screenedMaybe;
+  const ask = within(document.body).getByRole("dialog", { name });
   expect(ask.textContent).toContain(copy.place.unsub.service);
   await click(within(ask).getByRole("button", { name: label }));
 }
@@ -88,7 +89,7 @@ describe.each([1280, 390] as const)("the Screener card at %i says the unsubscrib
     expect(cardLine(mounted.shell)).toBe(conditionalLabel);
     expect(mounted.shell.textContent).not.toContain("also send");
     await click(screenOut(mounted.shell));
-    const ask = within(document.body).getByRole("dialog", { name: confirmedLabel });
+    const ask = within(document.body).getByRole("dialog", { name: copy.place.unsub.screenedMaybe });
     expect(within(ask).getByRole("button", { name: messages.screening.unsubCommitMaybe })).toBeTruthy();
     expect(mounted.decisions).toEqual([]);
   });
@@ -97,8 +98,13 @@ describe.each([1280, 390] as const)("the Screener card at %i says the unsubscrib
     const mounted = await mount({ held: [{ id: "b1", from: NO_OFFER, posture: "no_header" }, { id: "b2", from: NO_OFFER, posture: "not_one_click" }], width });
     expect(cardLine(mounted.shell)).toBe(conditionalLabel);
     expect(mounted.shell.textContent).not.toContain("also send");
-    await click(screenOut(mounted.shell));
-    const ask = within(document.body).getByRole("dialog", { name: confirmedLabel });
+    const actions = within(mounted.shell).getByRole("toolbar", { name: copy.place.panel });
+    expect(within(actions).queryByText(copy.place.plusUnsub, { exact: true })).toBeNull();
+    if (width === 1280) expect(within(actions).getByText(copy.place.plusUnsubMaybe)).toBeTruthy();
+    await click(within(actions).getByRole("button", { name: copy.pileScreenOut }));
+    const ask = within(document.body).getByRole("dialog", { name: "Screen out and unsubscribe if offered" });
+    expect(ask.textContent).toContain("If an unsubscribe request is sent, it cannot be undone.");
+    expect(ask.textContent).toContain("if their waiting mail offers one-click unsubscribe");
     expect(within(ask).getByRole("button", { name: messages.screening.unsubCommitMaybe })).toBeTruthy();
     expect(mounted.decisions).toEqual([]);
   });
@@ -108,7 +114,7 @@ describe.each([1280, 390] as const)("the Screener card at %i says the unsubscrib
     expect(cardLine(mounted.shell)).toBe(conditionalLabel);
     expect(mounted.shell.textContent).not.toContain("also send");
     await click(screenOut(mounted.shell));
-    const ask = within(document.body).getByRole("dialog", { name: confirmedLabel });
+    const ask = within(document.body).getByRole("dialog", { name: copy.place.unsub.screenedMaybe });
     expect(within(ask).getByRole("button", { name: messages.screening.unsubCommitMaybe })).toBeTruthy();
     expect(mounted.decisions).toEqual([]);
   });
@@ -193,7 +199,7 @@ describe("an account whose mailboxes' providers ohmail cannot read says no unsub
     const tools = within(shell).getByRole("group", { name: copy.bulkAria });
     expect(tools.textContent).not.toContain(removedExplanation);
     await click(screenOut(shell));
-    expect(within(document.body).queryByRole("dialog", { name: confirmedLabel })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: /unsubscribe/i })).toBeNull();
     expect(screenerReport()).toContain("Screened out");
     expect(screenerReport()).not.toContain("unsubscrib");
   });

@@ -88,14 +88,16 @@ export function Panel({ view }: { view: ScreenerView }) {
           : t(narrow ? "place.pendingUnknownShort" : "pendingBarTitleUnknown"),
       keep: true,
     });
-  const offersUnsubscribe = model.unsubClaimOf(open, view.scopeOf(open)) !== "none";
+  const claim = model.unsubClaimOf(open, view.scopeOf(open));
+  const unsubscribeNote =
+    claim === "none" ? undefined : t(claim === "sends" ? "place.plusUnsub" : "place.plusUnsubMaybe");
   /* As the sheet draws them: each with its place's sign, the suggested one the ink, the others words that act. */
   const verbs = DECISION_ORDER.map(
     (dest) =>
       ({
         id: dest,
         label:
-          narrow && offersUnsubscribe && dest === "screened"
+          narrow && claim === "sends" && dest === "screened"
             ? t("place.screenOutPlusUnsub")
             : t(PILE_VERB_KEY[dest]),
         icon: DECISION_ICON[dest],
@@ -107,8 +109,8 @@ export function Panel({ view }: { view: ScreenerView }) {
       }) satisfies PanelVerb,
   );
   const actionItems: (PanelVerb | PanelNote)[] = [...notes, ...verbs];
-  if (!narrow && offersUnsubscribe) {
-    actionItems.splice(notes.length + DECISION_ORDER.indexOf("screened"), 0, { note: t("place.plusUnsub") });
+  if (!narrow && unsubscribeNote !== undefined) {
+    actionItems.splice(notes.length + DECISION_ORDER.indexOf("screened"), 0, { note: unsubscribeNote });
   }
   return (
     <>
@@ -141,8 +143,8 @@ export function Panel({ view }: { view: ScreenerView }) {
               key={verb.id}
               label={verb.label}
               note={
-                offersUnsubscribe && DECISION_QUIET.has(verb.id) && (!narrow || verb.id === "spam")
-                  ? t("place.plusUnsub")
+                DECISION_QUIET.has(verb.id) && (!narrow || claim !== "sends" || verb.id === "spam")
+                  ? unsubscribeNote
                   : undefined
               }
               icon={verb.icon}
