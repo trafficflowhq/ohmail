@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Dialect } from "./dialect/index.js";
 import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
@@ -66,7 +66,7 @@ const countOf = () => sql<number>`count(*)`.mapWith(Number);
  * can count them; the sweep clears any written later before it deletes their message.
  */
 export async function stampMailboxErasure(
-  tx: Tx, args: { accountId: string; mailboxId: string; now: Date },
+  tx: Tx, args: { accountId: string; mailboxId: string; now: Date; erasingMailboxIds?: string[] },
 ): Promise<MailboxErasureStamp> {
   const { accountId, mailboxId, now } = args;
   await tx.update(mailboxes).set({
@@ -87,11 +87,13 @@ export async function stampMailboxErasure(
     .where(eq(mailboxes.id, mailboxId)).limit(1);
   if (row?.done) return { messages: 0, drafts: 0, draftsUnanchored: 0, done: true };
 
+  // The sweep clears links in drafts that are themselves going to be erased.
+  const retainedDraft = notInArray(drafts.mailboxId, args.erasingMailboxIds ?? [mailboxId]);
   const draftsUnanchored = n(await tx.update(drafts)
     .set({ inReplyToMessageId: null })
     .where(and(
       eq(drafts.accountId, accountId),
-      ne(drafts.mailboxId, mailboxId),
+      retainedDraft,
       isNotNull(drafts.inReplyToMessageId),
       exists(tx.select({ one: sql`1` }).from(messages).where(and(
         eq(messages.id, drafts.inReplyToMessageId), eq(messages.mailboxId, mailboxId),
@@ -101,7 +103,7 @@ export async function stampMailboxErasure(
     .set({ forwardOfMessageId: null, forwardParts: null })
     .where(and(
       eq(drafts.accountId, accountId),
-      ne(drafts.mailboxId, mailboxId),
+      retainedDraft,
       isNotNull(drafts.forwardOfMessageId),
       exists(tx.select({ one: sql`1` }).from(messages).where(and(
         eq(messages.id, drafts.forwardOfMessageId), eq(messages.mailboxId, mailboxId),

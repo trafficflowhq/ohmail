@@ -1,3 +1,8 @@
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { mailboxes, type Tx } from "@trafficflow/db";
+import type { Dialect } from "@trafficflow/db/dialect";
+import { mailboxAddressKey } from "@trafficflow/core/mailbox-address";
+
 /**
  * The per-mailbox erasure lives in `@trafficflow/db` (`mailbox-erasure.ts`): the request stamps
  * from here and the worker's pass sweeps from there, and the worker may import db alone. One
@@ -7,3 +12,29 @@ export {
   stampMailboxErasure, sweepMailboxData, erasureRemaining,
   type MailboxErasureStamp,
 } from "@trafficflow/db";
+
+/** Find copies in the same Settings group, then lock and recheck only those rows. */
+export async function lockRetainedMailboxCopies(
+  tx: Tx, d: Dialect,
+  input: { accountId: string; mailboxId: string; address: string; pendingOnly: boolean },
+): Promise<{ id: string }[]> {
+  const scope = and(
+    eq(mailboxes.accountId, input.accountId),
+    ne(mailboxes.id, input.mailboxId),
+    eq(mailboxes.status, "disabled"),
+    isNull(mailboxes.erasureDoneAt),
+    input.pendingOnly ? isNotNull(mailboxes.erasedAt) : undefined,
+  );
+  const key = mailboxAddressKey(input.address);
+  const matchesAddress = (row: { address: string }) => mailboxAddressKey(row.address) === key;
+  const fields = { id: mailboxes.id, address: mailboxes.address };
+  const candidates = await tx.select(fields).from(mailboxes).where(scope);
+  const ids = candidates.filter(matchesAddress).map((row) => row.id);
+  if (ids.length === 0) return [];
+
+  // Both reads apply the eligibility conditions. Compare the addresses again under the lock.
+  const locked = await d.forUpdate(tx.select(fields).from(mailboxes)
+    .where(and(scope, inArray(mailboxes.id, ids)))
+    .orderBy(asc(mailboxes.id)));
+  return locked.filter(matchesAddress);
+}

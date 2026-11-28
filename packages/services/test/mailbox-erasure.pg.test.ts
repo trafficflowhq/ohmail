@@ -163,6 +163,75 @@ describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign key
     expect(tomb[0]!.status).toBe("disabled");
   });
 
+  it("erases retained mail from before a reconnect and keeps mail outside the confirmed mailbox", async () => {
+    const old = await seedFullAccount(db, "Reconnected mailbox");
+    const other = await seedFullAccount(db, "Other account");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === old.mailboxId)!.address;
+    await svc.delete(ctx, old.mailboxId);
+    expect((await threadSvc.get(ctx, old.threadId)).id).toBe(old.threadId);
+
+    const current = await seedSibling(old.accountId, "current");
+    const keep = await seedSibling(old.accountId, "other-mailbox");
+    await db.update(mailboxes).set({ address: address.toUpperCase() }).where(eq(mailboxes.id, current.mailboxId));
+    await db.update(mailboxes).set({ address }).where(eq(mailboxes.id, other.mailboxId));
+    await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: old.mailboxId,
+      inReplyToMessageId: current.messageId, subject: "Re: Current mail", body: "An earlier draft",
+    });
+    const [reply] = await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: keep.mailboxId,
+      inReplyToMessageId: old.messageId, subject: "Re: Old mail", body: "Still writing",
+    }).returning();
+
+    const removal = await svc.delete(ctx, current.mailboxId, { erase: { confirmAddress: address } });
+    const sweep = (mailboxId: string) => eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: old.accountId, mailboxId, now: () => NOW, maxSteps: 50,
+    });
+    await sweep(current.mailboxId);
+    const retry = () => svc.delete(ctx, current.mailboxId, { erase: { confirmAddress: address } });
+    const pending = await retry();
+    await sweep(old.mailboxId);
+
+    const remaining = await svc.list(ctx);
+    expect(remaining.map((mailbox) => mailbox.id)).toEqual([keep.mailboxId]);
+    await expect(threadSvc.get(ctx, old.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+    await expect(threadSvc.get(ctx, current.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+    expect(pending.erasing).toMatchObject({ messages: 1, done: false });
+    expect(removal.erasing).toMatchObject({ messages: 2, draftsUnanchored: 1, done: false });
+    expect((await threadSvc.get(ctx, keep.threadId)).id).toBe(keep.threadId);
+    expect((await threadSvc.get(ctxFor(other.accountId, other.userId), other.threadId)).id).toBe(other.threadId);
+    const [saved] = await db.select().from(drafts).where(eq(drafts.id, reply!.id));
+    expect(saved).toMatchObject({ body: "Still writing", inReplyToMessageId: null });
+
+    const later = await seedSibling(old.accountId, "later");
+    await db.update(mailboxes).set({ address }).where(eq(mailboxes.id, later.mailboxId));
+    await svc.delete(ctx, later.mailboxId);
+    expect((await retry()).erasing?.done).toBe(true);
+    expect((await sweep(later.mailboxId)).skipped).toBe(true);
+    expect((await threadSvc.get(ctx, later.threadId)).id).toBe(later.threadId);
+  });
+
+  it("keeps a disconnected mailbox that Settings shows as a different address", async () => {
+    const old = await seedFullAccount(db, "Separate mailbox address");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const currentAddress = "iris@example.test";
+    await db.update(mailboxes).set({ address: "\u0130ris@example.test" }).where(eq(mailboxes.id, old.mailboxId));
+    await svc.delete(ctx, old.mailboxId);
+
+    const current = await seedSibling(old.accountId, "current-iris");
+    await db.update(mailboxes).set({ address: currentAddress }).where(eq(mailboxes.id, current.mailboxId));
+    const { res } = await eraseViaDoor(ctx, current.mailboxId, { confirmAddress: currentAddress });
+    await eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: old.accountId, mailboxId: old.mailboxId, now: () => NOW, maxSteps: 50,
+    });
+
+    expect((await threadSvc.get(ctx, old.threadId)).id).toBe(old.threadId);
+    expect((await svc.list(ctx)).map((mailbox) => mailbox.id)).toEqual([old.mailboxId]);
+    expect(res.erasing?.messages).toBe(1);
+    await expect(threadSvc.get(ctx, current.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+  });
+
   it("receipts every erased message and draft in change_log as a delete", async () => {
     const seeded = await seedFullAccount(db, "Receipted");
     const ctx = ctxFor(seeded.accountId, seeded.userId);
