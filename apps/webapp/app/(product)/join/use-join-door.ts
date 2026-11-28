@@ -16,9 +16,8 @@
  * walks away must not be locked out — `POST /auth/login` with the same password re-mints an
  * enrollment session for a user with zero factors (the re-entry path), so a stale-session failure
  * routes to sign-in, and `bootstrap()` asks `GET /auth/session` on mount so a reload lands on the
- * step the server thinks you are on. Every step derives from server state, including codes:
- * `user.twofaEnrolled.recoveryCodes` is the only durable record the step happened — without that
- * branch a reload right after the passkey ceremony skipped the codes step silently and for ever.
+ * step the server thinks you are on. The server reports whether recovery codes exist. The browser
+ * remembers when the wizard was preparing a set and still needs an acknowledgement.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,6 +34,8 @@ import { SELF_HOST_BUILD } from "../../hello";
 import { confirmAccountReturn } from "../../account-return";
 import { forgetPlanHint, recalledPlanHint, rememberPlanHint, type PlanHint } from "../../plan-hint";
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
+import { bootCacheKey, readBootCache, writeBootCache } from "@ohmail/app-logic/session/boot-cache";
+import { durableRemove } from "@ohmail/app-logic/storage/durable";
 import { usePendingSignOut } from "../login/pending-sign-out";
 import { registerRefusal, totpRefusal } from "./signup-refusals";
 import { useConnectKept } from "@ohmail/app/mailboxes/connect";
@@ -43,6 +44,18 @@ import { refreshSettled } from "../../session-refresh";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
 
 export type Step = "invite" | "account" | "sent" | "factor" | "codes" | "verify" | "plan" | "mailbox" | "done";
+
+const recoveryAcknowledgementScope = (version: number) => `join.recovery.acknowledgement.${version}`;
+const recoveryPendingScope = (version: number) => version === 0 ? "join.recovery" : `join.recovery.${version}`;
+
+function recoveryAcknowledgementVersion(owner: string): number {
+  // Each completed version has its own acknowledgement, so late tabs can repeat it safely.
+  let version = 0;
+  while (readBootCache(recoveryAcknowledgementScope(version), owner, (value) => value === true ? value : null)) {
+    version += 1;
+  }
+  return version;
+}
 
 /**
  * The step order, for the progress rail AND the wizard; `done` is what the rail shows complete, not
@@ -187,6 +200,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   /** The bootstrap's session read, last one out: a registration hears its answer first (`submitAccount`). */
   const sessionRead = useRef<Promise<unknown> | null>(null);
   const [codesSaved, setCodesSaved] = useState(false);
+  const recoveryVersion = useRef(0);
   /** The read before a generate said this account already has codes (another tab made them): none are made here. */
   const [codesElsewhere, setCodesElsewhere] = useState(false);
   /** The confirming page granted this "Check your email" tab the setup: a failed read is then said, not swallowed. */
@@ -257,7 +271,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
    * on "create your account". `scope` is the introspection field that exists for exactly
    * this (`GET /auth/session` → `{user, scope}`).
    */
-  const bootstrap = useCallback(async () => {
+  const bootstrap = useCallback(async (recoveryAcknowledged = false) => {
     if (!apiConfigured()) return;
     try {
       /* After a grant this tab may still hold its session as ended: its first read ran before the confirming page
@@ -292,14 +306,16 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
         return;
       }
 
-      // A full session and no unused recovery code means the codes step never completed —
-      // the ONLY durable trace it leaves. Deliberately `!recoveryCodes` rather than "did we
-      // show them in this tab": a reload right after the passkey ceremony is common, and
-      // guessing from client state is how a user ends up with one factor and no fallback.
-      // The reverse guard matters too — a user who HAS codes is never sent back here,
-      // because `POST /auth/2fa/recovery-codes` deletes the previous set on every call and
-      // would silently invalidate what they wrote down.
-      if (!s.user.twofaEnrolled.recoveryCodes) { setStep("codes"); return; }
+      const hasRecoveryCodes = s.user.twofaEnrolled.recoveryCodes;
+      const version = recoveryAcknowledgementVersion(s.user.accountId);
+      const showRecoveryReminder = hasRecoveryCodes && !recoveryAcknowledged &&
+        readBootCache(recoveryPendingScope(version), s.user.accountId, (answer) => answer === false ? answer : null) === false;
+      if (!hasRecoveryCodes || showRecoveryReminder) {
+        recoveryVersion.current = version;
+        setCodesElsewhere(showRecoveryReminder);
+        setStep("codes");
+        return;
+      }
 
       // THE SELF-HOST JOURNEY SKIPS VERIFY AND PLAN — see RAIL_SELF_HOST for why both absences
       // are the server composition's own. From codes the next question is the mailbox, asked of
@@ -710,13 +726,32 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
    * The server also checks under its lock in case another request generates after this read.
    */
   const fetchCodes = () => void run(async () => {
+    const owner = wizardOwner.current;
+    // Bind the attempt before asking the server. A late answer can only mark the version
+    // it started in, even if another tab acknowledges the issued set during the request.
+    const version = owner === null ? 0 : recoveryAcknowledgementVersion(owner);
     const now = await sessionIfSame();
     if (now === null) return;
+    recoveryVersion.current = version;
     if (now.user.twofaEnrolled.recoveryCodes) { setCodesElsewhere(true); return; }
+    // Keep the last server answer before generating. A reload or another tab can see it even
+    // if this tab never receives the new set. The codes themselves stay in memory.
+    writeBootCache(recoveryPendingScope(version), now.user.accountId, now.user.twofaEnrolled.recoveryCodes);
     const result = await auth.recoveryCodesIfMissing(now.user.accountId, now.familyId);
     if (result === null) setCodesElsewhere(true);
     else setRecovery(result.codes);
   });
+
+  const codesDone = () => {
+    const owner = wizardOwner.current;
+    const version = recoveryVersion.current;
+    if (owner !== null) {
+      writeBootCache(recoveryAcknowledgementScope(version), owner, true);
+      durableRemove(bootCacheKey(recoveryPendingScope(version), owner), "boot.cache");
+    }
+    if (codesElsewhere && recovery === null) void bootstrap(true);
+    else setStep(SELF_HOST_BUILD ? "mailbox" : "plan");
+  };
 
   /**
    * Ask for another verification link, for the session's own address.
@@ -733,9 +768,9 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   });
 
   useEffect(() => {
-    if (step === "codes" && recovery === null && !busy) fetchCodes();
+    if (step === "codes" && !codesElsewhere && recovery === null && !busy) fetchCodes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [step, codesElsewhere]);
 
   /**
    * "Check your email" waits for the page that confirms the address to hand the setup over (`handoff.ts`).
@@ -774,8 +809,8 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
     connected, setConnected, needsInvite, error, setError, pending, busy, code, setCode, submitInvite,
     submitAccount, email, setEmail, suggestedAddress, displayName, setDisplayName, password, setPassword,
     continuing, resendVerification, resent, enrollPasskey, startTotp, totp, setTotp, activateTotp,
-    secretCopied, copySecret, totpCode, setTotpCode, codesElsewhere, setCodesElsewhere, recovery, copyCodes,
-    codesCopied, codesSaved, setCodesSaved, fetchCodes, mailboxForm, run, sameAccount, wizardOwner,
+    secretCopied, copySecret, totpCode, setTotpCode, codesElsewhere, recovery, copyCodes,
+    codesCopied, codesSaved, setCodesSaved, codesDone, fetchCodes, mailboxForm, run, sameAccount, wizardOwner,
     trialOffer, hint, waiting, manageUrl, planLinkFailed,
   };
 }

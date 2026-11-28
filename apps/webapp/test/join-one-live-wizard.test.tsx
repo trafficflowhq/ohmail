@@ -385,6 +385,7 @@ describe("one set of recovery codes across the tab that took over and a second /
     await b.type("join-totp", "123456");
     await b.press(en.join.activate);
     expect(await until(() => b.host.querySelectorAll("ul li").length > 0)).toBe(true);
+    await b.press(en.join.codesSaved);
     expect(codeSets).toBe(1);
     const enrolments = calls.filter((p) => p === "/auth/2fa/totp/enroll").length;
     // Back in the first tab, the factor step is still on screen; the person does what it asks.
