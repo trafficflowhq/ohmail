@@ -313,6 +313,7 @@ function calendarRouteOf(whole: string): Route | null {
     words.account = account;
   const panel = query.get("panel");
   if (panel !== null && CALENDAR_PANELS.has(panel)) words.panel = panel;
+  if (panel === "new" && query.get("from") === "letter") words.from = "letter";
   if (panel === "new" && query.get("draftAgenda") === "1") words.draftAgenda = "1";
   const draftDay = query.get("draftDay");
   if (panel === "new" && draftDay !== null && isRealDay(draftDay)) words.draftDay = draftDay;
@@ -343,6 +344,7 @@ function calendarFragmentOf(place: CalendarPlaceId, to: Route): string {
   const words: Record<string, string> = {};
   const panel = to.words.panel;
   if (panel !== undefined && CALENDAR_PANELS.has(panel)) words.panel = panel;
+  if (panel === "new" && to.words.from === "letter") words.from = "letter";
   if (panel === "new" && to.words.draftAgenda === "1") words.draftAgenda = "1";
   if (panel === "new" && to.words.draftDay !== undefined) words.draftDay = to.words.draftDay;
   if (panel === "new" && to.words.slot !== undefined) words.slot = to.words.slot;

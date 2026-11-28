@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { Composer, SendStatus, Sheet, type RecipientsProps } from "@ohmail/ui/mail";
 import { COMPOSE_SEND_KEY, sendRefusal } from "@ohmail/app-logic/writing/mail-send";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
+import { useWindowHost } from "../frame/windows.js";
 import type { PaneProps } from "../frame/contract.js";
 import type { EditorHandle, Writing } from "./ports.js";
 import { useText } from "../text/index.js";
@@ -27,12 +28,13 @@ import { useForwarded } from "./files/Forwarded.js";
 import { letterCap } from "@ohmail/app-logic/write/files";
 import { letterDiscardHeld, letterGoing, sendWaits, Verbs, type SendSaid } from "./verbs/Verbs.js";
 import { Later } from "./verbs/Later.js";
-import { useFromLine } from "./head/From.js";
+import { composeStamp, useComposeFromLine, withStamp } from "./head/From.js";
 import { useLetterKeys, useLetterWriting } from "./keys.js";
 import { useSignature } from "./text/Signature.js";
 import { LetterText } from "./text/LetterText.js";
 import { unwritten } from "./text/unwritten.js";
 import { useWritingViewport } from "./keyboard-viewport.js";
+import { useDetachCompose } from "./compose-window.js";
 import { OfferedLetterDraft, useLetterDraftOffer } from "./draft/Draft.js";
 
 export function Letter({ keysHere, plan }: PaneProps) {
@@ -40,11 +42,11 @@ export function Letter({ keysHere, plan }: PaneProps) {
   const tc = useText("compose");
   const w = useWriting();
   const going = useComposeSending(w);
-  const locked = w.composeLocked !== null || going;
+  const locked = w.composeLocked !== null || going || w.detachingCompose === true;
   const { files, forwarded, notKept } = useLetterFiles(locked);
-  const fromLine = useFromLine(w.composeFrom, locked, (fromMailboxId) =>
-    w.onComposeFields({ ...w.compose, fromMailboxId }),
-  );
+  const { sheet, first } = useComposeFocus(keysHere, w.compose, t);
+  const detach = useDetachCompose(w, keysHere, files.model.attaching.length > 0, sheet);
+  const fromLine = useComposeFromLine(w, locked);
   const [laterAnchor, setLaterAnchor] = useState<HTMLElement | null>(null);
   const laterOpen = laterAnchor !== null;
   const { mayGo, long, empty, went, pressable, signature, then } = useLetterSend(
@@ -66,9 +68,8 @@ export function Letter({ keysHere, plan }: PaneProps) {
   useLetterWriting(keysHere);
   const { saving, reassurance } = useLetterSaveLines(long.line !== null, fromLine !== undefined);
   const emoji = useEmoji(handle, locked || drafting);
-  const from = withStamp(fromLine, letterStamp(going, drafting, w, t, tc), reassurance);
+  const from = withStamp(fromLine, composeStamp(going, drafting, w, t, tc), reassurance);
 
-  const { sheet, first } = useComposeFocus(keysHere, w.compose, t);
   const compact = useWritingViewport(sheet, plan.pointer === "coarse");
   return (
     <>
@@ -85,7 +86,7 @@ export function Letter({ keysHere, plan }: PaneProps) {
             canSend={mayGo && !previewing}
             going={going}
             keysHere={keysHere}
-            discardHeld={letterDiscardHeld(w.composeSend)}
+            discardHeld={letterDiscardHeld(w.composeSend) || w.detachingCompose === true}
             resting={long.tooLong}
             said={sendSaid(empty.empty ? tc("needContent") : went.refusal, w.composeSend)}
             onSend={() => {
@@ -94,6 +95,7 @@ export function Letter({ keysHere, plan }: PaneProps) {
             later={{ open: laterOpen, onPress: setLaterAnchor }}
             discardReason={went.discardReason}
             onDiscard={w.discardCompose}
+            detach={detach}
           />
         }
       >
@@ -197,22 +199,6 @@ function ComposeLater({
   );
 }
 
-function withStamp(from: RecipientsProps["from"], label?: string, hint?: string): RecipientsProps["from"] {
-  return from && { ...from, stamp: { label, hint } };
-}
-
-function letterStamp(
-  going: boolean,
-  drafting: boolean,
-  w: Writing,
-  t: ReturnType<typeof useText>,
-  tc: ReturnType<typeof useText>,
-): string | undefined {
-  if (going) return tc("sending");
-  if (drafting) return t("draft.running");
-  return w.composeElsewhere === null && w.composeLocked === null ? t("draft.draft") : undefined;
-}
-
 function useComposeFocus(keysHere: boolean, compose: Writing["compose"], t: ReturnType<typeof useText>) {
   const sheet = useRef<HTMLDivElement | null>(null);
   useFocusFollows(sheet, { enter: false });
@@ -302,11 +288,12 @@ function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
   const { phase, previous } = w.composeSend;
   const sending = previous !== true && (phase === "sending" || sendWaits(phase));
   const sendStatusTakesPrecedence = w.composeLocked !== null || sending || phase === "unverified";
+  const moved = useWindowHost()?.current?.kind === "compose";
   const state = {
     closeRefusal: w.composeCloseRefusal,
     ceiling,
     saveRefused: w.composeSaveRefused,
-    resumed: w.composeResumed && !sendStatusTakesPrecedence,
+    resumed: w.composeResumed && !sendStatusTakesPrecedence && !moved,
     elsewhere: elsewhereForSave(w.composeElsewhere),
   };
   const saved = tc("draftNote");
@@ -336,7 +323,7 @@ function useLetterGate(attaching: boolean): {
   const w = useWriting();
   const beside = useWriteBeside();
   const refusal = sendRefusal(w.composeSend, w.plan.mutation);
-  const held = w.composeLocked !== null || attaching;
+  const held = w.composeLocked !== null || attaching || w.detachingCompose === true;
   const long = useOverLimit(
     { refusal, held, words: w.compose },
     {

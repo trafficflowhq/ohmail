@@ -1,10 +1,12 @@
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isHeld, useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { scheduleLabel, stampOver } from "@ohmail/app-logic/text/format";
 import { useDraftSendLists } from "@ohmail/app-logic/writing/composer-lists";
+import { detachedComposeEditors } from "@ohmail/app-logic/writing/compose";
+import { useWindowHost } from "../frame/windows.js";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
 import { unresolvedSendRows } from "@ohmail/app-logic/writing/send-lock";
@@ -17,8 +19,17 @@ import { useDiscardWords } from "./words.js";
 export function DraftsSeat({ children }: { readonly children: ReactNode }) {
   const { scheduled, waiting } = useDraftSendLists();
   const composer = useComposer();
+  const focusComposer = useWindowHost()?.focusComposer;
   const { state } = useMailState();
   const { commands, host, route } = useFrame();
+  const owner = host.session.scope;
+  const press = useRef(0);
+  useEffect(
+    () => () => {
+      press.current += 1;
+    },
+    [owner],
+  );
   const epoch = route.place === "write" ? composer.composeEpochNow() : null;
   const [opening, setOpening] = useState(() => draftOpening(epoch));
   if (opening.epoch !== epoch) setOpening(draftOpening(epoch));
@@ -30,10 +41,28 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
     waiting,
     heldHere,
     open: (d) => {
+      const opening = ++press.current;
       // Another window can record an unconfirmed send after this row was drawn.
       const heldNow = unresolvedSendRows(COMPOSE_SEND_KEY, host.session.scope);
-      if (isHeld({ heldHere: heldNow, waiting }, d)) commands.go({ place: "drafts", open: d.id });
-      else composer.openDraft(d);
+      if (isHeld({ heldHere: heldNow, waiting }, d)) {
+        commands.go({ place: "drafts", open: d.id });
+        return;
+      }
+      if (!focusComposer || owner === null) {
+        composer.openDraft(d);
+        return;
+      }
+      const editors = detachedComposeEditors(owner, d.id);
+      if (editors.length === 0) {
+        composer.openDraft(d);
+        return;
+      }
+      void (async () => {
+        for (const id of editors) {
+          if ((await focusComposer(owner, id)) || press.current !== opening) return;
+        }
+        composer.openDraft(d);
+      })();
     },
     decide: composer.decideDraftDiscard,
     withdrawWaiting: composer.withdrawDraftWaiting,

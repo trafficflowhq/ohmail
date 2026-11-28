@@ -25,7 +25,7 @@ import type { MirrorStore } from "./store.js";
 import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, MutationRejectedError, type SyncChange } from "./types.js";
 
 /** The mirror's client-local type of a calendar act this device still owes our server. */
-export { CALENDAR_OUTBOX_TYPE };
+export { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, calendarSettlementExpiry };
 export { refusalWordOf, writeFaultOf, type CalendarRefusalWord } from "./calendar-receipts.js";
 /** The ordinary outbox shape. Older builds do not send the deferred shape. */
 export const CALENDAR_OUTBOX_VERSION = 1;

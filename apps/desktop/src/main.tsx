@@ -12,8 +12,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { ThemeProvider } from "@ohmail/ui";
-import { FrameReports } from "@ohmail/app/frame";
+import { FrameReports, secondaryWindowAt } from "@ohmail/app/frame";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
+import { handOffComposer } from "@ohmail/app-logic/writing/compose";
+import { leaveSaved } from "./update.js";
 import { localStorageDoor } from "@ohmail/client-engine/durable";
 
 import { enableDesktopAttachments } from "../../webapp/app/shell/open-attachment";
@@ -46,13 +48,16 @@ import { installOfflineGuard } from "./offline-guard.js";
 import { reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
 
 installOfflineGuard();
+const secondary = secondaryWindowAt(new URL(window.location.href));
 
 /* THE WINDOW'S CANVAS, TO THE SHELL. The head's stamps have run and every stylesheet has loaded
    (a module script waits for both), so this is the colour the first frame is composed on: a first
    launch's hidden window is painted it and shown, and every launch keeps it for the next. The
    watch reports it again whenever the theme, scheme or face moves it. */
-reportWindowReady();
-watchWindowCanvas();
+if (!secondary) {
+  reportWindowReady();
+  watchWindowCanvas();
+}
 
 /* ── THE WINDOW'S OWN VITALS GO INTO `engine.log` ────────────────────────────────────────────
    The shared shell times itself on every door and reports every five minutes; in a browser tab
@@ -125,15 +130,15 @@ void startOmarchyFeed();
    WINDOW, like the three arms above, not of any view. It presses the same button a person
    presses and can install nothing; `update-cadence.ts` carries the whole reasoning. The teardown
    it hands back is dropped deliberately: this window's life IS the cadence's life. */
-startUpdateCadence();
+if (!secondary) startUpdateCadence();
 /* …and a quit or a close asks the open editors to save first (`update-cadence.ts`). */
-startLeaveSave();
+startLeaveSave(secondary ? { saved: async () => { handOffComposer(); await leaveSaved(); } } : undefined);
 
 /* THE NETWORK'S RETURN, TO THE LOCAL ENGINE — a capability of the WINDOW, like the arms above.
    The engine's re-dial ladder otherwise holds a dead connection for up to five minutes after the
    network is back; `network-return.ts` carries the reasoning. Asked per event, because the door
    can change while the window stays open, and outside the app there is no bridge to ask. */
-startNetworkReturnRelay({
+if (secondary?.kind !== "reader" && secondary?.kind !== "compose") startNetworkReturnRelay({
   target: window,
   isLocalDoor: async () => bridgeAvailable() && (await engineStatus()).mode === "local",
   post: (path, init) => bridgeFetch(path, init),

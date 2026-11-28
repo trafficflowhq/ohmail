@@ -6,19 +6,25 @@
  */
 import { useConversationColumn } from "./conversation-column.js";
 import type { EngineMessage } from "@ohmail/wire";
-import { memo, useEffect, useRef, type MutableRefObject, type WheelEvent } from "react";
+import { memo, useEffect, useRef, type MutableRefObject, type ReactNode, type WheelEvent } from "react";
 import { JumpBack } from "@ohmail/ui/base";
 import { Sheet } from "@ohmail/ui/mail";
 import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohmail/app-logic/reader";
+import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
+import { ListMoveContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
 import type { FrameCommands, PaneProps, Route } from "../frame/contract.js";
 import { useText, useTextLookup } from "../text/index.js";
-import { useNewEvent } from "../calendar/use-new-event.js";
+import { letterEventSeed, useNewEvent } from "../calendar/use-new-event.js";
 import { NONE } from "../host/index.js";
+import { usePlaceLiveArgs } from "../frame/place-live.js";
+import { useWindowHost } from "../frame/windows.js";
 import { useReaderOpen } from "../frame/commands.js";
 import { useOwnAddresses } from "../frame/room.js";
+import { usePlaceListOwn } from "../place-list/own.js";
 import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
 import { ActionBar, type PanelRoom } from "./actions/ActionBar.js";
+import { useReaderWindow } from "./actions/LetterMenu.js";
 import { RunReadingHead } from "./actions/ReplyRun.js";
 import { Blank, GoneLetter, type ReadingBack } from "./blank/Blank.js";
 import { Contact } from "./contact/Screening.js";
@@ -37,6 +43,7 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   const search = useText("search");
   const drafts = useText("drafts");
   const readerOpen = useReaderOpen();
+  const detached = useWindowHost()?.current?.kind === "reader";
   /* The keyboard stood on the column's scroller when the letter it showed left: the next letter's takes it. */
   const keyboard = useRef(false);
   const blank = route.open === null;
@@ -59,7 +66,7 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
         : tp.has(route.place)
           ? tp(route.place)
           : "";
-  return (
+  const conversation = (
     <Conversation
       key={`${readerOpen}:${route.wholeThread ? "thread" : "message"}:${route.open}`}
       route={route}
@@ -71,6 +78,19 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
       from={from}
       keyboard={keyboard}
     />
+  );
+  return detached ? <DetachedReader>{conversation}</DetachedReader> : conversation;
+}
+
+function DetachedReader({ children }: { children: ReactNode }) {
+  const args = usePlaceLiveArgs();
+  const { verbs } = usePlaceVerbs(args, usePlaceListOwn(), []);
+  return (
+    <ListMoveContext.Provider
+      value={(message, destination) => verbs.onMessageAction(`move:${destination}`, message, "letter")}
+    >
+      {children}
+    </ListMoveContext.Provider>
   );
 }
 
@@ -123,23 +143,22 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   } = view;
   const back = phone ? readerBack(from, text("reader")("back"), commands, route) : undefined;
   const calendarAction = useCalendarAction(opened, host.features.calendar !== NONE);
+  const readerWindow = useReaderWindow(opened);
   if (opened === null && state === "gone") return <GoneLetter back={back} />;
   if (opened === null) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
   const mailbox = view.mailboxWord(opened.mailboxId);
   const threaded = messages.length > 1;
-  const squaresPlace = phone ? "top" : narrow ? "heading" : "column";
-  const squares = threaded && (
-    <Squares messages={messages} walk={walk} place={squaresPlace} column={scroller.current} />
-  );
+  const squares = threadSquares(messages, walk, scroller.current, phone, narrow);
   const latest = newestFirst ? 0 : messages.length - 1;
   const eachSubject = readSubjectDisplay(host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   return (
     <div
       className="rd-column"
-      data-read-column=""
+      data-read-column={opened.id}
       data-reader-actions={replyVerbs === null && step === null ? "" : undefined}
       ref={view.columnRoot}
+      onContextMenu={readerWindow.onContextMenu}
       onWheel={(event) => scrollConversation(event, scroller.current)}
       role={step ? "dialog" : undefined}
       aria-modal={step ? true : undefined}
@@ -213,8 +232,21 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         <InlineReply reply={reply} letters={messages.map((m) => m.id)} keysHere={keysHere} />
       </Sheet>
       <Contact person={person} onClose={closeCard} />
+      {readerWindow.menu}
     </div>
   );
+}
+
+function threadSquares(
+  messages: readonly EngineMessage[],
+  walk: ThreadWalk,
+  column: HTMLElement | null,
+  phone: boolean,
+  narrow: boolean,
+) {
+  if (messages.length < 2) return null;
+  const place = phone ? "top" : narrow ? "heading" : "column";
+  return <Squares messages={messages} walk={walk} place={place} column={column} />;
 }
 
 function readerBack(from: string, fallback: string, commands: FrameCommands, route: Route): ReadingBack {
@@ -230,24 +262,11 @@ function useCalendarAction(letter: EngineMessage | null, enabled: boolean) {
   const allowed =
     enabled && letter !== null && letter.sensitivity?.sensitive !== true && !isProtected(letter);
   const create = useNewEvent(
-    allowed
-      ? {
-          title: letter.subject,
-          guests: letterGuests(letter, own),
-        }
-      : undefined,
+    allowed ? letterEventSeed(letter, own) : undefined,
+    false,
+    allowed ? letter.id : undefined,
   );
   return allowed && create ? () => create() : undefined;
-}
-
-function letterGuests(letter: EngineMessage, own: readonly string[]) {
-  const seen = new Set(own.map((address) => address.toLowerCase()));
-  return [letter.from, ...letter.to, ...letter.cc].flatMap(({ address, name }) => {
-    const key = address.trim().toLowerCase();
-    if (!key.includes("@") || seen.has(key)) return [];
-    seen.add(key);
-    return [{ address: address.trim(), name: name ?? null }];
-  });
 }
 
 /** The way back to a conversation's latest message, standing while the column is far from it. */

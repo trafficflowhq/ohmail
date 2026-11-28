@@ -62,6 +62,7 @@ export function TrashList({ plan }: PaneProps) {
             return (
               <MailRow
                 key={r.id}
+                messageId={r.id}
                 {...pick}
                 {...contact.rowProps(r.from, r.id)}
                 who={who}

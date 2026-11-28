@@ -154,6 +154,19 @@ export interface ComposePrefill {
 /** Every owner's scratch key starts here. Exported so sign-out can sweep them. */
 export const COMPOSE_DRAFT_PREFIX = "ohmail.ui.compose.";
 
+export { receiveComposeWindowFiles } from "./compose-window-files.js";
+
+/** Seed a fresh compose unit before opening the window that owns it. */
+export function stageComposeWindowDraft(
+  scope: StorageScope, id: string, letter: { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string },
+): (() => void) | null {
+  const key = `${COMPOSE_DRAFT_PREFIX}${scopeSuffix(scope)}.${id}`;
+  const { to, cc, bcc, subject, body } = letter;
+  const fields = { ...EMPTY_COMPOSE, to: to.join(", "), cc: cc.join(", "), bcc: bcc.join(", "), subject, body };
+  if (durableSet(key, JSON.stringify(fields), "compose.draft") !== "stored") return null;
+  return () => { durableRemove(key, "compose.draft"); };
+}
+
 export function composeDraftKey(owner: StorageScope): string {
   return `${COMPOSE_DRAFT_PREFIX}${scopeSuffix(owner)}.${composerId()}`;
 }
@@ -167,17 +180,20 @@ export function composeDraftKey(owner: StorageScope): string {
 export const COMPOSER_KEY = "ohmail.compose.composer";
 let composerInMemory: string | null = null;
 let hostComposer: string | null = null;
+let isolatedComposer = false;
 
 /**
  * A COMPOSER THE HOST NAMES. The desktop is one window whose `sessionStorage` does not outlive the
  * app, and a quit need not fire `pagehide`, so its window names itself the composer during render,
  * as it names whose storage this is. Not id-shaped is treated as absent.
  */
-export function setComposerScope(scope: string | null): void {
+export function setComposerScope(scope: string | null, isolated = false): void {
+  isolatedComposer = isolated;
   hostComposer = scope !== null && /^[A-Za-z0-9_-]{1,64}$/.test(scope) ? scope : null;
 }
 
 export function composerId(): string {
+  if (reminted !== null && isolatedComposer) return reminted;
   if (hostComposer !== null) return hostComposer;
   if (reminted !== null) return reminted;
   try {
@@ -222,11 +238,13 @@ export function onComposeStorageChanged(owner: StorageScope, check: () => void):
   };
 }
 
-function removeComposeBuffer(owner: StorageScope): void {
+function removeComposeBuffer(owner: StorageScope): boolean {
   if (durableRemove(composeDraftKey(owner), "compose.draft") === "stored") {
     // The browser's storage event only reaches other windows.
     composeRemovals.dispatchEvent(new Event(scopeSuffix(owner)));
+    return true;
   }
+  return false;
 }
 
 function readUnit(keys: readonly string[]): (string | null)[] {
@@ -331,6 +349,19 @@ function moveUnit(from: readonly string[], to: readonly string[], unit = readUni
   return acceptUnit(to, unit, () => removeUnit(from, unit));
 }
 
+/** Transfer the existing session, row binding and buffer together, using the recovery store's move. */
+export function moveComposeWindow(owner: StorageScope, from: string, to: string): boolean {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(from) || !/^[A-Za-z0-9_-]{1,64}$/.test(to) || from === to) return false;
+  try {
+    const scope = scopeSuffix(owner);
+    const next = unitKeys(`${scope}.${to}`);
+    if (readUnit(next).some((part) => part !== null)) return false;
+    return moveUnit(unitKeys(`${scope}.${from}`), next);
+  } catch {
+    return false;
+  }
+}
+
 function removeUnit(keys: readonly string[], unit: readonly (string | null)[]): boolean {
   const removed: number[] = [];
   for (let index = 0; index < keys.length; index += 1) {
@@ -366,17 +397,69 @@ function closedVersion({ unit }: ClosedCompose) {
   return { row, revision: holds.rev, edited, saved };
 }
 
+function composerKeys(prefix: string): string[] {
+  return Object.keys(window.localStorage).filter((key) => key.startsWith(prefix));
+}
+
+export type RecoveredComposeRow = { fields: ComposeFields; revision: string };
+
+function takeClosedComposeRow(owner: string, row: string): RecoveredComposeRow | null {
+  const prefix = handoffPrefix(owner);
+  const own = unitKeys(`${owner}.${composerId()}`);
+  for (const key of composerKeys(prefix).reverse()) {
+    const raw = handoffs.get(key);
+    const unit = decodeUnit(raw);
+    if (raw === null || unit === null || unit[1] !== row) continue;
+    const version = closedVersion({ key, raw, unit, ownTab: false });
+    if (!version?.edited) continue;
+    const fields = decodeComposeDraft(unit[2]);
+    if (acceptUnit(own, unit, () => handoffs.get(key) === raw && handoffs.remove(key) === "stored")) {
+      return { fields, revision: version.revision };
+    }
+  }
+  return null;
+}
+
+/** Claim same-row edits from a closed editor, then open them before releasing the recovery lock. */
+export function recoverClosedComposeRow(
+  owner: StorageScope,
+  row: string,
+  stillCurrent: () => boolean,
+  open: (recovered: RecoveredComposeRow | null) => void,
+): void {
+  const scope = scopeSuffix(owner);
+  let hasHandoffs = false;
+  try { hasHandoffs = composerKeys(handoffPrefix(scope)).length > 0; } catch { /* Storage refused. */ }
+  if (!hasHandoffs) {
+    if (stillCurrent()) open(null);
+    return;
+  }
+  let ran = false;
+  const recover = () => {
+    ran = true;
+    if (!stillCurrent()) return;
+    let recovered = null;
+    try { recovered = takeClosedComposeRow(scope, row); } catch { /* A refused jar leaves the closed copy alone. */ }
+    open(recovered);
+  };
+  const locks = composerLocks();
+  if (locks === null) recover();
+  else void locks.request(RECOVERY_LOCK, {}, recover).catch(() => {
+    if (!ran && stillCurrent()) open(null);
+  });
+}
+
 function adoptClosedComposer(
-  owner: string, own: readonly string[], live?: ReadonlySet<string>, offer?: OfferComposer,
+  owner: string, own: readonly string[], live?: ReadonlySet<string>, offer?: OfferComposer, ownOnly = false,
 ): boolean {
   const prefix = handoffPrefix(owner);
   const mine = prefix + composerId();
-  const keys = [mine, ...Object.keys(window.localStorage).filter((key) => key !== mine && key.startsWith(prefix))];
+  const keys = [mine, ...composerKeys(prefix).filter((key) => key !== mine)];
   const candidates: ClosedCompose[] = [];
   for (const key of keys) {
     const source = key.slice(prefix.length).split(":", 1)[0]!;
     const ownTab = source === composerId();
-    if (!ownTab && live?.has(composerLockName(source))) continue;
+    if (!ownTab && (ownOnly || live?.has(composerLockName(source)))) continue;
     const raw = window.localStorage.getItem(key);
     if (raw === null) continue;
     const unit = decodeUnit(raw);
@@ -430,6 +513,7 @@ function adoptClosedComposer(
     if (accepted && !selected.ownTab) unannounced.add(owner);
     return accepted;
   }
+  if (ownOnly) return false;
   const legacy = unitKeys(owner);
   const unit = readUnit(legacy);
   if (hasRecoveryContent(unit[2])) return moveUnit(legacy, own, unit);
@@ -451,7 +535,7 @@ function adoptHandoff(owner: StorageScope): void {
   armHandoff();
   try {
     const own = unitKeys(`${o}.${composerId()}`);
-    if (!holdsMessage(readUnit(own))) adoptClosedComposer(o, own);
+    if (!holdsMessage(readUnit(own))) adoptClosedComposer(o, own, undefined, undefined, isolatedComposer);
   } catch { /* the browser can refuse storage reads */ }
 }
 
@@ -540,7 +624,7 @@ const LEFT_LOCK_WAIT_MS = 2_000;
 const LOCK_ANSWER_MS = 3_000;
 
 function composerLocks(): ComposerLocks | null {
-  if (hostComposer !== null || typeof navigator === "undefined") return null;
+  if ((hostComposer !== null && !isolatedComposer) || typeof navigator === "undefined") return null;
   try {
     const l = (navigator as { locks?: Partial<ComposerLocks> }).locks;
     return typeof l?.request === "function" && typeof l.query === "function" ? l as ComposerLocks : null;
@@ -668,6 +752,12 @@ export function whenComposerReady(
     return () => {};
   }
   const o = scopeSuffix(owner);
+  if (isolatedComposer) {
+    armHandoff();
+    let live = true;
+    void claimComposer(locks).then(() => { if (live) ready(); });
+    return () => { live = false; };
+  }
   let r = recoveries.get(o);
   if (r === undefined) {
     const defer = offer && ((restore: () => boolean, available: () => boolean) => {
@@ -711,6 +801,7 @@ export function resetComposerForTest(): void {
   detachedUnits.clear();
   composerInMemory = null;
   hostComposer = null;
+  isolatedComposer = false;
   reminted = null;
   composerLocked = false;
   claim = null;
@@ -835,7 +926,7 @@ function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
  * lost decision, so it raises the same notice. Nothing else changes here: there is no undo window
  * over a compose to degrade, and the draft still lives in React state for the length of the tab.
  */
-export function writeComposeDraft(f: ComposeFields, scope: StorageScope): void {
+export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolean {
   /**
    * "EMPTY" IS ABOUT THE TEXT, and `fromMailboxId` deliberately does not count. A sender pick on a form with nothing
    * written in it is not a draft — persisting it would turn every visit to Compose into a stored buffer, and it would
@@ -847,8 +938,7 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): void {
    */
   if (f.to === "" && f.cc === "" && f.bcc === "" && f.subject === "" && f.body === ""
     && !hasDraftVersionWords(f.draftVersions) && f.forwardSources === undefined) {
-    removeComposeBuffer(scope);
-    return;
+    return removeComposeBuffer(scope);
   }
   // Original forwarded files can be read again from their saved references. Picked files need a warning.
   const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
@@ -859,7 +949,7 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): void {
   const holds = rowHoldsOf(composeDraftKey(scope));
   const creates = createsOf(composeDraftKey(scope));
   const stored = { ...locked, ...(holds !== null ? { holds } : {}), ...(creates.length > 0 ? { creates } : {}) };
-  durableSet(composeDraftKey(scope), JSON.stringify(stored), "compose.draft");
+  return durableSet(composeDraftKey(scope), JSON.stringify(stored), "compose.draft") === "stored";
 }
 
 /* THE KEYS OF THE CREATES THE COMPOSER CLAIMS for the message in the buffer, kept inside it like the
@@ -1076,6 +1166,34 @@ export function readComposeRow(owner: StorageScope): string | null {
     return held !== null && held.length > 0 ? held : null;
   } catch {
     return composeRowInMemory.get(composeRowKey(owner)) ?? null;
+  }
+}
+
+const DETACHED_COMPOSER = "detached-";
+
+export function mintDetachedComposer(): string {
+  return DETACHED_COMPOSER + crypto.randomUUID();
+}
+
+/** The row binding moves with the draft. The window host determines which of these editors is still open. */
+export function detachedComposeEditors(owner: StorageScope, row: string): string[] {
+  const prefix = `${COMPOSE_ROW_PREFIX}${scopeSuffix(owner)}.`;
+  try {
+    return composerKeys(prefix + DETACHED_COMPOSER)
+      .filter((key) => handoffs.get(key) === row)
+      .map((key) => key.slice(prefix.length));
+  } catch {
+    return [];
+  }
+}
+
+/** Browser ownership remains authoritative if its window cannot be raised from this browsing group. */
+export async function detachedComposeEditorIsLive(id: string): Promise<boolean> {
+  try {
+    const held = (await composerLocks()?.query())?.held;
+    return held?.some(({ name }) => name === composerLockName(id)) ?? false;
+  } catch {
+    return false;
   }
 }
 

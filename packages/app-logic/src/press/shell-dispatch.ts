@@ -194,6 +194,7 @@ export function useShellDispatch({
   const rosterRef = useRef<RosterState>({ kind: "pending" });
   const deleting = useDeleteUndo({
     scope,
+    owner: () => engine.outboxOwner(),
     /* THE FIFTH DOOR, WRAPPED AT THE DEP AND NOT AT THE PRESS. The delete arm below opens a
        window rather than dispatching, so the mutation leaves from `delete-undo.ts` — after the
        undo window closes, and for a selection in a batch. Wrapping the injected dispatcher is
@@ -250,6 +251,7 @@ export function useShellDispatch({
    */
   const restoring = useDeleteUndo({
     scope,
+    owner: () => engine.outboxOwner(),
     verb: "restore",
     /* THE DISPATCH RAISES THE PLACE SENTENCE, because that is the one moment the place is known
        — see `restoreDispatch`, where the alternative (a second call at the press) is named as
@@ -300,6 +302,7 @@ export function useShellDispatch({
    */
   useDeleteIntentReplay({
     scope,
+    liveOwners: () => engine.liveOutboxOwners(),
     /* THROUGH `fileAndRefresh`, LIKE EVERY OTHER FILING DISPATCH: a replayed delete moves mail,
        so the count the filing strip renders is stale until the facts are re-read. */
     /* AND IT IS `replayDelete`, NOT `mutate`: by this launch the row may be gone from the mirror

@@ -70,6 +70,7 @@ interface RegisteredDoor {
   openings?: Array<(value: unknown) => void>;
   calendarRequests?: Array<number | undefined>;
   calendarWrites?: Array<{ url: string; body: unknown; key: string | undefined; session: number | undefined }>;
+  companion?: { kind: "mail" | "cal"; targets: unknown[] };
   cloudChecked?: boolean;
 }
 interface RequestBody {
@@ -82,6 +83,7 @@ interface RequestBody {
   url?: string;
   body?: number[];
   headers?: Array<[string, string]>;
+  target?: unknown;
 }
 const host = globalThis as unknown as {
   __TAURI_INTERNALS__?: {
@@ -141,13 +143,16 @@ async function answer(door: RegisteredDoor, method: string, url: string): Promis
   if (door.calendarWrites && method === "POST") {
     if (url === "/calendar/writes") return encode(200, { write: null, events: [] });
     if (url === "/calendar/proposals") return encode(200, { status: "sent" });
-    if (url.startsWith("/local/window/outbox?")) return encode(200, {});
   }
   if (url.startsWith("/consent")) return encode(200, { seedConfirmedAt: CONNECTED });
   return encode(404, { error: { code: "not_found" } });
 }
 
 async function mountRegisteredWindow(door: RegisteredDoor = {}): Promise<void> {
+  type OutboxKey = { type: string; id: string };
+  type OutboxRow = OutboxKey & { entity: unknown };
+  const outbox = new Map<string, OutboxRow>();
+  const outboxKey = ({ type, id }: OutboxKey) => `${type}:${id}`;
   const callbacks: Array<(value: unknown) => void> = [];
   host.__TAURI_INTERNALS__ = {
     transformCallback: (callback) => callbacks.push(callback),
@@ -163,6 +168,10 @@ async function mountRegisteredWindow(door: RegisteredDoor = {}): Promise<void> {
         return request.set.alerts.map(({ id }) => id);
       }
       if (command === "open_link" && request?.key) door.browserPlaces?.push(request);
+      if (command === "open_secondary_window") {
+        door.companion?.targets.push(request?.target);
+        return true;
+      }
       if (command !== "engine_request") return null;
       const method = (request?.method ?? "GET").toUpperCase();
       const url = request?.url ?? "";
@@ -170,6 +179,13 @@ async function mountRegisteredWindow(door: RegisteredDoor = {}): Promise<void> {
       const raw = request?.body?.length ? new TextDecoder().decode(Uint8Array.from(request.body)) : "";
       const body = raw ? JSON.parse(raw) : null;
       asked.push({ method, url, body });
+      if (url.startsWith("/local/window/outbox?")) {
+        if (method === "POST") {
+          for (const row of (body.puts ?? []) as OutboxRow[]) outbox.set(outboxKey(row), row);
+          for (const row of (body.deletes ?? []) as OutboxKey[]) outbox.delete(outboxKey(row));
+        }
+        return encode(200, { rows: [...outbox.values()], next: null });
+      }
       if (url === "/calendar/settings" && method === "PATCH" && door.calendarSetup) {
         door.calendarSetup.enabled = body.enabled;
       }
@@ -181,7 +197,10 @@ async function mountRegisteredWindow(door: RegisteredDoor = {}): Promise<void> {
       return answer(door, method, url);
     },
   };
-  window.location.hash = "#/ohbox";
+  if (door.companion) {
+    const { kind } = door.companion;
+    window.history.replaceState(null, "", `/?window=${kind}&windowOwner=${MB.id}${kind === "cal" ? "#/cal/week" : "#/ohbox"}`);
+  } else window.location.hash = "#/ohbox";
   hostEl = document.createElement("div");
   document.body.append(hostEl);
   root = createRoot(hostEl);
@@ -217,7 +236,7 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   hostEl?.remove();
   delete host.__TAURI_INTERNALS__;
-  window.location.hash = "";
+  window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -370,6 +389,28 @@ const managedCalendar: EngineStatus = {
   ...STANDALONE, mode: "cloud", flavor: "managed", cloudUrl: "https://api.example.invalid",
   accountId: MB.id, noticeDocument: 1, noticeSession: 2,
 };
+
+it("opens Calendar account settings in main from a Calendar companion", async () => {
+  vi.stubGlobal("innerWidth", 1440);
+  const targets: unknown[] = [];
+  await mountRegisteredWindow({
+    status: managedCalendar,
+    companion: { kind: "cal", targets },
+    calendarSetup: { enabled: false, ways: ["icloud"] },
+  });
+  const desktop = within(hostEl);
+  await click(await desktop.findByRole("button", { name: "Connect a calendar" }));
+  expect(targets).toEqual([{ kind: "settings", owner: MB.id, route: "#/cal/calendars/calaccounts" }]);
+  expect(window.location.hash).toBe("#/cal/week");
+  expect(asked.some(({ method, url }) => method === "PATCH" && url === "/calendar/settings")).toBe(false);
+});
+
+it("keeps the mailbox settings import offer in main", async () => {
+  await mountRegisteredWindow({ companion: { kind: "mail", targets: [] } });
+  expect(hostEl.querySelector(".fr-frame")).not.toBeNull();
+  expect(profileTraffic("GET")).toEqual([]);
+  expect(card()).toBeNull();
+});
 
 it("shows the connected Cloud mailbox during the desktop copy's first replay", async () => {
   vi.stubGlobal("innerWidth", 1440);

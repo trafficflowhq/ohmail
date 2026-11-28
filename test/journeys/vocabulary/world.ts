@@ -1,9 +1,9 @@
 import { ohbox, reads, receipts, waiting } from "@ohmail/testing";
 import { and, eq } from "drizzle-orm";
 import { storedTimeOf } from "@ohmail/cal-core";
-import { calAttendees, calCalendars, calConnections, calEvents, folderState, mailboxes, mailboxFolders, messages } from "@trafficflow/db";
+import { accountSettings, calAttendees, calCalendars, calConnections, calEvents, folderState, mailboxes, mailboxFolders, messages, messageStates, messageTags, tags } from "@trafficflow/db";
 import type { Db } from "@trafficflow/services";
-import { seedBody, seedContact, seedMailbox, seedMessage, seedRule, seedThread } from "../../../packages/api/test/helpers.js";
+import { seedBody, seedContact, seedMailbox, seedMessage, seedRule, seedSearchDocuments, seedThread } from "../../../packages/api/test/helpers.js";
 
 /**
  * The world a journey starts in, said once and planted by whichever planter the setting has.
@@ -18,6 +18,11 @@ export interface ConversationSpec {
   /** How many letters the conversation holds (default 1). */
   letters?: number;
   unread?: boolean;
+  folder?: string;
+  tag?: string;
+  triage?: "reply_later" | "set_aside" | "bubbled_up";
+  ageDays?: number;
+  authVerdict?: "fail";
   /** The account deleted the letters from their original pile. */
   deleted?: boolean;
   /** The newest letter's text. */
@@ -29,6 +34,7 @@ export interface ConversationSpec {
 export interface WorldSpec {
   mailbox?: { address: string };
   conversations: ConversationSpec[];
+  searchDocuments?: boolean;
   /** Rules the account already has: mail from `from` is filed into `pile`. */
   rules?: Array<{ from: { address: string }; pile: Pile }>;
 }
@@ -38,6 +44,8 @@ export interface Planted {
   from: string;
   subject: string;
   messageIds: string[];
+  folderId?: string;
+  tagId?: string;
 }
 
 export interface Planter {
@@ -168,8 +176,20 @@ export function apiPlanter(db: Db, account: { accountId: string }, now: () => Da
       let age = spec.conversations.length * 10;
       for (const conv of spec.conversations) {
         const count = conv.letters ?? 1;
-        const newest = new Date(now().getTime() - age * 60_000);
+        const newest = new Date(now().getTime() - age * 60_000 - (conv.ageDays ?? 0) * 86_400_000);
         age -= 10;
+        const folder = conv.folder ?? FOLDER[conv.pile];
+        let folderId: string | undefined;
+        if (conv.folder && !folder.startsWith("ohmail/")) {
+          const [filed] = await db.insert(mailboxFolders).values({ accountId: account.accountId, mailboxId: box, folder })
+            .returning({ id: mailboxFolders.id });
+          folderId = filed!.id;
+          const enabled = { foldersEnabledAt: now() };
+          await db.insert(accountSettings).values({ accountId: account.accountId, ...enabled })
+            .onConflictDoUpdate({ target: accountSettings.accountId, set: enabled });
+        }
+        const tagId = conv.tag ? (await db.insert(tags).values({ accountId: account.accountId, name: conv.tag, hue: "blue" })
+          .returning({ id: tags.id }))[0]!.id : undefined;
         // Somebody waiting in the Screener is nobody the account knows yet.
         if (conv.pile !== "screener") await seedContact(db, { accountId: account.accountId, address: conv.from.address, name: conv.from.name });
         const threadId = await seedThread(db, {
@@ -181,7 +201,7 @@ export function apiPlanter(db: Db, account: { accountId: string }, now: () => Da
           const last = i === count - 1;
           const { id } = await seedMessage(db, {
             accountId: account.accountId, mailboxId: box, threadId, subject: conv.subject,
-            fromAddress: conv.from.address, folder: conv.deleted ? "Trash" : FOLDER[conv.pile],
+            fromAddress: conv.from.address, folder: conv.deleted ? "Trash" : folder,
             date: new Date(newest.getTime() - (count - 1 - i) * 60_000),
             unread: last ? conv.unread ?? true : false,
             snippet: last ? (conv.text ?? "A short letter.").slice(0, 80) : "An earlier letter.",
@@ -189,18 +209,26 @@ export function apiPlanter(db: Db, account: { accountId: string }, now: () => Da
           // The helper seeds no sender name; the row is named by it.
           await db.update(messages).set({
             fromName: conv.from.name, ...(conv.deleted ? { deletedAt: now() } : {}),
+            ...(conv.authVerdict ? { authVerdict: conv.authVerdict } : {}),
           }).where(eq(messages.id, id));
           if (conv.deleted) {
-            await db.update(folderState).set({ trashedFrom: FOLDER[conv.pile] }).where(eq(folderState.messageId, id));
+            await db.update(folderState).set({ trashedFrom: folder }).where(eq(folderState.messageId, id));
           }
+          if (conv.triage) await db.insert(messageStates).values({
+            accountId: account.accountId, messageId: id, state: conv.triage,
+            bubbleUpAt: conv.triage === "bubbled_up" ? new Date(now().getTime() + 86_400_000) : null,
+          });
+          if (tagId) await db.insert(messageTags).values({ accountId: account.accountId, messageId: id, tagId });
           await seedBody(db, {
             messageId: id, text: last ? conv.text ?? "A short letter." : "An earlier letter.",
             html: last ? conv.html ?? null : null,
           });
           ids.push(id);
         }
-        out.push({ from: conv.from.name, subject: conv.subject, messageIds: ids });
+        out.push({ from: conv.from.name, subject: conv.subject, messageIds: ids,
+          ...(folderId === undefined ? {} : { folderId }), ...(tagId === undefined ? {} : { tagId }), });
       }
+      if (spec.searchDocuments) await seedSearchDocuments(db, account.accountId);
       return out;
     },
   };

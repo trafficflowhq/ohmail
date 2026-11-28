@@ -6,6 +6,7 @@ import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions"
 import { awaitsReplyCopy, moveTargetsOf, readIsItsRelease } from "@ohmail/app-logic/reader";
 import { Dialog, type IconName } from "@ohmail/ui/base";
 import { MovePicker, Row, type RowProps } from "@ohmail/ui/mail";
+import { useMessageWindow } from "../frame/windows.js";
 import { FrameContext } from "../frame/commands.js";
 import { MailRowMenu, type ContextItem, type MenuTarget } from "../frame/ContextMenu.js";
 import { TagPicker } from "../tags/TagPicker.js";
@@ -45,6 +46,7 @@ export function useMailRowItems(
   actions: LetterMenuActions,
   selectedIds: readonly string[],
   extras: readonly ContextItem[] = [],
+  windowItem?: ContextItem,
 ) {
   const t = useText("ohbox");
   const screening = useText("screening");
@@ -52,14 +54,14 @@ export function useMailRowItems(
   const engine = useContext(FrameContext)?.api.host.engine;
   const pendingReplyCopy = selectedIds.some((id) => awaitsReplyCopy(engine?.store, id));
   let group = 0;
-  const items: ContextItem[] = [];
+  const items: ContextItem[] = windowItem ? [windowItem] : [];
   for (const [id, word, icon, nextGroup] of LETTER_ACTIONS) {
     const action = actions[id];
     if (action) {
       items.push({
         label: (id === "screen" ? screening : id === "read" ? reader : t)(word),
         icon,
-        apart: nextGroup !== group,
+        apart: nextGroup !== group || (items.length === 1 && Boolean(windowItem)),
         ...(typeof action === "function" ? { onPress: action } : action),
         ...(pendingReplyCopy && (id === "later" || id === "park")
           ? {
@@ -96,10 +98,13 @@ export function MailRow({
 }) {
   const [target, setTarget] = useState<MenuTarget | null>(null);
   const hasMenu = Boolean(props.onOpen || menuItems || actions);
+  const windows = useMessageWindow(actions?.message.id);
   return (
     <>
       <Row
         {...props}
+        messageId={actions?.message.id ?? props.messageId}
+        onDoubleOpen={windows?.onPress}
         onMenu={
           props.onMenu ??
           (hasMenu
@@ -115,6 +120,7 @@ export function MailRow({
           target={target}
           actions={actions}
           items={menuItems?.(target) ?? []}
+          windowItem={windows ? { ...windows, icon: "expand" } : undefined}
           open={props.onOpen}
           picked={props.picked}
           pick={props.selection}
@@ -129,6 +135,7 @@ function LetterRowMenu({
   target,
   actions,
   items,
+  windowItem,
   open,
   picked,
   pick,
@@ -137,6 +144,7 @@ function LetterRowMenu({
   target: MenuTarget;
   actions?: RowMenuActions;
   items: readonly ContextItem[];
+  windowItem?: ContextItem;
   open?: () => void;
   picked?: boolean;
   pick?: RowProps["selection"];
@@ -195,6 +203,7 @@ function LetterRowMenu({
     },
     actions?.filingIds ?? (message ? [message.id] : []),
     items,
+    windowItem,
   );
   if (ask && verbs && message) {
     return (

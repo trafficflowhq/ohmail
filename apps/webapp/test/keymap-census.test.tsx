@@ -175,7 +175,7 @@ describe("the keymap census — the one table, surface by surface", () => {
       "r", "shift+r", "shift+f", "a", "e", "b", "s", "m", "d",
       "t", "x", "u", "shift+i", "shift+u",
       // list & app
-      "j", "k", "Enter", "c", "?", "Escape",
+      "j", "k", "Enter", "c", "?", "Escape", "mod+shift+.",
     ]);
     const caps = sheetRows().flatMap((row) => row.chords);
     expect(sheetRows().find(({ label }) => label === messages.triage.keyReplyRun)?.chords).toContain(cap("f"));

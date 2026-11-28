@@ -164,6 +164,7 @@ export function EngineProvider({
   drawMail,
   edgeOwner,
   firstHello,
+  localWakes,
   children,
 }: {
   demo: boolean;
@@ -185,6 +186,7 @@ export function EngineProvider({
   edgeOwner?: string | null;
   /** The web shell shares its capability handshake with the wake stream. */
   firstHello?: () => Promise<ServerHello | null>;
+  localWakes?: (onWake: () => void) => () => void;
   children: ReactNode;
 }) {
   // A mode change after mount (a client-side navigation from `/` to `/?demo=1`, or the
@@ -666,6 +668,13 @@ export function EngineProvider({
       },
       // The service worker's push wake, heard by a tab with notifications on (web live only).
       pushWakes: cloudPushWakes(),
+      localWakes: (wake) => {
+        const stopNative = localWakes?.(wake);
+        const stopBrowser = engine.store.outboxNotices?.()?.listen((notice) => {
+          if (notice.t === "sync-committed") wake();
+        });
+        return () => { stopNative?.(); stopBrowser?.(); };
+      },
       // A return reads its delta first, then the rest a few at a time (web live only).
       lane: cloudLane(),
     });
@@ -673,7 +682,7 @@ export function EngineProvider({
       handshake.abort();
       stop();
     };
-  }, [engine, live, onSyncStatus, firstHello]);
+  }, [engine, live, localWakes, onSyncStatus, firstHello]);
 
   /**
    * THE ONE PLACE A BOUNDARY IS WATCHING. See the confirm's `.catch`: a throw from a detached

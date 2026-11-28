@@ -29,7 +29,7 @@ import type { UndoToastFn } from "./undo-door.js";
 import type { DisabledReason, KeyBinding } from "../keys/binding.js";
 import { isModalOpen } from "../session/modal-gate.js";
 import {
-  armDeleteIntent, disarmDeleteIntent, takeDeleteIntents,
+  armDeleteIntent, commitDeleteIntent, disarmDeleteIntent, readDeleteIntent, takeDeleteIntents,
   type DeleteIntent, type HeldVerb,
 } from "./delete-intents.js";
 import { UNDO_MS } from "./undo-window.js";
@@ -192,6 +192,8 @@ export interface DeleteUndoDeps {
    */
   refusal: (mailboxIds: ReadonlyArray<string | null | undefined>) => string | null;
   windowMs?: number;
+  /** The engine's existing renderer owner, where this journal is shared with other windows. */
+  owner?: () => string | null;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (h: ReturnType<typeof setTimeout>) => void;
   /** Epoch ms, for the durable intent's stamp. Injected so the TTL is testable. */
@@ -317,6 +319,7 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
   const commit = (pressId: string) => {
     const ids = forget(pressId);
     if (ids.length === 0) return;
+    if (deps.owner) commitDeleteIntent(pressId, scope);
     if (holdsThroughAnswer) for (const id of ids) answering.add(id);
     publish();
     dispatch(pressId, ids);
@@ -379,9 +382,13 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
          it atomically. Between this line and the dispatch there is a window in which the request
          has been reported done and not yet sent; the journal is what survives a tab closed inside
          it. Synchronous, and it cannot throw — see `delete-intents.ts`. */
-      /* THE VERB RIDES THE ROW. `"delete"` is the default, so a caller that says nothing writes
-         exactly the shape previous builds wrote and a replay in an OLDER build reads it. */
-      const written = armDeleteIntent({ id: pressId, messageIds: ids, at: clock(), kind: deps.verb ?? "delete" }, scope);
+      const at = clock();
+      const owner = deps.owner?.();
+      const written = armDeleteIntent({
+        id: pressId, messageIds: ids, at, kind: deps.verb ?? "delete",
+        ...(owner ? { owner } : {}),
+        ...(deps.owner ? { undoUntil: at + windowMs } : {}),
+      }, scope);
       /* A REFUSED JAR TAKES THE UNDO AWAY, NOT THE DELETE.
          The window is only reversible because nothing has been sent yet, and the only thing that
          made it safe to postpone was the record on disk. With no record, a tab closed inside the
@@ -448,6 +455,7 @@ export interface ReplayEnv {
   attempts?: number;
   retryMs?: number;
   wait?: (ms: number) => Promise<void>;
+  liveOwners?: () => Promise<ReadonlySet<string> | null>;
 }
 
 /** Three tries, two seconds apart — enough for a blip, short enough to still be this launch. */
@@ -495,8 +503,17 @@ async function attemptOne(
  * refusal ends in a sentence rather than a loop, and the record stands either way.
  */
 async function settlePress(
-  fn: HeldDispatch, intent: DeleteIntent, env: ReplayEnv | undefined,
+  fn: HeldDispatch, intent: DeleteIntent, env: ReplayEnv | undefined, scope: StorageScope, now: number,
 ): Promise<boolean> {
+  if (intent.undoUntil !== undefined) {
+    const live = intent.owner ? await env?.liveOwners?.() : null;
+    if (intent.owner && live?.has(intent.owner)) return false;
+    // If liveness is unavailable, the original Undo interval still belongs to its creator.
+    const remaining = intent.undoUntil - now;
+    if (live == null && remaining > 0) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, remaining); });
+    }
+  }
   let hydrated = false;
   if (env) {
     try { await env.hydrated(); hydrated = true; } catch { return false; }
@@ -506,7 +523,9 @@ async function settlePress(
   const attempts = env ? Math.max(1, env.attempts ?? REPLAY_ATTEMPTS) : 1;
   const pause = env?.wait ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
   const verb = intent.kind ?? "delete";
-  let owed = intent.messageIds.slice();
+  const current = intent.undoUntil === undefined ? intent : readDeleteIntent(intent.id, scope);
+  if (!current) return false;
+  let owed = current.messageIds.slice();
   for (let attempt = 1; ; attempt++) {
     /* THE JOURNALLED PRESS ID TRAVELS WITH EVERY ATTEMPT, and it is the whole of the restore's
        idempotency: this is the request whose first response was lost, so it arrives under the
@@ -571,7 +590,7 @@ export function replayDeleteIntents(
        it was recorded in, and clearing it early would drop the record of the messages still in
        flight. A press with anything still owed stays written down whole — the messages that did
        settle answer `not_found` on the next launch and settle again, which costs nothing. */
-    void settlePress(fn, intent, env).then((settled) => {
+    void settlePress(fn, intent, env, scope, nowMs).then((settled) => {
       if (settled) disarmDeleteIntent(intent.id, scope);
     });
   }
@@ -739,6 +758,7 @@ export function useDeleteUndo(deps: Omit<DeleteUndoDeps, "onHeld">): {
   const queue = useMemo(
     () => createDeleteUndo({
       scope: owner.current,
+      ...(latest.current.owner ? { owner: () => latest.current.owner?.() ?? null } : {}),
       mutate: (id, pressId) => latest.current.mutate(id, pressId).then((res) => {
         if (pressVerdict(res as PressAnswer).kind === "applied") {
           setLandedIds((ids) => [...ids, id]);
@@ -818,6 +838,7 @@ export function useDeleteIntentReplay(opts: DeleteIntentReplayOptions): void {
     replayDeleteIntents(at.mutate, at.now(), owner.current, at.restore, {
       hydrated: () => latest.current.hydrated(),
       tell: (sentence) => latest.current.tell(sentence),
+      ...(at.liveOwners ? { liveOwners: at.liveOwners } : {}),
       get copy() { return latest.current.copy; },
       ...(at.attempts !== undefined ? { attempts: at.attempts } : {}),
       ...(at.retryMs !== undefined ? { retryMs: at.retryMs } : {}),

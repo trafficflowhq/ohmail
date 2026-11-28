@@ -18,6 +18,7 @@ import type { RichValue } from "@ohmail/app-logic/writing/rich-text";
 import type { Pictures, SendSurface } from "@ohmail/app-logic/write/files";
 import type { ComposedTime, ScheduleFiles } from "@ohmail/app-logic/write/later";
 import type { PaneProps } from "../frame/contract.js";
+import type { WindowOpening } from "../frame/windows.js";
 import type { None } from "../host/contract.js";
 import type { HostDevice } from "../host/device.js";
 import type { QuotedHistoryControl } from "./text/history-ports.js";
@@ -226,7 +227,6 @@ export interface Writing {
   readonly composeFrom: WriteFrom;
   /** The letter's row moved on another device (sent, deleted or changed there), or null. */
   readonly composeElsewhere: ComposeElsewhere | null;
-  /** The account refused to keep the draft. */
   readonly composeSaveRefused: boolean;
   /** The letter came back from the last session. */
   readonly composeResumed: boolean;
@@ -246,6 +246,8 @@ export interface Writing {
   /** Send now, or at `sendAt` (an ISO instant). The composition's gate decides; a press is never "sent". */
   readonly sendCompose: (sendAt?: string) => void;
   readonly closeCompose: () => void;
+  readonly detachingCompose?: boolean;
+  readonly detachCompose?: (id: string, open: WindowOpening["open"]) => Promise<boolean>;
   readonly discardKeepsCompose: () => "held" | "unknown" | null;
 
   /* The reply. */

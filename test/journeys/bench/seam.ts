@@ -96,6 +96,8 @@ export interface Person {
   /** Open a link someone handed this person (an invite's), as they open it; the answer's status where the window shows it. */
   follow(link: string): Promise<{ status: number | null }>;
   act(act: ActId, id: ControlId, found?: Found & { value?: string }): Promise<void>;
+  /** Right-click and read whether the window let the browser handle it. */
+  usesNativeMenu(id: ControlId, found?: Found, selectText?: boolean): Promise<boolean>;
   /** Wait until the control is on screen. */
   see(id: ControlId, found?: Found, ms?: number): Promise<void>;
   /** Wait until the control is not on screen. */
@@ -121,6 +123,9 @@ export interface Person {
   native(act: NativeActId, value?: string): Promise<void>;
   /** A second tab of the same window: the same cookies and storage, its own page. */
   tab(): Promise<Person>;
+  openWindow(act: ActId, id: ControlId, found?: Found): Promise<Person>;
+  openWindowByShortcut(id?: ControlId, found?: Found): Promise<Person>;
+  hasFocus(): Promise<boolean>;
   /** Choose the app's language as a person does. */
   speak(lang: Language): Promise<void>;
   /** Every address this window asked for, the refused ones included. */

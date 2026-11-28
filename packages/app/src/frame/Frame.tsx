@@ -19,7 +19,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { calendarRefusalSentence, type CalendarPort } from "@ohmail/app-logic/calendar";
@@ -47,6 +46,9 @@ import {
 import { useSignal, type Feed } from "./feeds.js";
 import { FrameParts } from "./FrameParts.js";
 import { FrameRoot } from "./FrameRoot.js";
+import { ConnectionHost } from "./ConnectionHost.js";
+import { ReportHost } from "./ReportHost.js";
+import { useProductWindowTitle, useReaderWindowActions, useWindowHost, WindowKeys } from "./windows.js";
 import { layoutPlan } from "./layout-plan.js";
 import { holdsItsReading, panesOf } from "./panes-of.js";
 import { RoomGate } from "./room.js";
@@ -62,21 +64,12 @@ import {
   isCalendarPlace,
   productOf,
 } from "./product.js";
-import { calendarDraftHomeOf, useRouteMemory } from "./route-memory.js";
-import { fragmentOf, hasLetterTail, routeOf } from "./route.js";
+import { calendarDraftHomeOf, routeSpot, useKeptReader, useRouteMemory } from "./route-memory.js";
+import { fragmentOf } from "./route.js";
+import { HOME, noticePlaceAt, useFrameAddress } from "./frame-address.js";
 import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
 import "./touch-keys.css";
-
-/** A place under its own word: what a kept letter is remembered by (a letter open under one tag is not another's). */
-const spot = (at: Pick<Route, "place" | "sub">): string => `${at.place}/${at.sub ?? ""}`;
-
-function noticePlaceAt(host: FrameHost, fragment: string) {
-  const notice = host.features.calendar === NONE ? undefined : host.features.calendar.notice;
-  return notice?.fragment === fragment ? notice.place : null;
-}
-
-const HOME: Route = { place: MAIL_HOME, sub: null, open: null, stage: null, words: {} };
 
 const calendarHome = (plan: LayoutPlan): Route => ({
   ...HOME,
@@ -89,6 +82,7 @@ function useCommands(
   plan: LayoutPlan,
   draft: { current: LinkedDraft | null },
   entered: Feed<EnteredTarget | null>,
+  report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
   const [held, setHeld] = useState(false);
@@ -98,31 +92,19 @@ function useCommands(
   now.current = route;
   const layout = useRef(plan);
   layout.current = plan;
-  const places = host.features.places;
-  const keeps = useCallback(
-    (at: Route): boolean => {
-      if (isCalendarPlace(at.place)) return false;
-      const place = places[at.place];
-      return place !== NONE && place.panes.kind === "columns" && place.panes.keepsOpen === true;
-    },
-    [places],
-  );
-  /* The address keeps each mail place's last open letter for the life of this frame. */
-  const kept = useRef(new Map<string, Pick<Route, "open" | "wholeThread">>());
-  if (keeps(route)) {
-    if (route.open === null) kept.current.delete(spot(route));
-    else kept.current.set(spot(route), { open: route.open, wholeThread: route.wholeThread });
-  }
+  const readerWindow = useReaderWindowActions(host, report);
+  const keptReader = useKeptReader(route, host.features.places);
   const memory = useRouteMemory(route, HOME);
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
       const next: Route = { sub: null, open: null, stage: null, words: {}, ...to };
       /* A way back that names no letter opens the one the place kept, where a column stands for it. */
       const again =
-        to.open === undefined && next.stage === null && layout.current.columns === 2 && keeps(next)
-          ? kept.current.get(spot(next))
+        to.open === undefined && next.stage === null && layout.current.columns === 2
+          ? keptReader(next)
           : undefined;
       const fragment = fragmentOf(again === undefined ? next : { ...next, ...again });
+      if (readerWindow?.go(next, now.current, fragment)) return;
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
@@ -137,7 +119,7 @@ function useCommands(
       setRailOpen(false);
       setOver(null);
     },
-    [host, keeps, entered],
+    [host, keptReader, entered, readerWindow],
   );
   /* One object while the host stands: a feature that keeps a command in an effect's list is not run again for it. */
   const commands: FrameCommands = useMemo(
@@ -155,6 +137,7 @@ function useCommands(
       closeSearch: () => go(memory.current.searchFrom),
       /* A draft waits for the current composer to give way. */
       write: function write(letter?: LinkedDraft) {
+        if (readerWindow?.write(letter)) return;
         if (host.device.address.heldBefore(fragmentOf({ ...HOME, place: "write" }), () => write(letter)))
           return;
         draft.current = letter ?? null;
@@ -199,7 +182,7 @@ function useCommands(
         go({ place: there.place, sub: ref.day, open, words: there.words });
       },
     }),
-    [go, host, draft, entered, memory],
+    [go, host, draft, entered, memory, readerWindow],
   );
   return { commands, railOpen, setRailOpen, held, over, readerOpen };
 }
@@ -232,33 +215,34 @@ function CalendarWriteReports({
 }
 
 function FrameBody({ host }: { host: FrameHost }) {
+  const windows = useWindowHost();
+  const current = windows?.current;
+  const detached = current?.kind === "reader" || current?.kind === "compose";
   const facts = useSignal(host.device.window);
   const look = useSignal(host.device.appearance);
   const address = host.device.address;
-  const fragment = useSyncExternalStore(address.subscribe, address.read, address.read);
-  const addressed = useMemo(() => routeOf(fragment), [fragment]);
-  const calendar = calendarOf(host);
-  const calendarOnly = calendar !== null && host.capabilities.products === "calendar";
-  const noticePlace = noticePlaceAt(host, fragment);
-  const folded =
-    calendar === null &&
-    noticePlace === null &&
-    (isCalendarPlace(addressed.place) || addressed.stage?.id === "calSetup");
-  const route =
-    calendarOnly && !isCalendarPlace(addressed.place)
-      ? calendarHome(layoutPlan(facts, undefined))
-      : folded
-        ? HOME
-        : addressed;
-  const placeHere = spot(route);
+  const { route, calendar, entry } = useFrameAddress(host, facts, current);
+  const placeHere = routeSpot(route);
   const [startupPlace, setStartupPlace] = useState<string | null>(() =>
     route.open === null ? placeHere : null,
   );
   const initialPlace = startupPlace === placeHere;
   if (startupPlace !== null && !initialPlace) setStartupPlace(null);
   const product = productOf(route.place);
+  useProductWindowTitle(windows, product);
   const layout = product === "mail" ? look.layout : undefined;
-  const plan: LayoutPlan = useMemo(() => layoutPlan(facts, layout), [facts, layout]);
+  const plan: LayoutPlan = useMemo(() => {
+    const plan = layoutPlan(facts, layout);
+    return detached
+      ? {
+          ...plan,
+          device: plan.device === "phone" ? "phone" : "desktop",
+          handles: false,
+          columns: 1,
+          ribbon: undefined,
+        }
+      : plan;
+  }, [detached, facts, layout]);
   const stoodProduct = useRef(product);
   const previousProduct = stoodProduct.current;
   useLayoutEffect(() => {
@@ -274,6 +258,7 @@ function FrameBody({ host }: { host: FrameHost }) {
     plan,
     inner.draft,
     inner.entered,
+    slot.report,
   );
   const api: FrameApi = useMemo(
     () => ({ host, route, plan, commands, report: slot.report, over, product, previousProduct }),
@@ -283,22 +268,6 @@ function FrameBody({ host }: { host: FrameHost }) {
     () => ({ ...inner, api, initialPlace, readerOpen, railOpen: [railOpen, setRailOpen] as const }),
     [inner, api, initialPlace, readerOpen, railOpen, setRailOpen],
   );
-  const places = host.features.places;
-  const place = isCalendarPlace(route.place)
-    ? (noticePlace ?? calendar?.places[route.place] ?? NONE)
-    : places[route.place];
-  const entry = place === NONE ? null : place;
-  /* Replace an unavailable place in the address so Back does not lead there again. */
-  const lost = place === NONE && places.ohbox !== NONE;
-  /* Correct the fragment in place, with one write even if its place is unavailable. A bare page may stay bare. */
-  useLayoutEffect(() => {
-    if (fragment === "" || fragment === "#") return;
-    const canonical = fragmentOf(lost ? HOME : route);
-    // Wide-only Settings has no letter over a list. Keep its incoming address when only the letter tail differs.
-    if (route.place === "settings" && entry?.panes.kind === "wide" && hasLetterTail(fragment, canonical))
-      return;
-    if (canonical !== fragment && address.read() === fragment) address.write(canonical, "replace");
-  }, [address, entry, fragment, lost, route]);
   const stageEntry = useStageEntry(host, route, calendar, inner.owed);
   const staged = stageEntry !== NONE;
   const pane: PaneProps = { route, plan, keysHere: !staged };
@@ -310,7 +279,15 @@ function FrameBody({ host }: { host: FrameHost }) {
   const room = whose === "own";
   const root = useRef<HTMLDivElement>(null);
   const CalendarAbove = calendar?.Above;
-  const parts = (
+  const parts = detached ? (
+    <main className="fr-frame fr-secondary">
+      <ConnectionHost host={host} feed={inner.connection} notices={inner.notices} commands={commands} />
+      {panes.reading}
+      <div className="fr-report">
+        <ReportHost slot={slot} />
+      </div>
+    </main>
+  ) : (
     <FrameParts
       host={host}
       inner={inner}
@@ -335,6 +312,7 @@ function FrameBody({ host }: { host: FrameHost }) {
       )}
       <FrameRoot drawn={root} attributes={attributes} held={held || staged}>
         <ShortcutHints enabled={plan.device !== "phone"} />
+        <WindowKeys />
         <RoomGate on={room} whose={whose}>
           {Above === NONE ? (
             CalendarAbove ? (
@@ -387,6 +365,15 @@ function Keys({ children }: { children: ReactNode }) {
 
 /** The frame, mounted again whenever the host's scope changes. */
 export function Frame({ host }: { host: FrameHost }) {
+  const current = useWindowHost()?.current;
+  const t = useText("frame");
+  if (current && host.session.scope !== current.owner) {
+    return (
+      <div className="gate" role="status">
+        {t("windows.wrongAccount")}
+      </div>
+    );
+  }
   return (
     <HostEngine host={host}>
       <Scoped scope={host.session.scope}>

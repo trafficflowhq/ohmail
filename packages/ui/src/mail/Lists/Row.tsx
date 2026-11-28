@@ -1,3 +1,4 @@
+import { rowClickProps } from "./row-clicks.js";
 import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Avatar, Sign } from "../../base/index.js";
 import { isContextMenuKey, keepsNativeContextMenu } from "../../base/Overlays/menu-place.js";
@@ -135,6 +136,7 @@ export interface RowProps {
   swipe?: RowSwipe;
   onOpen?: () => void;
   onKeyboardOpen?: () => void;
+  onDoubleOpen?: () => void;
   onContact?: (anchor: HTMLElement) => void;
   contactHref?: string;
   /** Toggle the row's avatar, or extend the selection when Shift is pressed. */
@@ -150,6 +152,8 @@ export interface RowProps {
   tick?: RowTick;
   /** The marks a list finds the row by; with `swipe` the index rides the slot, which is what is measured. */
   mark?: RowMark;
+  /** An account message this row represents, independent of its list key. */
+  messageId?: string;
 }
 
 const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
@@ -231,6 +235,7 @@ export function Row(props: RowProps) {
       aria-posinset={listing?.place?.at}
       aria-setsize={listing?.place?.of}
       data-id={mark?.id}
+      data-message-id={props.messageId}
       data-ids={mark?.ids && mark.ids.length > 0 ? mark.ids.join(" ") : undefined}
       data-index={props.swipe ? undefined : mark?.index}
       data-unseen={mark?.unseen ? "1" : undefined}
@@ -249,7 +254,7 @@ export function Row(props: RowProps) {
       aria-selected={listing ? listing.selected : picked ? true : undefined}
       inert={!slotted && leaving !== undefined}
       style={swipe.style}
-      onClick={selection?.active ? (event) => selection.onPress(event.shiftKey) : press}
+      {...rowClickProps(selection, press, props.onDoubleOpen)}
       onKeyDown={key}
       onContextMenu={slotted ? undefined : menu}
     >

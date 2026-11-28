@@ -273,6 +273,7 @@ export function ReadSquares(props: ReadSquaresProps) {
             onBlur={props.tips ? tip.leave : undefined}
             data-kind={kind}
             data-square={index}
+            data-message-id={walks ? props.ids?.[index] : undefined}
             data-here={index === here ? "" : undefined}
             data-small={k > 0 && k < 1 ? "" : undefined}
             data-off={k === 0 ? "" : undefined}

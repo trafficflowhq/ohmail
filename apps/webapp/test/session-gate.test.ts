@@ -67,6 +67,14 @@ const fullSession = () =>
   json({ user: { userId: "u-1", accountId: "a-1", email: "gil@x.example" }, scope: "full" });
 
 describe("what `/` serves", () => {
+  it("takes a signed-out window to sign-in without consulting the API", async () => {
+    for (const kind of ["mail", "cal", "reader", "compose"]) {
+      const search = `?window=${kind}&windowOwner=account-under-test`;
+      await expect(resolveSurface({ sessionToken: null, search, apiOrigin: API, fetchImpl: noNetwork })).resolves.toBe("door");
+      await expect(resolveSurface({ sessionToken: null, search, apiOrigin: API, resumeMarker: true, fetchImpl: noNetwork })).resolves.toBe("resume");
+    }
+  });
+
   it("ANONYMOUS: no cookie ⇒ the landing, and not one network request", async () => {
     // The common case by orders of magnitude — every stranger, every crawler, every
     // link unfurl. It has to stay free, or the marketing page acquires an API

@@ -28,6 +28,7 @@ import { NONE } from "../host/index.js";
 import { useEntered, useFrame, useReaderPosition, useResumingReader } from "../frame/commands.js";
 import { useOwnGone } from "../frame/own-gone.js";
 import { fragmentOf } from "../frame/route.js";
+import { useWindowHost } from "../frame/windows.js";
 import { useMailboxWord, useOwnAddresses, usePress, useRoomHolds } from "../frame/room.js";
 import { useVerbs } from "./actions/use-verbs.js";
 import { useOpenCard } from "./contact/Contact.js";
@@ -206,6 +207,8 @@ function useContentUnderHead(scroller: HTMLElement | null, phone: boolean): bool
  */
 function useShownConversation(addressedId: string, route: Route) {
   const { host } = useFrame();
+  const target = useWindowHost()?.current;
+  const reference = target?.kind === "reader" ? (target.route === "#/trash" ? "trash" : "reader") : undefined;
   const raw = host.engine.read();
   const current = raw.get<EngineMessage>("message", addressedId);
   const continued = current ? undefined : continuedReply(host.engine.store, addressedId);
@@ -221,9 +224,13 @@ function useShownConversation(addressedId: string, route: Route) {
   const listed = useOffMirrorLetter(openId);
   const carried = useArchiveHit(openId);
   const offMirrorRow = !heldHere && mirrored.state === "absent" ? listed : null;
-  const absent = mirrored.state === "absent" && !heldHere && offMirrorRow === null && continued === undefined;
+  const absent =
+    (mirrored.state === "absent" || (reference === "trash" && mirrored.state === "gone")) &&
+    !heldHere &&
+    offMirrorRow === null &&
+    continued === undefined;
   const row = useListVisit(openId)?.row;
-  const stored = useStoreLetter(openId, absent, row);
+  const stored = useStoreLetter(openId, absent, row, reference);
   const archive = absent && stored.state !== "missing" ? carried : null;
   const shown =
     offMirrorRow !== null

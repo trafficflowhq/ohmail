@@ -1,0 +1,29 @@
+import type { MouseEvent } from "react";
+import { keepsNativeContextMenu } from "../../base/index.js";
+import type { RowProps } from "./Row.js";
+
+export function rowClickProps(
+  selection: RowProps["selection"],
+  press: (() => void) | undefined,
+  openWindow: (() => void) | undefined,
+) {
+  if (selection?.active)
+    return { onClick: (event: MouseEvent<HTMLDivElement>) => selection.onPress(event.shiftKey) };
+  if (!openWindow) return { onClick: press };
+  const rowSurface = (event: MouseEvent<HTMLDivElement>) =>
+    !event.defaultPrevented &&
+    !keepsNativeContextMenu(event.target) &&
+    !(event.target instanceof Element && event.target.closest("a, button"));
+  return {
+    onClick: (event: MouseEvent<HTMLDivElement>) => {
+      if (event.detail < 2 || !rowSurface(event)) press?.();
+    },
+    // A double click on a letter opens a window. Keep the browser from selecting a word on the second down.
+    onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
+      if (event.detail === 2 && rowSurface(event)) event.preventDefault();
+    },
+    onDoubleClick: (event: MouseEvent<HTMLDivElement>) => {
+      if (event.button === 0 && rowSurface(event)) openWindow();
+    },
+  };
+}

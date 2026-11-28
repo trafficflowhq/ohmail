@@ -5229,6 +5229,7 @@
     "gateRetryRefused": "Die Mail-Engine konnte nicht erneut gestartet werden, es hat sich nichts geändert. Die Details stehen in ohmails Protokolldatei.",
     "gateKeyringStillLocked": "Weiterhin nicht verfügbar, es hat sich nichts geändert.",
     "accessLockSignOutRefused": "Die Abmeldung wurde nicht abgeschlossen ({reason}). Drücke erneut auf „Abmelden“.",
+    "gateWindowSessionGone": "Die Sitzung dieses Fensters ist beendet. Melde dich im Hauptfenster wieder an.",
     "gateSessionGone": "Du wurdest von deinem gehosteten Account abgemeldet, deshalb bekommt diese Installation keine neuen Mails mehr. Was schon da ist, bleibt; melde dich wieder an, um neu zu verbinden.",
     "gateOpening": "Wird geöffnet…",
     "bootCreatingStore": "Dein lokaler Mail-Speicher wird eingerichtet…",
@@ -6215,6 +6216,14 @@
     "elsewhere": "Eine andere Installation organisiert dieses Postfach jetzt. Es wurde nichts geändert."
   },
   "frame": {
+    "windows": {
+      "dismiss": "Schließen",
+      "open": "In neuem Fenster öffnen",
+      "popupsBlocked": "Dein Browser hat das neue Fenster blockiert.",
+      "openFailed": "Das Fenster konnte nicht geöffnet werden.",
+      "wrongAccount": "Dieses Fenster gehört zu einem anderen Konto.",
+      "draftStayed": "Der Entwurf ist noch hier geöffnet."
+    },
     "awayNoticeTitle": "Abwesenheitsantwort ist an",
     "awayNoticeDismiss": "Nicht jetzt",
     "products": {
