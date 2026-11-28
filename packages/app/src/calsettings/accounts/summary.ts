@@ -4,12 +4,15 @@ import type { PaneSummary } from "../../settings/contract.js";
 import { useLocale, useText } from "../../text/index.js";
 import { calendarCheckDeadline } from "../../calendar/connection-notice.js";
 import { useCalendarMirror } from "../../calsetup/index.js";
+import { useSharedCalendarSettings } from "../settings-read.js";
 
 export function useAccountsSummary(): PaneSummary | null {
   const t = useText("calsettings");
   const locale = useLocale();
   const mirror = useCalendarMirror();
+  const said = useSharedCalendarSettings()?.said;
   if (mirror === null) return null;
+  if (said?.enabledAt === null && !said.unconfigured) return { value: t("view.off") };
   const accounts = accountsOf(mirror.connections, mirror.calendars);
   const out = accounts.some((a) => a.state === "signedOut");
   const now = Date.now();

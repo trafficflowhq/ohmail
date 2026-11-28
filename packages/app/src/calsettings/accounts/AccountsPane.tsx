@@ -81,16 +81,18 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
       ? "none"
       : (id: string) => void save({ newEventsCalendarId: id }).then((done) => done || report(t("notSaved")));
   const enabled = settings.said?.enabledAt !== null;
+  const off = !enabled && !settings.said?.unconfigured;
   const add =
     !enabled || doors.connect === "none"
       ? undefined
       : { label: t("accounts.add"), icon: "plus" as const, onPress: () => setup({ step: "way" }) };
-  if (accounts.length === 0) {
+  if (off || accounts.length === 0) {
     const empty = (
       <>
         {useCalendar}
         <EmptyAccounts
           settings={settings}
+          off={off}
           canConnect={doors.connect !== NONE}
           onConnect={() => setup({ step: "way" })}
         />
@@ -165,10 +167,12 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
 
 function EmptyAccounts({
   settings,
+  off,
   canConnect,
   onConnect,
 }: {
   settings: SettingsRead;
+  off: boolean;
   canConnect: boolean;
   onConnect: () => void;
 }) {
@@ -177,6 +181,13 @@ function EmptyAccounts({
   const report = useReport();
   const connecting = useRef(false);
   const { said, save } = settings;
+  if (off) {
+    return (
+      <SettingsSheet>
+        <SettingNote>{t("accounts.connectionsKept")}</SettingNote>
+      </SettingsSheet>
+    );
+  }
   const enabled = Boolean(said?.enabledAt);
   const connect = async () => {
     if (connecting.current) return;

@@ -141,6 +141,7 @@ export function useNotificationSettings(
     live: channelsAreLive(channels, permission),
     showsMailDetails: door !== NONE && door.emitter !== NONE && door.emitter.showsMailDetails === true,
     carries: door === NONE || door.emitter === NONE ? [] : door.emitter.carries,
+    sitePermission: door !== NONE && door.sitePermission === true,
     osHolds: door !== NONE && door.osHoldsPermission === true,
     delivery,
     pressMaster,

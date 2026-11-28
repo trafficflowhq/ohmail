@@ -45,7 +45,7 @@ export function NotificationsPane({ model, calendar }: NotificationsPaneProps) {
         ? n("notRegistered")
         : undefined;
   const wants = blocked
-    ? { word: n("blocked"), line: t("notifyDenied") }
+    ? { word: n("blocked"), line: t(model.sitePermission ? "notifySiteDenied" : "notifyDenied") }
     : unsupported
       ? { word: n("noCentre"), line: t("notifyUnsupported") }
       : delivery && deliveryWord

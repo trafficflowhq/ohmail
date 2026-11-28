@@ -13,7 +13,7 @@ import {
   type NoticePermission,
   type NotificationChannels,
 } from "@ohmail/client-engine";
-import { NONE, type None, type Signal } from "@ohmail/app/host";
+import { NONE, type DeviceNotifications, type None, type Signal } from "@ohmail/app/host";
 import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
 import { apiConfigured, boundApiFamily, push as pushApi } from "../api-client";
 import { readSessionFamily } from "../signed-out-signal";
@@ -68,7 +68,7 @@ export function browserPermission(): NoticePermission {
  * reading a value the ask may not have committed yet. A host whose platform cannot ask returns
  * its current state unchanged.
  */
-export interface NotificationHost {
+export interface NotificationHost extends Pick<DeviceNotifications, "sitePermission"> {
   liveNoticeScope?: () => string | null;
   permission: () => NoticePermission;
   request: () => Promise<NoticePermission>;
@@ -100,8 +100,7 @@ export interface NotificationHost {
   ) => Promise<PushSyncOutcome | null>;
   /**
    * This surface cannot read the operating system's answer — its shell asks
-   * on first use. Absent (the browser) means `permission()` IS the OS
-   * answer and the pane's three sentences describe it exactly. Set (the
+   * on first use. A browser can read site permission directly. Set (the
    * desktop) means `permission()` answers a narrower question — may this
    * window ask the shell — and the pane owes a sentence about who has the
    * last word. A fact about the host, not copy: the wording stays in the
@@ -137,6 +136,7 @@ export interface NotificationHost {
  * block, and one that is refused can never be asked for again.
  */
 export const browserNotificationHost: NotificationHost = {
+  sitePermission: true,
   emitter: NONE,
   choices: storedNoticeChoices,
   choicesVersion: noticeChoicesVersion,
