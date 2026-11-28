@@ -20,6 +20,7 @@ export interface NotificationsModel {
   readonly channels: NotificationChannels;
   /** The platform's own answer. */
   readonly permission: NoticePermission;
+  readonly sitePermission?: boolean;
   /** The master is on and the platform draws: only then do the events' switches mean anything. */
   readonly live: boolean;
   readonly showsMailDetails?: boolean;

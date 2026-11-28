@@ -12,6 +12,7 @@ import { calendarAccountsPane, calendarViewPane } from "../../src/calsettings/in
 import { useCalendarPanes } from "../../src/calsettings/panes.js";
 import { CalendarSettingsScope, useSharedCalendarSettings } from "../../src/calsettings/settings-read.js";
 import { SettingsMenu } from "../../src/settings/SettingsMenu.js";
+import { settingsPlace } from "../../src/settings/place.js";
 import settingsEn from "../../messages/settings.en.json" with { type: "json" };
 import type { ComponentType } from "react";
 import type { CalendarPlaceId, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
@@ -206,6 +207,54 @@ describe("Calendar accounts", () => {
       ),
     );
     expect(screen.getByText("Club")).toBeTruthy();
+  });
+
+  it("shows that saved connections are kept when ohcal is off and can be resumed", async () => {
+    const w = mirror({ ...SAID, enabledAt: null });
+    const saveSettings = vi.fn(async () => SAID);
+    const port = setupPort(async () => ["ics"], { saveSettings });
+    mountFrame("#/cal/calendars", w, port, {
+      entry: { places: { ...emptyPlaces(), calsettings: paneAt(calendarAccountsPane.Body) } },
+      places: { settings: settingsPlace(null, () => ({ go: () => {}, startAt: null })) },
+    });
+    await act(async () => undefined);
+    const toggle = screen.getByRole("switch", { name: "Use ohcal" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("ohcal is off. Any existing calendar connections are kept.")).toBeTruthy();
+    expect(screen.queryByText("No calendar account")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a calendar account" })).toBeNull();
+
+    await act(async () => fireEvent.click(toggle));
+    expect(saveSettings).toHaveBeenCalledWith({ enabled: true });
+    act(() => w.put("calendar_connection", "conn-1", connectionRecord()));
+    expect(screen.getByText("Studio account")).toBeTruthy();
+  });
+
+  it("explains the saved off setting before any calendar account has been added", async () => {
+    const w = mirror({ ...SAID, enabledAt: null, newEventsCalendarId: null });
+    mountPane("accounts", NONE, w);
+    await act(async () => undefined);
+    expect(screen.getByText("ohcal is off. Any existing calendar connections are kept.")).toBeTruthy();
+    expect(screen.queryByText("No calendar account")).toBeNull();
+  });
+
+  it("shows that ohcal is off in the Settings menu", async () => {
+    const w = mirror({ ...SAID, enabledAt: null });
+    function Menu() {
+      const menu = useCalendarPanes(false);
+      return (
+        <CalendarSettingsScope port={w.port} setup="none">
+          <SettingsMenu menu={menu} current={null} go={() => {}} />
+        </CalendarSettingsScope>
+      );
+    }
+    mountFrame("#/cal/calendars", w, NONE, {
+      entry: { places: { ...emptyPlaces(), calsettings: paneAt(Menu) } },
+      words: settingsEn,
+    });
+    await act(async () => undefined);
+    const accounts = screen.getByRole("button", { name: "Calendar accounts" });
+    expect(within(accounts).getByText("Off")).toBeTruthy();
   });
 
   it("waits for calendar settings before offering Add", async () => {

@@ -164,6 +164,7 @@
     "notifyPairing": "Ein Gerät wurde verbunden oder abgemeldet",
     "notifyAskFirst": "Dein Gerät fragt beim ersten Einschalten nach.",
     "notifyDenied": "In den Systemeinstellungen dieses Geräts.",
+    "notifySiteDenied": "Erlaube Benachrichtigungen für diese Website in deinen Browsereinstellungen.",
     "notifyUnsupported": "Dieses Gerät hat keine Benachrichtigungszentrale, es gibt hier also nichts zu senden.",
     "notifyOsHeld": "Dieser Schalter legt fest, ob ohmail deinen Computer um eine Mitteilung bittet. Ob sie erscheint, entscheidet dein Computer. Das änderst du in den Systemeinstellungen.",
     "notifyClosedBody": "Neue Mail.",

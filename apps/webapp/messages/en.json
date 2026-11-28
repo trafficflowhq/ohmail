@@ -1997,6 +1997,7 @@
     "notifyPairing": "A device paired or was signed out",
     "notifyAskFirst": "Your device will ask the first time you turn this on.",
     "notifyDenied": "In this device’s system settings.",
+    "notifySiteDenied": "Allow notifications for this site in your browser settings.",
     "notifyUnsupported": "This device has no notification centre, so there is nothing to send here.",
     "notifyOsHeld": "This switch decides whether ohmail asks your computer to show a notice. Whether it then appears is your computer’s decision, and it is changed in the system settings.",
     "notifyClosedBody": "New mail.",
@@ -6892,6 +6893,7 @@
       "addAccount": "Add account",
       "none": "No calendar account",
       "noneShort": "None",
+      "connectionsKept": "ohcal is off. Any existing calendar connections are kept.",
       "signInAgain": "Sign in again",
       "state": {
         "inStep": "In step",
