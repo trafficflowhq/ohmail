@@ -1249,6 +1249,7 @@
       "perAddress": "Per address",
       "confidence": "Confidence",
       "plusUnsub": "+ unsubscribe",
+      "plusUnsubMaybe": "+ unsubscribe if offered",
       "screenOutPlusUnsub": "Screen out + unsubscribe",
       "pendingNamedShort": "{name} files it",
       "pendingUnknownShort": "Whoever organizes this mailbox files it",
@@ -1301,6 +1302,9 @@
         "final": "Once sent, it cannot be undone.",
         "screened": "Screen out and unsubscribe",
         "spam": "Spam and unsubscribe",
+        "screenedMaybe": "Screen out and unsubscribe if offered",
+        "spamMaybe": "Spam and unsubscribe if offered",
+        "finalMaybe": "If an unsubscribe request is sent, it cannot be undone.",
         "service": "The request goes from ohmail’s servers, never from your browser, so your address and reading times stay out of their logs.",
         "computer": "The request goes from your computer, so the sender sees its network address."
       },

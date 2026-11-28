@@ -184,7 +184,9 @@ function report(): string {
 }
 async function screenOut(): Promise<void> {
   await click(capsule(/^Screen out/));
-  const confirmation = page().queryByRole("dialog", { name: copy.place.unsub.screened });
+  const confirmation = page().queryByRole("dialog", {
+    name: (name) => name === copy.place.unsub.screened || name === copy.place.unsub.screenedMaybe,
+  });
   if (confirmation) {
     await click(within(confirmation).getByRole("button", {
       name: (name) => name === copy.place.unsub.screened || name === messages.screening.unsubCommitMaybe,
@@ -234,7 +236,7 @@ describe("a claim through a list's address: Screen out files those letters alone
     expect(genericRuleLine()).toBeNull();
     expect(screen().queryByText(`Ohbox, News and Receipts become a rule — future mail from ${ONE_CLICK} files automatically. Screen out and Spam write no rule here.`)).toBeNull();
     await click(capsule(/^Screen out/));
-    expect(page().queryByRole("dialog", { name: copy.place.unsub.screened })).toBeNull();
+    expect(page().queryByRole("dialog", { name: /unsubscribe/i })).toBeNull();
     expect(report()).toBe(`Screened out — only the messages from ${ONE_CLICK} that claim to be PostFinance. No rule was made, so the list's other mail stays where it is`);
     await expectScreenOutRequest("l1");
     const destinations = [
@@ -318,7 +320,9 @@ describe("the row's menu, its Accept and the bulk strip say it before the press 
     const noOffer = await menuFor(NO_OFFER);
     expect(noOffer.getByRole("menuitem", { name: "Screen out" })).toBeTruthy();
     for (const name of ["Screen out", "Spam"]) {
-      expect(within(noOffer.getByRole("menuitem", { name })).getByText(copy.place.plusUnsub)).toBeTruthy();
+      const item = within(noOffer.getByRole("menuitem", { name }));
+      expect(item.getByText(copy.place.plusUnsubMaybe)).toBeTruthy();
+      expect(item.queryByText(copy.place.plusUnsub)).toBeNull();
     }
     expect(noOffer.queryByText(/Screen out and Spam also ask to unsubscribe/)).toBeNull();
   });

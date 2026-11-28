@@ -1249,6 +1249,7 @@
       "perAddress": "Pro Adresse",
       "confidence": "Sicherheit",
       "plusUnsub": "+ abmelden",
+      "plusUnsubMaybe": "+ abmelden, falls angeboten",
       "screenOutPlusUnsub": "Aussortieren + abmelden",
       "pendingNamedShort": "{name} sortiert ein",
       "pendingUnknownShort": "Wer dieses Postfach organisiert, sortiert ein",
@@ -1301,6 +1302,9 @@
         "final": "Einmal gesendet, lässt sich das nicht rückgängig machen.",
         "screened": "Aussortieren und abmelden",
         "spam": "Spam und abmelden",
+        "screenedMaybe": "Aussortieren und abmelden, falls angeboten",
+        "spamMaybe": "Spam und abmelden, falls angeboten",
+        "finalMaybe": "Wird eine Abmeldeanfrage gesendet, lässt sie sich nicht zurücknehmen.",
         "service": "Die Anfrage geht von den Servern von ohmail aus, nie von deinem Browser, so bleiben deine Adresse und deine Lesezeiten aus ihren Protokollen.",
         "computer": "Die Anfrage geht von deinem Computer aus, so sieht der Absender seine Netzwerkadresse."
       },
