@@ -23,6 +23,8 @@
  * renders the running version and a working button, never a thrown render.
  */
 
+import { windowEventTarget } from "./native.js";
+
 /** The event the shell emits whenever the update flow moves. Spelled again in `updater.rs`. */
 export const UPDATE_STATE_EVENT = "updater://state";
 
@@ -413,7 +415,7 @@ async function onShellAsk(event: string, run: () => void): Promise<() => void> {
       if (live) run();
     });
     try {
-      await shell.invoke("plugin:event|listen", { event, target: { kind: "Any" }, handler });
+      await shell.invoke("plugin:event|listen", { event, target: windowEventTarget(), handler });
     } catch {
       /* An older shell or a dropped grant: the shell goes on after its own bound. */
     }

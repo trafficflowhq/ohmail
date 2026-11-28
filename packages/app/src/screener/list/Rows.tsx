@@ -118,6 +118,7 @@ export function SenderRow({
   const pick = selection?.rowProps(sender.id);
   return (
     <MailRow
+      messageId={newest?.id}
       {...pick}
       {...contact?.rowProps(sender.from, newest?.id ?? sender.id)}
       who={who}
@@ -365,6 +366,7 @@ export function Rows({
               return (
                 <MailRow
                   key={f.id}
+                  messageId={f.id}
                   who={who}
                   people={[{ name: who, address: f.from.address }]}
                   subject={f.subject}

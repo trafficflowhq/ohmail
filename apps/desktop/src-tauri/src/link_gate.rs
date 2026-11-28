@@ -61,7 +61,12 @@ pub fn arm<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         unarmed("no_window");
         return;
     };
-    let handle = app.clone();
+    arm_window(&window);
+}
+
+pub fn arm_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    use tauri::Manager;
+    let handle = window.app_handle().clone();
     if window.with_webview(move |platform| hook(&platform, handle)).is_err() {
         unarmed("no_webview");
     }

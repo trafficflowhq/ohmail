@@ -49,7 +49,8 @@ export type MenuView = (typeof MENU_VIEWS)[number];
  */
 export const MENU_COMMANDS = ["compose", "settings", "search", "palette", "shortcuts"] as const;
 
-export type MenuCommand = (typeof MENU_COMMANDS)[number];
+type SettingsMenuRoute = `#/settings/${string}` | `#/cal/calendars${string}` | `#/cal/cal-setup${string}`;
+export type MenuCommand = (typeof MENU_COMMANDS)[number] | SettingsMenuRoute;
 
 /**
  * The event the shell emits when a `mailto:` activation arrives — and it carries NOTHING.
@@ -173,6 +174,7 @@ export async function openApprovalPage(request: string): Promise<void> {
 }
 
 interface TauriInternals {
+  metadata?: { currentWindow?: { label?: string } };
   invoke(command: string, payload?: Record<string, unknown>, options?: unknown): Promise<unknown>;
   transformCallback(callback: (payload: unknown) => void, once?: boolean): number;
 }
@@ -207,17 +209,21 @@ export function viewOfMenuPayload(payload: unknown): MenuView | null {
  * of into a navigation to a route it does not have.
  */
 export function commandOfMenuPayload(payload: unknown): MenuCommand | null {
-  return oneOf(payload, MENU_COMMANDS);
+  const word = menuWord(payload);
+  if (word && (/^#\/settings\//.test(word) || /^#\/cal\/(?:calendars(?:\/|[?]|$)|cal-setup(?:[?]|$))/.test(word))) {
+    return word as SettingsMenuRoute;
+  }
+  return oneOf(word, MENU_COMMANDS);
+}
+
+function menuWord(payload: unknown): string | null {
+  const word = typeof payload === "string" ? payload : (payload as { payload?: unknown } | null)?.payload;
+  return typeof word === "string" ? word : null;
 }
 
 /** The string a menu event carried, if it is one of `allowed`. */
 function oneOf<T extends string>(payload: unknown, allowed: readonly T[]): T | null {
-  const raw =
-    typeof payload === "string"
-      ? payload
-      : typeof (payload as { payload?: unknown } | null)?.payload === "string"
-        ? ((payload as { payload: string }).payload)
-        : null;
+  const raw = menuWord(payload);
   if (raw === null) return null;
   return (allowed as readonly string[]).includes(raw) ? (raw as T) : null;
 }
@@ -400,6 +406,12 @@ export async function linkAskOpen(token: string): Promise<void> {
   await shell.invoke(LINK_ASK_OPEN_COMMAND, { token });
 }
 
+/** A targeted shell event belongs only to the window Tauri created with this label. */
+export function windowEventTarget() {
+  const label = internals()?.metadata?.currentWindow?.label;
+  return label ? { kind: "WebviewWindow", label } : { kind: "Any" };
+}
+
 /** One `plugin:event|listen`, shared by the two menu channels. */
 async function listen<T>(
   event: string,
@@ -414,8 +426,7 @@ async function listen<T>(
   });
   await shell.invoke("plugin:event|listen", {
     event,
-    // Every target: the shell emits to the app, and this window is the only one there is.
-    target: { kind: "Any" },
+    target: windowEventTarget(),
     handler,
   });
 }
@@ -745,4 +756,32 @@ export function watchWindowCanvas(doc: Document = document, settleMs = CANVAS_SE
     scheme?.removeEventListener?.("change", later);
     if (timer !== null) clearTimeout(timer);
   };
+}
+
+export function openSecondaryWindow(target: import("@ohmail/app/frame").SecondaryWindow): Promise<boolean> {
+  const shell = internals();
+  return shell ? shell.invoke("open_secondary_window", { target }).then(() => true) : Promise.resolve(false);
+}
+
+export function focusSecondaryComposer(owner: string, id: string): Promise<boolean> {
+  const shell = internals();
+  return shell
+    ? shell.invoke("open_secondary_window", { target: { kind: "compose", owner, id }, focusOnly: true })
+      .then((raised) => raised === true, () => false)
+    : Promise.resolve(false);
+}
+
+export function closeSecondaryWindow(showMain = false): void {
+  void internals()?.invoke("close_secondary_window", { showMain }).catch(() => undefined);
+}
+
+export function titleSecondaryWindow(title: string): void {
+  document.title = title;
+  void internals()?.invoke("title_secondary_window", { title }).catch(() => undefined);
+}
+
+export function onEngineChanged(run: () => void): () => void {
+  let active = true;
+  void listen("shell://engine-changed", () => true, () => { if (active) run(); }).catch(() => undefined);
+  return () => { active = false; };
 }

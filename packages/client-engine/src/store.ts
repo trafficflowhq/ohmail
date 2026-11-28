@@ -11,11 +11,13 @@ import type { SyncChange, SyncResponse } from "./types.js";
  * delete of an outbox row committed; every other window re-reads the outbox's key range. `withdraw`:
  * a window's Cancel of a row it does not own, posted after the SERVER answered and carrying that
  * answer (an older build's notice carries none, and the owning engine then asks the server itself).
- * `ended`: the owning engine says how a send it dropped ended, first. Nothing persisted.
+ * `ended`: the owning engine says how a send it dropped ended, first. `sync-committed`:
+ * a confirmed server write wakes the other windows’ existing delta readers. Nothing persisted.
  */
 export type OutboxNotice =
   | { t: "changed" }
   | { t: "calendar-changed" }
+  | { t: "sync-committed" }
   | { t: "withdraw"; key: string; outcome?: "withdrawn" }
   | { t: "ended"; key: string; how: "confirmed" | "refused" | "withdrawn" };
 

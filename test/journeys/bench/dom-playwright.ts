@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
-import { ACTS, type ActId } from "../vocabulary/acts.js";
+import { ACTS, announcedKey, type ActId } from "../vocabulary/acts.js";
 import { say, wordsWithDot, type Language } from "../vocabulary/catalogue.js";
 import type { ControlId } from "../vocabulary/controls.js";
 import { control } from "../vocabulary/index.js";
@@ -86,6 +86,7 @@ export class PlaywrightPerson implements Person {
   }
 
   async closeTab(): Promise<void> {
+    if (this.page.isClosed()) return;
     const closed = this.page.waitForEvent("close");
     await this.page.close({ runBeforeUnload: true });
     await closed;
@@ -139,6 +140,37 @@ export class PlaywrightPerson implements Person {
     return other;
   }
 
+  openWindow(act: ActId, id: ControlId, found?: Found): Promise<PlaywrightPerson> {
+    return this.popup(() => this.act(act, id, found));
+  }
+
+  async openWindowByShortcut(id?: ControlId, found?: Found): Promise<PlaywrightPerson> {
+    if (id !== undefined) {
+      const target = await this.located(id, found);
+      await this.until(async () => {
+        await target.focus();
+        return target.evaluate((element) => element === element.ownerDocument.activeElement);
+      }, `the ${id} to hold focus`);
+      const mod = process.platform === "darwin" ? "Meta" : "Control";
+      return this.popup(() => this.page.keyboard.press(`${mod}+Shift+Period`));
+    }
+    const key = await announcedKey(await this.located("open-window"));
+    await this.page.keyboard.press("Escape");
+    await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    return this.popup(() => this.page.keyboard.press(key));
+  }
+
+  hasFocus(): Promise<boolean> {
+    return this.page.evaluate(() => document.hasFocus());
+  }
+
+  private async popup(press: () => Promise<void>): Promise<PlaywrightPerson> {
+    const [popup] = await Promise.all([this.page.waitForEvent("popup", { timeout: 8_000 }), press()]);
+    const other = new PlaywrightPerson(popup, this.context, this.origin, this.base, this.lang);
+    this.tabs.push(other);
+    return other;
+  }
+
   /** Called by the fence for every request of this person's browser. */
   note(url: string, allowed: boolean): void {
     this.asked.push(url);
@@ -180,6 +212,10 @@ export class PlaywrightPerson implements Person {
       : c.within in PLACES ? this.page.getByRole("main") : this.find(c.within);
     const name = this.name(id, found);
     if (c.byLabel && name !== null) return scope.getByLabel(name, { exact: true });
+    if (c.disclosure && name !== null) {
+      return scope.getByRole(c.role, { name, exact: true, expanded: false })
+        .or(scope.getByRole(c.role, { name, exact: true, expanded: true }));
+    }
     const all = name === null ? scope.getByRole(c.role) : scope.getByRole(c.role, { name, exact: true });
     return c.outer || c.either ? all.first() : all;
   }
@@ -212,6 +248,38 @@ export class PlaywrightPerson implements Person {
 
   async act(act: ActId, id: ControlId, found: Found & { value?: string } = {}): Promise<void> {
     await ACTS[act].web(await this.located(id, found), this.page, found.value);
+  }
+
+  async usesNativeMenu(id: ControlId, found: Found = {}, selectText = false): Promise<boolean> {
+    const target = await (await this.located(id, found)).elementHandle();
+    if (!target) throw new Error(`the control ${id} was replaced before right-click`);
+    try {
+      const position = selectText ? await target.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection()!;
+        selection.selectAllChildren(element);
+        const words = selection.getRangeAt(0).getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        return { x: words.x - bounds.x + words.width / 2, y: words.y - bounds.y + words.height / 2 };
+      }) : undefined;
+      // Keep the event itself until the real pointer click has finished bubbling through the UI.
+      const result = await target.evaluateHandle((element) => {
+        const seen: { event?: Event } = {};
+        element.addEventListener("contextmenu", (event) => { seen.event = event; }, { capture: true, once: true });
+        return seen;
+      });
+      try {
+        await target.click({ button: "right", position });
+        return await result.evaluate(({ event }) => {
+          if (!event) throw new Error("the control received no right-click");
+          return !event.defaultPrevented;
+        });
+      } finally {
+        await result.dispose();
+      }
+    } finally {
+      if (selectText) await target.evaluate((element) => element.ownerDocument.getSelection()?.removeAllRanges());
+      await target.dispose();
+    }
   }
 
   async spoken(id: ControlId, found: Found = {}): Promise<Spoken> {

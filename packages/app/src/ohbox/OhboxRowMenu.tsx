@@ -2,6 +2,7 @@ import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import { MailRowMenu, useMailRowItems } from "../place-list/MailRowMenu.js";
+import { useMessageWindow } from "../frame/windows.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
 import type { RowAsk } from "@ohmail/app-logic/ohbox";
@@ -25,6 +26,7 @@ export function OhboxRowMenu({
   onAsk?: (ask: RowAsk) => void;
   canDelete: boolean;
 }) {
+  const windows = useMessageWindow(row.openTarget.id);
   const picked = row.members.every((m) => model.picked.has(m.id));
   const replyAll = hasReplyAll(row.openTarget, useOwnAddresses());
   const act = (action: MessageAction) => () => model.actOn(row, action);
@@ -49,6 +51,8 @@ export function OhboxRowMenu({
       delete: onAsk && canDelete ? ask("delete") : undefined,
     },
     row.members.map(({ id }) => id),
+    [],
+    windows ? { ...windows, icon: "expand" } : undefined,
   );
   return <MailRowMenu target={{ at, anchor }} onClose={onClose} items={items} />;
 }

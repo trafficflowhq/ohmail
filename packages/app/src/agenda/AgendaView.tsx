@@ -244,6 +244,7 @@ function AnswerLaterRows({ zone }: { zone: string }) {
           return (
             <MailRow
               key={message.id}
+              messageId={message.id}
               who={name}
               people={[{ name, address: message.from.address }]}
               subject={message.subject}

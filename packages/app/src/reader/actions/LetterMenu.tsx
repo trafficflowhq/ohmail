@@ -4,9 +4,19 @@
  * Reply all stands only where its audience differs from Reply's, as on the panel; Mark unread only on a letter that
  * is read and is not the account's own.
  */
+import { useEffect, useState, type MouseEvent } from "react";
+import type { MenuTarget } from "../../frame/ContextMenu.js";
 import type { EngineMessage } from "@ohmail/wire";
-import { Menu, MenuItem, type Point } from "@ohmail/ui/base";
+import {
+  contextTrigger,
+  keepsNativeContextMenu,
+  Menu,
+  MenuItem,
+  MenuRule,
+  type Point,
+} from "@ohmail/ui/base";
 import { markSeenOver, mayMarkUnread } from "@ohmail/app-logic/reader";
+import { useMessageWindow, useWindowHost } from "../../frame/windows.js";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
@@ -29,6 +39,7 @@ export function LetterMenu({
   const tm = useText("message");
   const { commands } = useFrame();
   const press = usePressWhereOn();
+  const windows = useMessageWindow(message.id);
   const answer = useAnswer();
   const replyAll = hasReplyAll(message, useOwnAddresses());
   const then = (run: () => void) => () => {
@@ -47,6 +58,19 @@ export function LetterMenu({
       label={t("head.menu")}
       right={!returnFocus}
     >
+      {windows ? (
+        <>
+          <MenuItem
+            icon="expand"
+            keyHint={windows.keyHint}
+            shortcut={windows.shortcut}
+            onPress={then(windows.onPress)}
+          >
+            {windows.label}
+          </MenuItem>
+          <MenuRule />
+        </>
+      ) : null}
       <MenuItem icon="reply" onPress={answers("reply")}>
         {tm("menuReply")}
       </MenuItem>
@@ -71,4 +95,38 @@ export function LetterMenu({
       ) : null}
     </Menu>
   );
+}
+
+/** The reader's column accepts the same menu as an individual letter's head. */
+export function useReaderWindow(message: EngineMessage | null) {
+  const host = useWindowHost();
+  const words = useText("message");
+  const windowItem = useMessageWindow(message?.id);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const subject = message?.subject;
+  useEffect(() => {
+    if (host?.current?.kind === "reader" && subject !== undefined) {
+      host.title(subject || words("noSubject"));
+      return () => host.title("ohmail");
+    }
+  }, [host, subject, words]);
+  return {
+    onContextMenu: windowItem
+      ? (event: MouseEvent<HTMLDivElement>) => {
+          const target = event.target;
+          if (event.defaultPrevented || keepsNativeContextMenu(target)) return;
+          if (target instanceof Element && target.closest("a[href], img")) return;
+          contextTrigger((at) => setMenu({ at, anchor: event.currentTarget })).onContextMenu(event);
+        }
+      : undefined,
+    menu:
+      windowItem && message && menu ? (
+        <LetterMenu
+          message={message}
+          anchor={menu.at}
+          returnFocus={menu.anchor}
+          onClose={() => setMenu(null)}
+        />
+      ) : null,
+  };
 }

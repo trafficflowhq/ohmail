@@ -113,12 +113,29 @@ export function useTrashPage(
   const inFlight = useRef(false);
 
   const available = engine.trashAvailable();
+  const visit = useRef(0);
+  useLayoutEffect(() => { visit.current += 1; }, [active, engine]);
+  const refreshFirstPage = useCallback(() => {
+    if (!active || !available) return;
+    const at = visit.current;
+    void engine.listTrash({ limit: TRASH_PAGE_LIMIT }).then((outcome) => {
+      if (visit.current !== at || outcome.state !== "ready") return;
+      setItems((prev) => {
+        const have = new Set(prev.map((r) => r.id));
+        const fresh = outcome.items.filter((r) => !have.has(r.id));
+        return fresh.length === 0 ? prev : [...fresh, ...prev];
+      });
+    });
+  }, [active, available, engine]);
+
   useLayoutEffect(() => {
     if (!active || !available) return;
     let activeVisit = true;
     const latestConfirmation = new Map<string, symbol>();
     const stop = engine.onMessagesRemoved((_ids, applied) => {
       const { items, hidden } = listed.current;
+      const known = new Set(items.map((row) => row.id));
+      if ([...applied].some((id) => !known.has(id))) refreshFirstPage();
       const candidates = new Set(items.filter((row) => applied.has(row.id) && !hidden.has(row.id)).map((row) => row.id));
       if (candidates.size === 0) return;
       const request = Symbol();
@@ -150,7 +167,7 @@ export function useTrashPage(
       activeVisit = false;
       stop();
     };
-  }, [active, available, engine]);
+  }, [active, available, engine, refreshFirstPage]);
 
   const loadMore = useCallback(() => {
     if (!available || inFlight.current || exhausted) return;
@@ -215,23 +232,12 @@ export function useTrashPage(
   /* A DELETE THAT LANDS WHILE TRASH IS OPEN. Page one was read on arrival, often while the delete
      was still held for its Undo, so it is read again and its new rows go on top; the cursor and
      the rows below are kept. Away from Trash nothing is read: the next arrival reads page one. */
-  const visit = useRef(0);
   const seenLanded = useRef(landed);
-  useEffect(() => { visit.current += 1; }, [active]);
   useEffect(() => {
     if (seenLanded.current === landed) return;
     seenLanded.current = landed;
-    if (!active || !available) return;
-    const at = visit.current;
-    void engine.listTrash({ limit: TRASH_PAGE_LIMIT }).then((outcome) => {
-      if (visit.current !== at || outcome.state !== "ready") return;
-      setItems((prev) => {
-        const have = new Set(prev.map((r) => r.id));
-        const fresh = outcome.items.filter((r) => !have.has(r.id));
-        return fresh.length === 0 ? prev : [...fresh, ...prev];
-      });
-    });
-  }, [landed, active, available, engine]);
+    refreshFirstPage();
+  }, [landed, refreshFirstPage]);
 
   return {
     available,

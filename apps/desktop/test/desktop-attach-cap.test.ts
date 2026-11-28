@@ -173,7 +173,9 @@ describe("the gate passes each door's declaration and staging decision", () => {
   });
 
   it("builds the window's engine with the door's staging decision", () => {
-    expect(src).toMatch(/createLocalEngine\(mount\.key, \{ stageAttachments: stage \}\)/);
+    expect(src).toMatch(
+      /createLocalEngine\(mount\.key, \{ stageAttachments: stage \}, secondary \? "companion" : "primary", outboxDocument\)/,
+    );
     expect(src).toMatch(/const stage = stagesAttachments\(/);
   });
 });

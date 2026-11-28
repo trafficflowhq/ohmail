@@ -164,6 +164,8 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     loadQuotedHistory: (messageId: string, forward: boolean) => loadQuotedHistory(engine, messageId, forward),
     sendCompose: compose.sendCompose,
     closeCompose: compose.closeCompose,
+    detachCompose: compose.detachCompose,
+    detachingCompose: compose.detachingCompose,
     discardKeepsCompose: compose.discardKeepsCompose,
     replyTo: ctx.replyTo,
     reply: replyOf(compose, { engine, replyTo: ctx.replyTo, options: ctx.options }),

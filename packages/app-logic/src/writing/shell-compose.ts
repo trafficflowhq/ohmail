@@ -46,6 +46,9 @@ import {
   clearComposeDraft,
   clearEndedComposeCopies,
   composePlan,
+  composerId,
+  moveComposeWindow,
+  recoverClosedComposeRow,
   composeSessionId,
   EMPTY_COMPOSE,
   hasLocalDeletedDraftEdits,
@@ -61,6 +64,7 @@ import {
   writeComposeRow,
   writeComposeSession,
   type ComposeFields,
+  type RecoveredComposeRow,
   type ComposePrefill,
   type MailSend as MailSendMutation,
 } from "./compose.js";
@@ -133,6 +137,7 @@ import { appendRich, EMPTY_RICH, isRichEmpty, type RichValue } from "./rich-text
 import { documentHidden } from "../session/document-hidden.js";
 import { RESTART_FLUSH_MS, holdFilesForRestart, holdForRestart } from "../doors/app-update.js";
 import { attachSendLockDraft, discardDecision, holdOf, recordForEndedSend, releaseSendLock, sendRecordNames, sendRecordsNaming } from "./send-lock.js";
+import { offerComposeWindowFiles, takeComposeWindowFiles } from "./compose-window-files.js";
 import { setComposeDoor } from "./compose-door.js";
 import { releaseSendAndDone, type FilingStep } from "./send-release.js";
 import type {
@@ -547,7 +552,7 @@ export function useShellCompose({
       }
     };
     const fill = (saved: ComposeFields): void => {
-      if (!worthSaving(saved)) return;
+      if (!worthSaving(saved) && !saved.attachments?.length) return;
       // The account may not hold it (a tab closed inside the pause, or died): written at this open.
       restoredRef.current();
       const rowId = saved.aiDraft === undefined ? readComposeRow(scope) : null;
@@ -582,7 +587,17 @@ export function useShellCompose({
     const ready = whenComposerReady(() => {
       reconcileComposeRecovery(engine, scope, { includeCurrent: true });
       const saved = readComposeDraft(scope);
-      fill(saved);
+      const files = takeComposeWindowFiles(scope, composerId());
+      if (files.length) {
+        const missing = [...(saved.missingAttachmentNames ?? [])];
+        for (const { filename } of files) {
+          const index = missing.lastIndexOf(filename);
+          if (index !== -1) missing.splice(index, 1);
+        }
+        fill({ ...saved, attachments: files, missingAttachmentNames: missing });
+      } else {
+        fill(saved);
+      }
       if (takeRecoveredComposer(scope) && worthSaving(saved) && !hasLocalDeletedDraftEdits(scope)) {
         const session = readComposeSession(scope);
         const available = (): boolean => readComposeSession(scope) === session && worthSaving(readComposeDraft(scope));
@@ -2684,15 +2699,9 @@ export function useShellCompose({
         toast(t("drafts.heldReopenBlocked"));
         return;
       }
-      const openSeeded = (): void => {
-        /* Another letter takes the composer: the one leaving lets its own text go, and a draft still out for it fills
-           none. The letter's own row opened again is the same letter: its draft and its own text stay. */
-        if (autosave.rowNow() !== d.id) {
-          keepDraftRecovery();
-          draftReply?.moved(NEW_LETTER);
-        }
+      const openSeeded = (recovered: RecoveredComposeRow | null): void => {
         if (waiting) letGoOfWaiting();
-        setCompose(seeded);
+        setCompose(recovered?.fields ?? seeded);
         /**
          * A DIFFERENT MESSAGE, SO A DIFFERENT COMPOSE SESSION. The id is what parks an unresolved send (`compose.ts`),
          * and leaving it in place made one session span every draft this surface opened: a send of the FIRST one that
@@ -2709,8 +2718,10 @@ export function useShellCompose({
          * so it cannot say the message is new either.
          */
         // Over a waiting letter its identity ends first, or the held row would speak for that send.
-        if (!parked || waiting) clearComposeDraft(scope);
-        writeComposeDraft(seeded, scope);
+        if (recovered === null) {
+          if (!parked || waiting) clearComposeDraft(scope);
+          writeComposeDraft(seeded, scope);
+        }
         if (parked) {
           /**
            * The held message, reopened as itself. No new row, no re-minted session, nothing released and nothing
@@ -2753,7 +2764,7 @@ export function useShellCompose({
              a status this branch would have to decide about. */
           // A letter whose first save is still on its way is bound by that create, never its local id.
           if (handle.kind === "create") autosave.awaitCreate(handle.key, seeded);
-          else autosave.adopt(handle.id, seeded, handle.revision);
+          else autosave.adopt(handle.id, seeded, recovered?.revision ?? handle.revision);
           // A forward row the dock wrote is the composer's now: the dock lets go of it, as `resumeLane` does.
           const fwdLane = d.forwardOfMessageId ? inlineForwardKey(d.forwardOfMessageId) : null;
           if (fwdLane !== null && handle.kind === "row") letGoOfForwardRow(fwdLane, handle.id);
@@ -2766,18 +2777,29 @@ export function useShellCompose({
         composeSeeded.current = true;
         go("compose");
       };
+      const openKept = (): void => {
+        const outgoing = composeRef.current;
+        // Preserve this editor’s recovery details before another draft takes its slot.
+        if (autosave.rowNow() !== d.id) {
+          keepDraftRecovery();
+          draftReply?.moved(NEW_LETTER);
+        }
+        const current = () => draftFrame.current === openedBy && composeRef.current === outgoing && (stillCurrent?.() ?? true);
+        if (parked || waiting || handle.kind !== "row") openSeeded(null);
+        else recoverClosedComposeRow(scope, d.id, current, openSeeded);
+      };
       /* WORDS ON SCREEN NO SAVE HOLDS (a refused save): the composer's own save goes first. Still unheld,
          the row they are bound to opens with them on screen, and another row is not opened over them. */
       if (!waiting && !parked && reopenWouldOverwrite(composeRef.current, seeded)) {
         void autosave.flush().then(() => {
           if (draftFrame.current !== openedBy || stillCurrent?.() === false) return;
-          if (autosave.holdsOnScreen()) openSeeded();
+          if (autosave.holdsOnScreen()) openKept();
           else if (readComposeRow(scope) === d.id) { composeSeeded.current = true; go("compose"); }
           else toast(t("drafts.reopenBlockedUnsaved"));
         });
         return;
       }
-      openSeeded();
+      openKept();
     },
   );
   /**
@@ -3141,7 +3163,10 @@ export function useShellCompose({
     });
     await engine.mutate({ kind: "draft_accept", draftId: draft.id });
   });
+  const detaching = useRef(false);
+  const [detachingCompose, setDetachingCompose] = useState(false);
   const onComposeFields = useStableCallback((input: ComposeFields) => {
+    if (detaching.current) return;
     // The composer's own edit of a recipient line: typed text, unlike a door's prefill.
     const prev = composeRef.current;
     let next = input.recipientsTyped !== true && (input.to !== prev.to
@@ -3526,6 +3551,60 @@ export function useShellCompose({
     })();
   });
 
+  const detachCompose = useStableCallback(async (id: string, open: (files?: boolean) => boolean | Promise<boolean>) => {
+    if (
+      closing.current ||
+      routeViewRef.current !== "compose" ||
+      sendCarriesThis ||
+      composeHeldBySend
+    )
+      return false;
+    closing.current = true;
+    detaching.current = true;
+    setDetachingCompose(true);
+    const frame = draftFrame.current;
+    const epoch = autosave.epochNow();
+    try {
+      const flushed = await autosave.flush();
+      if (
+        flushed.kind === "failed" ||
+        flushed.kind === "tooLong" ||
+        draftFrame.current !== frame ||
+        routeViewRef.current !== "compose" ||
+        autosave.epochNow() !== epoch
+      )
+        return false;
+      const source = composerId();
+      const fields = composeRef.current;
+      const files = fields.attachments?.filter((file) => forwardSourceOf(file) === undefined) ?? [];
+      const transfer = files.length ? offerComposeWindowFiles(scope, id, files) : null;
+      if (files.length && !transfer) return false;
+      let moved = false;
+      let opened = false;
+      try {
+        moved = writeComposeDraft(fields, scope) && moveComposeWindow(scope, source, id);
+        if (moved) opened = await open(transfer !== null) && (transfer === null || await transfer.received);
+      } finally {
+        transfer?.cancel();
+        if (moved && !opened) moveComposeWindow(scope, id, source);
+      }
+      if (!opened) return false;
+      // The destination already has the binding and words. Release only this editor.
+      if (draftFrame.current === frame && autosave.epochNow() === epoch) {
+        autosave.release();
+        setCompose(EMPTY_COMPOSE);
+        setComposeResumed(false);
+        setComposeCloseRefusal(null);
+        go("ohbox");
+      }
+      return true;
+    } finally {
+      closing.current = false;
+      detaching.current = false;
+      setDetachingCompose(false);
+    }
+  });
+
   /**
    * WRITE TO ONE PERSON — the contact popover's Write verb (viewer redesign). A NEW message with the To line
    * prefilled, in the same `Name <address>` shape `openDraft`'s `line()` writes and `parseRecipients` reads back. The
@@ -3634,6 +3713,8 @@ export function useShellCompose({
     discardKeepsCompose,
     cancelSchedule,
     closeCompose,
+    detachCompose,
+    detachingCompose,
     closeReply,
     compose,
     composeEpochNow: autosave.epochNow,

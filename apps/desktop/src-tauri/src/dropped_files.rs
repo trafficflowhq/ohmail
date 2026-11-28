@@ -18,6 +18,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
 
 #[cfg(test)]
 #[path = "dropped_files_tests.rs"]
@@ -349,35 +351,77 @@ impl DroppedFiles {
     }
 }
 
-/// Take the latest drop of files from another program, once. No argument: the shell saw the drop.
-#[tauri::command(async)]
-pub(crate) fn dropped_files_take(dropped: tauri::State<'_, DroppedFiles>) -> Result<serde_json::Value, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let answer = dropped.take_with(Instant::now(), open, kind_of)?;
-        if !answer.is_null() {
-            dropped.close_later();
-        }
-        Ok(answer)
+/// Each writing window has its own shelf, bound to the account session that received the drop.
+#[derive(Default)]
+pub(crate) struct WindowDrops(Mutex<std::collections::HashMap<(String, u64), DroppedFiles>>);
+
+impl WindowDrops {
+    fn shelf(&self, label: &str, session: u64) -> Option<DroppedFiles> {
+        let mut windows = self.0.lock().ok()?;
+        windows.retain(|(window, bound), _| window != label || *bound == session);
+        Some(windows.entry((label.into(), session)).or_default().clone())
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = dropped;
-        Ok(serde_json::Value::Null)
+
+    pub(crate) fn forget(&self, label: &str) {
+        if let Ok(mut windows) = self.0.lock() {
+            windows.retain(|(window, _), _| window != label);
+        }
     }
 }
 
-/// The next chunk of one taken file, by the take's token and the file's place in its answer.
+fn with_window_drop<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    shell: &crate::engine::Shell,
+    drops: &WindowDrops,
+    read: impl FnOnce(DroppedFiles) -> Result<serde_json::Value, String>,
+) -> Result<serde_json::Value, String> {
+    let label = window.label();
+    let changed = || "the dropped file's session ended".to_string();
+    let (session, shelf) = shell.with_attachment_window(label, |_, session| (session, drops.shelf(label, session)))
+        .ok_or_else(changed)?;
+    let answer = read(shelf.ok_or_else(changed)?);
+    if shell.with_attachment_window(label, |_, live| live) != Some(session) {
+        return Err(changed());
+    }
+    answer
+}
+
+/// Take the latest drop seen by the calling window, once.
 #[tauri::command(async)]
-pub(crate) fn dropped_file_chunk(
-    dropped: tauri::State<'_, DroppedFiles>,
+pub(crate) fn dropped_files_take<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    shell: tauri::State<'_, Arc<crate::engine::Shell>>,
+    drops: tauri::State<'_, WindowDrops>,
+) -> Result<serde_json::Value, String> {
+    with_window_drop(&window, &shell, &drops, |shelf| {
+        #[cfg(target_os = "linux")]
+        {
+            let answer = shelf.take_with(Instant::now(), open, kind_of)?;
+            if !answer.is_null() {
+                shelf.close_later();
+            }
+            Ok(answer)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = shelf;
+            Ok(serde_json::Value::Null)
+        }
+    })
+}
+
+/// The next chunk of one taken file in the calling window.
+#[tauri::command(async)]
+pub(crate) fn dropped_file_chunk<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    shell: tauri::State<'_, Arc<crate::engine::Shell>>,
+    drops: tauri::State<'_, WindowDrops>,
     drop: String,
     index: usize,
 ) -> Result<serde_json::Value, String> {
-    dropped.chunk(&drop, index, Instant::now())
+    with_window_drop(&window, &shell, &drops, |shelf| shelf.chunk(&drop, index, Instant::now()))
 }
 
-/// Arm the main window's drop watch, once, from `menu.rs` after the window is built.
 #[cfg(target_os = "linux")]
 pub fn arm<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
@@ -385,8 +429,15 @@ pub fn arm<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         crate::engine::log_json_line(&unarmed_line("no_window"));
         return;
     };
-    let handle = app.clone();
-    if window.with_webview(move |platform| hook(&platform, handle)).is_err() {
+    arm_window(&window);
+}
+
+/// Arm the same GTK signals on each view that can host writing.
+#[cfg(target_os = "linux")]
+pub(crate) fn arm_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let label = window.label().to_string();
+    let handle = window.app_handle().clone();
+    if window.with_webview(move |platform| hook(&platform, handle, label)).is_err() {
         crate::engine::log_json_line(&unarmed_line("no_webview"));
     }
 }
@@ -394,7 +445,7 @@ pub fn arm<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// The webview's own drag signals, read and paired and never handled: WebKit still takes the
 /// drop, and the window decides what it means. No file IO here.
 #[cfg(target_os = "linux")]
-fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>) {
+fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>, label: String) {
     use gtk::prelude::{DragContextExtManual, WidgetExt};
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -429,15 +480,19 @@ fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: taur
     });
     view.connect_drag_drop(move |_, _, _, _, _| {
         let paths = pairing.borrow_mut().dropped();
-        hold_in(&app, paths);
+        hold_in(&app, &label, paths);
         false
     });
 }
 
 #[cfg(target_os = "linux")]
-fn hold_in<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
+fn hold_in<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, paths: Vec<PathBuf>) {
     use tauri::Manager;
-    if let Some(dropped) = app.try_state::<DroppedFiles>() {
-        dropped.hold(paths, Instant::now());
+    if let (Some(drops), Some(shell)) = (app.try_state::<WindowDrops>(), app.try_state::<Arc<crate::engine::Shell>>()) {
+        shell.with_attachment_window(label, |_, session| {
+            if let Some(shelf) = drops.shelf(label, session) {
+                shelf.hold(paths, Instant::now());
+            }
+        });
     }
 }

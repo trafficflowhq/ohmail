@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { leaveSignedOutTab, listenBrowserSession, listenLocalSignOut, listenSessionChange, listenSignedOut, postSignedOut, readSessionFamily, thisTabName } from "../../signed-out-signal";
+import { leaveSignedOutTab, listenBrowserSession, listenLocalSignOut, listenSignedOut, postSignedOut, readSessionFamily, thisTabName } from "../../signed-out-signal";
 import { retireSessionRenewal } from "../../session-refresh";
 import { blockApiOwner, boundApiOwner } from "../../api-client";
 import { forgetThisTab, forgetUnsentWordsOf, ownsPendingSignOut, signOutPresses } from "../../sign-out";
@@ -170,7 +170,7 @@ export function useSignedOutElsewhere(demo: boolean, resolveOwner: OwnerResolver
       const reason = exitForJar(jarReading());
       if (reason !== null || (!pendingPressHere() && !jarNames(owner))) leave(reason ?? "signOut");
     });
-    const stopChange = listenSessionChange(() => check());
+    const stopChange = listenBrowserSession(() => check());
     const stopLocal = listenLocalSignOut(() => {
       if (exitForJar(jarReading()) === "signOut") leave("signOut", false, false);
     });

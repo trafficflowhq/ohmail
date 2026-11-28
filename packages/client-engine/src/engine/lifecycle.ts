@@ -601,6 +601,22 @@ export abstract class EngineLifecycle extends EngineTrash {
       && typeof this.store.adoptOrphanedOutbox === "function";
   }
 
+  /** The renderer holding this engine's local work, if its lock has been granted. */
+  outboxOwner(): string | null {
+    return this.disposed ? null : this.ownerName;
+  }
+
+  /** Live renderers sharing the outbox lock namespace. Null means liveness is unavailable. */
+  async liveOutboxOwners(): Promise<ReadonlySet<string> | null> {
+    if (!this.ownershipOn() || this.locks === null) return null;
+    try {
+      const held = (await this.locks.query()).held ?? [];
+      return new Set(held.map((lock) => lock.name).filter((name): name is string => typeof name === "string"));
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * THE OTHER WINDOWS' WRITES REACH THIS ONE: a `changed` notice re-reads the outbox from disk, a
    * `withdraw` says another window's Cancel won a row this engine owns, `ended` how a send ended.
@@ -615,7 +631,7 @@ export abstract class EngineLifecycle extends EngineTrash {
 
   protected async heard(n: OutboxNotice): Promise<void> {
     if (n.t === "changed") return this.followDisk();
-    if (n.t === "calendar-changed") return;
+    if (n.t === "calendar-changed" || n.t === "sync-committed") return;
     if (n.t === "ended") {
       this.foreignEndings.delete(n.key);
       this.foreignEndings.set(n.key, n.how);
@@ -693,12 +709,9 @@ export abstract class EngineLifecycle extends EngineTrash {
    */
   protected async adoptOrphanedOutbox(): Promise<void> {
     const me = this.ownerName;
-    if (me === null || this.locks === null || !this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
-    let live: Set<string>;
-    try {
-      const held = (await this.locks.query()).held ?? [];
-      live = new Set(held.map((h) => h.name).filter((n): n is string => typeof n === "string"));
-    } catch { return; }
+    if (me === null || !this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
+    const live = await this.liveOutboxOwners();
+    if (live === null) return;
     const mine = new Set<string>([...this.overlays.keys(), ...this.queue.map((q) => q.id), ...this.inFlight.keys()]);
     const taken = await this.store.adoptOrphanedOutbox(me, live, mine).catch(() => [] as unknown[]);
     let restored = false;

@@ -1,5 +1,6 @@
-import { useRef } from "react";
-import type { Route, RouteTarget } from "./contract.js";
+import { useCallback, useRef } from "react";
+import { NONE } from "../host/contract.js";
+import type { FrameHost, Route, RouteTarget } from "./contract.js";
 import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
 
 /** Where each product and each transient place returns while the frame lives. */
@@ -37,6 +38,26 @@ export function useRouteMemory(route: Route, home: Route) {
     saved.lastMail = route;
   }
   return memory;
+}
+
+/** A place under its own word: what a kept letter is remembered by (a letter open under one tag is not another's). */
+export const routeSpot = (at: Pick<Route, "place" | "sub">): string => `${at.place}/${at.sub ?? ""}`;
+
+export function useKeptReader(route: Route, places: FrameHost["features"]["places"]) {
+  const keeps = useCallback(
+    (at: Route) => {
+      if (isCalendarPlace(at.place)) return false;
+      const place = places[at.place];
+      return place !== NONE && place.panes.kind === "columns" && place.panes.keepsOpen === true;
+    },
+    [places],
+  );
+  const kept = useRef(new Map<string, Pick<Route, "open" | "wholeThread">>());
+  if (keeps(route)) {
+    if (route.open === null) kept.current.delete(routeSpot(route));
+    else kept.current.set(routeSpot(route), { open: route.open, wholeThread: route.wholeThread });
+  }
+  return useCallback((at: Route) => (keeps(at) ? kept.current.get(routeSpot(at)) : undefined), [keeps]);
 }
 
 export function calendarDraftHomeOf({

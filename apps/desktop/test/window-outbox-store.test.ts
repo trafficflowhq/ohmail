@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   LAST_DRAIN_AT_META, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, OhmailEngine, isOwnSent, type EngineAdapter,
 } from "@ohmail/client-engine";
@@ -33,6 +33,15 @@ const AT = `${WINDOW_OUTBOX_PATH}?scope=${SCOPE}`;
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
 describe("WindowOutboxStore", () => {
+  it("does not replay the main editor’s waiting queue when a second window opens", async () => {
+    const transport = vi.fn<OutboxFetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const store = new WindowOutboxStore({ scope: SCOPE, write: transport, restore: false });
+    await store.load();
+    expect(transport).not.toHaveBeenCalled();
+    await store.commitLocal([{ type: OUTBOX_TYPE, id: "new-change", entity: { queued: true } }], []);
+    expect(transport.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+  });
+
   it("loads a queued calendar change after the window closes and removes it after the answer", async () => {
     const pending = row(CALENDAR_OUTBOX_TYPE, "calendar-press");
     const writes = door();

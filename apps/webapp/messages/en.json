@@ -5229,6 +5229,7 @@
     "gateRetryRefused": "The mail engine could not be started again, so nothing changed. ohmail's log file has the details.",
     "gateKeyringStillLocked": "Still not available, so nothing changed.",
     "accessLockSignOutRefused": "Signing out did not finish ({reason}). Press Sign out to try again.",
+    "gateWindowSessionGone": "This window’s session ended. Sign in from the main window to continue.",
     "gateSessionGone": "You were signed out of your hosted account, so this install stopped receiving new mail. What was already here is kept; sign in again to reconnect.",
     "gateOpening": "Opening…",
     "bootCreatingStore": "Setting up your local mail store…",
@@ -6215,6 +6216,14 @@
     "elsewhere": "Another install organizes this mailbox now. Nothing was changed."
   },
   "frame": {
+    "windows": {
+      "dismiss": "Dismiss",
+      "open": "Open in new window",
+      "popupsBlocked": "Your browser blocked the new window.",
+      "openFailed": "The window could not open.",
+      "wrongAccount": "This window belongs to a different account.",
+      "draftStayed": "The draft is still open here."
+    },
     "awayNoticeTitle": "Away responder is on",
     "awayNoticeDismiss": "Not now",
     "products": {

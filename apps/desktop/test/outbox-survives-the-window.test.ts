@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 
 import { createLocalEngine } from "../src/bridge-fetch.js";
+import { WindowOutboxStore } from "../src/window-outbox-store.js";
 import { createWindowOutbox, windowOutboxFilesOf, windowOutboxOwnerKey } from "../../sidecar/src/window-outbox.js";
 
 /**
@@ -53,6 +54,8 @@ interface World {
   deleteKeys: string[];
   /** While set, an outbox write that only removes records waits for it: the window closes in the gap. */
   holdRemovals: Promise<void> | null;
+  documents: Set<number>;
+  claims: Map<string, number>;
 }
 
 /** Install the stand-in; the answer relaunches the sidecar — a fresh door over the same directory. */
@@ -62,6 +65,17 @@ function standInShell(w: World): (settle: boolean) => Promise<void> {
   let inFlight = 0;
   host.__TAURI_INTERNALS__ = {
     invoke: async (command, payload) => {
+      if (command === "window_outbox_lock") {
+        const { document, action, name } = payload as { document: number; action: string; name: string };
+        if (!w.documents.has(document)) throw new Error("the window document ended");
+        if (action === "owners") return [...w.claims.keys()].filter((key) => key !== "write");
+        if (action === "claim") {
+          if (w.claims.has(name)) throw new Error("the outbox is busy");
+          w.claims.set(name, document);
+        }
+        if (action === "release" && w.claims.get(name) === document) w.claims.delete(name);
+        return [];
+      }
       if (command !== "engine_request") throw new Error(`the stand-in has no ${command}`);
       const p = payload as { method: string; url: string; headers: [string, string][]; body: number[] };
       const key = p.headers.find(([n]) => n.toLowerCase() === "idempotency-key")?.[1] ?? "";
@@ -153,6 +167,7 @@ beforeEach(() => {
   w = {
     dir: mkdtempSync(join(tmpdir(), "outbox-window-")), online: false, loseNextSendAnswer: false,
     delivered: [], deleted: [], sendRequests: 0, otherReads: [], deleteKeys: [], holdRemovals: null,
+    documents: new Set(), claims: new Map(),
   };
   relaunchSidecar = standInShell(w);
 });
@@ -162,6 +177,63 @@ afterEach(() => {
 });
 
 describe("the desktop window's outbox survives the window", () => {
+  it("replays a queued send and delete after reloading main on the same sidecar", async () => {
+    const first = await launch();
+    const send = await first.mutate(SEND);
+    const remove = await first.mutate({ kind: "message_delete", messageId: "m-1" });
+    expect(send.status).toBe("queued");
+    expect(remove.status).toBe("queued");
+
+    // Reloading the renderer leaves the sidecar and its open outbox door in place.
+    const reloaded = createLocalEngine(MAILBOX);
+    await reloaded.hydrate();
+    w.online = true;
+    await drive(reloaded);
+    await drive(reloaded);
+    expect(w.delivered).toEqual([send.key]);
+    expect(w.sendRequests).toBe(1);
+    expect(w.deleteKeys).toEqual([remove.key]);
+    expect(w.deleted).toEqual(["m-1"]);
+    expect(readdirSync(w.dir)).not.toContain(WINDOW_OUTBOX_FILE);
+  });
+
+  it.each(["primary", "companion"] as const)("the running window delivers queued work after the %s renderer reloads", async (role) => {
+    w.documents.add(1).add(2);
+    const original = createLocalEngine(MAILBOX, {}, role, 1);
+    const survivor = createLocalEngine(MAILBOX, {}, role === "primary" ? "companion" : "primary", 2);
+    let replacement: OhmailEngine | undefined;
+    try {
+      await original.hydrate();
+      await survivor.hydrate();
+      expect([...w.claims.values()].sort()).toEqual([1, 2]);
+      const send = await original.mutate(SEND);
+      const remove = await original.mutate({ kind: "message_delete", messageId: "m-1" });
+      expect(send.status).toBe("queued");
+      expect(remove.status).toBe("queued");
+
+      // The native page-load hook retires the old document, even if its JS never calls release.
+      // The existing outbox door and the other window stay open.
+      w.documents.delete(1);
+      for (const [name, document] of w.claims) if (document === 1) w.claims.delete(name);
+      w.documents.add(3);
+      replacement = createLocalEngine(MAILBOX, {}, role, 3);
+      await replacement.hydrate();
+      expect([...w.claims.values()].sort()).toEqual([2, 3]);
+      w.online = true;
+      await drive(survivor);
+      await drive(replacement);
+      expect(w.delivered).toEqual([send.key]);
+      expect(w.sendRequests).toBe(1);
+      expect(w.deleteKeys).toEqual([remove.key]);
+      expect(readdirSync(w.dir)).not.toContain(WINDOW_OUTBOX_FILE);
+    } finally {
+      for (const engine of [original, survivor, replacement]) {
+        engine?.dispose();
+        if (engine?.store instanceof WindowOutboxStore) engine.store.close();
+      }
+    }
+  });
+
   it("a send and a delete queued while the server is out of reach go out after a relaunch, once", async () => {
     const first = await launch();
     const sent = await first.mutate(SEND);

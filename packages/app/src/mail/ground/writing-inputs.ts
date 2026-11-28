@@ -53,6 +53,7 @@ import {
   useSignal,
   type PlaceId,
 } from "../../frame/index.js";
+import { useWindowHost } from "../../frame/windows.js";
 import { NONE, type LinkedDraft } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
 import { COMPOSER_WORDS, fileSize } from "./writing-words.js";
@@ -117,6 +118,7 @@ interface Ways {
  */
 function useWays(): Ways {
   const { host, route, plan, commands } = useFrame();
+  const windows = useWindowHost();
   /* Where the frame stands now, for a door pressed after this render. */
   const routeNow = useRef(route);
   routeNow.current = route;
@@ -146,6 +148,10 @@ function useWays(): Ways {
   }, [spot]);
 
   const go = useStableCallback((to: ComposerPlace, how?: { readonly open: null }): void => {
+    if (windows?.current?.kind === "compose" && to !== "compose") {
+      windows.close();
+      return;
+    }
     const place = PLACE_OF[to];
     const at = routeNow.current;
     /* Already there: the address is not written again (Back would then take two presses to leave). */
@@ -219,6 +225,7 @@ function useHandedLetter(atWrite: boolean): { link: LinkedDraft | null; seeded: 
 
 export function useWritingInputs(): WritingInputs {
   const { host, route } = useFrame();
+  const currentWindow = useWindowHost()?.current;
   const engine = useEngine();
   const derived = useDerivedVersion();
   /* The mirror as it is, read again when what is derived from it moved: every send and save reads this one. */
@@ -264,7 +271,8 @@ export function useWritingInputs(): WritingInputs {
     draftReplyWire:
       draftReplies === false ? NONE : (host.wires.draftReply as unknown as DraftReplyWire | typeof NONE),
     route: view,
-    isComposeVisible: () => routeOf(host.device.address.read()).place === "write",
+    isComposeVisible: () =>
+      currentWindow?.kind === "compose" || routeOf(host.device.address.read()).place === "write",
     go,
     draftsAvailable: host.features.places.drafts !== NONE,
     showLetter,

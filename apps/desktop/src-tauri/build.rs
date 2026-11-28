@@ -23,6 +23,10 @@
 /// lists together at test time.
 const WINDOW_COMMANDS: &[&str] = &[
     "engine_status",
+    "open_secondary_window",
+    "close_secondary_window",
+    "title_secondary_window",
+    "window_outbox_lock",
     "engine_request",
     "engine_configure",
     // A pairing started from a door settles the provisional switch it made: the other computer

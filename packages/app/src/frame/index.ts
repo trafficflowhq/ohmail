@@ -57,3 +57,10 @@ export { CALENDAR_ADDRESS, isCalendarFragment, isRealDay } from "./route.js";
 
 export { ChunkLoadContext, lazyView, LoadFailed, ViewLoadFailed } from "./lazy-view.js";
 export { OpeningFrame } from "./OpeningFrame.js";
+export {
+  secondaryWindowAt,
+  WindowHostProvider,
+  type ReserveWindow,
+  type FocusComposer,
+  type SecondaryWindow,
+} from "./windows.js";
