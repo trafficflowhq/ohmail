@@ -185,6 +185,40 @@ describe("Calendar accounts", () => {
     expect(port.setCalendar).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["caldav", "ics"] as const)(
+    "keeps Check now available after requesting a %s check whose provider did not answer",
+    async (provider) => {
+      const w = world();
+      w.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+      const port = setupPort(async () => [provider]);
+      mountPane("accounts", port, w);
+      await act(async () => undefined);
+      const row = screen.getByRole("button", { name: /Studio account/ });
+      fireEvent.click(row);
+      const account = within(row.closest(".oh-accountrow")!);
+      const checkedLine = account.getByRole("group", { name: "Checked" });
+      const checked = within(checkedLine);
+      const timestamp = checkedLine.querySelector(".oh-settingline-text")!;
+      const lastChecked = timestamp.textContent;
+      await act(async () => fireEvent.click(checked.getByRole("button", { name: "Check now" })));
+      expect(port.check).toHaveBeenCalledWith("conn-1");
+      expect(checked.queryByRole("button", { name: "Checked" })).toBeNull();
+
+      act(() =>
+        w.put(
+          "calendar_connection",
+          "conn-1",
+          connectionRecord({ provider, status: "failing", errorCode: "host_unresolved" }),
+        ),
+      );
+      expect(account.getByText("That server could not be found.")).toBeTruthy();
+      expect(timestamp.textContent).toBe(lastChecked);
+      fireEvent.click(checked.getByRole("button", { name: "Check now" }));
+      expect(port.check).toHaveBeenCalledTimes(2);
+      await act(async () => undefined);
+    },
+  );
+
   it("says a failing account's fault, and follows the mirror with no press", async () => {
     const w = world();
     mountPane("accounts", NONE, w);

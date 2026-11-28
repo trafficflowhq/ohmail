@@ -89,7 +89,7 @@ export function CurrentView({
         input={input}
         acts={acts}
         query={route.words.q ?? ""}
-        onQuery={(q) => commands.go({ place: "calsearch", words: q === "" ? {} : { q } })}
+        onQuery={(q) => commands.go({ place: "calsearch", words: q === "" ? {} : { q } }, { replace: true })}
         held={{ from: span.first, to: span.last }}
       />
     ) : (
