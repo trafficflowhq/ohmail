@@ -1,7 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
 import {
-  isoOfDay,
-  nowIn,
   pressAndHear,
   readerZones,
   sentenceOf,
@@ -12,6 +10,8 @@ import {
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
+import { useMonthDraftRange } from "../month/MonthRunScope.js";
+import type { Route } from "../frame/contract.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import type { NewEventDraft } from "./DraftFields.js";
@@ -19,6 +19,7 @@ import { useRefusedDraft } from "./draft-undo.js";
 import { fieldsOfDraft } from "./event-draft.js";
 import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
 import { eventWhen, guestNames } from "./event-words.js";
+import { calendarViewWords } from "./use-agenda-panel.js";
 import { repeatRefusal } from "./repeat.js";
 
 export function useCreateEvent(port: CalendarPort, card: RefObject<HTMLDivElement | null>) {
@@ -96,13 +97,18 @@ export function useCreateEvent(port: CalendarPort, card: RefObject<HTMLDivElemen
     }
   };
   const close = () => {
-    if (!request.current) commands.go({ place: route.place, sub: route.sub }, { history: "dismiss-dialog" });
+    if (!request.current) commands.go(draftHome(route), { history: "dismiss-dialog" });
   };
   return { create, close, request, committed, busy, failure, setFailure };
 }
 
+function draftHome({ place, sub, words }: Route) {
+  return { place, sub, words: calendarViewWords(words) };
+}
+
 function useFinishCreatedEvent(port: CalendarPort, card: RefObject<HTMLDivElement | null>, zone: string) {
   const { commands, route } = useFrame();
+  const { setPhoneDay } = useMonthDraftRange();
   const recover = useRefusedDraft(port);
   const t = useText("calendar");
   const e = useText("event");
@@ -118,9 +124,8 @@ function useFinishCreatedEvent(port: CalendarPort, card: RefObject<HTMLDivElemen
     const finish = () => {
       commit();
       closeEventDraft(card.current, act.eventId);
-      const now = nowIn(Date.now(), zone, readerZones());
-      const staysOnToday = route.sub === null && now !== null && isoOfDay(now.day) === draft.day;
-      commands.go({ place: "week", sub: staysOnToday ? null : draft.day }, { replace: true });
+      setPhoneDay?.(draft.day);
+      commands.go(draftHome(route), { replace: true });
     };
     const dismissReplaced = () => {
       if (options.replaceWriteId) {

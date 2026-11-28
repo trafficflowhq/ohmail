@@ -49,6 +49,7 @@ export function DayView(props: CalendarViewProps) {
     fitBehindDock: plan.device === "phone",
     focusMinute: props.cursor,
     spanKey: isoOfDay(anchor),
+    temporarySpan: props.temporaryHours,
     openId,
     revealOpen: props.revealOpen,
     openTop: () => model.days[0]!.blocks.find((b) => b.item.id === openId)?.top ?? null,

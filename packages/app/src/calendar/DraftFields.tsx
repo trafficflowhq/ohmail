@@ -1,17 +1,25 @@
 import { useState, type MouseEvent } from "react";
 import { RepeatMenu } from "./RepeatMenu.js";
 import { repeatLine } from "./EventActionQuestion.js";
+import { elapsedWords } from "./event-words.js";
 import { DatePicker } from "./DatePicker.js";
 import { EventForm, type CalendarTone, type EventFormProps, type EventFormRow } from "@ohmail/ui/calendar";
 import { addDays, clockOf, dayShort, readQuickEntry, type CalendarRecord } from "@ohmail/app-logic/calendar";
-import { useLocale, useText, type Text } from "../text/index.js";
+import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { ShowAsMenu } from "./ShowAsMenu.js";
 import { calendarRow, DraftCalendarMenu, type CalendarChooser } from "./DraftCalendarMenu.js";
 import { ZoneMenu } from "./ZoneMenu.js";
 import { useEditorRows, type EditorRows } from "./use-editor-rows.js";
 import { zoneForCity, zoneName } from "./zone-names.js";
 import { useDraftPlace } from "./DraftPlace.js";
-import { endDayOf, type EventDraft } from "./event-draft.js";
+import {
+  draftTimes,
+  endDayOf,
+  moveDraftStart,
+  pickDraftEnd,
+  toggleDraftAllDay,
+  type EventDraft,
+} from "./event-draft.js";
 
 interface Props {
   readonly draft: EventDraft;
@@ -31,78 +39,85 @@ interface Props {
   readonly cancel?: EventFormProps["cancel"];
 }
 
-function whenRow(
+function whenRows(
   { draft, today, change }: Pick<Props, "draft" | "today" | "change">,
   t: Text,
   locale: string,
   menu: MenuAnchor | null,
   open: (menu: MenuAnchor) => void,
+  zone: string,
+  changeStart: (from: string) => void,
   timeZone?: string,
-): EventFormRow {
+): EventFormRow[] {
   const endDay = endDayOf(draft);
-  const nextDay = !draft.allDay && endDay === addDays(draft.day, 1);
-  const end = {
+  const date = (kind: "date" | "end", day: string) => ({
     kind: "slot" as const,
-    label: t("create.endDate"),
+    label: t(kind === "date" ? "create.date" : "create.endDate"),
     popup: "dialog" as const,
-    value: dayShort(endDay, locale, today.slice(0, 4)),
-    expanded: menu?.kind === "end",
-    hidden: false,
-    onPress: (event: MouseEvent<HTMLButtonElement>) => open({ kind: "end", anchor: event.currentTarget }),
+    value: dayShort(day, locale, today.slice(0, 4)),
+    expanded: menu?.kind === kind,
+    onPress: (event: MouseEvent<HTMLButtonElement>) => open({ kind, anchor: event.currentTarget }),
+  });
+  const allDay = {
+    kind: "switch" as const,
+    label: t("create.allDay"),
+    on: draft.allDay,
+    onChange: (on: boolean) => change(toggleDraftAllDay(draft, on)),
   };
-  return {
-    id: "when",
-    icon: "clock",
-    items: [
-      {
-        kind: "slot",
-        label: t("create.date"),
-        popup: "dialog",
-        value: dayShort(draft.day, locale, today.slice(0, 4)),
-        expanded: menu?.kind === "date",
-        onPress: (event) => open({ kind: "date", anchor: event.currentTarget }),
-      },
-      ...(!draft.allDay
-        ? [
-            {
-              kind: "time" as const,
-              label: t("create.from"),
-              value: draft.from,
-              onChange: (from: string) => change({ from }),
-            },
-            { kind: "word" as const, text: t("create.toWord") },
-            { ...end, hidden: endDay === draft.day || nextDay },
-            {
-              kind: "time" as const,
-              label: t("create.to"),
-              value: draft.to,
-              onChange: (to: string) => change({ to }),
-              cue: nextDay
-                ? { word: t("create.nextDay"), expanded: end.expanded, onPress: end.onPress }
-                : undefined,
-            },
-          ]
-        : [{ kind: "word" as const, text: t("create.toWord") }, end]),
-      ...(!draft.allDay && timeZone
-        ? [
-            {
-              kind: "slot" as const,
-              label: t("create.timeZone"),
-              value: zoneName(timeZone),
-              expanded: menu?.kind === "zone",
-              onPress: (event: MouseEvent<HTMLButtonElement>) =>
-                open({ kind: "zone", anchor: event.currentTarget }),
-            },
-          ]
-        : []),
-      {
-        kind: "switch",
-        label: t("create.allDay"),
-        on: draft.allDay,
-        onChange: (allDay) => change({ allDay }),
-      },
-    ],
-  };
+  const to = { kind: "word" as const, text: t("create.toWord") };
+  if (draft.allDay) {
+    return [{ id: "when", icon: "clock", items: [date("date", draft.day), to, date("end", endDay), allDay] }];
+  }
+  const minutes = endDay > draft.day ? draftTimes(draft, zone).minutes : undefined;
+  return [
+    {
+      id: "when",
+      icon: "clock",
+      items: [
+        date("date", draft.day),
+        {
+          kind: "time",
+          label: t("create.from"),
+          value: draft.from,
+          onChange: changeStart,
+        },
+      ],
+    },
+    {
+      id: "end",
+      items: [
+        to,
+        date("end", endDay),
+        {
+          kind: "time",
+          label: t("create.to"),
+          value: draft.to,
+          onChange: (to) => change({ to, moveLength: undefined, laterEnd: undefined }),
+        },
+        ...(timeZone
+          ? [
+              {
+                kind: "slot" as const,
+                label: t("create.timeZone"),
+                value: zoneName(timeZone),
+                expanded: menu?.kind === "zone",
+                onPress: (event: MouseEvent<HTMLButtonElement>) =>
+                  open({ kind: "zone", anchor: event.currentTarget }),
+              },
+            ]
+          : []),
+        allDay,
+      ],
+    },
+    ...(minutes === undefined
+      ? []
+      : [
+          {
+            id: "duration",
+            items: [{ kind: "note" as const, text: elapsedWords(minutes, locale) }],
+          },
+        ]),
+  ];
 }
 
 function notesRow(draft: EventDraft, change: Props["change"], t: Text): EventFormRow[] {
@@ -178,6 +193,9 @@ export function DraftFields({
 }: Props) {
   const t = useText("calendar");
   const locale = useLocale();
+  const viewerZone = useTimeZone();
+  const zone = draft.zone ?? viewerZone;
+  const changeStart = (from: string) => change(moveDraftStart(draft, draft.day, from, zone));
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const details = useEditorRows(draft, change, edit);
   const place = useDraftPlace(
@@ -186,11 +204,9 @@ export function DraftFields({
     placeSource,
     draft.zone ?? calendar?.timeZone,
   );
-  const rows: EventFormRow[] = [
-    fixedTime
-      ? { id: "when", icon: "clock", items: [{ kind: "word", text: fixedTime }] }
-      : whenRow({ draft, today, change }, t, locale, menu, setMenu, timeZone),
-  ];
+  const rows: EventFormRow[] = fixedTime
+    ? [{ id: "when", icon: "clock", items: [{ kind: "word", text: fixedTime }] }]
+    : whenRows({ draft, today, change }, t, locale, menu, setMenu, zone, changeStart, timeZone);
   const openRepeat = (event: MouseEvent<HTMLButtonElement>) =>
     setMenu({ kind: "repeat", anchor: event.currentTarget });
   const repeat = repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
@@ -254,7 +270,9 @@ export function DraftFields({
       {place.overlay}
       {details.menu}
       {menu && (
-        <DraftMenus {...{ draft, today, calendar, chooser, change, menu, setMenu, timeZone, repeatShapes }} />
+        <DraftMenus
+          {...{ draft, today, calendar, chooser, change, menu, setMenu, timeZone, zone, repeatShapes }}
+        />
       )}
     </>
   );
@@ -269,8 +287,10 @@ function DraftMenus({
   menu,
   setMenu,
   timeZone,
+  zone,
   repeatShapes,
 }: Pick<Props, "repeatShapes" | "draft" | "today" | "calendar" | "chooser" | "change" | "timeZone"> & {
+  zone: string;
   menu: MenuAnchor;
   setMenu: (menu: null) => void;
 }) {
@@ -292,9 +312,10 @@ function DraftMenus({
           }}
           onPick={(day) => {
             if (menu.kind === "end") {
-              change({ endDay: day < draft.day ? draft.day : day });
-            } else {
-              change({ day, endDay: draft.endDay && draft.endDay >= day ? draft.endDay : null });
+              const picked = pickDraftEnd(draft, day, zone);
+              if (picked) change(picked);
+            } else if (day !== draft.day) {
+              change(moveDraftStart(draft, day, draft.from, zone));
             }
             setMenu(null);
           }}
@@ -322,7 +343,7 @@ function DraftMenus({
           anchor={menu.anchor}
           zone={timeZone}
           close={() => setMenu(null)}
-          pick={(zone) => change({ zone })}
+          pick={(zone) => change({ zone, moveLength: undefined, laterEnd: undefined })}
         />
       )}
       {chooser.choose && menu.kind === "calendar" && (
@@ -356,6 +377,10 @@ export function readDraftEntry(written: NewEventDraft, today: string) {
     ...written,
     title: read.title,
     day,
+    ...((read.day || read.from !== undefined || read.zone || read.allDay !== undefined) && {
+      moveLength: undefined,
+      laterEnd: undefined,
+    }),
     ...(read.from === undefined
       ? read.day && { endDay: read.endDay ?? null }
       : {

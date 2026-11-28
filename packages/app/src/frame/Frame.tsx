@@ -62,7 +62,7 @@ import {
   isCalendarPlace,
   productOf,
 } from "./product.js";
-import { useRouteMemory } from "./route-memory.js";
+import { calendarDraftHomeOf, useRouteMemory } from "./route-memory.js";
 import { fragmentOf, hasLetterTail, routeOf } from "./route.js";
 import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
@@ -171,13 +171,13 @@ function useCommands(
         const { calendarView, lastCalendar, lastMail } = memory.current;
         const home = setupHome === undefined ? null : { place: setupHome };
         if (productOf(here) === to) {
-          if (here === "calsettings" || here === "frommail" || here === "calsearch") {
+          if (here === "calsettings" || here === "frommail" || here === "calsearch")
             go(home ?? calendarView ?? calendarHome(layout.current));
-          }
           return;
         }
         go(to === "mail" ? lastMail : (home ?? lastCalendar ?? calendarHome(layout.current)));
       },
+      calendarDraftHome: () => calendarDraftHomeOf(memory.current),
       closeCalendarSettings: () => go(memory.current.beforeCalendarSettings ?? calendarHome(layout.current)),
       event: (ref: EventRef | null) => {
         if (calendarOf(host) === null) {

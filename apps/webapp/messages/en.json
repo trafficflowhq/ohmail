@@ -7105,6 +7105,7 @@
     "edit": {
       "closeEditor": "Close event editor",
       "clockGap": "The clock change skips this time. Choose another time.",
+      "clockLaterEnd": "The event ends in the second occurrence of this hour.",
       "clockFold": "The clock repeats this hour. The first occurrence will be used.",
       "invitees": "Invitees",
       "addInvitees": "Add invitees",

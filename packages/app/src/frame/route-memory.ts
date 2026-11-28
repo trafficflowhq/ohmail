@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import type { Route } from "./contract.js";
-import { isCalendarPlace } from "./product.js";
+import type { Route, RouteTarget } from "./contract.js";
+import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
 
 /** Where each product and each transient place returns while the frame lives. */
 export function useRouteMemory(route: Route, home: Route) {
@@ -37,4 +37,13 @@ export function useRouteMemory(route: Route, home: Route) {
     saved.lastMail = route;
   }
   return memory;
+}
+
+export function calendarDraftHomeOf({
+  beforeCalendarSettings,
+  calendarView,
+}: ReturnType<typeof useRouteMemory>["current"]): RouteTarget {
+  return beforeCalendarSettings?.place === "calsearch"
+    ? beforeCalendarSettings
+    : (calendarView ?? { place: CALENDAR_HOME });
 }

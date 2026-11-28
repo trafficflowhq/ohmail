@@ -3,9 +3,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ISO, act, answerSyncWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
-import { fireEvent, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { barVerb, letterShown, menuItems, readingColumn, seatedList } from "./ohbox/_finders.js";
+import messages from "../messages/en.json";
 
 /**
  * FORWARD SENDS THE MESSAGE THE CONVERSATION WAS OPENED AT, through the shipped shell and the real
@@ -127,6 +128,43 @@ beforeEach(() => {
 afterEach(async () => { await teardownShellEnv(); });
 
 describe("the bar's Forward in a conversation opened from its Ohbox row", () => {
+  it("keeps the forward open when a second click lands through the warning", async () => {
+    answerSyncWith(pageOf([
+      consent(LENA.address),
+      message("protected-letter", OLDER, {
+        threadId: null,
+        sensitivity: {
+          sensitive: true, category: "password_reset", no_forward: true,
+          no_ai: true, no_kb: true, priority: false,
+        },
+      }),
+      message("other-letter", NEWER, { threadId: null, subject: "Other conversation" }),
+    ]));
+    const host = await mountShell([mailbox({ address: ME, lastSyncAt: ISO })]);
+    await settle();
+    await openRow(host, "protected-letter");
+    await pressBarForward(host);
+    const words = messages.write.reply.ask;
+    const ask = screen.getByRole("alertdialog", { name: words.question });
+    const confirm = within(ask).getByRole("button", { name: words.confirm });
+    // jsdom has no hit testing. After the warning closes, the same point hits the row underneath it.
+    const clickAt = (el: HTMLElement, x: number) => act(async () => {
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: 450 }));
+    });
+    const editor = () => within(host).queryByRole("textbox", { name: messages.write.reply.forwardText });
+    await clickAt(confirm, 480);
+    await tick(45);
+    expect(screen.queryByRole("alertdialog", { name: words.question })).toBeNull();
+    expect(editor()).not.toBeNull();
+    await clickAt(rowOf(host, "other-letter"), 480);
+    expect(letterShown(host, "protected-letter")).not.toBeNull();
+    expect(editor()).not.toBeNull();
+    expect(forwardsSent()).toEqual([]);
+    await clickAt(rowOf(host, "other-letter"), 520);
+    await tick(50);
+    expect(letterShown(host, "other-letter")).not.toBeNull();
+  }, 30_000);
+
   for (const [label, over] of Object.entries(laterX2)) {
     it(`with ${label} newer than a1, the row opens a1 and Forward takes a1`, async () => {
       answerSyncWith(pageOf([consent(LENA.address), rowA1(), message("x2", NEWER, over), thread(["a1", "x2"])]));

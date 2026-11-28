@@ -106,6 +106,7 @@
     "edit": {
       "closeEditor": "Terminbearbeitung schließen",
       "clockGap": "Die Zeitumstellung überspringt diese Uhrzeit. Wähle eine andere Uhrzeit.",
+      "clockLaterEnd": "Die Endzeit liegt in der wiederholten Stunde.",
       "clockFold": "Bei der Zeitumstellung kommt diese Stunde zweimal vor. Es gilt das erste Vorkommen.",
       "invitees": "Gäste",
       "addInvitees": "Gäste hinzufügen",

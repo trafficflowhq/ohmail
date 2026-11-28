@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject, type UIEvent } from "react";
+import { useLayoutEffect, useRef, useState, type RefCallback, type UIEvent } from "react";
 import { addDays, dayNumberOf, firstOfMonth, monthOfDay, weekStartOf } from "@ohmail/app-logic/calendar";
 import { motionReduced } from "@ohmail/ui/base";
 
@@ -17,7 +17,8 @@ export interface MonthRun {
   readonly count: number;
   readonly rowHeight: number;
   readonly height: number;
-  readonly scrollRef: RefObject<HTMLDivElement | null>;
+  readonly scrollRef: RefCallback<HTMLDivElement>;
+  readonly scrollElement: HTMLDivElement | null;
   readonly onScroll: (event: UIEvent<HTMLDivElement>) => void;
   readonly jump: (day: string, revealDay?: "reveal-day") => number | undefined;
 }
@@ -44,11 +45,10 @@ function monthInView(firstWeek: string, top: number, end: number): string {
 }
 
 /** Keep a small window of occurrence rows mounted inside the kit's continuous grid. */
-export function useMonthRun(anchor: string | null, weekStart: number): MonthRun | null {
-  const scrollRef = useRef<HTMLDivElement>(null);
+export function useMonthRun(anchor: string | null, weekStart: number, owner: object): MonthRun | null {
+  const [el, scrollRef] = useState<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ height: 0, minRow: 0 });
   const [position, setPosition] = useState<{ first: string; row: number } | null>(null);
-  const active = anchor !== null;
   const year = Number(anchor?.slice(0, 4) ?? "2000");
   const middle = `${String(Math.min(9999, Math.floor(year / 10) * 10 + 5)).padStart(4, "0")}-01-01`;
   const middleWeek = weekStartOf(middle, weekStart);
@@ -68,15 +68,16 @@ export function useMonthRun(anchor: string | null, weekStart: number): MonthRun 
   const initial = anchor === null ? 0 : Math.max(0, Math.min(maxRow, monthStart(anchor)));
   const picked = anchor === null ? 0 : rowOf(anchor);
   const top = position?.first === first ? position.row : initial;
-  const before = useRef<{ first: string; rowHeight: number; anchor: string; row: number } | null>(null);
+  const before = useRef<{
+    owner: object;
+    mounted: boolean;
+    first: string;
+    rowHeight: number;
+    anchor: string;
+    row: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
-    if (!active) {
-      before.current = null;
-      setPosition(null);
-      return;
-    }
-    const el = scrollRef.current;
     if (!el) return;
     const measure = () => {
       const height = el.clientHeight;
@@ -84,29 +85,31 @@ export function useMonthRun(anchor: string | null, weekStart: number): MonthRun 
       setRoom((prev) => (prev.height === height && prev.minRow === minRow ? prev : { height, minRow }));
     };
     measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [active]);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      if (before.current) before.current.mounted = false;
+    };
+  }, [el]);
 
   useLayoutEffect(() => {
-    const el = scrollRef.current;
     if (!el || !anchor || room.height === 0) return;
-    const previous = before.current;
-    let row = previous?.first === first ? previous.row : initial;
-    const resized = previous?.first !== first || previous.rowHeight !== rowHeight;
+    const last = before.current;
+    const previous =
+      last?.owner === owner && last.first === first && (last.mounted || last.anchor === anchor) ? last : null;
+    let row = previous?.row ?? initial;
     if (previous?.anchor !== anchor) {
       if (picked < row) row = picked;
       else if (picked + 1 > row + visibleRows + 0.01) row = Math.ceil(picked + 1 - visibleRows);
     }
-    if (resized || row !== previous.row) {
+    if (!previous?.mounted || previous.rowHeight !== rowHeight || row !== previous.row) {
       el.scrollTop = Math.max(0, Math.min(maxRow, row)) * rowHeight;
       row = el.scrollTop / rowHeight;
       setPosition({ first, row });
     }
-    before.current = { first, rowHeight, anchor, row };
-  }, [anchor, room.height, first, rowHeight, initial, picked, maxRow, visibleRows]);
+    before.current = { owner, mounted: true, first, rowHeight, anchor, row };
+  }, [el, anchor, room.height, first, rowHeight, initial, picked, maxRow, visibleRows, owner]);
 
   if (anchor === null) return null;
   const end = Math.min(total, top + roomInRows);
@@ -124,6 +127,7 @@ export function useMonthRun(anchor: string | null, weekStart: number): MonthRun 
     rowHeight,
     height: total * rowHeight,
     scrollRef,
+    scrollElement: el,
     onScroll: (event) => {
       const current = before.current;
       if (!current || current.first !== first || current.rowHeight !== rowHeight) return;
@@ -132,7 +136,6 @@ export function useMonthRun(anchor: string | null, weekStart: number): MonthRun 
       setPosition((prev) => (prev?.first === first && prev.row === row ? prev : { first, row }));
     },
     jump: (day, revealDay) => {
-      const el = scrollRef.current;
       // A short viewport may show fewer than six rows of the requested month.
       const start = monthStart(day);
       const target = revealDay ? Math.max(start, Math.ceil(rowOf(day) + 1 - visibleRows)) : start;

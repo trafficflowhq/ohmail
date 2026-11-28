@@ -19,6 +19,7 @@ import { useCardKeys, useLetterKeys, useReaderKeys, type DeleteKeyTarget, type P
 import { useReplyVerbs } from "../parts.js";
 import { ReplyPanel } from "./ReplyRun.js";
 import { ActionMenus, useActionMenu, useReaderMore } from "./ActionMenus.js";
+import { useSendRepeatGuard } from "./use-send-repeat-guard.js";
 import { useVerbs, type Verbs } from "./use-verbs.js";
 
 interface ActionBarProps {
@@ -85,6 +86,7 @@ export function ActionBar({
   const { anchor, menu, setMenu, toggle, close, byKey, trash, confirmTrash, trashAcknowledged } =
     useActionMenu(stop, verbs, onScreenKey);
   const { more, catchMoreRepeat } = useReaderMore(room, menu, words.more, toggle("more"));
+  const catchSendRepeat = useSendRepeatGuard(reply !== null);
   /* The account's resurface hour and its writer, as the shell handed them to the room. */
   const hour = useResurfaceTime();
   const { mirror } = useMirror();
@@ -132,7 +134,10 @@ export function ActionBar({
       className="rd-stop"
       data-read-stop={showPanel ? "" : undefined}
       ref={stop}
-      onClickCapture={catchMoreRepeat}
+      onClickCapture={(event) => {
+        catchMoreRepeat(event);
+        if (!event.defaultPrevented) catchSendRepeat(event);
+      }}
     >
       {showPanel && verbs.pendingReplyCopy ? (
         <div className="oh-text" role="status" title={t("replyCopyWaiting")}>

@@ -1,8 +1,9 @@
-import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
 import { cssPoint } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "./CalendarSquare.js";
+import { DayGrips, type EventChipProps } from "./EventChip.js";
 import "./agenda-row.css";
 
 /** What stands in the gutter: the calendar's square, an outline (on no calendar yet), the letter's glyph (found in mail), dated mail's glyph, a draft's dashes. */
@@ -50,6 +51,8 @@ export interface AgendaRowProps {
   /** A right click, the menu key or Shift F10: the row's menu, where the pointer is. */
   onMenu?: (at: { x: number; y: number }) => void;
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
+  onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
+  dayEdges?: EventChipProps["dayEdges"];
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   ref?: Ref<HTMLDivElement>;
 }
@@ -101,6 +104,7 @@ export function AgendaRow(p: AgendaRowProps) {
         "aria-label": p.label,
         onClick: p.onOpen,
         onKeyDown: key,
+        onPointerDown: p.onPointerDown,
         onContextMenu: p.onContextMenu ?? menu,
       };
   return (
@@ -130,6 +134,7 @@ export function AgendaRow(p: AgendaRowProps) {
         <time className="oh-erow-time">{p.time}</time>
       </span>
       <span className="oh-erow-second">{p.second ?? " "}</span>
+      {p.dayEdges && <DayGrips {...p.dayEdges} />}
       {p.tail ? (
         <span
           className="oh-erow-tail"

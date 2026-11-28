@@ -11,7 +11,7 @@ import { isCalendarFragment, routeOf, type AnyPlaceId } from "@ohmail/app/frame"
 import { useLocalCopyPending } from "@ohmail/app-logic/engine/context";
 import { wakeProofHolds } from "../../shell/notification-settings";
 import { MailFrame, useBrowserMail } from "../../shell/browser-mail";
-import { MailboxOpening } from "../../shell/BootSkeleton";
+import { MailboxOpening } from "./MailboxOpening";
 import { EngineProvider, useEngine, useResolvedDemoMode, useResolvedDemoModeFrom } from "../../shell/engine";
 import { DemoFrame, DemoShell } from "../demo/DemoShell";
 import { sendSurfaceFor } from "./send-surface";

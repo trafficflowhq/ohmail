@@ -180,3 +180,12 @@ describe("months by name", () => {
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
   });
 });
+
+it("places a timed trip in one bar per week with the hour only at its start", () => {
+  const month = base([item("trip", at(2026, 11, 20, 18), at(2026, 11, 23, 11))]);
+  const bars = month.weeks.flatMap(({ pieces }) => pieces);
+  expect(bars).toMatchObject([
+    { key: "trip", run: true, from: 4, to: 6, startMinute: 1080, goesOnBefore: false, goesOnAfter: true },
+    { key: "trip", run: true, from: 0, to: 0, startMinute: null, goesOnBefore: true, goesOnAfter: false },
+  ]);
+});

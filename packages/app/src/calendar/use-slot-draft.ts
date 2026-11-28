@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { resizeSlot } from "@ohmail/app-logic/calendar";
-import { dayDelta, dayTarget, listenDrag, scrollDrag } from "./calendar-drag-target.js";
+import { dayDelta, dayTarget, dragScrollArea, listenDrag, scrollDrag } from "./calendar-drag-target.js";
 import type { useNewEvent } from "./use-new-event.js";
 
 const DAY_MINUTES = 24 * 60;
@@ -12,11 +12,16 @@ type Create = NonNullable<ReturnType<typeof useNewEvent>>;
 type SlotPreview =
   { kind: "time"; day: string; from: number; to: number } | { kind: "month"; first: string; last: string };
 
-export function useSlotDraft(create: Create | null, page: string, stepWeek?: (direction: -1 | 1) => void) {
+export function useSlotDraft(
+  create: Create | null,
+  page: string,
+  stepDay?: (direction: -1 | 1) => void,
+  endDrag?: () => void,
+) {
   const [preview, showPreview] = useState<SlotPreview | null>(null);
   const stop = useRef<(() => void) | null>(null);
-  const step = useRef(stepWeek);
-  step.current = stepWeek;
+  const step = useRef(stepDay);
+  step.current = stepDay;
   const enabled = create !== null;
   useLayoutEffect(() => () => stop.current?.(), [page, enabled]);
 
@@ -34,10 +39,11 @@ export function useSlotDraft(create: Create | null, page: string, stepWeek?: (di
           cell,
           event.nativeEvent,
           create,
-          stepWeek && ((direction) => step.current?.(direction)),
+          stepDay && ((direction) => step.current?.(direction)),
           showPreview,
           () => {
             stop.current = null;
+            endDrag?.();
           },
         );
       }
@@ -51,7 +57,7 @@ function trackSlot(
   cell: HTMLElement,
   press: PointerEvent,
   create: Create,
-  stepWeek: ((direction: -1 | 1) => void) | undefined,
+  stepDay: ((direction: -1 | 1) => void) | undefined,
   preview: (slot: SlotPreview | null) => void,
   stopped: () => void,
 ) {
@@ -59,6 +65,8 @@ function trackSlot(
   const window = doc.defaultView;
   const view = cell.closest<HTMLElement>(".cal-body-view");
   if (!window || !view) return null;
+  const monthScroll = kind === "month" ? dragScrollArea(view, kind) : null;
+  const monthTop = monthScroll?.scrollTop ?? 0;
   const touch = press.pointerType === "touch";
   const { pointerId, clientX: x, clientY: y } = press;
   const pressed = kind === "time" ? minuteAt(cell, press) : 0;
@@ -77,7 +85,7 @@ function trackSlot(
       slot = rangeAt(point);
       preview(slot);
     },
-    stepWeek,
+    stepDay,
   );
 
   const activate = () => {
@@ -96,6 +104,7 @@ function trackSlot(
     clearTimeout(timer);
     scroller.stop();
     detach();
+    if (held) monthScroll?.scrollTo({ top: monthTop, behavior: "instant" });
     delete view.dataset.calRangeHeld;
     if (held) preview(null);
     stopped();
@@ -130,8 +139,11 @@ function trackSlot(
     done();
     if (kind === "month" && held) suppressMonthClick(view);
     if (range) {
-      if (range.kind === "month") create(range.first, range.last);
-      else create(range.day, range.from, range.to);
+      if (range.kind === "month") {
+        const days = dayDelta(range.first, range.last);
+        if (days) create(range.first, 9 * 60, days * DAY_MINUTES + 10 * 60);
+        else create(range.first, range.last);
+      } else create(range.day, range.from, range.to);
     } else if (
       !held &&
       !cancelled &&
@@ -210,5 +222,5 @@ export function slotOnDay(slot: { day: string; from: number; to: number }, day: 
   if (offset < 0) return null;
   const from = offset === 0 ? slot.from : 0;
   const to = Math.min(DAY_MINUTES, slot.to - offset * DAY_MINUTES);
-  return to > from ? { from, to } : null;
+  return to > from ? { from, to, before: offset > 0, after: slot.to > (offset + 1) * DAY_MINUTES } : null;
 }

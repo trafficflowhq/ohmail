@@ -131,6 +131,10 @@
   padding-block-end: var(--s2);
 }
 
+.cal-body-view[data-cal-range-held] {
+  --oh-mo-scroll-snap: none;
+}
+
 .cal-day-range-preview {
   --cal-range-z: 4;
   position: absolute;

@@ -44,10 +44,12 @@ import { rememberSettingsMenu } from "../settings/menu.js";
 import { lazyView } from "../frame/lazy-view.js";
 import { settingsPlaceWith, type SettingsAbove } from "../settings/place-with.js";
 
-const SettingsList = lazyView(() =>
-  import("../settings/place.js").then(({ SettingsList }) => ({ default: SettingsList })),
+export const SettingsList = lazyView(() =>
+  import(/* webpackChunkName: "mail-settings-menu" */ "../settings/place.js").then(({ SettingsList }) => ({
+    default: SettingsList,
+  })),
 );
-const SettingsReading = lazyView(() =>
+export const SettingsReading = lazyView(() =>
   import("../settings/SettingsReading.js").then(({ SettingsReading }) => ({ default: SettingsReading })),
 );
 

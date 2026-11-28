@@ -7,6 +7,7 @@ import { useSaidOnArrival } from "../said-on-arrival.js";
 import "./dialog.css";
 import { Overlay } from "./Overlay.js";
 import { portalRenderer } from "./portal-renderer.js";
+import { guardRepeatPress } from "./repeat-press.js";
 
 export interface DialogProps {
   open: boolean;
@@ -41,7 +42,13 @@ export interface DialogProps {
    */
   keysOn?: "confirm" | "cancel";
   /** The answer that does it: the dialog's first button, where the keys land unless `keysOn` says otherwise. Left out: a dialog that only tells. */
-  confirm?: { label: string; onPress: () => void; disabled?: boolean; keyHint?: string };
+  confirm?: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+    keyHint?: string;
+    guardRepeat?: boolean;
+  };
   /**
    * A second answer, where the question has two that do something: a second button between the answer and the way
    * out ("Keep them", "Forget them", Cancel).
@@ -150,7 +157,10 @@ export function Dialog(props: DialogProps) {
       <div className="oh-dialog-acts">
         {confirm ? (
           <Button
-            onPress={confirm.onPress}
+            onPress={(event) => {
+              if (confirm.guardRepeat) guardRepeatPress(event);
+              confirm.onPress();
+            }}
             disabled={confirm.disabled}
             keyHint={confirm.keyHint}
             keyShown={keysShown}
