@@ -28,7 +28,9 @@ internal object WidgetModel {
   data class Next(val day: Day, val open: Boolean, val on: Row?, val next: Row?, val nothing: Boolean)
   /** `firstDow`: the column of the month's first day, Monday 0. */
   data class Month(val year: Int, val month: Int, val today: Int, val marked: List<Int>, val colours: Map<Int, List<Int>>, val firstDow: Int, val days: Int)
-  data class Today(val day: Day, val rows: List<Row>, val more: Int, val nothing: Boolean, val afterToday: Row?)
+  enum class EmptyDay { FREE, FINISHED }
+  data class Today(val day: Day, val rows: List<Row>, val more: Int, val emptyDay: EmptyDay?, val afterToday: Row?)
+  data class ShortToday(val day: Day, val event: Row?, val emptyDay: EmptyDay?)
   data class WeekDay(val day: Day, val today: Boolean, val marked: Boolean, val events: List<SnapEvent>, val marks: List<WeekMark>?)
   data class Week(val days: List<WeekDay>, val next: Row?, val toAnswer: Int, val after: Row?, val nothing: Boolean)
 
@@ -85,14 +87,21 @@ internal object WidgetModel {
   fun today(record: Snapshot?, nowMs: Long, fallback: TimeZone, limit: Int = 3): Today {
     val zone = zoneOf(record, fallback)
     val day = dayOf(nowMs, zone)
-    if (record == null) return Today(day, emptyList(), 0, false, null)
+    if (record == null) return Today(day, emptyList(), 0, null, null)
     val held = recordDay(record, day)
     val events = timed(held)
-    val on = onNow(events, nowMs)
-    val rows = (listOfNotNull(on) + events.filter { it.startMs > nowMs }).map { row(it, it === on) }
+    val rows = events.filter { it.startMs > nowMs || (it.endMs ?: it.startMs) > nowMs }
+      .map { row(it, it.startMs <= nowMs) }
     val more = (rows.size - minOf(rows.size, limit) + (held?.more ?: 0)).coerceAtMost(CalendarSnapshot.COUNT_MAX)
-    val afterToday = if (rows.isEmpty()) nextAfterToday(record, day, zone) else null
-    return Today(day, rows.take(limit), more, rows.isEmpty(), afterToday)
+    val emptyDay = if (rows.isNotEmpty()) null else if (events.isEmpty()) EmptyDay.FREE else EmptyDay.FINISHED
+    val afterToday = if (emptyDay != null) nextAfterToday(record, day, zone) else null
+    return Today(day, rows.take(limit), more, emptyDay, afterToday)
+  }
+
+  fun shortToday(record: Snapshot?, nowMs: Long, fallback: TimeZone): ShortToday {
+    val today = today(record, nowMs, fallback, limit = 1)
+    val event = today.rows.firstOrNull() ?: today.afterToday
+    return ShortToday(today.day, event, today.emptyDay)
   }
 
   fun week(record: Snapshot?, nowMs: Long, fallback: TimeZone): Week {
