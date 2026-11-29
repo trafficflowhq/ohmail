@@ -9,16 +9,8 @@
  * `<NativeSelect>`s are filled from `probe.models` and nothing else, empty until a test has run.
  */
 
-/*
- * There is NO ADDRESS FIELD: the endpoint selects where message content is sent, so it is a
- * literal the engine holds; the form NAMES the address actually held
- * (`settings.ollama.baseUrl`), the "nothing leaves this computer" half renders only when that
- * origin is loopback — in the summary row because the ENGINE said so in `contentGoesTo`, and in
- * the option's line because this window read the address — and "Forget the provider and keys"
- * restores the default. THE KEY IS
- * NEVER ON SCREEN: nothing reads a stored key back — the field is write-only, empty every
- * time the form opens, and leaving it empty keeps whatever is stored.
- */
+/* Hosted keys are write-only and their destinations are fixed. A custom keyless endpoint's
+ * address is shown with its mail disclosure before the settings are saved. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -32,6 +24,7 @@ import { opencodeGoModelTier } from "../../../packages/core/src/ai/transports/ai
 import { agoStamp } from "../../webapp/app/shell/format.js";
 import {
   clearAiProvider,
+  LocalAiError,
   readAiStatus,
   saveAiSettings,
   verifyAiProvider,
@@ -41,7 +34,7 @@ import {
   type LocalAiWrite,
 } from "./local-ai.js";
 
-/** The five choices, including the one that is not a provider. */
+/** Provider choices, including None. */
 export type AiChoice = "none" | AiProviderKind;
 
 /** Providers that take a key of your own. */
@@ -52,6 +45,7 @@ const VENDOR: Record<AiProviderKind, string> = {
   openai: "OpenAI",
   ollama: "Ollama",
   "opencode-go": "OpenCode Go",
+  "custom-local": "Custom Local Endpoint",
 };
 
 /**
@@ -91,12 +85,15 @@ function goAwaitsModels(status: LocalAiStatus): boolean {
 /** An engine that predates the Go block omits it; read that as nothing stored. */
 const NO_GO_SETTINGS = { classifyModel: "", draftModel: "", hasKey: false } as const;
 
+const NO_CUSTOM_LOCAL_SETTINGS = { baseUrl: "", classifyModel: "", draftModel: "" } as const;
+
 function settingsForProvider(settings: LocalAiSettings, provider: AiProviderKind) {
   switch (provider) {
     case "anthropic": return settings.anthropic;
     case "openai": return settings.openai;
     case "opencode-go": return settings.opencodeGo ?? NO_GO_SETTINGS;
     case "ollama": return settings.ollama;
+    case "custom-local": return settings.customLocal ?? NO_CUSTOM_LOCAL_SETTINGS;
   }
 }
 
@@ -155,7 +152,8 @@ export function verdictOf(
   if (!p) return { state: "off", headline: t("summaryOff") };
 
   const vendor = VENDOR[p];
-  const host = p === "ollama" ? ollamaHost(status.settings.ollama.baseUrl) : VENDOR_HOST[p];
+  const host = p === "custom-local" ? ollamaHost(status.settings.customLocal?.baseUrl ?? "")
+    : p === "ollama" ? ollamaHost(status.settings.ollama.baseUrl) : VENDOR_HOST[p];
   const when = status.probe ? t("checked", { when: agoStamp(status.probe.at, now).rel }) : undefined;
   const stamped = when === undefined ? {} : { when };
 
@@ -260,7 +258,7 @@ export function verdictOf(
                `the server said "no such model."` is a stop belonging to a SENTENCE. The verdict
                renders them as separate lines instead, which needs no separator at all. */
             ...(status.probe?.detail ? { detail: status.probe.detail } : {}),
-            hint: t("verdictModelAbsentDetail", { count }),
+            hint: p === "custom-local" ? t("customModelChoose") : t("verdictModelAbsentDetail", { count }),
             ...stamped,
           };
         case "bad_response":
@@ -318,7 +316,12 @@ export function liveConsequence(status: LocalAiStatus, t: Copy): string | null {
       return t("choiceOpenaiWhy");
     case "opencode-go":
       return t("choiceOpenCodeGoWhy");
+    case "another_machine":
+      return customLocalConsequence(status.settings.customLocal?.baseUrl ?? "", t);
     case "this_machine":
+      if (status.provider === "custom-local") {
+        return t("choiceCustomLocalWhy", { host: ollamaHost(status.settings.customLocal?.baseUrl ?? "") });
+      }
       return t("choiceOllamaWhy", { host: ollamaHost(status.settings.ollama.baseUrl) });
     case null:
       return t("choiceNoneWhy");
@@ -341,6 +344,21 @@ function ollamaConsequence(status: LocalAiStatus, t: Copy): string {
   return ollamaIsLocal(base) ? t("choiceOllamaWhy", { host }) : t("choiceOllamaWhyElsewhere", { host });
 }
 
+function customLocalConsequence(base: string, t: Copy): string {
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return t("customBaseUrlHint");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return t("customBaseUrlHint");
+  const host = url.host;
+  if (ollamaIsLocal(base)) return t("choiceCustomLocalWhy", { host });
+  return url.protocol === "http:"
+    ? t("choiceCustomLocalWhyElsewhereHttp", { host })
+    : t("choiceCustomLocalWhyElsewhere", { host });
+}
+
 /**
  * A MODEL WRITE, SPELLED OUT PER VENDOR rather than composed with a computed key.
  *
@@ -350,7 +368,7 @@ function ollamaConsequence(status: LocalAiStatus, t: Copy): string {
  * anti-exfiltration invariant structural: neither hosted branch has anywhere to put a `baseUrl`,
  * and the Ollama branch omits it, so the engine keeps the origin it holds.
  */
-function modelWrite(kind: AiProviderKind, classifyModel: string, draftModel: string): LocalAiWrite {
+function modelWrite(kind: Exclude<AiProviderKind, "custom-local">, classifyModel: string, draftModel: string): LocalAiWrite {
   const models = { classifyModel, draftModel };
   if (kind === "anthropic") return { provider: kind, anthropic: models };
   if (kind === "openai") return { provider: kind, openai: models };
@@ -386,6 +404,9 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
   const [classify, setClassify] = useState("");
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(false);
+  const [editingCustom, setEditingCustom] = useState(false);
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
+  const [customModel, setCustomModel] = useState("");
 
   /**
    * THE HOST'S ECHO THROUGH A REF, so the load effect below keeps its once-per-mount `[]`
@@ -404,6 +425,9 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
     // Cleared on every landing, success or not: a field still holding a key after a save is a
     // secret sitting in the window's memory for as long as the form is open.
     setApiKey("");
+    setEditingCustom(false);
+    setCustomBaseUrl(next?.settings.customLocal?.baseUrl ?? "");
+    setCustomModel(next?.settings.customLocal?.classifyModel ?? "");
     if (next?.provider) {
       const settings = settingsForProvider(next.settings, next.provider);
       setClassify(settings.classifyModel);
@@ -442,7 +466,8 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
     return problem ? <SettingNote warn>{problem}</SettingNote> : null;
   }
 
-  const choice: AiChoice = status.provider ?? "none";
+  const selected: AiChoice = status.provider ?? "none";
+  const choice: AiChoice = editingCustom ? "custom-local" : selected;
   const keyed = isKeyed(choice);
   const hasKey = keyed && (choice === "opencode-go"
     ? status.settings.opencodeGo?.hasKey === true
@@ -468,7 +493,7 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
      with Save disabled. `null` is genuinely absent, which is what that dead end should mean. */
   const classifyOn = installedModelName(models, classify);
   const draftOn = installedModelName(models, draft);
-  const listed = models.length > 0 && choice !== "none";
+  const listed = models.length > 0 && choice !== "none" && choice !== "custom-local";
   const stored = choice === "none" ? null : settingsForProvider(status.settings, choice);
   const dirty =
     stored !== null && (classify !== stored.classifyModel || draft !== stored.draftModel);
@@ -487,7 +512,13 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
     try {
       land(await fn());
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : String(err));
+      if (about === "custom-local" && err instanceof LocalAiError && err.code === "invalid_ai_endpoint_url") {
+        setProblem(t("customBaseUrlError"));
+      } else if (about === "custom-local" && err instanceof LocalAiError && err.code === "invalid_ai_endpoint_model") {
+        setProblem(t("customModelError"));
+      } else {
+        setProblem(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setBusy(null);
       setPending(null);
@@ -500,7 +531,15 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
     openai: { label: t("choiceOpenai"), note: t("choiceOpenaiWhy") },
     "opencode-go": { label: t("choiceOpenCodeGo"), note: t("choiceOpenCodeGoWhy") },
     ollama: { label: t("choiceOllama"), note: ollamaConsequence(status, t) },
+    "custom-local": { label: t("choiceCustomLocal"), note: undefined },
   };
+  const customSettings = status.settings.customLocal ?? NO_CUSTOM_LOCAL_SETTINGS;
+  const hasCustomEndpoint = Boolean(customSettings.baseUrl);
+  const customDirty = choice === "custom-local" && (
+    customBaseUrl.trim() !== customSettings.baseUrl
+    || customModel.trim() !== customSettings.classifyModel
+    || customModel.trim() !== customSettings.draftModel
+  );
   const verdict = verdictOf(status, t, Date.now(), pending);
   /* `null` where the engine stated no destination. The row then carries no sentence at all. */
   const destination = status.provider ? liveConsequence(status, t) : t("offDescription");
@@ -529,10 +568,22 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
           value={choice}
           disabled={working}
           onChange={(event) => {
-            // The stored choice remains visible until the engine accepts the write.
             const next = event.currentTarget.value as AiChoice;
             if (next === choice) return;
-            void run("choice", next, () => saveAiSettings({ provider: next === "none" ? null : next }));
+            if (next === "custom-local") {
+              // Show what will be sent and where before a saved endpoint can become active.
+              setProblem(null);
+              setSaved(false);
+              setApiKey("");
+              setCustomBaseUrl(status.settings.customLocal?.baseUrl ?? "");
+              setCustomModel(status.settings.customLocal?.classifyModel ?? "");
+              setEditingCustom(true);
+              return;
+            }
+            setEditingCustom(false);
+            if (next !== selected) {
+              void run("choice", next, () => saveAiSettings({ provider: next === "none" ? null : next }));
+            }
           }}
         >
           {Object.entries(providerChoices).map(([id, { label }]) => (
@@ -591,18 +642,59 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
         </SettingActs>
       ) : null}
 
+      {choice === "custom-local" ? (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const baseUrl = customBaseUrl.trim();
+          const model = customModel.trim();
+          if (!baseUrl || !model) return;
+          void run("save", choice, () => saveAiSettings({
+            provider: "custom-local",
+            customLocal: { baseUrl, classifyModel: model, draftModel: model },
+          }));
+        }}>
+          <FieldStack>
+            <Field
+              label={t("customBaseUrlLabel")}
+              hint={customLocalConsequence(customBaseUrl, t)}
+              type="url"
+              value={customBaseUrl}
+              onChange={setCustomBaseUrl}
+              disabled={working}
+            />
+            <Field
+              label={t("customModelLabel")}
+              placeholder={t("customModelPlaceholder")}
+              list="ai-custom-models"
+              value={customModel}
+              onChange={setCustomModel}
+              disabled={working}
+            />
+            <datalist id="ai-custom-models">
+              {selected === "custom-local" && customBaseUrl.trim() === status.settings.customLocal?.baseUrl
+                ? models.map((model) => <option key={model} value={model} />) : null}
+            </datalist>
+            <SettingActs>
+              <Button kind="two" type="submit" disabled={working || !customBaseUrl.trim() || !customModel.trim()}>
+                {t("customSaveAndTest")}
+              </Button>
+            </SettingActs>
+          </FieldStack>
+        </form>
+      ) : null}
+
       {/* THE ANSWER TO A PRESS, UNDER THE PRESS THAT ASKED FOR IT. The old pane rendered its
           verdict near the top while the buttons sat at the bottom behind the provider's fields, so
           pressing "Test connection" changed one line above the fold and the control read as dead.
           The live region reports the result without moving focus. */}
-      {choice !== "none" ? (
+      {choice !== "none" && (pending !== null || (!editingCustom && !customDirty)) ? (
         <div id="ai-verdict" role="status" aria-live="polite" aria-busy={verdict.state === "wait" || undefined}>
-          <SettingNote warn={verdict.state === "bad"} silent>
+          <SettingNote warn={verdict.state === "bad"} afterAction={choice === "custom-local"} silent>
             {[verdict.headline, verdict.detail, verdict.hint].filter(Boolean).join(" ")}
           </SettingNote>
         </div>
       ) : null}
-      {problem ? <SettingNote warn>{problem}</SettingNote> : null}
+      {problem ? <SettingNote warn afterAction={choice === "custom-local"}>{problem}</SettingNote> : null}
 
       {/* THE MODEL LIST IS THE ENDPOINT'S OWN, and there is no other source for it. Empty until a
           test has run, which is honest — nothing has asked it yet — and a name that is not on the
@@ -656,7 +748,7 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
               onPress={() =>
                 void run("save", choice, async () => {
                   const next = await saveAiSettings(
-                    modelWrite(choice as AiProviderKind, classify, draft),
+                    modelWrite(choice, classify, draft),
                   );
                   setSaved(true);
                   return next;
@@ -672,7 +764,7 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
             ) : null}
           </SettingActs>
         </>
-      ) : choice !== "none" && status.probe === null ? (
+      ) : choice !== "none" && choice !== "custom-local" && status.probe === null ? (
         /* "Test first — the list comes from Ollama" is true ONLY while nothing has asked it. After
            a probe that came back with no models it is the fourth dead end in the same block: the
            person has just tested, and is told to test. Once a probe has run the verdict above is
@@ -687,10 +779,10 @@ export function AiProviderForm({ onStatus }: AiProviderFormProps) {
           while it named Anthropic's alone, a stored OpenAI key with no provider selected had no
           way to be removed at all. It is also what restores a non-default Ollama origin. */}
       {status.provider || status.settings.anthropic.hasKey || status.settings.openai.hasKey
-        || status.settings.opencodeGo?.hasKey ? (
+        || status.settings.opencodeGo?.hasKey || hasCustomEndpoint ? (
         <SettingLine
           label={t("remove")}
-          description={t("removeWhy")}
+          description={hasCustomEndpoint ? t("customForgetWhy") : t("removeWhy")}
         >
           <Button
             kind="quiet"

@@ -18,6 +18,8 @@ export interface SettingNoteProps {
   sign?: "info";
   /** Keep a warning readable in place without announcing it when the note appears. */
   silent?: boolean;
+  /** Give a result its own space below an action row. */
+  afterAction?: boolean;
   /** It says that something is being read: said when it appears, and gone when the lines it stands for arrive. */
   busy?: boolean;
   /**
@@ -30,7 +32,7 @@ export interface SettingNoteProps {
 }
 
 /** A note on a sheet of settings: the second ink, under the line it is about, at a reading measure. */
-export function SettingNote({ id, children, warn, sign, silent, busy, said }: SettingNoteProps) {
+export function SettingNote({ id, children, warn, sign, silent, afterAction, busy, said }: SettingNoteProps) {
   const parts = typeof children === "string" ? [children] : children;
   const live = Boolean((warn && !silent) || busy || said);
   /* Said when it appears: by a change inside the region once it stands, never by arriving full. */
@@ -40,6 +42,7 @@ export function SettingNote({ id, children, warn, sign, silent, busy, said }: Se
       id={id}
       className="oh-text oh-settingnote"
       data-warn={warn ? "" : undefined}
+      data-after-action={afterAction ? "" : undefined}
       /* It never calls itself busy: that would ask a screen reader to wait with it. */
       role={live ? "status" : undefined}
     >

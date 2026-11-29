@@ -10,6 +10,7 @@ import { ServiceError } from "@trafficflow/services/mail";
 import { ClassifierFaultError } from "@ohmail/organizer/classifier-fault";
 import {
   anthropicTransport, DEFAULT_ANTHROPIC_MODELS, ollamaTransport, DEFAULT_OLLAMA,
+  customLocalTransport, DEFAULT_CUSTOM_LOCAL, isCustomLocalModelId, resolveCustomLocalUrls,
   openaiTransport, DEFAULT_OPENAI_MODELS, opencodeGoTransport, OPENCODE_GO_MODEL_IDS,
 } from "@trafficflow/core/ai-transports";
 import type { AiTransport, ProbeFailure, ProbeOutcome } from "@trafficflow/core/ai-transports";
@@ -29,7 +30,7 @@ import { cadenceDue, stampNow, type CadenceClocks, type CadenceStamp } from "./p
  * data directory. The config is an install-scoped FILE, and a capability is not claimed until PROBED.
  */
 
-export type AiProviderKind = "anthropic" | "openai" | "ollama" | "opencode-go";
+export type AiProviderKind = "anthropic" | "openai" | "ollama" | "opencode-go" | "custom-local";
 
 /**
  * The providers that carry a stored API key.
@@ -58,12 +59,16 @@ export interface HostedSettings {
 export type AnthropicSettings = HostedSettings;
 
 /** Requests go to a model server on this machine (or one the person names). */
-export interface OllamaSettings {
+interface LocalEndpointSettings {
   /** e.g. `http://127.0.0.1:11434`. Narrowed to an http(s) origin when it is saved. */
   baseUrl: string;
   classifyModel: string;
   draftModel: string;
 }
+
+export type OllamaSettings = LocalEndpointSettings;
+
+type LocalEndpointInput = { [K in keyof LocalEndpointSettings]?: unknown };
 
 /** The settings as an interface renders them — no secret, in either direction. */
 export interface LocalAiSettings {
@@ -72,7 +77,8 @@ export interface LocalAiSettings {
   openai: HostedSettings & { hasKey: boolean };
   /** Desktop-only provider settings; the phone's offline stub intentionally omits this block. */
   opencodeGo?: HostedSettings & { hasKey: boolean };
-  ollama: OllamaSettings;
+  ollama: LocalEndpointSettings;
+  customLocal?: LocalEndpointSettings;
 }
 
 /** What a settings write may carry. `apiKey` is accepted, sealed, and never read back. */
@@ -81,7 +87,8 @@ export interface LocalAiSettingsInput {
   anthropic?: { classifyModel?: unknown; draftModel?: unknown; apiKey?: unknown };
   openai?: { classifyModel?: unknown; draftModel?: unknown; apiKey?: unknown };
   opencodeGo?: { classifyModel?: unknown; draftModel?: unknown; apiKey?: unknown };
-  ollama?: { baseUrl?: unknown; classifyModel?: unknown; draftModel?: unknown };
+  ollama?: LocalEndpointInput;
+  customLocal?: LocalEndpointInput;
 }
 
 /** Why the chosen provider cannot answer right now. Machine-readable; an interface renders it. */
@@ -120,10 +127,10 @@ export interface AiStatus {
    *
    * OPTIONAL, three states. A value states the destination. `null` states that nothing is
    * configured, so nothing is sent anywhere. ABSENT states nothing, and no consumer may make a
-   * sentence of it — the answer for a model server that is not this machine, where there is no
-   * value for "a machine you named" and `this_machine` would be false.
+   * sentence of it. A configured Custom Local Endpoint states whether it uses loopback or another
+   * machine.
    */
-  contentGoesTo?: "anthropic" | "openai" | "opencode-go" | "this_machine" | null;
+  contentGoesTo?: "anthropic" | "openai" | "opencode-go" | "this_machine" | "another_machine" | null;
   settings: LocalAiSettings;
   probe: AiProbeReport | null;
   /**
@@ -158,7 +165,8 @@ interface StoredAi {
   openai: StoredHosted;
   /** Additive, including a blank model pair on files written before Go was introduced. */
   opencodeGo: StoredHosted;
-  ollama: OllamaSettings;
+  ollama: LocalEndpointSettings;
+  customLocal: LocalEndpointSettings;
   probe: AiProbeReport | null;
 }
 
@@ -182,6 +190,7 @@ function emptyStore(): StoredAi {
     },
     opencodeGo: { classifyModel: "", draftModel: "", keyEnc: null, keyVersion: null },
     ollama: { ...DEFAULT_OLLAMA },
+    customLocal: { ...DEFAULT_CUSTOM_LOCAL },
     probe: null,
   };
 }
@@ -195,6 +204,12 @@ function readModel(value: unknown, fallback: string, field: string): string {
     throw new ServiceError("invalid_request", 400, `${field} is not a model name`);
   }
   return value.trim();
+}
+
+function readCustomLocalModel(value: unknown, fallback: string, field: string): string {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (isCustomLocalModelId(value)) return value;
+  throw new ServiceError("invalid_ai_endpoint_model", 400, `${field} is not a model ID`);
 }
 
 function readOpenCodeGoModel(value: unknown, fallback: string, field: string): string {
@@ -227,6 +242,39 @@ export function readBaseUrl(value: unknown, fallback: string): string {
   return url.origin;
 }
 
+function readCustomLocalUrl(value: unknown, fallback: string): string {
+  if (value === undefined || value === null || value === "") return fallback;
+  try {
+    if (typeof value === "string") {
+      // Validate the same URL the transport will use before saving it.
+      resolveCustomLocalUrls(value);
+      return new URL(value).href.replace(/\/+$/, "");
+    }
+  } catch {
+    // The rejected value may contain credentials.
+  }
+  throw new ServiceError("invalid_ai_endpoint_url", 400,
+    "Use an HTTP or HTTPS server URL without credentials, a query or a fragment");
+}
+
+function storedCustomLocal(got: Partial<LocalEndpointSettings> | undefined): LocalEndpointSettings {
+  let baseUrl: string;
+  try {
+    baseUrl = readCustomLocalUrl(got?.baseUrl, "");
+  } catch {
+    return { ...DEFAULT_CUSTOM_LOCAL };
+  }
+  return {
+    baseUrl,
+    classifyModel: isCustomLocalModelId(got?.classifyModel) ? got.classifyModel : "",
+    draftModel: isCustomLocalModelId(got?.draftModel) ? got.draftModel : "",
+  };
+}
+
+function hasCustomLocalSettings(config: LocalEndpointSettings): boolean {
+  return Boolean(config.baseUrl && config.classifyModel && config.draftModel);
+}
+
 /**
  * Whether an origin is on the computer the engine is running on.
  *
@@ -246,7 +294,7 @@ export function originIsThisMachine(baseUrl: string): boolean {
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
-const PROVIDER_KINDS: readonly AiProviderKind[] = ["anthropic", "openai", "ollama", "opencode-go"];
+const PROVIDER_KINDS: readonly AiProviderKind[] = ["anthropic", "openai", "ollama", "opencode-go", "custom-local"];
 
 function isProviderKind(value: unknown): value is AiProviderKind {
   return typeof value === "string" && (PROVIDER_KINDS as readonly string[]).includes(value);
@@ -428,6 +476,7 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
         draftModel: typeof parsed.ollama?.draftModel === "string"
           ? parsed.ollama.draftModel : base.ollama.draftModel,
       },
+      customLocal: storedCustomLocal(parsed.customLocal),
       probe: p && typeof p.at === "string"
         ? {
             ok: p.ok === true,
@@ -441,16 +490,22 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
   };
 
   let store: StoredAi = await readStore();
+  // Saving or clearing creates a new configuration. Recording a probe does not.
+  let configurationVersion = 0;
 
-  /**
-   * Write, atomically, readable only by this user — `fs-atomic.ts`, shared with the seal and the
-   * LAN door's key. A half-written file here would read back as a missing provider on the next
-   * launch, which is a silent downgrade to rules-only rather than an error anybody sees.
-   */
-  const persist = async (next: StoredAi): Promise<void> => {
+  // Order settings changes as they arrive. Probes run outside this queue.
+  let pendingWrite = Promise.resolve();
+  const writeSettings = <T>(change: () => Promise<T>): Promise<T> => {
+    const write = pendingWrite.then(change);
+    pendingWrite = write.then(() => {}, () => {});
+    return write;
+  };
+
+  const persist = async (next: StoredAi, replacesConfiguration = false): Promise<void> => {
     await mkdir(opts.dataDir, { recursive: true });
     await writeAtomicFile(path, `${JSON.stringify(next, null, 2)}\n`, 0o600);
     store = next;
+    if (replacesConfiguration) configurationVersion++;
   };
 
   /**
@@ -483,6 +538,12 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
     switch (s.provider) {
       case "ollama":
         return ollamaTransport({ ...s.ollama, fetchImpl: doFetch, timeoutMs });
+      case "custom-local":
+        return customLocalTransport({
+          ...s.customLocal, fetchImpl: doFetch,
+          // Leave time for the desktop bridge to deliver the result before its 60 s deadline.
+          timeoutMs: Math.min(timeoutMs, 55_000),
+        });
       case "anthropic":
         return anthropicTransport({
           apiKey: await apiKey(s.anthropic, "anthropic"),
@@ -516,8 +577,11 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
   const blockedBy = (s: StoredAi): AiUnavailableReason | null => {
     if (s.provider === null) return "not_configured";
     if (isKeyedProvider(s.provider) && !blockFor(s, s.provider).keyEnc) return "key_absent";
+    if (s.provider === "custom-local" && !hasCustomLocalSettings(s.customLocal)) return "unverified";
     if (!s.probe) return "unverified";
     if (!s.probe.ok) return "unreachable";
+    if (s.provider === "custom-local" && ![s.customLocal.classifyModel, s.customLocal.draftModel]
+      .every((id) => s.probe?.models.includes(id))) return "unverified";
     if (s.provider === "opencode-go" && (
       !s.opencodeGo.classifyModel
       || !s.opencodeGo.draftModel
@@ -536,21 +600,16 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
   const refuse = (s: StoredAi, reason: AiUnavailableReason): ServiceError =>
     unavailable(reason, isKeyedProvider(s.provider) ? s.provider : undefined);
 
-  /**
-   * WHERE MESSAGE CONTENT GOES, as a total function of the STORED CONFIGURATION.
-   *
-   * Of the provider NAME it would be a lie in one case of four: the address beside `ollama` takes
-   * any http(s) origin, so the name says "a model of your own" while the origin can be a server
-   * on the internet. A `switch` with no default, so a fifth provider is a compile error here
-   * rather than a silent `null` rendering as "nothing is sent anywhere". It returns the MEMBER
-   * and not a value, because leaving the key off is one of the four answers.
-   */
+  /** Use the stored address for a keyless server's destination disclosure. */
   const destinationOf = (s: StoredAi): Pick<AiStatus, "contentGoesTo"> => {
     switch (s.provider) {
       case "anthropic": return { contentGoesTo: "anthropic" };
       case "openai": return { contentGoesTo: "openai" };
       case "opencode-go": return { contentGoesTo: "opencode-go" };
       case "ollama": return originIsThisMachine(s.ollama.baseUrl) ? { contentGoesTo: "this_machine" } : {};
+      case "custom-local": return s.customLocal.baseUrl
+        ? { contentGoesTo: originIsThisMachine(s.customLocal.baseUrl) ? "this_machine" : "another_machine" }
+        : {};
       case null: return { contentGoesTo: null };
     }
   };
@@ -578,6 +637,7 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
         hasKey: s.opencodeGo.keyEnc !== null,
       },
       ollama: { ...s.ollama },
+      customLocal: { ...s.customLocal },
     },
     probe: s.probe ? { ...s.probe, models: [...s.probe.models] } : null,
     canStoreKey: opts.canStoreKey,
@@ -720,15 +780,14 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
    * Run the verification and record it. Never throws for an endpoint's failure — an unreachable
    * model is a state to render, not an exception to propagate out of a settings save.
    */
-  const runVerify = async (): Promise<StoredAi> => {
-    if (store.provider === null) {
-      const cleared = { ...store, probe: null };
-      await persist(cleared);
-      return cleared;
-    }
+  const runVerify = async (version = configurationVersion): Promise<StoredAi> => {
+    if (version !== configurationVersion) return store;
+    const selected = store;
+    if (selected.provider === null) return store;
+    if (selected.provider === "custom-local" && !hasCustomLocalSettings(selected.customLocal)) return store;
     let outcome: ProbeOutcome;
     try {
-      outcome = await (await transportFor(store)).probe();
+      outcome = await (await transportFor(selected)).probe();
     } catch (err) {
       // The only throws that reach here are the two credential states, which are configuration
       // rather than connectivity. Both are already named by `blockedBy`, so the recorded
@@ -737,6 +796,7 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
         && err.code === "ai_provider_unavailable" ? "credential" : "internal";
       outcome = { ok: false, reason, detail: null, models: [] };
     }
+    if (version !== configurationVersion) return store;
     const probe: AiProbeReport = {
       ok: outcome.ok,
       reason: outcome.reason,
@@ -745,7 +805,7 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
       at: now().toISOString(),
     };
     opts.log("ai_provider_verified", {
-      kind: store.provider,
+      kind: selected.provider,
       ok: probe.ok,
       // The failure CLASS, never the endpoint's own message: a rejected request quotes the
       // request, and on one of these two paths the request carries an API key header. The
@@ -753,17 +813,18 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
       state: probe.reason ?? "verified",
       count: probe.models.length,
       reason: probe.ok
-        ? store.provider === "opencode-go"
+        ? selected.provider === "opencode-go"
           ? "OpenCode Go accepted the key for its configuration read and listed workspace models; inference was not tested"
           : "the configured provider answered and carries the configured models"
         : "the configured provider did not answer as required; the AI features stay unavailable",
     });
-    const next = { ...store, probe };
-    await persist(next);
-    // A configuration that has just been shown to work deserves a clean slate: an old outage
-    // must not keep routing withheld after somebody has fixed the thing that caused it.
-    if (probe.ok) noteSuccess();
-    return next;
+    return writeSettings(async () => {
+      // A probe only applies to the settings it tested.
+      if (version !== configurationVersion) return store;
+      await persist({ ...store, probe });
+      if (probe.ok) noteSuccess();
+      return store;
+    });
   };
 
   return {
@@ -772,84 +833,94 @@ export async function createLocalAi(opts: LocalAiOptions): Promise<LocalAi> {
     },
 
     async save(input) {
-      const provider = readProvider(input.provider);
-      const keys = {
-        anthropic: readApiKey(input.anthropic?.apiKey),
-        openai: readApiKey(input.openai?.apiKey),
-        opencodeGo: readApiKey(input.opencodeGo?.apiKey),
-      };
-      const key = keys.anthropic ?? keys.openai ?? keys.opencodeGo;
-      if (key !== null && !opts.canStoreKey) {
-        // Refused at the moment of the write, while the field is still on screen — the same rule
-        // the mailbox password follows. A key sealed under a launch-scoped key would be garbage
-        // by the time anything read it, and the failure would surface on some later launch as an
-        // app that had silently stopped offering drafts.
-        throw new ServiceError(
-          "install_key_absent", 503,
-          "this install has no durable key, so an API key cannot be stored on this machine. "
-          + "Nothing was written down: a key that dies with the process would seal a secret the "
-          + "next launch could not open.",
-        );
-      }
-      /**
-       * Seal each vendor's key under its OWN block. An omitted key keeps the stored one, so
-       * changing a model does not require re-typing a key — and a key supplied for one vendor
-       * never overwrites the other's, which is the mistake a single shared field would make
-       * unavoidable.
-       */
-      const sealHosted = async (
-        supplied: string | null,
-        held: StoredHosted,
-        got: { classifyModel?: unknown; draftModel?: unknown } | undefined,
-        parseModel: typeof readModel = readModel,
-      ): Promise<StoredHosted> => {
-        const sealed = supplied === null ? null : await opts.keyProvider.encrypt(supplied);
-        return {
-          classifyModel: parseModel(got?.classifyModel, held.classifyModel, "classifyModel"),
-          draftModel: parseModel(got?.draftModel, held.draftModel, "draftModel"),
-          keyEnc: sealed ? sealed.ciphertext : held.keyEnc,
-          keyVersion: sealed ? sealed.keyVersion : held.keyVersion,
+      const version = await writeSettings(async () => {
+        const provider = readProvider(input.provider);
+        const keys = {
+          anthropic: readApiKey(input.anthropic?.apiKey),
+          openai: readApiKey(input.openai?.apiKey),
+          opencodeGo: readApiKey(input.opencodeGo?.apiKey),
         };
-      };
-      const next: StoredAi = {
-        version: 1,
-        provider,
-        anthropic: await sealHosted(keys.anthropic, store.anthropic, input.anthropic),
-        openai: await sealHosted(keys.openai, store.openai, input.openai),
-        opencodeGo: await sealHosted(
-          keys.opencodeGo, store.opencodeGo, input.opencodeGo, readOpenCodeGoModel,
-        ),
-        ollama: {
-          baseUrl: readBaseUrl(input.ollama?.baseUrl, store.ollama.baseUrl),
-          classifyModel: readModel(input.ollama?.classifyModel, store.ollama.classifyModel, "classifyModel"),
-          draftModel: readModel(input.ollama?.draftModel, store.ollama.draftModel, "draftModel"),
-        },
-        // CLEARED, always. A verification is about a configuration, and this is a different one.
-        probe: null,
-      };
-      await persist(next);
-      noteSuccess();
-      opts.log("ai_settings_saved", {
-        kind: next.provider ?? "none",
-        // Whether the provider NOW CHOSEN has a key, not whether any block holds one: a person
-        // who has a key saved for the other vendor is not configured, and a log line saying
-        // "key_stored" for them describes a different provider than the one it names.
-        state: isKeyedProvider(next.provider) && blockFor(next, next.provider).keyEnc
-          ? "key_stored" : "no_key",
-        reason: "the AI provider settings were replaced; the previous verification was discarded "
-          + "and the features stay unavailable until the endpoint answers again",
+        const key = keys.anthropic ?? keys.openai ?? keys.opencodeGo;
+        if (key !== null && !opts.canStoreKey) {
+          // Refused at the moment of the write, while the field is still on screen — the same rule
+          // the mailbox password follows. A key sealed under a launch-scoped key would be garbage
+          // by the time anything read it, and the failure would surface on some later launch as an
+          // app that had silently stopped offering drafts.
+          throw new ServiceError(
+            "install_key_absent", 503,
+            "this install has no durable key, so an API key cannot be stored on this machine. "
+            + "Nothing was written down: a key that dies with the process would seal a secret the "
+            + "next launch could not open.",
+          );
+        }
+        /**
+         * Seal each vendor's key under its OWN block. An omitted key keeps the stored one, so
+         * changing a model does not require re-typing a key — and a key supplied for one vendor
+         * never overwrites the other's, which is the mistake a single shared field would make
+         * unavoidable.
+         */
+        const sealHosted = async (
+          supplied: string | null,
+          held: StoredHosted,
+          got: { classifyModel?: unknown; draftModel?: unknown } | undefined,
+          parseModel: typeof readModel = readModel,
+        ): Promise<StoredHosted> => {
+          const sealed = supplied === null ? null : await opts.keyProvider.encrypt(supplied);
+          return {
+            classifyModel: parseModel(got?.classifyModel, held.classifyModel, "classifyModel"),
+            draftModel: parseModel(got?.draftModel, held.draftModel, "draftModel"),
+            keyEnc: sealed ? sealed.ciphertext : held.keyEnc,
+            keyVersion: sealed ? sealed.keyVersion : held.keyVersion,
+          };
+        };
+        const next: StoredAi = {
+          version: 1,
+          provider,
+          anthropic: await sealHosted(keys.anthropic, store.anthropic, input.anthropic),
+          openai: await sealHosted(keys.openai, store.openai, input.openai),
+          opencodeGo: await sealHosted(
+            keys.opencodeGo, store.opencodeGo, input.opencodeGo, readOpenCodeGoModel,
+          ),
+          ollama: {
+            baseUrl: readBaseUrl(input.ollama?.baseUrl, store.ollama.baseUrl),
+            classifyModel: readModel(input.ollama?.classifyModel, store.ollama.classifyModel, "classifyModel"),
+            draftModel: readModel(input.ollama?.draftModel, store.ollama.draftModel, "draftModel"),
+          },
+          customLocal: {
+            baseUrl: readCustomLocalUrl(input.customLocal?.baseUrl, store.customLocal.baseUrl),
+            classifyModel: readCustomLocalModel(input.customLocal?.classifyModel, store.customLocal.classifyModel, "classifyModel"),
+            draftModel: readCustomLocalModel(input.customLocal?.draftModel, store.customLocal.draftModel, "draftModel"),
+          },
+          // CLEARED, always. A verification is about a configuration, and this is a different one.
+          probe: null,
+        };
+        await persist(next, true);
+        noteSuccess();
+        opts.log("ai_settings_saved", {
+          kind: next.provider ?? "none",
+          // Whether the provider NOW CHOSEN has a key, not whether any block holds one: a person
+          // who has a key saved for the other vendor is not configured, and a log line saying
+          // "key_stored" for them describes a different provider than the one it names.
+          state: isKeyedProvider(next.provider) && blockFor(next, next.provider).keyEnc
+            ? "key_stored" : "no_key",
+          reason: "the AI provider settings were replaced; the previous verification was discarded "
+            + "and the features stay unavailable until the endpoint answers again",
+        });
+        return configurationVersion;
       });
-      return statusOf(await runVerify());
+      return statusOf(await runVerify(version));
     },
 
-    async clear() {
-      await persist(emptyStore());
-      noteSuccess();
-      opts.log("ai_settings_cleared", {
-        reason: "the AI provider and any stored API key were removed from this install; routing "
-          + "continues on rules alone",
+    clear() {
+      return writeSettings(async () => {
+        await persist(emptyStore(), true);
+        noteSuccess();
+        opts.log("ai_settings_cleared", {
+          reason: "the AI provider and any stored API key were removed from this install; routing "
+            + "continues on rules alone",
+        });
+        return statusOf(store);
       });
-      return statusOf(store);
     },
 
     async verify() {

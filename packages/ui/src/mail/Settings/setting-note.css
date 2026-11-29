@@ -14,6 +14,10 @@
     color: var(--ink2);
   }
 
+  .oh-settingnote[data-after-action] {
+    margin-top: var(--s2);
+  }
+
   /* The words a sentence leans on: heavier, in the ink. */
   .oh-settingnote-strong {
     color: var(--ink);
