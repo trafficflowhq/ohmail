@@ -880,11 +880,15 @@ export type ReleaseRules =
 
 export function releaseRules(reader: EntityReader, address: string, from: Folder, wanted: Folder): ReleaseRules {
   const holding = holdingRules(reader, address, from);
+  // Allow releases the selected screened mail and changes where future mail lands.
+  const screened = from === FOLDER_OF_VIEW.screened;
   const own = holding.filter((r) => r.kind === "sender");
   if (own.length > 0) {
     // ONE WRITE PER KEY: the server converges a key onto the row a PATCH names, so a PATCH per twin
     // would name a row the first one deleted and read the release as refused.
-    return { kind: "retarget", mutations: oneRowPerKey(own).map((r) => ({ kind: "rule_update", ruleId: r.id, destination: wanted })) };
+    return { kind: "retarget", mutations: oneRowPerKey(own).map((r) => ({
+      kind: "rule_update", ruleId: r.id, destination: wanted, ...(screened ? { applyRetro: false } : {}),
+    })) };
   }
   const wide = holding.filter((r) => r.kind !== "sender");
   if (wide.length === 0) return { kind: "none", mutations: [] };
@@ -900,7 +904,7 @@ export function releaseRules(reader: EntityReader, address: string, from: Folder
     && (r.subjectContains ?? "").trim() === "" && (r.bodyContains ?? "").trim() === "" && ruleMatchesSender(r, address));
   return {
     kind: "address",
-    mutations: standing ? [] : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: true }],
+    mutations: standing ? [] : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: !screened }],
     domain,
   };
 }
