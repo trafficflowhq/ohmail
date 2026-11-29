@@ -3,6 +3,7 @@ import { addDays } from "@ohmail/app-logic/calendar";
 import type { Bench } from "../journeys/bench/seam.js";
 import {
   browserPerson,
+  box,
   failureMessage,
   cellPoint,
   grid,
@@ -54,6 +55,43 @@ async function visibleRange(page: Page) {
 function calendarHome(view: View, day: string, phone: boolean) {
   const query = view === "find" ? "?q=Event" : view === "week" && !phone ? "?panel=agenda" : "";
   return `#/cal/${view}/${day}${query}`;
+}
+
+export async function checkPhoneDayDraftHours(bench: Bench) {
+  const { page, go } = await browserPerson(bench, true);
+  const day = "2026-12-31";
+  const home = calendarHome("day", day, true);
+  try {
+    await go(home);
+    const hours = page.getByRole("region", { name: "The day's hours", exact: true });
+    const column = hours.getByRole("group", { name: /December 31/ });
+    const scroller = page.locator("[data-today-scroll]");
+    const offset = () => scroller.evaluate((element) => element.scrollTop);
+    const hourHeight = async () => (await box(column)).height / 24;
+    const firstHour = async () => (await offset()) / (await hourHeight());
+    await expect(column).toBeVisible();
+    const initial = await offset();
+    await scroller.evaluate((element) => {
+      element.scrollTop += 140;
+    });
+    await expect.poll(offset).toBe(initial + 140);
+    const before = await firstHour();
+    const rowHeight = await hourHeight();
+
+    await page.getByRole("button", { name: "New event", exact: true }).click();
+    const editor = newEditor(page);
+    await expect(editor).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 796 });
+    await expect.poll(hourHeight).not.toBe(rowHeight);
+    await expect.poll(firstHour).toBeCloseTo(before, 1);
+    await editor.getByRole("textbox", { name: "New event" }).fill("End of year review");
+    await editor.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect.poll(() => pageRoute(page)).toBe(home);
+    await expect.poll(firstHour).toBeCloseTo(before, 1);
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkDayDragHours(browser: CalendarBrowser, day: string) {
@@ -222,18 +260,22 @@ async function blankMonthPoint(page: Page, day: string, phone: boolean) {
   });
 }
 
-async function blankTimePoint(page: Page, day: string, preferred: number) {
+async function blankTimePoint(page: Page, day: string, preferred: number, phone: boolean) {
   for (const minute of [preferred, preferred + 60, preferred - 60, preferred + 120]) {
     const point = await timePoint(page, day, minute);
     const blank = await page.evaluate(
-      ({ point, day }) => {
-        const hit = document.elementFromPoint(point.x, point.y);
-        return (
-          !hit?.closest("button, a") &&
-          hit?.closest<HTMLElement>('[data-cal-drop-kind="time"]')?.dataset.calDropDay === day
-        );
+      ({ point, day, phone }) => {
+        // A touch close to a chip can be targeted at the chip even when its centre is in the grid.
+        const offsets = phone ? [-24, 0, 24] : [0];
+        return offsets.every((dy) => {
+          const hit = document.elementFromPoint(point.x, point.y + dy);
+          return (
+            !hit?.closest("button, a") &&
+            hit?.closest<HTMLElement>('[data-cal-drop-kind="time"]')?.dataset.calDropDay === day
+          );
+        });
       },
-      { point, day },
+      { point, day, phone },
     );
     if (blank) return point;
   }
@@ -281,7 +323,7 @@ function creationActions(browser: CalendarBrowser, view: View, day: string, open
       [
         "grid click",
         async () => {
-          const point = await blankTimePoint(page, day, 900);
+          const point = await blankTimePoint(page, day, 900, phone);
           if (phone) {
             await browser.device.send("Input.dispatchTouchEvent", {
               type: "touchStart",
@@ -305,7 +347,7 @@ function creationActions(browser: CalendarBrowser, view: View, day: string, open
       [
         "drag",
         async () => {
-          const from = await blankTimePoint(page, day, phone ? 725 : 965);
+          const from = await blankTimePoint(page, day, phone ? 725 : 965, phone);
           const drag = await hold(browser, from);
           await reachDay(browser, drag.move, view, day, 1, from.y);
           await drag.move(await timePoint(page, next, phone ? 750 : 990));
@@ -319,7 +361,7 @@ function creationActions(browser: CalendarBrowser, view: View, day: string, open
     actions.splice(4, 0, [
       "time menu",
       async () => {
-        const { x, y } = await blankTimePoint(page, day, 690);
+        const { x, y } = await blankTimePoint(page, day, 690, false);
         await page.mouse.click(x, y, { button: "right" });
         await page.getByRole("menuitem", { name: "New event", exact: true }).click();
       },

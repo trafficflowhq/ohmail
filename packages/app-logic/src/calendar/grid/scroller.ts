@@ -99,9 +99,9 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     return () => observer.disconnect();
   }, [room, spanHours, fitBehindDock, fixedHourHeight]);
 
-  const placedFor = useRef<string | null>(null);
+  const placedFor = useRef<{ key: string; hourPx: number } | null>(null);
   const heldTop = useRef<number | undefined>(undefined);
-  const key = `${input.spanKey} ${hours.from} ${hourPx} ${input.openId ?? ""}`;
+  const key = `${input.spanKey} ${hours.from} ${input.openId ?? ""}`;
   const openTop = input.openTop;
   useLayoutEffect(() => {
     const el = ref.current;
@@ -111,10 +111,18 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       return;
     }
     const rememberedTop = heldTop.current;
-    if (rememberedTop === undefined && placedFor.current === key) return;
+    const placed = placedFor.current;
+    if (rememberedTop === undefined && placed?.key === key) {
+      // Fitting a different row height keeps the time at the top of the same span.
+      if (placed.hourPx !== hourPx) {
+        el.scrollTop = (el.scrollTop * hourPx) / placed.hourPx;
+        placedFor.current = { key, hourPx };
+      }
+      return;
+    }
     const top = openTop();
     if (input.revealOpen && input.openId && top === null) return;
-    placedFor.current = key;
+    placedFor.current = { key, hourPx };
     heldTop.current = undefined;
     el.scrollTop = homeTop({
       from: hours.from,
