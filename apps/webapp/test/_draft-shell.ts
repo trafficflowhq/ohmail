@@ -194,6 +194,7 @@ export async function storeWith(messagesIn: EngineMessage[], drafts: EngineDraft
  */
 export class DraftServer {
   rows = new Map<string, EngineDraft>();
+  draftCreateAnswers = new Map<string, { id: string; revision: string | null } | null>();
   log: SyncChange[] = [];
   constructor(seed: EngineDraft[] = []) {
     for (const d of seed) this.commit({ ...d, contentRevision: `rev-${++seq}` }, "create");
@@ -226,6 +227,8 @@ export class DraftServer {
       const fields = {
         subject: m.subject, body: m.body, html: m.html ?? null, to: m.to, cc: m.cc, bcc: m.bcc,
         ...(m.mailboxId ? { mailboxId: m.mailboxId } : {}),
+        ...(m.forwardOfMessageId !== undefined ? { forwardOfMessageId: m.forwardOfMessageId } : {}),
+        ...(m.forwardParts !== undefined ? { forwardParts: m.forwardParts } : {}),
       };
       if (m.draftId === null) {
         const id = `srv-row-${++seq}`;
@@ -511,6 +514,7 @@ export function engineOver(
       withdrawSend: async () => (offline.on || withdrawAnswer.outcome === null
         ? { outcome: "unreachable" as const }
         : { outcome: withdrawAnswer.outcome }),
+      draftFromCreate: async (key: string) => server?.draftCreateAnswers.get(key),
       /* `GET /drafts/:id`: a row another device deleted answers 404, as the route does. */
       fetchDraftBody: async (id: string) => {
         if (serverGone.has(id)) throw new MutationRejectedError("draft not found", { status: 404, code: "not_found", retryable: false });

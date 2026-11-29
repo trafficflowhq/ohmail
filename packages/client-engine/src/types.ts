@@ -509,11 +509,13 @@ export const ROUTING_JOURNAL_TYPE = "routing_journal";
  */
 export const COMPOSE_LETTER_TYPE = "compose_letter";
 export const COMPOSE_FILE_TYPE = "compose_file";
+export const INLINE_DRAFT_WRITE_TYPE = "inline_draft_write";
 
 /** The rows the wipe carries — the outbox's two collections, the routing journal and the letters. */
 export function isCarriedLocalType(type: string): boolean {
   return type === OUTBOX_TYPE || type === OUTBOX_ABANDONED_TYPE || type === ROUTING_JOURNAL_TYPE
-    || type === COMPOSE_LETTER_TYPE || type === COMPOSE_FILE_TYPE || isCalendarQueueType(type);
+    || type === COMPOSE_LETTER_TYPE || type === COMPOSE_FILE_TYPE || type === INLINE_DRAFT_WRITE_TYPE
+    || isCalendarQueueType(type);
 }
 
 /**

@@ -2601,6 +2601,23 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return this.createdDraftOf(key)?.id ?? null;
   }
 
+  /** A missing server receipt is still unresolved while the first save can reach the server. */
+  async draftCreatedBy(key: string): Promise<CreatedDraftRow | null | undefined> {
+    const known = this.createdDraftOf(key);
+    if (known !== null) return known;
+
+    // Read the shared outbox before asking the server. A successful save can drop its
+    // outbox entry as soon as the server records it.
+    await this.followDisk();
+    const waiting = this.awaitingTurn.has(key)
+      || this.queue.some((entry) => entry.key === key)
+      || [...this.inFlight.values()].some((entry) => entry.key === key)
+      || this.store.list(OUTBOX_TYPE).some((entry) => isPersistedOutboxEntry(entry)
+        && entry.key === key && entry.withdrawn !== true);
+    const row = this.createdDraftOf(key) ?? await this.adapter.draftFromCreate?.(key);
+    return row === null && waiting ? undefined : row;
+  }
+
   /**
    * A RULE VERB ON THE QUEUE HAS NOT CHANGED THE RULE. Its overlay hides a revoked
    * rule and moves a retargeted one while it waits, yet the server still runs the rule as the

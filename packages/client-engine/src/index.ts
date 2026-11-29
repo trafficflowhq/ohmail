@@ -620,7 +620,7 @@ export {
   type TabWindows,
 } from "./routing-window.js";
 // Where a surface with no `localStorage` keeps that window's journal: a client-local mirror row.
-export { COMPOSE_FILE_TYPE, COMPOSE_LETTER_TYPE, ROUTING_JOURNAL_TYPE } from "./types.js";
+export { COMPOSE_FILE_TYPE, COMPOSE_LETTER_TYPE, INLINE_DRAFT_WRITE_TYPE, ROUTING_JOURNAL_TYPE } from "./types.js";
 // The held press's presentation — a row shown where it was filed while its rule waits.
 export { presentAt } from "./present-at.js";
 export {

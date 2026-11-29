@@ -96,6 +96,7 @@ import { NEW_LETTER, useDraftReply, type DraftedReply, type DraftReplyWire } fro
 import type { DraftVersions } from "./draft-reply-control.js";
 import { dropCopy, handleOf, landedOf, twins } from "./draft-creates.js";
 import { accountSigOf, useReplyAutosave, type ReplyDraftForm } from "./reply-autosave.js";
+import { readReplyDraftWrite, recordReplyDraftWrite, withReplyDraftWrite } from "./reply-draft-write.js";
 import { forwardSourceOf, forwardSourcesOf, loadForwardSources, selectedMessages, selectionSubject, withForwardFiles } from "./forward-selection.js";
 import { forwardEnvelopePlan, forwardSend } from "./forward-send.js";
 import { attachmentBytes, useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
@@ -104,6 +105,7 @@ import {
   clearReplyLane,
   COMPOSE_SEND_KEY,
   composeRowWaits,
+  finishOrphanedReply,
   heldRowUnverified,
   inlineForwardKey,
   pressSavedRow,
@@ -698,6 +700,14 @@ export function useShellCompose({
   /* `shown`: the words of an editor open on the lane now, ended where it stands, which says so. */
   const resumeLane = useStableCallback((lane: string, open: (body: RichValue) => void, all: boolean, shown?: RichValue) => {
     const fwd = lane.startsWith("fwd:");
+    if (shown === undefined && engine.store.readPersistedLocal && !engine.messageIsGone(fwd ? lane.slice(4) : lane)) {
+      // An original returned to the inbox can start a new inline draft.
+      void withReplyDraftWrite(lane, scope, async () => {
+        if ((await readReplyDraftWrite(engine.store, lane, scope))?.kind === "recovered") {
+          await recordReplyDraftWrite(engine.store, lane, scope, null);
+        }
+      }).catch(() => undefined);
+    }
     /* A FORWARD'S ROW THE COMPOSER TOOK (opened from Drafts) is the composer's: the dock lets go of it, and
        of its words when they are the row's, so one row is written by one editor. */
     const held = fwd ? laneRowOf(lane) : null;
@@ -957,61 +967,117 @@ export function useShellCompose({
    * Called from the engine's removal signal, which fires BEFORE the page is applied: that is the
    * last instant `parent` can be read, and every field but the text comes from it.
    */
+  const promotingLanes = useRef(new Set<string>());
+  const pendingRecovery = useRef(new Set<string>());
   const promoteLanesOf = useStableCallback((ids: readonly string[]) => {
     const owner = scope;
+    const frame = draftFrame.current;
     for (const id of ids) {
       const parent = engine.read().get<EngineMessage>("message", id) ?? null;
-      const wasOpen = replyToRef.current === id;
       for (const lane of [id, inlineForwardKey(id)]) {
-        /* A LANE WHOSE SEND IS ALREADY ON ITS WAY IS NOT PROMOTED, and this is the write-site
-           census's rule, not a new one: a row created for a message that may already have been
-           delivered is the double-send bait. Three witnesses, the same three the compose create
-           gate asks — the in-memory queue, the durable outbox, and a record the jar holds for this
-           lane. The lane is LEFT, so `settle` still clears it when the send lands. */
-        if (
-          sendPendingInOutbox(engine, lane)
-          || sendPendingInDurableOutbox(engine, lane)
-          || holdOf(engine, { lane, draftId: null, session: null }, scope).kind !== "free"
-        ) continue;
-        // A reply the account already holds as a row with these words is a draft already.
-        const kept = lane === id ? accountReplyRow(id) : null;
-        if (kept?.body != null && kept.body.trim() === readReplyDraft(lane, owner).text.trim()) {
-          const draftLane = `draft:${kept.id}`;
-          const recovery = readReplyMeta(lane, owner).recovery;
-          if (recovery?.missingAttachmentNames?.length) {
-            const meta = readReplyMeta(draftLane, owner);
-            if (!writeReplyMeta(draftLane, { ...meta, recovery: { ...meta.recovery, ...recovery, holdMissingAttachments: true } }, owner)) continue;
-          }
-          clearReplyLane(lane, owner);
-          continue;
-        }
-        // Read now: after this page the parent is a tombstone.
-        const plan = promotionPlanFor(lane, id, parent);
-        const promote = (): void => {
-          void promoteOrphanedReplyLane(
-            lane, id, plan,
-            (m) => engine.mutate(m as EngineMutation), owner,
-          ).then((outcome) => {
-            if (outcome !== "promoted" || !wasOpen) return;
-            // The editor's host is already unmounting; what is owed is the sentence saying where
-            // the words went, and `replyTo` released so it does not keep naming a dead message.
-            setReplyTo(null);
-            toast(t("reply.toastSavedAsDraft"));
+        if (promotingLanes.current.has(lane)) continue;
+        const wasOpen = replyToRef.current === id && (replyModeRef.current === "forward") === (lane !== id);
+        if (!wasOpen && !readReplyDraft(lane, owner).text.trim()) continue;
+        const offerDraft = (rowId: string): void => {
+          if (!wasOpen || draftFrame.current !== frame) return;
+          setReplyTo((current) => current === id ? null : current);
+          toast(t("reply.toastSavedAsDraft"), {
+            action: t("reply.openSavedDraft"),
+            actionUntilPressed: true,
+            onAction: () => {
+              const reopen = (): boolean => {
+                if (draftFrame.current !== frame) return true;
+                const row = engine.read().get<EngineDraft>("draft", rowId);
+                if (row?.status !== "draft") return false;
+                openDraft(row);
+                return true;
+              };
+              if (!reopen()) {
+                void engine.syncOnce().catch(() => undefined).then(() => {
+                  if (!reopen() && draftsAvailable) go("drafts");
+                });
+              }
+            },
           });
         };
-        /* THE ROW THIS LANE LAST WROTE WENT (discarded or sent elsewhere): its words went with it and are
-           never written again; words it never held are promoted; an unanswered question leaves the lane. */
-        const named = laneRowOf(lane) === null ? readReplyMeta(lane, owner).row : undefined;
-        const away = named !== undefined && namedRowAway(lane, named.id);
-        if (named === undefined || (!away && plan?.rowId === named.id)) { promote(); continue; }
-        // Still mirrored but not written into: its delete may ride this same page, so the server is asked.
-        void namedRowFate(lane, named.id).then((fate) => {
-          if (fate === "held" && !away) { promote(); return; }
-          if (fate !== "gone") return;
-          const words = laneWordsAfterRow(named, readReplyDraft(lane, owner));
-          if (words === "spent") clearReplyLane(lane, owner);
-          else if (words === "own") promote();
-        });
+        const recordRecovered = (rowId: string): Promise<void> =>
+          recordReplyDraftWrite(engine.store, lane, owner, { kind: "recovered", id: rowId });
+        const recover = async (): Promise<void> => {
+          if (draftFrame.current !== frame) return;
+          // A send that might already have delivered still owns its scratch.
+          if (sendPendingInOutbox(engine, lane) || sendPendingInDurableOutbox(engine, lane)
+            || holdOf(engine, { lane, draftId: null, session: null }, scope).kind !== "free") return;
+          let shared = await readReplyDraftWrite(engine.store, lane, owner);
+          if (shared?.kind === "recovered") { offerDraft(shared.id); return; }
+
+          const scratch = readReplyDraft(lane, owner);
+          if (!scratch.text.trim()) {
+            const rowId = laneRowOf(lane);
+            if (rowId !== null) offerDraft(rowId);
+            return;
+          }
+          let plan = promotionPlanFor(lane, id, parent);
+          let retryKey: string | undefined;
+          if (shared?.kind === "creating") {
+            const row = await engine.draftCreatedBy(shared.key).catch(() => undefined);
+            if (row === undefined) { pendingRecovery.current.add(id); return; }
+            if (row === null) retryKey = shared.key;
+            else shared = { kind: "saved", id: row.id, holds: shared.holds, ...(row.revision ? { revision: row.revision } : {}) };
+          }
+          if (shared?.kind === "saved" && plan !== null) {
+            if (namedRowAway(lane, shared.id)) await engine.syncOnce().catch(() => undefined);
+            const row = engine.read().get<EngineDraft>("draft", shared.id);
+            if (row?.status === "draft" && (!shared.revision || shared.revision === row.contentRevision)
+              && holdOf(engine, { lane, draftId: row.id, session: null }, owner).kind === "free") {
+              // A stale mirror without the binding cannot tell older scratch from new edits.
+              // Leave both copies for the writing tab, or for this tab once it sees the binding.
+              if (!wasOpen && laneRowOf(lane) !== row.id && readReplyMeta(lane, owner).row?.id !== row.id) {
+                pendingRecovery.current.add(id);
+                return;
+              }
+              plan = { ...plan, rowId: row.id, revision: shared.revision };
+            } else if (row?.status !== "draft") {
+              const fate = await namedRowFate(lane, shared.id);
+              if (fate !== "gone") return;
+              if (laneWordsAfterRow(shared, scratch) === "spent") { clearReplyLane(lane, owner); return; }
+            } else if (laneWordsAfterRow(shared, scratch) === "spent") {
+              if (await finishOrphanedReply(lane, row.id, owner, recordRecovered)) offerDraft(row.id);
+              return;
+            } else if (plan.rowId === row.id) return;
+          }
+          // If the recorded row was discarded or sent, only writing it never held can make a new one.
+          const named = laneRowOf(lane) === null ? readReplyMeta(lane, owner).row : undefined;
+          if (named && plan?.rowId !== named.id) {
+            const away = namedRowAway(lane, named.id);
+            const fate = await namedRowFate(lane, named.id);
+            if (fate === "gone") {
+              const words = laneWordsAfterRow(named, scratch);
+              if (words === "spent") clearReplyLane(lane, owner);
+              if (words !== "own") return;
+            } else if (fate !== "held" || away) return;
+          }
+          const kept = lane === id ? accountReplyRow(id) : null;
+          if (kept?.body != null && kept.body.trim() === scratch.text.trim()) {
+            if (await finishOrphanedReply(lane, kept.id, owner, recordRecovered)) offerDraft(kept.id);
+            return;
+          }
+          const row = await promoteOrphanedReplyLane(lane, id, plan, async (mutation) => {
+            if (mutation.draftId !== null) return engine.mutate(mutation);
+            // A tab can close after writing the receipt and before queuing the save.
+            const key = retryKey ?? crypto.randomUUID();
+            await recordReplyDraftWrite(engine.store, lane, owner, { kind: "creating", key, holds: sigOf(scratch.text.trim()) });
+            const result = await engine.mutate(mutation, { key });
+            if (result.status === "rolled_back") await recordReplyDraftWrite(engine.store, lane, owner, null);
+            if (result.status === "queued" && engine.store.readPersistedLocal) pendingRecovery.current.add(id);
+            return result;
+          }, owner, recordRecovered);
+          if (row !== null) offerDraft(row);
+        };
+        promotingLanes.current.add(lane);
+        void replyAutosave.waitForWrite(lane)
+          .then(() => withReplyDraftWrite(lane, owner, recover))
+          .catch(() => undefined)
+          .finally(() => promotingLanes.current.delete(lane));
       }
     }
   });
@@ -1041,7 +1107,15 @@ export function useShellCompose({
    * their account move into this mount's partition first, when this mirror names their parent.
    */
   useEffect(() => {
+    let drains = engine.drainsCompleted();
     const scan = (): void => {
+      const now = engine.drainsCompleted();
+      if (now !== drains && pendingRecovery.current.size > 0) {
+        const pending = [...pendingRecovery.current];
+        pendingRecovery.current.clear();
+        promoteLanesOf(pending.filter((id) => engine.messageIsGone(id)));
+      }
+      drains = now;
       if (orphanScanDone.current) return;
       orphanScanDone.current = true;
       adoptLegacyReplyLanes(namesLane, scope);
