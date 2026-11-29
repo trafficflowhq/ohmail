@@ -82,18 +82,21 @@ export function useConversationColumn(
     messages: ordered,
     newestFirst,
     openedId: shownId,
+    initialId: route.place === "search" || route.place === "parked" ? shownId : undefined,
     channel: column.wiring?.walk,
     onEnter: column.enter,
     names: READER_DOM,
     anchor: !resumed,
     standsDown: () => ordered.some((message) => message.id === replyTarget) || sentJoined(),
   });
+  const active = ordered[walk.here];
   const verbs = useVerbs(
     opened,
     visit,
     column.owner === "column" ? column.wiring : null,
     messages.at(-1),
     route.wholeThread ? messages : undefined,
+    route.place === "history" && active?.id !== shownId ? active : undefined,
   );
   useReaderKeys(keysHere && opened !== null, { verbs, visit });
   const [person, onPerson, closeCard] = useOpenCard();

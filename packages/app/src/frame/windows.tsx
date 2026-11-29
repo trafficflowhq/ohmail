@@ -187,13 +187,18 @@ export function useOpenWindow(allowSmall = false) {
 export function useMessageWindow(id: string | undefined) {
   const windows = useOpenWindow();
   const current = useWindowHost()?.current;
+  const place = useContext(FrameContext)?.api.route.place;
   if (!windows || !id || (current?.kind === "reader" && current.id === id)) return undefined;
   return {
     label: windows.label,
     shortcut: windows.shortcut,
     keyHint: windows.keyHint,
-    onPress: () => windows.open({ kind: "reader", id }),
+    onPress: () => windows.open(readerTarget(id, place)),
   };
+}
+
+function readerTarget(id: string, place?: Route["place"]): WindowTarget {
+  return place === "trash" ? { kind: "reader", id, route: "#/trash" } : { kind: "reader", id };
 }
 
 /** An explicit switch side or focused message takes precedence over the current product. */
@@ -210,9 +215,7 @@ export function WindowKeys() {
     const id = message?.dataset.messageId ?? message?.dataset.convId ?? message?.dataset.readColumn;
     if (id && !element?.closest("input, textarea, [contenteditable]")) {
       if (current?.kind === "reader" && current.id === id) return null;
-      return frame.route.place === "trash"
-        ? { kind: "reader", id, route: "#/trash" }
-        : { kind: "reader", id };
+      return readerTarget(id, frame.route.place);
     }
     if (current?.kind === "reader" || current?.kind === "compose") return null;
     return { kind: frame.product };

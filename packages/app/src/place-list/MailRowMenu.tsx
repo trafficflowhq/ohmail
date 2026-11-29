@@ -98,12 +98,13 @@ export function MailRow({
 }) {
   const [target, setTarget] = useState<MenuTarget | null>(null);
   const hasMenu = Boolean(props.onOpen || menuItems || actions);
-  const windows = useMessageWindow(actions?.message.id);
+  const messageId = actions?.message.id ?? props.messageId;
+  const windows = useMessageWindow(messageId);
   return (
     <>
       <Row
         {...props}
-        messageId={actions?.message.id ?? props.messageId}
+        messageId={messageId}
         onDoubleOpen={windows?.onPress}
         onMenu={
           props.onMenu ??
