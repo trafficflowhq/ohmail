@@ -24,7 +24,7 @@ import {
   CANNOT, FEATURE_NAMES, NONE,
   type FeatureEntry, type FeatureName, type AwayWire as AwayTransport, type FrameSupplies, type GapLettersWire, type HostContract, type HostDevice,
   type HostSession, type JunkWire, type LinkedDraft, type OrganizerNoticeWire, type SuggestWire, type TrashWire,
-  type LinkIn, type None, type ReaderEntry, type Signal,
+  type LinkIn, type None, type ReaderEntry, type Signal, type WakeSignal,
 } from "@ohmail/app/host";
 import { NO_PANE_PARTS, prepareWriting, useMailSupplies, useThemeLook, type MailHostParts, type MailPaneParts } from "@ohmail/app/mail";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
@@ -74,6 +74,7 @@ export interface TodaysShellProps {
   onConfirmed?: (accountId: string) => void;
   drawMail?: "now" | "wait";
   mailboxFacts?: MailboxProbe;
+  wake?: WakeSignal;
   organizerNoticeTransport?: OrganizerNoticeWire;
   gapLettersTransport?: GapLettersWire;
   mirrorFreshness?: FreshnessProbe;
@@ -259,7 +260,7 @@ export function hostFromTodaysInputs(
       hostConnection: props.hostConnection ? constant(props.hostConnection) : NONE,
       linkIn,
       sessionState: NONE, copyAge: NONE, access: NONE, updateOffer: NONE, droppedFiles: NONE,
-      posture: NONE, insets: NONE, keyboard: NONE, back: NONE, wake: NONE,
+      posture: NONE, insets: NONE, keyboard: NONE, back: NONE, wake: orNone(props.wake),
     },
   } as HostContract;
 }

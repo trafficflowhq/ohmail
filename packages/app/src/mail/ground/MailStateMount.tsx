@@ -5,11 +5,11 @@
  * frame, with the two counts it samples off the mirror. `MailStateHost` was moved out of the web shell as it stood
  * and takes its probes as inputs; `MailStateMount` is the ground's piece and reads them off the host.
  */
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useDerivedVersion, useEngine } from "@ohmail/app-logic/engine";
-import type { FreshnessProbe, MailboxProbe } from "@ohmail/app-logic/mail-state";
+import { useMailState, type FreshnessProbe, type MailboxProbe } from "@ohmail/app-logic/mail-state";
 import { useFrame } from "../../frame/index.js";
-import { NONE } from "../../host/index.js";
+import { NONE, type WakeSignal } from "../../host/index.js";
 import { MailStateProvider } from "../../mail-state/index.js";
 
 /**
@@ -26,9 +26,18 @@ export function MailStateMount({ children }: { readonly children: ReactNode }): 
       probe={mailboxes === NONE ? undefined : (mailboxes as MailboxProbe)}
       freshnessProbe={copyAge === NONE ? undefined : (copyAge as FreshnessProbe)}
     >
+      {mailboxes !== NONE && host.signals.wake !== NONE && <RefreshRosterOnWake wake={host.signals.wake} />}
       {children}
     </MailStateHost>
   );
+}
+
+function RefreshRosterOnWake({ wake }: { wake: WakeSignal }) {
+  const { refresh } = useMailState();
+  useEffect(() => wake.subscribe((why) => {
+    if (why === "foreground") void refresh();
+  }), [wake, refresh]);
+  return null;
 }
 
 /**
