@@ -11,16 +11,24 @@ export interface TagProps {
   title?: string;
   /** A long label can shorten within the space its phone row gives it. */
   truncateOnPhone?: boolean;
+  /** A plain tag can wrap to keep its whole text readable. */
+  wrap?: boolean;
 }
 
 /**
  * A pile, a tag of the person's own with its dot, or a short fact about what it stands beside ("2 held",
  * "Confirmed", "This device"). No capsule for anything else.
  */
-export function Tag({ children, hue, id, title, truncateOnPhone }: TagProps) {
+export function Tag({ children, hue, id, title, truncateOnPhone, wrap }: TagProps) {
   if (hue === undefined)
     return (
-      <span id={id} className="oh-tag" title={title} data-truncate={truncateOnPhone ? "" : undefined}>
+      <span
+        id={id}
+        className="oh-tag"
+        title={title}
+        data-truncate={truncateOnPhone ? "" : undefined}
+        data-wrap={wrap ? "" : undefined}
+      >
         {children}
       </span>
     );

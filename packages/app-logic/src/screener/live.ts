@@ -27,7 +27,7 @@ import { usePartition } from "../consent/partition.js";
 import { useDemoMode, useDerivedVersion, useEngine, useResolvedDemoMode } from "../engine/index.js";
 import { pileOrganizer } from "../lists/pile-note.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
-import { screenerMode } from "../mail-state/mail-state.js";
+import { nothingOrganizesOf, screenerMode, type MailboxFacts } from "../mail-state/mail-state.js";
 import { screeningShown, screeningVerdict } from "../press/press-verdict.js";
 import { postureRefusal, rulesPostureOf } from "../press/rules-posture.js";
 import { autoUnsubscribeDoor } from "../press/sender-screening.js";
@@ -199,8 +199,8 @@ export function useScreenerLive({
   const offered = !demo && suggestControl && suggestWire !== "none" && suggestWire.configured();
   const suggest = offered ? suggestForSenders(run, model) : null;
   const windowDegrade = useMemo(
-    () => (demo ? null : screeningDegrade(consent.screeningByMailbox)),
-    [demo, consent.screeningByMailbox],
+    () => (demo ? null : screeningNoticeOf(consent.screeningByMailbox, facts)),
+    [demo, consent.screeningByMailbox, facts],
   );
   return {
     windowDegrade,
@@ -212,6 +212,18 @@ export function useScreenerLive({
     absorb: run.absorb,
     autoOptIn: demo || suggestWire === "none" ? null : run.autoOptIn(model.unsuggestedSenders),
   };
+}
+
+function screeningNoticeOf(
+  windows: Parameters<typeof screeningDegrade>[0],
+  facts: readonly MailboxFacts[] | null,
+): ReturnType<typeof screeningDegrade> {
+  if (windows == null) return null;
+  const unorganized = nothingOrganizesOf(facts);
+  if (unorganized === null) return screeningDegrade(windows);
+  // These mailboxes have no organizer to publish a window.
+  const ids = new Set(unorganized.mailboxes.map(({ id }) => id));
+  return screeningDegrade(Object.fromEntries(Object.entries(windows).filter(([id]) => !ids.has(id))));
 }
 
 /**

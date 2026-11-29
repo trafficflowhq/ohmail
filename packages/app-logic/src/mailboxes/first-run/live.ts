@@ -107,16 +107,23 @@ function useHistoryCount({
       const covered = coverage.state === "unread" ? await engine.readStoreCoverage() : coverage;
       if (covered.state !== "whole") return null;
 
-      const options = shellConsentOptions(consent, new Date(), ownAddresses, firstImportDoneAt);
+      const now = new Date();
+      const options = shellConsentOptions(consent, now, ownAddresses, firstImportDoneAt);
       const chosen = {
-        baselineAt: consent.screeningBaselineAt,
+        // Agree stamps the account's first baseline and preserves it on later runs.
+        baselineAt: consent.screeningBaselineAt ?? now.toISOString(),
         dormancyDays: window === "all" ? consent.dormancyDays : Number(window),
         scope: window === "all" ? ("all_time" as const) : ("window" as const),
       };
       // Preview the proposed window against the same rules as History without changing the live partition.
       const preview =
         options.byMailbox === undefined
-          ? { ...options, dormancyDays: chosen.dormancyDays, screeningScope: chosen.scope }
+          ? {
+              ...options,
+              baselineAt: chosen.baselineAt,
+              dormancyDays: chosen.dormancyDays,
+              screeningScope: chosen.scope,
+            }
           : { ...options, byMailbox: { ...options.byMailbox, [subject.id]: chosen } };
       const { history } = consentPartition(engine.read(), preview);
       return history.filter((message) => message.mailboxId === subject.id && !held.has(message.id)).length;
