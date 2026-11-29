@@ -403,8 +403,7 @@ function composerKeys(prefix: string): string[] {
 
 export type RecoveredComposeRow = { fields: ComposeFields; revision: string };
 
-function takeClosedComposeRow(owner: string, row: string): RecoveredComposeRow | null {
-  const prefix = handoffPrefix(owner);
+function takeClosedComposeRow(owner: string, row: string, prefix: string): RecoveredComposeRow | null {
   const own = unitKeys(`${owner}.${composerId()}`);
   for (const key of composerKeys(prefix).reverse()) {
     const raw = handoffs.get(key);
@@ -426,10 +425,12 @@ export function recoverClosedComposeRow(
   row: string,
   stillCurrent: () => boolean,
   open: (recovered: RecoveredComposeRow | null) => void,
+  source: "any" | "detached" = "any",
 ): void {
   const scope = scopeSuffix(owner);
+  const prefix = handoffPrefix(scope) + (source === "detached" ? DETACHED_COMPOSER : "");
   let hasHandoffs = false;
-  try { hasHandoffs = composerKeys(handoffPrefix(scope)).length > 0; } catch { /* Storage refused. */ }
+  try { hasHandoffs = composerKeys(prefix).length > 0; } catch { /* Storage refused. */ }
   if (!hasHandoffs) {
     if (stillCurrent()) open(null);
     return;
@@ -439,7 +440,7 @@ export function recoverClosedComposeRow(
     ran = true;
     if (!stillCurrent()) return;
     let recovered = null;
-    try { recovered = takeClosedComposeRow(scope, row); } catch { /* A refused jar leaves the closed copy alone. */ }
+    try { recovered = takeClosedComposeRow(scope, row, prefix); } catch { /* A refused jar leaves the closed copy alone. */ }
     open(recovered);
   };
   const locks = composerLocks();
