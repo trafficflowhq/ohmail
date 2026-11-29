@@ -89,6 +89,11 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
     send: sendStateFor(send, would),
     refusal: sendRefusal(send, would),
     held: compose.heldReplyRow(message.id),
+    ...(compose.missingReplyFiles?.length
+      ? {
+          missingFiles: { names: compose.missingReplyFiles, remove: compose.removeMissingReplyFiles },
+        }
+      : {}),
   };
 }
 

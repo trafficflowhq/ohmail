@@ -339,6 +339,15 @@ export function FilesNote({ sentence }: { sentence: string }) {
   );
 }
 
+export function MissingFilesNote({ names, remove }: { names: readonly string[]; remove: () => void }) {
+  const t = useText("compose");
+  return (
+    <SendStatus place="start" sign="clip" acts={[{ label: t("removeMissingFiles"), onPress: remove }]}>
+      {t("reattachAfterRecovery", { filenames: names.join(", ") })}
+    </SendStatus>
+  );
+}
+
 function usePickedFile(list: readonly ComposeAttachment[]) {
   const [picked, setPicked] = useState<ComposeAttachment | null>(null);
   const active = picked !== null && list.includes(picked) ? picked : null;

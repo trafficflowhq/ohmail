@@ -79,6 +79,8 @@ export interface ComposeFields {
   attachments?: ComposeAttachment[];
   /** Picked files whose bytes were lost when the draft was restored. */
   missingAttachmentNames?: readonly string[];
+  /** Keep the reply send hold when its draft moves to Compose. */
+  holdMissingAttachments?: true;
   /** The forwarded originals still on this draft, in message-date order. Their bytes stay in memory. */
   forwardSources?: ForwardSource[];
   /**
@@ -851,7 +853,7 @@ function readDraftVersions(value: Partial<DraftVersions> | undefined): DraftVers
   return yours && draft ? { yours, draft, shown: value.shown } : undefined;
 }
 
-export type ComposeDraftRecovery = Pick<ComposeFields, "draftVersions" | "missingAttachmentNames" | "aiDraft">;
+export type ComposeDraftRecovery = Pick<ComposeFields, "draftVersions" | "missingAttachmentNames" | "holdMissingAttachments" | "aiDraft">;
 
 export function readComposeDraftRecovery(value: ComposeDraftRecovery | undefined): ComposeDraftRecovery | undefined {
   const draftVersions = readDraftVersions(value?.draftVersions);
@@ -862,7 +864,12 @@ export function readComposeDraftRecovery(value: ComposeDraftRecovery | undefined
   return {
     ...(draftVersions ? { draftVersions, aiDraft: typeof value?.aiDraft === "boolean" ? value.aiDraft : undefined } : {}),
     ...(names.length ? { missingAttachmentNames: names } : {}),
+    ...(names.length && value?.holdMissingAttachments === true ? { holdMissingAttachments: true as const } : {}),
   };
+}
+
+export function requiredMissingAttachments(fields: ComposeFields): readonly string[] {
+  return fields.holdMissingAttachments ? fields.missingAttachmentNames ?? [] : [];
 }
 
 /** Picked file bytes stay in memory. Forwarded originals can be read again from their references. */

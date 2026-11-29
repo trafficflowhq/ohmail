@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
+import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,7 +17,11 @@ import { AUTOSAVE_DELAY_MS, holdsSig } from "@ohmail/app-logic/writing/compose-a
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
 import { settleFirstPaint } from "./_first-paint.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { DraftServer, mountShell as mountWithDraftServer, press as pressInShell, storeWith, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
+import {
+  actionIn, DraftServer, letterVerb, message, messageRow, mountShell as mountWithDraftServer,
+  NOW, openRegion, press as pressInShell, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
+} from "./_draft-shell.js";
+import { typeInto } from "./fixtures/rich-editor-driver";
 import { holdTheWire, letter, navigate } from "./_handoff-steps.js";
 
 /**
@@ -459,3 +464,103 @@ describe("recovering and ending a draft", () => {
     expect(hasRecovery()).toBe(false);
   });
 });
+
+const REPLY_SAVE_ROUNDS = 200;
+const sends = (shell: DraftShell) => shell.sent.filter((mutation) => mutation.kind === "mail_send");
+
+async function openReply(shell: DraftShell) {
+  await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
+  await pressInShell(messageRow(shell.el, "m1"), "the received letter");
+  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  await waitFor(() => replyText(shell.el) !== null, "the reply editor");
+}
+
+function draftRow(shell: DraftShell, id: string): HTMLElement | null {
+  const list = within(shell.el).queryByRole("listbox", { name: messages.drafts.title });
+  return list ? within(list).queryAllByRole("option").find((row) => row.dataset.id === id) ?? null : null;
+}
+
+async function attach(shell: DraftShell, region = openRegion(shell.el)!) {
+  const input = region.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["meeting notes"], "notes.txt", { type: "text/plain" });
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await waitFor(
+    () => within(region).queryByRole("button", { name: "Remove notes.txt" }) !== null,
+    "the attachment tile",
+  );
+}
+
+it.each(["Reply", "Drafts"])("warns about a missing reply attachment after reload through %s", async (door) => {
+  onTestFinished(unmountAll);
+  stubDom();
+  Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as unknown as Element["animate"];
+  const s = await mountWithDraftServer("#/ohbox", [message("m1")]);
+  await openReply(s);
+  await attach(s);
+  await act(async () => { typeInto(replyText(s.el)!, "Thursday works"); });
+  const rows = () => s.store.list<EngineDraft>("draft").filter((draft) => draft.inReplyToMessageId === "m1");
+  await waitFor(() => rows().length === 1, "the reply saved to Drafts", REPLY_SAVE_ROUNDS);
+  const row = rows()[0]!.id;
+  await unmountAll();
+  stubDom();
+  const back = await mountWithDraftServer(door === "Drafts" ? "#/drafts" : "#/ohbox", [message("m1")], [], { store: s.store });
+  if (door === "Drafts") {
+    await waitFor(() => draftRow(back, row) !== null, "the saved draft");
+    await pressInShell(draftRow(back, row), "the saved draft");
+    await waitFor(() => replyText(back.el) !== null, "the recovered reply editor");
+  } else {
+    await openReply(back);
+  }
+  expect(replyText(back.el)?.textContent).toContain("Thursday works");
+  expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
+  expect(actionIn(back.el, "Send")?.disabled).toBe(true);
+  if (door === "Drafts") {
+    await pressInShell(within(openRegion(back.el)!).getByRole("button", { name: "Remove missing attachments" }), "remove missing attachments");
+  } else {
+    await attach(back);
+  }
+  expect(openRegion(back.el)?.textContent).not.toContain("Attach notes.txt again before sending.");
+  expect(actionIn(back.el, "Send")?.disabled).toBe(false);
+  await pressInShell(actionIn(back.el, "Send")!, "Send");
+  await waitFor(() => sends(back).length === 1, "the recovered reply sent", REPLY_SAVE_ROUNDS);
+  expect(sends(back)[0]?.attachments?.map((file) => file.filename) ?? []).toEqual(door === "Reply" ? ["notes.txt"] : []);
+}, 30_000);
+
+it.each(["reattach", "remove"])("holds a recovered reply's missing file after the original is deleted (%s)", async (choice) => {
+  onTestFinished(unmountAll);
+  stubDom();
+  const start = await mountWithDraftServer("#/ohbox", [message("m1")]);
+  await openReply(start);
+  await attach(start);
+  await act(async () => { typeInto(replyText(start.el)!, "Thursday works"); });
+  const rows = () => start.store.list<EngineDraft>("draft").filter((draft) => draft.inReplyToMessageId === "m1");
+  await waitFor(() => rows().length === 1, "the reply saved to Drafts", REPLY_SAVE_ROUNDS);
+  const row = rows()[0]!.id;
+  await unmountAll();
+  stubDom();
+  const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { store: start.store });
+  await openReply(back);
+  expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
+  back.remote.push({ type: "message", op: "delete", id: "m1", seq: 0, updatedAt: NOW.toISOString(), entity: null });
+  await act(async () => { await back.engine.syncOnce(); });
+  await waitFor(() => back.engine.messageIsGone("m1"), "the original was deleted");
+  await navigate("#/drafts");
+  await waitFor(() => draftRow(back, row) !== null, "the saved reply");
+  await pressInShell(draftRow(back, row), "the saved reply");
+  const recovered = () => within(back.el).getByRole("region", { name: messages.write.letter });
+  await waitFor(() => within(back.el).queryByRole("region", { name: messages.write.letter }) !== null, "the composer");
+  expect(within(recovered()).getByRole("textbox", { name: "Message" }).textContent).toContain("Thursday works");
+  expect(recovered().textContent).toContain("Attach notes.txt again before sending.");
+  const send = () => within(back.el).getByRole<HTMLButtonElement>("button", { name: /^Send$/ });
+  expect(send().disabled).toBe(true);
+  if (choice === "reattach") {
+    await attach(back, recovered());
+  } else {
+    await pressInShell(within(recovered()).getByRole("button", { name: "Remove missing attachments" }), "remove missing attachments");
+  }
+  expect(send().disabled).toBe(false);
+  await pressInShell(send(), "Send");
+  await waitFor(() => sends(back).length === 1, "the recovered reply sent");
+  expect(sends(back)[0]?.attachments?.map((file) => file.filename) ?? []).toEqual(choice === "reattach" ? ["notes.txt"] : []);
+}, 30_000);

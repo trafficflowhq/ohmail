@@ -35,8 +35,9 @@ export function useReplyGate(
   const tc = useText("compose");
   const w = useWriting();
   const beside = useWriteBeside();
+  const held = attaching || reply.missingFiles !== undefined;
   const long = useOverLimit(
-    { refusal: reply.refusal, held: attaching, words: { body: w.replyBody.text, html: w.replyBody.html } },
+    { refusal: reply.refusal, held, words: { body: w.replyBody.text, html: w.replyBody.html } },
     {
       send: () => tr("sendTooLong", beside.sendLineValues()),
       save: () => tr("bodyTooLong", beside.sendLineValues()),
@@ -46,9 +47,9 @@ export function useReplyGate(
   const previewing =
     reply.mode !== "forward" && draft.preview !== undefined && draft.messageId === reply.messageId;
   const sentence = tc("needContent");
-  const empty = useNeedsContent({ refusal: reply.refusal, held: attaching }, sentence);
+  const empty = useNeedsContent({ refusal: reply.refusal, held }, sentence);
   return {
-    mayGo: reply.refusal === null && !attaching && !previewing,
+    mayGo: reply.refusal === null && !held && !previewing,
     tooLong: long.tooLong,
     longLine: long.line,
     refused: long.refused,
