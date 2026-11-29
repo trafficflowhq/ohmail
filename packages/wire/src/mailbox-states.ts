@@ -33,6 +33,7 @@ export type MailboxSyncBlockReason =
   | "provider_unavailable"
   | "meta_folder_full"
   | "meta_undeletable"
+  | "organizer_folders_unavailable"
   | "mailbox_full";
 
 /** What kind of install organizes a mailbox. `unknown` is a peer this build cannot rank. */

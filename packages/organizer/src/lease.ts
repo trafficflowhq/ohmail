@@ -229,6 +229,7 @@ export interface MailboxLeaseInput {
  */
 export async function readMailboxLease(input: MailboxLeaseInput): Promise<MailboxLeaseOutcome> {
   const { adapter, self, now } = input;
+  adapter.checkOrganizerFolders?.();
   if (!hasLeaseIo(adapter)) {
     throw new LeaseUnavailableError(
       `this mailbox's adapter cannot reach ${META_FOLDER}, so the organizer lease cannot be ` +
@@ -336,7 +337,15 @@ export function leaseBlockReason(err: Pick<LeaseUnavailableError, "op">): Mailbo
   return err.op === "clock_skew" ? "clock_off"
     : err.op === "meta_folder_full" ? "meta_folder_full"
       : err.op === "meta_undeletable" ? "meta_undeletable"
-        : err.op === "mailbox_full" ? "mailbox_full" : "lease_unreadable";
+        : err.op === "mailbox_full" ? "mailbox_full"
+      : err.op === "organizer_folders_unavailable" ? "organizer_folders_unavailable" : "lease_unreadable";
+}
+
+/** The server answered a CREATE or SELECT for a helper folder with a refusal. */
+export function organizerFoldersUnavailable(
+  err: unknown,
+): err is LeaseUnavailableError & { op: "organizer_folders_unavailable" } {
+  return err instanceof LeaseUnavailableError && err.op === "organizer_folders_unavailable";
 }
 
 /**

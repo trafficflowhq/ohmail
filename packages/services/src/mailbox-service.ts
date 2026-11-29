@@ -1831,7 +1831,8 @@ export class MailboxService {
           authKind: "oauth",
           ...(input.displayName !== undefined ? { displayName: input.displayName ?? null } : {}),
           errorCode: null, errorDetail: null, failedAt: null, retryCount: 0, retryAfter: null,
-          syncBlockedReason: null, syncBlockedSince: null,
+          ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null
+            ? {} : { syncBlockedReason: null, syncBlockedSince: null }),
           ...newMailboxDoorbell(ctx.db),
         }).where(and(eq(mailboxes.id, row.id), eq(mailboxes.accountId, ctx.accountId)));
 
@@ -1971,9 +1972,10 @@ export class MailboxService {
         set.retryCount = 0;
         set.retryAfter = null;
       }
-      if (patch.status || resetsRetry) {
+      if ((patch.status || resetsRetry) && (patch.status === "disabled" || current.organizerFolderBlockSince === null)) {
         set.syncBlockedReason = null;
         set.syncBlockedSince = null;
+        if (patch.status === "disabled") set.organizerFolderBlockSince = null;
       }
       // WHAT THE RE-PROBED SUBMISSION SERVER SAID IT WILL ACCEPT (mail 0055). Written only when
       // this PATCH actually dialled SMTP — a patch that touches nothing else leaves the recorded
@@ -2158,6 +2160,7 @@ export class MailboxService {
         // have surfaced it.
         syncBlockedReason: null,
         syncBlockedSince: null,
+        organizerFolderBlockSince: null,
         // Mail 0127 — where a signed-out mailbox lived goes with the credentials: a removed
         // mailbox keeps nothing about how to reach it.
         signedOutMeta: null,
@@ -2353,8 +2356,8 @@ export class MailboxService {
           // The block is this process's report about the worker's relationship to the mailbox, and
           // this request invalidates it in both directions — `update` and `organizeHere` apply the
           // same rule. The worker re-writes it within one pass if it is still true.
-          syncBlockedReason: null,
-          syncBlockedSince: null,
+          syncBlockedReason: sql`case when ${mailboxes.syncBlockedReason} = 'organizer_folders_unavailable' or ${mailboxes.organizerFolderBlockSince} is not null then ${mailboxes.syncBlockedReason} end`,
+          syncBlockedSince: sql`case when ${mailboxes.syncBlockedReason} = 'organizer_folders_unavailable' or ${mailboxes.organizerFolderBlockSince} is not null then ${mailboxes.syncBlockedSince} end`,
         })
         .where(and(
           eq(mailboxes.id, id),
@@ -2836,8 +2839,8 @@ export class MailboxService {
         // The block is this process's report about the worker's relationship to the mailbox, and
         // this request invalidates it in both directions — the same rule `update` applies. The
         // worker re-writes it within one roster pass if it is still true.
-        syncBlockedReason: null,
-        syncBlockedSince: null,
+        syncBlockedReason: sql`case when ${mailboxes.syncBlockedReason} = 'organizer_folders_unavailable' or ${mailboxes.organizerFolderBlockSince} is not null then ${mailboxes.syncBlockedReason} end`,
+        syncBlockedSince: sql`case when ${mailboxes.syncBlockedReason} = 'organizer_folders_unavailable' or ${mailboxes.organizerFolderBlockSince} is not null then ${mailboxes.syncBlockedSince} end`,
       })
         // This predicate is unreachable today, and it is NOT the concurrency control — stated
         // plainly because the tempting reading is the opposite. MEASURED by mutation against real

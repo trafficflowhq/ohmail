@@ -171,6 +171,7 @@ export interface WorkerScope {
 
   /* ── start/faults.ts ── */
   noteBlock: (into: Map<string, SyncBlock>, mailboxId: string, reason: MailboxSyncBlockReason | null) => void;
+  setOrganizerFolderBlock: (mb: { mailboxId: string; accountId: string }, blocked: boolean) => Promise<void>;
   announced: { cap: string; creds: Set<string> };
   smtpSizeAttempted: Set<string>;
   noteDatabaseFault: (err: unknown, at?: { mailboxId?: string; accountId?: string }) => void;
@@ -224,7 +225,7 @@ export interface WorkerScope {
       gapOpen?: boolean;
       lastLookAt?: number;
     },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   leaveSettings: (rt: MailboxRuntime) => Promise<void>;
   agreeSweepVisit: (rt: MailboxRuntime) => Promise<void>;
   mayOrganize: (

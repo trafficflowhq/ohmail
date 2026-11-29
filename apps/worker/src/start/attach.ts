@@ -20,7 +20,7 @@ import { runKickstart } from "../kickstart.js";
 import { makeSmtpSizeDial, recordSmtpMaxSize } from "../smtp-size.js";
 import { type EnabledMailbox, authRetryDeadline, loadMailboxCreds, makeSyncWriteFence } from "../mailboxes.js";
 import { OrganizerProfileSync } from "@ohmail/organizer/profile";
-import { type OrganizerWriteAuthority, writeDoorOf, LeaseUnavailableError, leaseBlockReason } from "@ohmail/organizer/lease";
+import { type OrganizerWriteAuthority, writeDoorOf, LeaseUnavailableError, leaseBlockReason, organizerFoldersUnavailable } from "@ohmail/organizer/lease";
 import { deriveRequestKey } from "@trafficflow/core/adapters/organizer-lease";
 import { type MailboxRuntime, JUNK_SWEEP_PER_CYCLE } from "../index.js";
 import type { WorkerScope } from "./scope.js";
@@ -254,22 +254,19 @@ export function attachSection(scope: WorkerScope): void {
          * and "nobody asked this install to organize it" (a consent-less mailbox), and the attach
          * treats them identically because the BEHAVIOUR is (read, do not move); the row tells them apart.
          */
-        const role: OrganizerRole =
-          (await scope.mayOrganize(mb, leaseRow, holderSeen, leaseState, adapter, "attach",
-            deriveRequestKey({ auth: creds.imap.auth, address: mb.address }))) ? "organizer" : "reader";
+        let role: OrganizerRole = "reader";
+        let foldersLimited = false;
+        try {
+          if (await scope.mayOrganize(mb, leaseRow, holderSeen, leaseState, adapter, "attach",
+            deriveRequestKey({ auth: creds.imap.auth, address: mb.address }))) role = "organizer";
+        } catch (err) {
+          if (!organizerFoldersUnavailable(err)) throw err;
+          foldersLimited = true;
+        }
         ticket.checkpoint();
         const leaseMs = Date.now() - tLease;
-        if (role === "organizer") {
-          scope.leaseBlocked.delete(mb.mailboxId);
-        } else {
-          // `reason: null` — the ROLE now carries the whole answer to "why is this mailbox not
-          // being organized here", and it is a better answer than any sync-block member. See
-          // `SyncBlock`.
-          scope.noteBlock(scope.leaseBlocked, mb.mailboxId, null);
-          // The row's holder columns, refreshed from the same connection that just looked. On the
-          // stand-down path `markMailboxStoodDown` has already written them from the verdict's own
-          // claim; this covers the OTHER arm — a consent-less reader, whose refusal never read the
-          // folder at all, so without this its banner would have nothing to say.
+        if (role === "reader" && !foldersLimited) {
+          if (!adapter.organizerFoldersNeedCheck?.()) scope.noteBlock(scope.leaseBlocked, mb.mailboxId, null);
           await scope.refreshReaderHolder(mb, adapter, holderSeen);
           ticket.checkpoint();
         }
@@ -282,7 +279,27 @@ export function attachSection(scope: WorkerScope): void {
          * the tree would be visibly organizing a mailbox it does not hold — in every other mail
          * client the person owns, and in the folder list of whoever does hold it.
          */
-        if (role === "organizer") await adapter.ensureFolders(writeDoorOf({ lease: leaseState.leasePermit }));
+        if (role === "organizer") {
+          try {
+            await adapter.ensureFolders(writeDoorOf({ lease: leaseState.leasePermit }));
+          } catch (err) {
+            if (!organizerFoldersUnavailable(err)) throw err;
+            await scope.setOrganizerFolderBlock(mb, true);
+            await scope.releaseOrganizerClaim({
+              adapter, mailboxId: mb.mailboxId, accountId: mb.accountId,
+              leaseNonce: leaseState.leaseNonce, leaseMintedNonces: leaseState.leaseMintedNonces,
+            }, "mail server refused an organizer folder");
+            foldersLimited = true;
+            role = "reader";
+          }
+        }
+        if (foldersLimited || adapter.organizerFoldersNeedCheck?.()) {
+          await scope.setOrganizerFolderBlock(mb, true);
+          leaseState.leasePermit = { noLease: "not_supplied" };
+        } else if (mb.syncBlockedReason === "organizer_folders_unavailable") {
+          // A new login does not prove that the existing filing folders can be selected.
+          scope.noteBlock(scope.leaseBlocked, mb.mailboxId, "organizer_folders_unavailable");
+        } else if (role === "organizer") scope.leaseBlocked.delete(mb.mailboxId);
         ticket.checkpoint();
         const foldersMs = Date.now() - tFolders;
         // ── Mail 0065: DISCOVER THE PROVIDER'S OWN \Junk AND \Trash, AND WRITE THEM DOWN ──

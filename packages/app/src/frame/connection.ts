@@ -325,6 +325,7 @@ const ACTIONABLE_BLOCKS = new Set([
   "clock_off",
   "meta_folder_full",
   "meta_undeletable",
+  "organizer_folders_unavailable",
   "mailbox_full",
 ]);
 
@@ -380,7 +381,7 @@ export function useConnectionNotice(
     };
   } else if (countLine !== null) {
     notice = { ...framed, line: countLine };
-  } else if (kind === "late" && said?.title) {
+  } else if ((kind === "late" || input.mail?.reason === "organizer_folders_unavailable") && said?.title) {
     notice = { ...framed, title: said.title };
   } else if (said?.line && input.mail?.reason === "mailbox_full") {
     const where = input.mail.address ? `${input.mail.address}: ` : "";

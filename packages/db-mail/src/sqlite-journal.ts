@@ -887,5 +887,12 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"drafts\" ADD COLUMN \"forward_sources\" TEXT;"
     ]
+  },
+  {
+    "name": "0235_organizer_folder_block.sql",
+    "statements": [
+      "ALTER TABLE \"mailboxes\" ADD COLUMN \"organizer_folder_block_since\" integer;",
+      "UPDATE \"mailboxes\" SET \"organizer_folder_block_since\" = coalesce(\"sync_blocked_since\", CAST(unixepoch('subsec') * 1000 AS INTEGER))\nWHERE \"sync_blocked_reason\" = 'organizer_folders_unavailable';"
+    ]
   }
 ] as const;

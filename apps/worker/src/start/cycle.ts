@@ -1,4 +1,5 @@
 import type { Tx } from "@trafficflow/db";
+import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
 import { WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
 import { CYCLE_WAKE_REVISITS, nextTurnMessages } from "../config.js";
 import { LockLostError } from "../leader-lock.js";
@@ -17,7 +18,7 @@ import { syncProfileMirror } from "@ohmail/organizer/profile";
 import type { ProfileIo } from "@trafficflow/core/adapters/organizer-profile";
 import {
   writeDoorOf, cycleWriteAuthority, leaseStoodDown, LeaseUnavailableError, leaseBlockReason,
-  OrganizerStandDownError,
+  OrganizerStandDownError, organizerFoldersUnavailable,
 } from "@ohmail/organizer/lease";
 import type { MailboxRuntime } from "../index.js";
 import type { WorkerScope } from "./scope.js";
@@ -362,31 +363,30 @@ export function cycleSection(scope: WorkerScope): void {
           // restart, which is the steady-state dual organizing the lease exists to make
           // impossible. `runSyncCycle` ingests THROUGH the pipeline, so there is no weaker
           // "sync but do not organize" position available here: syncing IS organizing.
-          const organize = await scope.mayOrganize(
-            { mailboxId: rt.mailboxId, accountId: rt.accountId }, rt.lease, rt.holderSeen, rt, rt.adapter, "cycle",
-            rt.requestKey,
-            // Once per release: only the visit after an organizing cycle flushes.
-            rt.role === "organizer" ? () => scope.leaveSettings(rt) : undefined,
-          );
-          /* The role flip, in both directions, without a re-attach. `wasOrganizer` is what this process
-           * was a moment ago; `organize` is what the lease just said. The two comparisons are the only
-           * two transitions there are, and each used to require a detach: ORGANIZER → READER used to
-           * push the runtime onto `toStandDown` (detach, close the connection) and now keeps the
-           * connection, poll timer, credentials and syncing as a reader (the demotion write and
-           * appointment close already happened inside `mayOrganize`); READER → ORGANIZER means a human
-           * authorized a claim-back or gave consent, the gate spent the stamp, and
-           * `clearOrganizerStandDown` flipped the row — what the ROW cannot do is create the folder
-           * tree, so `ensureFolders` runs here, the one line of the attach a promotion catches up on. */
           const wasOrganizer = rt.role === "organizer";
+          const hadFolderBlock = scope.leaseBlocked.get(rt.mailboxId)?.reason === "organizer_folders_unavailable";
+          let organize = false;
+          let foldersLimited = false;
+          try {
+            organize = await scope.mayOrganize(
+              { mailboxId: rt.mailboxId, accountId: rt.accountId }, rt.lease, rt.holderSeen, rt, rt.adapter, "cycle",
+              rt.requestKey,
+              rt.role === "organizer" ? () => scope.leaveSettings(rt) : undefined,
+            );
+            if (organize && (!wasOrganizer || rt.adapter.organizerFoldersNeedCheck?.())) {
+              await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit }));
+            }
+          } catch (err) {
+            if (!organizerFoldersUnavailable(err)) throw err;
+            await scope.setOrganizerFolderBlock(rt, true);
+            if (organize) await scope.releaseOrganizerClaim(rt, "mail server refused an organizer folder");
+            foldersLimited = true;
+            organize = false;
+            rt.leasePermit = { noLease: "not_supplied" };
+          }
           rt.role = organize ? "organizer" : "reader";
-          // Organizing leaves the window to the pass: the next reader look writes it once either way.
           if (organize) rt.holderSeen.gapOpen = undefined;
           if (organize && !wasOrganizer) {
-            // BEFORE the cycle, so this very pass files into a tree that exists. It is idempotent
-            // (the adapter creates only what is missing) and it is the first write this process is
-            // entitled to make against this mailbox, which is why it is here and not one line
-            // earlier: `mayOrganize` returning true is the entitlement.
-            await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit }));
             // The known-set memo is dropped for the reason a stand-down drops it, in the mirror
             // direction: everything this runtime remembers about the mailbox it remembered as a
             // READER, and the cycle that follows is going to move mail on the strength of it.
@@ -420,7 +420,7 @@ export function cycleSection(scope: WorkerScope): void {
             // the NEXT promotion skip its own preflight and then supersede the document the other
             // organizer left. Purely in-process; the durable markers stand.
             rt.profile.forgetOrganizerLife();
-            scope.log.info("organizer_demoted_to_reader", {
+            if (!foldersLimited) scope.log.info("organizer_demoted_to_reader", {
               mailboxId: rt.mailboxId, accountId: rt.accountId,
               reason: "another organizer holds this mailbox; this install keeps its login and its "
                 + "mirror and becomes a reader — it marks mail read and sends, and moves nothing",
@@ -444,9 +444,12 @@ export function cycleSection(scope: WorkerScope): void {
            * (dropping it costs a full `listKnownLocators` re-read on every demotion; it IS dropped on
            * the promotion above, which is about to move mail on it). `leaseBlocked` is still noted so
            * `/health` can say why this mailbox is not ORGANIZED here, not the same as "not synced". */
-          if (!organize) {
-            scope.noteBlock(scope.leaseBlocked, rt.mailboxId, null);
-            await scope.refreshReaderHolder(
+          let holderVerified = false;
+          if (foldersLimited) {
+            await scope.setOrganizerFolderBlock(rt, true);
+          } else if (!organize) {
+            if (!hadFolderBlock && !rt.adapter.organizerFoldersNeedCheck?.()) scope.noteBlock(scope.leaseBlocked, rt.mailboxId, null);
+            holderVerified = await scope.refreshReaderHolder(
               { mailboxId: rt.mailboxId, accountId: rt.accountId }, rt.adapter, rt.holderSeen,
             );
             /* And cache the organizer's settings document, once per reader cycle (mail 0094). A
@@ -461,7 +464,7 @@ export function cycleSection(scope: WorkerScope): void {
             const mkIo = (rt.adapter as Partial<{
               profileIo(id: { installId: string; mailboxId: string }): ProfileIo;
             }>).profileIo;
-            if (typeof mkIo === "function") {
+            if (typeof mkIo === "function" && !rt.adapter.organizerFoldersNeedCheck?.()) {
               /* A NAMED READER IDENTITY. `readOrganizerProfile` remembers a position per
                  identity, so borrowing this install's own would let a read and the organizer
                  write-behind share one anchor. */
@@ -471,7 +474,7 @@ export function cycleSection(scope: WorkerScope): void {
                 now: new Date(), log: (event, detail) => { scope.log.info(event, detail); },
               }));
             }
-          } else {
+          } else if (!hadFolderBlock) {
             scope.leaseBlocked.delete(rt.mailboxId);
           }
           // The classifier is resolved HERE, once per cycle, from the circuit — not stored on
@@ -500,6 +503,9 @@ export function cycleSection(scope: WorkerScope): void {
             // after the spread deliberately: it must win over `rt.deps.role`, which is only ever
             // the value the attach saw.
             role: rt.role,
+            onOrganizerFoldersUnavailable: () => asDatabaseFault(
+              "cycle.organizerFolderBlock", () => scope.setOrganizerFolderBlock(rt, true),
+            ),
             /* AND THE AUTHORITY THAT ROLE RIDES: the permit THIS cycle's gate took when it
              * organizes, a reader's authority when it does not. `mayOrganize` writes the permit
              * only on its organize arm, so for a reader `rt.leasePermit` is the attach seed or a
@@ -570,6 +576,19 @@ export function cycleSection(scope: WorkerScope): void {
            * install now organizes. Asked of the permit, both shapes are one fact. ORGANIZER only:
            * a reader holds no permit and its own drive below must not be refused by a receipt
            * left over from before its demotion. */
+          if (rt.adapter.organizerFoldersNeedCheck?.()) {
+            await scope.setOrganizerFolderBlock(rt, true);
+            if (organize) {
+              rt.profile.forgetOrganizerLife();
+              await scope.releaseOrganizerClaim(rt, "mail server refused an organizer folder");
+            }
+            foldersLimited = true;
+            organize = false;
+            rt.role = "reader";
+            rt.agreeSweep = null;
+            rt.leasePermit = { noLease: "not_supplied" };
+            scope.gapClearances.delete(rt.mailboxId);
+          }
           const permitStoodDown = organize && leaseStoodDown(rt.leasePermit);
           const cycleMayStillWrite = !permitStoodDown
             && !(cycleError instanceof LeaderFencedError)
@@ -610,7 +629,10 @@ export function cycleSection(scope: WorkerScope): void {
            * because a persistent fault used to drain nothing and a reader's decisions expired reporting
            * NOBODY TOOK THEM while an organizer was live — the throw is held, this runs, and it is
            * rethrown immediately below. ONE call site: a copy inside the catch applies a decision twice. */
-          if (!cycleMayStillWrite) {
+          // An existing reader request uses metadata even when a separate filing folder is refused.
+          const requestsReachable = !foldersLimited
+            || (!organize && rt.adapter.organizerFolderRefused?.(META_FOLDER) === false);
+          if (!cycleMayStillWrite || !requestsReachable) {
             /* Nothing, deliberately, and it is not a silent skip: the fence arm below logs the
              * handover with its own sentence, and the successor drains this mailbox on its next
              * pass. */
@@ -670,6 +692,7 @@ export function cycleSection(scope: WorkerScope): void {
           // The mail cycle's own failure, now that the channel has had its turn. Everything below
           // this line is the bookkeeping of a cycle that COMPLETED and must not run for one that
           // did not.
+          if (organizerFoldersUnavailable(cycleError)) return;
           if (cycleError !== null) throw cycleError;
           // Non-null on every path that reaches here: `syncOutcome` is assigned unless the cycle
           // threw, and a cycle that threw was rethrown one line up.
@@ -686,7 +709,12 @@ export function cycleSection(scope: WorkerScope): void {
           // stopped being true. Without this the row would keep saying "nothing is organizing this
           // mailbox" about a mailbox that just completed a cycle — a row's claim is a contract,
           // broken here in the other direction.
-          scope.leaseBlocked.delete(rt.mailboxId);
+          if (!foldersLimited) {
+            if (hadFolderBlock && !hasBacklog && !importIncomplete && (organize || holderVerified)) {
+              await scope.setOrganizerFolderBlock(rt, false);
+            }
+            if (!hadFolderBlock) scope.leaseBlocked.delete(rt.mailboxId);
+          }
           // …and the read-ceiling bucket, on exactly the same evidence: a completed cycle read
           // this mailbox inside every bound, so the soft block stops being true and the clear
           // above falls out for it too. This is the whole of "it clears on the next healthy
