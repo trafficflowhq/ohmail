@@ -4,8 +4,8 @@
  * Every verb used to drop the split column to "Nothing open." — a re-pick per verb. The choice is
  * per device, like picture quality (no server in it), read AT THE MOMENT the pane reacts so a
  * change applies to the next verb: `advance` opens the next message (the row below the acted one,
- * else above), `stay` keeps today's resting pane, `close` clears the selection. The narrow sheet
- * keeps its own grammar — the one consumer applies only where the reading column stands.
+ * else above), `stay` leaves the phone reader on the letter or rests the split pane,
+ * and `close` returns to the list.
  */
 
 /**

@@ -76,7 +76,7 @@ export function useOpenAndCursor(args: PlaceLiveArgs, own: OpenAndCursorOwn) {
   const oneColumn = args.plan.columns === 1;
   const open = args.route.open;
   const nameIt = useArrivalInView(open, own.row);
-  const onSelect = useStableCallback((id: string | null, wholeThread?: true) => {
+  const onSelect = useStableCallback((id: string | null, wholeThread?: true, afterVerb = false) => {
     const m = id === null ? undefined : presented.get<EngineMessage>("message", id);
     const next = m
       ? { id: m.id, ownFace: ownFaceOfRow(presented, m, engine.openRowHeld())?.id ?? null }
@@ -84,7 +84,7 @@ export function useOpenAndCursor(args: PlaceLiveArgs, own: OpenAndCursorOwn) {
     // The same answer keeps the same record: a press on the row already selected renders nothing more.
     setRowSeed((cur) => (cur?.id === next?.id && cur?.ownFace === next?.ownFace ? cur : next));
     setCursor(id);
-    if (args.plan.columns === 1) {
+    if (args.plan.columns === 1 && !afterVerb) {
       /* No reading column is drawn for a row only walked to: the cursor row's text is asked ahead, as a
          selection's is, so that it is there when the row is entered. A letter over the list is the reader's. */
       if (id !== null && args.route.open === null) void engine.hydrateBody(id, { urgent: true });
@@ -98,6 +98,7 @@ export function useOpenAndCursor(args: PlaceLiveArgs, own: OpenAndCursorOwn) {
     }
     nameIt(id);
     args.commands.open(id, undefined, wholeThread);
+    if (afterVerb && id !== null) onRowEntered(id);
   });
   /* THE ROW OPEN, AND WHAT IT IS ACTED ON: Forward's target. Only a row that was ENTERED records it, taken at the
      open from the rows the Ohbox draws, so a later change to the row cannot move it; a cursor, a link or a landing
@@ -155,6 +156,7 @@ export function useOpenAndCursor(args: PlaceLiveArgs, own: OpenAndCursorOwn) {
     selectedId: oneColumn ? (cursor ?? open) : open,
     readerId: oneColumn ? open : null,
     onSelect,
+    onLandAfterVerb: useStableCallback((id: string | null) => onSelect(id, undefined, true)),
     onEnterReader,
     ownFaceFor,
     forwardTargetFor,

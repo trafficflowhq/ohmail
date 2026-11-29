@@ -94,15 +94,28 @@ export function useUndoAnswer(
     const s = suspended.current;
     if (!s || (selectedId === s.sel && readerId === s.reader0 && heldRow === s.held0)) return;
     // Delete clears the selection; Park and Later leave it on the acted row.
-    if ((s.sel === null || s.sel === s.id) && readerId === s.reader0 && heldRow === s.held0) {
+    const readerFollowed = s.reader0 === s.id && readerId === selectedId;
+    if (
+      (s.sel === null || s.sel === s.id) &&
+      (readerId === s.reader0 || readerFollowed) &&
+      heldRow === s.held0
+    ) {
       if (selectedId !== null && selectedId === verbAdvance.current) {
         s.sel = selectedId;
+        if (readerFollowed) {
+          s.reader = true;
+          s.reader0 = readerId;
+        }
         verbAdvance.current = null;
         return;
       }
       /* The verb's own rest: a selection that still named the acted letter was let go, by nobody's move. */
       if (selectedId === null && verbRested.current === s.id) {
         s.sel = null;
+        if (readerFollowed) {
+          s.reader = true;
+          s.reader0 = null;
+        }
         verbRested.current = null;
         return;
       }

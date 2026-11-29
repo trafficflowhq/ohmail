@@ -2247,6 +2247,28 @@ describe("pending Receipts bodies earn read evidence in the reading viewport", (
   });
 });
 
+it.each([
+  ["reads", issue],
+  ["receipts", receipt],
+] as const)("moves the open %s letter to Ohbox from the phone reader", async (place, makeLetter) => {
+  const { mail } = seat({
+    at: `#/${place}/m/opened`,
+    phone: true,
+    letters: [makeLetter("neighbor", 13), makeLetter("opened", 12)],
+  });
+  await settle();
+  const bar = within(screen.getByRole("toolbar", { name: "Actions" }));
+  fireEvent.click(bar.getByRole("button", { name: "More" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "More" })).getByRole("menuitem", { name: "Move" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Ohbox" }));
+  await settle();
+
+  expect(mail.mutations.filter((action) => action.kind === "move")).toEqual([
+    expect.objectContaining({ messageId: "opened", folder: "INBOX" }),
+  ]);
+  expect(screen.getByRole("button", { name: /Undo/ })).toBeTruthy();
+});
+
 it("moves only the selected account-authored News card on a phone and undoes that move", async () => {
   const own = "owner@example.invalid";
   const threadId = "conversation";
