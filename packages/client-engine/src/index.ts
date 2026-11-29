@@ -232,7 +232,7 @@ export {
   type NoticeStart, type NoticeSurface,
 } from "./notices/kinds.js";
 export {
-  LOCKED_LABEL, NOTICE_TEXT_MAX, cleanNoticeText, eventLabel, noticeTitleOf, type NoticeTitle,
+  LOCKED_LABEL, NOTICE_TEXT_MAX, cleanNoticeText, cleanWidgetLine, eventLabel, noticeTitleOf, type NoticeTitle,
 } from "./notices/label.js";
 export {
   SUMMARY_AT_START, calendarChoicesOf, mailChoicesOf, noticeChoicesOf, noticeStartsOn,
@@ -259,6 +259,7 @@ export {
 export { noticeFields, type NoticeFacts, type NoticeFields, type NoticeWording } from "./notices/fields.js";
 export {
   CALENDAR_SNAPSHOT_FILE, CALENDAR_SNAPSHOT_VERSION, SNAPSHOT_DAYS, SNAPSHOT_DAY_EVENTS_MAX,
+  SNAPSHOT_WEEK_RADIUS, SNAPSHOT_WEEK_MARKS_PER_DAY,
   type CalendarSnapshot, type SnapshotDay, type SnapshotEvent, type SnapshotMonth, type SnapshotSummary, type SummaryEvent,
 } from "./notices/snapshot.js";
 

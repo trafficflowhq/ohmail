@@ -24,6 +24,7 @@ import { useConnection } from "../net/connection";
 import { networkNow, onNetworkChange } from "../net/network-door";
 import { useTheme } from "../theme";
 import { NotifyPermission } from "../ui/NotifyPermission";
+import { AppLockSetting } from "../ui/AppLock";
 import { usePosture } from "../ui/posture";
 import { nativePosture } from "../ui/posture/posture-native";
 import { useNotifyPermission } from "../ui/useNotifyPermission";
@@ -203,6 +204,7 @@ export function DoorScreen({ asked }: { asked: DoorAt | null }) {
         </View>
       ) : null}
       {drawn ? null : <View style={[styles.over, { backgroundColor: t.c.canvas }]} />}
+      {drawn && asked === "servers" && camera === null && <AppLockSetting />}
       <NotifyPermission open={notify.open} onAnswer={notify.answer} />
     </View>
   );

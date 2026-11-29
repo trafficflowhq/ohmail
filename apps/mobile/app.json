@@ -164,7 +164,7 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": false
+          "faceIDPermission": "Use Face ID to unlock this app when App Lock is on."
         }
       ],
       [

@@ -104,6 +104,28 @@ async function tablesUnder(world: ReturnType<typeof sqlWorld>, ownerKey: string)
 }
 
 describe("forget removes the MAIL, not only the pairing", () => {
+  it("removes and signs out the pairing even when widget storage needs a retry", async () => {
+    const fake = pairServer({ accountId: "acct-1", flavor: "selfhost", sessionRoute: true });
+    const origin = await listen(fake.server);
+    try {
+      const { env, profiles } = testEnv();
+      const row = await profiles.add({ origin, accountId: "acct-1", flavor: "selfhost", refreshToken: "fixture" });
+      const logout = vi.fn(async () => true);
+      const cleanWidget = vi.fn(async () => false);
+      const withWidgets = { ...env, calendar: { open: async () => {}, close: async () => true,
+        fenceWidgets: async () => false, revoke: cleanWidget } };
+      expect(await forgetProfile(withWidgets, row.id, { revoke: logout })).toMatchObject({ kind: "partial" });
+      expect(logout).toHaveBeenCalledOnce();
+      expect(await profiles.list()).toEqual([]);
+      expect(await profiles.pendingWipes()).toEqual([expect.objectContaining({ id: row.id })]);
+      cleanWidget.mockResolvedValue(true);
+      expect(await drainPendingWipes(withWidgets)).toEqual([]);
+      expect(await profiles.pendingWipes()).toEqual([]);
+    } finally {
+      fake.server.close();
+    }
+  });
+
   it("a relaunch on the same owner key finds no entity, no body, no outbox and no cursor", async () => {
     const fake = pairServer({ accountId: "acct-1", flavor: "selfhost", sessionRoute: true });
     const origin = await listen(fake.server);

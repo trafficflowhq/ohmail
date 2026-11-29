@@ -1,3 +1,5 @@
+import { verifiedCallLink } from "@ohmail/app-logic/calendar";
+import { readMailWidgetRecord, type MailWidgetRecord } from "../calendar/mail-widget-record";
 /**
  * THE BRIDGE BETWEEN THE PHONE'S WEB VIEW AND ITS NATIVE SIDE, as types. Both sides import this
  * file: the page under `web/`, and the native side under `src/shell/`. It holds one value, the
@@ -31,7 +33,7 @@
  * words of a closed list. The page hands over no title, no sentence and no name; native writes every word a
  * notice shows from its own string resources ({@link readNotice}).
  */
-import { isWidgetGeneration, type WidgetTarget } from "../calendar/opened";
+import { calendarWidgetSelection, isWidgetGeneration, mailWidgetSelection, type WidgetTarget } from "../calendar/opened";
 import { readCalendarSnapshot, type CalendarSnapshot } from "../calendar/record";
 import { isSwitchPlace, type SwitchPlace } from "../switch/place";
 import { cleanNoticeText, type MailNoticeDetails } from "../state/surface";
@@ -190,7 +192,11 @@ export type ShellAct =
   | { readonly act: "calendar.guests"; readonly to: readonly string[]; readonly subject: string }
   | { readonly act: "calendar.snapshot"; readonly snapshot: CalendarSnapshot; readonly publication?: string }
   | { readonly act: "calendar.clear"; readonly publication: string }
+  | { readonly act: "calendar.join"; readonly href: string }
   | { readonly act: "calendar.resolve"; readonly generation: string }
+  | { readonly act: "mail.widget.details" }
+  | { readonly act: "mail.widget"; readonly snapshot: MailWidgetRecord | null }
+  | { readonly act: "mail.widget.open"; readonly generation: string; readonly action: string }
   /**
    * Whether a closed app is to be woken for new mail: this device's master switch and its new-mail switch,
    * both on. One boolean and nothing else. Native keeps this pairing's wake registration while it is true, and
@@ -299,7 +305,7 @@ export interface Requests {
     readonly ask: ShellAct;
     readonly answer: {
       readonly permission?: NoticePermission; readonly backup?: "excluded" | "included" | "unknown";
-      readonly notice?: NoticePosted; readonly calendar?: CalendarKept; readonly widget?: WidgetTarget;
+      readonly notice?: NoticePosted; readonly calendar?: CalendarKept; readonly widget?: WidgetTarget; readonly widgetDay?: string; readonly widgetPlace?: string; readonly mailLetter?: string; readonly mailWidgetKept?: boolean; readonly mailWidgetDetails?: boolean;
       readonly language?: ShellConfig["language"];
     };
   };
@@ -428,6 +434,8 @@ export type ShellEvent =
   | { readonly type: "backEnded"; readonly askId: number }
   | { readonly type: "organizerChanged" }
   | { readonly type: "wakePane"; readonly wake: WakePaneState }
+  | { readonly type: "mailWidget"; readonly generation: string; readonly action: string }
+  | { readonly type: "widgetRefresh"; readonly revision: number; readonly calendarPreviewRevision: number }
   | { readonly type: "calendarWidget"; readonly generation: string }
   | { readonly type: "linkIn"; readonly target: LinkInTarget }
   | { readonly type: "ask"; readonly askId: number; readonly what: "back" | "unsent" }
@@ -466,7 +474,7 @@ const isStr = (v: unknown, max = 4096): v is string => typeof v === "string" && 
 const METHODS: Record<HttpMethod, true> = { GET: true, HEAD: true, POST: true, PUT: true, PATCH: true, DELETE: true };
 const ACTS: Record<ShellAct["act"], true> = {
   signOut: true, openServers: true, "language.set": true, chrome: true, "notifications.permission": true, "notifications.request": true,
-  "backup.read": true, "about.page": true, "notices.post": true, "calendar.guests": true, "calendar.snapshot": true, "calendar.clear": true, "calendar.resolve": true, "wake.want": true,
+  "backup.read": true, "about.page": true, "notices.post": true, "calendar.guests": true, "calendar.snapshot": true, "calendar.clear": true, "calendar.resolve": true, "calendar.join": true, "mail.widget": true, "mail.widget.details": true, "mail.widget.open": true, "wake.want": true,
 };
 const NOTES: Record<NoteWhat, true> = {
   mounted: true, durabilityLost: true, keeperRefused: true, pieceDropped: true, foreignEpoch: true, deadlinePassed: true,
@@ -706,8 +714,16 @@ const FIELDS: { readonly [K in Kind]: (m: Record<string, unknown>, app: ShellApp
     )) &&
     (m.act !== "calendar.guests" || (app === "ohcal" && calendarGuestRequest(m))) &&
     (m.act !== "notices.post" || isNoticePost(m)) && (m.act !== "calendar.snapshot" || isSnapshotPost(m)) &&
+    (m.act !== "calendar.join" || (app === "ohcal" && typeof m.href === "string" && m.href.length <= 4096 &&
+      verifiedCallLink(m.href) !== null && Object.keys(m).every((key) => key === "href" || ACT_REQUEST_KEYS.has(key)))) &&
     (m.act !== "calendar.clear" || isCalendarHandle(m, "publication")) &&
-    (m.act !== "calendar.resolve" || isCalendarHandle(m, "generation")) &&
+    (m.act !== "calendar.resolve" || (calendarWidgetSelection(m.generation) &&
+      Object.keys(m).every((name) => name === "generation" || ACT_REQUEST_KEYS.has(name)))) &&
+    (m.act !== "mail.widget.details" || (app !== "ohcal" && Object.keys(m).every((key) => ACT_REQUEST_KEYS.has(key)))) &&
+    (m.act !== "mail.widget" || (app !== "ohcal" && Object.keys(m).every((key) => key === "snapshot" || ACT_REQUEST_KEYS.has(key)) &&
+      (m.snapshot === null || readMailWidgetRecord(m.snapshot) !== null))) &&
+    (m.act !== "mail.widget.open" || (app !== "ohcal" && mailWidgetSelection(m.generation, m.action) &&
+      Object.keys(m).every((key) => key === "generation" || key === "action" || ACT_REQUEST_KEYS.has(key)))) &&
     (m.act !== "wake.want" || isWakeWant(m)),
   "phone.account": isPhoneAccountRequest,
   "phone.wake": isWakePaneRequest,

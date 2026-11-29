@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "Entsperre diese App mit Face ID, wenn die App-Sperre aktiv ist.",
     "NSCameraUsageDescription": "ohcal verwendet die Kamera nur, um einen Kopplungs-QR-Code zu scannen."
   }
 }

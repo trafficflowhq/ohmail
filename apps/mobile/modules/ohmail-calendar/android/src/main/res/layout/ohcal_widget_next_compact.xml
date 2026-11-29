@@ -1,0 +1,10 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/ohcal_compact_root" android:layout_width="match_parent" android:layout_height="match_parent">
+  <LinearLayout android:id="@+id/ohcal_compact_disc" android:layout_width="48dp" android:layout_height="48dp"
+    android:layout_gravity="center" android:gravity="center" android:orientation="vertical"
+    android:background="@drawable/ohcal_widget_compact_ring">
+    <ImageView android:id="@+id/ohcal_compact_weekday" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:scaleType="centerInside" />
+    <ImageView android:id="@+id/ohcal_compact_date" android:layout_width="match_parent" android:layout_height="wrap_content" android:scaleType="centerInside" />
+  </LinearLayout>
+</FrameLayout>

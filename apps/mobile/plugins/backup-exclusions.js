@@ -81,6 +81,7 @@ const BACKUP_RULES_XML = `<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
   <include domain="sharedpref" path="."/>
   <exclude domain="sharedpref" path="SecureStore"/>
+  <exclude domain="sharedpref" path="widget-accounts.xml"/>
 </full-backup-content>
 `;
 
@@ -91,10 +92,12 @@ const DATA_EXTRACTION_RULES_XML = `<?xml version="1.0" encoding="utf-8"?>
   <cloud-backup>
     <include domain="sharedpref" path="."/>
     <exclude domain="sharedpref" path="SecureStore"/>
+    <exclude domain="sharedpref" path="widget-accounts.xml"/>
   </cloud-backup>
   <device-transfer>
     <include domain="sharedpref" path="."/>
     <exclude domain="sharedpref" path="SecureStore"/>
+    <exclude domain="sharedpref" path="widget-accounts.xml"/>
   </device-transfer>
 </data-extraction-rules>
 `;

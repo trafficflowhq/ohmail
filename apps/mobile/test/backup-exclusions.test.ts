@@ -45,6 +45,12 @@ const plugin = req(join(here, "../plugins/backup-exclusions.js")) as {
 const FORBIDDEN_DOMAINS = ["database", "file", "external"];
 
 describe("this app's own Android backup rules", () => {
+  it("leaves the App Lock and widget bindings on the device that set them", () => {
+    const exclusion = '<exclude domain="sharedpref" path="widget-accounts.xml"/>';
+    expect(plugin.BACKUP_RULES_XML).toContain(exclusion);
+    expect(plugin.DATA_EXTRACTION_RULES_XML.split(exclusion)).toHaveLength(3);
+  });
+
   /* THE PROTECTION IS THE INCLUDE-ONLY SHAPE, ASSERTED DIRECTLY — not three excludes.
    *
    * This used to require `<exclude domain="database|file|external" path="."/>` in both shapes,
