@@ -189,6 +189,33 @@ it.each(shortcutPlaces)("$list opens the focused message in a reader window", as
   }
 }, 30_000);
 
+it.each(["row menu", "double-click"] as const)("opens a Trash letter in its own window from the %s", async (entry) => {
+  const replace = vi.fn<(url: string) => void>();
+  const popup = { opener: window, closed: false, location: { replace }, focus: vi.fn(), close: vi.fn() };
+  const requestWindow = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  try {
+    await mount(1440, cases.find(({ list }) => list === "Trash")!);
+    const row = screen.getByRole("option", { name: /Pottery second/ });
+    await act(async () => {
+      if (entry === "double-click") fireEvent.doubleClick(row);
+      else fireEvent.contextMenu(row);
+    });
+    if (entry === "row menu") {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("menuitem", { name: words.frame.windows.open }));
+      });
+    }
+    expect(requestWindow).toHaveBeenCalledOnce();
+    const url = new URL(replace.mock.calls[0]![0], window.location.href);
+    expect(url.searchParams.get("window")).toBe("reader");
+    expect(url.searchParams.get("windowId")).toBe("second");
+    expect(url.hash).toBe("#/trash");
+  } finally {
+    popup.closed = true;
+    await teardownScreeningWeb();
+  }
+}, 30_000);
+
 describe.each([1440, 390])("mail lists at %i pixels wide", (width) => {
   const rows = cases.filter(({ list }) => width !== 390 || (list !== "News" && list !== "Receipts"));
 
