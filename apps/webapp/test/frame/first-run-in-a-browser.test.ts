@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 /** Setup at `#/first-run` on its first step, at a window's size; a Text size where one is named, stamped as the page's boot does. */
-async function setup(width: number, height: number, textSize?: number): Promise<Page> {
+async function setup(width: number, height: number, textSize?: number, mailboxAddress?: string): Promise<Page> {
   const context = await browser!.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   if (textSize !== undefined)
@@ -72,7 +72,8 @@ async function setup(width: number, height: number, textSize?: number): Promise<
         <body class="mo-canvas app-body today"><div id="app" style="display:contents"></div><script type="module" src="/page.js"></script></body></html>`,
     });
   });
-  await page.goto(`${ORIGIN}/#/first-run?mailbox=mb1`);
+  const query = mailboxAddress === undefined ? "" : `?${new URLSearchParams({ "mailbox-address": mailboxAddress })}`;
+  await page.goto(`${ORIGIN}/${query}#/first-run?mailbox=mb1`);
   await step(page, ORGANIZE).waitFor({ timeout: 20_000 });
   return page;
 }
@@ -199,8 +200,22 @@ describe("setup's foot stands inside its card", () => {
   ];
   for (const c of cases) {
     it(`at ${c.width} by ${c.height}${c.textSize ? ", Text size 1.5" : ""}`, async () => {
-      const page = await setup(c.width, c.height, c.textSize);
+      const address = `${"workshop".repeat(7)}-east@example.invalid`;
+      const page = await setup(c.width, c.height, c.textSize, address);
       const seen: string[] = [];
+      const mailboxFits = await dialog(page).getByText(address, { exact: true }).evaluate(async (label) => {
+        const card = label.closest("main")!;
+        await document.fonts.ready;
+        await Promise.all(card.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
+        const { left, right } = card.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const lines = [...text.getClientRects()];
+        return lines.length > 0 && lines.every((line) =>
+          line.left >= Math.max(left, 0) && line.right <= Math.min(right, innerWidth),
+        );
+      });
+      if (!mailboxFits) seen.push("The setup page clips the mailbox name.");
       for (const title of [ORGANIZE, AI]) {
         await step(page, title).waitFor({ timeout: 5000 });
         const action = title === ORGANIZE ? t.agree : t.continue;
