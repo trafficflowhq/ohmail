@@ -108,6 +108,8 @@ export interface OhboxListInput {
   initialSquare?: string | null;
   lastActed?: React.MutableRefObject<ActedMarker | null>;
   onSelect: (id: string | null, wholeThread?: true) => void;
+  /** Update both the selection and the open reader after a verb. */
+  onLandAfterVerb?: (id: string | null) => void;
   onEnterReader: (messageId: string, wholeThread?: true) => void;
   enterId?: string | null;
   onEntered?: () => void;

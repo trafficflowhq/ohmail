@@ -20,15 +20,15 @@ export function useAfterVerbLanding(
   suspend: (id: string) => void,
   setLandedOn: (id: string | null) => void,
 ): AfterVerbLanding {
-  const { selectedId, lastActed, onSelect, columnHidden, afterVerb } = input;
+  const { selectedId, readerId, lastActed, onSelect, onLandAfterVerb, columnHidden, afterVerb } = input;
   /**
    * AFTER A VERB: when MY verb takes the open row out of the list, apply the after-verb
    * choice instead of always resting on "Nothing open." The order the list held while the row
    * was still in it is tracked per render (`prevIds`), because by the time the pane can react
    * the acted row has no index any more. Gated three ways: the shell's marker must name the
    * selected row (a drain applying another device's work never moves the cursor), the marker
-   * must be fresh, and the reading column must be standing — the narrow sheet keeps its own
-   * grammar. This is a SELECTION, not an arrival fallback: nobody's mail opens unasked; the
+   * must be fresh, and the reading column or the acted letter's sheet must be standing.
+   * This is a SELECTION, not an arrival fallback: nobody's mail opens unasked; the
    * person mid-triage asked with the verb itself.
    */
   const prevIds = useRef<string[]>([]);
@@ -64,7 +64,9 @@ export function useAfterVerbLanding(
     if (ids.includes(acted.id)) return; // the verb left the row in place
     if (!before.includes(acted.id)) return; // never in the three groups
     if (Date.now() - acted.at > ACTED_FRESH_MS) return;
-    if (columnHidden()) return;
+    const narrow = columnHidden();
+    const land = narrow ? onLandAfterVerb : onSelect;
+    if (!land || (narrow && readerId !== acted.id)) return;
     lastActed.current = null;
     const choice = afterVerb();
     /* WHERE THE SELECTION IS NOT DERIVED FROM THE LIST (a seated list's is the address) it still names the letter the
@@ -73,15 +75,15 @@ export function useAfterVerbLanding(
     const rest = (): void => {
       if (selectedId !== acted.id) return;
       verbRested.current = acted.id;
-      onSelect(null);
+      land(null);
     };
     if (choice === "stay") {
-      rest();
+      if (!narrow) rest();
       return;
     }
     if (choice === "close") {
       verbRested.current = acted.id;
-      onSelect(null);
+      land(null);
       return;
     }
     // Walk the rows as drawn: a folded row's open target can sit far from where the row stands.
@@ -91,11 +93,23 @@ export function useAfterVerbLanding(
       verbAdvance.current = landing;
       // The landing is a preview, like j, until rested on. Not `selectByUser`, which would let
       // go of the acted row's hold and spend its Undo.
-      onSelect(landing);
+      land(landing);
       setLandedOn(landing);
     } else rest();
     /* Keyed on what it reads: a render that changes none of these can neither take the open row out of the list nor
        land anywhere, and the previous render's ids, rows and selection it keeps are the ones it already holds. */
-  }, [all, navRows, selectedId, lastActed, columnHidden, afterVerb, suspend, onSelect, setLandedOn]);
+  }, [
+    all,
+    navRows,
+    selectedId,
+    readerId,
+    lastActed,
+    columnHidden,
+    afterVerb,
+    suspend,
+    onSelect,
+    onLandAfterVerb,
+    setLandedOn,
+  ]);
   return { verbTook, verbAdvance, verbRested };
 }

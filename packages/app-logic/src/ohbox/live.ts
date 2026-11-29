@@ -236,6 +236,7 @@ export function useOhboxLive(
     selectedId: where.selectedId,
     lastActed: verbs.lastActed,
     onSelect: where.onSelect,
+    onLandAfterVerb: where.onLandAfterVerb,
     onEnterReader: where.onEnterReader,
     /* A hit opened INTO the Ohbox as entered (the frame's one-shot): its row is entered once it is shown. */
     enterId: args.entered.letter,
