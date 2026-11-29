@@ -729,6 +729,8 @@ export interface StoreSearchMeta {
   bounded: boolean;
   indexed: { done: number; total: number } | null;
   facets: ServerSearchFacets | null;
+  /** Exactness of the response that supplied the displayed facets. */
+  facetsExact: boolean;
   /** The store has not taken in the whole mailbox: the latest answer's reading. */
   importing: boolean;
   /** Page one came from a paired desktop's mirror: the verdict is about the mail on this computer. */
@@ -949,7 +951,8 @@ export class StoreSearchWalker {
     const epoch = this.epoch;
     this.meta = {
       total: out.total, totalExact: out.totalExact, about: null, tier: out.tier, ms: out.ms, bounded: out.bounded,
-      indexed: out.indexed, facets: out.facets, importing: out.importing === true, fromMirror: out.fromMirror === true,
+      indexed: out.indexed, facets: out.facets, facetsExact: out.facets !== null && out.totalExact,
+      importing: out.importing === true, fromMirror: out.fromMirror === true,
       waitedMs: null,
     };
     this.status = "ready";
@@ -984,7 +987,7 @@ export class StoreSearchWalker {
         this.meta = {
           ...this.meta,
           ...(est.totalExact ? { total: est.total, totalExact: true, about: null } : { about: est.totalEstimate }),
-          facets: est.facets ?? this.meta.facets,
+          ...(est.facets === null ? {} : { facets: est.facets, facetsExact: est.totalExact }),
           indexed: est.indexed,
           importing: est.importing === true,
         };
@@ -998,7 +1001,7 @@ export class StoreSearchWalker {
           // Past the server's cap the summary says "at least": it raises the lower bound, never sets "about".
           ...(sum.totalExact ? { total: sum.total, totalExact: true, about: null } : { total: Math.max(this.meta.total, sum.total) }),
           // Not exact, the summary's facets are of the matches it read: the estimate's chips stand.
-          facets: sum.facets && sum.totalExact ? facetsInPlace(this.meta.facets, sum.facets) : this.meta.facets,
+          ...(sum.facets && sum.totalExact ? { facets: facetsInPlace(this.meta.facets, sum.facets), facetsExact: true } : {}),
           indexed: sum.indexed,
           importing: sum.importing === true,
         };

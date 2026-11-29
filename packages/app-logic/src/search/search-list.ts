@@ -51,6 +51,8 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     store,
     engine,
     trimmed,
+    resting,
+    storeFilters: q.storeFilters,
     pressed,
     apart,
     answered: rows.result !== null,
