@@ -1,18 +1,19 @@
 /**
  * THE ROSTER: which connections are due. The reads the calendar's passes make before an account
  * is bound, of the one table the store lets the worker read so (`cal_connections`), and of nothing
- * but the ids, the provider's word and the status. Plain statements, never a lock.
+ * but the ids, the provider's word and the status. Legacy discovery holds also check for
+ * a saved calendar on an account-bound handle. Plain statements, never a lock.
  *
  * A connection is due when it is `active` or `failing` and its `next_poll_at` has passed or was
  * never set. A stopped connection is held by its status, never by an empty time, so NULL means
  * "due now" and nothing else. Connections marked for removal are always due for cleanup.
  * A calendar-only account is found like any other: no mailbox is read.
  */
-import { and, asc, eq, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { calConnections } from "@trafficflow/db";
-import { unboundPool, type CalendarPool } from "./connection.js";
+import { canRetryLegacyLookup, unboundPool, type CalendarPool } from "./connection.js";
 import type { DueConnection } from "./types.js";
-import { ROSTER_EXCEPT_MAX } from "./words.js";
+import { CALDAV_LEGACY_LOOKUP_FAULTS, CALDAV_LEGACY_SHARED_FAULTS, ROSTER_EXCEPT_MAX } from "./words.js";
 
 /** This process's share of the accounts, as the worker's own roster rule writes it for a column. */
 export type ShardRule = (accountId: typeof calConnections.accountId) => SQL | undefined;
@@ -23,6 +24,26 @@ const dueAt = (now: Date): SQL | undefined => and(
   or(isNull(calConnections.nextPollAt), lte(calConnections.nextPollAt, now)),
 );
 
+/** Old fixed-day faults had no listing schedule marker. They are eligible even late in their wait. */
+const legacyAt = (now: Date): SQL | undefined => and(
+  eq(calConnections.provider, "caldav"), eq(calConnections.status, "failing"),
+  inArray(calConnections.errorCode, [...CALDAV_LEGACY_LOOKUP_FAULTS]),
+  isNull(calConnections.listToken), gt(calConnections.nextPollAt, now),
+);
+
+const retryLegacyLookup = (pool: CalendarPool, row: { id: string; accountId: string; errorCode: string | null }) =>
+  canRetryLegacyLookup(pool, row, CALDAV_LEGACY_SHARED_FAULTS.includes(row.errorCode ?? ""));
+
+/** A lookup can wake independently of an event hold. If the row was parked, its new time wins. */
+const lookupDue = (now: Date): SQL<boolean> => sql<boolean>`(
+  ${calConnections.provider} = 'caldav' and ${calConnections.status} in ('active', 'failing')
+  and ${calConnections.errorCode} is not null
+  and coalesce(
+    substring(${calConnections.listToken} from '^caldav:([0-9]{1,16}):[0-9]{1,16}$')::bigint between 1 and ${now.getTime()}
+    and substring(${calConnections.listToken} from '^caldav:[0-9]{1,16}:([0-9]{1,16})$')::bigint
+      = extract(epoch from ${calConnections.nextPollAt}) * 1000, false)
+)`;
+
 /**
  * `except`: connections the caller will not run now whatever the row says (queued or running
  * already, or waiting in its memory because their row could not be moved). They are passed over
@@ -32,18 +53,33 @@ export async function loadDueConnections(
   pool: CalendarPool, now: Date, limit: number, shard: ShardRule, except: readonly string[] = [],
 ): Promise<DueConnection[]> {
   const db = unboundPool(pool);
-  const rows = await db.select({
-    id: calConnections.id, accountId: calConnections.accountId,
-    provider: calConnections.provider, status: calConnections.status,
-  }).from(calConnections)
-    .where(and(
-      or(dueAt(now), eq(calConnections.status, "removing")),
-      shard(calConnections.accountId),
-      except.length === 0 ? undefined : notInArray(calConnections.id, except.slice(0, ROSTER_EXCEPT_MAX)),
-    ))
-    .orderBy(sql`${calConnections.nextPollAt} asc nulls first`, asc(calConnections.id))
-    .limit(limit);
-  return rows.map((r) => ({ id: r.id, accountId: r.accountId, provider: r.provider, status: r.status as DueConnection["status"] }));
+  const due: DueConnection[] = [];
+  const lookup = lookupDue(now);
+  let offset = 0;
+  while (due.length < limit) {
+    const remaining = limit - due.length;
+    const rows = await db.select({
+      id: calConnections.id, accountId: calConnections.accountId, provider: calConnections.provider,
+      status: calConnections.status, nextPollAt: calConnections.nextPollAt, errorCode: calConnections.errorCode, lookupDue: lookup,
+    }).from(calConnections)
+      .where(and(
+        or(dueAt(now), lookup, legacyAt(now), eq(calConnections.status, "removing")),
+        shard(calConnections.accountId),
+        except.length === 0 ? undefined : notInArray(calConnections.id, except.slice(0, ROSTER_EXCEPT_MAX)),
+      ))
+      .orderBy(sql`${calConnections.nextPollAt} asc nulls first`, asc(calConnections.id))
+      .limit(remaining).offset(offset);
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      const { id, accountId, provider, status, nextPollAt, lookupDue } = row;
+      if (status === "removing" || lookupDue || nextPollAt === null || nextPollAt <= now || await retryLegacyLookup(pool, row)) {
+        due.push({ id, accountId, provider, status: status as DueConnection["status"] });
+      }
+    }
+    if (rows.length < remaining) break;
+    offset += rows.length;
+  }
+  return due;
 }
 
 /**
@@ -56,7 +92,14 @@ export async function loadDueConnections(
  */
 export async function dueAmong(pool: CalendarPool, now: Date, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
-  const rows = await unboundPool(pool).select({ id: calConnections.id }).from(calConnections)
-    .where(and(inArray(calConnections.id, [...ids]), dueAt(now)));
-  return new Set(rows.map((r) => r.id));
+  const db = unboundPool(pool);
+  const among = inArray(calConnections.id, [...ids]);
+  const rows = await db.select({
+    id: calConnections.id, accountId: calConnections.accountId, nextPollAt: calConnections.nextPollAt, errorCode: calConnections.errorCode,
+  }).from(calConnections).where(and(among, or(dueAt(now), legacyAt(now))));
+  const due = new Set<string>();
+  for (const row of rows) {
+    if (row.nextPollAt === null || row.nextPollAt <= now || await retryLegacyLookup(pool, row)) due.add(row.id);
+  }
+  return due;
 }

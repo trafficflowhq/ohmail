@@ -17,8 +17,14 @@ export async function calendarEnabledAt(tx: Tx, accountId: string): Promise<Date
 }
 
 /** The connection is asked again at `at`; nothing a person sees moves. */
-export async function holdConnectionUntil(tx: Tx, key: ConnectionKey, at: Date): Promise<void> {
-  await tx.update(calConnections).set({ nextPollAt: at })
+export async function holdConnectionUntil(tx: Tx, key: ConnectionKey, at: Date, listToken?: string | null): Promise<void> {
+  await tx.update(calConnections).set({ nextPollAt: at, listToken })
+    .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)));
+}
+
+/** Reschedule discovery without moving an event hold or a wake that arrived during the lookup. */
+export async function storeDiscoverySchedule(tx: Tx, key: ConnectionKey, listToken: string): Promise<void> {
+  await tx.update(calConnections).set({ listToken })
     .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)));
 }
 

@@ -82,6 +82,37 @@ export interface ListingContext {
   readonly halted: () => boolean;
 }
 
+async function accessChanges(tx: Tx, accountId: string, id: string, was: string, now: string): Promise<CalendarChange[]> {
+  if (was === now) return [];
+  // The feed derives Hide and series deletion details from access. Leaving busy restores event details.
+  const events = await tx.select({ id: calEvents.id }).from(calEvents).where(and(
+    eq(calEvents.accountId, accountId), eq(calEvents.calendarId, id),
+    was === "busy" || was === "owner" || now === "owner" ? undefined : and(eq(calEvents.recurrenceId, ""), isNotNull(calEvents.repeatRule)),
+  ));
+  return events.map(({ id }) => ({ kind: "calendar_event", id, op: "update" }));
+}
+
+async function publishChanges(tx: Tx, accountId: string, changes: readonly CalendarChange[]): Promise<void> {
+  // Publish access and its event changes together so readers cannot materialize the old scopes.
+  for (let i = 0; i < changes.length; i += CALENDAR_CHANGES_PER_TRANSACTION) {
+    await recordCalendarChanges(tx as unknown as LedgerTx, accountId, changes.slice(i, i + CALENDAR_CHANGES_PER_TRANSACTION));
+  }
+}
+
+/** Store a grant read for a queued edit, if the calendar still has the read-only grant that prompted the check. */
+export async function restoreCalendarWriteAccess(db: ConnectionDb, key: ConnectionKey, id: string, providerId: string, access: "writer" | "owner") {
+  return inConnection(db, key, async ({ tx }) => {
+    const [calendar] = await tx.update(calCalendars).set({ access, updatedAt: sql`now()` }).where(and(
+      eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id), eq(calCalendars.id, id),
+      eq(calCalendars.providerId, providerId), eq(calCalendars.access, "reader"),
+    )).returning({ id: calCalendars.id });
+    if (calendar === undefined) return 0;
+    const changes: CalendarChange[] = [{ kind: "calendar", id, op: "update" }, ...await accessChanges(tx, key.accountId, id, "reader", access)];
+    await publishChanges(tx, key.accountId, changes);
+    return changes.length;
+  });
+}
+
 /** Writes a calendar still owes: waiting to be sent, or refused and shown to the person. Applied ones are history. */
 const OWED_STATES = ["pending", "refused"];
 
@@ -124,6 +155,7 @@ async function keepersOf(
 export async function applyListing(
   ctx: ListingContext, listed: readonly CalendarInfo[], stored: readonly StoredCalendar[],
   keyOf: (providerId: string) => string = (id) => id,
+  incomplete = false,
 ): Promise<
   { readonly ok: true; readonly changed: number; readonly missing: readonly string[]; readonly duplicates: readonly DuplicateCalendar[] }
   | { readonly ok: false; readonly why: "gone" | "halted" }
@@ -165,6 +197,8 @@ export async function applyListing(
       for (const info of slice) {
         const was = kept.get(keyOf(info.id));
         const now = rowOf(info);
+        // An incomplete lookup can refresh grants and capabilities for the calendars that answered.
+        if (incomplete && was !== undefined) now.name = was.name;
         if (was === undefined) {
           const [made] = await tx.insert(calCalendars).values({
             // No time yet: a calendar nobody has read is due at once, by the same rule as a connection.
@@ -177,20 +211,10 @@ export async function applyListing(
           await tx.update(calCalendars).set({ ...now, updatedAt: sql`now()` })
             .where(and(eq(calCalendars.id, was.id), eq(calCalendars.accountId, ctx.key.accountId)));
           changes.push({ kind: "calendar", id: was.id, op: "update" });
-          if (was.access !== now.access) {
-            // The feed derives Hide and series deletion details from access. Leaving busy restores event details.
-            const events = await tx.select({ id: calEvents.id }).from(calEvents).where(and(
-              eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, was.id),
-              was.access === "busy" || was.access === "owner" || now.access === "owner" ? undefined : and(eq(calEvents.recurrenceId, ""), isNotNull(calEvents.repeatRule)),
-            ));
-            for (const event of events) changes.push({ kind: "calendar_event", id: event.id, op: "update" });
-          }
+          for (const change of await accessChanges(tx, ctx.key.accountId, was.id, was.access, now.access)) changes.push(change);
         }
       }
-      // Publish access and its event changes together so readers cannot materialize the old scopes.
-      for (let i = 0; i < changes.length; i += CALENDAR_CHANGES_PER_TRANSACTION) {
-        await recordCalendarChanges(tx as unknown as LedgerTx, ctx.key.accountId, changes.slice(i, i + CALENDAR_CHANGES_PER_TRANSACTION));
-      }
+      await publishChanges(tx, ctx.key.accountId, changes);
       return changes.length;
     });
     if (done === "gone") return { ok: false, why: "gone" };

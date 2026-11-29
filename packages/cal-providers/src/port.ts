@@ -45,6 +45,8 @@ export interface Connection {
   readonly credential: Credential;
   /** CalDAV: the address the person typed, as the sign-in was sealed for it. `null` for the other three. */
   readonly start: string | null;
+  /** This CalDAV turn already has saved calendars. */
+  readonly established?: true;
 }
 
 /** One calendar: the provider's id of it, or for CalDAV its collection's address. A subscription has one calendar; its id is not read. */
@@ -147,6 +149,11 @@ export interface EventVerification {
   readonly window: { readonly start: number; readonly end: number } | null;
 }
 
+/** A CalDAV lookup returned usable responses alongside an incomplete answer. */
+export interface IncompleteDiscovery {
+  readonly retryAfterMs: number | null;
+}
+
 export interface CalendarReader {
   /** Resolve conflicting snapshots against the current copy. A refusal leaves the reading's token where it was. */
   verifySelfResponse?(
@@ -154,9 +161,13 @@ export interface CalendarReader {
   ): Promise<Answer<VerifiedEvent>>;
   readonly provider: ProviderWord;
   /** Does the sign-in open? `principal` is where the provider says the person's own resources begin (CalDAV), `addresses` the calendar addresses it lists for them. */
-  checkSignIn(c: Connection, signal: AbortSignal): Promise<Answer<{ readonly principal: string | null; readonly addresses: readonly string[] }>>;
+  checkSignIn(c: Connection, signal: AbortSignal): Promise<Answer<{ readonly principal: string | null; readonly addresses: readonly string[] }> & { readonly incomplete?: IncompleteDiscovery }>;
   /** OAuth listings report the verified mailbox address, or null if the listing cannot identify it. */
-  listCalendars(c: Connection, signal: AbortSignal): Promise<Answer<readonly CalendarInfo[]> & { readonly principal?: string | null }>;
+  listCalendars(c: Connection, signal: AbortSignal): Promise<Answer<readonly CalendarInfo[]> & { readonly principal?: string | null; readonly incomplete?: IncompleteDiscovery }>;
+  /** A collection's current grant, if the server supplies one. */
+  readWriteAccess?(c: Connection, cal: CalendarRef, principal: string | null, signal: AbortSignal): Promise<"reader" | "writer" | "owner" | null>;
+  /** Whether an event read failed while looking up the saved collection's host. */
+  isDiscoveryFailure?(answer: Answer<ChangePage>): boolean;
   /** One page of what changed since `since`, or from the beginning when it is `null`. */
   readChanges(c: Connection, cal: CalendarRef, since: ChangeToken | null, page: PageRequest, signal: AbortSignal): Promise<Answer<ChangePage>>;
 }

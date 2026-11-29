@@ -9,7 +9,6 @@
  * kept only when it is a plain web address within the ceiling.
  */
 import { MAX_URL_CHARS } from "../limits.js";
-import type { Clock } from "../port.js";
 import type { ProviderRefusal } from "../refusals.js";
 import { retryAfterMs, type AdapterDeps, type Authorization, type HttpAnswer, type HttpRequest, type HttpResponse } from "../request/index.js";
 import type { TurnHosts } from "./hosts.js";
@@ -19,8 +18,10 @@ export interface Refused {
   readonly ok: false;
   readonly reason: ProviderRefusal;
   readonly retryAfterMs: number | null;
+  readonly duringDiscovery?: true;
 }
-export const refuse = (reason: ProviderRefusal, retryAfterMs: number | null = null): Refused => ({ ok: false, reason, retryAfterMs });
+export const refuse = (reason: ProviderRefusal, retryAfterMs: number | null = null, duringDiscovery?: true): Refused =>
+  ({ ok: false, reason, retryAfterMs, ...(duringDiscovery && { duringDiscovery }) });
 
 /** What one call of the port asks with: the way out, the sign-in, the turn's hosts, the caller's signal. */
 export interface Session {
@@ -30,6 +31,7 @@ export interface Session {
   readonly signal: AbortSignal;
   /** Where the sign-in may travel in this turn. */
   readonly hosts: TurnHosts;
+  readonly established?: true;
   /**
    * Asks the server where the person's calendars are, once in the turn, so that the hosts it names
    * are admitted: where the refused address is to be asked now, or the word of an asking that
@@ -39,7 +41,7 @@ export interface Session {
 }
 
 /** Where a refused address is asked once the server said where the calendars are: itself, or the same place at the home that answered; or a word. */
-export type Located = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly reason: ProviderRefusal };
+export type Located = { readonly ok: true; readonly url: string } | Refused;
 
 /**
  * The session the discovery asks with: a redirect its requests are answered with names the origin
@@ -74,7 +76,10 @@ export async function leave(s: Session, url: string, req: Request): Promise<Http
   const answer = await send(url, req);
   if (answer.arrived || answer.reason !== "host_changed" || s.locate === null || !s.hosts.couldName(url)) return answer;
   const located = await s.locate(url);
-  if (!located.ok) return { arrived: false, reason: located.reason };
+  if (!located.ok) return {
+    arrived: false, reason: located.reason,
+    ...(s.established && located.duringDiscovery && { discoveryRetryAfterMs: located.retryAfterMs }),
+  };
   return send(located.url, located.url === url ? req : movedRequest(req, url, located.url));
 }
 
@@ -138,8 +143,7 @@ export const propfindOf = (props: string): string => bodyOf("D:propfind", `<D:pr
 export const xmlText = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** A status that is no multistatus, as a word. A 503 that says how long to wait is a server that is busy, not one that is broken. */
-function wordOf(res: HttpResponse, clock: Clock): Refused {
-  const wait = retryAfterMs(res, clock);
+function wordOf(res: HttpResponse, wait: number | null): Refused {
   const status = res.status;
   if (status === 401) return refuse("sign_in_refused");
   if (status === 403) return refuse("forbidden");
@@ -151,16 +155,27 @@ function wordOf(res: HttpResponse, clock: Clock): Refused {
 
 /** `depth`: `null` sends no Depth line (a multiget report is asked without one, RFC 4791 section 7.9). */
 export async function ask(
-  s: Session, method: "PROPFIND" | "REPORT", url: string, depth: "0" | "1" | null, body: string, complete?: CompleteDavAnswer,
+  s: Session, method: "PROPFIND" | "REPORT", url: string, depth: "0" | "1" | null, body: string, complete?: CompleteDavAnswer, discovery = false,
 ): Promise<Asked> {
   const lines = { accept: "application/xml, text/xml", "content-type": "application/xml; charset=utf-8" };
   const answer = await leave(s, url, { method, headers: depth === null ? lines : { ...lines, depth }, body });
-  if (!answer.arrived) return { ...refuse(answer.reason), status: null };
-  if (answer.status !== 207) return { ...wordOf(answer, s.deps.clock), status: answer.status };
+  if (!answer.arrived) {
+    const wait = answer.discoveryRetryAfterMs;
+    return { ...refuse(answer.reason, wait, wait === undefined ? undefined : true), status: null };
+  }
+  const wait = retryAfterMs(answer, s.deps.clock, discovery ? Infinity : undefined);
+  if (answer.status !== 207) {
+    const word = wordOf(answer, wait);
+    return { ...word, ...(discovery && word.reason !== "sign_in_refused" && { retryAfterMs: wait }), status: answer.status };
+  }
   const read = readMultistatus(answer.body, undefined, complete);
   return read.ok
-    ? { ok: true, answer: read.value, url: answer.url, retryAfterMs: retryAfterMs(answer, s.deps.clock) }
-    : { ...refuse(read.reason), status: 207 };
+    ? { ok: true, answer: read.value, url: answer.url, retryAfterMs: wait }
+    : { ...refuse(read.reason, discovery ? wait : null), status: 207 };
+}
+
+export function askDiscovery(s: Session, url: string, depth: "0" | "1", body: string): Promise<Asked> {
+  return ask(s, "PROPFIND", url, depth, body, s.established ? "discovery" : undefined, s.established === true);
 }
 
 /**
