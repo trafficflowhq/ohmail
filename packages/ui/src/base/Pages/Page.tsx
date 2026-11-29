@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEventHandler, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Tag } from "../Primitives/Tag.js";
 import "./page.css";
@@ -29,6 +29,7 @@ export interface PageProps {
   afterLine?: ReactNode;
   /** One ink button, and the way on or back beside it. */
   acts: ReactNode;
+  onKeyDown?: KeyboardEventHandler<HTMLElement> | undefined;
   /**
    * The material stands beside the sentence where there is room, or under it. Two columns whose sentence column is
    * taller than the page fold by themselves to one column, which scrolls (`data-folded`): the material under the
@@ -68,6 +69,7 @@ export function Page(props: PageProps) {
     note,
     afterLine,
     acts,
+    onKeyDown,
     columns = 1,
     lineFirst,
     centerLead,
@@ -135,6 +137,7 @@ export function Page(props: PageProps) {
     <main
       ref={page}
       className="oh-page"
+      onKeyDown={onKeyDown}
       data-columns={columns}
       data-line-first={lineFirst ? "" : undefined}
       data-center-lead={centerLead ? "" : undefined}
