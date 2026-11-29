@@ -69,6 +69,7 @@ import Foundation
     precondition(MailWidgetStore.presentation(shared: shared)?.data.rows.first?.details == nil)
     let code = open.replacingOccurrences(of: "A letter", with: "Sign in with 269417")
     precondition(!MailWidgetStore.write(a, code, shared: shared, local: local, allowDetails: true))
+    checkTodayHistory()
     checkFirstVisibleJoin()
     try denseCalendar()
     try calendarProtectedData(at: directories[0], pairing: a)
@@ -106,6 +107,34 @@ import Foundation
     precondition(CalendarStore.widgetEvent("p0000002", selection) == nil)
     let busy = CalendarWidgetData.Event(begins: 100, ends: 150, busy: true, slot: 0, id: nil, title: nil, hue: nil, call: false)
     precondition(busy.destination(from: base, action: "e") == nil)
+  }
+
+  static func checkTodayHistory() {
+    let format = ISO8601DateFormatter()
+    func date(_ dayAndTime: String) -> Date { format.date(from: "2026-11-\(dayAndTime):00Z")! }
+    func millis(_ dayAndTime: String) -> Int64 { Int64(date(dayAndTime).timeIntervalSince1970 * 1000) }
+    func event(_ slot: Int, _ start: String, _ end: String?) -> CalendarWidgetData.Event {
+      .init(begins: millis(start), ends: end.map(millis), busy: false, slot: slot,
+            id: nil, title: nil, hue: 120, call: false)
+    }
+    let events = [
+      event(0, "22T10:00", "22T11:00"),
+      event(1, "23T08:00", "23T09:00"),
+      event(2, "23T09:30", nil),
+      event(3, "24T08:00", "24T09:00"),
+    ]
+    let record = CalendarWidgetData(accountTag: "fixture", writtenAt: millis("23T09:00"), zone: "Europe/Zurich",
+                                    events: events, month: 11, year: 2026, marked: [], colours: nil, waiting: 0, week: nil)
+    let today = CalendarFaceData(date: date("23T09:30"), data: record, link: nil)
+    precondition(today.dayLineEvents.map(\.slot) == [1, 2], "The line should keep today's finished events")
+    precondition(today.remaining.isEmpty && today.next?.slot == 3, "Only the next day's event should appear as a row")
+    precondition(today.todayCaption(german: false) == "Nothing more today.")
+    precondition(today.todayCaption(german: true) == "Heute nichts mehr.")
+    let freeDay = CalendarFaceData(date: date("25T09:30"), data: record, link: nil)
+    precondition(freeDay.dayLineEvents.isEmpty)
+    precondition(freeDay.todayCaption(german: false) == "Nothing today.")
+    precondition(freeDay.todayCaption(german: true) == "Heute nichts.")
+    print("Today keeps finished events on the line and gives free days their own caption")
   }
 
   static func checkFirstVisibleJoin() {
