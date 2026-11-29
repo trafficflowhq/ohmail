@@ -180,7 +180,7 @@ it("selects and clears Place, showing a genuine zero beside the known folder", a
   const changed = vi.fn();
   function Search() {
     const [filters, setFilters] = useState({});
-    return <SearchFacets order="relevance" filters={filters} locale="en" onOrder={() => undefined}
+    return <SearchFacets query="" order="relevance" filters={filters} locale="en" onOrder={() => undefined}
       onFilters={(value) => { changed(value); setFilters(value); }} />;
   }
   const r = mount(<Search />);
@@ -195,13 +195,31 @@ it("selects and clears Place, showing a genuine zero beside the known folder", a
   } finally { r.unmount(); device.engine = null; }
 });
 
+it("keeps Place selectable during a search without showing mailbox totals as matches", async () => {
+  device.engine = {
+    searchPlaces: async () => [{ folder: "INBOX", count: 10 }],
+    read: () => ({ stampOf: () => 0, list: () => [] }),
+  };
+  const changed = vi.fn();
+  const props = { query: "glaze", order: "relevance" as const, filters: {}, locale: "en",
+    onOrder: () => undefined, onFilters: changed };
+  const r = mount(<SearchFacets {...props} />);
+  try {
+    press(r.el, "Place");
+    await act(async () => undefined);
+    expect(r.el.querySelector('[data-label="Ohbox, 10"]')).toBeNull();
+    press(r.el, "Ohbox");
+    expect(changed).toHaveBeenLastCalledWith({ folder: "INBOX" });
+  } finally { r.unmount(); device.engine = null; }
+});
+
 it("drops the previous account's inventory and distinguishes an unknown count from zero", async () => {
   let resolveFirst: (rows: readonly { folder: string; count: number }[]) => void = () => undefined;
   device.engine = {
     searchPlaces: () => new Promise((resolve) => { resolveFirst = resolve; }),
     read: () => ({ stampOf: () => 0, list: () => [] }),
   };
-  const search = <SearchFacets order="relevance" filters={{}} locale="en" onOrder={() => undefined} onFilters={() => undefined} />;
+  const search = <SearchFacets query="" order="relevance" filters={{}} locale="en" onOrder={() => undefined} onFilters={() => undefined} />;
   const r = mount(search);
   try {
     press(r.el, "Place");
@@ -226,7 +244,7 @@ it("shows the confirmed Place counts after the session renews with the picker al
     .mockResolvedValue([{ folder: "INBOX", count: 1 }, { folder: "ohmail/Quarantine", count: 0 }]);
   device.engine = { searchPlaces: ask, read: () => ({ stampOf: () => 1, list: () => [{ folder: "INBOX" }] }) };
   device.renewal = { onRenewed: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
-  const r = mount(<SearchFacets order="relevance" filters={{}} locale="en" onOrder={() => undefined} onFilters={() => undefined} />);
+  const r = mount(<SearchFacets query="" order="relevance" filters={{}} locale="en" onOrder={() => undefined} onFilters={() => undefined} />);
   try {
     press(r.el, "Place");
     await act(async () => undefined);

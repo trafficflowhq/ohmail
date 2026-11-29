@@ -18,6 +18,13 @@
     font-weight: var(--w-mid);
     white-space: nowrap;
   }
+  .oh-tag[data-wrap] {
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--oh-tag-h);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .oh-tag-name {
     min-width: 0;
     overflow: hidden;

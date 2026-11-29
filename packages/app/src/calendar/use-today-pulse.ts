@@ -26,7 +26,7 @@ export function useTodayPulse(
   body: RefObject<HTMLElement | null>,
   view: RefObject<HTMLDivElement | null>,
   visit: TodayVisit | null,
-  monthScroll?: RefObject<HTMLDivElement | null>,
+  scroller?: HTMLDivElement | null,
 ) {
   const played = useRef<TodayVisit | null>(null);
   useLayoutEffect(() => {
@@ -34,7 +34,6 @@ export function useTodayPulse(
     const canvas = view.current;
     if (!scope || !canvas || !visit || visit === played.current) return;
     if (visit.place !== "day" && visit.place !== "week" && visit.place !== "month") return;
-    const scroller = monthScroll?.current;
     let frame: number;
     let timer: ReturnType<typeof setTimeout>;
     let clear: (() => void) | undefined;
@@ -75,5 +74,5 @@ export function useTodayPulse(
       clearTimeout(timer);
       clear?.();
     };
-  }, [body, view, visit, monthScroll]);
+  }, [body, view, visit, scroller]);
 }

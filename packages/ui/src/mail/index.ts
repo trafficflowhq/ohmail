@@ -113,7 +113,7 @@ export type { DraftControlProps } from "./Editor/DraftControl.js";
 export { DraftTabs } from "./Editor/DraftTabs.js";
 export type { DraftTabsProps } from "./Editor/DraftTabs.js";
 export { Recipients } from "./Editor/Recipients.js";
-export type { RecipientLine, RecipientsProps } from "./Editor/Recipients.js";
+export type { RecipientFocus, RecipientLine, RecipientsProps } from "./Editor/Recipients.js";
 export type { RecipientPerson } from "./Editor/RecipientChip.js";
 export type { RecipientSuggest, RecipientSuggestion } from "./Editor/recipient-type.js";
 export type { Landing } from "./Editor/recipient-drag.js";

@@ -915,31 +915,51 @@ struct LeaveSlot {
     standing: Option<Instant>,
     /// The last run the window answered.
     answered: u64,
+    waiting: Vec<String>,
 }
 
 impl LeaveAsk {
     pub const fn new() -> Self {
         Self {
-            slot: Mutex::new(LeaveSlot { run: 0, standing: None, answered: 0 }),
+            slot: Mutex::new(LeaveSlot { run: 0, standing: None, answered: 0, waiting: Vec::new() }),
             answered: Condvar::new(),
         }
     }
 
     /// This leave's ask, and whether it starts one (`false`: it joined the ask standing).
+    #[cfg(test)]
     pub fn ask(&self, now: Instant, bound: Duration) -> (u64, bool) {
+        self.ask_windows(now, bound, Vec::new())
+    }
+
+    fn ask_windows(&self, now: Instant, bound: Duration, windows: Vec<String>) -> (u64, bool) {
         let mut slot = lock(&self.slot);
         if slot.standing.is_some_and(|ends| now < ends) {
             return (slot.run, false);
         }
         slot.run += 1;
         slot.standing = Some(now + bound);
+        slot.waiting = windows;
         (slot.run, true)
     }
 
     /// The window saved: the standing ask is answered and every wait on it goes on at once.
-    #[cfg_attr(not(feature = "local-engine"), allow(dead_code))]
+    #[cfg(test)]
     pub fn answer(&self) -> bool {
+        self.answer_window("")
+    }
+
+    #[cfg(any(test, feature = "local-engine"))]
+    fn answer_window(&self, window: &str) -> bool {
         let mut slot = lock(&self.slot);
+        if slot.standing.is_none() {
+            return false;
+        }
+        if !window.is_empty() {
+            let Some(index) = slot.waiting.iter().position(|label| label == window) else { return false };
+            slot.waiting.swap_remove(index);
+            if !slot.waiting.is_empty() { return false; }
+        }
         if slot.standing.take().is_none() {
             return false;
         }
@@ -979,26 +999,31 @@ pub static LEAVE: LeaveAsk = LeaveAsk::new();
 /// [`LEAVE_ASK_BOUND`] passes, on a thread of its own: the save travels through the main loop. With
 /// no main window, or in the preview (whose window can call nothing), `then` runs at once.
 pub fn leave_saving<R: Runtime>(app: &AppHandle<R>, then: impl FnOnce() + Send + 'static) {
-    let window = app.get_webview_window("main");
-    let asks = cfg!(feature = "local-engine") && window.is_some();
+    let windows: Vec<_> = app.webview_windows().into_iter().filter(|(label, _)| {
+        label == "main" || secondary_label(label)
+    }).collect();
+    if !cfg!(feature = "local-engine") || windows.is_empty() {
+        return then();
+    }
+    let labels: Vec<_> = windows.iter().map(|(label, _)| label.clone()).collect();
     let teller = app.clone();
-    leave_saving_with(
+    let targets = labels.clone();
+    wait_for_editors(
         &LEAVE,
-        asks,
+        labels,
         FENCE.must_wait(),
         move || {
-            if let Some(window) = window {
-                let _ = window.hide();
-            }
+            for (_, window) in windows { let _ = window.hide(); }
         },
         move || {
-            let _ = teller.emit(LEAVE_ASKED_EVENT, ());
+            for label in targets { let _ = teller.emit_to(label, LEAVE_ASKED_EVENT, ()); }
         },
         then,
     );
 }
 
 /// [`leave_saving`] with its acts handed in: `hide` takes the window off the screen, `tell` asks it.
+#[cfg(test)]
 pub(crate) fn leave_saving_with(
     ask: &'static LeaveAsk,
     asks: bool,
@@ -1007,14 +1032,23 @@ pub(crate) fn leave_saving_with(
     tell: impl FnOnce(),
     then: impl FnOnce() + Send + 'static,
 ) {
-    if !asks {
-        return then();
-    }
+    if !asks { return then(); }
+    wait_for_editors(ask, vec![], installing, hide, tell, then);
+}
+
+fn wait_for_editors(
+    ask: &'static LeaveAsk,
+    labels: Vec<String>,
+    installing: bool,
+    hide: impl FnOnce(),
+    tell: impl FnOnce(),
+    then: impl FnOnce() + Send + 'static,
+) {
     if !installing {
         hide();
     }
     let began = Instant::now();
-    let (run, first) = ask.ask(began, LEAVE_ASK_BOUND);
+    let (run, first) = ask.ask_windows(began, LEAVE_ASK_BOUND, labels);
     if first {
         tell();
     }
@@ -1033,8 +1067,41 @@ pub(crate) fn leave_saving_with(
 /// No argument; it can only end a wait already standing, never start or delay a leave.
 #[cfg(feature = "local-engine")]
 #[tauri::command]
-pub fn leave_saved() {
-    LEAVE.answer();
+pub fn leave_saved<R: Runtime>(window: tauri::WebviewWindow<R>) {
+    let label = window.label();
+    LEAVE.answer_window(label);
+    if let Some(ask) = lock(&WINDOW_LEAVES).get(label) {
+        ask.answer_window(label);
+    }
+}
+
+fn secondary_label(label: &str) -> bool {
+    #[cfg(feature = "local-engine")]
+    return crate::secondary_window::session(label).is_some();
+    #[cfg(not(feature = "local-engine"))]
+    { let _ = label; false }
+}
+
+#[cfg(feature = "local-engine")]
+static WINDOW_LEAVES: Mutex<std::collections::BTreeMap<String, std::sync::Arc<LeaveAsk>>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+#[cfg(feature = "local-engine")]
+pub fn leave_secondary<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let Some(window) = app.get_webview_window(label) else { return };
+    let mut leaving = lock(&WINDOW_LEAVES);
+    if leaving.contains_key(label) { return; }
+    let ask = std::sync::Arc::new(LeaveAsk::new());
+    let (run, _) = ask.ask_windows(Instant::now(), LEAVE_ASK_BOUND, vec![label.to_string()]);
+    leaving.insert(label.to_string(), ask.clone());
+    drop(leaving);
+    let _ = window.hide();
+    let _ = app.emit_to(label, LEAVE_ASKED_EVENT, ());
+    std::thread::spawn(move || {
+        ask.wait(run);
+        lock(&WINDOW_LEAVES).remove(window.label());
+        let _ = window.destroy();
+    });
 }
 
 /// WHAT THE MENU ITEM SAYS, and whether it can be pressed — the flow and the install, composed.

@@ -20,6 +20,7 @@ import {
 } from "../src/theme";
 import { MailAppearance, mailSize } from "../src/theme/mail";
 import { usePrefs } from "../src/state/store";
+import { AppLockSetting } from "../src/ui/AppLock";
 import { useWorld } from "../src/state/world";
 import { firstPassWithholds } from "../src/state/seed-offer";
 import { connectionSaid, firstSyncSaid, readerZone } from "../src/state/live";
@@ -237,6 +238,7 @@ function SettingsBody({ inPane, section, mailbox, returnTo }: {
       label: Copy.settingsGeneral,
       content: <>
         <LanguagePanel />
+        <Panel level="l0" style={generalSheetStyle}><AppLockSetting /></Panel>
         <Panel level="l0" style={generalSheetStyle}>
           <View style={{ minHeight: mailSize.action, justifyContent: "center" }}>
             <Txt variant="bodyMedium" accessibilityRole="header">{Copy.settingsAppearance}</Txt>

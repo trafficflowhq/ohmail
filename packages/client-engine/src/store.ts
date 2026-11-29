@@ -3,7 +3,7 @@ import type { Cursor, EngineMessage } from "@ohmail/wire";
 import { applyToRecords, flattenResponse, maxSeqOf, recordKey, type MirrorRecord } from "./apply.js";
 import { cascadeCalendarRemoval, forgetBusyCalendarDetails } from "./calendar-cascade.js";
 import { beginDerive, noteMirrorMessages } from "./client-vitals.js";
-import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
+import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, INLINE_DRAFT_WRITE_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
 import type { SyncChange, SyncResponse } from "./types.js";
 
 /**
@@ -11,11 +11,13 @@ import type { SyncChange, SyncResponse } from "./types.js";
  * delete of an outbox row committed; every other window re-reads the outbox's key range. `withdraw`:
  * a window's Cancel of a row it does not own, posted after the SERVER answered and carrying that
  * answer (an older build's notice carries none, and the owning engine then asks the server itself).
- * `ended`: the owning engine says how a send it dropped ended, first. Nothing persisted.
+ * `ended`: the owning engine says how a send it dropped ended, first. `sync-committed`:
+ * a confirmed server write wakes the other windows’ existing delta readers. Nothing persisted.
  */
 export type OutboxNotice =
   | { t: "changed" }
   | { t: "calendar-changed" }
+  | { t: "sync-committed" }
   | { t: "withdraw"; key: string; outcome?: "withdrawn" }
   | { t: "ended"; key: string; how: "confirmed" | "refused" | "withdrawn" };
 
@@ -149,7 +151,9 @@ export function wipeKeepUnion(
 ): MirrorRecord[] {
   const union = new Map<string, MirrorRecord>();
   for (const rec of onDisk) if (isCarried(rec)) union.set(recordKey(rec.type, rec.id), rec);
-  for (const rec of keep) union.set(recordKey(rec.type, rec.id), rec);
+  for (const rec of keep) {
+    if (rec.type !== INLINE_DRAFT_WRITE_TYPE) union.set(recordKey(rec.type, rec.id), rec);
+  }
   return [...union.values()];
 }
 
@@ -223,6 +227,8 @@ export interface MirrorStore extends EntityReader {
    * the right outcome and needs no special case.
    */
   putLocal(type: string, id: string, entity: unknown | null): Promise<void>;
+  /** Read a record committed by another window without replacing this window's mirror. */
+  readPersistedLocal?<T>(type: string, id: string): Promise<T | undefined>;
   getMeta<T = unknown>(key: string): T | undefined;
   setMeta(key: string, value: unknown): Promise<void>;
   /**
@@ -550,9 +556,8 @@ export abstract class BaseMirrorStore implements MirrorStore {
   private async adoptWipedBaseline(): Promise<void> {
     const kept: MirrorRecord[] = [];
     for (const [key, rec] of [...this.records]) {
-      // Calendar intents commit before publication. The shared disk already has the current
-      // state, including any Undo or claim this tab missed.
-      if (isCalendarQueueType(rec.type)) continue;
+      // These writes commit before publication. The shared disk already has the current state.
+      if (isCalendarQueueType(rec.type) || rec.type === INLINE_DRAFT_WRITE_TYPE) continue;
       if (rec.seq === 0) kept.push(rec);
       else this.records.delete(key);
     }

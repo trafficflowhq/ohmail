@@ -3,17 +3,18 @@
  * rebuilt at every launch from the engine on this computer; the outbox is the one part nothing
  * rebuilds, and in memory it died with the window. Pending mail and calendar changes go to the engine's
  * `/local/window/outbox` door before the engine publishes them (write-then-publish) and come back
- * at the next launch, where the engine's restore replays them under their original keys. Every
+ * at launch or in a surviving window, under their original idempotency keys. Every
  * other row costs no request. Each request names the mailbox this window serves and the door
  * refuses any other, so an engine left behind by a switch of account never touches the next one's.
  * One meta key outlives the launch too: the recorded Sent folders (`SENT_FOLDERS_META`), in this
  * window's own storage under the mailbox it serves, so a start's first frame knows 'Envoyés'.
  */
 import {
-  BaseMirrorStore, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, SENT_FOLDERS_META, recordKey, retryAfterMsOf,
-  type MirrorRecord,
+  BaseMirrorStore, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, SENT_FOLDERS_META, OutboxNoticeBus,
+  carriedOutboxMarks, decideOutboxRow, outboxNoticeChannel, recordKey, retryAfterMsOf,
+  type MirrorRecord, type OutboxRowAct, type OutboxRowVerdict,
 } from "@ohmail/client-engine";
-import { CALENDAR_OUTBOX_TYPE } from "@ohmail/client-engine/calendar-writes";
+import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, calendarSettlementExpiry } from "@ohmail/client-engine/calendar-writes";
 
 export const WINDOW_OUTBOX_PATH = "/local/window/outbox";
 
@@ -75,6 +76,13 @@ export interface WindowOutboxStoreOptions {
   read?: OutboxFetch;
   /** Where the recorded Sent folders are kept; the webview's `localStorage` by default. */
   keep?: WindowKeep | null;
+  /** The main window restores the install’s existing queue at launch. */
+  restore?: boolean;
+  /** The shell serializes transactions and reports the live owners across native windows. */
+  shared?: {
+    lock: <T>(run: () => Promise<T>) => Promise<T>;
+    owners: () => Promise<ReadonlySet<string>>;
+  };
 }
 
 export class WindowOutboxStore extends BaseMirrorStore {
@@ -83,6 +91,11 @@ export class WindowOutboxStore extends BaseMirrorStore {
   private readonly path: string;
   private readonly keep: WindowKeep | null;
   private readonly sentFoldersKey: string;
+  private readonly restore: boolean;
+  private readonly disk: string | null;
+  private readonly bus: OutboxNoticeBus | null;
+  private readonly owners: (() => Promise<ReadonlySet<string>>) | undefined;
+  private readonly lock: <T>(run: () => Promise<T>) => Promise<T>;
 
   constructor(opts: WindowOutboxStoreOptions) {
     super();
@@ -91,6 +104,11 @@ export class WindowOutboxStore extends BaseMirrorStore {
     this.path = `${WINDOW_OUTBOX_PATH}?scope=${encodeURIComponent(opts.scope)}`;
     this.keep = opts.keep === undefined ? defaultKeep() : opts.keep;
     this.sentFoldersKey = windowSentFoldersKey(opts.scope);
+    this.restore = opts.restore !== false;
+    this.disk = opts.shared ? `desktop.${opts.scope}` : null;
+    this.lock = opts.shared?.lock ?? ((run) => run());
+    this.owners = opts.shared?.owners;
+    this.bus = this.disk === null ? null : new OutboxNoticeBus(outboxNoticeChannel(this.disk));
   }
 
   /**
@@ -99,6 +117,33 @@ export class WindowOutboxStore extends BaseMirrorStore {
    * the newer word, because it reached memory only after it reached the disk.
    */
   protected async readPersisted(): Promise<void> {
+    const rows = this.restore ? await this.readRows() : [];
+    for (const rec of rows) {
+      const key = recordKey(rec.type, rec.id);
+      if (!this.records.has(key)) this.records.set(key, rec);
+    }
+    if (!this.meta.has(SENT_FOLDERS_META)) {
+      try {
+        const kept = this.keep?.getItem(this.sentFoldersKey) ?? null;
+        if (kept !== null) this.meta.set(SENT_FOLDERS_META, JSON.parse(kept) as unknown);
+      } catch { /* unreadable: names alone decide until the mailbox read */ }
+    }
+    this.ver++;
+  }
+
+  close(): void {
+    this.bus?.close();
+  }
+
+  sharedDiskName(): string | null {
+    return this.disk;
+  }
+
+  override outboxNotices() {
+    return this.bus?.notices() ?? null;
+  }
+
+  private async readRows(): Promise<MirrorRecord[]> {
     const rows: MirrorRecord[] = [];
     let after: string | null = null;
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -115,17 +160,64 @@ export class WindowOutboxStore extends BaseMirrorStore {
       if (typeof body.next !== "string") break;
       after = body.next;
     }
-    for (const rec of rows) {
-      const key = recordKey(rec.type, rec.id);
-      if (!this.records.has(key)) this.records.set(key, rec);
-    }
-    if (!this.meta.has(SENT_FOLDERS_META)) {
-      try {
-        const kept = this.keep?.getItem(this.sentFoldersKey) ?? null;
-        if (kept !== null) this.meta.set(SENT_FOLDERS_META, JSON.parse(kept) as unknown);
-      } catch { /* unreadable: names alone decide until the mailbox read */ }
-    }
-    this.ver++;
+    return rows;
+  }
+
+  protected override async readOutboxRange(): Promise<MirrorRecord[] | null> {
+    return this.disk === null ? null : (await this.readRows()).filter((row) => row.type !== CALENDAR_OUTBOX_TYPE);
+  }
+
+  protected override async readCalendarOutboxRange(now: number): Promise<MirrorRecord[] | null> {
+    if (this.disk === null) return null;
+    const rows = (await this.readRows()).filter((row) => row.type === CALENDAR_OUTBOX_TYPE);
+    const receipts = this.entries<unknown>(CALENDAR_SETTLEMENT_TYPE)
+      .filter(({ entity }) => calendarSettlementExpiry(entity) > now)
+      .map((row) => ({ ...row, type: CALENDAR_SETTLEMENT_TYPE }));
+    return [...rows, ...receipts];
+  }
+
+  protected override async adoptOrphans(
+    me: string, _live: ReadonlySet<string>, exclude: ReadonlySet<string>,
+  ): Promise<MirrorRecord[]> {
+    const owners = this.owners;
+    if (!owners) return [];
+    return this.lock(async () => {
+      const live = await owners();
+      const taken = (await this.readRows()).flatMap((row) => {
+        if (row.type !== OUTBOX_TYPE || exclude.has(row.id)) return [];
+        const entity = row.entity as Record<string, unknown>;
+        const owner = entity.owner;
+        return typeof owner === "string" && owner !== me && !live.has(owner)
+          ? [{ ...row, entity: { ...entity, owner: me } }] : [];
+      });
+      if (taken.length) await this.writeRows(taken, []);
+      return taken;
+    });
+  }
+
+  protected override async decideOnDisk(id: string, act: OutboxRowAct): Promise<{ verdict: OutboxRowVerdict; rec: MirrorRecord | null }> {
+    if (this.disk === null) return super.decideOnDisk(id, act);
+    return this.lock(async () => {
+      const prior = (await this.readRows()).find((row) => row.type === OUTBOX_TYPE && row.id === id);
+      const { verdict, next } = decideOutboxRow(prior?.entity ?? null, act);
+      const rec = prior && next ? { ...prior, entity: next } : null;
+      if (rec) await this.writeRows([rec], []);
+      return { verdict, rec };
+    });
+  }
+
+  protected override async decideCalendarOnDisk(id: string, decide: (entity: unknown) => unknown) {
+    if (this.disk === null) return super.decideCalendarOnDisk(id, decide);
+    return this.lock(async () => {
+      const type = CALENDAR_OUTBOX_TYPE;
+      const prior = (await this.readRows()).find((row) => row.type === type && row.id === id);
+      const next = decide(prior?.entity ?? null);
+      if (next === undefined) return { changed: false, rec: prior ?? null };
+      const rec: MirrorRecord | null = next === null ? null : { type, id, seq: 0, entity: next };
+      if (rec) await this.writeRows([rec], [], prior === undefined);
+      else await this.writeRows([], [{ type, id }]);
+      return { changed: true, rec };
+    });
   }
 
   protected async persist(dirty: MirrorRecord[], _cursor: unknown, metaEntries: Array<[string, unknown]>): Promise<void> {
@@ -161,8 +253,26 @@ export class WindowOutboxStore extends BaseMirrorStore {
     await this.send([], gone);
   }
 
+  private send(puts: MirrorRecord[], deletes: Array<{ type: string; id: string }>): Promise<void> {
+    return this.lock(async () => {
+      if (this.disk === null || !puts.some((row) => row.type === OUTBOX_TYPE)) {
+        await this.writeRows(puts, deletes);
+        return;
+      }
+      const prior = new Map((await this.readRows()).filter((row) => row.type === OUTBOX_TYPE)
+        .map((row) => [row.id, row.entity]));
+      await this.writeRows(puts.map((row) => {
+        if (row.type !== OUTBOX_TYPE) return row;
+        const carried = carriedOutboxMarks(row.entity as Record<string, unknown>, prior.get(row.id));
+        return carried === null ? row : { ...row, entity: carried };
+      }), deletes);
+    });
+  }
+
   /** One atomic write at the door, or a rejection the engine reads as "not recorded". */
-  private async send(puts: MirrorRecord[], deletes: Array<{ type: string; id: string }>): Promise<void> {
+  private async writeRows(
+    puts: MirrorRecord[], deletes: Array<{ type: string; id: string }>, say = true,
+  ): Promise<void> {
     const body = JSON.stringify({
       puts: puts.map((r) => ({ type: r.type, id: r.id, entity: r.entity })),
       deletes,
@@ -171,7 +281,10 @@ export class WindowOutboxStore extends BaseMirrorStore {
       const res = await this.write(this.path, {
         method: "POST", headers: { "content-type": "application/json" }, body,
       });
-      if (res.ok) return;
+      if (res.ok) {
+        if (say) this.bus?.changed([...puts, ...deletes].map(({ type, id }) => recordKey(type, id)));
+        return;
+      }
       const wait = res.status === 503 ? retryAfterMsOf(res) : null;
       if (wait === null || attempt >= WRITE_ATTEMPTS) {
         throw new Error(`ohmail Desktop: the engine refused the outbox write (${res.status})`);

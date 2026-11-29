@@ -9,7 +9,7 @@
  * the keystore inside the gate; the dead signal lands on `ended`.
  */
 import { calendarProfileMayRecover } from "../calendar/live-port";
-import { calendarLifecycle } from "../calendar/calendar-native";
+import { calendarLifecycle, refreshWidgetViews, setWidgetAccounts, setWidgetsLocked } from "../calendar/calendar-native";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, AppState, Platform } from "react-native";
 import { classifyWindowSyncFailure, unsentDraftsOf, type PullRing } from "@ohmail/client-engine";
@@ -287,7 +287,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       return {
         profiles: nativeServerProfiles(),
         approvalFetchImpl: approvalFetch,
-        calendar: calendarOnly ? calendarLifecycle() : undefined,
+        calendar: calendarLifecycle(),
         calendarOnly,
         engineDeps: nativeEngineDeps(),
         deviceKind: mobileDeviceKind(Platform.OS),
@@ -419,7 +419,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const offDead = useRef<(() => void) | null>(null);
 
   const refreshProfiles = useCallback(async () => {
-    setProfiles(await env.profiles.list());
+    const profiles = await env.profiles.list();
+    setProfiles(profiles);
+    setWidgetAccounts(profiles.map(({ id }) => id));
     const notices = await env.profiles.unresolvedSignOutNotices().catch(() => []);
     setSignOutNotices(notices.map(({ profileId, origin, deviceId, deviceLabel, previousSession }) => ({
       profileId, origin, deviceId, deviceLabel, canReplace: previousSession !== undefined,
@@ -436,7 +438,24 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
    * sync status — a standing failure sentence, a busy flag mid-round — must not stand as the
    * next session's, and the disowned round's own landing reports nothing.
    */
+  const verifyWidgets = useRef<(() => void) | null>(null);
+  const admitWidgets = useCallback(async (session: ConnectedSession | ShellSession, verdict: Awaited<ReturnType<ShellSession["verifyIdentity"]>>) => {
+    const current = () => {
+      const at = live.now();
+      return (at.k === "live" || at.k === "shell") && at.session === session;
+    };
+    if (!env.calendar || !current() || accessLock() !== null) return;
+    if (verdict.kind === "unverified" && !session.standalone) return;
+    if ((verdict.kind === "verified" || session.standalone) && await calendarProfileMayRecover(env.profiles, session.profile.id)) {
+      if (current() && accessLock() === null) await env.calendar.open?.(session.profile.id);
+    } else if (current()) {
+      await env.calendar.revoke(session.profile.id);
+    }
+  }, [env, live]);
+
   const teardown = useCallback((session: ConnectedSession): Promise<void> => {
+    verifyWidgets.current = null;
+    void env.calendar?.revoke(session.profile.id).catch(() => false);
     offDead.current?.();
     offDead.current = null;
     if (cadence.current?.session === session) {
@@ -453,7 +472,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     const closed = inFlight.catch(() => undefined).then(() => session.store.close());
     void closed;
     return closed;
-  }, [runner]);
+  }, [env, runner]);
 
   const drain = useCallback(
     (session: ConnectedSession, first: boolean) => runner.run(session.engine, first),
@@ -546,7 +565,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
          fire: the engine in this process mints its own bearer per launch, so there is no family for
          a server to judge and no `ended` state this session can reach. A faked manager here would
          have made this line compile and the state unreachable. */
-      offDead.current = session.bearer?.onSessionDead((why) => {
+      const dead = session.bearer?.onSessionDead((why) => {
         // The server judged this family's token. Render mail no further: tear down and give the
         // person the one sentence every door shows for this — which ends in the remedy, because
         // "signed out" with no way back is what they used to meet (`net/session-death.ts`). The
@@ -565,7 +584,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         void forgetProfile(env, session.profile.id, { closed, revoke: async () => true, erased: why === "erased" })
           .catch(() => undefined)
           .then(() => refreshProfiles());
-      }) ?? null;
+      });
+      const reviewWidgetIdentity = () => {
+        void session.verifyIdentity().then((answer) => admitWidgets(session, answer)).catch(() => undefined);
+      };
+      const renewed = session.bearer?.onRenewed(reviewWidgetIdentity);
+      offDead.current = () => { dead?.(); renewed?.(); };
+      verifyWidgets.current = reviewWidgetIdentity;
       enter({ k: "live", session });
       // Only a mismatch acts, and only on the session it was asked about — a verdict that
       // outlives its session (a switch, a forget) clears nothing and drains nothing.
@@ -577,6 +602,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           enter({ k: "refused", reason: verdict.reason });
           return false;
         }
+        void admitWidgets(session, verdict).catch(() => undefined);
         return true;
       });
       clearance.current.set(session, gate);
@@ -605,7 +631,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [drain, env, refreshProfiles, runner, teardown],
+    [admitWidgets, drain, env, refreshProfiles, runner, teardown],
   );
 
   /**
@@ -613,6 +639,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
    */
   const leaveShell = useCallback(async (revokeCalendar = true) => {
     const at = live.now();
+    verifyWidgets.current = null;
     if (at.k === "shell") at.session.leave();
     offDead.current?.();
     offDead.current = null;
@@ -638,7 +665,10 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
         return verdict;
       };
-      const offRenewed = session.bearer?.onRenewed(() => { void reviewIdentity(); });
+      const reviewWidgetIdentity = () => {
+        void reviewIdentity().then((answer) => admitWidgets(session, answer)).catch(() => undefined);
+      };
+      const offRenewed = session.bearer?.onRenewed(reviewWidgetIdentity);
       const offSessionDead = session.bearer?.onSessionDead((why) => {
         void gate.run(async () => {
           const at = live.now();
@@ -655,7 +685,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const unsubscribe = () => { offRenewed?.(); offSessionDead?.(); };
       offDead.current = unsubscribe;
       const identity = reviewIdentity();
-      if (env.calendar?.open) {
+      if (env.calendarOnly && env.calendar?.open) {
         const verdict = await identity;
         if (verdict.kind === "calendarUnavailable" && stillCurrent()) {
           session.leave();
@@ -665,12 +695,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           if (stillCurrent()) enter({ k: "refused", reason: refuse("calendarServerUnavailable") });
           return false;
         }
-        const mayRecover = stillCurrent() && verdict.kind === "verified" &&
-          await calendarProfileMayRecover(env.profiles, session.profile.id);
-        if (stillCurrent()) {
-          if (mayRecover) {
+        const selected = stillCurrent() && await calendarProfileMayRecover(env.profiles, session.profile.id);
+        if (stillCurrent() && accessLock() === null) {
+          if (selected && (verdict.kind === "verified" || session.standalone)) {
             await env.calendar.open(session.profile.id).catch(() => undefined);
-          } else {
+          } else if (!selected || verdict.kind !== "unverified") {
             await env.calendar.close?.().catch(() => false);
           }
         }
@@ -683,9 +712,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
       }
       enter({ k: "shell", session });
+      verifyWidgets.current = reviewWidgetIdentity;
+      if (!env.calendarOnly) {
+        void identity.then((answer) => admitWidgets(session, answer)).catch(() => undefined);
+      }
       return true;
     },
-    [env, gate, leaveShell, refreshProfiles, runner],
+    [admitWidgets, env, gate, leaveShell, refreshProfiles, runner],
   );
 
   const leaveEntered = useCallback(async () => live.now().k !== "shell" || await leaveShell(), [leaveShell]);
@@ -693,6 +726,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   /* THE LIFT RESTARTS THE LOOP at once, from its stored cursors, behind the same clearance. */
   useEffect(() => onAccessLock((facts) => {
     const at = live.now();
+    setWidgetsLocked(facts !== null);
+    if (facts === null) verifyWidgets.current?.();
     if (facts !== null || at.k !== "live") return;
     const session = at.session;
     void (clearance.current.get(session) ?? Promise.resolve(false)).then((ok) => {
@@ -700,6 +735,16 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (ok && atDrain.k === "live" && atDrain.session === session) void runner.request(session.engine);
     });
   }), [live, runner]);
+
+  useEffect(() => {
+    const online = onNetworkChange((status) => { if (status === "online") verifyWidgets.current?.(); });
+    const active = AppState.addEventListener("change", (status) => {
+      if (status !== "active") return;
+      refreshWidgetViews();
+      verifyWidgets.current?.();
+    });
+    return () => { online(); active.remove(); };
+  }, []);
 
   /**
    * The one connect body every gated transition shares: teardown, fresh keystore read BY ID,

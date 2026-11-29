@@ -16,6 +16,8 @@ import { SEND_KEY, writingKey } from "../keys.js";
 import { useShortcutsMenu } from "../../keys/ShortcutsMenuItem.js";
 import "./verb-style.css";
 
+type DetachAction = { label: string; shortcut?: string; keyHint: string; onPress: () => void };
+
 export function Verbs({
   canSend,
   compact = false,
@@ -29,6 +31,7 @@ export function Verbs({
   later,
   discardReason,
   onDiscard,
+  detach,
 }: {
   canSend: boolean;
   compact?: boolean;
@@ -45,6 +48,7 @@ export function Verbs({
   later: { open: boolean; onPress: (at: HTMLElement) => void };
   discardReason?: string | null;
   onDiscard: () => void;
+  detach?: DetachAction;
 }) {
   const t = useText("write");
   const mod = useModGlyph();
@@ -69,8 +73,19 @@ export function Verbs({
     { ...discardVerb(t("discard"), discardHeld, onDiscard, discardReason), rank: 0 },
   ];
   const overflow = compact ? items.slice(1).map(({ id }) => id) : folded;
+  const menuAt = (anchor: HTMLElement) => setMenu({ anchor, ids: overflow });
   return (
-    <div className="write-verbs">
+    <div
+      className="write-verbs"
+      onContextMenu={
+        detach
+          ? (event) => {
+              event.preventDefault();
+              menuAt(event.currentTarget);
+            }
+          : undefined
+      }
+    >
       {discardReason && !compact ? <p className="oh-text write-discard-reason">{discardReason}</p> : null}
       <ActionPanel
         label={t("verbs")}
@@ -79,9 +94,9 @@ export function Verbs({
         onFold={setFolded}
         more={{
           label: more,
-          behind: compact || menu !== null,
+          behind: compact || detach !== undefined,
           expanded: menu !== null,
-          onPress: (anchor) => setMenu({ anchor, ids: overflow }),
+          onPress: menuAt,
         }}
       />
       {menu ? (
@@ -111,10 +126,27 @@ export function Verbs({
                 {item.name ?? item.label}
               </MenuItem>
             ))}
+          {detach ? <OpenWindowItem action={detach} close={close} /> : null}
           {shortcuts.item}
         </Menu>
       ) : null}
     </div>
+  );
+}
+
+function OpenWindowItem({ action, close }: { action: DetachAction; close: () => void }) {
+  return (
+    <MenuItem
+      icon="expand"
+      keyHint={action.keyHint}
+      shortcut={action.shortcut}
+      onPress={() => {
+        close();
+        action.onPress();
+      }}
+    >
+      {action.label}
+    </MenuItem>
   );
 }
 

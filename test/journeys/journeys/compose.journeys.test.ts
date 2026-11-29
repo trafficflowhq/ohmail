@@ -305,7 +305,6 @@ journeysOf("compose", () => {
     const { account, person } = await startLetter(b);
     const from = b.heard.length;
     const other = await person.tab();
-    await other.arrive("drafts");
     if (index === 0) {
       await person.later(3_000);
       await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["draft"]);
@@ -317,9 +316,9 @@ journeysOf("compose", () => {
     await person.holdMirrorWrites();
     await person.act("press", "compose-send");
     await person.closeTab();
+    // An open shell can recover the send as soon as the original tab closes.
     expect(await other.storedWriting(WORDS)).toContain("pressed-send");
-    await other.reload();
-    await other.here("drafts");
+    await other.arrive("drafts");
     await sentWithoutDraft(b, account, other, SUBJECT);
     await expect.poll(() => other.storedWriting(WORDS)).toEqual([]);
     expect(b.heard.slice(from).filter((r) => r.method === "POST" && r.pattern === "/drafts/:id/send")).toHaveLength(1);
@@ -613,6 +612,7 @@ journeysOf("compose", () => {
     }] });
     const named = `${letter!.from}: ${letter!.subject}`;
     const person = await b.person({ account, clock: "driven" });
+    if (whileLoading) await person.holdSettingsScript();
     await person.arrive("ohbox");
     await person.see("conversation", { named });
     if (reply) {

@@ -3,13 +3,15 @@
  * chip of the line's wire text; a person is moved within and between the lines by the shell's one move; what does
  * not parse is said in one line under the people before Send, the person marked where it stands.
  */
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { addressLabels } from "@ohmail/app-logic/writing/recipient-lines";
 import { parseRecipients } from "@ohmail/app-logic/writing/compose";
+import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import {
   Recipients,
+  type RecipientFocus,
   type RecipientLine,
   type RecipientPerson,
   type RecipientsProps,
@@ -118,17 +120,77 @@ function suggestOf(
   };
 }
 
-export function People({
-  rows,
-  invalid,
-  locked,
-  onRows,
-  from,
-  subject,
-  reply,
-  allOpen,
-  folded,
+function RecipientMenu({
+  person,
+  anchor,
+  keyboard,
+  lines,
+  focusAfterChange,
+  onClose,
+  onShowCopyLines,
+  onMove,
+  onRemove,
 }: {
+  person: RecipientPerson;
+  anchor: HTMLElement;
+  keyboard: boolean;
+  lines: readonly RecipientLine[];
+  focusAfterChange: RefObject<RecipientFocus | null>;
+  onClose: () => void;
+  onShowCopyLines: () => void;
+  onMove: (id: string, row: RecipientRow) => void;
+  onRemove: (id: string) => void;
+}) {
+  const t = useText("write");
+  const { row, entry } = personOf(person.id);
+  const address = person.refused ? entry : displayAddress(person.address ?? person.name);
+  return (
+    <Menu
+      open
+      portal
+      fit="beside"
+      onClose={onClose}
+      anchor={anchor}
+      label={address}
+      title={address}
+      initialFocusOnTouch={keyboard}
+    >
+      {ROWS.map((other) => (
+        <MenuItem
+          key={other}
+          checked={row === other}
+          onPress={(event) => {
+            onClose();
+            if (row === other) return;
+            if (event.detail === 0) {
+              const index = lines.find((line) => line.id === other)?.people.length ?? 0;
+              focusAfterChange.current = { person: personId(other, index, entry) };
+            }
+            onMove(person.id, other);
+          }}
+        >
+          {t(other)}
+        </MenuItem>
+      ))}
+      <MenuRule />
+      <MenuItem
+        icon="x"
+        onPress={(event) => {
+          onClose();
+          if (event.detail === 0) {
+            if (row !== "to") onShowCopyLines();
+            focusAfterChange.current = { line: row };
+          }
+          onRemove(person.id);
+        }}
+      >
+        {t("removeRecipient")}
+      </MenuItem>
+    </Menu>
+  );
+}
+
+interface PeopleProps {
   /** A reply's people folded into names until they are changed; left out, the lines stand. */
   folded?: RecipientsProps["folded"];
   /** The From line (`useFromLine`), or undefined: none is drawn. */
@@ -153,11 +215,25 @@ export function People({
   reply?: boolean;
   /** All three lines stand from the first (a reply's people, opened to be changed). */
   allOpen?: boolean;
-}) {
+}
+
+export function People({
+  rows,
+  invalid,
+  locked,
+  onRows,
+  from,
+  subject,
+  reply,
+  allOpen,
+  folded,
+}: PeopleProps) {
   const t = useText("write");
   const beside = useWriteBeside();
   const [opened, setOpened] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const focusAfterChange = useRef<RecipientFocus | null>(null);
   const shown: readonly RecipientRow[] =
     allOpen === true || opened || rows.cc.trim() !== "" || rows.bcc.trim() !== "" ? ROWS : ["to"];
   const refusedOf = (row: RecipientRow): string[] =>
@@ -166,8 +242,28 @@ export function People({
   const lines = linesOf(shown, rows, refusedOf, beside, t);
   const write = (row: RecipientRow, chips: readonly string[], tail: string): void =>
     onRows({ to: rows.to, cc: rows.cc, bcc: rows.bcc, [row]: beside.lines.join(chips, tail) });
+  const remove = (id: string): void => {
+    const { row, at } = personOf(id);
+    const { chips, tail } = beside.lines.split(rows[row]);
+    write(
+      row,
+      chips.filter((_, i) => i !== at),
+      tail,
+    );
+  };
+  const move = (id: string, to: RecipientRow, before: number | null): void => {
+    const { row, entry } = personOf(id);
+    const moved = beside.lines.move({ rows, move: { entry, from: row, to, before } });
+    if (moved !== null) onRows(moved);
+  };
   const suggest = suggestOf(rows, write, beside, t);
-  return (
+  const selected = menu && personOf(menu.id);
+  const person = selected && lines.find((line) => line.id === selected.row)?.people[selected.at];
+  const activeMenu =
+    menu && person?.id === menu.id && !locked && !folded
+      ? { anchor: menu.anchor, keyboard: menu.keyboard, person }
+      : null;
+  const recipients = (
     <Recipients
       from={from}
       lines={lines}
@@ -202,28 +298,35 @@ export function People({
         const row = line as RecipientRow;
         write(row, [...beside.lines.split(rows[row]).chips, value.trim()], "");
       }}
-      onRemove={(id) => {
-        const { row, at } = personOf(id);
-        const { chips, tail } = beside.lines.split(rows[row]);
-        write(
-          row,
-          chips.filter((_, i) => i !== at),
-          tail,
-        );
-      }}
+      onRemove={remove}
+      onPerson={(id, anchor, keyboard) => setMenu({ id, anchor, keyboard })}
+      openPerson={activeMenu?.person.id}
+      focusAfterChange={focusAfterChange}
       onLift={() => setOpened(true)}
       onMove={(id, to) => {
-        const { row, at, entry } = personOf(id);
+        const { row, at } = personOf(id);
         const line = to.line as RecipientRow;
         /* The kit counts the landing among the people left once the person is lifted; the move counts it among
            the people as they stand, the person still among them: along its own line, a place after it is one more. */
         const before = line === row && to.index >= at ? to.index + 1 : to.index;
-        const moved = beside.lines.move({
-          rows: { to: rows.to, cc: rows.cc, bcc: rows.bcc },
-          move: { entry, from: row, to: line, before },
-        });
-        if (moved !== null) onRows(moved);
+        move(id, line, before);
       }}
     />
+  );
+  return (
+    <>
+      {recipients}
+      {activeMenu && (
+        <RecipientMenu
+          {...activeMenu}
+          lines={lines}
+          focusAfterChange={focusAfterChange}
+          onClose={() => setMenu(null)}
+          onShowCopyLines={() => setOpened(true)}
+          onMove={(id, row) => move(id, row, null)}
+          onRemove={remove}
+        />
+      )}
+    </>
   );
 }

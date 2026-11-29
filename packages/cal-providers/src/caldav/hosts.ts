@@ -28,7 +28,7 @@
  * turn, and gone with it. The next turn begins from the sealed origin alone.
  */
 import type { Typed } from "../address.js";
-import type { ProviderRefusal } from "../refusals.js";
+import type { Refused } from "./ask.js";
 import { hopOf, originOf, type Hop } from "../request/shape.js";
 
 /** A host as one spelling: lower case, no dot after it, no brackets around a numbered address. */
@@ -67,6 +67,12 @@ export function hostsBeside(typedHost: string): (host: string) => boolean {
   };
 }
 
+interface HomeLookup {
+  readonly failed: Refused | null;
+  readonly incomplete: boolean;
+  readonly retryAfterMs: number | null;
+}
+
 /** The origins one turn's sign-in may travel to, and whether the turn has followed redirects from the homes. */
 export interface TurnHosts {
   /** The request port's question for every request: is this the sealed server's own origin, or one it named in this turn? */
@@ -82,9 +88,9 @@ export interface TurnHosts {
   couldName(address: string): boolean;
   /**
    * Follow the discovered homes once in the turn: the first caller runs `ask`,
-   * and every caller reads how it ended, the word of an asking that failed or `null`.
+   * and every caller reads how it ended.
    */
-  once(ask: () => Promise<ProviderRefusal | null>): Promise<ProviderRefusal | null>;
+  once(ask: () => Promise<HomeLookup>): Promise<HomeLookup>;
 }
 
 function parsed(address: string): URL | null {
@@ -104,7 +110,7 @@ function turnHosts(typed: Typed): TurnHosts {
   }
   const beside = hostsBeside(typed.host);
   const named = new Set<string>();
-  let asked: Promise<ProviderRefusal | null> | null = null;
+  let asked: Promise<HomeLookup> | null = null;
 
   const admitted = (origin: string): boolean => own.has(origin) || named.has(origin);
   /** The one way an origin is named: by an answer of an origin admitted before it, and only a host beside the typed one. */

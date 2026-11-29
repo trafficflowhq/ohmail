@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 220, 56],
   "clip": [24, 24, 220, 56],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -38,7 +38,12 @@
   ],
   "paints": [
     { "opacity": "0.4", "borderRadius": "12px" },
-    { "backgroundColor": "oklch(0.6 0.14 243)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 243)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     {
       "boxShadow": "rgb(18, 16, 14) 0px 0px 0px 2px, rgba(18, 16, 14, 0.22) 0px 6px 20px -8px, rgba(18, 16, 14, 0.08) 0px 1px 3px 0px",
       "borderRadius": "12px"
@@ -67,7 +72,7 @@
       "text": [{ "said": "Dentist", "type": 0 }],
       "surfaces": [
         { "box": [0, 0, 220, 38], "paint": 0 },
-        { "box": [7, 11, 8, 8], "paint": 1 }
+        { "box": [7, 11, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -92,7 +97,7 @@
       "text": [{ "said": "Dentist", "type": 0 }],
       "surfaces": [
         { "box": [0, 18, 220, 38], "paint": 2 },
-        { "box": [7, 29, 8, 8], "paint": 1 }
+        { "box": [7, 29, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],

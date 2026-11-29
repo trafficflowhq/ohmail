@@ -1,3 +1,4 @@
+import { accessLock } from "../net/access-lock";
 /**
  * THE SHELL'S SCREEN: the one web view filling the window, the bridge's native end, and the facts
  * that cross it. The page builds the client engine and draws the shared views; this side holds the
@@ -21,8 +22,8 @@ import { ENGINE_DB_FILE } from "../engine/local-engine";
 import { nativeNotificationPermission } from "../engine/notification-permission-native";
 import { STORE_COPY_FILE } from "../engine/store-copy";
 import { askNoticePermission, measureShellBackup, noticePermission, onShellWake } from "./doors";
-import { calendarAdmits, calendarNative } from "../calendar/calendar-native";
-import { watchWidgetLinks } from "../calendar/opened";
+import { calendarAdmits, calendarNative, calendarPreviewRevision, publishMailWidget, watchWidgetAdmission, widgetRevision } from "../calendar/calendar-native";
+import { flushWidgetLinks, hasCalendarWidgetLink, hasMailWidgetLink, watchMailWidgetLinks, watchWidgetLinks } from "../calendar/opened";
 import { snapshotDoor } from "../calendar/snapshot-door";
 import { launchVerdict } from "./old-copy";
 import { activeLocale } from "../i18n/locale";
@@ -91,7 +92,6 @@ export function ShellScreen({ session }: { session: ShellSession }) {
   const localeNow = useRef(locale);
   localeNow.current = locale;
   const os = Platform.OS === "ios" ? "ios" : "android";
-  const widget = useRef<string | null>(null);
   const drawnRef = useRef(false);
   const [scope, setScope] = useState<string | null>(null);
   const [drawn, setDrawn] = useState(false);
@@ -197,7 +197,7 @@ export function ShellScreen({ session }: { session: ShellSession }) {
        only when it names this page's own scope (`calendar/snapshot-door.ts`). */
     const days = snapshotDoor({
       native: calendar, instance: session.profile.id, scope: () => scope,
-      live: () => standing.current === session && calendarAdmits(session.profile.id),
+      live: () => live() && accessLock() === null && calendarAdmits(session.profile.id),
     });
     const bridge: BridgeHost = new BridgeHost({
       post: (epoch, text) => {
@@ -272,11 +272,27 @@ export function ShellScreen({ session }: { session: ShellSession }) {
               .then(() => ({}), () => ({ refused: "notReady" as const }));
           }
           case "calendar.snapshot":
-            return days.keep(a.snapshot, a.publication);
+            return hasCalendarWidgetLink() ? { calendar: "denied" } : days.keep(a.snapshot, a.publication);
           case "calendar.clear":
-            return days.clear(a.publication);
+            return hasCalendarWidgetLink() ? { calendar: "denied" } : days.clear(a.publication);
+          case "calendar.join":
+            if (!calendarOnly || !live() || !calendarAdmits(session.profile.id) || accessLock() !== null) return { refused: "notReady" };
+            return Linking.openURL(a.href).then(() => ({}), () => ({ refused: "notReady" as const }));
           case "calendar.resolve":
             return days.target(a.generation);
+          case "mail.widget.details":
+            if (calendarOnly || !live() || accessLock() !== null || !calendarAdmits(session.profile.id)) return {};
+            return { mailWidgetDetails: await calendar?.mailDetailsWanted(session.profile.id).catch(() => false) === true };
+          case "mail.widget":
+            if (calendarOnly || !live() || hasMailWidgetLink() || accessLock() !== null || session.boundAccount() !== session.profile.accountId) {
+              return { refused: "notReady" };
+            }
+            return { mailWidgetKept: await publishMailWidget(session.profile.id, a.snapshot) };
+          case "mail.widget.open": {
+            if (calendarOnly || !live() || accessLock() !== null || !calendarAdmits(session.profile.id) || session.boundAccount() !== session.profile.accountId) return {};
+            const target = calendar?.mailTarget(session.profile.id, a.generation, a.action);
+            return target ? { mailLetter: target } : {};
+          }
           // What the page's two switches say of the wake, for this session's pairing while it is the one
           // that stands: the registration is kept or taken down by it (`state/wake.tsx`).
           case "wake.want":
@@ -290,10 +306,7 @@ export function ShellScreen({ session }: { session: ShellSession }) {
         lastPlace.current = place;
         drawnRef.current = true;
         setDrawn(true);
-        if (widget.current !== null) {
-          bridge.send({ type: "calendarWidget", generation: widget.current });
-          widget.current = null;
-        }
+        flushWidgetLinks();
         // A place the other app opened this one at, held by the connection layer until the page could take it.
         const arrived = switchPlaces.take(session.profile.id);
         if (arrived !== null) bridge.send({ type: "linkIn", target: arrived });
@@ -337,10 +350,20 @@ export function ShellScreen({ session }: { session: ShellSession }) {
     if (APP.app === "ohmail" && wake.session === session) host.send({ type: "wakePane", wake: wakePaneState(wake, os) });
   }, [host, os, session, wake]);
 
+  useEffect(() => watchWidgetAdmission(() => {
+    flushWidgetLinks();
+    if (drawnRef.current) host.send({ type: "widgetRefresh", revision: widgetRevision(), calendarPreviewRevision: calendarPreviewRevision() });
+  }), [host]);
+
+  useEffect(() => APP.app === "ohmail" ? watchMailWidgetLinks((link) => {
+    if (!drawnRef.current || !calendarAdmits(session.profile.id) || accessLock() !== null) return false;
+    host.send({ type: "mailWidget", ...link });
+  }) : undefined, [host, session]);
+
   useEffect(() => APP.app === "ohcal" ? watchWidgetLinks((generation) => {
-    if (drawnRef.current) host.send({ type: "calendarWidget", generation });
-    else widget.current = generation;
-  }) : undefined, [host]);
+    if (!drawnRef.current || !calendarAdmits(session.profile.id) || accessLock() !== null) return false;
+    host.send({ type: "calendarWidget", generation });
+  }) : undefined, [host, session]);
 
   useEffect(() => {
     if (APP.app !== "ohmail" || !session.standalone) return;

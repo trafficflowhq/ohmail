@@ -21,7 +21,6 @@ import { DRAFT_EVENT, draftCalendars } from "./event-draft.js";
 import type { CalendarViewProps } from "./view.js";
 import type { DraftPreview } from "./NewEvent.js";
 import { useLocale } from "../text/index.js";
-import { shifted } from "./where.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useEventActions } from "./use-event-actions.js";
 import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
@@ -39,18 +38,20 @@ export function useCalendarCanvas(
   const { route, port, zones, where, found, zone } = props;
   const { settings, plan, agendaPanel, cursor, create, sources } = props;
   const actions = useEventActions(port, zones);
-  const stepWeek = weekEdgeStep(props, commands);
+  const { stepDrag, endDrag } = props;
   const { startSlot, preview: slot } = useSlotDraft(
     !actions.proposal.draft && route.open === null && route.words.panel !== "new" ? create : null,
     where.place,
-    stepWeek,
+    stepDrag,
+    endDrag,
   );
   const {
     drag,
     preview: dragged,
     suppressClick,
     rangePreview,
-  } = useEventDrag(actions, where.place, zone, zones, where.today, stepWeek);
+    monthSelection,
+  } = useEventDrag(actions, where.place, zone, zones, where.today, stepDrag, endDrag);
   const canvasClick = canvasClickHandler(
     !actions.proposal.draft && route.open !== null,
     () => commands.event(null),
@@ -61,16 +62,7 @@ export function useCalendarCanvas(
   const go = (to: Partial<Route> & { place: CalendarPlaceId }) =>
     commands.go({ words: route.words.panel ? { panel: route.words.panel } : {}, ...to });
   const closePanel = () => commands.go({ place, sub: route.sub, open: route.open, words: {} });
-  const shown = sources.calendars.filter((calendar) => calendar.shown);
-  const edge: HeldEdge = {
-    ...found.edge,
-    load: port.load,
-    provider:
-      shown.length > 0 &&
-      shown.every((calendar) => sources.connections.get(calendar.connectionId)?.provider === "microsoft")
-        ? "microsoft"
-        : undefined,
-  };
+  const edge = heldEdge(props);
   const extra =
     actions.proposal.preview(opened, useEventLetters(opened).letters) ??
     (route.words.panel === "new" ? preview?.face : null);
@@ -101,7 +93,15 @@ export function useCalendarCanvas(
     view: (view, day) => go({ place: view, sub: day }),
     reveal: (e) => go({ place: "week", sub: e.ref.day, open: e.id }),
   };
-  const onDrag = calendarDragHandler(actions, drag, route.words.panel === "new", preview, found.events);
+  const onDrag = calendarDragHandler(
+    actions,
+    drag,
+    route.words.panel === "new",
+    preview,
+    found.events,
+    zone,
+    zones,
+  );
   const draftTone = slot && newEventTone(settings, sources);
   const dragPreview = slot?.kind === "time" ? draftSlotChip(slot, draftTone, locale) : dragged;
   const timeProps: CalendarViewProps = {
@@ -127,9 +127,9 @@ export function useCalendarCanvas(
         : undefined,
     onOpen: open,
     onSlot: startSlot,
-    monthSelection: slot?.kind === "month" ? { ...slot, tone: draftTone } : undefined,
-    onResizeTime:
-      onDrag && route.words.panel !== "new" ? calendarResizeHandler(actions, found.events) : undefined,
+    monthSelection: slot?.kind === "month" ? { ...slot, tone: draftTone } : monthSelection,
+    drafting: route.words.panel === "new",
+    onResizeTime: onDrag ? calendarResizeHandler(actions, found.events, preview, zone, zones) : undefined,
     onDrag,
     dragPreview: dragPreview ?? undefined,
     onDay: (day: PlainDate) => go({ place: "day", sub: isoOfDay(day) }),
@@ -149,23 +149,20 @@ export function useCalendarCanvas(
   };
 }
 
+function heldEdge({ port, found, sources }: CalendarSurfaceProps): HeldEdge {
+  const shown = sources.calendars.filter((calendar) => calendar.shown);
+  const microsoft =
+    shown.length > 0 &&
+    shown.every((calendar) => sources.connections.get(calendar.connectionId)?.provider === "microsoft");
+  return { ...found.edge, load: port.load, provider: microsoft ? "microsoft" : undefined };
+}
+
 function newEventTone(settings: CalendarSurfaceProps["settings"], sources: CalendarSurfaceProps["sources"]) {
   const target = newEventsCalendarOf(
     settings.newEventsCalendarId ?? null,
     draftCalendars(sources.calendars, sources.connections),
   );
   return target ? (sources.tones.get(target.id) ?? "neutral") : null;
-}
-
-function weekEdgeStep({ where, route, plan }: CalendarSurfaceProps, commands: FrameCommands) {
-  if (where.place !== "week") return undefined;
-  const one = plan.device === "phone" && plan.size === "compact";
-  return (direction: -1 | 1) =>
-    commands.go({
-      place: "week",
-      sub: shifted("week", where.anchor, direction, one),
-      words: route.words,
-    });
 }
 
 function draftSlotChip(
@@ -187,6 +184,8 @@ function draftSlotChip(
           state="draft"
           drag="copy"
           title={title}
+          before={part.before}
+          after={part.after}
           tone={tone}
           place={{ top: (part.from * hourHeight) / 60, height: ((part.to - part.from) * hourHeight) / 60 }}
         />

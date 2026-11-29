@@ -11,8 +11,8 @@
  * THE READER is the same on the three: the letter's own renderer over the ground's two doors. No look at a file's
  * bytes is handed: a press on a file saves it, until the reader's own part draws the look.
  */
-import { type ReactNode } from "react";
-import { Frame } from "@ohmail/app/frame";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Frame, secondaryWindowAt, WindowHostProvider, type FocusComposer, type ReserveWindow, type SecondaryWindow } from "@ohmail/app/frame";
 import { OhboxShapeContext } from "@ohmail/app/ohbox";
 import { PdfLookContext } from "@ohmail/app/reader";
 import { usePdfLook } from "@ohmail/app/host/browser";
@@ -28,6 +28,7 @@ import { BrowserChunkLoads } from "../chunk-loads.js";
 import { BootSkeleton } from "./BootSkeleton";
 import { TextFromIntl } from "./LocaleContext";
 import { useMailState } from "@ohmail/app-logic/mail-state";
+import { detachedComposeEditorIsLive, receiveComposeWindowFiles, setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { navigatorOs } from "@ohmail/app-logic/writing/support";
 import { ReaderInvitation } from "../components/ReaderInvitation";
 import { invitationPart } from "../components/ReaderInvitation";
@@ -89,13 +90,142 @@ export function useBrowserMail(recover: HostSession["recover"], own: MailHostPar
 const bootRows = <BootSkeleton active />;
 
 /** The frame over a browser host's contract. */
-export function MailFrame({ host }: { host: HostContract }): ReactNode {
+function addressOf(current: URL, target: SecondaryWindow): string {
+  const url = new URL(current.pathname, current);
+  if (current.searchParams.get("demo") === "1") url.searchParams.set("demo", "1");
+  url.searchParams.set("window", target.kind);
+  url.searchParams.set("windowOwner", target.owner);
+  if ("id" in target && target.id) url.searchParams.set("windowId", target.id);
+  url.hash = (target.kind === "cal" || target.kind === "mail" || target.kind === "reader" ? target.route : undefined) ??
+    (target.kind === "cal" ? (target.id ? "/cal/week?panel=new&from=letter" : "/cal/week") : "/ohbox");
+  return url.href;
+}
+
+const opened = new Map<string, Window>();
+
+function windowName(target: SecondaryWindow): string {
+  return target.kind === "reader" || target.kind === "compose"
+    ? `ohmail-${target.kind}-${encodeURIComponent(target.owner)}:${encodeURIComponent(target.id)}${target.kind === "reader" && target.route ? ":trash" : ""}`
+    : "_blank";
+}
+
+const REFERENCE_FEATURES = "popup,width=760,height=720";
+
+const focusBrowserComposer: FocusComposer = (owner, id) => {
+  const target = { kind: "compose", owner, id } as const;
+  const address = addressOf(new URL(window.location.href), target);
+  try {
+    const known = opened.get(address);
+    if (known && !known.closed) {
+      known.focus();
+      return true;
+    }
+    const popup = window.open("", windowName(target), REFERENCE_FEATURES);
+    if (!popup) return detachedComposeEditorIsLive(id);
+    const href = popup.location.href;
+    const current = secondaryWindowAt(new URL(href));
+    if ((current?.kind === "compose" && current.owner === owner && current.id === id) ||
+        (href === "about:blank" && popup.opener === null)) {
+      popup.focus();
+      return true;
+    }
+    // With no existing named window the browser returns a new blank one.
+    if (href === "about:blank" && popup.opener === window) popup.close();
+  } catch {
+    // A window may have closed while focus was being restored.
+  }
+  return detachedComposeEditorIsLive(id);
+};
+
+const reserveBrowserWindow: ReserveWindow = (target) => {
+  const address = addressOf(new URL(window.location.href), target);
+  const name = windowName(target);
+  const existing = opened.get(address);
+  if (existing && !existing.closed && matchesWindow(existing, target, address)) return raise(existing);
+  const features = target.kind === "mail" || target.kind === "cal" ? "popup,width=1100,height=760" : REFERENCE_FEATURES;
+  let popup: Window | null;
+  try {
+    // An empty URL raises a named window without navigating it. This also finds readers
+    // opened by another Mail window in the same group, even after their opener is gone.
+    popup = window.open(name === "_blank" ? "about:blank" : "", name, features);
+    if (popup === null) return null;
+    if (popup.location.href === address) return raise(popup);
+    popup.opener = null;
+  } catch {
+    return null;
+  }
+  return {
+    open: (transferFiles) => {
+      if (popup.closed) return false;
+      const destination = new URL(address);
+      if (transferFiles) destination.searchParams.set("windowFiles", "1");
+      popup.location.replace(destination.href);
+      opened.set(address, popup);
+      return true;
+    },
+    cancel: () => popup.close(),
+  };
+};
+
+function matchesWindow(popup: Window, target: SecondaryWindow, address: string): boolean {
+  if (target.kind !== "mail" && target.kind !== "cal") return true;
+  try {
+    if (target.route || (target.kind === "cal" && target.id)) return popup.location.href === address;
+    return popup.location.hash.startsWith("#/cal/") === (target.kind === "cal");
+  } catch {
+    return false;
+  }
+}
+
+function raise(popup: Window) {
+  return { open: () => { popup.focus(); return true; }, cancel: () => {} };
+}
+
+function ComposerFileWindow({ target, close, children }: {
+  target: SecondaryWindow & { kind: "compose" };
+  close: () => void;
+  children: ReactNode;
+}) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => receiveComposeWindowFiles(target.owner, target.id, (received) => {
+    if (!received) { close(); return; }
+    const address = new URL(window.location.href);
+    address.searchParams.delete("windowFiles");
+    try { window.history.replaceState(window.history.state, "", address); }
+    finally { setReady(true); }
+  }), [close, target.id, target.owner]);
+  return ready ? children : bootRows;
+}
+
+export function MailFrame({ host, reserve, close, title, focusComposer }: {
+  host: HostContract;
+  reserve?: ReserveWindow;
+  focusComposer?: FocusComposer;
+  close?: () => void;
+  title?: (value: string) => void;
+}): ReactNode {
+  const opener = reserve ?? (host.device.build.surface === "web" ? reserveBrowserWindow : null);
+  const windows = useMemo(() => opener === null ? null : {
+    reserve: opener,
+    focusComposer: focusComposer ?? focusBrowserComposer,
+    current: typeof window === "undefined" ? null : secondaryWindowAt(new URL(window.location.href)),
+    close: close ?? (() => window.close()),
+    title: title ?? ((value) => { window.document.title = value; }),
+  }, [opener, close, title, focusComposer]);
+  if (windows?.current?.kind === "compose") setComposerScope(windows.current.id, true);
+  const current = windows?.current;
+  const pane = <Frame host={host} />;
+  const content = windows && current?.kind === "compose" && current.files && current.owner === host.session.scope
+    ? <ComposerFileWindow target={current} close={windows.close}>{pane}</ComposerFileWindow>
+    : pane;
   return (
     <TextFromIntl>
       <PdfLookContext.Provider value={usePdfLook}>
         <OhboxShapeContext.Provider value={bootRows}>
           <BrowserChunkLoads>
-            <Frame host={host} />
+            <WindowHostProvider host={windows}>
+              {content}
+            </WindowHostProvider>
           </BrowserChunkLoads>
         </OhboxShapeContext.Provider>
       </PdfLookContext.Provider>

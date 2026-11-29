@@ -1064,7 +1064,7 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
   }
 }
 
-export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: StorageScope): void {
+export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: StorageScope): boolean {
   // A meta with neither field stores nothing — absence IS the resting state, see above.
   const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
     && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
@@ -1072,6 +1072,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   const key = replyMetaKey(lane, owner);
   const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");
+  return kept === "stored";
 }
 
 /**
@@ -1166,10 +1167,8 @@ export interface LanePromotionPlan {
   bcc: readonly EmailAddress[];
   /** The row this browser holds for the lane: the words are written into it, never beside it. */
   rowId: string | null;
+  revision?: string;
 }
-
-/** What became of one orphaned lane. Every arm but `promoted` leaves both keys where they are. */
-export type LanePromotion = "promoted" | "empty" | "unplaceable" | "refused";
 
 /**
  * PROMOTE, NEVER DROP — a half-written reply whose parent another mail client has taken away.
@@ -1189,14 +1188,15 @@ export async function promoteOrphanedReplyLane(
   save: (m: {
     kind: "draft_save"; draftId: string | null; mailboxId: string;
     inReplyToMessageId?: string; forwardOfMessageId?: string; forwardParts?: string[];
+    ifContentRevision?: string;
     subject: string; body: string; html?: string | null;
     to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
   }) => Promise<Pick<MutationResult, "status" | "entityId">>,
   owner: StorageScope,
-): Promise<LanePromotion> {
+  recovered: (row: string) => Promise<void>,
+): Promise<string | null> {
   const body = readReplyDraft(lane, owner);
-  if (body.text.trim().length === 0) return "empty";
-  if (plan === null) return "unplaceable";
+  if (body.text.trim().length === 0 || plan === null) return null;
   // A FORWARD LANE SAVES A FORWARD: its note names the original it forwards, never as
   // the message it answers — that would thread a forward onto its original as a reply.
   const forward = lane !== parentId;
@@ -1204,6 +1204,7 @@ export async function promoteOrphanedReplyLane(
   const kept = forward ? readReplyMeta(lane, owner).forwardParts : undefined;
   const result = await save({
     kind: "draft_save", draftId: plan.rowId,
+    ...(plan.revision ? { ifContentRevision: plan.revision } : {}),
     mailboxId: plan.mailboxId,
     ...(forward ? { forwardOfMessageId: parentId } : { inReplyToMessageId: parentId }),
     ...(kept ? { forwardParts: kept } : {}),
@@ -1215,18 +1216,28 @@ export async function promoteOrphanedReplyLane(
   // created, and clearing here would be the loss this function exists to prevent. An update
   // names the row it wrote.
   const rowId = result.entityId ?? plan.rowId;
-  if (result.status !== "confirmed" || !rowId) return "refused";
+  if (result.status !== "confirmed" || !rowId) return null;
+  return await finishOrphanedReply(lane, rowId, owner, recovered) ? rowId : null;
+}
+
+export async function finishOrphanedReply(
+  lane: string, rowId: string, owner: StorageScope, recovered: (row: string) => Promise<void>,
+): Promise<boolean> {
   /* THE EDITOR META TRAVELS WITH THE TEXT, onto the new row's own lane — `draft:<rowId>`, which is
      what the compose form reads a reopened draft's block state from. The `sig` half is the reason:
      an EDITED signature is the person's words too, and the row has no column for it, so dropping
      the meta here would restore a signature somebody had struck. Written before the old lane is
      cleared: the order is the same invariant as above. */
   const meta = readReplyMeta(lane, owner);
-  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined) {
-    writeReplyMeta(`draft:${rowId}`, meta, owner);
+  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined || meta.recovery !== undefined) {
+    const recovery = meta.recovery?.missingAttachmentNames?.length
+      ? { ...meta.recovery, holdMissingAttachments: true as const } : meta.recovery;
+    const stored = writeReplyMeta(`draft:${rowId}`, { ...meta, recovery }, owner);
+    if (!stored && recovery?.missingAttachmentNames?.length) return false;
   }
+  await recovered(rowId);
   clearReplyLane(lane, owner);
-  return "promoted";
+  return true;
 }
 
 /**
@@ -1716,8 +1727,16 @@ export function useMailSend(
   markOf?: (key: string) => unknown,
   /** Keep recoverable failures on the notice line even when the report was the only surface showing an ending. */
   keepUnshownFailures = false,
+  /** The mounted editor's bound row, independent of the shared recovery copy. */
+  mountedComposeRow?: () => string | null,
 ): MailSendApi {
   const { t, scheduleLabel } = text;
+  // A send can settle after the window has switched accounts. Its storage still belongs to this mount.
+  const owner = useRef<string | null>(usePinnedScope(scope));
+  const mountedRow = useRef(mountedComposeRow);
+  mountedRow.current = mountedComposeRow;
+  const stillHolds = useCallback((held: ComposeHeld): boolean =>
+    composeStillHolds(held, owner.current, mountedRow.current), []);
   const [states, setStates] = useState<Record<string, SendState>>({});
   /** Keys whose kept-back words were already said — see `absorb`. */
   const saidGoing = useRef(new Set<string>());
@@ -1852,8 +1871,8 @@ export function useMailSend(
    * too, and showing that one is not showing this one. `held` absent: the lane is the message.
    */
   const shownHolding = useCallback((lane: string, held: ComposeHeld | undefined): boolean =>
-    shownNow(lane) && (lane !== COMPOSE_SEND_KEY || held === undefined || composeStillHolds(held, owner.current)),
-  [shownNow]);
+    shownNow(lane) && (lane !== COMPOSE_SEND_KEY || held === undefined || stillHolds(held)),
+  [shownNow, stillHolds]);
   const showing = useCallback<ShowSend>((lane, seen) => {
     const probe = (): boolean => (seen ? seen() : true);
     const set = shownLanes.current.get(lane) ?? new Set<() => boolean>();
@@ -1983,7 +2002,7 @@ export function useMailSend(
          the compose session, and the close on the beat would then be asking about a surface whose
          name this very call had removed. A reply and a forward are named by the message they
          answer, which no door can rename, so the question is the compose surface's alone. */
-      const aboutThisCompose = key !== COMPOSE_SEND_KEY || composeStillHolds(held, owner.current);
+      const aboutThisCompose = key !== COMPOSE_SEND_KEY || stillHolds(held);
       /* AN EDITOR SHOWS THIS SEND only while it holds the message the send was for: a composer open
          on the next message registers the compose lane too, and is not this send's to finish. Asked
          here, before the clear below spends the names it is asked by. */
@@ -2086,26 +2105,8 @@ export function useMailSend(
       if (why) toast(`${said} ${t(why.key, why.values)}`, { duration: SENT_COPY_TOAST_MS });
       else toast(said);
     },
-    [engine, setPhase, toast, t, scheduleLabel, beat, shownNow, lineSeenNow, sayLineSent, noteLine],
+    [engine, setPhase, toast, t, scheduleLabel, beat, shownNow, lineSeenNow, sayLineSent, noteLine, stillHolds],
   );
-
-  /**
-   * THE MAILBOX THIS HOOK'S STORAGE BELONGS TO, handed in and kept from the first render. The storage owner answers
-   * the mailbox the window is showing NOW, and a send does not settle now. `engine.mutate`'s promise outlives the surface that
-   * started it: the desktop replaces the mailbox, the shell remounts under the new one (which is what its key is
-   * for), and then mailbox A's promise resolves and runs `absorb` — whose `releaseSendLock` and `clearComposeDraft`
-   * would resolve their keys through the module global and delete MAILBOX B's unfinished message and B's durable
-   * idempotency claim. Losing B's draft is the visible half. Losing B's LOCK is the worse one: that record is what
-   * makes a press survive a crash without delivering twice, so clearing it under B reopens the duplicate-send the
-   * durable key exists to prevent.
-   */
-
-  /**
-   * Captured in a ref rather than read per call, because the shell is keyed by this same id — one mount is one
-   * mailbox for its whole life, so the value cannot go stale within it, and a settlement that arrives late writes to
-   * the partition it was started in.
-   */
-  const owner = useRef<string | null>(usePinnedScope(scope));
 
   /**
    * AN ENDED SEND'S RECORD GOES, OR IS ASKED AGAIN: the jar keeps a record while its key is owed (a
@@ -2154,7 +2155,7 @@ export function useMailSend(
          names now: the composer may hold the next message by the time the answer comes, and a record
          written under that one's session or row would park it for a send it never had. */
       const held = sentFor.current.get(key) ?? { draftId: m.draftId ?? null, session: null };
-      const about = key !== COMPOSE_SEND_KEY || composeStillHolds(held, owner.current);
+      const about = key !== COMPOSE_SEND_KEY || stillHolds(held);
       const pressSession = key === COMPOSE_SEND_KEY ? held.session : null;
       /** The row the surface holds for this message, when it still holds the message. */
       const heldRow = (): string | null => (key !== COMPOSE_SEND_KEY ? null : about ? readComposeRow(owner.current) : held.draftId);
@@ -2307,7 +2308,7 @@ export function useMailSend(
        * claimed, because the intent is out there under it and a second press would be a second delivery.
        */
     },
-    [settle, setPhase, toast, t, releaseEnded, shownNow, noteEnding],
+    [settle, setPhase, toast, t, releaseEnded, shownNow, noteEnding, stillHolds],
   );
 
   /**
@@ -3151,8 +3152,8 @@ export function useMailSend(
     const b = beatAbout.current.get(lane);
     if (b !== undefined) return b.about && Object.is(markRef.current?.(lane), b.mark);
     const held = pressedHeld.current.get(lane);
-    return held === undefined || composeStillHolds(held, owner.current);
-  }, []);
+    return held === undefined || stillHolds(held);
+  }, [stillHolds]);
 
   return useMemo(
     () => ({

@@ -1,5 +1,9 @@
+import { useState, type MouseEvent } from "react";
+import { MailRowMenu, type MenuTarget } from "./ContextMenu.js";
+import { useOpenWindow } from "./windows.js";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Switcher, type SwitcherProps } from "@ohmail/ui/mail";
+import { cssPoint } from "@ohmail/app-logic/geometry";
 import { NONE, type None } from "../host/contract.js";
 import { useText } from "../text/index.js";
 import { useFrame } from "./commands.js";
@@ -30,6 +34,16 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
   const switchProduct = useSwitchProduct();
   const t = useText("frame");
   const offered = useSwitchOffered();
+  const windows = useOpenWindow();
+  const [menu, setMenu] = useState<(MenuTarget & { product: Product }) | null>(null);
+  function openMenu(to: Product, event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setMenu({
+      at: event.type === "contextmenu" ? cssPoint(event) : event.currentTarget,
+      anchor: event.currentTarget,
+      product: to,
+    });
+  }
   const calendar = host.features.calendar;
   if (calendar !== NONE && host.capabilities.products === "calendar" && calendar.CompanionSwitch) {
     return <calendar.CompanionSwitch kind={kind} onRail={onRail} />;
@@ -44,12 +58,35 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
     mail: { word: "ohmail", label: t("products.mail"), keyHint: SWITCH_CHORDS.mail },
     cal: { word: "ohcal", label: t("products.cal"), keyHint: SWITCH_CHORDS.cal },
     onSwitch: switchProduct,
+    onWindowMenu: windows ? openMenu : undefined,
   };
-  if (kind === "pair") return <Switcher {...props} />;
-  return product === "mail" ? (
-    <RoundToCalendar {...props} useWants={calendar.useWants} />
-  ) : (
-    <RoundToMail {...props} />
+  return (
+    <>
+      {kind === "pair" ? (
+        <Switcher {...props} />
+      ) : product === "mail" ? (
+        <RoundToCalendar {...props} useWants={calendar.useWants} />
+      ) : (
+        <RoundToMail {...props} />
+      )}
+      {windows && menu ? (
+        <MailRowMenu
+          target={menu}
+          label={t("products.label")}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              label: windows.label,
+              icon: "expand",
+              shortcut: windows.shortcut,
+              keyHint: windows.keyHint,
+              onPress: () => windows.open({ kind: menu.product }),
+            },
+          ]}
+          portal
+        />
+      ) : null}
+    </>
   );
 }
 

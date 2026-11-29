@@ -85,6 +85,7 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 beforeEach(async () => {
+  localStorage.clear();
   const { bindApiOwner } = await import("../app/api-client.js");
   bindApiOwner(null);
   document.cookie = "tf_owner=; Max-Age=0; path=/";

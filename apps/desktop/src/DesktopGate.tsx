@@ -21,7 +21,8 @@
  * drives `go()`, the same function the rail, palette and number keys call.
  */
 
-import { useWindowReport } from "@ohmail/app/frame";
+import { onEngineChanged } from "./native.js";
+import { fragmentOf, routeOf, secondaryWindowAt, useWindowReport } from "@ohmail/app/frame";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { Button } from "@ohmail/ui";
@@ -54,7 +55,7 @@ import {
   unlockRefusal,
   type UnlockRefusal,
 } from "./bridge-fetch.js";
-import { forgetWindowSentFolders } from "./window-outbox-store.js";
+import { forgetWindowSentFolders, WindowOutboxStore } from "./window-outbox-store.js";
 import { listenForUpdateAnswers } from "./update-answer-door.js";
 import {
   cloudNoticeDue, copyRemovedBy, sessionOf, sessionReaders, signInCauseOf, waitForSessionMove, type CloudSessionWire,
@@ -103,7 +104,7 @@ import { readAiStatus, type LocalAiStatus } from "./local-ai.js";
 import { AiProviderForm } from "./AiProviderForm.js";
 import { useLocalFirstRun } from "./local-first-run.js";
 import {
-  claimMailto, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate,
+  claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate,
   setBadge, type LinkAsk as HeldPress, type LinkRefusal, type MenuCommand,
 } from "./native.js";
 import { LinkAsk } from "./LinkAsk.js";
@@ -259,7 +260,7 @@ function lifecycleMark(shell: Shell): string {
   if (shell.kind !== "status") return JSON.stringify([shell.kind, shell.kind === "unreachable" ? shell.reason : null]);
   const s = shell.status;
   return JSON.stringify([
-    "status", s.state, s.mode ?? null, s.flavor ?? null, s.mailboxId ?? null,
+    "status", s.state, s.mode ?? null, s.flavor ?? null, s.mailboxId ?? null, s.windowSessionEnded ?? false,
     s.credentialState ?? null, s.baseUrl ?? null, s.cloudUrl ?? null,
   ]);
 }
@@ -305,6 +306,7 @@ function GateScreens({
    * happened yet. Record, then paint.
    */
   const delivered = useRef<string | null>(null);
+  const [secondary] = useState(() => secondaryWindowAt(new URL(window.location.href)));
   const statusInFlight = useRef<Promise<Shell> | null>(null);
 
   const refresh = useCallback(async (firstStatus?: Promise<EngineStatus>) => {
@@ -315,7 +317,7 @@ function GateScreens({
       if (statusInFlight.current !== request) return;
       /* A mount's first answer can find a pairing a previous window left unanswered.
          Restore the replaced door before drawing it. */
-      if (delivered.current === null && next.kind === "status" && next.status.switchPending === true) {
+      if (!secondary && delivered.current === null && next.kind === "status" && next.status.switchPending === true) {
         next = await restorePairingSwitch().then((status): Shell => ({ kind: "status", status }), () => next);
         if (statusInFlight.current !== request) return;
       }
@@ -329,10 +331,11 @@ function GateScreens({
     } finally {
       if (statusInFlight.current === request) statusInFlight.current = null;
     }
-  }, []);
+  }, [secondary]);
 
   useEffect(() => {
     void refresh(initialStatus);
+    return onEngineChanged(() => void refresh());
   }, [initialStatus, refresh]);
 
   /* ONE OWNER OF THE LIFECYCLE, TWO CADENCES. Fast while the engine is coming up — every
@@ -380,15 +383,17 @@ function GateScreens({
       if (raw === null) return;
       seed(raw);
     };
-    void onMailto(() => void claim());
-    void claim();
+    if (!secondary) {
+      void onMailto(() => void claim());
+      void claim();
+    }
     /* THE IN-WINDOW HALF. Registered here rather than at the entry point because the compose
        form is this component's state: `main.tsx` arms the interceptor before React exists and
        has nothing to point it at. Taken away on unmount so a stale closure cannot hold a
        setter for a gate that is gone. */
     setMailtoSink(seed);
     return () => setMailtoSink(null);
-  }, []);
+  }, [secondary]);
 
   /* AND WHO SAYS SO WHEN A LINK WILL NOT OPEN. Registered here because the only surface that can
      say anything is under a toast host that does not exist before the gate mounts. The buttons
@@ -708,7 +713,7 @@ function GateScreens({
       cancelled = true;
       clearInterval(fast);
     };
-  }, [authKey, hostedAuthKnown]);
+  }, [authKey, hostedAuthKnown, refresh, secondary]);
   /**
    * THE ENGINE SAYS WHEN THE SESSION MOVES. The probes above ask on a clock — a minute while live
    * — so a refusal the engine knew in three seconds reached the window up to a minute later, over
@@ -724,7 +729,11 @@ function GateScreens({
       while (!cancelled) {
         const asked = Date.now();
         const moved = await waitForSessionMove(sessionHeld.current);
-        if (cancelled || moved === null) return;
+        if (cancelled) return;
+        if (moved === null) {
+          if (secondary) void refresh();
+          return;
+        }
         if (moved.changed) {
           sessionHeld.current = moved.session;
           const next = await readHostedAuth(authKey);
@@ -741,7 +750,7 @@ function GateScreens({
     return () => {
       cancelled = true;
     };
-  }, [authKey, hostedAuthKnown]);
+  }, [authKey, hostedAuthKnown, refresh, secondary]);
   /**
    * ═══ IS THE OTHER COMPUTER ANSWERING? — the paired door's standing fact ═════════════════
    * AT THE TOP, WITH THE OTHER HOOKS: this component returns early five times, and a hook
@@ -874,6 +883,7 @@ function GateScreens({
     key: string;
     stage: boolean;
     localDoorVersion?: number;
+    outboxDocument?: number;
     engine: OhmailEngine;
   } | null>(null);
   const gate = gateFor(shell ?? { kind: "none" });
@@ -937,7 +947,7 @@ function GateScreens({
     (facts) => setAccessRefused((held) => held ?? facts),
   );
   const startingStatus = shell?.kind === "status" ? shell.status : null;
-  const startKey = startingStatus?.startupListKey;
+  const startKey = secondary ? undefined : startingStatus?.startupListKey;
   const warming = !overlay && routeNow.view === "ohbox" && routeNow.messageId === null && !routeNow.firstRun;
   const retired = Boolean(accessRefused || accountEnded || hostedSessionGone
     || hostedPreAuth || startingStatus?.state === "no_key" || startingStatus?.state === "not_configured");
@@ -958,16 +968,31 @@ function GateScreens({
   const kept = warming && !retired && held?.launch.saved && (liveScope === null || savedAtLaunch?.scope === liveScope)
     ? <DesktopStartList startup={held} /> : null;
   // One window, one composer, across restarts — see `setComposerScope`.
-  setComposerScope("window");
+  setComposerScope(secondary?.kind === "compose" ? secondary.id : secondary ? null : "window", secondary !== null);
   // The hosted door stages a large send's bytes through the engine; no other door has storage.
   const serving = shell?.kind === "status" ? shell.status : null;
   const stage = stagesAttachments(serving);
   // The same mailbox can be installed again. Its durable storage key still names the mailbox,
   // while the in-memory client's roster and pending reads belong to the previous native engine.
   const localDoorVersion = serving?.mode === "local" ? serving.localDoorVersion : undefined;
+  const outboxDocument = serving?.outboxDocument ?? live?.outboxDocument;
+  const previousEngine = useRef<OhmailEngine | null>(null);
+  useLayoutEffect(() => {
+    const engine = live?.engine ?? null;
+    if (previousEngine.current !== engine) {
+      const previous = previousEngine.current;
+      previous?.dispose();
+      if (previous?.store instanceof WindowOutboxStore) previous.store.close();
+      previousEngine.current = engine;
+    }
+  }, [live]);
   if (mount.kind === "engine" && !copyRemoved && !erased &&
-      (live?.key !== mount.key || live.stage !== stage || live.localDoorVersion !== localDoorVersion)) {
-    setLive({ key: mount.key, stage, localDoorVersion, engine: createLocalEngine(mount.key, { stageAttachments: stage }) });
+      (live?.key !== mount.key || live.stage !== stage || live.localDoorVersion !== localDoorVersion ||
+        live.outboxDocument !== outboxDocument)) {
+    setLive({
+      key: mount.key, stage, localDoorVersion, outboxDocument,
+      engine: createLocalEngine(mount.key, { stageAttachments: stage }, secondary ? "companion" : "primary", outboxDocument),
+    });
   } else if ((mount.kind !== "engine" || copyRemoved || erased) && live !== null) {
     /* Signed out, the door given up, the copy removed or its account erased. Dropping the reference is
        what takes the mirror — a copy of somebody's mail — out of this window's memory; keeping it would
@@ -981,6 +1006,16 @@ function GateScreens({
      are still settled correctly, and above the screens that follow because none of them is the
      answer to this: a person whose account is refused should not be reading mail behind it, nor
      be handed a door chooser. It takes nothing away — only the sign-out button wipes. */
+  if (serving?.windowSessionEnded) {
+    return (
+      <GateNotice
+        reason={DOOR_COPY.gateWindowSessionGone}
+        actionLabel={DOOR_COPY.signIn}
+        onAction={() => closeSecondaryWindow(true)}
+      />
+    );
+  }
+
   if (accessRefused) {
     return (
       <DesktopAccessLock
@@ -1409,7 +1444,7 @@ function GateScreens({
          * are chosen by, so all three change together. On the outermost element, so B's frame never mounts for one
          * commit over A's engine.
          */
-        <EngineProvider key={shellKey} demo={false} engine={engine}>
+        <EngineProvider key={shellKey} demo={false} engine={engine} localWakes={onEngineChanged}>
           <OhboxStartupContext.Provider value={startup}>
             <DesktopFrame
               engine={engine}
@@ -1441,7 +1476,8 @@ function GateScreens({
               takeOver={beginTakeover}
               firstRunOpen={routeNow.firstRun}
               firstRun={firstRun}
-              takesMailLinks={!isPreview()}
+              takesMailLinks={!secondary && !isPreview()}
+              companion={secondary !== null}
               scope={shellKey}
               liveNoticeScope={storageOwner}
               onUnread={onUnread}
@@ -1597,6 +1633,8 @@ export function runMenuCommand(command: MenuCommand): void {
     case "shortcuts":
       typeKey({ key: "?", shiftKey: true });
       return;
+    default:
+      window.location.hash = fragmentOf(routeOf(command));
   }
 }
 

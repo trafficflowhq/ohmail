@@ -68,8 +68,8 @@ describe("Recipients", () => {
     const [onPerson, onRemove] = [vi.fn(), vi.fn()];
     render(<Recipients lines={LINES} onPerson={onPerson} onRemove={onRemove} />);
     const ben = screen.getByRole("button", { name: /^B?\s*Ben Arnold/ });
-    fireEvent.click(ben);
-    expect(onPerson).toHaveBeenCalledWith(BEN.id, ben);
+    fireEvent.click(ben, { detail: 1 });
+    expect(onPerson).toHaveBeenCalledWith(BEN.id, ben, false);
     fireEvent.click(screen.getByRole("button", { name: "Remove Ben Arnold" }));
     expect(onRemove).toHaveBeenCalledWith(BEN.id);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "To" }));

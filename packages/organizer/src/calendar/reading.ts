@@ -75,7 +75,7 @@ export type ReadingResult =
   | { readonly kind: "more"; readonly pages: number; readonly changed: number }
   /** The turn's budget ended and no place was free to keep the reading: the calendar stays due and begins again when one is. */
   | { readonly kind: "no_place"; readonly pages: number; readonly changed: number }
-  | { readonly kind: "refused"; readonly word: CalendarSyncFault; readonly retryAfterMs: number | null; readonly pages: number; readonly changed: number; readonly continuing?: boolean }
+  | { readonly kind: "refused"; readonly word: CalendarSyncFault; readonly retryAfterMs: number | null; readonly pages: number; readonly changed: number; readonly continuing?: boolean; readonly duringDiscovery?: boolean }
   | { readonly kind: "gone" }
   | { readonly kind: "halted" }
   | { readonly kind: "superseded" };
@@ -247,7 +247,7 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
       const resume = kept && reading.cursor !== null &&
         (answer.reason === "timeout" || answer.reason === "unavailable" || answer.reason === "throttled");
       if (await saveProgress(progress, resume ? reading : null, named) === "gone") return { kind: "gone" };
-      return { kind: "refused", word: faultWord(answer.reason), retryAfterMs: answer.retryAfterMs, pages, changed, continuing: reading.cursor !== null };
+      return { kind: "refused", word: faultWord(answer.reason), retryAfterMs: answer.retryAfterMs, pages, changed, continuing: reading.cursor !== null, duringDiscovery: ctx.provider.reader.isDiscoveryFailure?.(answer) };
     }
     const page = answer.value;
     const names = namesInPage(page);

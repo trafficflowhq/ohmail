@@ -151,7 +151,7 @@ describe("the reason on the row", () => {
     await mount();
     const row = rowOf(FORGED);
     expect(row.textContent).toContain("Not Metanet");
-    expect(within(row.parentElement!).getByRole("button", { name: en.screener.place.unsub.spam })).toBeTruthy();
+    expect(within(row.parentElement!).getByRole("button", { name: en.screener.place.unsub.spamMaybe })).toBeTruthy();
     // …and the row a fact said nothing about is untouched.
     const clean = rowOf(CLEAN);
     expect(clean.textContent).not.toContain("Not Metanet");
@@ -262,7 +262,7 @@ describe("the identity fact, outside the AI advice", () => {
     expect(reading().queryByText(/Ohbox, News und Belege werden zur Regel.*Aussortieren und Spam schreiben hier keine Regel/)).toBeNull();
     const panel = screen().getByRole("toolbar", { name: de.screener.place.panel });
     await click(within(panel).getByRole("button", { name: /^Aussortieren/ }));
-    expect(within(document.body).queryByRole("dialog", { name: de.screener.place.unsub.screened })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: /abmelden/i })).toBeNull();
     const reports = [...host!.querySelectorAll('.fr-report [role="status"]')].map((node) => node.textContent ?? "");
     const address = addressesById.get("l1");
     expect(reports.join(" ")).toContain(

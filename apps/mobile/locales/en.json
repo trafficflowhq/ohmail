@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "Use Face ID to unlock this app when App Lock is on.",
     "NSCameraUsageDescription": "ohmail uses the camera only to scan a pairing QR code.",
     "NSPhotoLibraryUsageDescription": "ohmail opens your photo library only when you choose a picture to attach to a letter."
   }

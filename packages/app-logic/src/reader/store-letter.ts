@@ -24,8 +24,13 @@ const NONE: StoreLetter = { state: "none" };
 const ASKING: StoreLetter = { state: "asking" };
 const MISSING: StoreLetter = { state: "missing" };
 
-/** The store's answer for `openId`, asked while `absent` (the mirror holds no row of it and never tombstoned it). */
-export function useStoreLetter(openId: string, absent: boolean, verified?: EngineMessage): StoreLetter {
+/** A reference can ask once its mirror has booted. A selected Trash row remains readable by its account id. */
+export function useStoreLetter(
+  openId: string,
+  absent: boolean,
+  verified?: EngineMessage,
+  reference?: "reader" | "trash",
+): StoreLetter {
   const binding = useContext(EngineContext);
   const engine = binding?.engine ?? null;
   const known = useRef(verified);
@@ -37,8 +42,10 @@ export function useStoreLetter(openId: string, absent: boolean, verified?: Engin
     absent &&
     engine !== null &&
     binding !== null &&
-    (listed || (!binding.sync.bootstrapping && engine.read().list("message").length > 0)) &&
-    !engine.messageIsGone(openId);
+    (listed ||
+      (!binding.sync.bootstrapping &&
+        (reference !== undefined || engine.read().list("message").length > 0))) &&
+    (reference === "trash" || !engine.messageIsGone(openId));
   const [answer, setAnswer] = useState<{ readonly id: string; readonly letter: StoreLetter } | null>(null);
   useEffect(() => {
     if (!ask || engine === null) return undefined;
@@ -46,7 +53,7 @@ export function useStoreLetter(openId: string, absent: boolean, verified?: Engin
     setAnswer({ id: openId, letter: ASKING });
     const pageRow = known.current?.id === openId ? known.current : engine.storePageRowById(openId);
     void engine.fetchMessage(openId).then((out) => {
-      if (!here || engine.messageIsGone(openId)) return;
+      if (!here || (reference !== "trash" && engine.messageIsGone(openId))) return;
       const fallback = out.state === "unavailable" && pageRow ? engine.storePageRow(pageRow) : null;
       setAnswer({
         id: openId,
@@ -65,7 +72,7 @@ export function useStoreLetter(openId: string, absent: boolean, verified?: Engin
     return () => {
       here = false;
     };
-  }, [ask, engine, openId]);
+  }, [ask, engine, openId, reference]);
   if (!absent || answer === null || answer.id !== openId) return NONE;
   return answer.letter;
 }

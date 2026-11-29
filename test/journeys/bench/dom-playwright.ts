@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
-import { ACTS, type ActId } from "../vocabulary/acts.js";
+import { ACTS, announcedKey, type ActId } from "../vocabulary/acts.js";
 import { say, wordsWithDot, type Language } from "../vocabulary/catalogue.js";
 import type { ControlId } from "../vocabulary/controls.js";
 import { control } from "../vocabulary/index.js";
@@ -36,6 +36,7 @@ export class PlaywrightPerson implements Person {
   private readonly outside: string[] = [];
   private readonly asked: string[] = [];
   private readonly tabs: PlaywrightPerson[] = [];
+  private settingsLoad: { requested: boolean; disconnect: () => void } | undefined;
   /** The language the app speaks to this person; English until they choose another (`speak`). */
   lang: Language;
   constructor(readonly page: Page, readonly context: BrowserContext, private readonly origin: string, private readonly base: string, lang: Language) {
@@ -85,6 +86,7 @@ export class PlaywrightPerson implements Person {
   }
 
   async closeTab(): Promise<void> {
+    if (this.page.isClosed()) return;
     const closed = this.page.waitForEvent("close");
     await this.page.close({ runBeforeUnload: true });
     await closed;
@@ -92,35 +94,41 @@ export class PlaywrightPerson implements Person {
 
   async restartForNewBuild(): Promise<void> {
     const version = (url: URL) => url.origin === this.origin && url.pathname === "/version";
-    await this.page.route(version, (route) => route.fulfill({ json: { build: "next-fixture-build" } }), { times: 1 });
+    // Keep the one-shot answer on the same route chain as the request fence.
+    await this.context.route(version, (route) => route.fulfill({ json: { build: "next-fixture-build" } }), { times: 1 });
     await this.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await Promise.all([this.page.waitForEvent("domcontentloaded"), this.act("press", "reload-update")]);
   }
 
-  async goOfflineWhileOpeningSettings(): Promise<void> {
-    const previous = this.page.url();
-    let held = false;
-    let disconnect!: () => void;
-    const cut = new Promise<void>((resolve) => { disconnect = resolve; });
-    let offline = false;
-    await this.page.route("**/*", async (route) => {
-      const isChunk = route.request().resourceType() === "script" &&
-        new URL(route.request().url()).pathname.startsWith("/_next/static/chunks/");
-      if (!offline && !isChunk) return route.fallback();
-      held = true;
-      await cut;
+  async holdSettingsScript(): Promise<void> {
+    // The bench may have visited Settings to pick a language. Start with an empty module cache.
+    if (this.page.url() !== "about:blank") await this.page.goto("about:blank");
+    const cut = Promise.withResolvers<void>();
+    const load = { requested: false, disconnect: cut.resolve };
+    this.settingsLoad = load;
+    // Install the hold before opening the Ohbox, which warms the Settings menu after its first paint.
+    await this.page.route((url) => url.origin === this.origin &&
+      /^\/_next\/static\/chunks\/mail-settings-menu\.[a-f0-9]+\.js$/.test(url.pathname), async (route) => {
+      load.requested = true;
+      await cut.promise;
       await route.abort("internetdisconnected");
     });
+  }
+
+  async goOfflineWhileOpeningSettings(): Promise<void> {
+    const load = this.settingsLoad;
+    if (!load) throw new Error("the Settings script hold must be installed before opening the Ohbox");
+    const previous = this.page.url();
     try {
       await this.page.goto(`${this.origin}${this.base}${PLACES.settings.route}`, { waitUntil: "commit" });
-      await this.until(async () => held, "a Settings script request to be held", 5_000);
+      await this.until(async () => load.requested, "a Settings script request to be held", 5_000);
       await this.page.getByRole("status").filter({ hasText: say("viewError.loading", {}, this.lang) })
         .first().waitFor({ state: "visible", timeout: 5_000 });
       await this.context.setOffline(true);
-      offline = true;
+      await this.page.route("**/*", (route) => route.abort("internetdisconnected"));
       await this.page.goto(previous, { waitUntil: "commit" });
     } finally {
-      disconnect();
+      load.disconnect();
     }
   }
 
@@ -128,6 +136,37 @@ export class PlaywrightPerson implements Person {
   async tab(): Promise<PlaywrightPerson> {
     const other = new PlaywrightPerson(await this.context.newPage(), this.context, this.origin, this.base, this.lang);
     other.driven = this.driven;
+    this.tabs.push(other);
+    return other;
+  }
+
+  openWindow(act: ActId, id: ControlId, found?: Found): Promise<PlaywrightPerson> {
+    return this.popup(() => this.act(act, id, found));
+  }
+
+  async openWindowByShortcut(id?: ControlId, found?: Found): Promise<PlaywrightPerson> {
+    if (id !== undefined) {
+      const target = await this.located(id, found);
+      await this.until(async () => {
+        await target.focus();
+        return target.evaluate((element) => element === element.ownerDocument.activeElement);
+      }, `the ${id} to hold focus`);
+      const mod = process.platform === "darwin" ? "Meta" : "Control";
+      return this.popup(() => this.page.keyboard.press(`${mod}+Shift+Period`));
+    }
+    const key = await announcedKey(await this.located("open-window"));
+    await this.page.keyboard.press("Escape");
+    await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    return this.popup(() => this.page.keyboard.press(key));
+  }
+
+  hasFocus(): Promise<boolean> {
+    return this.page.evaluate(() => document.hasFocus());
+  }
+
+  private async popup(press: () => Promise<void>): Promise<PlaywrightPerson> {
+    const [popup] = await Promise.all([this.page.waitForEvent("popup", { timeout: 8_000 }), press()]);
+    const other = new PlaywrightPerson(popup, this.context, this.origin, this.base, this.lang);
     this.tabs.push(other);
     return other;
   }
@@ -173,6 +212,10 @@ export class PlaywrightPerson implements Person {
       : c.within in PLACES ? this.page.getByRole("main") : this.find(c.within);
     const name = this.name(id, found);
     if (c.byLabel && name !== null) return scope.getByLabel(name, { exact: true });
+    if (c.disclosure && name !== null) {
+      return scope.getByRole(c.role, { name, exact: true, expanded: false })
+        .or(scope.getByRole(c.role, { name, exact: true, expanded: true }));
+    }
     const all = name === null ? scope.getByRole(c.role) : scope.getByRole(c.role, { name, exact: true });
     return c.outer || c.either ? all.first() : all;
   }
@@ -205,6 +248,38 @@ export class PlaywrightPerson implements Person {
 
   async act(act: ActId, id: ControlId, found: Found & { value?: string } = {}): Promise<void> {
     await ACTS[act].web(await this.located(id, found), this.page, found.value);
+  }
+
+  async usesNativeMenu(id: ControlId, found: Found = {}, selectText = false): Promise<boolean> {
+    const target = await (await this.located(id, found)).elementHandle();
+    if (!target) throw new Error(`the control ${id} was replaced before right-click`);
+    try {
+      const position = selectText ? await target.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection()!;
+        selection.selectAllChildren(element);
+        const words = selection.getRangeAt(0).getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        return { x: words.x - bounds.x + words.width / 2, y: words.y - bounds.y + words.height / 2 };
+      }) : undefined;
+      // Keep the event itself until the real pointer click has finished bubbling through the UI.
+      const result = await target.evaluateHandle((element) => {
+        const seen: { event?: Event } = {};
+        element.addEventListener("contextmenu", (event) => { seen.event = event; }, { capture: true, once: true });
+        return seen;
+      });
+      try {
+        await target.click({ button: "right", position });
+        return await result.evaluate(({ event }) => {
+          if (!event) throw new Error("the control received no right-click");
+          return !event.defaultPrevented;
+        });
+      } finally {
+        await result.dispose();
+      }
+    } finally {
+      if (selectText) await target.evaluate((element) => element.ownerDocument.getSelection()?.removeAllRanges());
+      await target.dispose();
+    }
   }
 
   async spoken(id: ControlId, found: Found = {}): Promise<Spoken> {

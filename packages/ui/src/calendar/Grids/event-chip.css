@@ -3,7 +3,7 @@
    --oh-ev-under is what the chip stands on; --oh-ev-bg is the chip's own ground in each state. */
 @layer oh {
   .oh-ev {
-    --oh-ev-under: var(--sheet);
+    --oh-ev-under: var(--oh-tg-column-ground, var(--sheet));
     --oh-ev-ring: var(--oh-cal-mark, var(--ink2));
     --oh-ev-edge: var(--oh-cal-mark, var(--ink));
     --oh-ev-bg: var(--oh-cal-tint, transparent);
@@ -86,6 +86,20 @@
     align-self: center;
     margin-left: auto;
   }
+  .oh-ev[data-size="block"][data-before] {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    overflow: clip;
+  }
+  .oh-ev[data-before] > .oh-ev-t {
+    position: sticky;
+    inset-block-start: var(--s1);
+  }
+  .oh-ev[data-size="block"][data-after] {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
   .oh-ev[data-size="block"] .oh-ev-tt {
     display: -webkit-box;
     flex: 1;
@@ -298,6 +312,13 @@
     font-size: var(--t-meta);
     white-space: nowrap;
   }
+  .oh-ev[data-size="line"] > .oh-csq[data-event-mark] {
+    --oh-ev-month-mark-slot: 10px;
+    --oh-ev-month-mark-inset: -1px;
+    width: var(--oh-ev-month-mark-slot);
+    height: var(--oh-ev-month-mark-slot);
+    margin-inline: var(--oh-ev-month-mark-inset);
+  }
   .oh-ev-time {
     flex: none;
     color: var(--ink2);
@@ -312,6 +333,10 @@
   }
   .oh-ev[data-size="line"][data-run] {
     --oh-ev-bg: var(--oh-cal-tint, transparent);
+  }
+  .oh-ev[data-size="line"][data-run] .oh-ev-time {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--w-mid);
   }
   .oh-ev[data-size="line"][data-run]:hover {
     background: var(--oh-ev-bg);
@@ -418,23 +443,23 @@
     color: var(--ink);
   }
 
-  .oh-ev:where(:not([data-size="block"])):has([data-cal-resize]) {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow):has([data-cal-resize]) {
     position: relative;
     cursor: grab;
   }
-  .oh-ev:where(:not([data-size="block"])) [data-cal-resize] {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow) [data-cal-resize] {
     position: absolute;
     inset-block: 0;
     width: calc(var(--s2) + var(--oh-focus));
     cursor: ew-resize;
   }
-  .oh-ev:where(:not([data-size="block"])) [data-cal-resize="start"] {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow) [data-cal-resize="start"] {
     inset-inline-start: 0;
   }
-  .oh-ev:where(:not([data-size="block"])) [data-cal-resize="end"] {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow) [data-cal-resize="end"] {
     inset-inline-end: 0;
   }
-  .oh-ev:where(:not([data-size="block"])) [data-cal-resize]::after {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow) [data-cal-resize]::after {
     position: absolute;
     inset: 0;
     width: var(--oh-focus);
@@ -445,17 +470,21 @@
     opacity: 0;
     content: "";
   }
-  .oh-ev:where(:not([data-size="block"])):is(:hover, :focus-visible, [data-open]) [data-cal-resize]::after {
+  :is(.oh-ev:where(:not([data-size="block"])), .oh-erow):is(:hover, :focus-visible, [data-open])
+    [data-cal-resize]::after {
     opacity: 1;
   }
   @media (pointer: coarse) {
-    .oh-ev:where(:not([data-size="block"])) [data-cal-resize] {
+    .oh-erow [data-cal-resize]::after {
+      opacity: 1;
+    }
+    :is(.oh-ev:where(:not([data-size="block"])), .oh-erow) [data-cal-resize] {
       width: min(calc(var(--s5) - var(--oh-focus)), 50%);
     }
   }
 
   /* Being dragged: the original stays at 40 %, a ringed copy stands at the target and says the new time. */
-  .oh-ev[data-drag="lifted"] {
+  :is(.oh-ev, .oh-erow)[data-drag="lifted"] {
     opacity: 0.4;
   }
   .oh-ev[data-drag="copy"] {

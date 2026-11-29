@@ -107,6 +107,8 @@ export function fakeMail(
     storePageRowById: () => undefined,
     verbRead: () => reader,
     /* Nothing of this world waits on the outbox. */
+    outboxOwner: () => null,
+    liveOutboxOwners: async () => null,
     queuedChanges: () => NO_QUEUED,
     queuedRuleWrites: () => [],
     appliedRuleRequests: () => [],
@@ -156,6 +158,7 @@ export function fakeMail(
        age, how often a Sent folder was asked for), and the two things it tells it, kept as they were handed. */
     placementStamp: () => 0,
     receivedMessages: () => 0,
+    drainsCompleted: () => 0,
     freshness: () => COPY_AGE_UNKNOWN,
     sentFolderAsks: () => 0,
     /* And what the Screener's model, which the ground stands, reads at rest: no change the server refused, a queue

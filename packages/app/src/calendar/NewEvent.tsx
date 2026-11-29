@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
   type Dispatch,
   type SetStateAction,
@@ -18,14 +19,24 @@ import {
   type CalendarRecord,
   type PlainDate,
 } from "@ohmail/app-logic/calendar";
+import { isProtected } from "@ohmail/app-logic/reader";
+import type { EngineMessage } from "@ohmail/wire";
 import { newEventsCalendarOf, wayOfConnection } from "@ohmail/app-logic/calendar/setup";
+import type { CalendarEventFields } from "@ohmail/wire";
 import { QuickAdd } from "@ohmail/ui/calendar";
 import { RefusalLine } from "@ohmail/ui/base";
-import { useCalendarDraftSeed, useFrame, type CalendarGuest } from "../frame/commands.js";
+import {
+  useCalendarDraftSeed,
+  useFrame,
+  type CalendarDraftSeed,
+  type CalendarGuest,
+} from "../frame/commands.js";
+import { useWindowHost } from "../frame/windows.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { fragmentOf, routeOf } from "../frame/route.js";
 import { useText, useTimeZone, type Text } from "../text/index.js";
 import { useDiscardReport, useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
+import { letterEventSeed } from "./use-new-event.js";
 import { useCreateEvent } from "./use-create-event.js";
 import { repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
@@ -35,6 +46,7 @@ import {
   draftCalendars,
   draftCalendarIsReadOnly,
   draftTimes,
+  draftDropTimes,
   fieldsOfDraft,
   previewOfDraft,
   startDraft,
@@ -56,15 +68,43 @@ interface Props {
 
 export type DraftPreview = {
   face: CalendarEventFace;
-  moveRange: (first: string, last: string) => void;
+  moveRange: (times: Pick<CalendarEventFields, "start" | "end">) => void;
 };
 
-export function NewEvent({ port, now, calendars, tones, connections, preferred, onPreview }: Props) {
+export function NewEvent(props: Props) {
+  const current = useWindowHost()?.current;
+  const { route } = useFrame();
+  // The window keeps its letter ID, but only the launch form uses it.
+  if (current?.kind === "cal" && current.id && route.words.from === "letter")
+    return <EventFromLetter {...props} id={current.id} />;
+  return <EventForm {...props} />;
+}
+
+function EventFromLetter({ id, ...props }: Props & { id: string }) {
+  const { host } = useFrame();
+  const own = useOwnAddresses();
+  const letter = useSyncExternalStore(
+    (cb) => host.engine.subscribe(cb),
+    () =>
+      host.engine.read().get<EngineMessage>("message", id) ??
+      (host.engine.drainsCompleted() > 0 ? null : undefined),
+    () => undefined,
+  );
+  if (letter === undefined) return null;
+  const initial =
+    letter && letter.sensitivity?.sensitive !== true && !isProtected(letter)
+      ? letterEventSeed(letter, own)
+      : undefined;
+  return <EventForm {...props} initial={initial} />;
+}
+
+function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
+  const { port, now, calendars, tones, connections, preferred, onPreview, initial } = props;
   const t = useText("calendar");
   const e = useText("event");
   const zone = useTimeZone();
-  const { seed, written, setDraft, chosen, choose, recovered } = useNewDraft(port, now, zone);
-  const invitation = useDraftInvitation(seed.current?.guests ?? []);
+  const { seed, written, setDraft, chosen, choose, recovered } = useNewDraft(port, now, zone, initial?.title);
+  const invitation = useDraftInvitation(seed.current?.guests ?? initial?.guests ?? []);
   const today = isoOfDay(now.day);
   const parsed = useMemo(() => readDraftEntry(written, today), [written, today]);
   const draft = parsed?.draft ?? written;
@@ -178,15 +218,15 @@ export function NewEvent({ port, now, calendars, tones, connections, preferred, 
   );
 }
 
-function useNewDraft(port: CalendarPort, now: Props["now"], zone: string) {
+function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
   const { route } = useFrame();
   const seed = useCalendarDraftSeed();
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
-    const day = dayOfIso(route.sub) ?? clock.day;
+    const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
     return {
       ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
-      title: seed.current?.title ?? "",
+      title: seed.current?.title ?? initialTitle ?? "",
     };
   });
   const [chosen, choose] = useState<string | null>(null);
@@ -258,9 +298,10 @@ function useNewDraftPreview(
       face
         ? {
             face,
-            moveRange: (day, last) => {
-              if (!request.current)
-                setDraft({ ...draft, typed: undefined, day, endDay: last === day ? null : last });
+            moveRange: (times) => {
+              if (request.current) return;
+              const next = draftDropTimes(times, draft.zone ?? zone);
+              setDraft({ ...draft, typed: undefined, ...next });
             },
           }
         : null,

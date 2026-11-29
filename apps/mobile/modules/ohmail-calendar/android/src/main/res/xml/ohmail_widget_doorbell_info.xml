@@ -1,0 +1,13 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:configure="app.ohmail.calendar.WidgetConfigurationActivity"
+  android:widgetFeatures="reconfigurable"
+  android:initialLayout="@layout/ohmail_widget_doorbell"
+  android:minWidth="48dp"
+  android:minHeight="48dp"
+  android:targetCellWidth="1"
+  android:targetCellHeight="1"
+  android:minResizeWidth="48dp" android:minResizeHeight="48dp"
+  android:maxResizeWidth="125dp" android:maxResizeHeight="200dp"
+  android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen|not_keyguard" />

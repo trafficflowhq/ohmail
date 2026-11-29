@@ -25,6 +25,7 @@ import {
   appliedPayloadOf, calendarOriginalOf, connectedAttendee, changedDaysOf, endedDayOf, exceptionBaseOf, oauthIdentityAmbiguous, organizerPrincipalAddress, ownOrganizerAddresses, parseWritePayload, isAttendeeCopy, sharedCopyNeedsProtection, writeRowOf, type CalendarWritePayload, type CalendarTransferProgress,
 } from "@trafficflow/db/calendar";
 import { dialect } from "@trafficflow/db/dialect";
+import { restoreCalendarWriteAccess } from "./calendars.js";
 import { inConnection } from "./connection.js";
 import { timeOfKey } from "./map.js";
 import { calendarEnabledAt } from "./state.js";
@@ -104,6 +105,7 @@ type Claim =
       readonly firstEnded: string | null;
     }
   | { readonly kind: "wait"; readonly at: Date }
+  | { readonly kind: "check_access"; readonly calendarId: string; readonly providerId: string; readonly principal: string | null }
   | { readonly kind: "none" | "off" | "busy" | "gone" };
 
 interface Tally {
@@ -131,6 +133,9 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
   const bound = deps.turnMs ?? TURN_MS;
   const word = input.provider.reader.provider;
   const tally: Tally = { applied: 0, refused: 0, expired: 0, orphaned: 0, unkept: 0, reason: null, wait: null };
+  const reader = input.provider.reader;
+  const checkedAccess = new Set<string>();
+  let accessChanges = 0;
   let next: number | null = null;
   let more = false;
   for (;;) {
@@ -142,7 +147,18 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
       next = deps.clock.now() + used;
       break;
     }
-    const claim = await claimNext(deps, input, tally);
+    const claim = await claimNext(deps, input, tally, checkedAccess);
+    if (claim.kind === "check_access") {
+      checkedAccess.add(claim.calendarId);
+      const access = await reader.readWriteAccess?.(input.connection, { id: claim.providerId }, claim.principal, input.signal);
+      if (input.signal.aborted) break;
+      if (access === "owner" || access === "writer") {
+        const changed = await restoreCalendarWriteAccess(input.db, input.key, claim.calendarId, claim.providerId, access);
+        if (changed === "gone") break;
+        accessChanges += changed;
+      }
+      continue;
+    }
     if (claim.kind === "wait") {
       next = claim.at.getTime();
       break;
@@ -165,7 +181,8 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     });
   }
   if (tally.unkept > 0) deps.log.warn("calendar_objects_refused", { accountId: input.key.accountId, kind: word, count: tally.unkept });
-  return { nextAttemptAt: dueAt(next, deps.clock.now()), ...(tally.wait === null ? {} : { wait: tally.wait }) };
+  return { nextAttemptAt: dueAt(next, deps.clock.now()), ...(tally.wait === null ? {} : { wait: tally.wait }),
+    ...(accessChanges > 0 && { accessChanges }) };
 }
 
 function observingOutlookReply(op: SQLWrapper, payload: SQLWrapper) {
@@ -178,7 +195,7 @@ function observingOutlookReply(op: SQLWrapper, payload: SQLWrapper) {
  * transaction that reads the account's switch again. A head too old or tried too often is refused
  * `expired` and the next one is looked at; a head that waits (its time, its lease) holds the queue.
  */
-async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, tally: Tally): Promise<Claim> {
+async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, tally: Tally, checkedAccess: ReadonlySet<string>): Promise<Claim> {
   const { key } = input;
   const done = await inConnection(input.db, input.key, async ({ tx, held }): Promise<Claim> => {
     if (oauthIdentityAmbiguous(held.provider, held.organizerAddresses) || await calendarEnabledAt(tx, key.accountId) === null) return { kind: "off" };
@@ -334,6 +351,11 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
         await recordCalendarChanges(tx as unknown as LedgerTx, key.accountId, changes);
         tally.refused += 1;
         continue;
+      }
+      // Take a fresh grant before claiming an edit that the saved read-only grant would refuse.
+      if (head.calendarAccess === "reader" && !late && payload.act.kind === "calendar_event_update" &&
+          input.provider.reader.readWriteAccess && input.provider.writer !== null && !checkedAccess.has(head.calendarId)) {
+        return { kind: "check_access", calendarId: head.calendarId, providerId: head.calendarProviderId, principal: held.principal };
       }
       const prepared = provider === "microsoft" && payload.act.kind === "calendar_event_answer" &&
         (payload.acceptedAnswerId !== undefined && event !== undefined || head.attempts === 0 && !payload.answerDispatch);

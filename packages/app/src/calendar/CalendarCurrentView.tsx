@@ -4,6 +4,7 @@ import { RefusalLine } from "@ohmail/ui/base";
 import type { HeldEdge, RangeActs, RangeInput } from "@ohmail/app-logic/calendar";
 import { useFrame } from "../frame/commands.js";
 import type { Route } from "../frame/contract.js";
+import { useMonthDraftRange } from "../month/MonthRunScope.js";
 import type { MonthRun } from "../month/use-month-run.js";
 import { useText } from "../text/index.js";
 import type { Where } from "./where.js";
@@ -21,6 +22,7 @@ export function CurrentView({
   route,
   keysHere,
   timeProps,
+  createDay,
   input,
   acts,
   edge,
@@ -29,6 +31,7 @@ export function CurrentView({
   readonly monthRun: MonthRun | null;
   readonly route: Route;
   readonly keysHere: boolean;
+  readonly createDay?: (day: string) => void;
   readonly timeProps: CalendarViewProps;
   readonly input: RangeInput;
   readonly acts: RangeActs;
@@ -37,6 +40,7 @@ export function CurrentView({
   const { place, agenda, span } = where;
   const { commands, host } = useFrame();
   const t = useText("calendar");
+  const { phoneDay, setPhoneDay } = useMonthDraftRange();
   const drafting = route.words.panel === "new";
   const arrival = useMemo(() => (drafting ? { played: false } : null), [drafting]);
   const view =
@@ -47,10 +51,24 @@ export function CurrentView({
     ) : place === "month" ? (
       <MonthView
         input={input}
-        acts={acts}
+        acts={
+          setPhoneDay
+            ? {
+                ...acts,
+                pick: (day) => {
+                  setPhoneDay();
+                  acts.pick(day);
+                },
+              }
+            : acts
+        }
         edge={edge}
         run={monthRun}
         onSlot={timeProps.onSlot}
+        createDay={timeProps.onSlot ? createDay : undefined}
+        pickedDay={
+          input.device === "phone" ? (drafting ? (route.words.draftDay ?? phoneDay) : phoneDay) : undefined
+        }
         selection={timeProps.monthSelection}
         {...(timeProps.onDrag ? { onDrag: timeProps.onDrag } : {})}
       />
@@ -71,7 +89,7 @@ export function CurrentView({
         input={input}
         acts={acts}
         query={route.words.q ?? ""}
-        onQuery={(q) => commands.go({ place: "calsearch", words: q === "" ? {} : { q } })}
+        onQuery={(q) => commands.go({ place: "calsearch", words: q === "" ? {} : { q } }, { replace: true })}
         held={{ from: span.first, to: span.last }}
       />
     ) : (

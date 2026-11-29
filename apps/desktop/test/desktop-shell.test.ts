@@ -141,7 +141,7 @@ describe("tauri.conf.json", () => {
     expect(rust).not.toMatch(/launch_window::prepare/);
     expect(rust).toMatch(/#\[cfg\(not\(feature = "local-engine"\)\)\]\s*\{\s*builder = launch_window::attach\(builder\);/);
     expect(read("src-tauri/src/launch_window.rs")).toMatch(/arm_fallback\(launch, FALLBACK,/);
-    expect(read("src/main.tsx")).toMatch(/^reportWindowReady\(\);$/m);
+    expect(read("src/main.tsx")).toMatch(/if \(!secondary\) \{\s+reportWindowReady\(\);/);
   });
 
   /* ONE MAIN WINDOW, BUILT IN THE ONE SETUP AND GATED ONCE IT EXISTS — a link leaves only as the
@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.0.12");
+    expect(conf.version).toBe("2.0.13");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -823,6 +823,8 @@ describe("the Rust side", () => {
       // WHICH LANGUAGE THE SHELL SPEAKS. ALWAYS compiled: the window's choice, kept for the next
       // launch in one file under the app's own data directory and read once, right after the
       // runtime is built. Only the engine build has `set_shell_language`; the preview speaks English.
+      // Secondary product windows can only load the bundled app and share the serving engine.
+      "secondary_window.rs",
       "shell_language.rs",
       "shell_language_tests.rs",
       // THE APP OWNS ITS SCALE. ALWAYS compiled: on Linux it holds `gtk_text_dpi`'s pin from a
@@ -867,6 +869,7 @@ describe("the Rust side", () => {
       // THE WINDOW'S CSP PER PLATFORM, as Tauri's own config merge reads it: test-only, declared
       // from `main.rs`, it reads the config files and compiles nothing into the binary.
       "window_csp_tests.rs",
+      "window_outbox_locks.rs",
       // THE SHELL'S OWN WORDS: the menu, tray, update item and dialogs and the relaunch question,
       // in English and German, as one table and its pure selectors. ALWAYS compiled and Tauri-free:
       // it opens, spawns and reads nothing at run time; its tests read the window's catalogue.
@@ -1065,6 +1068,7 @@ describe("the Rust side", () => {
     expect(cargo).toMatch(/^getrandom = \{ version = "0.3", optional = true \}$/m);
   });
 
+
   /**
    * THE PREVIEW'S REACH, COUNTED. The scheme is a file-read door, so what it may touch is pinned:
    * one read of a staged file and one capped open of a staged text, both on paths this module
@@ -1087,10 +1091,13 @@ describe("the Rust side", () => {
     expect(code).toMatch(/fn sweep_at_launch\(shell: &Shell\) \{\s*if let Ok\(root\) = attachment_dir\(shell\) \{\s*sweep_staged\(&root\);/);
     expect(read("src-tauri/src/engine.rs")).toMatch(/crate::attachment_preview::sweep_at_launch\(&shell\);\s*app\.manage\(shell\);/);
     expect(code.match(/fs::remove_file\(/g)?.length).toBe(7);
+    expect(code).toMatch(/fn release_window\(&self, window: &str\) \{\s*self\.release_matching\(\|staged\| staged\.owner\.window == window\)/);
     expect(code).toMatch(/\(Ok\(real\), Ok\(real_root\)\) if real\.parent\(\) == Some\(real_root\.as_path\(\)\) => real,/);
     // The served label and method are the request's own.
     expect(code).toMatch(/let label = ctx\.webview_label\(\)\.to_string\(\);\s*let method = request\.method\(\)\.as_str\(\)\.to_string\(\);\s*let path = request\.uri\(\)\.path\(\)\.to_string\(\);/);
-    expect(code).toMatch(/answer\(&previews, &root, &label, &method, &path\)/);
+    expect(code).toMatch(/let owner = PreviewWindow \{ window: label\.clone\(\), generation \};/);
+    expect(code).toMatch(/answer\(&previews, &root, &owner, &method, &path\)/);
+    expect(code).toMatch(/with_attachment_window\(&label, \|current, live\|\s*\{\s*\(live == generation && Arc::ptr_eq\(current, &engine\)\)/);
     // The token is 16 bytes from the OS source, hex; the text cap is the measured 2 MiB.
     expect(code).toMatch(/fn token\(\) -> Result<String, String> \{\s*let mut raw = \[0u8; 16\];\s*getrandom::fill\(&mut raw\)/);
     expect(code).toMatch(/pub\(crate\) const TEXT_PREVIEW_MAX_BYTES: u64 = 2 \* 1024 \* 1024;/);
@@ -1107,8 +1114,10 @@ describe("the Rust side", () => {
       /if matches!\(&_event, tauri::RunEvent::Exit\) \{\s*use tauri::Manager;\s*if let Some\(previews\) = _app\.try_state::<attachment_preview::Previews>\(\) \{\s*previews\.release_all\(\);/,
     );
     expect(code).toMatch(/token\.len\(\) != 32 \|\| !token\.bytes\(\)\.all\(/);
-    expect(code).toMatch(/let Some\(\(file, size, mime\)\) = previews\.find\(token\) else/);
-    expect(code).toMatch(/if label != "main" \{\s*return refused\(StatusCode::FORBIDDEN\);/);
+    expect(code).toMatch(/let Some\(\(file, size, mime\)\) = previews\.find\(owner, token\) else/);
+    expect(code).toMatch(/find\(\|s\| s\.token == token && s\.owner == \*owner\)/);
+    expect(code).toMatch(/if owner\.window != "main" && crate::secondary_window::session\(&owner\.window\)\.is_none\(\) \{\s*return refused\(StatusCode::FORBIDDEN\);/);
+    expect(read("src-tauri/src/engine.rs")).toMatch(/if label == "main" \|\| crate::secondary_window::session\(label\) == Some\(generation\)/);
     expect(code).toMatch(/const IMAGE_TYPES: \[&str; 4\] = \["image\/png", "image\/jpeg", "image\/gif", "image\/webp"\];/);
     // The folder is the shell's own, composed from its data directory and a constant.
     expect(code).toMatch(/let root = attachment_dir\(&shell\)\.map_err\(serde_json::Value::String\)\?;/);
@@ -1168,7 +1177,13 @@ describe("the Rust side", () => {
     const renderedLinksModule = read("src-tauri/src/rendered_links.rs");
     // …and the dropped files' two beside the drop watch that holds them.
     const droppedFilesModule = read("src-tauri/src/dropped_files.rs");
+    const secondaryWindowModule = read("src-tauri/src/secondary_window.rs");
+    const outboxLocksModule = read("src-tauri/src/window_outbox_locks.rs");
     const COMMANDS = [
+      "open_secondary_window",
+      "close_secondary_window",
+      "title_secondary_window",
+      "window_outbox_lock",
       "engine_status",
       "engine_request",
       "engine_configure",
@@ -1355,7 +1370,7 @@ describe("the Rust side", () => {
       // has to name the runtime it belongs to, or the handler cannot be built for one.
       expect(
         engine + hostModule + defaultMailModule + omarchyModule + updaterModule + launchModule + textScaleModule + previewModule +
-          renderedLinksModule + droppedFilesModule + shellLanguageModule,
+          renderedLinksModule + droppedFilesModule + shellLanguageModule + secondaryWindowModule + outboxLocksModule,
         `${command} is not defined`,
       ).toMatch(new RegExp(`fn ${command}[<(]`));
       expect(engine, `${command} is not registered`).toMatch(
@@ -1365,6 +1380,11 @@ describe("the Rust side", () => {
         `allow-${command.replace(/_/g, "-")}`,
       );
     }
+
+    const request = engine.slice(engine.indexOf("fn engine_request<"));
+    expect(request.indexOf("window_engine_request_allowed(window.label(), &method, &url)")).toBeGreaterThan(0);
+    expect(request.indexOf("window_engine_request_allowed(window.label(), &method, &url)"))
+      .toBeLessThan(request.indexOf("engine.request(EngineRequest"));
 
     // The window names a key, a sign-in challenge or an approval request. The two
     // Settings handoff arguments identify the configured server and confirmed account.
@@ -1389,8 +1409,22 @@ describe("the Rust side", () => {
     /* And no OTHER core permission crept in beside it. A capability is a list somebody edits,
        and `core:` is the prefix that grants the runtime's own APIs — the filesystem, the shell,
        the window, the updater — none of which this window has any business reaching. */
-    const core = [...engine.matchAll(/"(core:[a-z-]+:[a-z-]+)"/g)].map((m) => m[1]!);
-    expect(core).toEqual(["core:event:allow-listen"]);
+    const capabilities = [...engine.matchAll(/const (\w+_CAPABILITY): &str = r#"([\s\S]*?)"#;/g)];
+    expect(capabilities.map((match) => match[1])).toEqual([
+      "LOCAL_ENGINE_CAPABILITY", "SECONDARY_PRODUCT_CAPABILITY", "READING_WRITING_CAPABILITY",
+    ]);
+    for (const [, name, contents] of capabilities) {
+      const capability = JSON.parse(contents!) as { windows: string[]; permissions: string[] };
+      expect(capability.permissions.filter((permission) => permission.startsWith("core:")), name)
+        .toEqual(["core:event:allow-listen"]);
+      if (name === "LOCAL_ENGINE_CAPABILITY") {
+        expect(capability.windows).toEqual(["main"]);
+      } else {
+        expect(capability.permissions).not.toContain("allow-window-ready");
+        expect(capability.permissions).not.toContain("allow-update-poll");
+        expect(capability.permissions).not.toContain("allow-mailto-claim");
+      }
+    }
 
     // Nothing in `main.rs`, still. The registration is a call into `engine.rs`, which the default
     // build does not compile — so "the published shell registers no commands" stays a fact about a
@@ -1825,11 +1859,19 @@ describe("the Rust side", () => {
     expect(engine).toMatch(/match options\.open\(&path\) \{\s*Ok\(mut file\) => \{\s*let written = fill\(&mut file\)[\s\S]{0,900}?drop\(file\);\s*let _ = fs::remove_file\(&path\);/);
     /* THE WINDOW CANNOT NAME A FILE FOR THE ENGINE TO WRITE: the save's target header is dropped
        from every window request at the one command that forwards them. */
-    const request = /^fn engine_request\([\s\S]+?^\}/m.exec(engine)?.[0] ?? "";
+    const status = engine.split("fn engine_status<R:")[1]?.split("/// Choose a door")[0] ?? "";
+    expect(status).toContain("crate::secondary_window::session(window.label())");
+    expect(status).toContain('{"state": "stopped", "mode": null, "windowSessionEnded": true}');
+    expect(status).toMatch(/if bound\.is_some\(\) && engine\.is_none\(\) \{\s*return expired\(\);/);
+    expect(status).toMatch(/shell\.calendar_engine\(session\)\.is_none_or\(\|current\| !Arc::ptr_eq\(&current, &engine\)\)/);
+    expect(read("src/DesktopGate.tsx")).toMatch(/if \(serving\?\.windowSessionEnded\)/);
+    const request = /^fn engine_request<R: tauri::Runtime>\([\s\S]+?^\}/m.exec(engine)?.[0] ?? "";
     const command = request.replace(/^\s*\/\/.*$/gm, "");
     expect(command).toMatch(
-      /expected_calendar_session: Option<u64>,\s*\) -> Result<tauri::ipc::Response, String> \{\s*let body = window_request_body\(body, body_text, body64\)\?;\s*let headers = window_headers\(headers\);\s*let engine = match expected_calendar_session \{\s*Some\(session\) => shell\.calendar_engine\(session\)\.ok_or\("the calendar session changed"\)\?,\s*None => shell\.engine\(\),\s*\};\s*let answer = engine\.request\(EngineRequest \{ method, url, headers, body \}\)\?;/,
+      /let body = window_request_body\(body, body_text, body64\)\?;\s*let headers = window_headers\(headers\);/,
     );
+    expect(command).toMatch(/let session = bound_session\.or\(expected_calendar_session\);\s*let engine = match session \{\s*Some\(session\) => shell\.calendar_engine\(session\)\.ok_or\("the calendar session changed"\)\?,\s*None => shell\.engine\(\),\s*\};/);
+    expect(command).toMatch(/let answer = engine\.request\(EngineRequest \{ method, url, headers, body \}\)\?;/);
     expect(command.match(/\.request\(/g)).toHaveLength(1);
     expect(engine).toMatch(
       /fn window_headers\(headers: Vec<\(String, String\)>\) -> Vec<\(String, String\)> \{\s*headers\s*\.into_iter\(\)\s*\.filter\(\|\(name, _\)\| !name\.trim\(\)\.eq_ignore_ascii_case\(ATTACHMENT_FILE_TARGET_HEADER\)\)\s*\.collect\(\)\s*\}/,
@@ -2952,13 +2994,19 @@ describe("the menu bar", () => {
   it("navigates by emitting a view id, and grants the window no way to emit back", () => {
     const menu = read("src-tauri/src/menu.rs");
     expect(menu).toMatch(/MENU_NAVIGATE_EVENT: &str = "menu:navigate"/);
-    expect(menu).toMatch(/app\.emit\(MENU_NAVIGATE_EVENT, view\)/);
+    expect(menu).toMatch(/app\.emit_to\(menu_window\(app\), MENU_NAVIGATE_EVENT, view\)/);
+    expect(menu).toMatch(/app\.emit_to\(menu_window\(app\), MENU_COMMAND_EVENT, command\)/);
+    expect(menu).toMatch(/eligible && window\.is_focused\(\)\.unwrap_or\(false\)/);
+    expect(menu).toMatch(/label == "main" \|\| label\.starts_with\("secondary-mail-"\) \|\| label\.starts_with\("secondary-cal-"\)/);
     // No script evaluation and no window location: the shell says where, never how.
     expect(menu).not.toMatch(/eval_script|set_url|window\.location/);
 
     // The frontend listens for the SAME name and refuses a payload it does not recognise.
     const native = read("src/native.ts");
     expect(native).toMatch(/MENU_NAVIGATE_EVENT = "menu:navigate"/);
+    expect(native).toMatch(/target: windowEventTarget\(\)/);
+    expect(native).toMatch(/metadata\?\.currentWindow\?\.label/);
+    expect(read("src/update.ts")).toMatch(/onShellAsk[\s\S]*target: windowEventTarget\(\)/);
     expect(native).toMatch(/plugin:event\|listen/);
     expect(native).not.toMatch(/plugin:event\|emit/);
 

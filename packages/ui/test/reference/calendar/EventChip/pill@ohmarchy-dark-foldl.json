@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 200, 22],
   "clip": [24, 24, 200, 22],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "foldl",
     "face": "ohmarchy",
@@ -38,7 +38,7 @@
   ],
   "paints": [
     { "boxShadow": "oklch(0.83 0.085 151.7) 0px 0px 0px 1px inset" },
-    { "backgroundColor": "oklch(0.83 0.085 151.7)" }
+    { "after.backgroundColor": "oklch(0.83 0.085 151.7)", "after.opacity": "0.88" }
   ],
   "nodes": [
     {
@@ -63,7 +63,7 @@
       "text": [{ "said": "Makersfest", "type": 0 }],
       "surfaces": [
         { "box": [0, 0, 200, 22], "paint": 0 },
-        { "box": [8, 7, 8, 8], "paint": 1 }
+        { "box": [8, 7, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],

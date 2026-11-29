@@ -1,3 +1,5 @@
+import type { ReserveWindow } from "@ohmail/app/frame";
+import { closeSecondaryWindow, focusSecondaryComposer, openSecondaryWindow, titleSecondaryWindow } from "./native.js";
 import type { CloudSessionWire } from "./cloud-session.js";
 /**
  * THE DESKTOP WINDOW'S FRAME: the host built from the door in force, and the mail's places in it over the mail
@@ -123,6 +125,7 @@ export interface DesktopFrameProps {
   firstRunOpen: boolean;
   firstRun: FirstRunHost | undefined;
   takesMailLinks: boolean;
+  companion?: boolean;
   scope: string;
   liveNoticeScope?: () => string | null;
   onUnread: (unread: number) => void;
@@ -131,6 +134,11 @@ export interface DesktopFrameProps {
   links: LinkSlot;
   connection: Signal<HostConnectionState | null>;
 }
+
+const reserveDesktopWindow: ReserveWindow = (target) => ({
+  open: (files) => openSecondaryWindow(files && target.kind === "compose" ? { ...target, files: true } : target),
+  cancel: () => {},
+});
 
 function DesktopAboutPane() {
   const about = useFrame().host.features.about;
@@ -495,7 +503,8 @@ export function DesktopFrame(p: DesktopFrameProps) {
       settings: () => readDesktopCalendarSettings(noticeSession),
       setup: {
         ...calendarSetupPortOf(desktopCalendarSetup(noticeSession), () => engine.syncOnce(), () => crypto.randomUUID()),
-        ...(managed ? {
+        ...(p.companion ? { connect: NONE, signInAgain: NONE, remove: NONE, saveSettings: NONE } : {}),
+        ...(managed && !p.companion ? {
           oauthInBrowser: true,
           startOAuth: async (provider) => {
             if (p.liveNoticeScope?.() !== p.scope) return "start_failed";
@@ -508,7 +517,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       held: () => engine.calendarHeld(),
       load: NONE,
     });
-  }, [hostedAccount, managed, p.sessionRefused, noticeSession, p.engine, p.scope, p.liveNoticeScope, openServerPane]);
+  }, [hostedAccount, managed, p.companion, p.sessionRefused, noticeSession, p.engine, p.scope, p.liveNoticeScope, openServerPane]);
   useLayoutEffect(() => {
     if (calendar === NONE) return;
     const stop = calendar.activate();
@@ -570,7 +579,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       gapLetters: gapLettersOverBridge,
       liveBody: p.liveBody,
       away: awayFeed?.wire ?? awayOverBridge,
-      profileImport: profileImportOverBridge,
+      profileImport: p.companion ? NONE : profileImportOverBridge,
       images: localImageDoor,
       olderBody: olderBodyOverBridge,
       folderSummary: async (id) => {
@@ -591,13 +600,13 @@ export function DesktopFrame(p: DesktopFrameProps) {
       calendar,
     },
     features,
-    notifications: { ...desktopNotificationHost, emitter: noticeEmitter, liveNoticeScope: p.liveNoticeScope },
+    notifications: p.companion ? NONE : { ...desktopNotificationHost, emitter: noticeEmitter, liveNoticeScope: p.liveNoticeScope },
+    badge: p.companion ? NONE : p.onUnread,
     frame: calendar !== NONE && managed ? { ...frame, calendar: calendarEntry }
       : calendarNotice === null ? frame : {
       ...frame,
       calendar: { ...calendarEntry, notice: { fragment: calendarNotice.fragment, place: calendarNoticePlace } },
     },
-    badge: p.onUnread,
     language,
     /* The webview's new-window request, which the shell opens in the person's own browser, on a press alone. */
     openLink: browserOpenLink,
@@ -612,7 +621,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
     hostConnection: p.connection,
     linkIn: p.links,
   }), [p.engine, p.liveBody, status, session, p.sessionRefused, hostLabel, p.manageOffered, storage, mayLinkOut,
-    p.takesMailLinks, p.scope, p.liveNoticeScope, noticeEmitter, p.account, awayFeed, draftReply, p.firstRun, connect, mailboxes, hasScreening,
+    p.takesMailLinks, p.companion, p.scope, p.liveNoticeScope, noticeEmitter, p.account, awayFeed, draftReply, p.firstRun, connect, mailboxes, hasScreening,
     features, p.onUnread, language, p.connection, p.links, calendar, calendarNotice,
     frame]);
 
@@ -621,7 +630,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       <DesktopInstallContext.Provider value={install}>
       <DesktopMailboxContext.Provider value={mailboxPane}>
       <DesktopAiCreditsContext.Provider value={p.aiCredits}>
-        <MailFrame host={host} />
+        <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
       </DesktopAiCreditsContext.Provider>
       </DesktopMailboxContext.Provider>
     </DesktopInstallContext.Provider>

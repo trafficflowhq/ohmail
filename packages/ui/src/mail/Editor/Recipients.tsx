@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Button, Tag } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { RecipientChip, type RecipientPerson } from "./RecipientChip.js";
@@ -14,6 +14,8 @@ export interface RecipientLine {
   /** What is being typed after the last person. */
   typed: string;
 }
+
+export type RecipientFocus = { person: string } | { line: string };
 
 export interface RecipientsProps {
   /**
@@ -64,7 +66,11 @@ export interface RecipientsProps {
   onPaste?: (line: string, text: string) => void;
   onRemove?: (person: string) => void;
   /** A press without a move: the person's own menu. */
-  onPerson?: (person: string, anchor: HTMLElement) => void;
+  onPerson?: (person: string, anchor: HTMLElement, keyboard: boolean) => void;
+  /** The person whose menu is open. */
+  openPerson?: string;
+  /** Focus a chip or an input after the new recipient rows render. Consumed once. */
+  focusAfterChange?: RefObject<RecipientFocus | null>;
   /** A person lands in `line`, as the `index`-th of the people already there. */
   onMove?: (person: string, to: Landing) => void;
   /** A drag starts: the app opens the lines that are not shown, so there is a place to land. */
@@ -80,16 +86,19 @@ export function Recipients(props: RecipientsProps) {
   const { onType, onCommit, onRemove, onPerson, onMove } = props;
   const said = useId();
   const root = useRef<HTMLDivElement | null>(null);
-  const keep = useRef<string | null>(null);
+  const ownFocus = useRef<RecipientFocus | null>(null);
+  const keep = props.focusAfterChange ?? ownFocus;
   const drag = useRecipientDrag(root, { locked, onMove, onLift: props.onLift });
 
   const whoOf = (id: string) => findIn(root.current, "person", id);
   const typeOf = (line: string) => findIn(root.current, "type", line);
-  /* The keys stay on the person that moved. */
+  /* The old chip may have left the DOM. Find the focus target in the new rows. */
   useLayoutEffect(() => {
-    if (!keep.current) return;
-    whoOf(keep.current)?.focus({ preventScroll: true });
+    const next = keep.current;
     keep.current = null;
+    if (!next) return;
+    const target = "person" in next ? whoOf(next.person) : typeOf(next.line);
+    target?.focus({ preventScroll: true });
   });
 
   const personKey = (e: KeyboardEvent<HTMLElement>, line: RecipientLine, at: number, l: number) =>
@@ -128,7 +137,10 @@ export function Recipients(props: RecipientsProps) {
                   locked={locked}
                   said={refusal ? said : undefined}
                   lifted={drag.lifted?.id === person.id}
-                  onPress={(anchor) => (drag.moved() ? undefined : onPerson?.(person.id, anchor))}
+                  expanded={onPerson ? props.openPerson === person.id : undefined}
+                  onPress={(anchor, keyboard) => {
+                    if (!drag.moved()) onPerson?.(person.id, anchor, keyboard);
+                  }}
                   onRemove={() => {
                     onRemove?.(person.id);
                     typeOf(line.id)?.focus({ preventScroll: true });
@@ -280,7 +292,7 @@ function personKeyOf(
   e: KeyboardEvent<HTMLElement>,
   { lines, line, at, l }: { lines: readonly RecipientLine[]; line: RecipientLine; at: number; l: number },
   to: Pick<RecipientsProps, "onMove" | "onRemove"> & {
-    keep: { current: string | null };
+    keep: RefObject<RecipientFocus | null>;
     whoOf: (id: string) => HTMLElement | undefined;
     typeOf: (line: string) => HTMLElement | undefined;
   },
@@ -288,7 +300,7 @@ function personKeyOf(
   const person = line.people[at]!;
   const move = (where: Landing) => {
     e.preventDefault();
-    to.keep.current = person.id;
+    to.keep.current = { person: person.id };
     to.onMove?.(person.id, where);
   };
   if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {

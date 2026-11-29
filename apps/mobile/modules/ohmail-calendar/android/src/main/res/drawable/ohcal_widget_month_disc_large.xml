@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:width="24dp" android:height="24dp" android:gravity="top|center_horizontal"
+    android:drawable="@drawable/ohcal_widget_week_disc" />
+</layer-list>

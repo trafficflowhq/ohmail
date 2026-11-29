@@ -1210,6 +1210,8 @@ export interface SyncSchedulerOptions {
    * unsubscribe. A subscribe that throws leaves the tab polling.
    */
   pushWakes?: ((onWake: () => void) => () => void) | null;
+  /** A confirmed write from another window against the same local engine. */
+  localWakes?: (onWake: () => void) => () => void;
   /** The hidden cadence; {@link HIDDEN_POLL_MS} unless a test shrinks it. */
   hiddenPollMs?: number;
   /** The safety cadence under a healthy stream; {@link WAKE_SAFETY_POLL_MS} unless a test shrinks it. */
@@ -2153,6 +2155,7 @@ export function startSyncScheduler(
     report("ohmail: the push wake could not be heard — polling", err);
   }
 
+  const stopLocalWakes = options.localWakes?.(wake);
   connectStream();
   publish();
   void tick();
@@ -2162,6 +2165,7 @@ export function startSyncScheduler(
     REVIVERS.delete(revive);
     stopHearingRenewals?.();
     stopHearingPushes?.();
+    stopLocalWakes?.();
     disarm();
     closeStream();
     // The eager body pass is fire-and-forget behind the drain and NOT gated (fetchBodies is a

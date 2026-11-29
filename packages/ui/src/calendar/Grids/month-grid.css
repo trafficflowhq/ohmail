@@ -3,6 +3,7 @@
   .oh-mo {
     --oh-mo-pad: 0 var(--s2) var(--s2);
     --oh-mo-cols: repeat(7, minmax(0, 1fr));
+    --oh-mo-rule-z: 1;
     padding: var(--oh-mo-pad);
   }
   .oh-mo-wd {
@@ -49,23 +50,38 @@
     min-height: 0;
     padding: var(--oh-mo-week-pad);
   }
-  /* The line over a week: a row of dots on paper, a rule on ohmarchy. None over the first. */
-  .oh-mo-week::before {
+  .oh-mo-week::before,
+  .oh-mo-ground ~ .oh-mo-ground::before {
     content: "";
     position: absolute;
-    top: 0;
-    right: 4px;
-    left: 4px;
-    height: 2px;
-    background-image: radial-gradient(circle at 1px 1px, var(--rule) 1px, transparent 1.3px);
-    background-size: 6px 2px;
+    z-index: var(--oh-mo-rule-z);
+    background: var(--cal-rule-color);
+    pointer-events: none;
+  }
+  .oh-mo-week::before {
+    inset: 0 0 auto;
+    height: var(--cal-rule-width);
+    mask-image: var(--oh-cal-rule-across);
   }
   .oh-mo-weeks:not([data-run]) > .oh-mo-week:first-child::before {
     display: none;
   }
-  :root[data-face="ohmarchy"] .oh-mo-week::before {
-    height: var(--oh-hair);
-    background: var(--rule);
+  /* The wash reaches the week edges independently of the day’s controls. */
+  .oh-mo-ground {
+    --oh-mo-ground: var(--sheet);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .oh-mo-ground[data-weekend] {
+    --oh-mo-ground: var(--cal-weekend-sheet);
+    background: var(--oh-mo-ground);
+  }
+  .oh-mo-ground ~ .oh-mo-ground::before {
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--cal-rule-width);
+    mask-image: var(--oh-cal-rule-down);
   }
   .oh-mo-cell {
     --oh-mo-cell-out: 0 0 -4px;
@@ -168,13 +184,13 @@
   }
 
   /* The run: the weeks scroll as one list, each at its own place, and only those near the view are there.
+     Snapping to the recycled rows can make the browser scroll again each time the rows change.
      The days of the other months step back under a veil. */
   .oh-mo-weeks[data-run] {
     position: relative;
     display: block;
     overflow: hidden auto;
     overflow-anchor: none;
-    scroll-snap-type: y proximity;
     overscroll-behavior: contain;
     scrollbar-width: none;
   }
@@ -198,21 +214,22 @@
     right: 0;
     left: 0;
     height: var(--oh-mo-rowh);
-    scroll-snap-align: start;
   }
-  .oh-mo-run .oh-mo-cell::after {
+  .oh-mo-run .oh-mo-ground::after {
     --oh-mo-veil-z: 2;
     content: "";
     position: absolute;
-    inset: 0;
+    inset: var(--cal-rule-width) 0 0;
     z-index: var(--oh-mo-veil-z);
-    border-radius: inherit;
-    background: var(--sheet);
+    background: var(--oh-mo-ground);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--d-fade) var(--e-std);
   }
-  .oh-mo-run .oh-mo-cell[data-out]::after {
+  .oh-mo-run .oh-mo-ground ~ .oh-mo-ground::after {
+    inset-inline-start: var(--cal-rule-width);
+  }
+  .oh-mo-run .oh-mo-ground[data-out]::after {
     opacity: 0.5;
   }
   .oh-mo-run .oh-mo-n {

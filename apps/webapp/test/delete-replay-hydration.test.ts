@@ -13,6 +13,7 @@ import de from "../messages/de.json";
 import {
   armDeleteIntent,
   deleteIntentsKey,
+  disarmDeleteIntent,
   takeDeleteIntents,
 } from "@ohmail/app-logic/press/delete-intents";
 import {
@@ -187,6 +188,43 @@ beforeEach(() => { window.localStorage.clear(); });
 afterEach(() => { window.localStorage.clear(); globalThis.fetch = originalFetch; });
 
 describe("the boot replay waits for the mirror, and keeps what it could not settle", () => {
+  it("leaves a live Undo with its owner and replays it when that renderer is gone", async () => {
+    const at = Date.now();
+    armDeleteIntent({ id: "press-live", messageIds: ["m1"], at, owner: "renderer", undoUntil: at + UNDO_MS }, null);
+    const dispatch = vi.fn(async () => ({ status: "confirmed" }));
+    const env = { hydrated: async () => {}, tell: vi.fn(), copy: copyOf(t) };
+    replayDeleteIntents(dispatch, at + UNDO_MS + 1, null, undefined, {
+      ...env, liveOwners: async () => new Set(["renderer"]),
+    });
+    await settle();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(takeDeleteIntents(at + UNDO_MS + 1, null)).toHaveLength(1);
+
+    replayDeleteIntents(dispatch, at + 2, null, undefined, { ...env, liveOwners: async () => new Set() });
+    await settle();
+    expect(dispatch.mock.calls).toEqual([["m1", "press-live"]]);
+    expect(takeDeleteIntents(at + 2, null)).toEqual([]);
+  });
+
+  it("rereads the journal after the Undo interval when it cannot check liveness", async () => {
+    vi.useFakeTimers();
+    try {
+      const at = Date.now();
+      armDeleteIntent({ id: "taken-back", messageIds: ["m1"], at, undoUntil: at + UNDO_MS }, null);
+      armDeleteIntent({ id: "still-owed", messageIds: ["m2"], at, undoUntil: at + UNDO_MS }, null);
+      const dispatch = vi.fn(async () => ({ status: "confirmed" }));
+      replayDeleteIntents(dispatch, at, null);
+      await vi.advanceTimersByTimeAsync(UNDO_MS - 1);
+      expect(dispatch).not.toHaveBeenCalled();
+      disarmDeleteIntent("taken-back", null);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(dispatch.mock.calls).toEqual([["m2", "still-owed"]]);
+      expect(takeDeleteIntents(at + UNDO_MS, null)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("(1) A REPLAY BEFORE HYDRATION CARRIES THE INTENT, and the delete lands once the mirror is read", async () => {
     /* The reported sequence, end to end. The row is on disk and not yet in memory; the replay
        runs at mount, which is where it has always run. At HEAD it dispatched into the empty

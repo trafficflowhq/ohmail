@@ -1,0 +1,24 @@
+<resources>
+  <string name="ohcal_widget_next">Next</string>
+  <string name="ohmail_widget_ohbox">Ohbox</string>
+  <string name="ohmail_widget_doorbell">Doorbell</string>
+  <string name="ohmail_widget_answer_later">Answer Later</string>
+  <string name="ohmail_widget_no_mailbox">No mailbox</string>
+  <string name="ohmail_widget_all_read">All read</string>
+  <string name="ohmail_widget_answered">All answered</string>
+  <string name="ohcal_widget_waiting">%d to answer</string>
+  <string name="ohcal_widget_join">Join</string>
+  <string name="widget_select_account">Account</string>
+  <string name="widget_account_number">Account %d</string>
+  <string name="widget_no_account">No account</string>
+  <string name="widget_open_mail">Show names and subjects</string>
+  <string name="ohmail_widget_news">News %d</string>
+  <string name="ohmail_widget_receipts">Receipts %d</string>
+  <string name="ohmail_widget_later">Later %d</string>
+  <string name="widget_connect">Connect</string>
+  <string name="ohcal_widget_no_calendar">No calendar.</string>
+  <string name="ohcal_widget_connect">Connect a calendar</string>
+  <string name="widget_open">Open</string>
+  <string name="ohmail_widget_checked">Checked %1$s</string>
+  <string name="ohmail_widget_offline">Offline</string>
+</resources>

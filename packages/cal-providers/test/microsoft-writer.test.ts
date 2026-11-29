@@ -16,6 +16,8 @@ import { startMsDouble } from "./support/ms-double.mjs";
 import { draftRepeatSupported, recurrenceFor } from "../src/repeat-shapes.js";
 import { caseText, coreDays, DRAFT_PROOF_CASES, PROOF_NOW } from "./support/repeat-proof.js";
 
+import { autumnTrip, expectAutumnTrip, expectTimedTrip, timedTrip } from "./support/timed-trip.js";
+
 const NOW = Date.UTC(2026, 10, 15, 9, 0, 0);
 const KEY = "0123456789abcdef0123456789abcdef";
 const zones = intlZones();
@@ -368,4 +370,16 @@ it("sends a multi-day selection with an exclusive midnight end in Graph", async 
     start: { dateTime: "2026-10-24T00:00:00", timeZone: "UTC" },
     end: { dateTime: "2026-10-27T00:00:00", timeZone: "UTC" },
   });
+});
+
+it.each([
+  ["both dates of a repeating timed trip", timedTrip, expectTimedTrip],
+  ["the exact end of a repeating trip across the fall clock change", autumnTrip, expectAutumnTrip],
+] as const)("writes and reads %s", async (_name, trip, checkTrip) => {
+  const written = await writer.create(signedIn(), studio, { key: { hex: KEY }, event: draft(trip) }, never);
+  const created = written.ok ? written.items[0] : undefined;
+  expect(created?.kind).toBe("upsert");
+  if (created?.kind !== "upsert") return;
+  const [item] = await held(created.id);
+  checkTrip(item?.kind === "upsert" ? item.event : undefined);
 });

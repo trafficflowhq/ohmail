@@ -4,15 +4,8 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 
-export function verifiedCallLink(value: string | null | undefined): string | null {
-  if (!value || !/^https:\/\/[^/]/.test(value) || /[\s\p{Cc}\\]/u.test(value)) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+import { verifiedCallLink } from "@ohmail/app-logic/calendar";
+export { verifiedCallLink } from "@ohmail/app-logic/calendar";
 
 export function useEventCall(event: CalendarEventFace) {
   const { host } = useFrame();

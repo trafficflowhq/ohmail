@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { RefusalLine } from "@ohmail/ui/base";
 import { ListLine } from "@ohmail/ui/mail";
-import { readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { addDays, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useInvitationAnswer } from "../invitations/EventAnswers.js";
 import { useAgendaPanel } from "./use-agenda-panel.js";
 import { useEventBrowse } from "./use-event-browse.js";
@@ -16,7 +16,7 @@ import { NONE } from "../host/index.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { useMonthViewport } from "../month/MonthRunScope.js";
 import type { MonthRun } from "../month/use-month-run.js";
-import { useFaces, useSettings, useSources, useWhere, type Where } from "./where.js";
+import { shifted, useFaces, useSettings, useSources, useWhere, type Where } from "./where.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import {
   CalendarFirstStep,
@@ -91,7 +91,15 @@ function CalendarOn({
   const settings = useSettings(port);
   const agendaPanel = useAgendaPanel(route, plan);
   const panelOn = agendaPanel.visible;
-  const where = useWhere(port, route, settings, zone, zones, panelOn);
+  const [dragAnchor, setDragAnchor] = useState<string>();
+  const where = useWhere(
+    port,
+    dragAnchor ? { ...route, sub: dragAnchor } : route,
+    settings,
+    zone,
+    zones,
+    panelOn,
+  );
   const [todayVisit, setTodayVisit] = useState<TodayVisit | null>(null);
   const monthRun = useMonthViewport();
   const found = useFaces(port, sources, monthRun ?? where?.span ?? null, where?.today ?? null, zone, zones);
@@ -148,6 +156,19 @@ function CalendarOn({
       onToday={(top) => {
         setTodayVisit((visit) => ({ id: (visit?.id ?? 0) + 1, place: where.place, top }));
       }}
+      stepDrag={
+        where.place === "day" || where.place === "week"
+          ? (direction) => {
+              const day = where.place === "day";
+              const one = plan.device === "phone" && plan.size === "compact";
+              setDragAnchor(
+                day ? addDays(where.anchor, direction) : shifted("week", where.anchor, direction, one),
+              );
+            }
+          : undefined
+      }
+      temporaryHours={dragAnchor !== undefined}
+      endDrag={() => setDragAnchor(undefined)}
       cursor={cursor}
       create={create}
       openAgendaRow={openAgendaRow}
@@ -168,6 +189,9 @@ export interface CalendarSurfaceProps extends Pick<PaneProps, "route" | "plan" |
   monthRun: MonthRun | null;
   todayVisit: TodayVisit | null;
   onToday: (top: number | undefined) => void;
+  stepDrag?: (direction: -1 | 1) => void;
+  temporaryHours: boolean;
+  endDrag: () => void;
   cursor: number | null;
   create: ReturnType<typeof useNewEvent>;
   openAgendaRow: (id: string, day: string) => void;
@@ -199,7 +223,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
   const body = useRef<HTMLElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const pulse = anchor === today && todayVisit?.place === place ? todayVisit : null;
-  useTodayPulse(body, view, pulse, monthRun?.scrollRef);
+  useTodayPulse(body, view, pulse, monthRun?.scrollElement);
   const invitation = useCalendarInvitation().current;
   const selected = openFace(route, found.events, beside?.events, invitation);
   const insideSheet =
@@ -241,7 +265,8 @@ function CalendarSurface(props: CalendarSurfaceProps) {
               monthRun={monthRun}
               route={route}
               keysHere={keysHere}
-              timeProps={canvas.timeProps}
+              timeProps={{ ...canvas.timeProps, temporaryHours: props.temporaryHours }}
+              createDay={props.create ?? undefined}
               input={input}
               acts={canvas.acts}
               edge={edge}

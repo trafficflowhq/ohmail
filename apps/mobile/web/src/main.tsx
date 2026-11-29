@@ -1,3 +1,4 @@
+import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
 /**
  * THE SHELL'S PAGE: the phone's web view runs this, from the app's own files. `boot` comes first: it
  * finds the bridge and installs the words door before any other module can write to storage. Then
@@ -21,8 +22,9 @@ import { prepareCalendarCopies, unsentDraftsOf, type NoticePermission } from "./
 import { benchDoor, type BenchDoor } from "./bench";
 import { calendarRecordClearer, calendarRecordSender, followWidget } from "./calendar-record";
 import { companionSwitch } from "./companion-switch";
-import { isWidgetGeneration } from "../../src/calendar/opened";
+import { calendarWidgetSelection } from "../../src/calendar/opened";
 import type { LinkInTarget } from "../../src/shell/bridge-kinds";
+import { mailWidgetFragment } from "./mail-widget";
 import { otherAppDoor } from "./other-app";
 import { note, type Bridge } from "./bridge";
 import { readCalendarDevice } from "./calendar-device";
@@ -82,13 +84,33 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   let arrived: LinkInTarget | null = null;
   let widget: string | null = null;
   const widgetListeners = new Set<() => void>();
+  const widgetRefreshListeners = new Set<() => void>();
+  let widgetRevision = 0;
+  let calendarPreviewRevision = 0;
+  const widgetRefresh = {
+    read: () => widgetRevision,
+    readCalendarPreview: () => calendarPreviewRevision,
+    subscribe(changed: () => void) {
+      widgetRefreshListeners.add(changed);
+      return () => { widgetRefreshListeners.delete(changed); };
+    },
+  };
   bridge.on((e) => {
+    if (e.type === "widgetRefresh") {
+      widgetRevision = e.revision;
+      calendarPreviewRevision = e.calendarPreviewRevision;
+      for (const changed of widgetRefreshListeners) changed();
+    }
     if (e.type === "linkIn" && e.target.to !== "compose") arrived = e.target;
-    if (config.app === "ohcal" && e.type === "calendarWidget" && isWidgetGeneration(e.generation)) {
+    if (config.app === "ohcal" && e.type === "calendarWidget" && calendarWidgetSelection(e.generation)) {
       widget = e.generation;
       for (const changed of widgetListeners) changed();
     }
   });
+  const wantsMailWidgetDetails = () =>
+    bridge.request("act", { act: "mail.widget.details" }).then((answer) => answer.mailWidgetDetails === true, () => false);
+  const sendMailWidget = calendarOnly ? undefined : (snapshot: MailWidgetRecord | null) =>
+    bridge.request("act", { act: "mail.widget", snapshot }).then((answer) => answer.mailWidgetKept === true, () => false);
   const sendCalendar = calendarRecordSender(bridge);
   const clearCalendar = calendarRecordClearer(bridge);
   if (__OHMAIL_BENCH__) {
@@ -108,6 +130,15 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     ? `#/cal/${readCalendarDevice(config.scope).opensIn}`
     : config.place;
   const frame = phoneFrameSupplies(mountedPlaces, place, (fragment) => void bridge.request("place", { fragment }).catch(() => {}));
+  bridge.on((event) => {
+    if (calendarOnly || event.type !== "mailWidget") return;
+    const { generation, action } = event;
+    void bridge.request("act", { act: "mail.widget.open", generation, action }).then(({ mailLetter }) => {
+      if (!mailLetter) return;
+      const fragment = mailWidgetFragment(action, mailLetter);
+      if (fragment !== null) frame.address.write(fragment, "push");
+    }).catch(() => undefined);
+  });
   const signals = phoneSignals(bridge, config.facts, () => unsentDraftsOf(engine.read()).length, frame.address);
   const transport = config.app === "ohcal" ? engine.calendarTransport() : null;
   const setup = transport && engine.calendarSetupTransport();
@@ -130,15 +161,26 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       widgetListeners.add(changed);
       return () => { widgetListeners.delete(changed); };
     },
-    open: (generation: string) => !calendar ? Promise.resolve() : followWidget(
-      generation,
-      async (id) => (await bridge.request("act", { act: "calendar.resolve", generation: id })).widget,
-      async () => {
-        const started = Date.now();
-        await engine.syncOnce();
-        if (engine.lastDriveAt() < started) await engine.syncOnce();
-      }, store, timeZone, (fragment) => frame.address.write(fragment, "push"),
-    ),
+    async open(generation: string) {
+      if (!calendar) return;
+      const action = generation.split("/")[1];
+      if (action === "invitations" || action?.startsWith("d") || action?.startsWith("m")) {
+        const { widgetDay, widgetPlace } = await bridge.request("act", { act: "calendar.resolve", generation });
+        if (widgetPlace) frame.address.write(widgetPlace, "push");
+        else if (widgetDay) frame.address.write(`#/cal/day/${widgetDay}`, "push");
+        return;
+      }
+      await followWidget(
+        generation,
+        async (id) => (await bridge.request("act", { act: "calendar.resolve", generation: id })).widget,
+        async () => {
+          const started = Date.now();
+          await engine.syncOnce();
+          if (engine.lastDriveAt() < started) await engine.syncOnce();
+        }, store, timeZone, (fragment) => frame.address.write(fragment, "push"),
+        (href) => { void bridge.request("act", { act: "calendar.join", href }).catch(() => undefined); },
+      );
+    },
   } : undefined;
   const facts = { setting: config.setting, serverName: config.serverName, scope: config.scope, accountId: config.accountId, build: config.build };
   const read = bridgeFetch(bridge, config.scope);
@@ -212,6 +254,9 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
         drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
         noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
         widgets={widgets}
+        widgetRefresh={widgetRefresh}
+        sendMailWidget={sendMailWidget}
+        wantsMailWidgetDetails={wantsMailWidgetDetails}
       />
     </portalRenderer.Provider>,
   );

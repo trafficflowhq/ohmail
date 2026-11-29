@@ -13,4 +13,10 @@ export type { ListSurface, ListSurfaceInput } from "@ohmail/client-engine";
 export { importFloorInWindow } from "@ohmail/client-engine";
 
 // The native bridge uses the same notice text limits as the other surfaces.
-export { cleanNoticeText, type MailNoticeDetails } from "@ohmail/client-engine";
+export { cleanNoticeText, cleanWidgetLine, type MailNoticeDetails } from "@ohmail/client-engine";
+
+export {
+  arrivalMs, consentPartition, foldOhboxRows, FOLDER_OF_VIEW, isOwnSent, messagesIn, ohboxView, presentationReader, screenerSegments, triagePiles,
+} from "@ohmail/client-engine";
+export type { EntityReader } from "@ohmail/client-engine";
+export type { EngineMessage } from "@ohmail/wire";

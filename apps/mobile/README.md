@@ -167,6 +167,7 @@ false, and the person reading the prompt has no way to check it.
 | Key | Why it is there |
 | --- | --- |
 | `NSCameraUsageDescription` | `app/scan.tsx` asks for the camera to read a pairing QR code, and treats a refusal as a state rather than a dead end. Supplied through `expo-camera`'s `cameraPermission` so the string is written once. |
+| `NSFaceIDUsageDescription` | App Lock uses the device’s authentication prompt. Widget previews remain private while the preference is enabled. |
 | `NSPhotoLibraryUsageDescription` | The composer's Attach a photo opens the photo library (`src/compose/attach-native.ts`). `expo-image-picker` is applied whether or not `app.json` lists it, with a generic default; its `photosPermission` gives the sentence, and `locales/<lang>.json` the German. |
 | `ITSAppUsesNonExemptEncryption: false` | The app implements no encryption. Transport is the platform's own HTTPS, credentials sit in the platform Keychain, and the only use of `expo-crypto` is `randomUUID()` for identifiers. Answering here means the question is not asked again on every upload. |
 
@@ -192,10 +193,6 @@ declines rather than one nobody thought about:
   attachment leaves through the share sheet; none of these asks for storage
   access on any Android version. `launchCameraAsync` would want it below
   Android 10, and the app does not call it.
-- **Face ID.** `expo-secure-store` defaults `NSFaceIDUsageDescription` the same
-  way. This app stores refresh tokens with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` and
-  never asks for biometric authentication, so the key is removed with
-  `faceIDPermission: false`.
 - **Contacts, calendar, location.** No API for any of them appears in the app.
 - **Local network.** Nothing browses for services, and a same-network address is
   refused rather than reached (see *Pairing, in one paragraph*). A purpose string
@@ -399,7 +396,7 @@ edge — the desktop dock's shape, at thumb height.
 | `/more` | The desktop rail's lower half: piles, the Folders group while "Use folders" is on, settings, the pairing door — and one honest sentence about search arriving later. |
 | `/folder/[id]` | One of the mailbox's own folders: New / Earlier over the mirror's rows, with a tail that states what is on this phone rather than claiming the folder is empty. |
 | `/triage` **Piles** | Answer Later · Parked · Resurface, counts derived from the items. |
-| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.0.12 (133)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
+| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.0.13 (134)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
 
 Light and dark throughout; reduced motion honoured; 44/48 pt touch targets;
 every row and control carries an accessibility label.

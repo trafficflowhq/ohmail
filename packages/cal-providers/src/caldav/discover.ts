@@ -22,8 +22,8 @@ import { mailAddressOf } from "@ohmail/cal-core";
 import type { Typed } from "../address.js";
 import { MAX_PAGES_PER_CALL } from "../limits.js";
 import type { ProviderRefusal } from "../refusals.js";
-import { addressOf, ask, propfindOf, refuse, tlsAlone, type Refused, type Session } from "./ask.js";
-import { CALDAV, DAV, childrenOf, propOf, type Multistatus } from "./multistatus.js";
+import { addressOf, askDiscovery, propfindOf, refuse, tlsAlone, type Refused, type Session } from "./ask.js";
+import { CALDAV, DAV, childrenOf, discoveryIncomplete, propOf, type Multistatus } from "./multistatus.js";
 
 /* What a person typed, read, is the package's one reading of a typed address (`../address.ts`): the door that takes it asks the same. */
 export { typedAddress, type Typed } from "../address.js";
@@ -77,26 +77,30 @@ const ENDS_THE_SEARCH: ReadonlySet<ProviderRefusal> = new Set<ProviderRefusal>([
   "sign_in_refused", "throttled", "address_invalid", "address_not_allowed", "port_not_allowed", "host_unresolved", "timeout", "connection_failed",
 ]);
 
-type Principal = { readonly ok: true; readonly principal: string } | Refused;
+type Principal = { readonly ok: true; readonly principal: string; readonly incomplete: boolean; readonly retryAfterMs: number | null } | Refused;
 
 async function searchFrom(s: Session, starts: readonly string[]): Promise<Principal> {
   // What is said when no start names a principal: no service, unless a start said something more exact.
   let none: ProviderRefusal = "no_service";
+  let wait = 0;
+  let incomplete = false;
   for (const start of starts) {
-    const asked = await ask(s, "PROPFIND", start, "0", propfindOf("<D:current-user-principal/>"));
+    const asked = await askDiscovery(s, start, "0", propfindOf("<D:current-user-principal/>"));
+    if (s.established) wait = Math.max(wait, asked.retryAfterMs ?? 0);
     if (asked.ok) {
+      if (s.established && discoveryIncomplete(asked.answer)) incomplete = true;
       const who = principalIn(asked.answer, asked.url);
-      if (who === CONFLICT) return refuse("unreadable");
+      if (who === CONFLICT) return refuse("unreadable", wait || null);
       if (who === NOBODY) return refuse("sign_in_refused");
       if (who !== null) {
         s.hosts.names(who, asked.url);
-        return { ok: true, principal: who };
+        return { ok: true, principal: who, retryAfterMs: wait || null, incomplete };
       }
-    } else if (ENDS_THE_SEARCH.has(asked.reason)) return refuse(asked.reason, asked.retryAfterMs);
+    } else if (ENDS_THE_SEARCH.has(asked.reason)) return refuse(asked.reason, asked.reason === "sign_in_refused" ? asked.retryAfterMs : wait || asked.retryAfterMs);
     else if (asked.reason === "host_changed") none = "host_changed";
     else if (asked.reason === "unavailable" && none === "no_service") none = "unavailable";
   }
-  return refuse(none);
+  return refuse(none, wait || null);
 }
 
 /**
@@ -111,19 +115,24 @@ export async function findPrincipal(s: Session, typed: Typed): Promise<(Extract<
   // round, and from here on the sign-in is not sent without TLS either, whatever address an answer names.
   const secure = tlsAlone(s);
   const again = await searchFrom(secure, typed.secured);
-  return again.ok ? { ...again, session: secure } : again;
+  const wait = Math.max(found.retryAfterMs ?? 0, again.retryAfterMs ?? 0) || again.retryAfterMs;
+  return again.ok ? { ...again, retryAfterMs: wait, session: secure }
+    : again.reason === "sign_in_refused" ? again : refuse(again.reason, wait);
 }
 
 /** Step 3: the principal's calendar homes, and the mail addresses the server lists as the person's own. */
-export async function findHomes(s: Session, principal: string): Promise<{ readonly ok: true; readonly homes: readonly string[]; readonly addresses: readonly string[] } | Refused> {
-  const asked = await ask(s, "PROPFIND", principal, "0", propfindOf("<C:calendar-home-set/><C:calendar-user-address-set/>"));
+export async function findHomes(s: Session, principal: string): Promise<{ readonly ok: true; readonly homes: readonly string[]; readonly addresses: readonly string[]; readonly incomplete: boolean; readonly retryAfterMs: number | null } | Refused> {
+  const asked = await askDiscovery(s, principal, "0", propfindOf("<C:calendar-home-set/><C:calendar-user-address-set/>"));
   if (!asked.ok) return refuse(asked.reason, asked.retryAfterMs);
+  const wait = s.established ? asked.retryAfterMs : null;
   const homes = new Set<string>();
+  let incomplete = s.established === true && discoveryIncomplete(asked.answer);
   for (const response of responsesFor(asked.answer, asked.url)) {
     const set = propOf(response, CALDAV, "calendar-home-set");
     for (const href of set === null ? [] : childrenOf(set, DAV, "href")) {
       const home = addressOf(href.text.trim(), asked.url);
       if (home !== null) homes.add(home);
+      else if (s.established) incomplete = true;
     }
   }
   let seen: readonly string[] | undefined;
@@ -132,7 +141,7 @@ export async function findHomes(s: Session, principal: string): Promise<{ readon
     const values = [...new Set(childrenOf(set, DAV, "href").map(({ text }) =>
       /^mailto:/i.test(text.trim()) ? text.trim().toLowerCase() : text.trim()))].sort();
     if (seen && (seen.length !== values.length || seen.some((value, i) => value !== values[i]))) {
-      return refuse("unreadable");
+      return refuse("unreadable", wait);
     }
     seen = values;
     addresses = [...new Set(values.flatMap((value) => {
@@ -140,10 +149,10 @@ export async function findHomes(s: Session, principal: string): Promise<{ readon
       return address && !/[:/\s<>?,]/.test(address) ? [address] : [];
     }))];
   }
-  if (addresses.length > MAX_OWN_ADDRESSES) return refuse("too_large");
+  if (addresses.length > MAX_OWN_ADDRESSES) return refuse("too_large", wait);
   // A principal that names no home is signed in to something that keeps no calendars.
-  if (homes.size === 0) return refuse("no_service");
-  if (homes.size > MAX_HOMES) return refuse("too_large");
+  if (homes.size === 0) return refuse("no_service", wait);
+  if (homes.size > MAX_HOMES) return refuse("too_large", wait);
   for (const home of homes) s.hosts.names(home, asked.url);
-  return { ok: true, homes: [...homes], addresses };
+  return { ok: true, homes: [...homes], addresses, retryAfterMs: wait, incomplete };
 }

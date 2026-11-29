@@ -7,8 +7,8 @@
  *
  * The reads made before an account is bound are the roster's (`roster.ts`), of `cal_connections`.
  */
-import { and, eq } from "drizzle-orm";
-import { AccountErasedError, MailboxErasedError, bindDb, calConnections, fencedAccountWrite, type LedgerTx, type Tx } from "@trafficflow/db";
+import { and, eq, sql } from "drizzle-orm";
+import { AccountErasedError, MailboxErasedError, bindDb, calCalendars, calConnections, fencedAccountWrite, type LedgerTx, type Tx } from "@trafficflow/db";
 import { CalendarConnectionGone, fencedConnectionWrite, sweepCalendarConnectionStep } from "@trafficflow/db/calendar";
 import { dialect } from "@trafficflow/db/dialect";
 
@@ -73,6 +73,14 @@ export function unboundPool(pool: CalendarPool): Tx {
  */
 export function passDb(pool: CalendarPool, accountId: string): ConnectionDb {
   return { [BOUND]: bindDb(pool[POOL], { account: accountId }), accountId };
+}
+
+/** An event request claims its calendar's reading before it leaves. Use that evidence when an old fault could come from either path. */
+export async function canRetryLegacyLookup(pool: CalendarPool, key: ConnectionKey, sharedFault: boolean): Promise<boolean> {
+  const [saved] = await passDb(pool, key.accountId)[BOUND]
+    .select({ eventRead: sql<boolean | null>`bool_or(${calCalendars.readOwner} is not null)` }).from(calCalendars)
+    .where(and(eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id)));
+  return saved?.eventRead === false || (saved?.eventRead === true && !sharedFault);
 }
 
 /** Finish one committed disconnect step without opening a provider or consulting the calendar switch. */

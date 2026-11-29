@@ -2869,6 +2869,22 @@ impl Shell {
         })
     }
 
+    /// Attachment commands and the image scheme share the window's live-session boundary.
+    pub(crate) fn with_attachment_window<T>(
+        &self,
+        label: &str,
+        run: impl FnOnce(&Arc<Engine>, u64) -> T,
+    ) -> Option<T> {
+        self.with_live_engine(|live, engine| match live {
+            crate::alerts::Live::Mailbox(_, generation)
+                if label == "main" || crate::secondary_window::session(label) == Some(generation) =>
+            {
+                Some(run(engine, generation))
+            }
+            _ => None,
+        })
+    }
+
     /// What the window renders. See [`status_json`]; this adds the facts only the shell holds.
     pub fn status(&self) -> serde_json::Value {
         let engine = self.engine();
@@ -5158,13 +5174,32 @@ fn status_json(engine: &Engine) -> serde_json::Value {
 
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn engine_status(shell: tauri::State<'_, Arc<Shell>>, alerts: tauri::State<'_, Arc<crate::alerts::Alerts>>) -> serde_json::Value {
+fn engine_status<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    shell: tauri::State<'_, Arc<Shell>>,
+    alerts: tauri::State<'_, Arc<crate::alerts::Alerts>>,
+    outbox: tauri::State<'_, Arc<crate::window_outbox_locks::WindowOutboxLocks>>,
+) -> serde_json::Value {
+    let bound = crate::secondary_window::session(window.label());
+    let expired = || serde_json::json!({"state": "stopped", "mode": null, "windowSessionEnded": true});
+    let engine = bound.and_then(|session| shell.calendar_engine(session));
+    if bound.is_some() && engine.is_none() {
+        return expired();
+    }
     let document = alerts.document();
     let mut status = shell.status();
+    if let Some(document) = outbox.document(window.label()) {
+        status["outboxDocument"] = document.into();
+    }
     if let crate::alerts::Live::Mailbox(scope, session) = shell.live_mailbox() {
         if status["mailboxId"].as_str() == Some(&scope) {
             status["noticeDocument"] = document.into();
             status["noticeSession"] = session.into();
+        }
+    }
+    if let (Some(session), Some(engine)) = (bound, engine) {
+        if shell.calendar_engine(session).is_none_or(|current| !Arc::ptr_eq(&current, &engine)) {
+            return expired();
         }
     }
     status
@@ -5856,6 +5891,97 @@ pub(crate) fn utc_stamp(at: std::time::SystemTime) -> String {
     format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rem / 3_600, rem % 3_600 / 60, rem % 60)
 }
 
+/// The main renderer owns installation settings and the shared sign-in.
+#[cfg(feature = "local-engine")]
+fn window_engine_request_allowed(label: &str, method: &str, url: &str) -> bool {
+    if label == "main" {
+        return true;
+    }
+    if crate::secondary_window::session(label).is_none() {
+        return false;
+    }
+    let Ok(url) = tauri::Url::parse(&absolute_url("http://localhost", url)) else {
+        return false;
+    };
+    let path = url.path();
+    if !window_route_has_canonical_segments(path) {
+        return false;
+    }
+    let path = path.trim_end_matches('/');
+    let path = if path.starts_with("/api/") { &path[4..] } else { path };
+    match label.strip_prefix(crate::secondary_window::PREFIX).and_then(|suffix| suffix.split('-').next()) {
+        Some("reader") => detached_mail_request_allowed(true, method, path),
+        Some("compose") => detached_mail_request_allowed(false, method, path),
+        Some("mail" | "cal") => detached_mail_request_allowed(true, method, path)
+            || companion_product_request_allowed(method, path),
+        _ => false,
+    }
+}
+
+/// Work available on the full product surfaces in addition to the reader and composer.
+/// Settings writes stay in main. A new route requires an explicit grant here.
+#[cfg(feature = "local-engine")]
+fn companion_product_request_allowed(method: &str, path: &str) -> bool {
+    let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
+    match (method.to_ascii_uppercase().as_str(), segments.as_slice()) {
+        ("GET" | "HEAD", ["messages" | "organizer-requests" | "rules" | "search" | "tags" | "tracker-events"]
+            | ["account", "ai" | "screening"] | ["billing", "subscription"] | ["local", "auto-suggest"]
+            | ["mirror", "freshness"]
+            | ["calendar", "connect" | "setup"] | ["attachments", _, "meta"]
+            | ["contacts"] | ["contacts", _] | ["contacts" | "threads", _, "notes"]
+            | ["threads" | "rules", _] | ["screener", "auto-filed" | "held-releases" | "junk" | "stayed" | "unscreened"]
+            | ["screener", "junk", "body" | "search" | "sweep"] | ["screener", "unscreened" | "waiting", "count"]
+            | ["trash", "window"] | ["trash", "window", "body" | "search"]) => true,
+        ("POST", ["folders"] | ["sync", "pull"] | ["calendar", "places", "suggest"]
+            | ["calendar", "proposals"] | ["calendar", "connections", _, "check"]
+            | ["screener", "auto-filed", "undo"] | ["screener", "held-releases", "dismiss"]
+            | ["screener", "junk", "rescue" | "sweep"] | ["local", "mailboxes", "connections", "retry"]
+            | ["local", "window", "search-phases"] | ["mailboxes", _, "gap-letters"]
+            | ["mailboxes", _, "organizer-notice", "dismiss"]) => true,
+        ("PATCH", ["folders" | "tags", _] | ["calendar", "calendars" | "suggestions", _])
+        | ("DELETE", ["folders" | "tags", _] | ["folders", _, "op"] | ["screener", "junk", "rescue", _]) => true,
+        _ => false,
+    }
+}
+
+/// The renderer addresses literal route segments. Refuse alternate spellings the engine would
+/// normalize to another path, while leaving escaped parameters in their original segments.
+#[cfg(feature = "local-engine")]
+fn window_route_has_canonical_segments(path: &str) -> bool {
+    !path.contains("//") && path.match_indices('%').all(|(at, _)| {
+        path.get(at + 1..at + 3).and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            .is_some_and(|byte| !byte.is_ascii_alphanumeric() && !matches!(byte, b'-' | b'.' | b'_' | b'~'))
+    })
+}
+
+/// Reading and writing windows share the mirror, outbox, attachment and draft routes. A reader
+/// can also change a letter, file it, screen a sender or act on a calendar invitation.
+#[cfg(feature = "local-engine")]
+fn detached_mail_request_allowed(reader: bool, method: &str, path: &str) -> bool {
+    let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
+    match (method.to_ascii_uppercase().as_str(), segments.as_slice()) {
+        ("GET" | "HEAD", ["health" | "hello" | "events" | "sync" | "mailboxes" | "consent" | "away-responder" | "img"]
+            | ["sync", "snapshot"] | ["account", "access"] | ["auth", "session"] | ["cloud", "session", "wait"]
+            | ["calendar", "settings" | "sync"] | ["calendar", "sync", "snapshot"] | ["local", "ai"]
+            | ["local", "window", "outbox"] | ["messages", "bodies"]
+            | ["attachments", _] | ["drafts", _] | ["drafts", _, "send-attempt"]) => true,
+        ("POST", ["cloud", "session", "renew"] | ["auth", "reuse-sweeps", "ack"]
+            | ["local", "window", "attention" | "outbox" | "sync-failed" | "consent-read-failed"]
+            | ["attachments", "staging"] | ["sends", "withdraw"] | ["drafts"]
+            | ["drafts", _, "send" | "resolve" | "schedule" | "schedule-with-files"]) => true,
+        ("PUT", ["cloud", "staged-upload", _] | ["drafts", _])
+        | ("DELETE", ["drafts", _] | ["drafts", _, "conditional" | "schedule"]) => true,
+        ("GET" | "HEAD", ["messages", _] | ["messages", _, "attachments" | "body" | "live-body" | "tracker-events"]
+            | ["screener"] | ["folders", _, "summary"])
+        | ("PATCH", ["messages"] | ["messages", _] | ["rules", _])
+        | ("POST", ["messages", _, "attachments", "download-all"] | ["messages", _, "invitation", "answer"]
+            | ["messages", _, "draft" | "load-remote" | "move" | "restore" | "tags" | "triage" | "unsubscribe"]
+            | ["screener", _] | ["tags" | "rules"] | ["calendar", "writes"] | ["calendar", "writes", _, "retry"])
+        | ("DELETE", ["messages", _] | ["rules", _] | ["calendar", "writes", _]) => reader,
+        _ => false,
+    }
+}
+
 /// One request, down the pipe and back.
 ///
 /// `async` is load-bearing rather than decoration: Tauri runs a synchronous command on the main
@@ -5867,7 +5993,8 @@ pub(crate) fn utc_stamp(at: std::time::SystemTime) -> String {
 /// a UTF-8 assumption that attachments break.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn engine_request(
+fn engine_request<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     method: String,
     url: String,
@@ -5877,19 +6004,36 @@ fn engine_request(
     body64: Option<String>,
     expected_calendar_session: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
+    if !window_engine_request_allowed(window.label(), &method, &url) {
+        return Err("this request is unavailable in this window".into());
+    }
     let body = window_request_body(body, body_text, body64)?;
     let headers = window_headers(headers);
     // Read ONCE, into an `Arc` this request holds for its whole life. A reconfigure can replace the
     // engine while this is in flight, and the answer must come from the engine the question went to
     // — re-reading the slot for the reply would deliver it against a different child's bookkeeping.
-    let engine = match expected_calendar_session {
+    use tauri::{Emitter, Manager};
+    let bound_session = crate::secondary_window::session(window.label());
+    if bound_session.zip(expected_calendar_session).is_some_and(|(bound, asked)| bound != asked) {
+        return Err("the window session changed".into());
+    }
+    let session = bound_session.or(expected_calendar_session);
+    let engine = match session {
         Some(session) => shell.calendar_engine(session).ok_or("the calendar session changed")?,
         None => shell.engine(),
     };
+    let wakes = crate::secondary_window::writes_mail_or_calendar(&method, &url);
     let answer = engine.request(EngineRequest { method, url, headers, body })?;
-    if let Some(session) = expected_calendar_session {
+    if let Some(session) = session {
         if shell.calendar_engine(session).is_none_or(|current| !Arc::ptr_eq(&current, &engine)) {
             return Err("the calendar session changed".into());
+        }
+    }
+    if wakes && (200..300).contains(&answer.status) {
+        for (label, _) in window.app_handle().webview_windows() {
+            if label != window.label() && (label == "main" || crate::secondary_window::session(&label).is_some()) {
+                let _ = window.app_handle().emit_to(label, crate::secondary_window::ENGINE_CHANGED, ());
+            }
         }
     }
     let meta = serde_json::json!({
@@ -7495,22 +7639,32 @@ fn downloads_root(downloads: Option<&Path>) -> Result<PathBuf, String> {
 /// own is a string, as it always was.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn save_attachment(
+fn save_attachment<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     attachment_id: String,
     filename: String,
 ) -> Result<String, serde_json::Value> {
+    let label = window.label();
+    let session_ended = || serde_json::Value::String("the attachment session changed".into());
+    let (engine, generation) = shell.with_attachment_window(label, |engine, generation| (Arc::clone(engine), generation))
+        .ok_or_else(session_ended)?;
     let root = attachment_root(shell.paths.app_data.as_deref()).map_err(serde_json::Value::String)?;
     sweep_attachments(&root, ATTACHMENT_KEEP);
     let staged = staging_path(&root).map_err(serde_json::Value::String)?;
-    let saved = stage_attachment(&shell.engine(), &staged, &attachment_id).and_then(|bytes| {
-        downloads_now(&shell.paths)
-            .and_then(|dir| {
-                save_into_downloads_with(&dir, &attachment_file_name(&filename), &mut |file| {
-                    copy_staged(&staged, bytes, file)
+    let saved = stage_attachment(&engine, &staged, &attachment_id).and_then(|bytes| {
+        shell.with_attachment_window(label, |current, live| {
+            if generation != live || !Arc::ptr_eq(current, &engine) {
+                return Err(session_ended());
+            }
+            downloads_now(&shell.paths)
+                .and_then(|dir| {
+                    save_into_downloads_with(&dir, &attachment_file_name(&filename), &mut |file| {
+                        copy_staged(&staged, bytes, file)
+                    })
                 })
-            })
-            .map_err(serde_json::Value::String)
+                .map_err(serde_json::Value::String)
+        }).ok_or_else(session_ended)?
     });
     // The staging file goes whatever happened; one the engine left mid-write is swept within a day.
     let _ = fs::remove_file(&staged);
@@ -8116,7 +8270,37 @@ const LOCAL_ENGINE_CAPABILITY: &str = r#"{
   "identifier": "local-engine",
   "description": "The window may ask the shell about the local engine, send it one request at a time, choose which mailbox this install is for (a pairing's choice provisionally, then kept or undone by one of two commands that name nothing — the shell's own record says which door was replaced), sign out of it, press the failure card's one recovery (the shell removes the engine's own data-directory lock — a path the shell resolves and the window never names — and starts the engine again, refused outright unless the shell has already given up on the engine), press its Try again (the shell starts an engine it has given up on again and removes nothing, refused unless it has given up), ask the engine whether the computer at a pasted pairing link's address is the one that link came from (the window hands over the ORIGIN and the PIN the link carried and no token; on an install that has no door the shell starts an engine for that CANDIDATE in a directory of its own, asks it, and removes that directory afterwards, configuring nothing), hand the shell one notice as one of four kinds of mail notice with its count or closed word, which the shell refuses whole if it holds anything else and words itself in its own language (the window names no title and no text), hand the shell the calendar's alerts for the mailbox it is serving as one set of numbers, ids and labels that replaces the set before and clears when empty (the shell refuses a set of any other scope and any member it does not know, asks again at each alert's minute whether that mailbox is still the one it serves, writes the words itself, and answers only the ids it holds), set the icon's badge, report its own startup and interaction timings as numbers the shell turns into a log line, read the platform's name and the newest lines of the log (no argument), hand back one diagnostic file of the app's own JSON shape for the shell to write beside that log under a name the shell chooses (the shell refuses any other text, and nothing is sent), open one of a fixed list of ohmail.app pages in the user's own browser (naming the page and, for the sign-in page alone, a 43-character commitment the shell validates and appends itself), report the http/https links a surface it draws shows (a message's links, a draft's or a signature's, the account page an answer named), which the shell keeps in a bounded list and opens nothing for (no command takes an address to open: a link reaches that same browser only as the webview's own new-window request on the person's own click, and only when it is one of those links or one of the shell's own constant links), confirm a held press of a link whose label names another site by the token the shell handed it with that link's ask (the window names no address: the shell opens the link it holds, once, and only within two minutes of the press), name one attachment by its id for the shell to have the engine stream into this computer's Downloads folder (the shell picks the folder and the staging file and composes every part of the name; a name already taken is numbered, never overwritten), name one attachment by its id and declared type for the shell to stage for the in-app preview (an image is answered as a token on the shell's own preview scheme, which serves only files the shell staged in its own folder; text comes back inline only under a 2 MiB cap; the window names no path) and release that token when the preview closes, and listen for the shell's own events — including the handoff code an ohmail:// activation carried. It may also drive HOST MODE, entirely through this shell's own commands: read its state, probe the user's own tailnet (tailscale status), arm or disarm publishing the engine's loopback door to that tailnet (tailscale serve — never funnel, pinned by test), read and set this install's start-at-login registration, and open Tailscale's download page — one more constant address the shell owns, the window still naming no URL. It may also CLAIM a mailto: activation the shell is holding (take-once, so a link seeds one compose form and never two), and ask about the OS's DEFAULT MAIL APP through two commands that name nothing: a read of the current handler's state, and a request that takes each platform's own sanctioned path — macOS's consent dialog, the Windows Settings page (one more constant address), xdg-settings on Linux — never a registry write. It may read the app's UPDATE state, press the same button the menu item is, ask for the check the app makes at launch, turn Settings' install-automatically switch on or off, and say that a send waits — a read of the installed version and of what the last check found, a press that checks or restarts into an already-verified payload, a scheduled check that is silent unless it finds something (a press is a person asking and is answered out loud, which is right for a button and wrong once a day for ever), one bool choosing between installing a verified release at the next quit or launch and waiting for a press, and one bool holding every install for at most two minutes while a send waits; it may not name a feed, a version or a path, see a payload or cause an install, and the request, the signature check and the version guard stay in the shell. It may ask for the DESKTOP'S OWN THEME through one read-only command: on an Omarchy system the shell answers the active theme's raw material (the theme's colors.toml, the system's font and gap facts — paths the SHELL names, never the window), and everywhere else it answers nothing. It may say, with no argument, that it has written its open editors after a quit or a close asked it to, which lets that quit go before its bound and can never start or delay one. It may REPORT that its first frame is composed, with that frame's background colour as one #rrggbb string the shell parses strictly: the shell paints the still-hidden window that colour, keeps it for the next launch in one file it names itself, and shows the window. It may set its own TEXT SIZE as one of five percentages, which the shell makes the main window's zoom and keeps for the next launch in one more file it names itself; any other number is refused. It may name the language the shell draws its menu, tray and dialogs in as one of two tags, which the shell keeps in one more file it names itself for the words it draws from the next launch, any other text refused, the answer one bool. It may TAKE, once and within ten seconds, the files a person dropped on it from another program, which the shell saw dropped itself and opened at the take: a command with no argument answers each file's name (never its path), size and type, and a second reads one taken file's next chunk of at most 1 MiB by the token the take answered and the file's place in that answer; a drag the page started is never held, and no file stays open past two minutes. Nothing else: no filesystem path the window may name, no arbitrary shell command, no network, and no other Tauri core API.",
   "windows": ["main"],
-  "permissions": ["allow-engine-status", "allow-engine-request", "allow-engine-configure", "allow-engine-switch-commit", "allow-engine-switch-restore", "allow-engine-logout", "allow-engine-unlock-retry", "allow-engine-start-over", "allow-engine-retry", "allow-host-candidate-probe", "allow-notify", "allow-alerts-set", "allow-set-badge", "allow-ui-vitals", "allow-diagnostic-facts", "allow-diagnostic-save", "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open", "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview", "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-host-state", "allow-tailscale-status", "allow-tailscale-serve-arm", "allow-tailscale-serve-disarm", "allow-autostart-get", "allow-autostart-set", "allow-open-tailscale-download", "allow-mailto-claim", "allow-default-mail-status", "allow-default-mail-request", "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-update-state", "allow-update-press", "allow-update-poll", "allow-update-set-auto", "allow-update-hold", "allow-leave-saved", "allow-window-ready", "allow-set-text-size", "allow-set-shell-language", "core:event:allow-listen"]
+  "permissions": ["allow-open-secondary-window", "allow-close-secondary-window", "allow-window-outbox-lock", "allow-engine-status", "allow-engine-request", "allow-engine-configure", "allow-engine-switch-commit", "allow-engine-switch-restore", "allow-engine-logout", "allow-engine-unlock-retry", "allow-engine-start-over", "allow-engine-retry", "allow-host-candidate-probe", "allow-notify", "allow-alerts-set", "allow-set-badge", "allow-ui-vitals", "allow-diagnostic-facts", "allow-diagnostic-save", "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open", "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview", "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-host-state", "allow-tailscale-status", "allow-tailscale-serve-arm", "allow-tailscale-serve-disarm", "allow-autostart-get", "allow-autostart-set", "allow-open-tailscale-download", "allow-mailto-claim", "allow-default-mail-status", "allow-default-mail-request", "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-update-state", "allow-update-press", "allow-update-poll", "allow-update-set-auto", "allow-update-hold", "allow-leave-saved", "allow-window-ready", "allow-set-text-size", "allow-set-shell-language", "core:event:allow-listen"]
+}"#;
+
+#[cfg(feature = "local-engine")]
+const SECONDARY_PRODUCT_CAPABILITY: &str = r#"{
+  "identifier": "secondary-product",
+  "description": "Full mail and calendar windows may use the opening session, writing, attachments and shell events.",
+  "windows": ["secondary-mail-*", "secondary-cal-*"],
+  "permissions": [
+    "allow-open-secondary-window", "allow-close-secondary-window", "allow-engine-status",
+    "allow-engine-request", "allow-title-secondary-window", "allow-window-outbox-lock", "allow-ui-vitals",
+    "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open",
+    "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview",
+    "allow-dropped-files-take", "allow-dropped-file-chunk", "allow-host-state",
+    "allow-omarchy-theme", "allow-omarchy-theme-refused", "allow-leave-saved", "core:event:allow-listen"
+  ]
+}"#;
+
+#[cfg(feature = "local-engine")]
+const READING_WRITING_CAPABILITY: &str = r#"{
+  "identifier": "secondary-reading-writing",
+  "description": "Bundled reader and composer windows use the current mail session, attachments and shell events. The window commands can only open a bundled product view, close the calling window, or set the calling window's title.",
+  "windows": ["secondary-reader-*", "secondary-compose-*"],
+  "permissions": [
+    "allow-engine-status", "allow-engine-request", "allow-open-secondary-window",
+    "allow-close-secondary-window", "allow-title-secondary-window", "allow-window-outbox-lock", "allow-leave-saved",
+    "allow-open-link", "allow-rendered-links-batch", "allow-link-ask-open",
+    "allow-save-attachment", "allow-stage-attachment-preview", "allow-release-attachment-preview",
+    "allow-dropped-files-take", "allow-dropped-file-chunk",
+    "allow-omarchy-theme", "allow-host-state", "core:event:allow-listen"
+  ]
 }"#;
 
 /// The commands `build.rs` declared to the ACL manifest, baked in at compile time.
@@ -8227,9 +8411,22 @@ pub fn attach<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         .plugin(tauri_plugin_notification::init())
         .on_page_load(|webview, payload| {
             use tauri::Manager;
-            if webview.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-                if let Some(alerts) = webview.app_handle().try_state::<Arc<crate::alerts::Alerts>>() {
+            if !matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                return;
+            }
+            let app = webview.app_handle();
+            let label = webview.label();
+            if label == "main" {
+                if let Some(alerts) = app.try_state::<Arc<crate::alerts::Alerts>>() {
                     alerts.start_document();
+                }
+            }
+            if let Some(locks) = app.try_state::<Arc<crate::window_outbox_locks::WindowOutboxLocks>>() {
+                if locks.start_document(label) {
+                    let shell = app.state::<Arc<Shell>>();
+                    if let crate::alerts::Live::Mailbox(_, generation) = shell.live_mailbox() {
+                        crate::secondary_window::wake_other_windows(app, label, generation);
+                    }
                 }
             }
         })
@@ -8249,6 +8446,9 @@ pub fn attach<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         .invoke_handler(tauri::generate_handler![
             engine_status,
             engine_request,
+            crate::secondary_window::open_secondary_window,
+            crate::secondary_window::close_secondary_window,
+            crate::secondary_window::title_secondary_window,
             engine_configure,
             // A pairing started from a door settles its switch: kept, or the replaced door back.
             engine_switch_commit,
@@ -8288,6 +8488,7 @@ pub fn attach<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
             crate::attachment_preview::release_attachment_preview,
             // Files dropped on the window from another program: taken once with no argument, read
             // in chunks by the take's token (`dropped_files.rs`).
+            crate::window_outbox_locks::window_outbox_lock,
             crate::dropped_files::dropped_files_take,
             crate::dropped_files::dropped_file_chunk,
             // Host mode — the module carries the reasoning; every one of these is granted to the
@@ -8403,7 +8604,10 @@ pub fn manage(app: &tauri::App, shell: Arc<Shell>) {
     app.manage(shell);
     app.manage(crate::attachment_preview::Previews::default());
     // The drop the window may take, before the grant that lets it ask.
-    app.manage(crate::dropped_files::DroppedFiles::default());
+    app.manage(crate::dropped_files::WindowDrops::default());
+    let outbox_locks = Arc::new(crate::window_outbox_locks::WindowOutboxLocks::default());
+    outbox_locks.register("main");
+    app.manage(outbox_locks);
     // The grant, checked before tauri sees it — and this is the ONE startup step that must never
     // abort. Tauri's `add_capability` aborts the process over a permission the compiled manifest
     // lacks (an internal `unwrap()`, unreachable to the `Err` arm below, fatal under
@@ -8415,7 +8619,8 @@ pub fn manage(app: &tauri::App, shell: Arc<Shell>) {
     // has one. This used to be a deliberate panic ("a window that cannot call the bridge renders
     // nothing"); it was wrong twice over — the abort fired inside tauri before it, and a blank
     // window with a log line and a live updater beats a corpse.
-    match resolvable_grant(LOCAL_ENGINE_CAPABILITY, DECLARED_WINDOW_COMMANDS) {
+    for capability in [LOCAL_ENGINE_CAPABILITY, SECONDARY_PRODUCT_CAPABILITY, READING_WRITING_CAPABILITY] {
+    match resolvable_grant(capability, DECLARED_WINDOW_COMMANDS) {
         Ok((grant, missing)) => {
             for permission in &missing {
                 log_line(format_args!(
@@ -8435,5 +8640,6 @@ pub fn manage(app: &tauri::App, shell: Arc<Shell>) {
             "the window's grant could not be read ({reason}); \
              the window will draw but cannot call the shell"
         )),
+    }
     }
 }

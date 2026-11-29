@@ -428,3 +428,20 @@ fn a_take_writes_counts_and_a_failure_to_arm_its_reason() {
         r#"{"service":"shell","event":"dropped_files","armed":false,"reason":"no_window"}"#
     );
 }
+
+#[test]
+fn dropped_files_stay_with_the_receiving_window_and_session() {
+    let windows = WindowDrops::default();
+    let now = Instant::now();
+    let composer = windows.shelf("composer", 1).unwrap();
+    let no_open = |_: &Path| Err((Taken::Unreadable, 0));
+    composer.hold(vec![PathBuf::from("fixture.txt")], now);
+    assert!(windows.shelf("main", 1).unwrap().take_with(now, no_open, no_kind).unwrap().is_null());
+    assert!(!composer.take_with(now, no_open, no_kind).unwrap().is_null());
+    composer.hold(vec![PathBuf::from("fixture.txt")], now);
+    assert!(windows.shelf("composer", 2).unwrap().take_with(now, no_open, no_kind).unwrap().is_null());
+    assert!(windows.shelf("composer", 1).unwrap().take_with(now, no_open, no_kind).unwrap().is_null());
+    composer.hold(vec![PathBuf::from("fixture.txt")], now);
+    windows.forget("composer");
+    assert!(windows.shelf("composer", 1).unwrap().take_with(now, no_open, no_kind).unwrap().is_null());
+}

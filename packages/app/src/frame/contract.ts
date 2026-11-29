@@ -371,6 +371,7 @@ export interface FrameCommands {
   event(ref: EventRef | null): void;
   switchProduct(to: Product, calendarHome?: CalendarPlaceId): void;
   closeCalendarSettings(): void;
+  calendarDraftHome(): RouteTarget;
 }
 export interface FrameApi {
   /** The product the route stands in. */

@@ -2,7 +2,7 @@ import { clockTime, dayShort, daySpanOf, eventTimeOf, type ZoneSource } from "@o
 import type { CalendarTime } from "@ohmail/wire";
 import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
-import type { EventDraft } from "./event-draft.js";
+import { endDayOf, type EventDraft } from "./event-draft.js";
 
 export function guestNames(names: readonly string[], locale: string, t: Text, shorten = true): string {
   const list =
@@ -12,9 +12,27 @@ export function guestNames(names: readonly string[], locale: string, t: Text, sh
   return new Intl.ListFormat(locale === "en" ? "en-GB" : locale).format(list);
 }
 
-export function draftWhen({ day, allDay, from, to }: EventDraft, locale: string): string {
-  const date = dayShort(day, locale);
-  return allDay ? date : `${date}, ${from}–${to}`;
+export function elapsedWords(minutes: number, locale: string) {
+  const units = [
+    ["day", Math.floor(minutes / 1440)],
+    ["hour", Math.floor(minutes / 60) % 24],
+    ["minute", minutes % 60],
+  ] as const;
+  return new Intl.ListFormat(locale, { type: "unit" }).format(
+    units.flatMap(([unit, value]) =>
+      value
+        ? [new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(value)]
+        : [],
+    ),
+  );
+}
+
+export function draftWhen(draft: EventDraft, locale: string): string {
+  const date = dayShort(draft.day, locale);
+  if (draft.allDay) return date;
+  const end = endDayOf(draft);
+  const endDate = end === draft.day ? "" : `${dayShort(end, locale)}, `;
+  return `${date}, ${draft.from}–${endDate}${draft.to}`;
 }
 
 export function eventWhen(
@@ -32,6 +50,10 @@ export function eventWhen(
   const date = dayShort(span.first, locale);
   if (span.startMinute === null) return date;
   const from = clockTime(span.startMinute, locale);
+  const finish = b && daySpanOf({ start: b, end: b }, zone, zones);
+  if (finish && finish.first !== span.first && finish.startMinute !== null) {
+    return `${date}, ${from}–${dayShort(finish.first, locale)}, ${clockTime(finish.startMinute, locale)}`;
+  }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
   return `${from}–${clockTime(span.endMinute, locale)}`;
 }

@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 76, 1392, 28],
   "clip": [24, 76, 1392, 28],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -38,7 +38,12 @@
   ],
   "paints": [
     { "boxShadow": "oklch(0.6 0.14 153) 0px 0px 0px 1px inset", "borderRadius": "999px" },
-    { "backgroundColor": "oklch(0.6 0.14 153)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 153)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "after.backgroundColor": "oklch(0.6 0.14 153)", "after.opacity": "0", "after.borderRadius": "1px" }
   ],
   "nodes": [
@@ -84,7 +89,7 @@
       "text": [{ "said": "Makersfest", "type": 0 }],
       "surfaces": [
         { "box": [815.1, 0, 560.9, 22], "paint": 0 },
-        { "box": [823.1, 7, 8, 8], "paint": 1 },
+        { "box": [823.1, 7, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [815.1, 0, 10, 22], "paint": 2, "parts": { "after": [4, 6, 2, 10] } },
         { "box": [1366, 0, 10, 22], "paint": 2, "parts": { "after": [4, 6, 2, 10] } }
       ]

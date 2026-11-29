@@ -2,6 +2,7 @@
  * ONE GROUP OF THE OHBOX: its heading and its rows, as options of one listbox. Each row is the kit's row; what it
  * says comes from the model (who waits, whether it is open, Done) and from the shell's words (names, times, tags).
  */
+import { useMessageWindow } from "../frame/windows.js";
 import { useContext, useState } from "react";
 import { readThreadOrder } from "../reader/thread-order.js";
 import { Contact } from "../reader/contact/Screening.js";
@@ -177,6 +178,25 @@ function rowStamp(format: Stamp, message: EngineMessage): ReturnType<Stamp> {
   return stamp;
 }
 
+function squaresOnRow(
+  marks: readonly (keyof typeof SQUARE)[] | null | undefined,
+  run: ReturnType<typeof useSquaresRun>,
+  walked: { here?: number | null; jump?: (at: number) => void } | null | undefined,
+  label: string | null,
+) {
+  if (!marks || run === null) return undefined;
+  return (
+    <ReadSquares
+      squares={marks.map((mark) => SQUARE[mark])}
+      here={walked?.here ?? undefined}
+      onJump={walked?.jump}
+      run={run}
+      axis="row"
+      label={label ?? ""}
+    />
+  );
+}
+
 function OhboxRowItem({
   model,
   newestFirst,
@@ -223,9 +243,11 @@ function OhboxRowItem({
   const tag = w.tag(row.openTarget);
   const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
   const open = model.rowOpen(row);
+  const windows = useMessageWindow(row.openTarget.id);
   const swipe = useRowSwipe(row.openTarget.id, ohboxRowSides(model, row, t));
   return (
     <Row
+      messageId={row.openTarget.id}
       who={who.who}
       address={sent === null ? who.address : sentAddress}
       senderCheck={senderCheck}
@@ -243,18 +265,7 @@ function OhboxRowItem({
       onWhen={beside.flipTime}
       file={file ?? undefined}
       squaresBelow={squaresBelow}
-      squares={
-        marks && run !== null ? (
-          <ReadSquares
-            squares={marks.map((k) => SQUARE[k])}
-            here={walked?.here ?? undefined}
-            onJump={walked?.jump}
-            run={run}
-            axis="row"
-            label={marksWords ?? ""}
-          />
-        ) : undefined
-      }
+      squares={squaresOnRow(marks, run, walked, marksWords)}
       tag={tag ? <Tag hue={tag.hue}>{tag.name}</Tag> : undefined}
       unread={unread}
       open={open}
@@ -266,6 +277,7 @@ function OhboxRowItem({
           : undefined
       }
       onOpen={() => model.pressRow(row)}
+      onDoubleOpen={windows?.onPress}
       onKeyboardOpen={() => model.pressRow(row, true)}
       selection={{
         label: t("keyPick"),

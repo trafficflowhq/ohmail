@@ -49,6 +49,10 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const connection = input.connections.get(calendar.connectionId);
   /* As the views name it: the series' event, and a changed day by the key our server stored. */
   const key = o.occurrence.source === "override" ? record.recurrenceId : o.key;
+  const span = daySpanOf(o.occurrence, input.zone, input.zones);
+  const end = o.occurrence.end;
+  const endDay =
+    span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones)?.first : undefined;
   return {
     ref: { event: (o.series ?? record).id, occurrence: key, day: o.day },
     recordId: record.id,
@@ -64,7 +68,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
     refusedWriteId: writes.refusedWriteId,
     viewOnly: viewOnlyOf(calendar, connection),
     connectionStopped: connection !== undefined && !connectionAllowsCalendarWrites(connection),
-    when: daySpanOf(o.occurrence, input.zone, input.zones),
+    when: span && endDay && endDay !== span.first ? { ...span, endDay } : span,
     place: record.place,
   };
 }

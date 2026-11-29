@@ -38,9 +38,12 @@ export function PlaceMenu({
   const words = suggestionWords(sender, useNoAdvice());
   const model = useScreener();
   const scope = view.scopeOf(sender);
-  const offered = open && model.unsubClaimOf(sender, scope) !== "none";
+  const claim = open ? model.unsubClaimOf(sender, scope) : "none";
+  const unsubscribeNote =
+    claim === "none" ? "" : t(claim === "sends" ? "place.plusUnsub" : "place.plusUnsubMaybe");
   return (
     <Menu
+      avoidReport
       open={open}
       onClose={() => view.show(null)}
       anchor={anchor}
@@ -52,7 +55,7 @@ export function PlaceMenu({
       {DECISION_ORDER.map((dest) => {
         const note = [
           words.dest === dest && words.sure !== null ? t("place.suggested", { sure: words.sure }) : "",
-          offered && DECISION_QUIET.has(dest) ? t("place.plusUnsub") : "",
+          DECISION_QUIET.has(dest) ? unsubscribeNote : "",
         ]
           .filter(Boolean)
           .join(" · ");

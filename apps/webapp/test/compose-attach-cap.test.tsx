@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { message, mountShell, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
+import { key, openReplyOn } from "./_writing-shell.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { WriteFilesFixture } from "./fixtures/write-files";
@@ -168,5 +171,43 @@ describe("the copy renders the prop's number", () => {
     await render(2 * MIB, "de");
     // The per-message limit uses the provider value and the German decimal separator.
     expect(capText()).toBe("Anhängen · 2,1 MB pro Nachricht");
+  });
+});
+
+describe("screenshots pasted into the composer", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    stubDom();
+  });
+  afterEach(unmountAll);
+
+  it.each([
+    ["new message", "Message"],
+    ["reply", "Reply body"],
+  ] as const)("attaches a screenshot pasted into the %s editor", async (surface, label) => {
+    const shell = await mountShell("#/ohbox", [message("m1")]);
+    if (surface === "reply") await openReplyOn(shell);
+    else await key("c");
+
+    const body = await screen.findByRole("textbox", { name: label });
+    const png = atob(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL9sAAAAASUVORK5CYII=",
+    );
+    const file = new File([Uint8Array.from(png, (byte) => byte.charCodeAt(0))], "screenshot.png", {
+      type: "image/png",
+    });
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", {
+      value: { files: [file], types: ["Files"], getData: () => "" },
+    });
+    await act(async () => {
+      fireEvent(body, paste);
+    });
+    await waitFor(
+      () => screen.queryByRole("button", { name: "Remove screenshot.png" }) !== null,
+      "the screenshot attachment",
+    );
+    expect(paste.defaultPrevented).toBe(true);
   });
 });

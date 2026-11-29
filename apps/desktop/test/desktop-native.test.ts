@@ -467,6 +467,18 @@ describe("the menu's commands", () => {
     shell.emit(MENU_COMMAND_EVENT, "");
     shell.emit(MENU_COMMAND_EVENT, null);
     expect(ran).toEqual(["compose", "palette"]);
+
+    const main = shellAnswering();
+    const { runMenuCommand } = await import("../src/DesktopGate.js");
+    await onMenuCommand(runMenuCommand);
+    for (const route of [
+      "#/settings/away", "#/settings/calaccounts", "#/settings/mailboxes?mailbox=workshop",
+      "#/cal/calendars/calaccounts?account=workshop", "#/cal/cal-setup?way=icloud",
+    ]) {
+      window.history.replaceState(null, "", "/#/ohbox");
+      main.emit(MENU_COMMAND_EVENT, route);
+      expect(location.hash).toBe(route);
+    }
   });
 
   it("knows the five commands the bar offers and no more", () => {

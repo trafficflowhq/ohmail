@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Button, Opening } from "@ohmail/ui/base";
-import { MailboxOpening } from "../../shell/BootSkeleton";
+import { MailboxOpening } from "./MailboxOpening";
 import { productStylesReady } from "../product-styles-ready";
 
 // Let the document paint its opening frame while the mailbox and its styles download.

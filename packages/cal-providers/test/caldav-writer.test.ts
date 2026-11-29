@@ -31,6 +31,8 @@ import { startCalDavStandIn, type StandIn, type StandInOptions } from "./caldav-
 import { DRAFT_PROOF_CASES } from "./support/repeat-proof.js";
 
 const ZONES = intlZones();
+import { autumnTrip, expectAutumnTrip, expectTimedTrip, timedTrip } from "./support/timed-trip.js";
+
 const NOW = Date.UTC(2026, 10, 15, 9, 0, 0);
 const KEY = "0123456789abcdef0123456789abcdef";
 const UID = "01234567-89ab-cdef-0123-456789abcdef";
@@ -1824,4 +1826,28 @@ it("sends a multi-day selection with an exclusive DATE end in CalDAV", async () 
   const text = b.writes().find(({ method }) => method === "PUT")?.body;
   expect(text).toContain("DTSTART;VALUE=DATE:20261024");
   expect(text).toContain("DTEND;VALUE=DATE:20261027");
+});
+
+it.each([
+  ["both dates of a repeating timed trip", timedTrip, expectTimedTrip],
+  ["the exact end of a repeating trip across the fall clock change", autumnTrip, expectAutumnTrip],
+] as const)("writes and reads %s", async (_name, trip, checkTrip) => {
+  const b = await bench({ autoSchedule: true });
+  const event = draft({ ...trip, organizer: ["organizer", "example.test"].join("@") });
+  const written = await b.writer.create(b.connection, b.cal, { key: { hex: KEY }, event }, never);
+  expect(written.ok).toBe(true);
+  const reader = makeReader({
+    http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+    clock: { now: () => NOW },
+    zones: ZONES,
+  });
+  const read = await reader.readChanges(
+    b.connection,
+    b.cal,
+    null,
+    { limit: 250, cursor: null, window: null },
+    never,
+  );
+  const item = read.ok ? read.value.items.find((item) => item.kind === "upsert") : undefined;
+  checkTrip(item?.kind === "upsert" ? item.event : undefined);
 });

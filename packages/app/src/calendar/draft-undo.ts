@@ -1,3 +1,4 @@
+import { draftAgendaWord } from "./use-agenda-panel.js";
 import { NONE } from "../host/index.js";
 import { useLayoutEffect } from "react";
 import {
@@ -151,9 +152,13 @@ export function useOpenNewDraft(port: CalendarPort | typeof NONE) {
     if (port === NONE) return;
     const target: Route = {
       ...route,
-      sub: draft.day,
       open: null,
-      words: { panel: "new" },
+      words: {
+        panel: "new",
+        ...draftAgendaWord(route.words),
+        draftDay: draft.day,
+        ...(route.words.q && { q: route.words.q }),
+      },
     };
     const address = host.device.address;
     const data: Recovery = { kind: "new", draft, calendar, failure };

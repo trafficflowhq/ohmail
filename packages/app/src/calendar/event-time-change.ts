@@ -1,4 +1,13 @@
-import { addDays, isoOfDay, reschedule, resizeTime, type ZoneSource } from "@ohmail/app-logic/calendar";
+import {
+  addDays,
+  isoOfDay,
+  moveTime,
+  reschedule,
+  resizeTime,
+  wallSpanOf,
+  type DaySpan,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
 import type { InvitationProposalTimes } from "@ohmail/wire";
 import type { CalendarEventFace } from "./faces.js";
 import type { DayEdge, TimedSegment } from "./view.js";
@@ -83,5 +92,37 @@ export function resizeTimedRange(
     minute: first - offset * dayMinutes,
     minutes: bounded - old,
     length: last - first,
+  };
+}
+
+export function changeFromDrag(
+  face: CalendarEventFace,
+  resize: DayEdge | undefined,
+  segment: TimedSegment | undefined,
+  span: DaySpan | null,
+  zone: string,
+  zones: ZoneSource,
+) {
+  const dayMinutes = 24 * 60;
+  const timedResize = resize && span && !span.allDay ? resize : undefined;
+  const timeRange = timedResize && wallSpanOf(face, zone, zones);
+  return (days: number, delta: number | null) => {
+    let minutes = timedResize ? days * dayMinutes : 0;
+    if (delta !== null) {
+      if (timedResize && span && segment && timeRange) {
+        minutes = resizeTimedRange(span.first, timeRange, timedResize, segment, delta, days).minutes;
+      } else if (span && span.first !== span.last && span.startMinute !== null) {
+        const step = 15;
+        minutes = Math.round((span.startMinute + delta) / step) * step - span.startMinute;
+      } else {
+        const shift = moveTime(face, delta, true, zone, zones);
+        if (!shift) return undefined;
+        minutes = shift.minutes;
+      }
+    }
+
+    if (timedResize) return minutes ? ({ kind: "resize-time", edge: timedResize, minutes } as const) : null;
+    if (resize) return days ? ({ kind: "resize", edge: resize, days } as const) : null;
+    return days || minutes ? ({ kind: "time", days, minutes } as const) : null;
   };
 }

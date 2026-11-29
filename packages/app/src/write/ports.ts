@@ -18,6 +18,7 @@ import type { RichValue } from "@ohmail/app-logic/writing/rich-text";
 import type { Pictures, SendSurface } from "@ohmail/app-logic/write/files";
 import type { ComposedTime, ScheduleFiles } from "@ohmail/app-logic/write/later";
 import type { PaneProps } from "../frame/contract.js";
+import type { WindowOpening } from "../frame/windows.js";
 import type { None } from "../host/contract.js";
 import type { HostDevice } from "../host/device.js";
 import type { QuotedHistoryControl } from "./text/history-ports.js";
@@ -120,9 +121,8 @@ export interface WritePerson {
 }
 
 /**
- * THE REPLY BEING WRITTEN, as the composition plans it for the letter it answers: who it goes to while the people
- * are folded, the lines they open with, its subject, who it goes from, its send, and why Send rests. Planned by
- * the shell's own helpers, the ones its send builds the letter with: the view derives none of it.
+ * The reply's people, subject, sender and send state as planned by the shell.
+ * The shell uses the same helpers when building the send.
  */
 export interface WriteReply {
   readonly messageId: string;
@@ -142,6 +142,7 @@ export interface WriteReply {
   readonly from: WriteFrom;
   readonly send: SendState;
   readonly saveRefused?: boolean;
+  readonly missingFiles?: { readonly names: readonly string[]; readonly remove: () => void };
   /** Why Send rests, as the send's own gate reads the reply as it would go now; null: it may go. */
   readonly refusal: "locked" | "too_long" | "needs_content" | "incomplete" | null;
   /** The row of this reply's send nobody confirmed (a reply only): its two answers are offered. */
@@ -226,11 +227,11 @@ export interface Writing {
   readonly composeFrom: WriteFrom;
   /** The letter's row moved on another device (sent, deleted or changed there), or null. */
   readonly composeElsewhere: ComposeElsewhere | null;
-  /** The account refused to keep the draft. */
   readonly composeSaveRefused: boolean;
   /** The letter came back from the last session. */
   readonly composeResumed: boolean;
   readonly restoreClosedCompose?: () => void;
+  readonly restoreDeletedDraft?: () => void;
   readonly composeWaitNote: string | null;
   readonly composeCloseRefusal: string | null;
   readonly composeHistoryTarget?: { readonly messageId: string; readonly forward: boolean } | null;
@@ -245,6 +246,8 @@ export interface Writing {
   /** Send now, or at `sendAt` (an ISO instant). The composition's gate decides; a press is never "sent". */
   readonly sendCompose: (sendAt?: string) => void;
   readonly closeCompose: () => void;
+  readonly detachingCompose?: boolean;
+  readonly detachCompose?: (id: string, open: WindowOpening["open"]) => Promise<boolean>;
   readonly discardKeepsCompose: () => "held" | "unknown" | null;
 
   /* The reply. */

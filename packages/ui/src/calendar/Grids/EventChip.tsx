@@ -65,6 +65,8 @@ export interface EventBlockProps extends EventChipCommon {
   tiny?: boolean;
   /** The line of now crosses it: the words stand over the line. */
   nowCrosses?: boolean;
+  before?: boolean;
+  after?: boolean;
   /** An event of your own: its top and bottom edges lengthen it. */
   handles?: boolean;
   timeEdges?: { start?: string; end?: string };
@@ -83,7 +85,7 @@ export interface EventPillProps extends EventChipCommon {
 export interface EventLineProps extends EventChipCommon {
   /** A line of a month: square, time, title, and no fill. */
   size: "line";
-  /** The start, in the hour's own writing. A run has none. */
+  /** The start, in the hour's own writing, where the event begins. */
   time?: string;
   /** A run across days: the only fill in a month. */
   run?: boolean;
@@ -97,7 +99,7 @@ const LOCK = <Icon name="lock" size={16} className="oh-ev-ico" />;
 
 function lead(p: EventChipProps): ReactNode {
   if (p.state === "from-mail") return <Icon name="frommail" size={16} className="oh-ev-ico" />;
-  return p.tone === null ? null : <CalendarSquare />;
+  return p.tone === null ? null : <CalendarSquare eventMark="grid" />;
 }
 
 function tail(p: EventChipProps): ReactNode {
@@ -168,6 +170,8 @@ function Block(p: EventBlockProps) {
       data-overlap={(p.place.columns ?? 1) > 1 && !p.place.lap ? "" : undefined}
       data-lap={p.place.lap ? "" : undefined}
       data-now={p.nowCrosses ? "" : undefined}
+      data-before={p.before ? "" : undefined}
+      data-after={p.after ? "" : undefined}
       data-fixed={handles || p.timeEdges ? undefined : ""}
       aria-keyshortcuts={
         p.onResizeKey
@@ -314,26 +318,26 @@ function Chip(p: EventChipProps) {
         {lead(p)}
         <ChipTitle title={p.title} state={p.state} lines={1} />
         {tail(p)}
-        {dayGrips(p)}
+        {p.dayEdges && <DayGrips {...p.dayEdges} />}
       </button>
     );
   }
   return (
     <button {...shared(p, p.style)} data-run={p.run ? "" : undefined}>
       {lead(p)}
-      {p.run || p.time === undefined ? null : <time className="oh-ev-time">{p.time}</time>}
+      {p.time === undefined ? null : <time className="oh-ev-time">{p.time}</time>}
       <span className="oh-ev-tt">{p.title}</span>
       {tail(p)}
-      {dayGrips(p)}
+      {p.dayEdges && <DayGrips {...p.dayEdges} />}
     </button>
   );
 }
 
-function dayGrips({ dayEdges }: EventChipCommon) {
-  return dayEdges ? (
+export function DayGrips({ start, end }: NonNullable<EventChipCommon["dayEdges"]>) {
+  return (
     <>
-      {dayEdges.start && <span data-cal-resize="start" title={dayEdges.start} aria-hidden />}
-      {dayEdges.end && <span data-cal-resize="end" title={dayEdges.end} aria-hidden />}
+      {start && <span data-cal-resize="start" title={start} aria-hidden />}
+      {end && <span data-cal-resize="end" title={end} aria-hidden />}
     </>
-  ) : null;
+  );
 }

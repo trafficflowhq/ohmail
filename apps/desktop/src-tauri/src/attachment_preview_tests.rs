@@ -34,6 +34,14 @@ fn parts_in(root: &Path) -> usize {
     fs::read_dir(root).map(|d| d.flatten().count()).unwrap_or(0)
 }
 
+fn owner(window: &str, generation: u64) -> PreviewWindow {
+    PreviewWindow { window: window.into(), generation }
+}
+
+fn main_owner() -> PreviewWindow {
+    owner("main", 1)
+}
+
 fn token_of(v: &serde_json::Value) -> String {
     v["token"].as_str().expect("token").to_string()
 }
@@ -46,12 +54,12 @@ fn an_8_and_a_40_mib_image_preview_is_served_whole() {
         let engine = staging_engine(&f, n, None);
         let root = root_of(&f);
         let previews = Previews::default();
-        let staged = stage_preview(&engine, &root, &previews, ID, "image/png").expect("staged");
+        let staged = stage_preview(&engine, &root, &previews, &main_owner(), ID, "image/png").expect("staged");
         assert_eq!(staged["size"], n as u64);
         let token = token_of(&staged);
         assert_eq!(staged["url"], preview_url(&token));
         assert!(staged.get("text64").is_none(), "an image's bytes came back to the window");
-        let res = answer(&previews, &root, "main", "GET", &format!("/{token}"));
+        let res = answer(&previews, &root, &main_owner(), "GET", &format!("/{token}"));
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
         assert_eq!(res.headers()["x-content-type-options"], "nosniff");
@@ -73,7 +81,7 @@ fn text_comes_back_inline_under_the_cap_and_not_above_it() {
         let engine = staging_engine(&f, n, None);
         let root = root_of(&f);
         let previews = Previews::default();
-        let got = stage_preview(&engine, &root, &previews, ID, "text/plain; charset=utf-8").expect("staged");
+        let got = stage_preview(&engine, &root, &previews, &main_owner(), ID, "text/plain; charset=utf-8").expect("staged");
         if inline {
             let text = base64::engine::general_purpose::STANDARD.decode(got["text64"].as_str().expect("text64")).expect("b64");
             assert!(text == pattern(n), "the {n}-byte text did not come back whole");
@@ -100,11 +108,11 @@ fn a_request_outside_the_staging_folder_is_refused() {
     let good = "0123456789abcdef0123456789abcdef";
     let inside = root.join(format!("{}.part", "a".repeat(32)));
     fs::write(&inside, b"pixels").expect("inside");
-    previews.insert(Staged { token: good.into(), path: inside.clone(), size: 6, mime: "image/png" });
+    previews.insert(Staged { owner: main_owner(), token: good.into(), path: inside.clone(), size: 6, mime: "image/png" });
     // A table entry naming a file outside the folder, as a bug elsewhere could plant one.
     let planted = "fedcba9876543210fedcba9876543210";
-    previews.insert(Staged { token: planted.into(), path: secret.clone(), size: 9, mime: "image/png" });
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{good}")).status(), StatusCode::OK);
+    previews.insert(Staged { owner: main_owner(), token: planted.into(), path: secret.clone(), size: 9, mime: "image/png" });
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{good}")).status(), StatusCode::OK);
 
     let secret_path = secret.to_string_lossy().into_owned();
     for path in [
@@ -122,19 +130,19 @@ fn a_request_outside_the_staging_folder_is_refused() {
         String::new(),
         "/".to_string(),
     ] {
-        let res = answer(&previews, &root, "main", "GET", &path);
+        let res = answer(&previews, &root, &main_owner(), "GET", &path);
         assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path:?} was served");
         assert!(res.body().is_empty(), "{path:?} answered with a body");
     }
-    assert_eq!(answer(&previews, &root, "updater", "GET", &format!("/{good}")).status(), StatusCode::FORBIDDEN);
-    assert_eq!(answer(&previews, &root, "main", "POST", &format!("/{good}")).status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(answer(&previews, &root, &owner("updater", 1), "GET", &format!("/{good}")).status(), StatusCode::FORBIDDEN);
+    assert_eq!(answer(&previews, &root, &main_owner(), "POST", &format!("/{good}")).status(), StatusCode::METHOD_NOT_ALLOWED);
 
     // A staged file swapped for a link to a file outside, or grown since, is refused too.
     #[cfg(unix)]
     {
         fs::remove_file(&inside).expect("rm");
         std::os::unix::fs::symlink(&secret, &inside).expect("link");
-        assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
+        assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
         fs::remove_file(&inside).expect("rm link");
     }
     // The same swap on Windows: a file symlink (the CI runner is elevated, which creating one
@@ -143,11 +151,11 @@ fn a_request_outside_the_staging_folder_is_refused() {
     {
         fs::remove_file(&inside).expect("rm");
         std::os::windows::fs::symlink_file(&secret, &inside).expect("link (needs an elevated or Developer Mode session)");
-        assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
+        assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
         fs::remove_file(&inside).expect("rm link");
     }
     fs::write(&inside, b"pixels and more").expect("grown");
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{good}")).status(), StatusCode::NOT_FOUND);
     assert_eq!(fs::read(&secret).expect("secret"), b"not yours");
 }
 
@@ -158,23 +166,23 @@ fn the_staged_file_is_removed_on_release_eviction_and_exit() {
     let engine = staging_engine(&f, 4096, None);
     let root = root_of(&f);
     let previews = Previews::default();
-    let a = token_of(&stage_preview(&engine, &root, &previews, ID, "image/jpeg").expect("a"));
-    let b = token_of(&stage_preview(&engine, &root, &previews, ID, "image/webp").expect("b"));
+    let a = token_of(&stage_preview(&engine, &root, &previews, &main_owner(), ID, "image/jpeg").expect("a"));
+    let b = token_of(&stage_preview(&engine, &root, &previews, &main_owner(), ID, "image/webp").expect("b"));
     assert_eq!(parts_in(&root), 2);
-    previews.release(&a);
+    previews.release(&main_owner(), &a);
     assert_eq!(parts_in(&root), 1, "the closed preview's file stayed");
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{a}")).status(), StatusCode::NOT_FOUND);
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{b}")).status(), StatusCode::OK);
-    previews.release("0123456789abcdef0123456789abcdef");
-    previews.release(&a);
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{a}")).status(), StatusCode::NOT_FOUND);
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{b}")).status(), StatusCode::OK);
+    previews.release(&main_owner(), "0123456789abcdef0123456789abcdef");
+    previews.release(&main_owner(), &a);
     assert_eq!(parts_in(&root), 1);
     let more: Vec<String> = (0..PREVIEWS_KEPT)
-        .map(|_| token_of(&stage_preview(&engine, &root, &previews, ID, "image/gif").expect("more")))
+        .map(|_| token_of(&stage_preview(&engine, &root, &previews, &main_owner(), ID, "image/gif").expect("more")))
         .collect();
     assert_eq!(previews.len(), PREVIEWS_KEPT);
     assert_eq!(parts_in(&root), PREVIEWS_KEPT, "an evicted preview left its file");
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{b}")).status(), StatusCode::NOT_FOUND);
-    assert_eq!(answer(&previews, &root, "main", "GET", &format!("/{}", more[0])).status(), StatusCode::OK);
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{b}")).status(), StatusCode::NOT_FOUND);
+    assert_eq!(answer(&previews, &root, &main_owner(), "GET", &format!("/{}", more[0])).status(), StatusCode::OK);
     previews.release_all();
     assert_eq!(parts_in(&root), 0, "the exit left staged files");
     assert_eq!(previews.len(), 0);
@@ -188,7 +196,7 @@ fn a_refusal_leaves_nothing_and_other_types_are_not_staged() {
     let engine = staging_engine(&f, 4096, Some(413));
     let root = root_of(&f);
     let previews = Previews::default();
-    let err = stage_preview(&engine, &root, &previews, ID, "image/png").expect_err("refused");
+    let err = stage_preview(&engine, &root, &previews, &main_owner(), ID, "image/png").expect_err("refused");
     assert_eq!(err["status"], 413);
     assert_eq!(err["code"], "payload_too_large");
     assert_eq!(parts_in(&root), 0);
@@ -198,14 +206,14 @@ fn a_refusal_leaves_nothing_and_other_types_are_not_staged() {
     let engine = staging_engine(&f, 4096, None);
     let root = root_of(&f);
     for mime in ["image/svg+xml", "application/pdf", "text/html-ish/../x", "application/octet-stream", ""] {
-        let staged = stage_preview(&engine, &root, &previews, ID, mime);
+        let staged = stage_preview(&engine, &root, &previews, &main_owner(), ID, mime);
         if mime.starts_with("text/") {
             assert!(staged.is_ok(), "{mime}");
         } else {
             assert!(staged.is_err(), "{mime} was staged for a preview");
         }
     }
-    assert!(stage_preview(&engine, &root, &previews, "../../etc/passwd", "image/png").is_err());
+    assert!(stage_preview(&engine, &root, &previews, &main_owner(), "../../etc/passwd", "image/png").is_err());
     assert_eq!(parts_in(&root), 0);
     assert_eq!(previews.len(), 0);
     engine.stop(crate::engine::Leaving::Quit);
@@ -221,14 +229,14 @@ fn the_backstop_evicts_by_bytes_as_well_as_by_count() {
     for i in 0..3u8 {
         let path = root.join(format!("{}.part", format!("{i:x}").repeat(32)));
         fs::write(&path, b"x").expect("staged");
-        previews.insert(Staged { token: format!("{i:x}").repeat(32), path: path.clone(), size: 200 * 1024 * 1024, mime: "image/png" });
+        previews.insert(Staged { owner: main_owner(), token: format!("{i:x}").repeat(32), path: path.clone(), size: 200 * 1024 * 1024, mime: "image/png" });
         paths.push(path);
     }
     assert_eq!(previews.len(), 2, "600 MiB staged is over the byte bound");
     assert!(!paths[0].exists() && paths[1].exists() && paths[2].exists(), "the wrong file went");
     let huge = root.join(format!("{}.part", "f".repeat(32)));
     fs::write(&huge, b"x").expect("huge");
-    previews.insert(Staged { token: "f".repeat(32), path: huge.clone(), size: 600 * 1024 * 1024, mime: "image/png" });
+    previews.insert(Staged { owner: main_owner(), token: "f".repeat(32), path: huge.clone(), size: 600 * 1024 * 1024, mime: "image/png" });
     assert_eq!(previews.len(), 1, "the newest is kept even alone over the bound");
     assert!(huge.exists());
 }
@@ -282,4 +290,27 @@ fn the_preview_url_names_only_the_token() {
     } else {
         assert_eq!(url, format!("attachment-preview://localhost/{t}"));
     }
+}
+
+#[test]
+fn a_secondary_image_is_only_served_and_released_by_its_own_live_window() {
+    let f = Fixture::new("preview-two-windows");
+    let engine = staging_engine(&f, 4096, None);
+    let root = root_of(&f);
+    let previews = Previews::default();
+    let reader = owner("secondary-reader-4-one", 4);
+    let other = owner("secondary-reader-4-two", 4);
+    let next = owner("secondary-reader-4-one", 5);
+    let staged = stage_preview(&engine, &root, &previews, &reader, ID, "image/png").expect("staged");
+    let token = token_of(&staged);
+    let path = format!("/{token}");
+    for attempt in [other, next, main_owner()] {
+        previews.release(&attempt, &token);
+        assert_eq!(answer(&previews, &root, &attempt, "GET", &path).status(), StatusCode::NOT_FOUND);
+    }
+    assert_eq!(answer(&previews, &root, &reader, "GET", &path).status(), StatusCode::OK);
+    previews.release_window(&reader.window);
+    assert_eq!(answer(&previews, &root, &reader, "GET", &path).status(), StatusCode::NOT_FOUND);
+    assert_eq!(parts_in(&root), 0);
+    engine.stop(crate::engine::Leaving::Quit);
 }

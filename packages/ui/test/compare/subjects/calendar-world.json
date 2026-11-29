@@ -335,6 +335,7 @@
           },
           {
             "id": "2026-11-14",
+            "weekend": true,
             "weekday": "Sat",
             "date": "14",
             "label": "Saturday 14 November",
@@ -368,6 +369,7 @@
           },
           {
             "id": "2026-11-15",
+            "weekend": true,
             "weekday": "Sun",
             "date": "15",
             "label": "Sunday 15 November",
@@ -763,6 +765,7 @@
           },
           {
             "id": "2026-11-14",
+            "weekend": true,
             "weekday": "Sat",
             "date": "14",
             "label": "Saturday 14 November",
@@ -809,6 +812,7 @@
           },
           {
             "id": "2026-11-15",
+            "weekend": true,
             "weekday": "Sun",
             "date": "15",
             "label": "Sunday 15 November",
@@ -1663,6 +1667,7 @@
           },
           {
             "id": "2026-11-21",
+            "weekend": true,
             "weekday": "Sat",
             "date": "21",
             "label": "Saturday 21 November",
@@ -1719,6 +1724,7 @@
           },
           {
             "id": "2026-11-22",
+            "weekend": true,
             "weekday": "Sun",
             "date": "22",
             "label": "Sunday 22 November",
@@ -2127,8 +2133,14 @@
                 ]
               },
               { "id": "2026-10-30", "number": "30", "label": "Friday 30 October", "outside": true },
-              { "id": "2026-10-31", "number": "31", "label": "Saturday 31 October", "outside": true },
-              { "id": "2026-11-01", "number": "1 Nov", "label": "Sunday 1 November" }
+              {
+                "id": "2026-10-31",
+                "weekend": true,
+                "number": "31",
+                "label": "Saturday 31 October",
+                "outside": true
+              },
+              { "id": "2026-11-01", "weekend": true, "number": "1 Nov", "label": "Sunday 1 November" }
             ],
             "children": [
               {
@@ -2262,9 +2274,10 @@
                   }
                 ]
               },
-              { "id": "2026-11-07", "number": "7", "label": "Saturday 7 November" },
+              { "id": "2026-11-07", "weekend": true, "number": "7", "label": "Saturday 7 November" },
               {
                 "id": "2026-11-08",
+                "weekend": true,
                 "number": "8",
                 "label": "Sunday 8 November",
                 "lines": [
@@ -2471,6 +2484,7 @@
               },
               {
                 "id": "2026-11-14",
+                "weekend": true,
                 "number": "14",
                 "label": "Saturday 14 November",
                 "lines": [
@@ -2497,7 +2511,7 @@
                   }
                 ]
               },
-              { "id": "2026-11-15", "number": "15", "label": "Sunday 15 November" }
+              { "id": "2026-11-15", "weekend": true, "number": "15", "label": "Sunday 15 November" }
             ],
             "children": [
               {
@@ -2729,6 +2743,7 @@
               },
               {
                 "id": "2026-11-21",
+                "weekend": true,
                 "number": "21",
                 "label": "Saturday 21 November",
                 "lines": [
@@ -2768,6 +2783,7 @@
               },
               {
                 "id": "2026-11-22",
+                "weekend": true,
                 "number": "22",
                 "label": "Sunday 22 November",
                 "lines": [
@@ -2890,8 +2906,8 @@
                   }
                 ]
               },
-              { "id": "2026-11-28", "number": "28", "label": "Saturday 28 November" },
-              { "id": "2026-11-29", "number": "29", "label": "Sunday 29 November" }
+              { "id": "2026-11-28", "weekend": true, "number": "28", "label": "Saturday 28 November" },
+              { "id": "2026-11-29", "weekend": true, "number": "29", "label": "Sunday 29 November" }
             ],
             "children": [
               {
@@ -3028,8 +3044,20 @@
                 ]
               },
               { "id": "2026-12-04", "number": "4", "label": "Friday 4 December", "outside": true },
-              { "id": "2026-12-05", "number": "5", "label": "Saturday 5 December", "outside": true },
-              { "id": "2026-12-06", "number": "6", "label": "Sunday 6 December", "outside": true }
+              {
+                "id": "2026-12-05",
+                "weekend": true,
+                "number": "5",
+                "label": "Saturday 5 December",
+                "outside": true
+              },
+              {
+                "id": "2026-12-06",
+                "weekend": true,
+                "number": "6",
+                "label": "Sunday 6 December",
+                "outside": true
+              }
             ],
             "children": [
               {
@@ -3082,7 +3110,13 @@
             "id": "0",
             "weekNumber": { "number": 49, "label": "Week 49" },
             "days": [
-              { "id": "2026-11-29", "number": "29", "label": "Sunday 29 November", "outside": true },
+              {
+                "id": "2026-11-29",
+                "weekend": true,
+                "number": "29",
+                "label": "Sunday 29 November",
+                "outside": true
+              },
               {
                 "id": "2026-11-30",
                 "number": "30",
@@ -3157,7 +3191,7 @@
                 ]
               },
               { "id": "2026-12-04", "number": "4", "label": "Friday 4 December" },
-              { "id": "2026-12-05", "number": "5", "label": "Saturday 5 December" }
+              { "id": "2026-12-05", "weekend": true, "number": "5", "label": "Saturday 5 December" }
             ],
             "children": [
               {
@@ -3198,7 +3232,7 @@
             "id": "1",
             "weekNumber": { "number": 50, "label": "Week 50" },
             "days": [
-              { "id": "2026-12-06", "number": "6", "label": "Sunday 6 December" },
+              { "id": "2026-12-06", "weekend": true, "number": "6", "label": "Sunday 6 December" },
               {
                 "id": "2026-12-07",
                 "number": "7",
@@ -3288,7 +3322,7 @@
                 ]
               },
               { "id": "2026-12-11", "number": "11", "label": "Friday 11 December" },
-              { "id": "2026-12-12", "number": "12", "label": "Saturday 12 December" }
+              { "id": "2026-12-12", "weekend": true, "number": "12", "label": "Saturday 12 December" }
             ],
             "children": [
               {
@@ -3318,7 +3352,7 @@
             "id": "2",
             "weekNumber": { "number": 51, "label": "Week 51" },
             "days": [
-              { "id": "2026-12-13", "number": "13", "label": "Sunday 13 December" },
+              { "id": "2026-12-13", "weekend": true, "number": "13", "label": "Sunday 13 December" },
               {
                 "id": "2026-12-14",
                 "number": "14",
@@ -3428,7 +3462,7 @@
                 ]
               },
               { "id": "2026-12-18", "number": "18", "label": "Friday 18 December" },
-              { "id": "2026-12-19", "number": "19", "label": "Saturday 19 December" }
+              { "id": "2026-12-19", "weekend": true, "number": "19", "label": "Saturday 19 December" }
             ],
             "children": [
               {
@@ -3447,7 +3481,7 @@
             "id": "3",
             "weekNumber": { "number": 52, "label": "Week 52" },
             "days": [
-              { "id": "2026-12-20", "number": "20", "label": "Sunday 20 December" },
+              { "id": "2026-12-20", "weekend": true, "number": "20", "label": "Sunday 20 December" },
               { "id": "2026-12-21", "number": "21", "label": "Monday 21 December" },
               { "id": "2026-12-22", "number": "22", "label": "Tuesday 22 December" },
               { "id": "2026-12-23", "number": "23", "label": "Wednesday 23 December" },
@@ -3469,7 +3503,7 @@
                 ]
               },
               { "id": "2026-12-25", "number": "25", "label": "Friday 25 December" },
-              { "id": "2026-12-26", "number": "26", "label": "Saturday 26 December" }
+              { "id": "2026-12-26", "weekend": true, "number": "26", "label": "Saturday 26 December" }
             ],
             "children": [
               {
@@ -3510,7 +3544,7 @@
             "id": "4",
             "weekNumber": { "number": 53, "label": "Week 53" },
             "days": [
-              { "id": "2026-12-27", "number": "27", "label": "Sunday 27 December" },
+              { "id": "2026-12-27", "weekend": true, "number": "27", "label": "Sunday 27 December" },
               { "id": "2026-12-28", "number": "28", "label": "Monday 28 December" },
               { "id": "2026-12-29", "number": "29", "label": "Tuesday 29 December" },
               { "id": "2026-12-30", "number": "30", "label": "Wednesday 30 December" },
@@ -3532,7 +3566,13 @@
                 ]
               },
               { "id": "2027-01-01", "number": "1 Jan", "label": "Friday 1 January 2027", "outside": true },
-              { "id": "2027-01-02", "number": "2", "label": "Saturday 2 January 2027", "outside": true }
+              {
+                "id": "2027-01-02",
+                "weekend": true,
+                "number": "2",
+                "label": "Saturday 2 January 2027",
+                "outside": true
+              }
             ],
             "children": [
               {
@@ -3562,7 +3602,13 @@
             "id": "5",
             "weekNumber": { "number": 1, "label": "Week 1" },
             "days": [
-              { "id": "2027-01-03", "number": "3", "label": "Sunday 3 January 2027", "outside": true },
+              {
+                "id": "2027-01-03",
+                "weekend": true,
+                "number": "3",
+                "label": "Sunday 3 January 2027",
+                "outside": true
+              },
               {
                 "id": "2027-01-04",
                 "number": "4",
@@ -3646,7 +3692,13 @@
                 ]
               },
               { "id": "2027-01-08", "number": "8", "label": "Friday 8 January 2027", "outside": true },
-              { "id": "2027-01-09", "number": "9", "label": "Saturday 9 January 2027", "outside": true }
+              {
+                "id": "2027-01-09",
+                "weekend": true,
+                "number": "9",
+                "label": "Saturday 9 January 2027",
+                "outside": true
+              }
             ],
             "children": [
               {
@@ -3694,15 +3746,21 @@
             "busy": true
           },
           { "id": "2026-10-30", "number": "30", "label": "Friday 30 October", "outside": true },
-          { "id": "2026-10-31", "number": "31", "label": "Saturday 31 October", "outside": true },
-          { "id": "2026-11-01", "number": "1", "label": "Sunday 1 November" },
+          {
+            "id": "2026-10-31",
+            "weekend": true,
+            "number": "31",
+            "label": "Saturday 31 October",
+            "outside": true
+          },
+          { "id": "2026-11-01", "weekend": true, "number": "1", "label": "Sunday 1 November" },
           { "id": "2026-11-02", "number": "2", "label": "Monday 2 November", "busy": true },
           { "id": "2026-11-03", "number": "3", "label": "Tuesday 3 November", "busy": true },
           { "id": "2026-11-04", "number": "4", "label": "Wednesday 4 November", "busy": true },
           { "id": "2026-11-05", "number": "5", "label": "Thursday 5 November", "busy": true },
           { "id": "2026-11-06", "number": "6", "label": "Friday 6 November", "busy": true },
-          { "id": "2026-11-07", "number": "7", "label": "Saturday 7 November" },
-          { "id": "2026-11-08", "number": "8", "label": "Sunday 8 November", "busy": true },
+          { "id": "2026-11-07", "weekend": true, "number": "7", "label": "Saturday 7 November" },
+          { "id": "2026-11-08", "weekend": true, "number": "8", "label": "Sunday 8 November", "busy": true },
           { "id": "2026-11-09", "number": "9", "label": "Monday 9 November", "busy": true, "band": "start" },
           {
             "id": "2026-11-10",
@@ -3721,22 +3779,47 @@
           },
           { "id": "2026-11-12", "number": "12", "label": "Thursday 12 November", "busy": true, "band": "in" },
           { "id": "2026-11-13", "number": "13", "label": "Friday 13 November", "busy": true, "band": "in" },
-          { "id": "2026-11-14", "number": "14", "label": "Saturday 14 November", "busy": true, "band": "in" },
-          { "id": "2026-11-15", "number": "15", "label": "Sunday 15 November", "band": "end" },
+          {
+            "id": "2026-11-14",
+            "weekend": true,
+            "number": "14",
+            "label": "Saturday 14 November",
+            "busy": true,
+            "band": "in"
+          },
+          {
+            "id": "2026-11-15",
+            "weekend": true,
+            "number": "15",
+            "label": "Sunday 15 November",
+            "band": "end"
+          },
           { "id": "2026-11-16", "number": "16", "label": "Monday 16 November", "busy": true },
           { "id": "2026-11-17", "number": "17", "label": "Tuesday 17 November", "busy": true },
           { "id": "2026-11-18", "number": "18", "label": "Wednesday 18 November", "busy": true },
           { "id": "2026-11-19", "number": "19", "label": "Thursday 19 November", "busy": true },
           { "id": "2026-11-20", "number": "20", "label": "Friday 20 November", "busy": true },
-          { "id": "2026-11-21", "number": "21", "label": "Saturday 21 November", "busy": true },
-          { "id": "2026-11-22", "number": "22", "label": "Sunday 22 November", "busy": true },
+          {
+            "id": "2026-11-21",
+            "weekend": true,
+            "number": "21",
+            "label": "Saturday 21 November",
+            "busy": true
+          },
+          {
+            "id": "2026-11-22",
+            "weekend": true,
+            "number": "22",
+            "label": "Sunday 22 November",
+            "busy": true
+          },
           { "id": "2026-11-23", "number": "23", "label": "Monday 23 November" },
           { "id": "2026-11-24", "number": "24", "label": "Tuesday 24 November", "busy": true },
           { "id": "2026-11-25", "number": "25", "label": "Wednesday 25 November", "busy": true },
           { "id": "2026-11-26", "number": "26", "label": "Thursday 26 November", "busy": true },
           { "id": "2026-11-27", "number": "27", "label": "Friday 27 November", "busy": true },
-          { "id": "2026-11-28", "number": "28", "label": "Saturday 28 November" },
-          { "id": "2026-11-29", "number": "29", "label": "Sunday 29 November" },
+          { "id": "2026-11-28", "weekend": true, "number": "28", "label": "Saturday 28 November" },
+          { "id": "2026-11-29", "weekend": true, "number": "29", "label": "Sunday 29 November" },
           { "id": "2026-11-30", "number": "30", "label": "Monday 30 November", "busy": true },
           { "id": "2026-12-01", "number": "1", "label": "Tuesday 1 December", "outside": true, "busy": true },
           { "id": "2026-12-02", "number": "2", "label": "Wednesday 2 December", "outside": true },
@@ -3748,8 +3831,20 @@
             "busy": true
           },
           { "id": "2026-12-04", "number": "4", "label": "Friday 4 December", "outside": true },
-          { "id": "2026-12-05", "number": "5", "label": "Saturday 5 December", "outside": true },
-          { "id": "2026-12-06", "number": "6", "label": "Sunday 6 December", "outside": true }
+          {
+            "id": "2026-12-05",
+            "weekend": true,
+            "number": "5",
+            "label": "Saturday 5 December",
+            "outside": true
+          },
+          {
+            "id": "2026-12-06",
+            "weekend": true,
+            "number": "6",
+            "label": "Sunday 6 December",
+            "outside": true
+          }
         ],
         "size": "rail"
       }
@@ -3784,22 +3879,34 @@
             "busy": true
           },
           { "id": "2026-10-30", "number": "30", "label": "Friday 30 October", "outside": true },
-          { "id": "2026-10-31", "number": "31", "label": "Saturday 31 October", "outside": true },
-          { "id": "2026-11-01", "number": "1", "label": "Sunday 1 November" },
+          {
+            "id": "2026-10-31",
+            "weekend": true,
+            "number": "31",
+            "label": "Saturday 31 October",
+            "outside": true
+          },
+          { "id": "2026-11-01", "weekend": true, "number": "1", "label": "Sunday 1 November" },
           { "id": "2026-11-02", "number": "2", "label": "Monday 2 November", "busy": true },
           { "id": "2026-11-03", "number": "3", "label": "Tuesday 3 November", "busy": true },
           { "id": "2026-11-04", "number": "4", "label": "Wednesday 4 November", "busy": true },
           { "id": "2026-11-05", "number": "5", "label": "Thursday 5 November", "busy": true },
           { "id": "2026-11-06", "number": "6", "label": "Friday 6 November", "busy": true },
-          { "id": "2026-11-07", "number": "7", "label": "Saturday 7 November" },
-          { "id": "2026-11-08", "number": "8", "label": "Sunday 8 November", "busy": true },
+          { "id": "2026-11-07", "weekend": true, "number": "7", "label": "Saturday 7 November" },
+          { "id": "2026-11-08", "weekend": true, "number": "8", "label": "Sunday 8 November", "busy": true },
           { "id": "2026-11-09", "number": "9", "label": "Monday 9 November", "busy": true },
           { "id": "2026-11-10", "number": "10", "label": "Tuesday 10 November", "today": true, "busy": true },
           { "id": "2026-11-11", "number": "11", "label": "Wednesday 11 November", "busy": true },
           { "id": "2026-11-12", "number": "12", "label": "Thursday 12 November", "busy": true },
           { "id": "2026-11-13", "number": "13", "label": "Friday 13 November", "busy": true },
-          { "id": "2026-11-14", "number": "14", "label": "Saturday 14 November", "busy": true },
-          { "id": "2026-11-15", "number": "15", "label": "Sunday 15 November" },
+          {
+            "id": "2026-11-14",
+            "weekend": true,
+            "number": "14",
+            "label": "Saturday 14 November",
+            "busy": true
+          },
+          { "id": "2026-11-15", "weekend": true, "number": "15", "label": "Sunday 15 November" },
           { "id": "2026-11-16", "number": "16", "label": "Monday 16 November", "busy": true },
           {
             "id": "2026-11-17",
@@ -3811,15 +3918,27 @@
           { "id": "2026-11-18", "number": "18", "label": "Wednesday 18 November", "busy": true },
           { "id": "2026-11-19", "number": "19", "label": "Thursday 19 November", "busy": true },
           { "id": "2026-11-20", "number": "20", "label": "Friday 20 November", "busy": true },
-          { "id": "2026-11-21", "number": "21", "label": "Saturday 21 November", "busy": true },
-          { "id": "2026-11-22", "number": "22", "label": "Sunday 22 November", "busy": true },
+          {
+            "id": "2026-11-21",
+            "weekend": true,
+            "number": "21",
+            "label": "Saturday 21 November",
+            "busy": true
+          },
+          {
+            "id": "2026-11-22",
+            "weekend": true,
+            "number": "22",
+            "label": "Sunday 22 November",
+            "busy": true
+          },
           { "id": "2026-11-23", "number": "23", "label": "Monday 23 November" },
           { "id": "2026-11-24", "number": "24", "label": "Tuesday 24 November", "busy": true },
           { "id": "2026-11-25", "number": "25", "label": "Wednesday 25 November", "busy": true },
           { "id": "2026-11-26", "number": "26", "label": "Thursday 26 November", "busy": true },
           { "id": "2026-11-27", "number": "27", "label": "Friday 27 November", "busy": true },
-          { "id": "2026-11-28", "number": "28", "label": "Saturday 28 November" },
-          { "id": "2026-11-29", "number": "29", "label": "Sunday 29 November" },
+          { "id": "2026-11-28", "weekend": true, "number": "28", "label": "Saturday 28 November" },
+          { "id": "2026-11-29", "weekend": true, "number": "29", "label": "Sunday 29 November" },
           { "id": "2026-11-30", "number": "30", "label": "Monday 30 November", "busy": true },
           { "id": "2026-12-01", "number": "1", "label": "Tuesday 1 December", "outside": true, "busy": true },
           { "id": "2026-12-02", "number": "2", "label": "Wednesday 2 December", "outside": true },
@@ -3831,8 +3950,20 @@
             "busy": true
           },
           { "id": "2026-12-04", "number": "4", "label": "Friday 4 December", "outside": true },
-          { "id": "2026-12-05", "number": "5", "label": "Saturday 5 December", "outside": true },
-          { "id": "2026-12-06", "number": "6", "label": "Sunday 6 December", "outside": true }
+          {
+            "id": "2026-12-05",
+            "weekend": true,
+            "number": "5",
+            "label": "Saturday 5 December",
+            "outside": true
+          },
+          {
+            "id": "2026-12-06",
+            "weekend": true,
+            "number": "6",
+            "label": "Sunday 6 December",
+            "outside": true
+          }
         ],
         "size": "rail"
       }
@@ -3861,36 +3992,36 @@
             "busy": true
           },
           { "id": "2027-01-01", "number": "1", "label": "Friday 1 January 2027" },
-          { "id": "2027-01-02", "number": "2", "label": "Saturday 2 January 2027" },
-          { "id": "2027-01-03", "number": "3", "label": "Sunday 3 January 2027" },
+          { "id": "2027-01-02", "weekend": true, "number": "2", "label": "Saturday 2 January 2027" },
+          { "id": "2027-01-03", "weekend": true, "number": "3", "label": "Sunday 3 January 2027" },
           { "id": "2027-01-04", "number": "4", "label": "Monday 4 January 2027", "busy": true },
           { "id": "2027-01-05", "number": "5", "label": "Tuesday 5 January 2027", "busy": true },
           { "id": "2027-01-06", "number": "6", "label": "Wednesday 6 January 2027", "busy": true },
           { "id": "2027-01-07", "number": "7", "label": "Thursday 7 January 2027", "busy": true },
           { "id": "2027-01-08", "number": "8", "label": "Friday 8 January 2027" },
-          { "id": "2027-01-09", "number": "9", "label": "Saturday 9 January 2027" },
-          { "id": "2027-01-10", "number": "10", "label": "Sunday 10 January 2027" },
+          { "id": "2027-01-09", "weekend": true, "number": "9", "label": "Saturday 9 January 2027" },
+          { "id": "2027-01-10", "weekend": true, "number": "10", "label": "Sunday 10 January 2027" },
           { "id": "2027-01-11", "number": "11", "label": "Monday 11 January 2027", "busy": true },
           { "id": "2027-01-12", "number": "12", "label": "Tuesday 12 January 2027", "busy": true },
           { "id": "2027-01-13", "number": "13", "label": "Wednesday 13 January 2027" },
           { "id": "2027-01-14", "number": "14", "label": "Thursday 14 January 2027", "busy": true },
           { "id": "2027-01-15", "number": "15", "label": "Friday 15 January 2027" },
-          { "id": "2027-01-16", "number": "16", "label": "Saturday 16 January 2027" },
-          { "id": "2027-01-17", "number": "17", "label": "Sunday 17 January 2027" },
+          { "id": "2027-01-16", "weekend": true, "number": "16", "label": "Saturday 16 January 2027" },
+          { "id": "2027-01-17", "weekend": true, "number": "17", "label": "Sunday 17 January 2027" },
           { "id": "2027-01-18", "number": "18", "label": "Monday 18 January 2027", "busy": true },
           { "id": "2027-01-19", "number": "19", "label": "Tuesday 19 January 2027", "busy": true },
           { "id": "2027-01-20", "number": "20", "label": "Wednesday 20 January 2027", "busy": true },
           { "id": "2027-01-21", "number": "21", "label": "Thursday 21 January 2027", "busy": true },
           { "id": "2027-01-22", "number": "22", "label": "Friday 22 January 2027" },
-          { "id": "2027-01-23", "number": "23", "label": "Saturday 23 January 2027" },
-          { "id": "2027-01-24", "number": "24", "label": "Sunday 24 January 2027" },
+          { "id": "2027-01-23", "weekend": true, "number": "23", "label": "Saturday 23 January 2027" },
+          { "id": "2027-01-24", "weekend": true, "number": "24", "label": "Sunday 24 January 2027" },
           { "id": "2027-01-25", "number": "25", "label": "Monday 25 January 2027", "busy": true },
           { "id": "2027-01-26", "number": "26", "label": "Tuesday 26 January 2027", "busy": true },
           { "id": "2027-01-27", "number": "27", "label": "Wednesday 27 January 2027", "busy": true },
           { "id": "2027-01-28", "number": "28", "label": "Thursday 28 January 2027", "busy": true },
           { "id": "2027-01-29", "number": "29", "label": "Friday 29 January 2027", "busy": true },
-          { "id": "2027-01-30", "number": "30", "label": "Saturday 30 January 2027" },
-          { "id": "2027-01-31", "number": "31", "label": "Sunday 31 January 2027" },
+          { "id": "2027-01-30", "weekend": true, "number": "30", "label": "Saturday 30 January 2027" },
+          { "id": "2027-01-31", "weekend": true, "number": "31", "label": "Sunday 31 January 2027" },
           {
             "id": "2027-02-01",
             "number": "1",
@@ -3920,8 +4051,20 @@
             "busy": true
           },
           { "id": "2027-02-05", "number": "5", "label": "Friday 5 February 2027", "outside": true },
-          { "id": "2027-02-06", "number": "6", "label": "Saturday 6 February 2027", "outside": true },
-          { "id": "2027-02-07", "number": "7", "label": "Sunday 7 February 2027", "outside": true }
+          {
+            "id": "2027-02-06",
+            "weekend": true,
+            "number": "6",
+            "label": "Saturday 6 February 2027",
+            "outside": true
+          },
+          {
+            "id": "2027-02-07",
+            "weekend": true,
+            "number": "7",
+            "label": "Sunday 7 February 2027",
+            "outside": true
+          }
         ],
         "size": "rail"
       }

@@ -27,7 +27,7 @@ export interface FilesView {
   readonly files: ReactNode;
   /** What the last pick or quality move said, and the files still being read; or null. */
   readonly note: string | null;
-  /** A drop on the letter. */
+  /** A file pasted onto or dropped on the letter. */
   readonly onFiles: ((files: File[]) => void) | undefined;
   readonly heldDrop: ComposerProps["heldDrop"];
 }
@@ -335,6 +335,15 @@ export function FilesNote({ sentence }: { sentence: string }) {
   return (
     <SendStatus place="start" sign="clip">
       {sentence}
+    </SendStatus>
+  );
+}
+
+export function MissingFilesNote({ names, remove }: { names: readonly string[]; remove: () => void }) {
+  const t = useText("compose");
+  return (
+    <SendStatus place="start" sign="clip" acts={[{ label: t("removeMissingFiles"), onPress: remove }]}>
+      {t("reattachAfterRecovery", { filenames: names.join(", ") })}
     </SendStatus>
   );
 }

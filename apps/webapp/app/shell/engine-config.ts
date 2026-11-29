@@ -220,6 +220,13 @@ export { BROWSER_WINDOW, DESKTOP_WINDOW } from "@ohmail/app-logic/session/store-
  * /auth/session` and does not render the shell until it has it. `null` is legal and gives a live engine with an
  * in-memory mirror: correct for a session whose owner is not yet known, never the shipped path.
  */
+/** Some confirmed writes, including mail triage, have no sequence header. */
+function wakesWindow(url: string, method: string | undefined, response: Response): boolean {
+  if (!response.ok || !["PATCH", "POST", "PUT", "DELETE"].includes(method ?? "")) return false;
+  return response.headers.has("x-sync-seq") ||
+    /\/messages\/[^/?]+\/triage(?:\?|$)/.test(url);
+}
+
 export function createEngine(
   demo: boolean,
   env: EngineEnv = BUILD_ENV,
@@ -279,6 +286,7 @@ export function createEngine(
    */
   const gate = createSyncGate(owner ?? null);
   const uploadSource = stagingUploadSource(env.NEXT_PUBLIC_STAGING_ORIGIN);
+  const store = persist ? new IndexedDbMirrorStore({ owner: owner! }) : undefined;
   const engine = registerSyncGate(
     new OhmailEngine({
       /**
@@ -324,7 +332,13 @@ export function createEngine(
           uploadAdmits: (url) => stagingAdmits(url, uploadSource, globalThis.location?.origin ?? ""),
           headers: () => ({ ...ERASED_DECLARATION, ...clientDeclaration() }),
           fetch: updateAwareFetch(erasedAwareFetch(
-            (url, init) => sessionFetch(url, init, owner), sessionEndedResponse,
+            async (url, init) => {
+              const response = await sessionFetch(url, init, owner);
+              if (wakesWindow(url, init?.method, response)) {
+                store?.outboxNotices()?.post({ t: "sync-committed" });
+              }
+              return response;
+            }, sessionEndedResponse,
           ), RELOAD_REMEDY),
           syncDeadlines: { answerMs: SYNC_ANSWER_TIMEOUT_MS, bodyMs: SYNC_BODY_TIMEOUT_MS },
           // A forward naming its kept files asks /hello first: an older server would send them all.
@@ -333,7 +347,7 @@ export function createEngine(
           scheduleFilesCheck: true,
         }),
       ),
-      ...(persist ? { store: new IndexedDbMirrorStore({ owner: owner! }) } : {}),
+      ...(store ? { store } : {}),
       storePolicy: BROWSER_WINDOW,
       /**
        * EAGER RECENT-WINDOW HYDRATION — the live browser client opts in (ruling 2026-08-21).

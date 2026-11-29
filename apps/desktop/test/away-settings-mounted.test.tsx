@@ -41,17 +41,24 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
   await teardownConfirmEnv();
 });
 
 async function mount(
   refused: boolean,
   hash = "#/settings/away",
-  host: Partial<Pick<DesktopFrameProps, "status" | "session" | "paired" | "hostLabel">> = {},
+  host: Partial<Pick<DesktopFrameProps, "status" | "session" | "paired" | "hostLabel" | "companion">> = {},
+  windowTargets?: unknown[],
 ) {
   const calls: { method: string; body?: unknown }[] = [];
   vi.stubGlobal("__TAURI_INTERNALS__", {
-    invoke: async (command: string, p: { method: string; url: string; body?: number[] }) => {
+    transformCallback: () => 1,
+    invoke: async (command: string, p: { method: string; url: string; body?: number[]; target?: unknown }) => {
+      if (command === "open_secondary_window") {
+        windowTargets?.push(p.target);
+        return true;
+      }
       if (command !== "engine_request" || p.url !== "/away-responder") return reply(404, {});
       const body = p.body?.length ? JSON.parse(new TextDecoder().decode(Uint8Array.from(p.body))) : undefined;
       calls.push({ method: p.method, body });
@@ -59,7 +66,9 @@ async function mount(
       return reply(200, p.method === "PUT" ? { ...answer, ...body } : answer);
     },
   });
-  window.location.hash = hash;
+  if (host.companion) {
+    window.history.replaceState(null, "", `/?window=mail&windowOwner=account${hash}`);
+  } else window.location.hash = hash;
   const engine = new OhmailEngine({
     store: await storeWith([], []),
     adapter: {
@@ -147,6 +156,23 @@ it("announces the enabled responder above the desktop mail and opens its setting
   await act(async () => { fireEvent.click(read()!); });
   await tick(0);
   expect(window.location.hash).toBe("#/settings/away");
+});
+
+it("takes the Away notice in a Mail companion to the requested pane in main", async () => {
+  const windowTargets: unknown[] = [];
+  const calls = await mount(false, "#/ohbox", { companion: true }, windowTargets);
+  const settings = () => screen.queryByRole("button", { name: en.away.noticeSettings });
+  const more = screen.queryByRole("button", { name: /more notices?$/ });
+  if (!settings() && more) {
+    await act(async () => { fireEvent.click(more); });
+    const notice = screen.getByRole("menuitem", { name: /people you've let in whose mail lands in Ohbox/ });
+    await act(async () => { fireEvent.click(notice); });
+  }
+  expect(settings()).not.toBeNull();
+  await act(async () => { fireEvent.click(settings()!); });
+  expect(calls).toEqual([{ method: "GET", body: undefined }]);
+  expect(windowTargets).toEqual([{ kind: "settings", owner: "account", route: "#/settings/away" }]);
+  expect(window.location.hash).toBe("#/ohbox");
 });
 
 it.each(["out", "live"] as const)("Settings offers one Away control only on a supported host (%s)", async (session) => {

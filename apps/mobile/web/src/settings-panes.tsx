@@ -19,7 +19,7 @@ import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingActs, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import type { PhoneNameRow, ShellConfig } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
-import { storedNoticeChoices } from "./notices";
+import { storedNoticeChoices, storedWidgetChoices } from "./notices";
 import { ownsStorage } from "./owner";
 import { usePhoneLanguage } from "./phone-language";
 
@@ -143,7 +143,12 @@ export function PhoneCalendarNotifications() {
         {failed ? <SettingNote warn>{ref("loadFailed")}</SettingNote> : null}
         <SettingNote>{t("calendarPhoneNoticeKinds")}</SettingNote>
       </SettingsSheet>
-      <SettingsSheet><SettingNote>{t("calendarPhonePrivacy")}</SettingNote></SettingsSheet>
+      <SettingsSheet>
+        <SettingLine label={t("widgetTitles")} toggle={{ on: storedWidgetChoices(localStorage, scope).widgetTitles, onChange: (on) => {
+          if (ownsStorage(scope)) writeCalendarNotice("widgetTitles", on, scope);
+        } }} />
+        <SettingNote>{t("calendarPhonePrivacy")}</SettingNote>
+      </SettingsSheet>
     </>
   );
 }

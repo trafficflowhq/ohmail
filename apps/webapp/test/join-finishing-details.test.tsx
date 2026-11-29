@@ -88,7 +88,7 @@ async function render(screen: "join" | "verify", props: Record<string, unknown> 
   const { NextIntlClientProvider } = await import("next-intl");
   const node = screen === "join"
     ? React.createElement((await import("../app/(product)/join/JoinRoute.js")).JoinRoute, { initialCode: "", publicSignup: true, ...props })
-    : React.createElement((await import("../app/(product)/verify-email/VerifyRoute.js")).VerifyRoute, { initialToken: "tok" });
+    : React.createElement((await import("../app/(product)/verify-email/VerifyRoute.js")).VerifyRoute, { initialToken: "tok", ...props });
   (globalThis as unknown as { React: unknown }).React = React;
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
@@ -237,6 +237,30 @@ describe("the recovery codes can be kept without a pen", () => {
     await ui.press(en.join.codesCopy);
     expect(clipboard).toEqual([CODES.join("\n")]);
   });
+
+  it("offers a replacement confirmation link after saving codes for an unconfirmed account", async () => {
+    const twofaEnrolled = { webauthn: false, totp: true, recoveryCodes: false };
+    session = { status: 200, body: { user: user({ emailVerified: false, twofaEnrolled }), scope: "full" } };
+    const ui = await render("join");
+    expect(ui.host.querySelectorAll("ul li")).toHaveLength(CODES.length);
+
+    const afterSaving = (emailVerified: boolean): Answer => ({
+      status: 200,
+      body: { user: user({ emailVerified, twofaEnrolled: { ...twofaEnrolled, recoveryCodes: true } }), scope: "full" },
+    });
+    session = afterSaving(false);
+    await ui.press(en.join.codesSaved);
+    await ui.press(en.join.verifyResend);
+    expect(sent.some(({ path }) => path === "/auth/verify-email/resend")).toBe(true);
+
+    session = afterSaving(true);
+    answers["/account/access"] = {
+      status: 200,
+      body: { access: "refused", metered: true, canAddMailbox: false, mailboxes: 0, lifecycle: { state: "closed", closedReason: null } },
+    };
+    await ui.press(en.join.verifyRecheck);
+    expect(ui.host.querySelector("h1")?.textContent).toBe("Start your 14-day trial");
+  });
 });
 
 /** The likely address offered back: the button whose words begin as the suggestion's sentence does. */
@@ -288,6 +312,19 @@ describe("addressSuggestion, the rule itself", () => {
       expect(addressSuggestion(fine), fine).toBeNull();
     }
   });
+});
+
+it("explains how to continue when the confirmation page is reloaded", async () => {
+  window.history.replaceState(null, "", "/verify-email?token=link-fixture");
+  const opened = await render("verify", { initialToken: "link-fixture" });
+  const code = () => `input[aria-label="${en.verify.tokenLabel}"]`;
+  expect(opened.host.querySelector(code())).toBeNull();
+  expect(window.location.search).toBe("");
+
+  await unmount?.();
+  const reloaded = await render("verify", { initialToken: "" });
+  expect(reloaded.host.textContent).toContain("Reopen the confirmation link in your email");
+  expect(reloaded.host.querySelector(code())).not.toBeNull();
 });
 
 describe("the dead-link page has the control it names", () => {

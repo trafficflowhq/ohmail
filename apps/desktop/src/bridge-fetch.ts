@@ -560,9 +560,11 @@ export type DoorFlavorWire = "managed" | "selfhost" | "desktop-host";
 
 /** What the shell says about the engine. A tagged object; `state` is always there. */
 export interface EngineStatus {
+  windowSessionEnded?: true;
   startupListKey?: string;
   noticeDocument?: number;
   noticeSession?: number;
+  outboxDocument?: number;
   /** The native shell's version of the installed standalone door. */
   localDoorVersion?: number;
   state:
@@ -1088,7 +1090,20 @@ export async function reportWindowSyncFailure(record: WindowSyncFailure): Promis
  * `GET /sync/snapshot`, answered from the database the deltas come from, so its `asOfSeq` cursor
  * matches the next `/sync` and a cold start paints newest-first.
  */
-export function createLocalEngine(scope: string, options: EngineAdapterOptions = {}): OhmailEngine {
+export function createLocalEngine(
+  scope: string, options: EngineAdapterOptions = {}, window?: "primary" | "companion", document?: number,
+): OhmailEngine {
+  const ask = (action: "claim" | "release" | "owners", name?: string) =>
+    invokeShell("window_outbox_lock", { scope, action, name, document });
+  const owners = async () => new Set(await ask("owners") as string[]);
+  const lock = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
+    await ask("claim", name);
+    try {
+      return await run();
+    } finally {
+      await ask("release", name).catch(() => { /* the shell also releases locks when the document ends */ });
+    }
+  };
   /**
    * `eagerBodies: true` — the desktop window opts in to the eager recent-window hydration
    * (ruling 2026-08-21). The bodies live in the sidecar's store on this same machine, so the
@@ -1098,7 +1113,14 @@ export function createLocalEngine(scope: string, options: EngineAdapterOptions =
    */
   return new OhmailEngine({
     adapter: createEngineAdapter(options),
-    store: new WindowOutboxStore({ scope, write: bridgeFetch, read: retryingBridgeFetch }),
+    ...(window && { locks: {
+      request: (name, _options, run) => lock(name, () => run({ name })),
+      query: async () => ({ held: [...await owners()].map((name) => ({ name })) }),
+    } }),
+    store: new WindowOutboxStore({
+      scope, write: bridgeFetch, read: retryingBridgeFetch, restore: window !== "companion",
+      ...(window && { shared: { lock: (run) => lock("write", run), owners } }),
+    }),
     storePolicy: DESKTOP_WINDOW,
     eagerBodies: true,
     // Paired to an account, the sidecar's hop to it drops an idle connection after 4 s: the first

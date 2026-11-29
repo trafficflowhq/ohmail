@@ -17,6 +17,16 @@ export const CALENDAR_SNAPSHOT_FILE = "ohcal-snapshot.json";
 export const SNAPSHOT_DAYS = 3;
 /** The most events one listed day carries; `more` counts the rest. */
 export const SNAPSHOT_DAY_EVENTS_MAX = 12;
+/** A week containing today can start on any of the six days before today. */
+export const SNAPSHOT_WEEK_RADIUS = 6;
+export const SNAPSHOT_WEEK_MARKS_PER_DAY = 5;
+export const SNAPSHOT_WEEK_MARKS_MAX = (SNAPSHOT_WEEK_RADIUS * 2 + 1) * SNAPSHOT_WEEK_MARKS_PER_DAY;
+
+export interface SnapshotWeekMark {
+  readonly startMs: number;
+  readonly endMs: number | null;
+  readonly hue: number | null;
+}
 
 export interface SnapshotEvent {
   readonly eventId: string;
@@ -27,6 +37,8 @@ export interface SnapshotEvent {
   readonly allDay: boolean;
   /** The person has not answered its invitation yet. */
   readonly toAnswer: boolean;
+  /** Local widget presentation. The call destination is resolved from the live event after a tap. */
+  readonly widget?: { readonly hue: number | null; readonly title: string | null; readonly call: boolean };
 }
 
 export interface SnapshotDay {
@@ -44,6 +56,7 @@ export interface SnapshotMonth {
   readonly month: number;
   /** Days of the month, ascending, each once. */
   readonly marked: readonly number[];
+  readonly colours?: readonly { readonly day: number; readonly hues: readonly number[] }[];
 }
 
 /** What the summary needs of an event, without an identity or any opening act. */
@@ -70,6 +83,8 @@ export interface CalendarSnapshot {
   readonly alerts: readonly NoticeAhead[];
   /** Today first. */
   readonly days: readonly SnapshotDay[];
+  /** Bounded marks for Week, with no titles, account identifiers or actions. */
+  readonly week?: readonly SnapshotWeekMark[];
   readonly month: SnapshotMonth;
   /** Invitations waiting for the person's answer. */
   readonly toAnswer: number;

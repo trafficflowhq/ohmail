@@ -1,0 +1,14 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:configure="app.ohmail.calendar.WidgetConfigurationActivity"
+  android:widgetFeatures="reconfigurable"
+  android:initialLayout="@layout/ohmail_widget_mail"
+  android:minWidth="110dp"
+  android:minHeight="110dp"
+
+  android:targetCellWidth="2"
+  android:targetCellHeight="2"
+  android:minResizeWidth="110dp" android:minResizeHeight="58dp"
+  android:maxResizeWidth="270dp" android:maxResizeHeight="200dp"
+  android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen|not_keyguard" />

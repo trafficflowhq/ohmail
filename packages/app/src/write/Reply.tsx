@@ -26,7 +26,7 @@ import { useQuotedHistory } from "./text/QuotedHistory.js";
 import { useSignature } from "./text/Signature.js";
 import { unwritten } from "./text/unwritten.js";
 import { modalIsOpen } from "@ohmail/app-logic/session/modal-gate";
-import { FilesNote, useFiles } from "./files/Files.js";
+import { FilesNote, MissingFilesNote, useFiles } from "./files/Files.js";
 import { ForwardRefusal, useForwarded } from "./files/Forwarded.js";
 import { useReplyGate, useReplyVerbs, useShowsSend } from "./reply-gate.js";
 import { useDraftOffer } from "./draft/Draft.js";
@@ -64,7 +64,7 @@ function ForwardAsk({ ask }: { readonly ask: string }) {
       title={t("reply.ask.question")}
       line={askWords(t, ask)}
       onClose={w.closeReply}
-      confirm={{ label: t("reply.ask.confirm"), onPress: w.confirmForward }}
+      confirm={{ label: t("reply.ask.confirm"), onPress: w.confirmForward, guardRepeat: true }}
       cancel={{ label: t("reply.ask.cancel"), keyHint: "Esc" }}
       keysOn="cancel"
     />
@@ -154,12 +154,7 @@ function ReplyLetter({ reply, keysHere }: { readonly reply: WriteReply; readonly
     : t(drafted === null ? "reply.placeholder" : "reply.draftPlaceholder");
   const emoji = useEmoji(handle, going || drafted?.drafting === true);
   const refusedLine = longLine ?? empty.line;
-  const noted =
-    reply.saveRefused ||
-    refusedLine !== null ||
-    notice !== null ||
-    forwarded.refusal !== null ||
-    files.note !== null;
+  const noted = [refusedLine, notice, forwarded.refusal, files.note].some((line) => line !== null);
   useReplyViewport(sheet);
   return (
     <>
@@ -189,13 +184,14 @@ function ReplyLetter({ reply, keysHere }: { readonly reply: WriteReply; readonly
         forwarded={forwarded.forwarded}
         files={files.files}
         note={
-          noted ? (
+          noted || reply.saveRefused || reply.missingFiles ? (
             <ReplyNote
               tooLong={refusedLine}
               saveRefused={reply.saveRefused === true}
               notice={notice}
               refusal={forwarded.refusal}
               files={files.note}
+              missingFiles={going ? undefined : reply.missingFiles}
             />
           ) : undefined
         }
@@ -323,6 +319,7 @@ function ReplyNote(props: {
   readonly notice: string | null;
   readonly refusal: string | null;
   readonly files: string | null;
+  readonly missingFiles?: WriteReply["missingFiles"];
 }) {
   const compose = useText("compose");
   return (
@@ -336,6 +333,7 @@ function ReplyNote(props: {
       ) : null}
       {props.refusal !== null ? <ForwardRefusal sentence={props.refusal} /> : null}
       {props.files !== null ? <FilesNote sentence={props.files} /> : null}
+      {props.missingFiles ? <MissingFilesNote {...props.missingFiles} /> : null}
     </>
   );
 }

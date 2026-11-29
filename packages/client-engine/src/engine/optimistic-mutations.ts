@@ -1582,16 +1582,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   ): Promise<MutationResult> {
     const r = await this.dispatchOnce(p, opts);
     this.noteKeptRow(p.key, r);
-    if (p.mutation.kind === "mail_send" && r.status === "confirmed" && (p.createdRow || r.sentDraftId)) {
-      const prior = this.confirmedRows.get(p.key);
-      const through = r.seq ?? r.sentDraftThrough;
-      const delivered = r.sentDraftId && through !== undefined && Number.isSafeInteger(through) && through > 0
-        ? { id: r.sentDraftId, seq: through } : prior?.delivered;
-      this.confirmedRows.delete(p.key);
-      this.confirmedRows.set(p.key, { saved: p.createdRow ?? prior?.saved, delivered });
-      if (this.confirmedRows.size > 64) this.confirmedRows.delete(this.confirmedRows.keys().next().value!);
-    }
     return p.mutation.kind === "mail_send" ? await this.oneSpeaker(p, r) : r;
+  }
+
+  private rememberConfirmedSend(p: PendingMutation, outcome: MutationOutcome): boolean {
+    if (!p.createdRow && !outcome.sentDraftId) return false;
+    const prior = this.confirmedRows.get(p.key);
+    const through = outcome.seq ?? outcome.sentDraftThrough;
+    const delivered = outcome.sentDraftId && through !== undefined && Number.isSafeInteger(through) && through > 0
+      ? { id: outcome.sentDraftId, seq: through } : prior?.delivered;
+    this.confirmedRows.delete(p.key);
+    this.confirmedRows.set(p.key, { saved: p.createdRow ?? prior?.saved, delivered });
+    if (this.confirmedRows.size > 64) this.confirmedRows.delete(this.confirmedRows.keys().next().value!);
+    return delivered !== prior?.delivered;
   }
 
   /** The draft in the mirror without any optimistic edits or resolution. */
@@ -1599,16 +1602,21 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return this.store.get<EngineDraft>("draft", id);
   }
 
+  /** A confirmed delivery supersedes the draft versions through the server's receipt. */
+  draftDeliveryConfirmed(id: string): boolean {
+    const row = this.store.record("draft", id);
+    if (!row || row.seq <= 0) return false;
+    for (const { delivered } of this.confirmedRows.values()) {
+      if (delivered?.id === id && row.seq <= delivered.seq) return true;
+    }
+    return false;
+  }
+
   /** Only the sending version of the delivered row is stale. An optimistic retry or a later
    * server version on the same id has its own outcome. The record belongs to this engine's account. */
   confirmedReplyDraft(draft: EngineDraft): boolean {
     if (draft.status !== "sending") return false;
-    const row = this.store.record("draft", draft.id);
-    if (!row || row.entity !== draft || row.seq <= 0) return false;
-    for (const { delivered } of this.confirmedRows.values()) {
-      if (delivered?.id === draft.id && row.seq <= delivered.seq) return true;
-    }
-    return false;
+    return this.confirmedDraft(draft.id) === draft && this.draftDeliveryConfirmed(draft.id);
   }
 
   /** Queued edits kept as new drafts this session — see {@link KeptAsNewDraft}. Newest last. */
@@ -1918,11 +1926,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * was a sent message appearing in the Ohbox a minute late. `notify` fires on its own overlay bump because the
        * whole point is the row on screen before the branch below is entered.
        */
-      // Both run, then ONE notify: a frame with the copy in Earlier and its row still held in New is
-      // the two-row defect (owner, 2026-09-28).
+      // Publish the receipt with the Sent copy so Drafts can drop the delivered row immediately.
+      const delivered = p.mutation.kind === "mail_send" && this.rememberConfirmedSend(p, outcome);
       const painted = p.mutation.kind === "mail_send" && await this.materializeSentOverlay(p.mutation, outcome);
       const released = this.endHoldAnswered(p.mutation);
-      if (painted || released) {
+      if (delivered || painted || released) {
         this.overlayRev++;
         this.notify();
       }
@@ -2591,6 +2599,23 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       return result.status === "confirmed" ? result.entityId ?? null : null;
     }
     return this.createdDraftOf(key)?.id ?? null;
+  }
+
+  /** A missing server receipt is still unresolved while the first save can reach the server. */
+  async draftCreatedBy(key: string): Promise<CreatedDraftRow | null | undefined> {
+    const known = this.createdDraftOf(key);
+    if (known !== null) return known;
+
+    // Read the shared outbox before asking the server. A successful save can drop its
+    // outbox entry as soon as the server records it.
+    await this.followDisk();
+    const waiting = this.awaitingTurn.has(key)
+      || this.queue.some((entry) => entry.key === key)
+      || [...this.inFlight.values()].some((entry) => entry.key === key)
+      || this.store.list(OUTBOX_TYPE).some((entry) => isPersistedOutboxEntry(entry)
+        && entry.key === key && entry.withdrawn !== true);
+    const row = this.createdDraftOf(key) ?? await this.adapter.draftFromCreate?.(key);
+    return row === null && waiting ? undefined : row;
   }
 
   /**
