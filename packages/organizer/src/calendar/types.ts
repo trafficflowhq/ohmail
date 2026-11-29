@@ -76,7 +76,9 @@ export interface CalendarWriteWait {
   readonly word: CalendarSyncFault;
   readonly retryAfterMs: number;
 }
-export type CalendarWriteDrain = (input: CalendarWriteDrainInput) => Promise<{ readonly nextAttemptAt: Date | null; readonly wait?: CalendarWriteWait }>;
+export type CalendarWriteDrain = (input: CalendarWriteDrainInput) => Promise<{
+  readonly nextAttemptAt: Date | null; readonly wait?: CalendarWriteWait; readonly accessChanges?: number;
+}>;
 
 /**
  * THE PROVIDER'S NOTICES, `notices`' to fill: after a turn that ended well, open or renew the

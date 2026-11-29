@@ -88,6 +88,8 @@ export type HttpAnswer = HttpResponse | {
   readonly reason: ProviderRefusal;
   /** The dispatch hook completed, but the request was stopped before entering the transport. */
   readonly notDispatched?: true;
+  /** A failed CalDAV discovery while looking up the saved collection host. */
+  readonly discoveryRetryAfterMs?: number | null;
 };
 
 export interface HttpPort {
@@ -109,12 +111,12 @@ export { hopOf, originOf, type Hop } from "./shape.js";
  * How long the answer asks to be left alone (Retry-After, in seconds or as a date), in milliseconds:
  * never below nothing and never above a day. `null` when it does not say, or not readably.
  */
-export function retryAfterMs(res: HttpResponse, clock: Clock): number | null {
+export function retryAfterMs(res: HttpResponse, clock: Clock, ceiling = MAX_RETRY_AFTER_MS): number | null {
   const raw = res.header("retry-after");
   if (raw === null) return null;
   const text = raw.trim();
   const ms = /^\d{1,9}$/.test(text) ? Number(text) * 1000 : Date.parse(text) - clock.now();
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS) : null;
+  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), ceiling) : null;
 }
 
 /** A body as text: UTF-8, a byte-order mark taken off. No other character set is honoured. */
