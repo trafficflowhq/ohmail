@@ -316,6 +316,8 @@ export interface WorkerStats {
    * or all-failed cycle must not refresh freshness, or `/health` lies about a dead leader.
    */
   lastCycleAt: Date | null;
+  /** Whether this run has put a mailbox into its rotation, even before the first sync finishes. */
+  hasAttachedMailbox: boolean;
   /**
    * Up to when the cycle is known to have MOVED: the later of the last rotation that ended and the
    * last mailbox turn that returned, whatever their outcome, and never later than the start of the
@@ -946,6 +948,7 @@ export async function startWorkerWithLock(
 
     scope.stopped = false;
     scope.lockLost = false;
+    scope.hasAttachedMailbox = false;
     scope.lastCycleAt = null as Date | null;
     /** When a rotation and a mailbox's turn last ended, and when each turn still running began (`cycleProgressAt`). */
     scope.lastRotationEndAt = null as number | null;
@@ -1785,6 +1788,7 @@ export async function startWorkerWithLock(
           apiCron: scope.apiCron?.health() ?? [],
           parkedReader: parkedAccountsReader ? "composed" : "absent",
           cycleProgressAt: cycleProgressAt(),
+          hasAttachedMailbox: scope.hasAttachedMailbox,
           heartbeatAt: scope.heartbeatAt,
           calendarProgress: scope.calendar?.progress() ?? null,
           lastRotationMs: scope.lastRotationMs,

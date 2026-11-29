@@ -614,6 +614,7 @@ export function attachSection(scope: WorkerScope): void {
         // already blocked on its lanes, whose dispatcher admits a never-synced mailbox at the front.
         ticket.handoff();
         scope.runtimes.set(mb.mailboxId, rt);
+        scope.hasAttachedMailbox = true;
         // The quarantine entry is NOT cleared here. It moved with the drain.
         // `quarantine.delete(mb.mailboxId)` was the last line of this function, and its reason was
         // exact: the entry carries the exponential backoff's attempt count, and clearing it BEFORE the
