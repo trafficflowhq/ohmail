@@ -7,7 +7,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { OhmailEngine, type MutationResult } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { typeInto } from "./fixtures/rich-editor-driver";
-import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import type { MailboxFacts, MailboxProbe } from "@ohmail/app-logic/mail-state";
+import type { WakeSignal } from "@ohmail/app/host";
 import {
   defaultFrom,
   domainMatchedFrom,
@@ -857,7 +858,10 @@ afterEach(async () => {
  * `(product)/mailbox/CloudShell.tsx` fills on a live account, so what is exercised here is the
  * Cloud path with a Cloud answer, minus the HTTP.
  */
-async function mountShell(facts: MailboxFacts[] | null): Promise<HTMLElement> {
+async function mountShell(
+  facts: MailboxFacts[] | MailboxProbe | null,
+  wake?: WakeSignal,
+): Promise<HTMLElement> {
   const { AppShell } = await import("./_todays-shell.js");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
   host = document.createElement("div");
@@ -873,7 +877,8 @@ async function mountShell(facts: MailboxFacts[] | null): Promise<HTMLElement> {
           children: h(ToastHost, {
             children: h(AppShell, {
               demo: true,
-              ...(facts ? { mailboxFacts: async () => facts } : {}),
+              mailboxFacts: typeof facts === "function" ? facts : facts ? async () => facts : undefined,
+              wake,
             }),
           }),
         }),
@@ -1117,10 +1122,33 @@ describe("ACCEPTANCE: the pick survives closing and reopening the draft", () => 
 
 describe("ACCEPTANCE: a reopened draft whose mailbox is gone says where it will send from", () => {
   it("names the disconnected address on screen, and Send carries the substitute", async () => {
-    await mountShell(TWO_CONNECTED);
+    const { browserWake } = await import("../app/(product)/mailbox/host.js");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const third = fact({ id: "wolke", address: "mila@wolkenmail.example", createdAt: "2026-05-01T00:00:00.000Z" });
+    let roster = [...TWO_CONNECTED, third];
+    const probe = vi.fn(async () => roster);
+    await mountShell(probe, browserWake);
     await goCompose();
     await pickFrom(LICHTGRAT);
     await typeRich(composeEditor(), "Halb fertig.");
+    const subject = named<HTMLTextAreaElement>("textarea", "Subject")!;
+    await setValue(subject, window.HTMLTextAreaElement.prototype, "Workshop notes", "input");
+    expect(fromValue()).toBe(LICHTGRAT);
+
+    const beforeHide = probe.mock.calls.length;
+    visibility.mockReturnValue("hidden");
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(probe).toHaveBeenCalledTimes(beforeHide);
+    roster = [{ ...TWO_CONNECTED[0]!, status: "disabled" }, TWO_CONNECTED[1]!, third];
+    visibility.mockReturnValue("visible");
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+
+    expect(fromValue()).toBe(MILABRUNNER);
+    expect(fromState()?.textContent).toContain(ID_ADDRESS.get(LICHTGRAT));
+    expect((await optionsOnScreen()).map(({ value }) => value)).toEqual([MILABRUNNER, "wolke"]);
+    expect(named<HTMLTextAreaElement>("textarea", "Subject")?.value).toBe("Workshop notes");
+    expect(composeEditor().textContent).toContain("Halb fertig.");
+
     for (const root of roots) await act(async () => { root.unmount(); });
     roots = [];
     host?.remove();
