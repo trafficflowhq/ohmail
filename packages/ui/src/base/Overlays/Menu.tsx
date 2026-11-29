@@ -10,7 +10,14 @@ import {
 } from "react";
 import { Button } from "../Primitives/Button.js";
 import "./menu.css";
-import { clearMenuReport, EDGE, placeMenu, type MenuFit, type Point } from "./menu-place.js";
+import {
+  clearMenuReport,
+  EDGE,
+  placeMenu,
+  placeMenuAboveReport,
+  type MenuFit,
+  type Point,
+} from "./menu-place.js";
 import { cssRect } from "../ui-zoom.js";
 import { closeTopmost, useOverlayEscape } from "./overlay-escape.js";
 import { cycleTab, useOverlayFocus } from "./overlay-focus.js";
@@ -23,6 +30,8 @@ export interface MenuProps {
   modal?: boolean;
   /** Stand in the window's overlay layer when a scroller or toolbar would cover the menu. */
   portal?: boolean;
+  /** Keep the frame's report and menu choices reachable when they would overlap. */
+  avoidReport?: boolean;
   onClose: () => void;
   /**
    * What it comes out of: the control that opened it, or a point in the window in the page's px (a right
@@ -260,7 +269,7 @@ export function Menu(props: MenuProps) {
 }
 
 function useMenuPosition(
-  { open, portal, anchor, up, upFrom, right, fit, closeWhenFull }: MenuProps,
+  { open, portal, avoidReport, anchor, up, upFrom, right, fit, closeWhenFull }: MenuProps,
   box: RefObject<HTMLDivElement | null>,
   closeBar: RefObject<HTMLDivElement | null>,
   setFull: (full: boolean) => void,
@@ -273,26 +282,26 @@ function useMenuPosition(
     const el = box.current;
     const stage = el?.parentElement;
     if (!open || !el || !stage) return;
-    const report = portal ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
+    const report = portal || avoidReport ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
     const position = () => {
       const room = cssRect(stage);
       const height =
-        fit || closeWhenFull
+        fit || closeWhenFull || avoidReport
           ? Math.max(el.offsetHeight, el.scrollHeight + el.offsetHeight - el.clientHeight)
           : el.offsetHeight;
       if (closeWhenFull && room.height > EDGE * 2)
         setFull(height - (closeBar.current?.offsetHeight ?? 0) >= room.height - EDGE * 2);
       if (getComputedStyle(el).getPropertyValue("--oh-menu-sheet").trim() === "1") {
-        if (fit) {
+        if (fit || avoidReport) {
           el.style.left = "";
           el.style.top = "";
           el.style.maxHeight = "";
           delete el.dataset.up;
         }
-        if (portal) clearMenuReport(el, room, report);
+        if (portal || avoidReport) clearMenuReport(el, room, report);
         return;
       }
-      if (portal) el.style.removeProperty("--oh-menu-clearance");
+      if (portal || avoidReport) el.style.removeProperty("--oh-menu-clearance");
       const control = from && "current" in from ? from.current : from;
       const r = control ? cssRect(control) : undefined;
       const at =
@@ -305,10 +314,12 @@ function useMenuPosition(
               bottom: r.bottom - room.top,
             };
       if (!at) return;
-      const to = placeMenu(at, { width: el.offsetWidth, height }, room, { up: up || !!upFrom, right, fit });
+      const width = el.offsetWidth;
+      const to = placeMenu(at, { width, height }, room, { up: up || !!upFrom, right, fit });
+      if (avoidReport && report) placeMenuAboveReport(to, { width, height }, room, report);
       el.style.left = `${to.left}px`;
       el.style.top = `${to.top}px`;
-      if (fit) el.style.maxHeight = to.maxHeight === undefined ? "" : `${to.maxHeight}px`;
+      if (fit || avoidReport) el.style.maxHeight = to.maxHeight === undefined ? "" : `${to.maxHeight}px`;
       if (to.up) el.dataset.up = "";
       else delete el.dataset.up;
     };
@@ -325,5 +336,5 @@ function useMenuPosition(
       observer?.disconnect();
       window?.removeEventListener("resize", position);
     };
-  }, [open, portal, x, y, from, up, upFrom, right, fit, closeWhenFull, box, closeBar, setFull]);
+  }, [open, portal, avoidReport, x, y, from, up, upFrom, right, fit, closeWhenFull, box, closeBar, setFull]);
 }

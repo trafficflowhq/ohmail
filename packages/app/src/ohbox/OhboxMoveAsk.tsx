@@ -39,6 +39,7 @@ export function OhboxMoveAsk({
   return (
     <>
       <Menu
+        avoidReport
         open={panel?.kind === "move" || panel?.kind === "screen"}
         onClose={close}
         anchor={foot}
@@ -62,6 +63,7 @@ export function OhboxMoveAsk({
         ))}
       </Menu>
       <Menu
+        avoidReport
         open={panel?.kind === "confirm"}
         onClose={close}
         anchor={foot}

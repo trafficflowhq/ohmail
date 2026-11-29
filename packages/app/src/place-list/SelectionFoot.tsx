@@ -62,7 +62,15 @@ export function PickedFoot({ selection, verbs: otherVerbs, children }: Selection
           onPress: () => setMore((was) => !was),
         }}
       />
-      <Menu open={more} onClose={() => setMore(false)} anchor={foot} up right label={t("actionMore")}>
+      <Menu
+        avoidReport
+        open={more}
+        onClose={() => setMore(false)}
+        anchor={foot}
+        up
+        right
+        label={t("actionMore")}
+      >
         {verbs
           .filter(({ id }) => folded.includes(id))
           .map((verb) => (
