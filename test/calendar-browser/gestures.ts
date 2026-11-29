@@ -63,11 +63,18 @@ export async function timePoint(page: Page, day: string, minute: number) {
 }
 
 export async function hold({ page, phone, device }: CalendarBrowser, from: Point, touchGrip = false) {
-  const send = (type: "touchStart" | "touchMove" | "touchEnd", point?: Point) =>
+  const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", point?: Point) =>
     device.send("Input.dispatchTouchEvent", { type, touchPoints: point ? [point] : [] });
   if (phone) {
     await send("touchStart", from);
-    if (!touchGrip) await expect(page.locator(".cal-body-view[data-cal-range-held]")).toHaveCount(1);
+    if (!touchGrip) {
+      try {
+        await expect(page.locator(".cal-body-view[data-cal-range-held]")).toHaveCount(1);
+      } catch (error) {
+        await send("touchCancel");
+        throw error;
+      }
+    }
   } else {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();

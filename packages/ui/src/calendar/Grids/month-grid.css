@@ -168,13 +168,13 @@
   }
 
   /* The run: the weeks scroll as one list, each at its own place, and only those near the view are there.
+     Snapping to the recycled rows can make the browser scroll again each time the rows change.
      The days of the other months step back under a veil. */
   .oh-mo-weeks[data-run] {
     position: relative;
     display: block;
     overflow: hidden auto;
     overflow-anchor: none;
-    scroll-snap-type: var(--oh-mo-scroll-snap, y proximity);
     overscroll-behavior: contain;
     scrollbar-width: none;
   }
@@ -198,7 +198,6 @@
     right: 0;
     left: 0;
     height: var(--oh-mo-rowh);
-    scroll-snap-align: start;
   }
   .oh-mo-run .oh-mo-cell::after {
     --oh-mo-veil-z: 2;
