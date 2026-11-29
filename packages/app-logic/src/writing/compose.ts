@@ -626,7 +626,7 @@ const LEFT_LOCK_WAIT_MS = 2_000;
 /** A lock manager that has not answered by then is read as none: the composer is never held up. */
 const LOCK_ANSWER_MS = 3_000;
 
-function composerLocks(): ComposerLocks | null {
+export function composerLocks(): ComposerLocks | null {
   if ((hostComposer !== null && !isolatedComposer) || typeof navigator === "undefined") return null;
   try {
     const l = (navigator as { locks?: Partial<ComposerLocks> }).locks;

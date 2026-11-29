@@ -1167,10 +1167,8 @@ export interface LanePromotionPlan {
   bcc: readonly EmailAddress[];
   /** The row this browser holds for the lane: the words are written into it, never beside it. */
   rowId: string | null;
+  revision?: string;
 }
-
-/** What became of one orphaned lane. Every arm but `promoted` leaves both keys where they are. */
-export type LanePromotion = "promoted" | "empty" | "unplaceable" | "refused";
 
 /**
  * PROMOTE, NEVER DROP — a half-written reply whose parent another mail client has taken away.
@@ -1190,14 +1188,15 @@ export async function promoteOrphanedReplyLane(
   save: (m: {
     kind: "draft_save"; draftId: string | null; mailboxId: string;
     inReplyToMessageId?: string; forwardOfMessageId?: string; forwardParts?: string[];
+    ifContentRevision?: string;
     subject: string; body: string; html?: string | null;
     to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
   }) => Promise<Pick<MutationResult, "status" | "entityId">>,
   owner: StorageScope,
-): Promise<LanePromotion> {
+  recovered: (row: string) => Promise<void>,
+): Promise<string | null> {
   const body = readReplyDraft(lane, owner);
-  if (body.text.trim().length === 0) return "empty";
-  if (plan === null) return "unplaceable";
+  if (body.text.trim().length === 0 || plan === null) return null;
   // A FORWARD LANE SAVES A FORWARD: its note names the original it forwards, never as
   // the message it answers — that would thread a forward onto its original as a reply.
   const forward = lane !== parentId;
@@ -1205,6 +1204,7 @@ export async function promoteOrphanedReplyLane(
   const kept = forward ? readReplyMeta(lane, owner).forwardParts : undefined;
   const result = await save({
     kind: "draft_save", draftId: plan.rowId,
+    ...(plan.revision ? { ifContentRevision: plan.revision } : {}),
     mailboxId: plan.mailboxId,
     ...(forward ? { forwardOfMessageId: parentId } : { inReplyToMessageId: parentId }),
     ...(kept ? { forwardParts: kept } : {}),
@@ -1216,7 +1216,13 @@ export async function promoteOrphanedReplyLane(
   // created, and clearing here would be the loss this function exists to prevent. An update
   // names the row it wrote.
   const rowId = result.entityId ?? plan.rowId;
-  if (result.status !== "confirmed" || !rowId) return "refused";
+  if (result.status !== "confirmed" || !rowId) return null;
+  return await finishOrphanedReply(lane, rowId, owner, recovered) ? rowId : null;
+}
+
+export async function finishOrphanedReply(
+  lane: string, rowId: string, owner: StorageScope, recovered: (row: string) => Promise<void>,
+): Promise<boolean> {
   /* THE EDITOR META TRAVELS WITH THE TEXT, onto the new row's own lane — `draft:<rowId>`, which is
      what the compose form reads a reopened draft's block state from. The `sig` half is the reason:
      an EDITED signature is the person's words too, and the row has no column for it, so dropping
@@ -1227,10 +1233,11 @@ export async function promoteOrphanedReplyLane(
     const recovery = meta.recovery?.missingAttachmentNames?.length
       ? { ...meta.recovery, holdMissingAttachments: true as const } : meta.recovery;
     const stored = writeReplyMeta(`draft:${rowId}`, { ...meta, recovery }, owner);
-    if (!stored && recovery?.missingAttachmentNames?.length) return "refused";
+    if (!stored && recovery?.missingAttachmentNames?.length) return false;
   }
+  await recovered(rowId);
   clearReplyLane(lane, owner);
-  return "promoted";
+  return true;
 }
 
 /**

@@ -14,12 +14,13 @@ import { localStorageDoor } from "../storage/durable.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type { OhmailEngine } from "@ohmail/client-engine";
-import { AUTOSAVE_DELAY_MS } from "./compose-autosave.js";
+import { AUTOSAVE_DELAY_MS, sigOf } from "./compose-autosave.js";
 import {
   STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, twins, type CreateClaim,
 } from "./draft-creates.js";
 import { hasEditedQuotedHistory } from "./rich-text.js";
 import { readReplyMeta, replyDraftKey, replyMetaKey, writeReplyMeta } from "./mail-send.js";
+import { readReplyDraftWrite, recordReplyDraftWrite, withReplyDraftWrite } from "./reply-draft-write.js";
 
 /** What the open reply editor would store — `null` while no reply editor is open. */
 export interface ReplyDraftForm {
@@ -107,6 +108,7 @@ export interface ReplyAutosave {
   opened: (lane: string) => void;
   /** Before a restart: the open editor's words are written now, as its pause would write them. */
   flush: () => Promise<void>;
+  waitForWrite: (lane: string) => Promise<void>;
 }
 
 function signatureOf(f: ReplyDraftForm): string {
@@ -277,11 +279,13 @@ export function useReplyAutosave(
     seqs.current.set(lane, seq);
     // A create's key is the lane's before it leaves: a door asks `owns` while it is in the air.
     const key = row === null ? crypto.randomUUID() : undefined;
-    if (key !== undefined) {
-      inAir.current.set(lane, { key, on });
-      claim(lane, key, { sig, binding: on, sends: at, held: false, seq });
-    }
+    const holds = sigOf(f.body.trim());
     try {
+      if (key !== undefined) {
+        await recordReplyDraftWrite(engine.store, lane, owner.current, { kind: "creating", key, holds });
+        inAir.current.set(lane, { key, on });
+        claim(lane, key, { sig, binding: on, sends: at, held: false, seq });
+      }
       const stated = row !== null ? doorsRef.current.baseOf(lane, row) : null;
       const result = await engine.mutate({
         kind: "draft_save", draftId: row,
@@ -306,6 +310,7 @@ export function useReplyAutosave(
         waited.current.set(lane, { on, keys: new Set([...(w?.on === on ? w.keys : []), result.key]) });
       }
       if (result.status === "rolled_back") {
+        if (key !== undefined) await recordReplyDraftWrite(engine.store, lane, owner.current, null);
         // The row moved elsewhere: it is the other version's now, and these words become a new draft.
         if (row !== null && result.error?.code === "draft_changed" && on === bindingOf(lane)) {
           doorsRef.current.changed(lane, row);
@@ -348,6 +353,12 @@ export function useReplyAutosave(
       }
       saved.current.set(lane, sig);
       if (result.status === "confirmed") {
+        const id = result.entityId ?? row;
+        if (id !== null) {
+          await recordReplyDraftWrite(engine.store, lane, owner.current, {
+            kind: "saved", id, holds, ...(result.revision ? { revision: result.revision } : {}),
+          });
+        }
         if (!composerGone.current && current) {
           setRefused((prior) => prior?.lane === lane && prior.binding === on ? null : prior);
         }
@@ -371,14 +382,18 @@ export function useReplyAutosave(
     if (!writable(f, allowCreate)) {
       return Promise.resolve(signatureOf(f) === saved.current.get(lane) && doorsRef.current.rowOf(lane) !== null);
     }
-    const p = write(f).finally(() => {
+    const p = withReplyDraftWrite(lane, owner.current, async () => {
+      const shared = await readReplyDraftWrite(engine.store, lane, owner.current);
+      return shared?.kind !== "recovered" && !engine.messageIsGone(f.forwardOf ?? lane)
+        && writable(f, allowCreate) && await write(f);
+    }).catch(() => false).finally(() => {
       writes.current.delete(lane);
       inAir.current.delete(lane);
       if (forkOwed.current.has(lane)) forkRef.current(lane);
     });
     writes.current.set(lane, p);
     return p;
-  }, [writable, write]);
+  }, [engine, writable, write]);
 
   /** THE FORK: the lane's last words, written as a new draft now that the other version holds the row. */
   const forkRef = useRef<(lane: string) => void>(() => {});
@@ -661,7 +676,7 @@ export function useReplyAutosave(
   }, [settleWrites, writeNow]);
   return {
     seal, sending, cancelled, baseline, forget, asSaved, rebind, owns, bindingOf, ownsRow, restore, awaits, settled, notSent, takeOwn, fork,
-    waitedOf, opened, flush,
+    waitedOf, opened, flush, waitForWrite: wireClear,
     saveRefused: lane !== null && refused?.lane === lane && refused.binding === bindingOf(lane),
   };
 }
