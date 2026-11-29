@@ -25,6 +25,8 @@ interface NoticeSaid {
   readonly title: string;
   readonly hot?: boolean;
   readonly line?: string;
+  /** The notice has reached the front of the rendered slot. */
+  readonly onPresented?: () => void;
 }
 
 /** A notice answers twice at most: where it hands `more`, that is its second answer, after the one act it hands. */

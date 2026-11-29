@@ -227,8 +227,15 @@ export function browserStorageMayHold(key: string): boolean {
  * stable identity, and a client module is evaluated on the server too: a jar read once, there,
  * would be `null` for the life of the page and answer "lost" for every write after hydration.
  */
-export function localStorageDoor(store: string): StorageDoor {
+export function localStorageDoor(store: string): StorageDoor & { keys(): string[] } {
   return {
+    keys() {
+      try {
+        return Object.keys(globalThis.localStorage ?? {});
+      } catch {
+        return [];
+      }
+    },
     get(key) {
       try {
         return globalThis.localStorage?.getItem(key) ?? null;
