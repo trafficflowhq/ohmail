@@ -6,7 +6,10 @@
  */
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import type { Locator, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readerStatesPage } from "./reader-states.mjs";
+import { screenerStatesPage } from "./screener-states.mjs";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -191,6 +194,130 @@ it("accepts a reminder date while the previous reminder offers Undo on a phone",
     await page.close();
   }
 }, 15_000);
+
+async function visitWithNotice(fixture: string, query: string, phone = false, height = phone ? 844 : 1000) {
+  const origin = "https://menu-notice.states.invalid";
+  const page = await browser!.newPage({
+    viewport: { width: phone ? 390 : 1440, height },
+    hasTouch: phone,
+    reducedMotion: "reduce",
+  });
+  page.setDefaultTimeout(3000);
+  await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: fixture }));
+  await page.goto(`${origin}/?${query}&device=${phone ? "phone" : "desktop"}`);
+  return page;
+}
+
+const restore = (page: Page) => page.getByRole("button", { name: "Restore draft", exact: true });
+const selectionMore = (page: Page) =>
+  page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "More", exact: true });
+const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+const tap = (control: Locator) => control.tap({ position: { x: 45, y: 20 }, timeout: 2000 });
+const click = (control: Locator) => control.click({ position: { x: 45, y: 20 }, timeout: 2000 });
+
+describe("mail menus alongside a notice", () => {
+  let screener: string;
+  let news: string;
+
+  beforeAll(async () => {
+    [screener, news] = await Promise.all([
+      screenerStatesPage(),
+      readerStatesPage("packages/app/test/states/streams-page.tsx"),
+    ]);
+  }, 120_000);
+
+  it("opens the selected letters' Trash confirmation while a draft is recoverable", async () => {
+    const page = await visitWithNotice(html, "open=none&show=pick&recovery");
+    try {
+      await restore(page).waitFor();
+      await selectionMore(page).click();
+      await click(menuItem(page, "Delete"));
+      await page.getByRole("dialog", { name: /to Trash/ }).waitFor({ timeout: 2000 });
+      await click(menuItem(page, "Cancel"));
+      await restore(page).click({ trial: true, timeout: 2000 });
+    } finally {
+      await page.close();
+    }
+  }, 15_000);
+
+  it.each([
+    { notice: "Restore draft", fixture: "recovery", height: 844 },
+    { notice: "Restore draft", fixture: "recovery", height: 710 },
+    { notice: "Undo", fixture: "undo", height: 844 },
+  ])(
+    "opens phone Screening while $notice is offered at height $height",
+    async ({ notice, fixture, height }) => {
+      const page = await visitWithNotice(html, `open=none&show=pick&${fixture}`, true, height);
+      try {
+        const report = page.getByRole("button", { name: notice, exact: true });
+        await report.waitFor();
+        await selectionMore(page).tap();
+        await tap(menuItem(page, "Screening"));
+        await page.getByRole("dialog", { name: "Screen to" }).waitFor({ timeout: 2000 });
+        await page.keyboard.press("Escape");
+        await report.tap({ trial: true, timeout: 2000 });
+        expect(await page.locator("body").getAttribute("data-undone")).toBeNull();
+      } finally {
+        await page.close();
+      }
+    },
+    15_000,
+  );
+
+  it("opens the phone sender's Screen out confirmation while a draft is recoverable", async () => {
+    const page = await visitWithNotice(screener, "open=scr-paperbird&recovery", true);
+    try {
+      await restore(page).waitFor();
+      await page.getByRole("button", { name: "Choose where this sender's mail goes" }).tap();
+      await tap(page.getByRole("menuitemradio", { name: /^Screen out/ }));
+      await page.getByRole("dialog", { name: "Screen out and unsubscribe" }).waitFor({ timeout: 2000 });
+    } finally {
+      await page.close();
+    }
+  }, 15_000);
+
+  it("opens the desktop Screen out confirmation for selected senders while a draft is recoverable", async () => {
+    const page = await visitWithNotice(screener, "open=none&recovery&zoom=1.25");
+    try {
+      await restore(page).waitFor();
+      await page.evaluate(() => document.documentElement.style.setProperty("--split-user", "320px 1fr"));
+      const select = page.getByRole("button", { name: "Select the message" });
+      await select.nth(0).click();
+      await select.nth(1).click();
+      await page.getByRole("button", { name: /2 selected/ }).waitFor();
+      await selectionMore(page).click();
+      await click(menuItem(page, "Screen out"));
+      await page.getByRole("dialog", { name: "Screen out 2 senders?" }).waitFor({ timeout: 2000 });
+    } finally {
+      await page.close();
+    }
+  }, 15_000);
+
+  it("accepts Receipts from the phone News reader's Move menu while a draft is recoverable", async () => {
+    const page = await visitWithNotice(news, "place=news&body=short&recovery", true);
+    try {
+      await restore(page).waitFor();
+      await page.getByRole("heading", { name: "Issue 0", exact: true }).tap();
+      await page
+        .getByRole("toolbar", { name: "Actions", exact: true })
+        .getByRole("button", { name: "More", exact: true })
+        .tap();
+      await tap(menuItem(page, "Move"));
+      const receipts = menuItem(page, "Receipts");
+      const row = await receipts.boundingBox();
+      expect(row).not.toBeNull();
+      expect(await restore(page).isVisible()).toBe(true);
+      await receipts.tap({ position: { x: row!.width * 0.27, y: row!.height / 2 }, timeout: 2000 });
+      await page.getByRole("menu", { name: "Move" }).waitFor({ state: "hidden", timeout: 2000 });
+      await page
+        .getByRole("status", { name: /Receipts/ })
+        .getByRole("button", { name: "Undo" })
+        .waitFor();
+    } finally {
+      await page.close();
+    }
+  }, 15_000);
+});
 
 describe("a long conversation's row in a real browser", () => {
   it("stands a run of its squares inside the row: the time drawn, the squares in the row, most of the sender kept", async () => {

@@ -169,6 +169,7 @@ export function ActionMenus({
         />
       ) : null}
       <MovePicker
+        avoidReport
         open={menu === "move"}
         onClose={close}
         anchor={anchor}

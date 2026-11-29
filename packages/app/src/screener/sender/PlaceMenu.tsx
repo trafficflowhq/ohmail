@@ -43,6 +43,7 @@ export function PlaceMenu({
     claim === "none" ? "" : t(claim === "sends" ? "place.plusUnsub" : "place.plusUnsubMaybe");
   return (
     <Menu
+      avoidReport
       open={open}
       onClose={() => view.show(null)}
       anchor={anchor}

@@ -2,6 +2,7 @@
  * News and Receipts in a real browser over the registered mail ground and an in-memory mailbox.
  * The page exposes the engine's live read mutations and its anchored leave commits.
  */
+import { FixtureReport } from "./report-fixture.js";
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { waterlineIdOf } from "../../../../test/support/engine-fixtures.js";
@@ -150,7 +151,14 @@ const { host } = fakeHost({
   engine: mail.engine,
   service: "self",
   scope: "acct-1",
-  above: MailGround,
+  above: q.has("recovery")
+    ? (props) => (
+        <MailGround {...props}>
+          <FixtureReport />
+          {props.children}
+        </MailGround>
+      )
+    : MailGround,
   places: observedPlaces,
   ...(short || designed ? { reader: mailReader({ body: letterBody, look: "none" }) } : {}),
   appearance: fakeAppearance({ face: "paper", scheme: q.get("scheme") === "dark" ? "dark" : "light" }),

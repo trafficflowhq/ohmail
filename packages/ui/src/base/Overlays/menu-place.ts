@@ -142,21 +142,50 @@ export function mailContextTrigger<T extends HTMLElement>(
   };
 }
 
+function reportClearance(report: Element, menu: Edges): number {
+  const r = cssRect(report);
+  return r.bottom > r.top &&
+    r.right > menu.left &&
+    r.left < menu.right &&
+    r.bottom > menu.top &&
+    r.top < menu.bottom
+    ? menu.bottom - r.top
+    : 0;
+}
+
 /** Raise a foot sheet clear of a report only when their unshifted footprints intersect. */
 export function clearMenuReport(el: HTMLElement, stage: Edges, report: Element | null): void {
   el.style.removeProperty("--oh-menu-clearance");
   if (!report) return;
-  const r = cssRect(report);
   const left = stage.left + el.offsetLeft;
   const top = stage.top + el.offsetTop;
-  const bottom = top + el.offsetHeight;
-  if (
-    r.bottom <= r.top ||
-    r.right <= left ||
-    r.left >= left + el.offsetWidth ||
-    r.bottom <= top ||
-    r.top >= bottom
-  )
-    return;
-  el.style.setProperty("--oh-menu-clearance", `${bottom - r.top}px`);
+  const clearance = reportClearance(report, {
+    left,
+    top,
+    right: left + el.offsetWidth,
+    bottom: top + el.offsetHeight,
+  });
+  if (clearance) el.style.setProperty("--oh-menu-clearance", `${clearance}px`);
+}
+
+/** Keep an anchored menu's horizontal alignment and scroll if the report leaves less room above it. */
+export function placeMenuAboveReport(
+  position: ReturnType<typeof placeMenu>,
+  menu: Size,
+  stage: Edges,
+  report: Element,
+): void {
+  const height = Math.min(menu.height, position.maxHeight ?? menu.height);
+  const left = stage.left + position.left;
+  const top = stage.top + position.top;
+  const clearance = reportClearance(report, {
+    left,
+    top,
+    right: left + menu.width,
+    bottom: top + height,
+  });
+  if (!clearance) return;
+  const bottom = position.top + height - clearance - EDGE;
+  position.top = Math.max(EDGE, bottom - height);
+  if (height > bottom - EDGE) position.maxHeight = Math.max(0, bottom - EDGE);
 }
