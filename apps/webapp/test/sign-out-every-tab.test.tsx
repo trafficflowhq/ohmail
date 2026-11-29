@@ -154,12 +154,13 @@ afterEach(async () => {
 });
 
 /** A tab: its own name, its own `CloudShell`, the mailbox painted. */
-async function openTab(name: string, accountId = ACCOUNT, subject = SUBJECT): Promise<HTMLElement> {
+async function openTab(name: string, accountId = ACCOUNT, subject = SUBJECT, edgeConfirmed = false): Promise<HTMLElement> {
   setThisTabForTest(name);
   shell.rememberOwner(accountId);
   shell.scriptSession(() => shell.sessionFull(accountId));
   shell.scriptSync(() => shell.syncPage(subject, accountId));
-  const el = await shell.mountCloudShell();
+  const el = await shell.mountCloudShell(undefined, undefined,
+    edgeConfirmed ? { edgeOwner: accountId, drawMail: "now" } : undefined);
   await shell.tick(2_000);
   await vi.waitFor(() => expect(el.textContent, `${name} never painted its mailbox, so this proves nothing`).toContain(subject));
   return el;
@@ -1050,7 +1051,7 @@ describe("a session revoked from another device", { timeout: 60_000 }, () => {
 
   it("CONTROL: an expired sign-in keeps the scrim over the mail, and the copy", async () => {
     const mirrors = await disk();
-    const tab1 = await openTab("tab-1");
+    const tab1 = await openTab("tab-1", ACCOUNT, SUBJECT, true);
     await renewalRefused("refresh_expired");
     expect(tab1.querySelector('[role="alertdialog"]')?.textContent).toContain(shell.messages.session.endedMidUse);
     expect(tab1.querySelector(":is(.row, [role=option])[data-id]"), "the rows left from behind the scrim").not.toBeNull();

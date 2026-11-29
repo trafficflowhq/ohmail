@@ -418,9 +418,10 @@ export async function warmCloudShell(): Promise<void> {
 export function mountCloudShell(
   wrap?: (shell: React.ReactElement) => React.ReactElement,
   hydration?: { from: string; onError: (error: unknown) => void },
+  page?: { edgeOwner: string; drawMail: "now" },
 ): Promise<HTMLElement> {
   caseLive();
-  return tracked(mountNow(wrap, hydration));
+  return tracked(mountNow(wrap, hydration, page));
 }
 
 /** Hydrate the prerendered page with the query string the server never saw. */
@@ -436,12 +437,13 @@ export async function hydrateCloudShell(at: string): Promise<HTMLElement> {
 async function mountNow(
   wrap?: (shell: React.ReactElement) => React.ReactElement,
   hydration?: { from: string; onError: (error: unknown) => void },
+  page?: { edgeOwner: string; drawMail: "now" },
 ): Promise<HTMLElement> {
   const { CloudShell, ThemeProvider, ToastHost, THEME_DOOR } = await shellModules();
   caseLive();
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const shell = h(CloudShell, { demo: false });
+  const shell = h(CloudShell, { demo: false, ...page });
   const tree = h(NextIntlClientProvider, {
     locale: "en",
     messages,
