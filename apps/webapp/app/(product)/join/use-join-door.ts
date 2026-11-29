@@ -743,6 +743,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   });
 
   const codesDone = () => {
+    if (busy) return;
     const owner = wizardOwner.current;
     const version = recoveryVersion.current;
     if (owner !== null) {
@@ -750,7 +751,12 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       durableRemove(bootCacheKey(recoveryPendingScope(version), owner), "boot.cache");
     }
     if (codesElsewhere && recovery === null) void bootstrap(true);
-    else setStep(SELF_HOST_BUILD ? "mailbox" : "plan");
+    else if (SELF_HOST_BUILD) setStep("mailbox");
+    else void run(async () => {
+      // The address may have been confirmed in another tab while these codes were on screen.
+      const now = await sessionIfSame();
+      if (now !== null) setStep(now.user.emailVerified ? "plan" : "verify");
+    });
   };
 
   /**
