@@ -57,6 +57,7 @@ import {
   sendLaterHorizon,
   todayEvening,
   sendLaterMornings,
+  zonedDayNumber,
   SMALL_HOURS_END,
   type ForwardAsk,
   type ResurfaceHorizon,
@@ -1975,6 +1976,9 @@ export function ComposeSheet({
   const eveningAt = todayEvening(openedAt).instant;
   const eveningUsable = eveningAt.getTime() - openedAt.getTime() > SEND_LATER_MIN_LEAD_MS && withinLater(eveningAt);
   const mornings = sendLaterMornings(openedAt, zone);
+  const morningLabel = zonedDayNumber(mornings.tomorrow, zone) === zonedDayNumber(openedAt, zone)
+    ? Copy.sendLaterThisMorning
+    : Copy.sendLaterTomorrow;
   const openLater = () => {
     if (!phonePill) Keyboard.dismiss();
     setOpenedAt(new Date());
@@ -2538,7 +2542,7 @@ export function ComposeSheet({
       {later.step === "presets" ? (
         <>
           {eveningUsable ? laterPreset(Copy.sendLaterTonight, eveningAt) : null}
-          {withinLater(mornings.tomorrow) ? laterPreset(Copy.sendLaterTomorrow, mornings.tomorrow) : null}
+          {withinLater(mornings.tomorrow) ? laterPreset(morningLabel, mornings.tomorrow) : null}
           {mornings.monday && withinLater(mornings.monday) ? laterPreset(Copy.sendLaterMonday, mornings.monday) : null}
           <SheetRow
             icon={phonePill ? undefined : "chev"}

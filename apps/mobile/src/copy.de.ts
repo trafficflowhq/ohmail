@@ -2046,6 +2046,7 @@ export const DE: Deck = {
   sendLaterWhat: "Wann soll diese Nachricht gesendet werden?",
   sendLaterTonight: (when?: string) => when ? `Heute Abend (${when})` : "Heute Abend",
   sendLaterTomorrow: (when?: string) => when ? `Morgen früh (${when})` : "Morgen früh",
+  sendLaterThisMorning: (when?: string) => when ? `Heute Morgen (${when})` : "Heute Morgen",
   sendLaterMonday: (when?: string) => when ? `Montagmorgen (${when})` : "Montagmorgen",
   sendLaterPick: "Datum und Uhrzeit wählen",
   sendLaterClose: "Zurück",

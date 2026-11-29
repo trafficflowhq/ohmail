@@ -569,6 +569,7 @@ describe("the Send-later strings are the webapp catalogue's, word for word", () 
     expect(Copy.sendLaterWhat).toBe(en.compose.sendLaterWhat);
     expect(Copy.sendLaterTonight("Fri 18:00")).toBe(en.compose.sendLaterTonight!.replace("{when}", "Fri 18:00"));
     expect(Copy.sendLaterTomorrow("Sat 09:00")).toBe(en.compose.sendLaterTomorrow!.replace("{when}", "Sat 09:00"));
+    expect(Copy.sendLaterThisMorning("09:00")).toBe(en.compose.sendLaterThisMorning!.replace("{when}", "09:00"));
     expect(Copy.sendLaterMonday("Mon 09:00")).toBe(en.compose.sendLaterMonday!.replace("{when}", "Mon 09:00"));
     expect(Copy.sendLaterPick).toBe(en.compose.sendLaterPick);
     expect(Copy.sendLaterClose).toBe(en.compose.sendLaterClose);

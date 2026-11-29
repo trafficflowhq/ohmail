@@ -2782,6 +2782,7 @@ const TABLE = {
   sendLaterWhat: "When should this message be sent?",
   sendLaterTonight: (when?: string) => when ? `This evening (${when})` : "This evening",
   sendLaterTomorrow: (when?: string) => when ? `Tomorrow morning (${when})` : "Tomorrow morning",
+  sendLaterThisMorning: (when?: string) => when ? `This morning (${when})` : "This morning",
   sendLaterMonday: (when?: string) => when ? `Monday morning (${when})` : "Monday morning",
   sendLaterPick: "Pick a date and time",
   sendLaterClose: "Back",
