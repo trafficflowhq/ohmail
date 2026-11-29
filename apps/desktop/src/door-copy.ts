@@ -821,6 +821,7 @@ const EN = {
   /* THE LOCK SCREEN'S SIGN-OUT, REFUSED BY THE SHELL. The session stays, so the button does too. */
   accessLockSignOutRefused: (reason: string) =>
     `Signing out did not finish (${reason}). Press Sign out to try again.`,
+  gateWindowSessionGone: "This window’s session ended. Sign in from the main window to continue.",
   gateSessionGone:
     "You were signed out of your hosted account, so this install stopped receiving new mail. "
     + "What was already here is kept; sign in again to reconnect.",

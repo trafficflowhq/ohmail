@@ -871,6 +871,19 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     return this.dbName;
   }
 
+  async readPersistedLocal<T>(type: string, id: string): Promise<T | undefined> {
+    const db = await this.open();
+    const tx = db.transaction([ENTITIES, META], "readonly");
+    const meta = tx.objectStore(META);
+    const [owner, record] = await Promise.all([
+      requestDone(meta.get(OWNER_KEY)),
+      requestDone<MirrorRecord | undefined>(tx.objectStore(ENTITIES).get(`${type}:${id}`)),
+    ]);
+    await txDone(tx);
+    if (this.owner !== null && owner !== this.owner) throw new Error("Mirror owner changed");
+    return record?.seq === 0 ? (record.entity ?? undefined) as T | undefined : undefined;
+  }
+
   outboxNotices(): OutboxNotices | null {
     return this.bus.notices();
   }

@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 32, 232, 202],
   "clip": [24, 32, 232, 202],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "fold",
     "face": "ohmarchy",
@@ -37,19 +37,6 @@
     },
     {
       "color": "rgb(56, 54, 53)",
-      "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
-      "fontSize": "12px",
-      "fontWeight": "400",
-      "fontStyle": "normal",
-      "lineHeight": "16.8px",
-      "letterSpacing": "normal",
-      "fontVariationSettings": "normal",
-      "textTransform": "none",
-      "fontVariantNumeric": "tabular-nums",
-      "webkitLocale": "\"en\""
-    },
-    {
-      "color": "rgb(16, 15, 15)",
       "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
       "fontSize": "12px",
       "fontWeight": "400",
@@ -274,7 +261,7 @@
       "box": [164, 46, 32, 26],
       "drawn": {
         "color": "rgb(56, 54, 53)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -294,8 +281,8 @@
       "name": "Sunday 1 November",
       "box": [196, 46, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(56, 54, 53)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -306,9 +293,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "1", "type": 2 }]
+      "text": [{ "said": "1", "type": 1 }]
     },
     {
       "role": "button",
@@ -329,7 +316,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "2", "type": 3 }]
+      "text": [{ "said": "2", "type": 2 }]
     },
     {
       "role": "button",
@@ -350,7 +337,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "3", "type": 3 }]
+      "text": [{ "said": "3", "type": 2 }]
     },
     {
       "role": "button",
@@ -371,7 +358,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "4", "type": 3 }]
+      "text": [{ "said": "4", "type": 2 }]
     },
     {
       "role": "button",
@@ -392,7 +379,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "5", "type": 3 }]
+      "text": [{ "said": "5", "type": 2 }]
     },
     {
       "role": "button",
@@ -413,15 +400,15 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "6", "type": 3 }]
+      "text": [{ "said": "6", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Saturday 7 November",
       "box": [164, 72, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(56, 54, 53)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -432,9 +419,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "7", "type": 2 }]
+      "text": [{ "said": "7", "type": 1 }]
     },
     {
       "role": "button",
@@ -442,7 +429,7 @@
       "box": [196, 72, 32, 26],
       "drawn": {
         "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "600",
@@ -455,7 +442,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "8", "type": 3 }]
+      "text": [{ "said": "8", "type": 2 }]
     },
     {
       "role": "button",
@@ -476,7 +463,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "9", "type": 3 }],
+      "text": [{ "said": "9", "type": 2 }],
       "surfaces": [{ "box": [4, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -499,7 +486,7 @@
         "borderColor": "rgb(16, 15, 15)"
       },
       "state": ["current date"],
-      "text": [{ "said": "10", "type": 4 }],
+      "text": [{ "said": "10", "type": 3 }],
       "surfaces": [
         { "box": [36, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } },
         { "box": [41, 100, 22, 22], "paint": 3 }
@@ -524,7 +511,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "11", "type": 3 }],
+      "text": [{ "said": "11", "type": 2 }],
       "surfaces": [{ "box": [68, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -546,7 +533,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "12", "type": 3 }],
+      "text": [{ "said": "12", "type": 2 }],
       "surfaces": [{ "box": [100, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -568,7 +555,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "13", "type": 3 }],
+      "text": [{ "said": "13", "type": 2 }],
       "surfaces": [{ "box": [132, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -577,7 +564,7 @@
       "box": [164, 98, 32, 26],
       "drawn": {
         "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "600",
@@ -590,7 +577,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "14", "type": 3 }],
+      "text": [{ "said": "14", "type": 2 }],
       "surfaces": [{ "box": [164, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -598,8 +585,8 @@
       "name": "Sunday 15 November",
       "box": [196, 98, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(56, 54, 53)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -610,9 +597,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "15", "type": 2 }],
+      "text": [{ "said": "15", "type": 1 }],
       "surfaces": [{ "box": [196, 98, 32, 26], "paint": 2, "parts": { "before": [0, 0, 32, 26] } }]
     },
     {
@@ -634,7 +621,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "16", "type": 3 }]
+      "text": [{ "said": "16", "type": 2 }]
     },
     {
       "role": "button",
@@ -655,7 +642,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "17", "type": 3 }]
+      "text": [{ "said": "17", "type": 2 }]
     },
     {
       "role": "button",
@@ -676,7 +663,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "18", "type": 3 }]
+      "text": [{ "said": "18", "type": 2 }]
     },
     {
       "role": "button",
@@ -697,7 +684,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "19", "type": 3 }]
+      "text": [{ "said": "19", "type": 2 }]
     },
     {
       "role": "button",
@@ -718,7 +705,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "20", "type": 3 }]
+      "text": [{ "said": "20", "type": 2 }]
     },
     {
       "role": "button",
@@ -726,7 +713,7 @@
       "box": [164, 124, 32, 26],
       "drawn": {
         "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "600",
@@ -739,7 +726,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "21", "type": 3 }]
+      "text": [{ "said": "21", "type": 2 }]
     },
     {
       "role": "button",
@@ -747,7 +734,7 @@
       "box": [196, 124, 32, 26],
       "drawn": {
         "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "600",
@@ -760,14 +747,14 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "22", "type": 3 }]
+      "text": [{ "said": "22", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Monday 23 November",
       "box": [4, 150, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
+        "color": "rgb(56, 54, 53)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
@@ -779,9 +766,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "23", "type": 2 }]
+      "text": [{ "said": "23", "type": 1 }]
     },
     {
       "role": "button",
@@ -802,7 +789,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "24", "type": 3 }]
+      "text": [{ "said": "24", "type": 2 }]
     },
     {
       "role": "button",
@@ -823,7 +810,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "25", "type": 3 }]
+      "text": [{ "said": "25", "type": 2 }]
     },
     {
       "role": "button",
@@ -844,7 +831,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "26", "type": 3 }]
+      "text": [{ "said": "26", "type": 2 }]
     },
     {
       "role": "button",
@@ -865,15 +852,15 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "27", "type": 3 }]
+      "text": [{ "said": "27", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Saturday 28 November",
       "box": [164, 150, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(56, 54, 53)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -884,17 +871,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "28", "type": 2 }]
+      "text": [{ "said": "28", "type": 1 }]
     },
     {
       "role": "button",
       "name": "Sunday 29 November",
       "box": [196, 150, 32, 26],
       "drawn": {
-        "color": "rgb(16, 15, 15)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(56, 54, 53)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -905,9 +892,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(16, 15, 15)"
+        "borderColor": "rgb(56, 54, 53)"
       },
-      "text": [{ "said": "29", "type": 2 }]
+      "text": [{ "said": "29", "type": 1 }]
     },
     {
       "role": "button",
@@ -928,7 +915,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(16, 15, 15)"
       },
-      "text": [{ "said": "30", "type": 3 }]
+      "text": [{ "said": "30", "type": 2 }]
     },
     {
       "role": "button",
@@ -1020,7 +1007,7 @@
       "box": [164, 176, 32, 26],
       "drawn": {
         "color": "rgb(56, 54, 53)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -1041,7 +1028,7 @@
       "box": [196, 176, 32, 26],
       "drawn": {
         "color": "rgb(56, 54, 53)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.942431 0.930667 0.887529)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "12px",
         "fontWeight": "400",
@@ -1059,8 +1046,8 @@
   ],
   "loose": {
     "text": [
-      { "said": "November", "type": 5 },
-      { "said": "M T W T F S S", "type": 6 }
+      { "said": "November", "type": 4 },
+      { "said": "M T W T F S S", "type": 5 }
     ],
     "surfaces": [{ "box": [79.2, 12.7, 5.9, 5.9], "paint": 3 }]
   }

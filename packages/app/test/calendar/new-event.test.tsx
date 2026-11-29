@@ -3,7 +3,15 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct, CalendarSettingsWire } from "@ohmail/app-logic/calendar";
 import { letter } from "../reader/support/mail.js";
-import { fieldsOfDraft, startDraft } from "../../src/calendar/event-draft.js";
+import {
+  draftTimes,
+  endDayOf,
+  fieldsOfDraft,
+  moveDraftStart,
+  pickDraftEnd,
+  startDraft,
+  toggleDraftAllDay,
+} from "../../src/calendar/event-draft.js";
 import {
   calendarRecord,
   connectionRecord,
@@ -79,6 +87,42 @@ it("creates in the explicitly chosen writable calendar and keeps the words when 
   ]);
   act(() => w.put("calendar", "cal-1", calendarRecord({ access: "reader" })));
   expect((form.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("lists writable calendars together in the same account order as the side rail", async () => {
+  const w = world();
+  w.put(
+    "calendar_connection",
+    "older",
+    connectionRecord({
+      id: "older",
+      provider: "google",
+      createdAt: "2026-11-01T00:00:00Z",
+    }),
+  );
+  w.put("calendar", "trips", calendarRecord({ id: "trips", name: "Trips", connectionId: "older" }));
+  w.put("calendar", "house", calendarRecord({ id: "house", name: "House" }));
+  w.put(
+    "calendar",
+    "birthdays",
+    calendarRecord({
+      id: "birthdays",
+      name: "Birthdays",
+      connectionId: "older",
+    }),
+  );
+  mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  fireEvent.click(form.getByRole("button", { name: "Calendar" }));
+  const menu = within(screen.getByRole("menu", { name: "Calendar" }));
+  expect(menu.getAllByRole("menuitemradio")).toEqual([
+    menu.getByRole("menuitemradio", { name: "Trips Google" }),
+    menu.getByRole("menuitemradio", { name: "Birthdays Google" }),
+    menu.getByRole("menuitemradio", { name: "Studio CalDAV" }),
+    menu.getByRole("menuitemradio", { name: "Personal CalDAV" }),
+    menu.getByRole("menuitemradio", { name: "House CalDAV" }),
+  ]);
 });
 
 it("offers known guests immediately and accepts one from the keyboard after a search", () => {
@@ -388,6 +432,7 @@ it("keeps an explicit time after changing the parsed draft in the form", async (
       event: expect.objectContaining({
         title: "Dentist",
         start: expect.objectContaining({ value: "20261117T143000" }),
+        end: expect.objectContaining({ value: "20261117T160000" }),
       }),
     }),
   );
@@ -412,6 +457,7 @@ it("keeps words about recurrence in the entered title", async () => {
         title: "Dentist weekly",
         repeat: null,
         start: expect.objectContaining({ value: "20261117T143000" }),
+        end: expect.objectContaining({ value: "20261117T160000" }),
       }),
     }),
   );
@@ -482,6 +528,29 @@ it.each(["off", "down"] as const)(
     expect(place).toHaveProperty("value", "The rooftop");
   },
 );
+
+it("keeps a new event open when Enter accepts a free-form place", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
+  fireEvent.click(form.getByRole("button", { name: "Place" }));
+  const place = form.getByRole("combobox", { name: "Place" });
+  fireEvent.change(place, { target: { value: "Meeting room upstairs" } });
+  await act(async () => {
+    fireEvent.keyDown(place, { key: "Enter" });
+  });
+  expect(press).not.toHaveBeenCalled();
+  expect(place).toHaveProperty("value", "Meeting room upstairs");
+  fireEvent.click(form.getByRole("button", { name: "Add" }));
+  expect(press).toHaveBeenCalledWith(
+    expect.objectContaining({ event: expect.objectContaining({ place: "Meeting room upstairs" }) }),
+  );
+  await act(async () => {});
+});
 
 it("fills a run of whole days and its place from a typed line", async () => {
   const w = world();
@@ -688,7 +757,7 @@ it("recovers the words and the chosen calendar after closing a new draft", async
   expect(press).not.toHaveBeenCalled();
 });
 
-it("opens the end-day picker from the overnight cue and refuses equal times", async () => {
+it("shows the overnight end date, opens its picker and refuses equal times", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
   w.port.press = press;
@@ -697,11 +766,14 @@ it("opens the end-day picker from the overnight cue and refuses equal times", as
   fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Late firing" } });
   fireEvent.change(form.getByRole("textbox", { name: "Start time" }), { target: { value: "22:00" } });
   const end = form.getByRole("textbox", { name: "End time" });
+  expect(end).toHaveProperty("value", "11:00");
   fireEvent.change(end, { target: { value: "22:00" } });
   const add = form.getByRole<HTMLButtonElement>("button", { name: "Add" });
   expect(add.disabled).toBe(true);
   fireEvent.change(end, { target: { value: "01:00" } });
-  fireEvent.click(form.getByRole("button", { name: "next day" }));
+  const endDate = form.getByRole("button", { name: "End date" });
+  expect(endDate.textContent).toBe("Tue 17 Nov");
+  fireEvent.click(endDate);
   const picker = within(screen.getByRole("dialog", { name: "End date" }));
   const grid = picker.getByRole("grid");
   fireEvent.click(grid.querySelector<HTMLButtonElement>('[data-day="2026-11-19"]')!);
@@ -1092,3 +1164,261 @@ it.each([
     await act(async () => {});
   },
 );
+
+it.each(["day", "week", "month", "year"])(
+  "saves and discards a new event without leaving %s",
+  async (view) => {
+    const w = world();
+    w.port.press = async () => ({ key: "create" });
+    const home = `#/cal/${view}/2026-11-16`;
+    const { address } = mountFrame(home, w, NONE);
+    for (const action of ["Cancel", "Add"]) {
+      fireEvent.click(screen.getByRole("button", { name: "New event" }));
+      const form = within(await screen.findByRole("dialog", { name: "New event" }));
+      fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Trip" } });
+      await act(async () => fireEvent.click(form.getByRole("button", { name: action })));
+      expect(screen.queryByRole("dialog", { name: "New event" })).toBeNull();
+      expect(address.read()).toBe(home);
+    }
+  },
+);
+
+it("offers the end date before a timed event crosses midnight", async () => {
+  mountFrame("#/cal/week/2026-11-16?panel=new", world(), NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.click(form.getByRole("button", { name: "End date" }));
+  const picker = screen.getByRole("dialog", { name: "End date" });
+  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-11-18"]')!);
+  expect(form.getByText("2 days, 1 hour")).toBeTruthy();
+});
+
+it.each([
+  ["2026-11-20", 3540, "Europe/Zurich", "1 day, 17 hours"],
+  ["2026-10-24", 1740, "Europe/Zurich", "12 hours"],
+  ["2026-10-24", 1740, "UTC", "11 hours"],
+])("shows the elapsed length across midnight from %s in %s", async (day, end, zone, duration) => {
+  mountFrame(`#/cal/week/${day}?panel=new&slot=1080-${end}`, world(), NONE, { timeZone: zone });
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(form.getByText(duration)).toBeTruthy();
+});
+
+it("keeps both selected days when showing times and moves a range with its start", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/month/2026-11-16?panel=new&slot=date-2026-11-18", w, NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.click(form.getByRole("switch", { name: "All day" }));
+  const end = form.getByRole("button", { name: "End date" });
+  expect(end.textContent).toMatch(/18/);
+  const from = (form.getByRole("textbox", { name: "Start time" }) as HTMLInputElement).value;
+  const to = (form.getByRole("textbox", { name: "End time" }) as HTMLInputElement).value;
+  fireEvent.click(form.getByRole("button", { name: "Event date" }));
+  fireEvent.click(
+    screen
+      .getByRole("dialog", { name: "Event date" })
+      .querySelector<HTMLButtonElement>('[data-day="2026-11-20"]')!,
+  );
+  expect(end.textContent).toMatch(/22/);
+  expect(form.getByRole("textbox", { name: "Start time" })).toHaveProperty("value", from);
+  expect(form.getByRole("textbox", { name: "End time" })).toHaveProperty("value", to);
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Trip" } });
+  await act(async () => fireEvent.click(form.getByRole("button", { name: "Add" })));
+  expect(press).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: expect.objectContaining({
+        start: expect.objectContaining({ value: `20261120T${from}00`.replace(":", "") }),
+        end: expect.objectContaining({ value: `20261122T${to}00`.replace(":", "") }),
+      }),
+    }),
+  );
+});
+
+it("anchors a new event to the Month cell without navigating the month", async () => {
+  const home = "#/cal/month/2026-11-16";
+  const { address } = mountFrame(home, world(), NONE);
+  const cell = document.querySelector<HTMLElement>('.oh-mo-cell[data-cal-drop-day="2026-11-20"]')!;
+  fireEvent.click(cell);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(form.getByRole("button", { name: "Event date" }).textContent).toBe("Fri 20 Nov");
+  expect(address.read().split("?")[0]).toBe(home);
+  fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+  expect(address.read()).toBe(home);
+});
+
+it("keeps the elapsed time through partial keyboard edits and corrects an earlier end date", async () => {
+  mountFrame("#/cal/week/2026-11-20?panel=new&slot=1080-3540", world(), NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  const start = form.getByRole("textbox", { name: "Start time" });
+  const end = form.getByRole("textbox", { name: "End time" });
+  fireEvent.change(start, { target: { value: "2" } });
+  fireEvent.change(start, { target: { value: "20:00" } });
+  expect(end).toHaveProperty("value", "13:00");
+  expect(form.getByText("1 day, 17 hours")).toBeTruthy();
+  fireEvent.click(form.getByRole("button", { name: "End date" }));
+  const picker = screen.getByRole("dialog", { name: "End date" });
+  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-11-19"]')!);
+  expect(form.getByRole("button", { name: "End date" }).textContent).toBe("Fri 20 Nov");
+  expect(end).toHaveProperty("value", "21:00");
+});
+
+it("keeps a trip's elapsed time when correcting a start in the spring clock gap", async () => {
+  mountFrame("#/cal/week/2026-03-29?panel=new&slot=90-1650", world(), NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Spring trip" } });
+  const start = form.getByRole("textbox", { name: "Start time" });
+  const end = form.getByRole("textbox", { name: "End time" });
+  expect(form.getByText("1 day, 1 hour")).toBeTruthy();
+  fireEvent.change(start, { target: { value: "02:30" } });
+  expect(form.getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(true);
+  fireEvent.change(start, { target: { value: "03:30" } });
+  expect(end).toHaveProperty("value", "04:30");
+  expect(form.getByText("1 day, 1 hour")).toBeTruthy();
+  expect(form.getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(false);
+});
+
+it("keeps an exact trip end in the second repeated hour", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/week/2026-10-24?panel=new&slot=1410-1650", w, NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Night shift" } });
+  const start = form.getByRole("textbox", { name: "Start time" });
+  expect(form.getByText("5 hours")).toBeTruthy();
+  fireEvent.change(start, { target: { value: "22:30" } });
+  expect(form.getByLabelText("End time")).toHaveProperty("value", "02:30");
+  expect(form.getByText("5 hours")).toBeTruthy();
+  const add = form.getByRole<HTMLButtonElement>("button", { name: "Add" });
+  expect(add.disabled).toBe(false);
+  fireEvent.change(start, { target: { value: "23:30" } });
+  expect(form.getByLabelText("End time")).toHaveProperty("value", "03:30");
+  fireEvent.change(start, { target: { value: "22:30" } });
+  await act(async () => fireEvent.click(add));
+  expect(press).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: expect.objectContaining({
+        start: { kind: "zoned", value: "20261024T223000", zone: "Europe/Zurich" },
+        end: { kind: "instant", value: "20261025T013000Z" },
+      }),
+    }),
+  );
+});
+
+it("keeps the corrected end in the second repeated hour when selecting the start day", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/week/2026-10-25?panel=new&slot=150-1530", w, NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Night shift" } });
+  fireEvent.click(form.getByRole("button", { name: "End date" }));
+  const picker = screen.getByRole("dialog", { name: "End date" });
+  fireEvent.click(picker.querySelector<HTMLButtonElement>('[data-day="2026-10-25"]')!);
+  expect(form.getByRole("textbox", { name: "End time" })).toHaveProperty("value", "02:30");
+  const add = form.getByRole<HTMLButtonElement>("button", { name: "Add" });
+  expect(add.disabled).toBe(false);
+  await act(async () => fireEvent.click(add));
+  expect(press).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: expect.objectContaining({
+        start: { kind: "zoned", value: "20261025T023000", zone: ZURICH },
+        end: { kind: "instant", value: "20261025T013000Z" },
+      }),
+    }),
+  );
+});
+
+it("preserves an explicitly open Week agenda through opening and saving a draft", async () => {
+  const w = world();
+  w.port.press = async () => ({ key: "create" });
+  const home = "#/cal/week/2026-11-16?panel=agenda";
+  const { address } = mountFrame(home, w, NONE);
+  expect(document.querySelector(".cal-body-panel")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "New event" }));
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(document.querySelector(".cal-body-panel")).toBeTruthy();
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Trip" } });
+  await act(async () => fireEvent.click(form.getByRole("button", { name: "Add" })));
+  expect(address.read()).toBe(home);
+  expect(document.querySelector(".cal-body-panel")).toBeTruthy();
+});
+
+it("keeps the explicitly confirmed next day when the end clock changes", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/week/2026-11-19?panel=new&slot=1320-1380", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Night train" } });
+  const end = form.getByRole("textbox", { name: "End time" });
+  fireEvent.change(end, { target: { value: "01:00" } });
+  fireEvent.click(form.getByRole("button", { name: "End date" }));
+  const picker = screen.getByRole("dialog", { name: "End date" });
+  const selected = picker.querySelector<HTMLButtonElement>('[data-day="2026-11-20"]')!;
+  expect(document.activeElement).toBe(selected);
+  fireEvent.keyDown(selected, { key: "Enter" });
+  fireEvent.change(end, { target: { value: "23:00" } });
+  fireEvent.click(form.getByRole("button", { name: "Add" }));
+  await vi.waitFor(() =>
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_create",
+        event: expect.objectContaining({
+          start: { kind: "zoned", value: "20261119T220000", zone: ZURICH },
+          end: { kind: "zoned", value: "20261120T230000", zone: ZURICH },
+        }),
+      }),
+    ),
+  );
+});
+
+it("keeps a confirmed inferred date and leaves a stored repeated-hour end untouched", () => {
+  const suggested = { ...startDraft("2026-11-19", 0, "1320-1380"), to: "01:00" };
+  const picked = pickDraftEnd(suggested, "2026-11-20", ZURICH);
+  expect(draftTimes({ ...suggested, ...picked, to: "23:00" }, ZURICH).minutes).toBe(25 * 60);
+
+  const exact = { ...startDraft("2026-10-24", 0, "1350-1590"), laterEnd: true as const };
+  expect(pickDraftEnd(exact, "2026-10-25", ZURICH)).toBeNull();
+  expect(draftTimes(exact, ZURICH).times?.end).toEqual({ kind: "instant", value: "20261025T013000Z" });
+});
+
+it("keeps twenty elapsed minutes when an overnight draft moves into the repeated hour", () => {
+  const day = "2026-10-25";
+  const draft = startDraft(day, 0, "1420-1440");
+  const moved = { ...draft, ...moveDraftStart(draft, day, "02:50", ZURICH) };
+  const firstStart = Date.UTC(2026, 9, 25, 0, 50);
+  const secondEnd = Date.UTC(2026, 9, 25, 1, 10);
+  expect(endDayOf(moved)).toBe(day);
+  expect(moved.to).toBe("02:10");
+  expect(draftTimes(moved, ZURICH)).toMatchObject({
+    times: {
+      start: { kind: "zoned", zone: ZURICH, value: "20261025T025000" },
+      end: { kind: "instant", value: "20261025T011000Z" },
+    },
+    minutes: 20,
+    instants: { start: firstStart, end: secondEnd },
+  });
+  const again = { ...moved, ...moveDraftStart(moved, day, "03:15", ZURICH) };
+  expect(again.to).toBe("03:35");
+  expect(draftTimes(again, ZURICH).minutes).toBe(20);
+});
+
+it("restores a midnight end after switching through all day", () => {
+  const day = "2026-11-19";
+  for (const endDay of [null, "2026-11-20"]) {
+    const draft = { ...startDraft(day, 0, "1380-1440"), endDay };
+    const allDay = { ...draft, ...toggleDraftAllDay(draft, true) };
+    expect(draftTimes(allDay, ZURICH).times).toEqual({
+      start: { kind: "date", value: "20261119" },
+      end: { kind: "date", value: "20261120" },
+    });
+    const restored = { ...allDay, ...toggleDraftAllDay(allDay, false) };
+    expect(restored).toMatchObject({ from: "23:00", to: "00:00", endDay });
+    expect(draftTimes(restored, ZURICH).minutes).toBe(60);
+  }
+
+  const allDay = startDraft(day, 13 * 60, "date-2026-11-21");
+  const timed = { ...allDay, ...toggleDraftAllDay(allDay, false) };
+  expect(timed).toMatchObject({ from: "09:00", to: "10:00", endDay: "2026-11-21" });
+});

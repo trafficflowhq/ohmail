@@ -24,6 +24,25 @@
     width: 6px;
     height: 6px;
   }
+  .oh-csq[data-event-mark] {
+    position: relative;
+    background: transparent;
+  }
+  .oh-csq[data-event-mark]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    width: var(--cal-event-mark-width);
+    height: var(--cal-event-mark-height);
+    border-radius: var(--r-sq);
+    background: var(--oh-csq-fill);
+    opacity: var(--cal-event-mark-opacity);
+  }
+  .oh-csq[data-event-mark="list"]::after {
+    height: var(--cal-event-mark-list-height);
+  }
   .oh-csq[data-hollow] {
     background: transparent;
     box-shadow: var(--oh-csq-line);

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from "react";
 import { KeyHint } from "../../base/index.js";
 import { design } from "../../base/tokens.js";
 import { cssRect, type CssRect } from "../../base/ui-zoom.js";
@@ -40,6 +40,7 @@ export interface SwitcherProps {
   /** The round button stands in an upright rail of icons. */
   onRail?: boolean;
   onSwitch?: (to: SwitcherProduct) => void;
+  onWindowMenu?: (to: SwitcherProduct, event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 const SIGN = { mail: "mail", cal: "calendar" } as const;
@@ -77,6 +78,21 @@ function dotColours(): CSSProperties {
 }
 const COLOURS = dotColours();
 
+function sideEvents(
+  to: SwitcherProduct,
+  onSwitch: SwitcherProps["onSwitch"],
+  onWindowMenu: SwitcherProps["onWindowMenu"],
+) {
+  return {
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      if (onWindowMenu && (event.ctrlKey || event.metaKey)) onWindowMenu(to, event);
+      else onSwitch?.(to);
+    },
+    onContextMenu: onWindowMenu && ((event: MouseEvent<HTMLButtonElement>) => onWindowMenu(to, event)),
+    "data-window-product": onWindowMenu ? to : undefined,
+  };
+}
+
 /** Mail or Calendar: the way between the two products, in the same place in both. */
 export function Switcher({
   kind,
@@ -88,11 +104,11 @@ export function Switcher({
   keysShown,
   onRail,
   onSwitch,
+  onWindowMenu,
 }: SwitcherProps) {
   const knob = useRef<HTMLElement>(null);
   const stood = useRef<CssRect | null>(null);
   const descriptionId = useId();
-  const sides = { mail, cal };
 
   /* The ink half is one element: it slides to the side you go to. */
   useLayoutEffect(() => {
@@ -116,7 +132,7 @@ export function Switcher({
 
   if (kind !== "pair") {
     const to: SwitcherProduct = current === "mail" ? "cal" : "mail";
-    const side = sides[to];
+    const side = to === "mail" ? mail : cal;
     const waiting = side.wants ? <i className="oh-switcher-wants" data-product={to} aria-hidden /> : null;
     if (kind === "entry")
       return (
@@ -143,7 +159,7 @@ export function Switcher({
         aria-describedby={side.description ? descriptionId : undefined}
         title={side.title}
         style={COLOURS}
-        onClick={onSwitch && (() => onSwitch(to))}
+        {...sideEvents(to, onSwitch, onWindowMenu)}
       >
         <Icon name={SIGN[to]} size={20} />
         {waiting}
@@ -166,7 +182,7 @@ export function Switcher({
     >
       <i ref={knob} className="oh-switcher-knob" aria-hidden="true" />
       {(["mail", "cal"] as const).map((product) => {
-        const side = sides[product];
+        const side = product === "mail" ? mail : cal;
         return (
           <button
             key={product}
@@ -176,7 +192,7 @@ export function Switcher({
             aria-label={side.label}
             title={side.title}
             data-absent={side.absent ? "" : undefined}
-            onClick={onSwitch && (() => onSwitch(product))}
+            {...sideEvents(product, onSwitch, onWindowMenu)}
           >
             <span className="oh-switcher-sign">
               <Icon name={SIGN[product]} size={18} />

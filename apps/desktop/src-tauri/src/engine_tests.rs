@@ -2162,6 +2162,146 @@ fn frame_contract_is_the_engines() {
 }
 
 #[test]
+fn the_main_window_owns_install_changes_and_companions_keep_their_account_routes() {
+    for label in ["main", "secondary-mail-2-example", "secondary-cal-2-example",
+                  "secondary-reader-2-example", "secondary-compose-2-example"] {
+        let main = label == "main";
+        let compose = label.starts_with("secondary-compose-");
+        let product = main || label.starts_with("secondary-mail-") || label.starts_with("secondary-cal-");
+        for (method, route) in [
+            ("DELETE", "/cloud/session"),
+            ("DELETE", "/cloud/session?revoke=host"),
+            ("DELETE", "http://localhost/api/mail/../cloud/session"),
+            ("POST", "/cloud/signin"),
+            ("POST", "/cloud/pair-redeem"),
+            ("POST", "/auth/logout"),
+            ("POST", "/auth/refresh/logout"),
+            ("DELETE", "/local/stored-login"),
+            ("DELETE", "/devices/example"),
+            ("POST", "/local/organizer/takeover"),
+            ("POST", "/mailboxes/example/release"),
+            ("POST", "/%6dailboxes/example/release"),
+            ("POST", "/%61pi/mailboxes/example/release"),
+            ("POST", "/api//mailboxes/example/release"),
+            ("POST", "/api/mailboxes/example/organize"),
+            ("POST", "/mailboxes/example/resync"),
+            ("POST", "/mailboxes/oauth/microsoft/start"),
+            ("PATCH", "/mailboxes/example"),
+            ("DELETE", "/mailboxes/example"),
+            ("GET", "/mailboxes/example/organizer"),
+            ("POST", "/mailboxes/example/profile-import/replace"),
+            ("GET", "/mailboxes/example/profile-import"),
+            ("POST", "/mailboxes/example/profile-import"),
+            ("POST", "/mailboxes/example/filings/retry"),
+            ("GET", "/local/mailboxes/connections"),
+            ("PATCH", "/local/mailboxes/example"),
+            ("PUT", "/local/ai"),
+            ("PUT", "/away-responder"),
+            ("PUT", "/api/away-responder"),
+            ("PATCH", "/account/ai"),
+            ("DELETE", "/account"),
+            ("PATCH", "/api/account/screening"),
+            ("PATCH", "/consent/settings"),
+            ("POST", "/consent/reset"),
+            ("POST", "/consent/seed"),
+            ("PATCH", "/calendar/settings"),
+            ("POST", "/calendar/connections"),
+            ("DELETE", "/calendar/connections/example"),
+            ("POST", "/calendar/connections/example/sign-in"),
+            ("POST", "/notify-rules"),
+            ("POST", "/workflows"),
+            ("PATCH", "/account/storage"),
+            ("POST", "/account/manage-link/change"),
+            ("DELETE", "/auth/2fa/totp"),
+            ("PATCH", "/unlisted-route"),
+            ("GET", "/unlisted-route"),
+        ] {
+            assert_eq!(window_engine_request_allowed(label, method, route), main,
+                "{label} {method} {route}");
+        }
+        for (method, route) in [
+            ("GET", "/cloud/session/wait"),
+            ("POST", "/cloud/session/renew"),
+            ("GET", "/auth/session"),
+            ("GET", "/mailboxes?counts=1"),
+            ("GET", "/away-responder"),
+            ("POST", "/local/window/outbox"),
+            ("POST", "/drafts/example/send"),
+            ("PUT", "/cloud/staged-upload/example"),
+        ] {
+            assert!(window_engine_request_allowed(label, method, route), "{label} {method} {route}");
+        }
+        for (method, route) in [
+            ("POST", "/local/mailboxes/connections/retry"),
+            ("POST", "/mailboxes/example/gap-letters"),
+            ("POST", "/mailboxes/example/organizer-notice/dismiss"),
+            ("GET", "/trash/window"),
+            ("GET", "/search"),
+            ("GET", "/mirror/freshness"),
+            ("PATCH", "/calendar/calendars/example"),
+            ("POST", "/calendar/connections/example/check"),
+            ("POST", "/sync/pull"),
+        ] {
+            assert_eq!(window_engine_request_allowed(label, method, route), product, "{label} {method} {route}");
+        }
+        for route in ["/messages/example/triage", "/calendar/writes"] {
+            assert_eq!(window_engine_request_allowed(label, "POST", route), !compose, "{label} POST {route}");
+        }
+    }
+}
+
+#[test]
+fn companion_windows_only_have_the_commands_for_their_work() {
+    use std::collections::BTreeSet;
+
+    let shared = [
+        "allow-close-secondary-window", "allow-dropped-file-chunk", "allow-dropped-files-take",
+        "allow-engine-request", "allow-engine-status", "allow-host-state", "allow-leave-saved",
+        "allow-link-ask-open", "allow-omarchy-theme", "allow-open-link", "allow-open-secondary-window",
+        "allow-release-attachment-preview", "allow-rendered-links-batch", "allow-save-attachment",
+        "allow-stage-attachment-preview", "allow-title-secondary-window", "allow-window-outbox-lock",
+        "core:event:allow-listen",
+    ];
+    for (capability, windows, extra) in [
+        (SECONDARY_PRODUCT_CAPABILITY, ["secondary-mail-*", "secondary-cal-*"], &["allow-omarchy-theme-refused", "allow-ui-vitals"][..]),
+        (READING_WRITING_CAPABILITY, ["secondary-reader-*", "secondary-compose-*"], &[][..]),
+    ] {
+        let capability: serde_json::Value = serde_json::from_str(capability).unwrap();
+        assert_eq!(capability["windows"], serde_json::json!(windows));
+        let entries = capability["permissions"].as_array().unwrap();
+        let actual: BTreeSet<_> = entries.iter().map(|permission| permission.as_str().unwrap()).collect();
+        let expected: BTreeSet<_> = shared.iter().chain(extra).copied().collect();
+        assert_eq!(entries.len(), actual.len(), "duplicate grants for {windows:?}");
+        assert_eq!(actual, expected, "{windows:?}");
+    }
+}
+
+#[test]
+fn detached_mail_panes_only_use_the_routes_their_work_needs() {
+    let main = "main";
+    let reader = "secondary-reader-2-example";
+    let compose = "secondary-compose-2-example";
+    for (method, route) in [
+        ("POST", "/mailboxes/example/release"),
+        ("POST", "/mailboxes/example/resync"),
+        ("GET", "/mailboxes/example/organizer"),
+        ("DELETE", "/account"),
+        ("PATCH", "/calendar/settings"),
+        ("PATCH", "/unlisted-route"),
+    ] {
+        assert!(window_engine_request_allowed(main, method, route));
+        assert!(!window_engine_request_allowed(reader, method, route), "reader: {method} {route}");
+        assert!(!window_engine_request_allowed(compose, method, route), "composer: {method} {route}");
+    }
+    assert!(window_engine_request_allowed(reader, "POST", "/messages/example/triage"));
+    assert!(!window_engine_request_allowed(compose, "POST", "/messages/example/triage"));
+    assert!(window_engine_request_allowed(reader, "GET", "/messages/example/live-body"));
+    assert!(!window_engine_request_allowed(compose, "GET", "/messages/example/live-body"));
+    assert!(window_engine_request_allowed(compose, "POST", "/drafts/example/send"));
+    assert!(window_engine_request_allowed(reader, "PUT", "/cloud/staged-upload/example"));
+}
+
+#[test]
 fn the_window_request_body_reads_each_of_its_three_spellings() {
     assert_eq!(window_request_body(None, None, None).unwrap(), Vec::<u8>::new());
     assert_eq!(window_request_body(Some(vec![1, 2, 255]), None, None).unwrap(), vec![1, 2, 255]);
@@ -4518,8 +4658,24 @@ fn every_granted_permission_is_declared_by_the_build() {
     // Nothing missing must also mean nothing rewritten: the string tauri receives is the string
     // `engine.rs` wrote.
     assert_eq!(grant, LOCAL_ENGINE_CAPABILITY);
+    for capability in [SECONDARY_PRODUCT_CAPABILITY, READING_WRITING_CAPABILITY] {
+        let (secondary_grant, missing) = resolvable_grant(capability, DECLARED_WINDOW_COMMANDS)
+            .expect("the secondary grant is valid JSON");
+        assert!(missing.is_empty(), "uncompiled secondary commands: {missing:?}");
+        assert_eq!(secondary_grant, capability);
+        assert!(secondary_grant.contains("\"allow-window-outbox-lock\""));
+        for permission in [
+            "allow-window-ready", "allow-update-poll", "allow-mailto-claim",
+            "allow-engine-configure", "allow-engine-logout", "allow-engine-switch-commit",
+            "allow-engine-switch-restore", "allow-update-set-auto", "allow-update-hold",
+            "allow-update-press", "allow-autostart-set", "allow-default-mail-request",
+            "allow-diagnostic-save", "allow-set-text-size", "allow-notify", "allow-alerts-set", "allow-set-badge",
+        ] {
+            assert!(!secondary_grant.contains(&format!("\"{permission}\"")), "{permission} belongs to main");
+        }
+    }
     // Settings' install switch and the window's "a send waits" are granted and declared.
-    for permission in ["allow-update-set-auto", "allow-update-hold", "allow-leave-saved"] {
+    for permission in ["allow-update-set-auto", "allow-update-hold", "allow-leave-saved", "allow-window-outbox-lock"] {
         assert!(grant.contains(&format!("\"{permission}\"")), "{permission} is not granted");
     }
     for command in ["update_set_auto", "update_hold", "leave_saved"] {
@@ -4617,6 +4773,11 @@ fn calendar_alerts_follow_the_serving_engines_hosted_sign_in() {
     let first = shell.live_mailbox();
     let Live::Mailbox(_, first_session) = first else { panic!("expected the first sign-in"); };
     assert!(shell.calendar_engine(first_session).is_some_and(|serving| Arc::ptr_eq(&serving, &engine)));
+    let reader = format!("secondary-reader-{first_session}-1");
+    assert_eq!(shell.with_attachment_window(&reader, |current, generation| {
+        assert!(Arc::ptr_eq(current, &engine));
+        generation
+    }), Some(first_session));
     shell.with_live_mailbox(|current| {
         assert_eq!(current, first);
         assert!(shell.engine.try_lock().is_err(), "the serving engine could be replaced during handoff");
@@ -4634,6 +4795,7 @@ fn calendar_alerts_follow_the_serving_engines_hosted_sign_in() {
     frame(br#"{"v":1,"t":"hosted-session","signedIn":true}"#);
     assert_ne!(shell.live_mailbox(), first, "the new sign-in must not inherit an earlier schedule");
     assert!(shell.calendar_engine(first_session).is_none(), "a retired calendar request must never reach the new session");
+    assert!(shell.with_attachment_window(&reader, |_, _| ()).is_none());
     let mut shown = 0;
     alerts.dispatch(|| shell.live_mailbox(), || 600000, || true, |_, _, _| shown += 1);
     assert_eq!(shown, 0);

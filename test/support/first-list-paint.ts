@@ -139,6 +139,11 @@ export async function sharedBrowserPaint(bench: Bench, person: Person, account: 
     subject: "A replacement account's invitation",
     pile: "ohbox",
   }] });
+  const mailboxUrl = page.url();
+  const fixtureUrl = new URL("/api/hello", mailboxUrl).href;
+  // The departing mailbox reacts to the cookie change by leaving. Stage the replacement
+  // session and stale owner on an inert document, then observe the mailbox's first paint.
+  await page.goto(fixtureUrl, { waitUntil: "domcontentloaded" });
   const hasSessionFamily = (familyId: string) => page.evaluate(
     (id) => document.cookie.split("; ").includes(`tf_family=${id}`),
     familyId,
@@ -147,6 +152,8 @@ export async function sharedBrowserPaint(bench: Bench, person: Person, account: 
   await bench.signedInElsewhere(person, other);
   expect(await hasSessionFamily(other.familyId), "sign-in replaces the previous session family").toBe(true);
   await page.evaluate((account) => { document.cookie = `tf_owner=${account}; Path=/; Secure; SameSite=Strict`; }, owner);
+  expect(await page.evaluate((account) => document.cookie.split("; ").includes(`tf_owner=${account}`), owner),
+    "the previous owner marker is present before opening the mailbox").toBe(true);
   await recordPrivatePaint(page, subject);
   await page.setExtraHTTPHeaders({ "x-ohmail-first-page-owner": owner });
   let release!: () => void;
@@ -158,7 +165,7 @@ export async function sharedBrowserPaint(bench: Bench, person: Person, account: 
     await route.continue();
   });
   try {
-    await page.reload({ waitUntil: "commit" });
+    await page.goto(mailboxUrl, { waitUntil: "commit" });
     await expect.poll(() => asked).toBe(true);
     // Cross the old warm-open timeout as well as the first frame.
     await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 1_650)));
@@ -175,6 +182,7 @@ export async function sharedBrowserPaint(bench: Bench, person: Person, account: 
   }
   await page.unroute(/\/api\/auth\/session(?:\?|$)/);
   await page.setExtraHTTPHeaders({});
+  await page.goto(fixtureUrl, { waitUntil: "domcontentloaded" });
   // Make the device's fallback distinct from the departing account's saved face.
   await page.evaluate(() => localStorage.setItem("ohmail.face", "paper"));
   await bench.signedInElsewhere(person, other);

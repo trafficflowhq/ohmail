@@ -3401,6 +3401,19 @@ fn a_leave_waits_for_the_windows_answer_or_its_bound_and_a_second_joins_the_firs
 }
 
 #[test]
+fn each_window_finishes_saving_before_an_app_close_continues() {
+    let leave = LeaveAsk::new();
+    let (run, _) = leave.ask_windows(Instant::now(), Duration::from_secs(1), vec![
+        "main".into(), "secondary-compose-1-a".into(),
+    ]);
+    assert!(!leave.answer_window("updater"));
+    assert!(!leave.answer_window("main"));
+    assert!(!leave.answer_window("main"));
+    assert!(leave.answer_window("secondary-compose-1-a"));
+    assert!(leave.wait(run));
+}
+
+#[test]
 fn a_leave_hides_asks_the_window_and_goes_once_it_saved() {
     use std::sync::mpsc;
     for installing in [false, true] {

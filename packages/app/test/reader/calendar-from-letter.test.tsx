@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct } from "@ohmail/app-logic/calendar";
 import type { ReaderReply } from "../../src/reader/ports.js";
@@ -26,6 +26,7 @@ function mailbox(
   protectedLetter = false,
   lang: "en" | "de" = "en",
   reply?: ReaderReply,
+  size?: "phone",
 ) {
   const world = mirror({
     enabledAt: UPDATED,
@@ -52,6 +53,7 @@ function mailbox(
     letters: [message],
     open: message.id,
     lang,
+    size,
     parts: reply ? { reply } : undefined,
     words: { ...CALENDAR_WORDS[lang], ...WORDS[lang], ...(lang === "de" ? calmailDe : calmailEn) },
     host: {
@@ -75,6 +77,26 @@ function mailbox(
   });
   return { ...mounted, message, press };
 }
+
+it("a quick second tap on the reader's More button does not open Calendar", async () => {
+  const { address, press } = mailbox(undefined, false, "en", undefined, "phone");
+  const more = within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", {
+    name: "More",
+    exact: true,
+  });
+  vi.spyOn(more, "getBoundingClientRect").mockReturnValue(new DOMRect(326, 715, 48, 48));
+  const tap = { detail: 1, clientX: 350, clientY: 739 };
+  fireEvent.click(more, tap);
+  const menu = screen.getByRole("menu", { name: "More" });
+  const add = within(menu).getByRole("menuitem", { name: "Add to calendar" });
+  fireEvent.click(add, tap);
+  expect(address.read()).toBe("#/ohbox/m/m1");
+  expect(menu.isConnected).toBe(true);
+
+  fireEvent.click(add, { ...tap, clientX: 100 });
+  expect(await screen.findByRole("dialog", { name: "New event" })).toBeTruthy();
+  expect(press).not.toHaveBeenCalled();
+});
 
 it("v opens the letter's draft without writing and stays out of text fields", async () => {
   const { address, press, message } = mailbox();
@@ -187,4 +209,26 @@ it("does not open the calendar over a reply", () => {
   expect(address.read()).toBe("#/ohbox/m/m1");
   expect(screen.queryByRole("menuitem", { name: "Add to calendar" })).toBeNull();
   expect(press).not.toHaveBeenCalled();
+});
+
+it("opens a letter's event draft over the last viewed month", async () => {
+  const { address } = mailbox();
+  act(() => address.write("#/cal/month/2026-11-16", "push"));
+  act(() => address.write("#/ohbox/m/m1", "push"));
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(address.read()).toBe("#/cal/month/2026-11-16?panel=new");
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(form.getByRole("button", { name: "Event date" }).textContent).toMatch(/16/);
+});
+
+it("opens a letter's draft over the last calendar search and retains its query", async () => {
+  const { address } = mailbox();
+  const home = "#/cal/find/2026-11-16?q=Workshop";
+  act(() => address.write(home, "push"));
+  act(() => address.write("#/ohbox/m/m1", "push"));
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(address.read()).toBe("#/cal/find/2026-11-16?panel=new&q=Workshop");
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+  expect(address.read()).toBe(home);
 });

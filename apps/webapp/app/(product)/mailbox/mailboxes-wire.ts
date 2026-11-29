@@ -15,6 +15,7 @@ import type {
 } from "@ohmail/app-logic/mailboxes/pane-contract";
 import { NONE, type MailboxesWire } from "@ohmail/app/host";
 import { account, auth, mailboxes as mailboxApi, messageOf, type MailboxDTO } from "../../api-client";
+import { SELF_HOST_BUILD } from "../../hello";
 import { toMailboxFacts } from "./mailbox-facts";
 
 const SENTENCE_MAX = 600;
@@ -71,15 +72,16 @@ function erasedOf(asked: MailboxId, r: { erasing: boolean; mailboxId: string; me
 }
 
 /**
- * Whether another mailbox may be connected: the session's proven address (a session not yet whole is unknown) and the
- * server's fresh verdict (an unmetered host has nothing to block on). Each unreadable half is unknown, never a block.
+ * Whether another mailbox may be connected: the server's fresh allowance and, on the hosted build,
+ * the session's address verification. Self-hosted installations allow unverified invited accounts to connect.
+ * An unreadable answer never blocks the offer.
  */
 async function allowance(): Promise<ConnectAllowance> {
   const [session, access] = await Promise.allSettled([auth.session(), account.access({ fresh: true })]);
   const proven = session.status === "fulfilled" && session.value.scope === "full" ? session.value.user.emailVerified : null;
   const a = access.status === "fulfilled" ? access.value : null;
   return {
-    emailVerified: typeof proven === "boolean" ? proven : null,
+    emailVerified: !SELF_HOST_BUILD && typeof proven === "boolean" ? proven : null,
     access: a === null ? null : a.metered ? { canAddMailbox: a.canAddMailbox, mailboxes: a.mailboxes } : { canAddMailbox: true, mailboxes: null },
   };
 }

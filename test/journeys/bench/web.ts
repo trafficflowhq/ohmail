@@ -385,14 +385,18 @@ export async function billingReturnStyles(bench: Bench, visitor: Person, fail: b
   const { page, lang } = person;
   const requested = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  await page.route("**/_next/static/css/*.css", async (route) => {
-    const response = await route.fetch();
-    // The shell stylesheet owns the full-page product error as well as the mail layout.
-    if (!/\.page-fail\b/.test(await response.text())) return route.fulfill({ response });
+  // Find the shell stylesheet in the production build before navigating. Fetching and
+  // reading every intercepted stylesheet can outlive the page and lose its response body.
+  const cssDir = join(WEBAPP, ".next/static/css");
+  const shellStyles = new Set(readdirSync(cssDir)
+    .filter((file) => file.split(".").at(-1) === "css" && /\.page-fail\b/.test(readFileSync(join(cssDir, file), "utf8")))
+    .map((file) => `/_next/static/css/${file}`));
+  expect(shellStyles.size, "the build contains the mailbox stylesheet").toBeGreaterThan(0);
+  await page.route((url) => url.origin === bench.origin && shellStyles.has(url.pathname), async (route) => {
     requested.resolve();
     if (fail) return route.abort();
     await release.promise;
-    return route.fulfill({ response });
+    return route.fallback();
   });
   const app = page.getByRole("heading", { name: say("ohbox.title", {}, lang), exact: true });
   await followBillingReturn(bench, person);
@@ -448,7 +452,9 @@ export async function billingReturnStyles(bench: Bench, visitor: Person, fail: b
   expect(canvas.fontMatches, "body uses the UI font").toBe(true);
 }
 
-export async function startBench(f: Flavour, recordAs = "bench", features: ApiFeatures = {}, size: Size = "expanded"): Promise<Bench> {
+export async function startBench(
+  f: Flavour, recordAs = "bench", features: ApiFeatures = {}, size: Size = "expanded",
+): Promise<Bench & { calendarWriteTurn?(turn: (db: Db) => Promise<void>): Promise<void> }> {
   const built = await ensureBuilt(f === "demo" ? null : f);
   const withApi = f !== "demo";
   const apiFlavour = built.flavour;
@@ -513,6 +519,7 @@ export async function startBench(f: Flavour, recordAs = "bench", features: ApiFe
   const bench: Bench = {
     id: "web", setting: SETTING_OF[f], size, flavour: f, origin, stack: null,
     heard: api?.heard ?? [], faults: api?.faults ?? [],
+    ...(api && features.calendar && { calendarWriteTurn: (turn: (db: Db) => Promise<void>) => turn(api.db) }),
     fixtures: f === "demo" ? fixturesPlanter() : null,
     has: () => false,
     held: () => Array.from(api?.held ?? [], (h) => h.asked),

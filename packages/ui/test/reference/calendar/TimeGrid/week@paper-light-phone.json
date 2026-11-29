@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 1392, 600],
   "clip": [24, 24, 1392, 600],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "phone",
     "face": "paper",
@@ -147,10 +147,20 @@
     { "outline": "1px dashed rgb(90, 83, 75) -1px", "borderRadius": "999px" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 3 8c8578e2e715" },
     { "borderRadius": "12px" },
-    { "backgroundColor": "oklch(0.6 0.14 153)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 153)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "opacity": "0.75" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 4 b8f33a558d38" },
-    { "backgroundColor": "oklch(0.6 0.14 243)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 243)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "boxShadow": "rgb(221, 213, 201) 0px 0px 0px 1px inset", "borderRadius": "999px" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 3 e11d3fbc7e31" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 2 6a115827ced0" },
@@ -162,13 +172,18 @@
       "borderRadius": "999px"
     },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 1 541a4a0ad8ca" },
-    { "backgroundColor": "oklch(0.6 0.14 288)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 288)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "backgroundColor": "rgb(255, 255, 255)", "borderRadius": "20px 20px 0px 0px" },
     {
-      "backgroundColor": "rgb(31, 75, 255)",
-      "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 2px",
-      "borderRadius": "999px"
-    }
+      "maskImage": "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))",
+      "before.backgroundColor": "color(srgb 0.121569 0.294118 1 / 0.26)"
+    },
+    { "backgroundColor": "rgb(31, 75, 255)", "borderRadius": "1px" }
   ],
   "nodes": [
     {
@@ -238,7 +253,7 @@
       "text": [{ "said": "Studio Monday", "type": 1 }],
       "surfaces": [
         { "box": [54, 382, 182.3, 26], "paint": 2 },
-        { "box": [61, 391, 8, 8], "paint": 3 },
+        { "box": [61, 391, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [216.3, 387, 13, 13], "paint": 4 },
         { "box": [217.3, 387, 13, 13], "paint": 5 }
       ]
@@ -265,7 +280,7 @@
       "text": [{ "said": "Invoices, new template", "type": 2 }],
       "surfaces": [
         { "box": [244.3, 382, 166.3, 54], "paint": 2 },
-        { "box": [251.3, 393, 8, 8], "paint": 6 }
+        { "box": [251.3, 393, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -317,7 +332,7 @@
       ],
       "surfaces": [
         { "box": [434.6, 326, 166.3, 222], "paint": 2 },
-        { "box": [441.6, 337, 8, 8], "paint": 3 }
+        { "box": [441.6, 337, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -366,7 +381,7 @@
       "text": [{ "said": "Run with Reto", "type": 5 }],
       "surfaces": [
         { "box": [624.8, 270, 182.3, 40], "paint": 2 },
-        { "box": [631.8, 281, 8, 8], "paint": 6 },
+        { "box": [631.8, 281, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [787.1, 277, 13, 13], "paint": 4 },
         { "box": [788.1, 277, 13, 13], "paint": 5 }
       ]
@@ -393,7 +408,7 @@
       "text": [{ "said": "Dentist", "type": 5 }],
       "surfaces": [
         { "box": [624.8, 410, 182.3, 68], "paint": 2 },
-        { "box": [631.8, 421, 8, 8], "paint": 6 }
+        { "box": [631.8, 421, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -418,7 +433,7 @@
       "text": [{ "said": "Glaze evening, planning call", "type": 1 }],
       "surfaces": [
         { "box": [650.4, 438, 156.8, 26], "paint": 10 },
-        { "box": [657.4, 447, 8, 8], "paint": 6 },
+        { "box": [657.4, 447, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [792.1, 447, 8, 8], "paint": 11 }
       ]
     },
@@ -428,7 +443,7 @@
       "box": [1005.4, 327.9, 182.3, 186.5],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgb(255, 255, 255)",
+        "backgroundColor": "color(srgb 0.982353 0.976471 0.967059)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "16px",
         "fontWeight": "400",
@@ -472,7 +487,7 @@
       "surfaces": [
         { "box": [196.3, 467, 38, 24], "paint": 13 },
         { "box": [201.3, 472, 14, 14], "paint": 14 },
-        { "box": [217.3, 475, 8, 8], "paint": 6 }
+        { "box": [217.3, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -497,9 +512,9 @@
       "surfaces": [
         { "box": [362.6, 467, 62, 24], "paint": 13 },
         { "box": [367.6, 472, 14, 14], "paint": 14 },
-        { "box": [383.6, 475, 8, 8], "paint": 15 },
-        { "box": [395.6, 475, 8, 8], "paint": 3 },
-        { "box": [407.6, 475, 8, 8], "paint": 6 }
+        { "box": [383.6, 475, 8, 8], "paint": 15, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [395.6, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [407.6, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -524,7 +539,7 @@
       "surfaces": [
         { "box": [576.8, 467, 38, 24], "paint": 13 },
         { "box": [581.8, 472, 14, 14], "paint": 14 },
-        { "box": [597.8, 475, 8, 8], "paint": 3 }
+        { "box": [597.8, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -549,9 +564,9 @@
       "surfaces": [
         { "box": [743.1, 467, 62, 24], "paint": 13 },
         { "box": [748.1, 472, 14, 14], "paint": 14 },
-        { "box": [764.1, 475, 8, 8], "paint": 3 },
-        { "box": [776.1, 475, 8, 8], "paint": 15 },
-        { "box": [788.1, 475, 8, 8], "paint": 6 }
+        { "box": [764.1, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [776.1, 475, 8, 8], "paint": 15, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [788.1, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -576,9 +591,9 @@
       "surfaces": [
         { "box": [933.4, 467, 62, 24], "paint": 13 },
         { "box": [938.4, 472, 14, 14], "paint": 14 },
-        { "box": [954.4, 475, 8, 8], "paint": 6 },
-        { "box": [966.4, 475, 8, 8], "paint": 6 },
-        { "box": [978.4, 475, 8, 8], "paint": 3 }
+        { "box": [954.4, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [966.4, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [978.4, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -603,7 +618,7 @@
       "surfaces": [
         { "box": [1147.7, 467, 38, 24], "paint": 13 },
         { "box": [1152.7, 472, 14, 14], "paint": 14 },
-        { "box": [1168.7, 475, 8, 8], "paint": 6 }
+        { "box": [1168.7, 475, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],
@@ -614,7 +629,9 @@
     ],
     "surfaces": [
       { "box": [0, 0, 1392, 600], "paint": 16 },
-      { "box": [237.3, 399.4, 10, 10], "paint": 17 }
+      { "box": [242.3, 404.4, 190.3, 1], "paint": 17, "parts": { "before": [0, 0, 184.3, 1] } },
+      { "box": [410.5, 404.4, 16, 1], "paint": 18 },
+      { "box": [237.3, 399.4, 10, 10], "paint": 11 }
     ]
   }
 }

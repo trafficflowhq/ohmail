@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 48, 217.1094, 20],
   "clip": [24, 48, 218, 20],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -50,7 +50,12 @@
     }
   ],
   "paints": [
-    { "backgroundColor": "oklch(0.6 0.14 288)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 288)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "backgroundColor": "rgb(31, 75, 255)", "borderRadius": "999px" }
   ],
   "nodes": [
@@ -78,7 +83,7 @@
         { "said": "Catalogue shoot, day 1", "type": 1 }
       ],
       "surfaces": [
-        { "box": [8, 6, 8, 8], "paint": 0 },
+        { "box": [7, 5, 10, 10], "paint": 0, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [201.1, 6, 8, 8], "paint": 1 }
       ]
     }

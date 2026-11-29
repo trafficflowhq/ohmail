@@ -8,18 +8,20 @@
  */
 import { fireEvent, within } from "@testing-library/react";
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
-import { draftsList } from "@ohmail/client-engine";
+import { draftsList, IndexedDbMirrorStore, INLINE_DRAFT_WRITE_TYPE, OUTBOX_TYPE } from "@ohmail/client-engine";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
 import {
-  act, DraftServer, message, mountShell, NOW, press, replyText, stubDom, unmountAll, waitFor, type DraftShell,
+  act, DraftServer, fillForward, FORWARD_PARTS, letterVerb, message, mountShell, NOW, press, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { replyDraftKey } from "@ohmail/app-logic/writing/mail-send";
+import { replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. */
 const OWNER = "acc-sent-elsewhere";
@@ -467,4 +469,174 @@ describe("Compose after the letter went from another device", () => {
     expect({ reply: reply(), said: toasts().includes(messages.reply.sentElsewhereKept.replace(/\.$/u, "")) })
       .toEqual({ reply: "Thursday works for me, at ten", said: true });
   }, 60_000);
+});
+
+const reopenedBody = (tab: DraftShell) => within(tab.el).queryByRole("textbox", { name: "Message" });
+
+describe("the original moves while a draft is open in another tab", () => {
+  const original = message("m1", { hasAttachments: true, attachmentCount: 3 } as never);
+  const note = "I still need these words";
+  const removeOriginal = async (tab: DraftShell): Promise<void> => {
+    tab.remote.push({ type: "message", op: "delete", id: original.id, seq: 0, updatedAt: NOW.toISOString(), entity: null });
+    await act(async () => { await tab.engine.syncOnce(); });
+  };
+  const notice = (tab: DraftShell) => within(tab.el).queryByRole("button", { name: "Open draft" });
+
+  it("offers to reopen the saved reply in the tab where it was written", async () => {
+    const server = new DraftServer();
+    const writing = await mountShell("#/ohbox", [original], [], { server });
+    const moving = await mountShell("#/ohbox", [original], [], { server });
+    const letter = () => within(writing.el).queryByRole("option", { name: /Subject m1/ });
+    await waitFor(() => letter() !== null, "the original letter");
+    await press(letter(), "the original letter");
+    await press(letterVerb(writing.el, "Reply"), "Reply");
+    await waitFor(() => replyText(writing.el) !== null, "the reply editor");
+    await act(async () => { typeInto(replyText(writing.el)!, note); });
+    await waitFor(() => server.rows.size === 1, "the saved reply", 200);
+    await act(async () => { await moving.engine.syncOnce(); });
+    await removeOriginal(moving);
+    await removeOriginal(writing);
+    await waitFor(() => notice(writing) !== null, "Open draft in the writing tab");
+    await press(notice(writing), "Open draft");
+    await waitFor(() => reopenedBody(writing)?.textContent?.includes(note) === true, "the reopened reply");
+  }, 20_000);
+
+  function sharedDraftDisk(): IDBFactory {
+    const fake = createRequire(resolve("packages/client-engine/package.json"))("fake-indexeddb") as {
+      IDBFactory: new () => IDBFactory;
+      IDBKeyRange: typeof IDBKeyRange;
+    };
+    const beforeKeyRange = globalThis.IDBKeyRange;
+    globalThis.IDBKeyRange = fake.IDBKeyRange;
+    onTestFinished(() => { globalThis.IDBKeyRange = beforeKeyRange; });
+    return new fake.IDBFactory();
+  }
+
+  it("recovers a forward when its tab closed before queuing the first save", async () => {
+    const disk = sharedDraftDisk();
+    const mirror = new IndexedDbMirrorStore({ owner: "interrupted-forward", factory: disk });
+    onTestFinished(() => mirror.close());
+    const store = await storeWith([original], [], mirror);
+    const server = new DraftServer();
+    const tab = await mountShell("#/ohbox", [original], [], { server, store, parts: true });
+    const key = crypto.randomUUID();
+    server.draftCreateAnswers.set(key, null);
+    await fillForward(tab, "friend@example.invalid", note);
+    await store.commitLocal([{
+      type: INLINE_DRAFT_WRITE_TYPE, id: replyDraftKey("fwd:m1", storageOwner()),
+      entity: { kind: "creating", key, holds: "the earlier scratch" },
+    }], []);
+
+    await removeOriginal(tab);
+    await waitFor(() => notice(tab) !== null, "Open draft after the interrupted save");
+    await press(notice(tab), "Open draft");
+    await waitFor(() => reopenedBody(tab)?.textContent?.includes(note) === true, "the recovered note");
+    expect([...server.rows.values()].map((row) => [row.body, row.forwardParts])).toEqual([
+      [note, FORWARD_PARTS.slice(0, 2).map((part) => part.id)],
+    ]);
+  }, 20_000);
+
+  it("waits for an existing forward save on disk when the server has not received it yet", async () => {
+    const disk = sharedDraftDisk();
+    const mirror = () => new IndexedDbMirrorStore({ owner: "queued-forward", factory: disk, notices: () => null });
+    const writer = mirror();
+    const moving = mirror();
+    onTestFinished(() => { writer.close(); moving.close(); });
+    const store = await storeWith([original], [], moving);
+    const server = new DraftServer();
+    const tab = await mountShell("#/ohbox", [original], [], { server, store, parts: true });
+    const key = crypto.randomUUID();
+    server.draftCreateAnswers.set(key, null);
+    const lookup = vi.spyOn(server.draftCreateAnswers, "get");
+    await fillForward(tab, "friend@example.invalid", note);
+    const queued: EngineMutation = {
+      kind: "draft_save", draftId: null, mailboxId: "mb1", forwardOfMessageId: original.id,
+      subject: "Fwd: Subject m1", body: note, to: [], cc: [], bcc: [],
+    };
+    await writer.load();
+    await writer.commitLocal([
+      {
+        type: INLINE_DRAFT_WRITE_TYPE, id: replyDraftKey("fwd:m1", storageOwner()),
+        entity: { kind: "creating", key, holds: "the earlier scratch" },
+      },
+      {
+        type: OUTBOX_TYPE, id: "queued-forward",
+        entity: { v: 3, id: "queued-forward", key, at: NOW.getTime(), n: 1, mutation: queued },
+      },
+    ], []);
+    expect(store.get(OUTBOX_TYPE, "queued-forward")).toBeUndefined();
+    await removeOriginal(tab);
+    await waitFor(() => lookup.mock.calls.some(([seen]) => seen === key), "the server to answer for the queued save");
+    await pause(100);
+    expect(notice(tab)).toBeNull();
+    expect(tab.sent.filter((mutation) => mutation.kind === "draft_save")).toEqual([]);
+    expect(server.rows.size).toBe(0);
+  }, 20_000);
+
+  it("keeps one forward through a pending save, stale tab storage and Send", async () => {
+    const disk = sharedDraftDisk();
+    const queues = new Map<string, Promise<unknown>>();
+    const locks = {
+      request(name: string, options: { ifAvailable?: boolean }, callback: (lock: { name: string } | null) => unknown) {
+        const ahead = queues.get(name);
+        if (ahead !== undefined && options.ifAvailable) return Promise.resolve(callback(null));
+        const run = (ahead ?? Promise.resolve()).catch(() => undefined).then(() => callback({ name }));
+        queues.set(name, run);
+        const release = () => { if (queues.get(name) === run) queues.delete(name); };
+        void run.then(release, release);
+        return run;
+      },
+      async query() { return { held: [...queues.keys()].map((name) => ({ name })) }; },
+    };
+    const priorLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+    Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
+    onTestFinished(() => {
+      if (priorLocks) Object.defineProperty(navigator, "locks", priorLocks);
+      else Reflect.deleteProperty(navigator, "locks");
+    });
+    const server = new DraftServer();
+    const tab = async () => {
+      const mirror = new IndexedDbMirrorStore({ owner: "forward-windows", factory: disk });
+      onTestFinished(() => mirror.close());
+      const store = await storeWith([original], [], mirror);
+      return mountShell("#/ohbox", [original], [], { server, store, parts: true });
+    };
+    const writing = await tab();
+    const moving = await tab();
+    let release!: () => void;
+    writing.saveGate.wait = new Promise<void>((done) => { release = done; });
+    onTestFinished(() => release());
+    await fillForward(writing, "friend@example.invalid", note);
+    await waitFor(() => writing.sent.filter((mutation) => mutation.kind === "draft_save").length === 1, "the first forward save on the wire", 200);
+
+    // This tab receives the original's removal before it receives the row or the browser's new metadata.
+    const scope = storageOwner();
+    const key = replyMetaKey("fwd:m1", scope);
+    const oldMeta = window.localStorage.getItem(key);
+    expect(JSON.parse(oldMeta ?? "{}").row).toBeUndefined();
+    const read = Storage.prototype.getItem;
+    let stale = false;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, item) {
+      return stale && item === key ? oldMeta : read.call(this, item);
+    });
+    await removeOriginal(moving);
+    stale = true;
+    await act(async () => {
+      release();
+      await queues.get(replyDraftKey("fwd:m1", scope));
+    });
+    await waitFor(() => server.rows.size > 0, "the forward saved");
+    stale = false;
+    expect([...server.rows.values()].filter((draft) => draft.status === "draft").map((draft) => draft.body))
+      .toEqual([note]);
+
+    await removeOriginal(writing);
+    await waitFor(() => notice(writing) !== null, "Open draft in the writing tab");
+    await press(notice(writing), "Open draft");
+    await waitFor(() => reopenedBody(writing)?.textContent?.includes(note) === true, "the reopened forward");
+    await press(within(writing.el).getByRole("button", { name: "Send" }), "Send");
+    await waitFor(() => [...server.rows.values()].some((draft) => draft.status === "sent"), "the forward sent");
+    expect(writing.sent.filter((mutation) => mutation.kind === "mail_send").map((send) => send.forwardParts)).toEqual([FORWARD_PARTS.slice(0, 2).map((p) => p.id)]);
+    expect([...server.rows.values()].filter((draft) => draft.status === "draft")).toEqual([]);
+  }, 30_000);
 });

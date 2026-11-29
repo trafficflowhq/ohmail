@@ -4,6 +4,7 @@
  * and nothing when no mailbox can be named (a From line is a claim). Said in place: a sender switched to match the
  * recipient's domain, and a draft's own mailbox that cannot send, with the one it goes from instead.
  */
+import type { Writing } from "../ports.js";
 import { useContext, useId, useRef, useState } from "react";
 import { Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import type { RecipientsProps } from "@ohmail/ui/mail";
@@ -79,4 +80,30 @@ export function useFromLine(
     tags: matched ? [matched] : undefined,
     ...(state !== undefined ? { state, stateId } : {}),
   };
+}
+
+export function useComposeFromLine(writing: Writing, locked: boolean) {
+  return useFromLine(writing.composeFrom, locked, (fromMailboxId) =>
+    writing.onComposeFields({ ...writing.compose, fromMailboxId }),
+  );
+}
+
+export function withStamp(
+  from: RecipientsProps["from"],
+  label?: string,
+  hint?: string,
+): RecipientsProps["from"] {
+  return from && { ...from, stamp: { label, hint } };
+}
+
+export function composeStamp(
+  going: boolean,
+  drafting: boolean,
+  w: Writing,
+  t: ReturnType<typeof useText>,
+  tc: ReturnType<typeof useText>,
+): string | undefined {
+  if (going) return tc("sending");
+  if (drafting) return t("draft.running");
+  return w.composeElsewhere === null && w.composeLocked === null ? t("draft.draft") : undefined;
 }

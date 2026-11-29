@@ -119,6 +119,7 @@ export type {
 } from "./Overlays/use-suggestions.js";
 export { Dialog } from "./Overlays/Dialog.js";
 export type { DialogProps } from "./Overlays/Dialog.js";
+export { guardRepeatPress } from "./Overlays/repeat-press.js";
 export { PhoneSheet } from "./Overlays/PhoneSheet.js";
 export type { PhoneSheetProps } from "./Overlays/PhoneSheet.js";
 export { Palette } from "./Overlays/Palette.js";

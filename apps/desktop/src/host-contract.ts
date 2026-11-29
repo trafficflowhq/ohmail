@@ -7,7 +7,7 @@
  */
 import {
   CANNOT, NONE,
-  type DeviceNotifications, type Entries, type HostContract, type HostDevice, type HostReads, type HostSession,
+  type Entries, type HostContract, type HostDevice, type HostReads, type HostSession,
   type FrameSupplies, type HostSignals, type MayBeNone, type Transports,
 } from "@ohmail/app/host";
 import type { EngineStatus } from "./bridge-fetch.js";
@@ -58,19 +58,19 @@ export interface DesktopSupplies {
    * write to or a folder's count on any door.
    */
   readonly wires: Transports<
-    | "organizerNotice" | "gapLetters" | "liveBody" | "away" | "profileImport" | "images" | "olderBody" | "junk" | "trash"
+    | "organizerNotice" | "gapLetters" | "liveBody" | "away" | "images" | "olderBody" | "junk" | "trash"
     | "suggest" | "draftReply"
-  > & MayBeNone<"connect" | "firstRun" | "screening" | "autoFiled" | "ownModelAutoSuggest" | "mailboxes"> & {
+  > & MayBeNone<"connect" | "firstRun" | "screening" | "autoFiled" | "ownModelAutoSuggest" | "mailboxes" | "profileImport"> & {
     readonly folderSummary?: Transports["folderSummary"];
     readonly calendar?: HostContract["wires"]["calendar"];
     readonly consent: { readonly account: Transports["consent"]; readonly standalone: Transports["consent"] };
   };
   /** The desktop's own feature, Mailboxes, and the ways out to the browser. Never Invites. The reader, what stands above, the overs and the calendar are no entries. */
   readonly features: Entries<Exclude<keyof HostContract["features"], "invites" | "places" | "stages" | "reader" | "above" | "overs" | "calendar">>;
-  readonly notifications: DeviceNotifications;
+  readonly notifications: HostDevice["notifications"];
   /** The places, the address bar, the window, the look and the way back. */
   readonly frame: FrameSupplies;
-  readonly badge: Supplied<HostDevice["badge"]>;
+  readonly badge: HostDevice["badge"];
   /** The language's controls this window's own provider stands (`DesktopLocale`). */
   readonly language: HostDevice["language"];
   /** The way to an address the app itself makes: the window's new-window request, which its shell opens on a press. */

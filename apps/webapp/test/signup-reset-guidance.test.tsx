@@ -16,12 +16,20 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function mount(messages: typeof en, route: "request" | "complete" | "missing" | "join" | "invite") {
+async function mount(messages: typeof en, route: "request" | "complete" | "missing" | "join" | "invite", { reload = false, invalid = false } = {}) {
+  await unmount?.();
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_API_BASE", "/api");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
-    const unauthenticated = /\/auth\/(session|refresh)$/.test(String(input));
+    const path = String(input);
+    const unauthenticated = /\/auth\/(session|refresh)$/.test(path);
+    if (invalid && path.endsWith("/password/reset/complete")) {
+      return new Response('{"error":{"code":"invalid_token"}}', {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      });
+    }
     return new Response(unauthenticated ? '{"error":{"code":"unauthorized"}}' : '{"status":"ok"}', {
       status: unauthenticated ? 401 : 200,
       headers: { "content-type": "application/json" },
@@ -37,7 +45,9 @@ async function mount(messages: typeof en, route: "request" | "complete" | "missi
   const { JoinRoute } = await import("../app/(product)/join/JoinRoute.js");
   const join = route === "join" || route === "invite";
   const path = join ? "/join" : route === "request" ? "/forgot-password" : "/reset-password";
-  window.history.replaceState(null, "", path);
+  if (!reload) {
+    window.history.replaceState(null, "", route === "complete" ? `${path}?token=fixture` : path);
+  }
   const screen = join
     ? React.createElement(JoinRoute, { initialCode: "", publicSignup: route === "join" })
     : route === "request"
@@ -104,6 +114,25 @@ it("a reset link that cannot be used offers sign-in alongside a fresh link", asy
   const ui = await mount(en, "missing");
   expect(ui.text()).toContain(en.passwordReset.newLink);
   expect(ui.signIn()).toEqual([en.passwordReset.signIn]);
+});
+
+it.each([false, true])("a clean reset URL survives reload until the link is submitted (invalid: %s)", async (invalid) => {
+  const form = await mount(en, "complete");
+  expect(form.field(en.passwordReset.passwordLabel)).not.toBeNull();
+  expect(window.location.search).toBe("");
+
+  // The server supplies no link value after reloading the cleaned history entry.
+  const reloaded = await mount(en, "missing", { reload: true, invalid });
+  expect(reloaded.field(en.passwordReset.passwordLabel)).not.toBeNull();
+  const password = fixturePassword("password-reset-reload");
+  await reloaded.type(en.passwordReset.passwordLabel, password);
+  await reloaded.type(en.passwordReset.repeatLabel, password);
+  await reloaded.submit();
+  expect(reloaded.text()).toContain(invalid ? en.passwordReset.newLink : en.passwordReset.doneLine);
+
+  const finished = await mount(en, "missing", { reload: true });
+  expect(finished.field(en.passwordReset.passwordLabel)).toBeNull();
+  expect(finished.text()).toContain(en.passwordReset.newLink);
 });
 
 it("a direct invite-step visit offers sign-in", async () => {

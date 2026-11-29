@@ -74,7 +74,7 @@ export function scrollDrag(
   view: HTMLElement,
   kind: string,
   refresh: (point: PointerEvent) => void,
-  stepWeek?: (direction: -1 | 1) => void,
+  stepDay?: (direction: -1 | 1) => void,
 ) {
   const window = view.ownerDocument.defaultView;
   let frame = 0;
@@ -92,7 +92,7 @@ export function scrollDrag(
     }
     const before = scroller.scrollTop;
     scroller.scrollTop += y < top + 36 ? -10 : y > bottom - 36 ? 10 : 0;
-    const cols = stepWeek && scroller.querySelectorAll<HTMLElement>('[data-cal-drop-kind="time"]');
+    const cols = stepDay && scroller.querySelectorAll<HTMLElement>('[data-cal-drop-kind="time"]');
     const first = cols && cols[0]?.getBoundingClientRect();
     const last = cols && cols[cols.length - 1]?.getBoundingClientRect();
     const side =
@@ -106,7 +106,7 @@ export function scrollDrag(
     else if (now >= nextStep) {
       nextStep = now + 550;
       const offset = scroller.scrollTop;
-      stepWeek?.(side);
+      stepDay?.(side);
       window?.requestAnimationFrame(() => {
         if (!latest) return;
         const next = dragScrollArea(view, kind);

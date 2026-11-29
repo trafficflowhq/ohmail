@@ -36,6 +36,10 @@ export interface DeleteIntent {
   messageIds: string[];
   /** Epoch ms at the press, from the caller's clock. */
   at: number;
+  /** Live renderer responsible for the Undo offer, when the engine has an owner lock. */
+  owner?: string;
+  /** Earliest replay when liveness cannot be checked. Absent on legacy rows. */
+  undoUntil?: number;
   /**
    * Which verb was held — and ABSENT means `delete`, the legacy shape. Restoring out of Trash is
    * held by the same window for the same reason (no un-restore on the wire), one journal for both.
@@ -123,12 +127,21 @@ function read(scope: StorageScope): DeleteIntent[] {
         messageIds: ids,
         at: row.at,
         kind,
+        ...(typeof row.owner === "string" && row.owner !== "" ? { owner: row.owner } : {}),
+        ...(typeof row.undoUntil === "number" && Number.isFinite(row.undoUntil)
+          ? { undoUntil: row.undoUntil }
+          : {}),
       });
     }
     return out;
   } catch {
     return [];
   }
+}
+
+/** Read the current press after an asynchronous wait. Undo may have taken it off disk. */
+export function readDeleteIntent(pressId: string, scope: StorageScope): DeleteIntent | undefined {
+  return read(scope).find((row) => row.id === pressId);
 }
 
 /**
@@ -161,6 +174,16 @@ export function armDeleteIntent(intent: DeleteIntent, scope: StorageScope): Dura
     if (ids.length > 0) kept.push(ids.length === r.messageIds.length ? r : { ...r, messageIds: ids });
   }
   return write([...kept, intent], scope);
+}
+
+/** Undo has ended. Keep the request and its original identity replayable even while it is in flight. */
+export function commitDeleteIntent(pressId: string, scope: StorageScope): void {
+  const rows = read(scope);
+  const intent = rows.find((row) => row.id === pressId);
+  if (intent?.undoUntil === undefined) return;
+  delete intent.owner;
+  delete intent.undoUntil;
+  write(rows, scope);
 }
 
 /**

@@ -3,8 +3,12 @@ import {
   addDays,
   clockOf,
   dayOfIso,
+  dayNumberOf,
+  isoOfDay,
+  nowIn,
   eventTimeOf,
   readerZones,
+  storedTimeOf,
   viewOnlyOf,
   wallInstants,
   type CalendarConnectionRecord,
@@ -20,6 +24,9 @@ export interface EventDraft {
   readonly from: string;
   readonly to: string;
   readonly allDay: boolean;
+  readonly moveLength?: number;
+  readonly laterEnd?: true;
+  readonly timedEnd?: { readonly inferred: boolean; readonly midnight: boolean };
   readonly zone?: string;
   readonly busy: boolean;
   readonly private: boolean;
@@ -83,7 +90,7 @@ export function startDraft(anchor: string, minute: number, slot?: string): Event
   };
 }
 
-function clock(value: string): string | null {
+export function draftClock(value: string): string | null {
   const parts = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
   if (!parts || Number(parts[1]) > 23) return null;
   return parts[1]!.padStart(2, "0") + parts[2];
@@ -91,13 +98,22 @@ function clock(value: string): string | null {
 
 export function endDayOf(draft: EventDraft): string {
   if (draft.endDay !== null) return draft.endDay;
-  const from = clock(draft.from);
-  const to = clock(draft.to);
-  return !draft.allDay && from !== null && to !== null && to < from ? addDays(draft.day, 1) : draft.day;
+  // A later instant in the repeated hour can have an earlier clock reading.
+  if (draft.allDay || draft.laterEnd) return draft.day;
+  const from = draftClock(draft.from);
+  const to = draftClock(draft.to);
+  return from !== null && to !== null && to < from ? addDays(draft.day, 1) : draft.day;
 }
 
 type TimedFields = Pick<CalendarEventFields, "start" | "end">;
-type DraftTimes = { times: TimedFields; issue: "fold" | null } | { times: null; issue: "gap" | null };
+type DraftTimes =
+  | {
+      times: TimedFields;
+      issue: "fold" | "laterEnd" | null;
+      minutes?: number;
+      instants?: { start: number; end: number };
+    }
+  | { times: null; issue: "gap" | null; minutes?: never; instants?: never };
 
 export function draftTimes(draft: EventDraft, zone: string): DraftTimes {
   const last = endDayOf(draft);
@@ -111,26 +127,145 @@ export function draftTimes(draft: EventDraft, zone: string): DraftTimes {
       },
       issue: null,
     };
-  const from = clock(draft.from);
-  const to = clock(draft.to);
+  const from = draftClock(draft.from);
+  const to = draftClock(draft.to);
   if (from === null || to === null) return { times: null, issue: null };
-  const zoned = (day: string, time: string): CalendarTime => ({
-    kind: "zoned",
-    value: stamp(day) + "T" + time + "00",
-    zone,
-  });
-  const times = { start: zoned(draft.day, from), end: zoned(last, to) };
-  const instants = (time: CalendarTime) => {
-    const read = eventTimeOf(time);
-    return read?.kind === "zoned" ? wallInstants(read.wall, zone, readerZones()) : [];
-  };
-  const starts = instants(times.start);
-  const ends = instants(times.end);
-  const [start] = starts,
-    [end] = ends;
-  if (start === undefined || end === undefined) return { times: null, issue: "gap" };
+  const times = { start: zonedTime(draft.day, from, zone), end: zonedTime(last, to, zone) };
+  const starts = draftInstants(times.start, zone);
+  const [start] = starts;
+  if (start === undefined) return { times: null, issue: "gap" };
+  const length = draft.moveLength;
+  const ends = length === undefined ? draftInstants(times.end, zone) : [];
+  const laterEnd = draft.laterEnd && (length !== undefined || ends.length > 1);
+  const end = length === undefined ? (laterEnd ? ends.at(-1) : ends[0]) : start + length * 60_000;
+  if (end === undefined) return { times: null, issue: "gap" };
   if (end <= start) return { times: null, issue: null };
-  return { times, issue: starts.length > 1 || ends.length > 1 ? "fold" : null };
+  return {
+    times: laterEnd ? { ...times, end: storedTimeOf({ kind: "instant", epochMs: end }) } : times,
+    minutes: (end - start) / 60_000,
+    instants: { start, end },
+    issue: laterEnd ? "laterEnd" : starts.length > 1 || ends.length > 1 ? "fold" : null,
+  };
+}
+
+function zonedTime(day: string, time: string, zone: string): CalendarTime {
+  return { kind: "zoned", value: day.replaceAll("-", "") + "T" + time + "00", zone };
+}
+
+function draftInstants(time: CalendarTime, zone: string) {
+  const read = eventTimeOf(time);
+  return read?.kind === "zoned" ? wallInstants(read.wall, zone, readerZones()) : [];
+}
+
+function clockAt(epoch: number, zone: string) {
+  const finish = nowIn(epoch, zone, readerZones());
+  if (!finish) return null;
+  const day = isoOfDay(finish.day);
+  const to = clockOf(finish.minutes);
+  const [first] = draftInstants(zonedTime(day, draftClock(to)!, zone), zone);
+  return { day, to, laterEnd: first !== undefined && first < epoch ? (true as const) : undefined };
+}
+
+export function exactDraftEnd(end: CalendarTime, zone: string) {
+  const time = eventTimeOf(end);
+  if (time?.kind !== "instant" && (time?.kind !== "zoned" || time.tzid !== "UTC")) return null;
+  const epoch = time.kind === "instant" ? time.epochMs : draftInstants(end, "UTC")[0];
+  if (epoch === undefined || epoch % 60_000 !== 0) return null;
+  return clockAt(epoch, zone);
+}
+
+export function timedEndAfter(start: CalendarTime, minutes: number, zone: string): CalendarTime | null {
+  const [at] = draftInstants(start, zone);
+  if (at === undefined) return null;
+  const epochMs = at + minutes * 60_000;
+  const end = clockAt(epochMs, zone);
+  if (!end) return null;
+  return end.laterEnd
+    ? storedTimeOf({ kind: "instant", epochMs })
+    : zonedTime(end.day, draftClock(end.to)!, zone);
+}
+
+export function moveDraftStart(
+  draft: EventDraft,
+  day: string,
+  from: string,
+  zone: string,
+): Partial<EventDraft> {
+  const endDay = draft.endDay && draft.endDay >= day ? draft.endDay : null;
+  const last = endDayOf(draft);
+  if (draft.allDay) return { day, from, endDay, moveLength: undefined, laterEnd: undefined };
+  if (last === draft.day && draft.moveLength === undefined && !draft.laterEnd) return { day, from, endDay };
+  const minutes = draft.moveLength ?? draftTimes(draft, zone).minutes;
+  const days = dayNumberOf(day)! - dayNumberOf(draft.day)!;
+  const pending = { day, from, endDay: addDays(last, days), moveLength: minutes };
+  const startClock = draftClock(from);
+  if (startClock === null || minutes === undefined) return pending;
+  const [next] = draftInstants(zonedTime(day, startClock, zone), zone);
+  const finish = next === undefined ? null : clockAt(next + minutes * 60_000, zone);
+  if (!finish) return pending;
+  return {
+    day,
+    from,
+    to: finish.to,
+    endDay: finish.day === day ? null : finish.day,
+    laterEnd: finish.laterEnd,
+    moveLength: minutes,
+  };
+}
+
+export function pickDraftEnd(draft: EventDraft, day: string, zone: string): Partial<EventDraft> | null {
+  if (day === endDayOf(draft)) {
+    // Confirm an inferred overnight date without changing an already saved time.
+    return draft.endDay === null && day !== draft.day ? { endDay: day } : null;
+  }
+  const endDay = day < draft.day ? draft.day : day;
+  const picked = { endDay, moveLength: undefined, laterEnd: undefined };
+  if (draft.allDay || endDay > draft.day || draftTimes({ ...draft, ...picked }, zone).times) return picked;
+  const from = draftClock(draft.from);
+  if (from === null || draftClock(draft.to) === null) return picked;
+  const [start] = draftInstants(zonedTime(draft.day, from, zone), zone);
+  const end = start === undefined ? null : clockAt(start + 60 * 60_000, zone);
+  return end ? { ...picked, endDay: end.day, to: end.to, laterEnd: end.laterEnd } : picked;
+}
+
+export function toggleDraftAllDay(draft: EventDraft, allDay: boolean): Partial<EventDraft> {
+  const last = endDayOf(draft);
+  if (!allDay) {
+    const timedEnd = draft.timedEnd;
+    if (!timedEnd) return { allDay, from: "09:00", to: "10:00" };
+    const day = timedEnd.midnight ? addDays(last, 1) : last;
+    const inferred = timedEnd.inferred && endDayOf({ ...draft, allDay, endDay: null }) === day;
+    return { allDay, endDay: inferred ? null : day, timedEnd: undefined };
+  }
+  // A timed event ending at midnight occupies only the days before that midnight.
+  const midnight = last > draft.day && draftClock(draft.to) === "0000";
+  const endDay = midnight ? addDays(last, -1) : last;
+  return {
+    allDay,
+    endDay: endDay === draft.day ? null : endDay,
+    timedEnd: { inferred: draft.endDay === null, midnight },
+  };
+}
+
+export const draftDayOf = (time: CalendarTime) =>
+  time.value.slice(0, 4) + "-" + time.value.slice(4, 6) + "-" + time.value.slice(6, 8);
+export const draftClockOf = (time: CalendarTime) => time.value.slice(9, 11) + ":" + time.value.slice(11, 13);
+
+export function draftDropTimes({ start, end }: TimedFields, zone: string): Partial<EventDraft> {
+  const day = draftDayOf(start);
+  if (start.kind === "date")
+    return { day, endDay: addDays(draftDayOf(end), -1), moveLength: undefined, laterEnd: undefined };
+  const exactEnd = exactDraftEnd(end, zone);
+  const repeated = exactEnd?.laterEnd ? exactEnd : null;
+  const last = repeated?.day ?? draftDayOf(end);
+  return {
+    day,
+    endDay: last === day ? null : last,
+    from: draftClockOf(start),
+    to: repeated?.to ?? draftClockOf(end),
+    laterEnd: repeated?.laterEnd,
+    moveLength: undefined,
+  };
 }
 
 export function fieldsOfDraft(
@@ -185,6 +320,7 @@ export function previewOfDraft(
     ref: { event: DRAFT_EVENT, day: draft.day, occurrence: null },
     tone,
     state: "draft",
+    timeEditable: true,
     repeats: null,
     viewOnly: false,
     waits: false,

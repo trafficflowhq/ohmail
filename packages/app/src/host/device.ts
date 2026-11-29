@@ -40,6 +40,8 @@ export interface DeviceNotifications {
     wanted: boolean,
     opts?: { forceAnnounce?: boolean; signingOutOf?: string },
   ) => Promise<PushSyncOutcome | null>;
+  /** The permission answer belongs to this browser site. */
+  sitePermission?: boolean;
   osHoldsPermission?: boolean;
   /**
    * What draws this surface's notices: the kinds it carries, and the drawing. `none` where the surface

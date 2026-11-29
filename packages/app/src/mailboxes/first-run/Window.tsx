@@ -46,6 +46,7 @@ export function Window({ run, say }: StepProps): ReactNode {
       <Page
         {...stepTop(run, say, { back: true })}
         columns={2}
+        trail={run.mailbox === null ? undefined : <Tag wrap>{run.mailbox.address}</Tag>}
         line={run.facts.mailbox?.organizeConsentedAt ? undefined : [{ note: say("onboarding.nothingMoves") }]}
         refusal={refusalOf(run, say)}
         material={<FolderMap say={say} history={agree.win !== "all"} />}

@@ -8,8 +8,8 @@ export interface NowLineProps {
 }
 
 /**
- * The dot marks now even when today is busy. The rule only uses free stretches between
- * the objects at that height, so it never crosses an event or its words.
+ * The dot and quiet stroke stay visible over events. In the clear stretches the stroke
+ * returns to the full accent.
  */
 export function NowLine({ top }: NowLineProps) {
   const line = useRef<HTMLElement>(null);
@@ -35,6 +35,7 @@ export function NowLine({ top }: NowLineProps) {
   });
   return (
     <i ref={line} className="oh-now" data-today-pulse-target="now" aria-hidden style={{ top }}>
+      <span className="oh-now-base" />
       {stretches.map(([start, end]) => (
         <span className="oh-now-stroke" key={start} style={{ left: start, width: end - start }} />
       ))}
@@ -44,29 +45,21 @@ export function NowLine({ top }: NowLineProps) {
 
 type Stretch = readonly [start: number, end: number];
 
-const NOW_LINE = { gap: 3, min: 32, max: 64, share: 0.2, dot: 10 } as const;
-
 function clearStretches(line: HTMLElement, column: HTMLElement): Stretch[] {
-  const { gap, min, max, share, dot } = NOW_LINE;
   const rule = cssRect(line);
   const day = cssRect(column);
-  const minimum = Math.min(max, Math.max(min, day.width * share));
   const blocks = [...column.querySelectorAll(":scope > :is(.oh-ev, .oh-tg-mark, .oh-tg-free)")]
     .map(cssRect)
-    .filter((box) => box.width > 0 && box.bottom + gap > rule.top && box.top - gap < rule.bottom)
+    .filter((box) => box.width > 0 && box.bottom > rule.top && box.top < rule.bottom)
     .sort((a, b) => a.left - b.left);
 
   const stretches: Stretch[] = [];
   let start = day.left;
   for (const block of blocks) {
-    const end = block.left - gap;
-    if (end - Math.max(start, rule.left + dot) >= minimum) {
-      stretches.push([start - rule.left, end - rule.left]);
-    }
-    start = Math.max(start, block.right + gap);
+    if (block.left >= rule.right) break;
+    if (block.left > start) stretches.push([start - rule.left, block.left - rule.left]);
+    start = Math.max(start, block.right);
   }
-  if (rule.right - Math.max(start, rule.left + dot) >= minimum) {
-    stretches.push([start - rule.left, rule.width]);
-  }
+  if (start < rule.right) stretches.push([start - rule.left, rule.width]);
   return stretches;
 }

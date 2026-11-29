@@ -76,6 +76,8 @@ export const TOKEN_POLL_MS = 5 * MINUTE;
 export const TOKEN_POLL_WITH_NOTICES_MS = 60 * MINUTE;
 /** The calendars of a connection are listed again at most this often. */
 export const LIST_EVERY_MS = HOUR;
+/** Maximum CalDAV discovery backoff before a provider-requested wait is considered. */
+export const CALDAV_DISCOVERY_CEILING_MS = HOUR;
 /** A connection or a calendar whose word waits for a day. */
 export const WAIT_DAY_MS = 24 * HOUR;
 /** The calendar off, a provider not served, a parked account: looked at again after this. */
@@ -140,6 +142,16 @@ export const WORD_PLAN: Readonly<Record<CalendarSyncFault, WordAct>> = {
   token_gone: "calendar_retry",
   provider_off: "off",
 };
+
+/** Transport faults could leave a fixed-day hold during either discovery or an event read. */
+export const CALDAV_LEGACY_SHARED_FAULTS: readonly string[] = [
+  "address_invalid", "address_not_allowed", "port_not_allowed", "host_changed", "too_many_redirects", "redirect_invalid",
+];
+
+/** Fixed-day discovery faults from the principal, calendar homes or home listings. */
+export const CALDAV_LEGACY_LOOKUP_FAULTS: readonly string[] = [
+  "no_service", "unreadable", "forbidden", "not_found", "too_large", ...CALDAV_LEGACY_SHARED_FAULTS,
+];
 
 /** Does this word act on the whole connection (and end the turn), or on one calendar? */
 export function actsOnConnection(word: CalendarSyncFault, provider: string): boolean {

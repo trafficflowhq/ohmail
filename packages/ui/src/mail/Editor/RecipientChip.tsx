@@ -23,7 +23,8 @@ export interface RecipientChipProps {
   said?: string;
   /** It was lifted: its own place gives way while it follows the pointer. */
   lifted?: boolean;
-  onPress?: (anchor: HTMLElement) => void;
+  expanded?: boolean;
+  onPress?: (anchor: HTMLElement, keyboard: boolean) => void;
   onRemove?: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
   onPointerDown?: PointerEventHandler<HTMLButtonElement>;
@@ -31,7 +32,7 @@ export interface RecipientChipProps {
 
 /** A person on a line: the circle, the name, the address, and a way off. */
 export function RecipientChip(props: RecipientChipProps) {
-  const { person, locked, said, lifted, onPress, onRemove, onKeyDown, onPointerDown } = props;
+  const { person, locked, said, lifted, expanded, onPress, onRemove, onKeyDown, onPointerDown } = props;
   const { name, address } = person.display ?? person;
   return (
     <span
@@ -44,11 +45,12 @@ export function RecipientChip(props: RecipientChipProps) {
         className="oh-control oh-recipients-who"
         data-person={person.id}
         aria-haspopup="menu"
+        aria-expanded={expanded}
         aria-label={person.display?.accessible}
         aria-invalid={person.refused || undefined}
         aria-describedby={person.refused ? said : undefined}
         disabled={locked}
-        onClick={(event) => onPress?.(event.currentTarget)}
+        onClick={(event) => onPress?.(event.currentTarget, event.detail === 0)}
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
       >

@@ -17,15 +17,15 @@
 import { DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, readCalendar } from "@ohmail/cal-core";
 import { MAX_CALENDAR_NAME_CHARS, MAX_PAGE_LIMIT, MAX_VALIDATOR_CHARS, TOKEN_MAX_CHARS } from "../limits.js";
 import type { CalendarInfo } from "../port.js";
-import { addressOf, ask, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
-import { APPLE_ICAL, CALDAV, CALENDARSERVER, DAV, childOf, childrenOf, propOf, type DavResponse } from "./multistatus.js";
+import { addressOf, ask, askDiscovery, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
+import { discoveryIncomplete, APPLE_ICAL, CALDAV, CALENDARSERVER, DAV, childOf, childrenOf, propOf, type DavResponse } from "./multistatus.js";
 
 /** What a response that names no usable address is listed under: the start of what it wrote. */
 
 /* ── the home ────────────────────────────────────────────────────────────────────────────────────── */
 
 const ACCESS = "<D:current-user-privilege-set/><D:share-access/>";
-const COLLECTION_ACCESS = propfindOf(ACCESS);
+const COLLECTION_ACCESS = propfindOf(ACCESS + "<D:owner/>");
 /** Optional probes share a budget so a slow collection leaves time for reads and writes. */
 const ACCESS_PROBE_BUDGET_MS = 5_000;
 const HOME = propfindOf(
@@ -79,18 +79,29 @@ function withBudget(signal: AbortSignal, ms: number): { readonly signal: AbortSi
   };
 }
 
-async function collectionWriteAccess(s: Session, id: string, fallback: boolean): Promise<boolean> {
-  if (s.signal.aborted) return fallback;
+function ownerOf(response: DavResponse, url: string): string | null {
+  const owner = propOf(response, DAV, "owner");
+  const href = owner && childOf(owner, DAV, "href");
+  return href && addressOf(href.text.trim(), url);
+}
+
+export async function collectionWriteAccess(s: Session, id: string, principal: string | null): Promise<"reader" | "writer" | "owner" | null> {
+  if (s.signal.aborted) return null;
   const asked = await ask(s, "PROPFIND", id, "0", COLLECTION_ACCESS);
-  if (!asked.ok) return fallback;
-  const scope = scopeOf(id);
+  if (!asked.ok) return null;
+  const scope = scopeOf(asked.url);
   const own = asked.answer.responses.find((response) => {
     const address = addressOf(response.href, asked.url);
     return address !== null && isSelf(scope, address);
   });
-  if (own === undefined) return fallback;
+  if (own === undefined) return null;
   const share = shareAccess(own);
-  return share !== false && (writePrivilege(own) ?? share ?? fallback);
+  const writable = share === false ? false : writePrivilege(own) ?? share;
+  if (writable === null) return null;
+  if (!writable) return "reader";
+  const owner = ownerOf(own, asked.url);
+  const who = principal === null ? null : addressOf(principal);
+  return owner !== null && who !== null && isSelf(scopeOf(who), owner) ? "owner" : "writer";
 }
 
 /** The zone a calendar is meant to be read in: by its name where the server gives one (RFC 7809), else the name of the definition it keeps. */
@@ -104,20 +115,33 @@ function zoneOf(response: DavResponse): string | null {
 }
 
 /** A home named by the signed-in principal may locate itself with a redirect. */
-export const askHome = (s: Session, home: string) => ask(finding(s), "PROPFIND", home, "1", HOME);
+export const askHome = (s: Session, home: string) => askDiscovery(finding(s), home, "1", HOME);
 
 /** The home's children that are calendars for events (RFC 4791 sections 4.2 and 5.2.3), in the order the server lists them. */
-export async function calendarsOf(s: Session, home: string, principal: string): Promise<{ readonly ok: true; readonly calendars: readonly CalendarInfo[] } | Refused> {
+export async function calendarsOf(s: Session, home: string, principal: string): Promise<{
+  readonly ok: true;
+  readonly calendars: readonly CalendarInfo[];
+  readonly complete: boolean;
+  readonly retryAfterMs: number | null;
+} | Refused> {
   const asked = await askHome(s, home);
   if (!asked.ok) return refuse(asked.reason, asked.retryAfterMs);
   const scope = scopeOf(asked.url);
   const calendars: CalendarInfo[] = [];
   const needsAccess = new Set<string>();
+  let incomplete = discoveryIncomplete(asked.answer);
+  let answeredHome = false;
   for (const response of asked.answer.responses) {
     const id = addressOf(response.href, asked.url);
-    if (id === null || !isUnder(scope, id)) continue;
+    if (id === null) { incomplete = true; continue; }
+    const self = isSelf(scope, id);
+    if (!self && !isUnder(scope, id)) continue;
     const type = propOf(response, DAV, "resourcetype");
-    if (type === null) continue;
+    if (self) {
+      answeredHome ||= response.status === 200 || (type !== null && childOf(type, DAV, "collection") !== null);
+      continue;
+    }
+    if (type === null) { incomplete = true; continue; }
     const subscribed = childOf(type, CALENDARSERVER, "subscribed") !== null;
     if (!subscribed && childOf(type, CALDAV, "calendar") === null) continue;
     // A calendar that says what it takes and does not take events is a list of tasks. One that does not say takes everything.
@@ -125,9 +149,7 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     if (takes !== null && !childrenOf(takes, CALDAV, "comp").some((c) => c.attributes.get("name")?.toUpperCase() === "VEVENT")) continue;
     const name = textOf(response, DAV, "displayname");
     const colour = textOf(response, APPLE_ICAL, "calendar-color");
-    const ownerHref = propOf(response, DAV, "owner");
-    const owner = ownerHref && childOf(ownerHref, DAV, "href");
-    const ownerUrl = owner && addressOf(owner.text.trim(), asked.url);
+    const ownerUrl = ownerOf(response, asked.url);
     const owned = !subscribed && (ownerUrl !== null
       ? isSelf(scopeOf(principal), ownerUrl)
       : childOf(type, CALENDARSERVER, "shared-owner") !== null);
@@ -155,8 +177,8 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     try {
       for (let i = 0; i < shared.length; i += 4) {
         await Promise.all(shared.slice(i, i + 4).map(async ({ cal, index }) => {
-          const writable = await collectionWriteAccess(probe, cal.id, cal.writable);
-          calendars[index] = { ...cal, writable };
+          const access = await collectionWriteAccess(probe, cal.id, principal);
+          if (access !== null) calendars[index] = { ...cal, writable: access !== "reader" };
         }));
       }
     } finally {
@@ -179,7 +201,10 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
       };
     }));
   }
-  return { ok: true, calendars };
+  return {
+    ok: true, calendars, retryAfterMs: asked.retryAfterMs,
+    complete: !incomplete && (answeredHome || calendars.length > 0),
+  };
 }
 
 /* ── one calendar's members ──────────────────────────────────────────────────────────────────────── */
@@ -309,7 +334,7 @@ export async function listByTags(s: Session, collection: string): Promise<Listed
 /** The collection's own tag, which changes whenever a member does; `null` when the server keeps none. */
 export async function tagOf(s: Session, collection: string): Promise<{ readonly ok: true; readonly tag: string | null } | Refused> {
   const asked = await ask(s, "PROPFIND", collection, "0", propfindOf("<CS:getctag/>"));
-  if (!asked.ok) return refuse(asked.reason, asked.retryAfterMs);
+  if (!asked.ok) return refuse(asked.reason, asked.retryAfterMs, asked.duringDiscovery);
   const scope = scopeOf(asked.url);
   for (const response of asked.answer.responses) {
     const id = addressOf(response.href, asked.url);

@@ -358,7 +358,7 @@ function SearchBody({ inPane }: { inPane: boolean }) {
           </Tap>
         ) : null}
         </View>
-        {addr === null ? <SearchFacets filters={filters} order={order} locale={locale}
+        {addr === null ? <SearchFacets query={trimmed} filters={filters} order={order} locale={locale}
           onFilters={(value) => { setAllPeople(false); setFilters(value); }} onOrder={setOrder} /> : null}
       </View>
       <MailList

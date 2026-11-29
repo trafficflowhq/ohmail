@@ -62,8 +62,17 @@ export interface Multistatus {
   /** The token a sync report answers with (RFC 6578 section 6.4). */
   readonly syncToken: string | null;
   readonly badCalendarData?: true;
+  readonly incomplete?: true;
 }
-export type CompleteDavAnswer = "inventory" | "member-data";
+/** A failed response counts even if the caller cannot use its resource in the listing. */
+export function discoveryIncomplete(answer: Multistatus): boolean {
+  return answer.incomplete === true || answer.responses.some(({ status, propstats }) =>
+    status === null
+      ? !propstats.some((block) => block.status === 200) || propstats.some((block) => block.status !== 200 && block.status !== 404)
+      : status !== 200);
+}
+
+export type CompleteDavAnswer = "inventory" | "member-data" | "discovery";
 export type MultistatusRefusal = "unreadable" | "too_large";
 export type ReadMultistatus = { readonly ok: true; readonly value: Multistatus } | { readonly ok: false; readonly reason: MultistatusRefusal };
 
@@ -392,7 +401,11 @@ export function readMultistatus(
     parser.end();
   }
   if (at.refused !== null) return { ok: false, reason: at.refused };
-  if (!at.rootClosed || (complete && (at.incomplete || !validXmlCharacters(text, badCalendarData))))
-    return { ok: false, reason: "unreadable" };
-  return { ok: true, value: { responses, syncToken: at.syncToken, ...(badCalendarData.length > 0 && { badCalendarData: true }) } };
+  if (!at.rootClosed) return { ok: false, reason: "unreadable" };
+  const incomplete = complete && (at.incomplete || !validXmlCharacters(text, badCalendarData));
+  if (incomplete && complete !== "discovery") return { ok: false, reason: "unreadable" };
+  return { ok: true, value: {
+    responses, syncToken: at.syncToken, ...(badCalendarData.length > 0 && { badCalendarData: true }),
+    ...(incomplete && { incomplete: true }),
+  } };
 }

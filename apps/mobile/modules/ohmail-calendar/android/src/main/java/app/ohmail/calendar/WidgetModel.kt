@@ -12,7 +12,7 @@ import java.util.TimeZone
  *  · Next: today's weekday and date; what is on now and until when, then the next; nothing left: the word for it.
  *    The open dot while something waits for an answer.
  *  · Month: the month's name and its grid: today, and the days that hold something.
- *  · Today: the weekday and the date; three rows (now, or the time), then how many more.
+ *  · Today: the weekday and the date; rows for today, or the next event after today.
  *  · Week: the seven dates of today's week, from Monday, each marked where it holds something; the next event (today
  *    or a later day of the record, with its day), then how many wait for an answer, or the one after.
  *
@@ -23,13 +23,13 @@ internal object WidgetModel {
   data class Day(val year: Int, val month: Int, val dom: Int, val dow: Int)
 
   /** One row: the event, its label, "now" or its start, until when (now only), and a later day's weekday. */
-  data class Row(val eventId: String, val label: Label, val now: Boolean, val startMs: Long, val untilMs: Long?, val dow: Int?)
+  data class Row(val eventId: String, val label: Label, val now: Boolean, val startMs: Long, val untilMs: Long?, val dow: Int?, val widget: WidgetEvent?)
 
   data class Next(val day: Day, val open: Boolean, val on: Row?, val next: Row?, val nothing: Boolean)
   /** `firstDow`: the column of the month's first day, Monday 0. */
-  data class Month(val year: Int, val month: Int, val today: Int, val marked: List<Int>, val firstDow: Int, val days: Int)
-  data class Today(val day: Day, val rows: List<Row>, val more: Int, val nothing: Boolean)
-  data class WeekDay(val day: Day, val today: Boolean, val marked: Boolean)
+  data class Month(val year: Int, val month: Int, val today: Int, val marked: List<Int>, val colours: Map<Int, List<Int>>, val firstDow: Int, val days: Int)
+  data class Today(val day: Day, val rows: List<Row>, val more: Int, val nothing: Boolean, val afterToday: Row?)
+  data class WeekDay(val day: Day, val today: Boolean, val marked: Boolean, val events: List<SnapEvent>, val marks: List<WeekMark>?)
   data class Week(val days: List<WeekDay>, val next: Row?, val toAnswer: Int, val after: Row?, val nothing: Boolean)
 
   /** The zone the record laid its days out in; the phone's own where there is no record or it names none known. */
@@ -62,7 +62,7 @@ internal object WidgetModel {
   private fun onNow(events: List<SnapEvent>, nowMs: Long): SnapEvent? =
     events.firstOrNull { it.startMs <= nowMs && (it.endMs ?: it.startMs) > nowMs }
 
-  private fun row(e: SnapEvent, now: Boolean, dow: Int? = null) = Row(e.eventId, e.label, now, e.startMs, if (now) e.endMs else null, dow)
+  private fun row(e: SnapEvent, now: Boolean, dow: Int? = null) = Row(e.eventId, e.label, now, e.startMs, if (now) e.endMs else null, dow, e.widget)
 
   fun next(record: Snapshot?, nowMs: Long, fallback: TimeZone): Next {
     val zone = zoneOf(record, fallback)
@@ -78,20 +78,21 @@ internal object WidgetModel {
     val zone = zoneOf(record, fallback)
     val today = dayOf(nowMs, zone)
     val first = Calendar.getInstance(zone).apply { clear(); set(today.year, today.month - 1, 1, 12, 0) }
-    val marked = record?.month?.takeIf { it.year == today.year && it.month == today.month }?.marked ?: emptyList()
-    return Month(today.year, today.month, today.dom, marked, (first.get(Calendar.DAY_OF_WEEK) + 5) % 7, first.getActualMaximum(Calendar.DAY_OF_MONTH))
+    val month = record?.month?.takeIf { it.year == today.year && it.month == today.month }
+    return Month(today.year, today.month, today.dom, month?.marked.orEmpty(), month?.colours.orEmpty(), (first.get(Calendar.DAY_OF_WEEK) + 5) % 7, first.getActualMaximum(Calendar.DAY_OF_MONTH))
   }
 
-  fun today(record: Snapshot?, nowMs: Long, fallback: TimeZone): Today {
+  fun today(record: Snapshot?, nowMs: Long, fallback: TimeZone, limit: Int = 3): Today {
     val zone = zoneOf(record, fallback)
     val day = dayOf(nowMs, zone)
-    if (record == null) return Today(day, emptyList(), 0, false)
+    if (record == null) return Today(day, emptyList(), 0, false, null)
     val held = recordDay(record, day)
     val events = timed(held)
     val on = onNow(events, nowMs)
     val rows = (listOfNotNull(on) + events.filter { it.startMs > nowMs }).map { row(it, it === on) }
-    val more = (rows.size - minOf(rows.size, 3) + (held?.more ?: 0)).coerceAtMost(CalendarSnapshot.COUNT_MAX)
-    return Today(day, rows.take(3), more, rows.isEmpty())
+    val more = (rows.size - minOf(rows.size, limit) + (held?.more ?: 0)).coerceAtMost(CalendarSnapshot.COUNT_MAX)
+    val afterToday = if (rows.isEmpty()) nextAfterToday(record, day, zone) else null
+    return Today(day, rows.take(limit), more, rows.isEmpty(), afterToday)
   }
 
   fun week(record: Snapshot?, nowMs: Long, fallback: TimeZone): Week {
@@ -101,17 +102,21 @@ internal object WidgetModel {
     val marked = record?.month?.takeIf { it.year == today.year && it.month == today.month }?.marked ?: emptyList()
     val days = (0 until 7).map { i ->
       val d = plus(monday, i, zone)
-      WeekDay(d, d == today, d.year == today.year && d.month == today.month && d.dom in marked)
+      WeekDay(d, d == today, d.year == today.year && d.month == today.month && d.dom in marked,
+        recordDay(record, d)?.events.orEmpty(), record?.week)
     }
     if (record == null) return Week(days, null, 0, null, false)
     val ahead = timed(recordDay(record, today)).filter { it.startMs > nowMs }
-    val next = ahead.firstOrNull()?.let { row(it, false) } ?: (1..2).asSequence().mapNotNull { i ->
-      val d = plus(today, i, zone)
-      timed(recordDay(record, d)).firstOrNull()?.let { row(it, false, d.dow) }
-    }.firstOrNull()
+    val next = ahead.firstOrNull()?.let { row(it, false) } ?: nextAfterToday(record, today, zone)
     val after = if (record.toAnswer > 0) null else ahead.getOrNull(1)?.let { row(it, false) }
     return Week(days, next, record.toAnswer, after, next == null)
   }
+
+  private fun nextAfterToday(record: Snapshot, today: Day, zone: TimeZone): Row? =
+    (1..2).asSequence().mapNotNull { offset ->
+      val day = plus(today, offset, zone)
+      timed(recordDay(record, day)).firstOrNull()?.let { row(it, false, day.dow) }
+    }.firstOrNull()
 
   /** The next moment what a widget shows changes: an event's start or end ahead, else the next midnight. */
   fun nextBoundaryMs(record: Snapshot?, nowMs: Long, fallback: TimeZone): Long {

@@ -7,6 +7,7 @@ export interface MovePickerProps {
   open: boolean;
   onClose: () => void;
   anchor?: MenuProps["anchor"];
+  avoidReport?: MenuProps["avoidReport"];
   /** Open upwards; end at the anchor's right edge. As the menu takes them. */
   up?: boolean;
   right?: boolean;
@@ -48,6 +49,7 @@ export function MovePicker(props: MovePickerProps) {
       open={open}
       onClose={onClose}
       anchor={anchor}
+      avoidReport={props.avoidReport}
       up={props.up}
       right={props.right}
       label={label}

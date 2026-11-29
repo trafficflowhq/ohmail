@@ -10,8 +10,7 @@ import type { PaneProps, PlaceEntry, PlacePanes } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useText } from "../text/index.js";
-import { SettingsList } from "../settings/SettingsList.js";
-import { SettingsReading } from "../settings/SettingsReading.js";
+import { SettingsList, SettingsReading } from "../mail/panes.js";
 import type { SettingsPaneId } from "../settings/contract.js";
 
 type Columns = Extract<PlacePanes, { kind: "columns" }>;

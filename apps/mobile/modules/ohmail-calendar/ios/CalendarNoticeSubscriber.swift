@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import UIKit
 import UserNotifications
+import WidgetKit
 
 final class CalendarNoticeDelegate: NSObject, UNUserNotificationCenterDelegate {
   static let shared = CalendarNoticeDelegate()
@@ -20,6 +21,11 @@ public class CalendarNoticeSubscriber: ExpoAppDelegateSubscriber {
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = CalendarNoticeDelegate.shared
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+    ) { _ in
+      if CalendarStore.restoreWidgetProjection() { WidgetCenter.shared.reloadAllTimelines() }
+    }
     return true
   }
 }

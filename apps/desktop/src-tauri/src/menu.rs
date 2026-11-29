@@ -73,7 +73,7 @@
 //! client's own rules about either.
 
 use tauri::menu::{AboutMetadataBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::words::OsItem;
 
@@ -192,6 +192,20 @@ fn command_item<R: Runtime>(app: &AppHandle<R>, w: &crate::words::Words, id: &st
         .build(app)
 }
 
+fn menu_window<R: Runtime>(app: &AppHandle<R>) -> String {
+    app.webview_windows().into_iter().find_map(|(label, window)| {
+        let eligible = label == "main" || label.starts_with("secondary-mail-") || label.starts_with("secondary-cal-");
+        (eligible && window.is_focused().unwrap_or(false)).then_some(label)
+    }).unwrap_or_else(|| "main".into())
+}
+
+#[cfg(feature = "local-engine")]
+pub(crate) fn open_main_settings<R: Runtime>(app: &AppHandle<R>, route: Option<&str>) {
+    crate::host::show_main_window(app);
+    let command = route.filter(|route| *route != "#/settings").unwrap_or("settings");
+    let _ = app.emit_to("main", MENU_COMMAND_EVENT, command);
+}
+
 /// Install the menu, and route the items this module owns.
 ///
 /// Called from `main.rs` in EVERY build. `on_menu_event` appends rather than replaces, so this
@@ -204,10 +218,12 @@ pub fn attach<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             // and the cost is one menu item that did nothing.
             match menu_act(event.id().as_ref()) {
                 MenuAct::Navigate(view) => {
-                    let _ = app.emit(MENU_NAVIGATE_EVENT, view);
+                    let _ = app.emit_to(menu_window(app), MENU_NAVIGATE_EVENT, view);
                 }
+                #[cfg(feature = "local-engine")]
+                MenuAct::Command("settings") => open_main_settings(app, None),
                 MenuAct::Command(command) => {
-                    let _ = app.emit(MENU_COMMAND_EVENT, command);
+                    let _ = app.emit_to(menu_window(app), MENU_COMMAND_EVENT, command);
                 }
                 MenuAct::QuitSaving => {
                     let leaving = app.clone();

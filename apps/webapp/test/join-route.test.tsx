@@ -41,6 +41,7 @@ let originalFetch: typeof globalThis.fetch;
 const realLocation = window.location;
 
 beforeEach(() => {
+  localStorage.clear();
   session = () => NO_SESSION;
   document.cookie = "tf_family=; Path=/; Max-Age=0";
   document.cookie = "tf_owner=; Path=/; Max-Age=0";

@@ -425,3 +425,8 @@
   gap: var(--s1) var(--s2);
   margin-top: var(--s2);
 }
+
+.fr-secondary {
+  position: relative;
+  padding: var(--edge);
+}

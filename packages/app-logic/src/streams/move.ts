@@ -39,6 +39,8 @@ export function useStreamMove(
   args.press.routing.planOver.current = rulesTravel ? (read) => planRules(cx, read) : null;
   return useStableCallback((message, place) => {
     const current = surfaceById.get(message.id);
-    if (current && toolbar.current === current.id) pressMove(cx, place, current, "letter");
+    // The full reader covers the stream on one column, so its letter comes from the route.
+    const activeId = args.plan.columns === 1 && args.route.open !== null ? args.route.open : toolbar.current;
+    if (current && activeId === current.id) pressMove(cx, place, current, "letter");
   });
 }

@@ -40,6 +40,12 @@ export interface DeviceOrder {
   similar: string[];
 }
 
+interface AskedSearch {
+  question: number;
+  text: string;
+  filters: ServerSearchFilters | undefined;
+}
+
 export interface StorePass {
   readonly walker: StoreSearchWalker;
   /** The walker's revision: moves with every page, so a read of it re-derives. */
@@ -54,8 +60,8 @@ export interface StorePass {
   readonly question: number;
   /** The store's reading of the match set, once its first page answered. */
   readonly ready: StoreSearchMeta | null;
-  /** The text of the question the walker is answering, by its `question()` — what its facets are of. */
-  readonly askedText: MutableRefObject<{ question: number; text: string } | null>;
+  /** The words and filters the walker is answering. */
+  readonly askedText: MutableRefObject<AskedSearch | null>;
   /** Ask again, at once. */
   retry(): void;
 }
@@ -85,7 +91,7 @@ export function useStorePass(
      again" controls, a pressed facet and a sort change settle the question: they ask at once. */
   const askedTick = useRef(retryTick);
   const lastText = useRef<string | null>(null);
-  const askedText = useRef<{ question: number; text: string } | null>(null);
+  const askedText = useRef<AskedSearch | null>(null);
   useEffect(() => {
     const asked = askedTick.current !== retryTick;
     askedTick.current = retryTick;
@@ -105,7 +111,7 @@ export function useStorePass(
       settled ? 0 : ARCHIVE_DEBOUNCE_MS,
       settled ? 0 : STORE_SEARCH_FOLLOWUP_HOLD_MS,
     );
-    askedText.current = { question: walker.question(), text: trimmed };
+    askedText.current = { question: walker.question(), text: trimmed, filters: storeFilters };
     return () => walker.stop();
     // `sort` and the pressed facet are NEW QUESTIONS for the store, not re-presentations.
   }, [walker, trimmed, available, retryTick, sort, storeFilters, deviceOrder, blankAsks]);

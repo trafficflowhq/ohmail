@@ -36,7 +36,7 @@ type Open = { readonly id: string; readonly as: "menu" | "rename" } | null;
 
 function AccountCheck({ check }: { check: () => Promise<unknown> }) {
   const t = useText("calsettings");
-  const [state, setState] = useState<"checking" | "current" | "failed">();
+  const [state, setState] = useState<"checking" | "failed">();
   return (
     <Button
       kind="quiet"
@@ -45,7 +45,8 @@ function AccountCheck({ check }: { check: () => Promise<unknown> }) {
       onPress={() => {
         setState("checking");
         void check().then(
-          () => setState("current"),
+          // The request schedules a check. The account shows the outcome from the mirror.
+          () => setState(undefined),
           () => setState("failed"),
         );
       }}

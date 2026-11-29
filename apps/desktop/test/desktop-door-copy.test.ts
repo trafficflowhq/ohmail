@@ -103,6 +103,13 @@ describe("the desktop window's copy table and the catalogue say the same thing",
 });
 
 describe("with a German catalogue set, the standalone window answers German", () => {
+  it("tells an expired companion how to sign in from the main window in German", () => {
+    setActiveCatalog("de", GERMAN as never);
+    expect(DOOR_COPY.gateWindowSessionGone)
+      .toBe("Die Sitzung dieses Fensters ist beendet. Melde dich im Hauptfenster wieder an.");
+    expect(DOOR_COPY.signIn).toBe("Anmelden");
+  });
+
   it("the door chooser, the gate and Settings → About", () => {
     setActiveCatalog("de", GERMAN as never);
     expect(DOOR_COPY.chooserTitle).toBe("Welches Postfach ist das?");

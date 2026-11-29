@@ -1,5 +1,18 @@
 /* The paper a grid of days stands on: it fills its column, keeps its own corners and scrolls inside. */
 @layer oh {
+  .oh-cal-sheet,
+  .oh-mini[data-compact-days] {
+    --oh-cal-rule-across: repeating-linear-gradient(
+      to right,
+      var(--cal-rule-mask) 0 var(--cal-rule-dot),
+      transparent var(--cal-rule-dot) var(--cal-rule-step)
+    );
+    --oh-cal-rule-down: repeating-linear-gradient(
+      to bottom,
+      var(--cal-rule-mask) 0 var(--cal-rule-dot),
+      transparent var(--cal-rule-dot) var(--cal-rule-step)
+    );
+  }
   .oh-cal-sheet {
     --oh-cal-sheet-ring: 0 0 0 var(--ringw) var(--ring);
     position: relative;

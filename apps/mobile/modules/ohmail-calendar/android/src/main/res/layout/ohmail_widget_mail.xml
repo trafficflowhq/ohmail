@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/mail_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/ohcal_widget_sheet" android:padding="16dp" android:orientation="vertical">
+  <include layout="@layout/ohmail_widget_mail_face" />
+  <FrameLayout android:id="@+id/mail_widget_rows_spacer" android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_weight="1" android:visibility="gone" />
+  <include layout="@layout/ohmail_widget_mail_rows" />
+  <LinearLayout android:id="@+id/mail_widget_foot" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:visibility="gone">
+    <ImageView android:id="@+id/mail_widget_news" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:scaleType="fitStart" />
+    <ImageView android:id="@+id/mail_widget_receipts" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:scaleType="fitStart" />
+    <ImageView android:id="@+id/mail_widget_later" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:scaleType="fitStart" />
+  </LinearLayout>
+</LinearLayout>

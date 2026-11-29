@@ -333,6 +333,33 @@ describe("the calendar's body", () => {
     expect(address.read()).toBe("#/cal/find");
   });
 
+  it("keeps query edits in one Calendar Search history entry and opens the result separately", () => {
+    const { engine, port, put } = mirror();
+    put("calendar_connection", connection.id, connection);
+    put("calendar", studio.id, studio);
+    put("calendar_event", "ev-1", event("ev-1", "Kiln check", "20261116"));
+    const day = "#/cal/day/2026-11-16";
+    const { address } = mount(engine, port, day);
+    fireEvent.keyDown(document.body, { key: "/" });
+    const field = screen.getByRole("searchbox", { name: "Search" }) as HTMLInputElement;
+    for (const value of ["K", "Kil", "Kiln"]) fireEvent.change(field, { target: { value } });
+    expect(field.value).toBe("Kiln");
+    const search = address.read();
+    expect(search).toBe("#/cal/find?q=Kiln");
+    expect(address.writes).toEqual([
+      { next: "#/cal/find", how: "push" },
+      ...["K", "Kil", "Kiln"].map((q) => ({ next: `#/cal/find?q=${q}`, how: "replace" })),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Kiln check/ }));
+    expect(screen.getByRole("dialog", { name: "Kiln check" })).toBeTruthy();
+    expect(address.writes.at(-1)?.how).toBe("push");
+    act(() => address.visit(search));
+    expect((screen.getByRole("searchbox", { name: "Search" }) as HTMLInputElement).value).toBe("Kiln");
+    act(() => address.visit(day));
+    expect(screen.queryByRole("searchbox", { name: "Search" })).toBeNull();
+  });
+
   it("returns to each product's previous place and leaves the browser history intact", () => {
     const { engine, port } = mirror();
     const made = mount(engine, port, "#/cal/month/2026-11-16");

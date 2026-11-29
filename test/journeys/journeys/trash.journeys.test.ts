@@ -5,7 +5,7 @@ import { PEOPLE } from "../vocabulary/world.js";
 
 export const GUARDS: Guard[] = [
   { title: "Trash opens at its own address", rows: [], surfaces: EVERY_WEB, needs: [] },
-  { title: "The demo says it has no Trash", rows: [], surfaces: ["W-d"], needs: [] },
+  { title: "The demo shows an empty Trash", rows: [], surfaces: ["W-d"], needs: [] },
 ];
 
 const DELETED = { from: PEOPLE.ben, subject: "The old kiln booking", pile: "ohbox", deleted: true } as const;
@@ -26,6 +26,8 @@ journeysOf("trash", () => {
   journey(GUARDS[1]!, async (b) => {
     const { person } = await signedIn(b);
     await person.arrive("trash");
-    expect(await person.text("trash-region")).toContain(wordsWithDot("trash.unavailable", person.lang));
+    const text = await person.text("trash-region");
+    expect(text.split("\n")).toContain(wordsWithDot("trash.emptyTitle", person.lang));
+    expect(text).not.toContain(wordsWithDot("trash.unavailable", person.lang));
   });
 });

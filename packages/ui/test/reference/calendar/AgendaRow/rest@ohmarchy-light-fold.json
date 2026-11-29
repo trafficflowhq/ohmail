@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [32, 24, 404, 72],
   "clip": [32, 24, 404, 72],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "fold",
     "face": "ohmarchy",
@@ -62,7 +62,7 @@
       "webkitLocale": "\"en\""
     }
   ],
-  "paints": [{ "backgroundColor": "oklch(0.59 0.099 232.3)" }],
+  "paints": [{ "after.backgroundColor": "oklch(0.59 0.099 232.3)", "after.opacity": "0.88" }],
   "nodes": [
     {
       "role": "button",
@@ -88,7 +88,7 @@
         { "said": "12:15–13:15", "type": 1 },
         { "said": "Gartenlokal Rosa", "type": 2 }
       ],
-      "surfaces": [{ "box": [23, 30, 12, 12], "paint": 0 }]
+      "surfaces": [{ "box": [23, 30, 12, 12], "paint": 0, "parts": { "after": [6, 6, 4, 12] } }]
     }
   ],
   "loose": { "text": [], "surfaces": [] }

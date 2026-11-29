@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Small, Month: 2 x 2 cells, drawn by CalendarWidgets.kt from the signed-in pairing's record alone. -->
+<!-- Month: 3 x 2 cells and up, drawn by CalendarWidgets.kt from the signed-in pairing's record alone. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:configure="app.ohmail.calendar.WidgetConfigurationActivity"
+  android:widgetFeatures="reconfigurable"
   android:initialLayout="@layout/ohcal_widget_month"
-  android:minWidth="110dp"
-  android:minHeight="110dp"
-  android:targetCellWidth="2"
+  android:minWidth="185dp"
+  android:minHeight="160dp"
+  android:targetCellWidth="3"
   android:targetCellHeight="2"
-  android:resizeMode="none"
+  android:minResizeWidth="185dp" android:minResizeHeight="160dp"
+  android:maxResizeWidth="270dp" android:maxResizeHeight="315dp"
+  android:resizeMode="horizontal|vertical"
   android:updatePeriodMillis="1800000"
   android:widgetCategory="home_screen|not_keyguard" />

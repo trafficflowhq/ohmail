@@ -1,10 +1,13 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_DETAILS } from "@ohmail/app-logic/mailboxes/connect/refusal";
 import { secretOf } from "@ohmail/app-logic/mailboxes/connect/secret";
 import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
 import { NONE } from "@ohmail/app/host";
 import type { MailboxDTO } from "../app/api-client";
+import { fakeDoor } from "../../../packages/app/test/mailboxes/connect/support.js";
+import { drawPane, M } from "../../../packages/app/test/mailboxes/pane/support.js";
 
 /**
  * THE WEB'S MAILBOXES WIRE over the server client: the pane's own calls. It never rejects; what the server refused is
@@ -83,6 +86,11 @@ beforeEach(() => {
   mockAnswer = null;
   mockSession = { user: { accountId: "acct-1", emailVerified: true }, scope: "full" };
   mockAccess = { metered: true, canAddMailbox: true, mailboxes: 5 };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
 });
 
 describe("toMailboxRow narrows a row at the seam", () => {
@@ -256,6 +264,37 @@ describe("whether another mailbox may be connected: every unknown fails open", (
     expect(await member(wire.allowance)()).toEqual({
       ok: true, value: { emailVerified: true, access: { canAddMailbox: true, mailboxes: null } },
     });
+  });
+
+  it.each([
+    { roster: "empty", items: [] },
+    { roster: "populated", items: [DTO] },
+  ])("an invited self-host user can connect from Mailboxes ($roster list)", async ({ items }) => {
+    vi.stubEnv("NEXT_PUBLIC_OHMAIL_FLAVOR", "selfhost");
+    vi.resetModules();
+    mockSession = { user: { accountId: "acct-1", emailVerified: false }, scope: "full" };
+    mockAccess = { metered: false };
+    mockAnswer = { items };
+    const { wire } = await web();
+    const view = drawPane(wire, { connect: fakeDoor().door, service: "self" });
+    await act(async () => {});
+
+    expect(screen.queryByText(M.blocked_email_unverified)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(view.went).toEqual(["add"]);
+  });
+
+  it("a managed account that has room still needs to confirm its email", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OHMAIL_FLAVOR", "managed");
+    vi.resetModules();
+    mockSession = { user: { accountId: "acct-1", emailVerified: false }, scope: "full" };
+    mockAnswer = { items: [] };
+    const { wire } = await web();
+    drawPane(wire, { connect: fakeDoor().door });
+    await act(async () => {});
+
+    expect(screen.getByText(M.blocked_email_unverified)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: M.connect })).toBeNull();
   });
 
   it("an unreadable verdict, an unreadable session or a session not yet whole are unknown, never a block", async () => {

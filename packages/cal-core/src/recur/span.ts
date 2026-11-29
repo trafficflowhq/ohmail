@@ -100,8 +100,11 @@ export function endOf(start: EventTime, length: Length, endLike: EventTime | nul
       const at = momentOf(start, zones);
       if (at === null) return start.kind === "floating" || start.kind === "zoned" ? { ...start, wall: shiftWall(start.wall, 0, Math.round(length.ms / MS_PER_SECOND)) } : start;
       const zone = endLike !== null && endLike.kind === "zoned" ? endLike.tzid : start.kind === "zoned" ? start.tzid : null;
-      const shown = zone === null ? null : wallIn(at + length.ms, zone, zones);
-      return shown !== null && zone !== null ? { kind: "zoned", wall: shown, tzid: zone } : { kind: "instant", epochMs: at + length.ms };
+      const epochMs = at + length.ms;
+      const shown = zone === null ? null : wallIn(epochMs, zone, zones);
+      return shown !== null && zone !== null && resolveWall(shown, zone, zones) === epochMs
+        ? { kind: "zoned", wall: shown, tzid: zone }
+        : { kind: "instant", epochMs };
     }
   }
 }

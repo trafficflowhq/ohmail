@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "Use Face ID to unlock this app when App Lock is on.",
     "NSCameraUsageDescription": "ohcal uses the camera only to scan a pairing QR code."
   }
 }

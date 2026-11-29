@@ -150,4 +150,37 @@ describe("write's reply in the reader", () => {
     expect(document.activeElement).toBe(forward);
     forward.remove();
   });
+
+  it.each([
+    ["desktop", "Later", 2],
+    ["phone", "Reply", 1],
+  ] as const)("a rapid second Send press leaves the %s reader alone", (room, action, detail) => {
+    const { reply, opened, verbs } = replyDouble();
+    const { mail } = mountReader({ letters: [letter("m1")], open: "m1", parts: { reply }, size: room });
+    const sent: string[] = [];
+    act(() =>
+      verbs.set([
+        {
+          id: "send",
+          label: "Send",
+          kind: "ink",
+          onPress: () => {
+            sent.push("send");
+            verbs.set(null);
+          },
+        },
+      ]),
+    );
+    const position = { clientX: 140, clientY: 600 };
+    fireEvent.click(screen.getByRole("button", { name: "Send" }), { ...position, detail: 1 });
+    const next = screen.getByRole("button", { name: action, exact: true });
+    fireEvent.click(next, { ...position, detail });
+    expect(sent).toEqual(["send"]);
+    expect(opened).toEqual([]);
+    expect(mail.mutations).toEqual([]);
+
+    fireEvent.click(next, { detail: 0 });
+    if (action === "Reply") expect(opened).toEqual(["reply m1"]);
+    else expect(mail.mutations).toMatchObject([{ kind: "triage_set", state: "reply_later" }]);
+  });
 });

@@ -6,12 +6,16 @@ import {
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
 import type { CalendarChangeScope, CalendarEventFields, CalendarTime } from "@ohmail/wire";
-import { draftCallLink, draftTimes, type EventDraft } from "./event-draft.js";
+import {
+  draftCallLink,
+  draftClockOf,
+  draftDayOf,
+  draftTimes,
+  exactDraftEnd,
+  timedEndAfter,
+  type EventDraft,
+} from "./event-draft.js";
 import type { CalendarEventFace } from "./faces.js";
-
-const dayOf = (time: CalendarTime) =>
-  time.value.slice(0, 4) + "-" + time.value.slice(4, 6) + "-" + time.value.slice(6, 8);
-const clockOf = (time: CalendarTime) => time.value.slice(9, 11) + ":" + time.value.slice(11, 13);
 
 export function editCopy(record: CalendarEventRecord, face: CalendarEventFace): CalendarEventRecord {
   return record.repeat && face.ref.occurrence
@@ -25,12 +29,12 @@ export function patchOnScope(
   scope: CalendarChangeScope | undefined,
   master: CalendarEventRecord,
   shown: CalendarEventRecord,
-): Partial<CalendarEventFields> {
+): Partial<CalendarEventFields> | null {
   if (scope?.kind !== "record" || !master.repeat || !patch.start || !patch.end || !master.end || !shown.end)
     return patch;
   const shift = (time: CalendarTime, first: CalendarTime, occurrence: CalendarTime): CalendarTime => {
-    const days = dayNumberOf(dayOf(first))! - dayNumberOf(dayOf(occurrence))!;
-    const date = addDays(dayOf(time), days);
+    const days = dayNumberOf(draftDayOf(first))! - dayNumberOf(draftDayOf(occurrence))!;
+    const date = addDays(draftDayOf(time), days);
     if (
       shown.recurrenceId &&
       time.kind !== "date" &&
@@ -47,11 +51,17 @@ export function patchOnScope(
     }
     return { ...time, value: date.replaceAll("-", "") + time.value.slice(8) };
   };
-  return {
-    ...patch,
-    start: shift(patch.start, master.start, shown.start),
-    end: shift(patch.end, master.end, shown.end),
-  };
+  const start = shift(patch.start, master.start, shown.start);
+  const zone = patch.start.zone;
+  if (patch.start.kind === "zoned" && zone) {
+    const { draft, timeEditable } = draftOfRecord({ ...shown, start: patch.start, end: patch.end }, zone);
+    if (timeEditable) {
+      const { minutes } = draftTimes(draft, zone);
+      const end = minutes === undefined ? null : timedEndAfter(start, minutes, zone);
+      return end === null ? null : { ...patch, start, end };
+    }
+  }
+  return { ...patch, start, end: shift(patch.end, master.end, shown.end) };
 }
 
 /** A locally created record has no provider UID. A queued creation is still waiting for its invitation. */
@@ -65,27 +75,28 @@ export function sentInvitees(confirmed: CalendarEventRecord | undefined) {
 
 export function draftOfRecord(record: CalendarEventRecord, viewerZone?: string) {
   const { start, end } = record;
-  const day = dayOf(start);
+  const day = draftDayOf(start);
   const allDay = start.kind === "date";
-  const from = allDay ? "09:00" : clockOf(start);
-  const to = end && end.kind !== "date" ? clockOf(end) : "10:00";
-  const last = end ? (allDay ? addDays(dayOf(end), -1) : dayOf(end)) : day;
-  const inferred = !allDay && to < from ? addDays(day, 1) : day;
-  // Mixed time shapes and seconds cannot be represented by the form's minute fields.
+  const from = allDay ? "09:00" : draftClockOf(start);
+  const projectedEnd = end && start.kind === "zoned" && start.zone ? exactDraftEnd(end, start.zone) : null;
+  const exactEnd = record.repeat || projectedEnd?.laterEnd ? projectedEnd : null;
+  const to = exactEnd?.to ?? (end && end.kind !== "date" ? draftClockOf(end) : "10:00");
+  const last = exactEnd?.day ?? (end ? (allDay ? addDays(draftDayOf(end), -1) : draftDayOf(end)) : day);
+  // A provider can retain an exact end in UTC when later occurrences land outside the repeated hour.
   const timeEditable = Boolean(
     end &&
-    end.kind === start.kind &&
-    end.zone === start.zone &&
+    (exactEnd || (end.kind === start.kind && end.zone === start.zone)) &&
     last >= day &&
-    (allDay || last > day || to > from) &&
+    (allDay || exactEnd?.laterEnd || last > day || to > from) &&
     (allDay || (start.value.slice(13, 15) === "00" && end.value.slice(13, 15) === "00")),
   );
   const draft: EventDraft = {
     day,
-    endDay: last === inferred ? null : last,
+    endDay: last === day ? null : last,
     from,
     to,
     allDay,
+    laterEnd: exactEnd?.laterEnd,
     zone:
       start.kind === "instant" ? "UTC" : (start.zone ?? (start.kind === "floating" ? viewerZone : undefined)),
     repeat: record.repeat?.rules[0] ?? null,
@@ -129,15 +140,14 @@ export function draftForDuplicate(
   };
 }
 
-function timeLike(value: CalendarTime, original: CalendarTime): CalendarTime {
-  if (value.kind === "date" || original.kind === "date" || original.kind === "zoned") return value;
-  return original.kind === "instant"
-    ? { kind: "instant", value: value.value + "Z" }
-    : { kind: "floating", value: value.value };
+function timeLike(value: CalendarTime, original: CalendarTime, epochMs: number | undefined): CalendarTime {
+  if (value.kind !== "zoned") return value;
+  if (original.kind === "instant" && epochMs !== undefined) return storedTimeOf({ kind: "instant", epochMs });
+  return original.kind === "floating" ? { kind: "floating", value: value.value } : value;
 }
 
 export function draftTimeChanged(draft: EventDraft, first: EventDraft) {
-  return (["day", "endDay", "from", "to", "allDay", "zone"] as const).some(
+  return (["day", "endDay", "from", "to", "allDay", "zone", "moveLength", "laterEnd"] as const).some(
     (key) => draft[key] !== first[key],
   );
 }
@@ -175,11 +185,11 @@ export function eventChanges(
   }
   if (draftTimeChanged(draft, first)) {
     if (!baseline.timeEditable || !record.end) return null;
-    const { times } = draftTimes(draft, draft.zone ?? viewerZone);
+    const { times, instants } = draftTimes(draft, draft.zone ?? viewerZone);
     if (!times) return null;
     const converted = draft.zone !== first.zone && draft.zone !== undefined;
-    const start = converted ? times.start : timeLike(times.start, record.start);
-    const end = converted ? times.end : timeLike(times.end, record.end);
+    const start = converted ? times.start : timeLike(times.start, record.start, instants?.start);
+    const end = converted || first.laterEnd ? times.end : timeLike(times.end, record.end, instants?.end);
     if (
       JSON.stringify(start) !== JSON.stringify(record.start) ||
       JSON.stringify(end) !== JSON.stringify(record.end)

@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type DragEvent,
   type ReactNode,
   type Ref,
@@ -88,7 +89,7 @@ export interface ComposerProps {
   going?: boolean;
   /** A file is held over the letter. Left out: the part sees it itself. */
   dropping?: boolean;
-  /** Files were let go over the letter. */
+  /** Files were pasted onto or let go over the letter. */
   onFiles?: (files: File[]) => void;
   /** A host can supply the files withheld from the normal File list. */
   heldDrop?: {
@@ -106,7 +107,7 @@ const carriesFiles = (e: DragEvent): boolean => [...e.dataTransfer.types].includ
 
 /**
  * A letter being written: one sheet in the app's order, the editor a box inside it. The part is the
- * frame; the text is handed in. A file let go anywhere over the sheet is handed on.
+ * frame; the text is handed in. A file pasted onto or let go over the sheet is handed on.
  */
 export function Composer(props: ComposerProps) {
   const {
@@ -128,8 +129,16 @@ export function Composer(props: ComposerProps) {
   const [over, setOver] = useState(false);
   const canDrop = (e: DragEvent): boolean =>
     carriesFiles(e) || heldDrop?.looksLikeDrag(e.dataTransfer) === true;
-  const drop = onFiles
+  const fileEvents = onFiles
     ? {
+        onPasteCapture: (e: ClipboardEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.target as Node)) return;
+          const files = e.clipboardData?.files;
+          if (props.inert || !files?.length) return;
+          // A clipboard file is an attachment. Leave text and link pastes to the editor.
+          e.preventDefault();
+          onFiles([...files]);
+        },
         onDragEnter: (e: DragEvent) => canDrop(e) && setOver(true),
         onDragOver: (e: DragEvent) => canDrop(e) && e.preventDefault(),
         onDragLeave: (e: DragEvent<HTMLElement>) =>
@@ -157,7 +166,7 @@ export function Composer(props: ComposerProps) {
       data-drafting={props.drafting ? "" : undefined}
       data-going={props.going ? "" : undefined}
       data-dropping={(props.dropping ?? over) ? "" : undefined}
-      {...drop}
+      {...fileEvents}
     >
       {status}
       {head}

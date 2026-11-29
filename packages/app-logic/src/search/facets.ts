@@ -235,6 +235,8 @@ export interface FacetsInput {
   readonly store: StorePass;
   readonly engine: OhmailEngine;
   readonly trimmed: string;
+  readonly resting: boolean;
+  readonly storeFilters: ServerSearchFilters | undefined;
   readonly pressed: Pressed;
   /** The place and the files are two parts of the question (the host's server takes a person). */
   readonly apart: boolean;
@@ -256,6 +258,8 @@ export function useFacets({
   store,
   engine,
   trimmed,
+  resting,
+  storeFilters,
   pressed,
   apart,
   answered,
@@ -282,11 +286,25 @@ export function useFacets({
       : [];
   const places = useSearchPlaceInventory(engine, scope, apart);
   if (!apart) return withPressed(groups, pressed);
+  const asked = store.askedText.current;
+  const folderMatches =
+    store.ready?.facetsExact &&
+    asked?.question === store.question &&
+    asked.text === trimmed &&
+    asked.filters === storeFilters
+      ? store.ready.facets?.folder
+      : undefined;
+  const matchCounts = folderMatches && new Map(Object.entries(folderMatches));
   const inventory: SearchFacetGroup = {
     group: "folder",
     items: places.map((place) => {
       const pick = trimmed === "" ? { ...place.pick, exactPath: true as const } : place.pick;
-      return { ...place, pick, pressed: pressedBy(pressed, pick) };
+      return {
+        ...place,
+        pick,
+        count: resting ? place.count : matchCounts ? (matchCounts.get(place.pick.raw) ?? 0) : null,
+        pressed: pressedBy(pressed, pick),
+      };
     }),
   };
   const offered = groups.filter((group) => group.group !== "folder");

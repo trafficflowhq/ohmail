@@ -76,6 +76,10 @@ mod default_mail;
 #[cfg(feature = "local-engine")]
 mod engine;
 #[cfg(feature = "local-engine")]
+mod secondary_window;
+#[cfg(feature = "local-engine")]
+mod window_outbox_locks;
+#[cfg(feature = "local-engine")]
 mod host;
 // WHO DRAWS THE FRAME — the app, or the compositor. Always compiled, because the answer
 // decides whether this binary builds a menu bar at all and that is not a feature-gated
@@ -367,6 +371,29 @@ fn main() {
             if matches!(&_event, tauri::RunEvent::Reopen { .. }) {
                 host::show_main_window(_app);
             }
+            if let tauri::RunEvent::WindowEvent {
+                label, event: tauri::WindowEvent::CloseRequested { api, .. }, ..
+            } = &_event {
+                if secondary_window::session(label).is_some() {
+                    api.prevent_close();
+                    updater::leave_secondary(_app, label);
+                }
+            }
+            if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &_event {
+                use tauri::Manager;
+                if let Some(previews) = _app.try_state::<attachment_preview::Previews>() {
+                    previews.release_window(label);
+                }
+                if let Some(drops) = _app.try_state::<dropped_files::WindowDrops>() {
+                    drops.forget(label);
+                }
+                if let Some(locks) = _app.try_state::<std::sync::Arc<window_outbox_locks::WindowOutboxLocks>>() {
+                    locks.forget(label);
+                }
+                if let Some(session) = secondary_window::session(label) {
+                    secondary_window::wake_other_windows(_app, label, session);
+                }
+            }
             let signal = match &_event {
                 tauri::RunEvent::WindowEvent {
                     label,
@@ -433,6 +460,11 @@ fn main() {
                                 let app = _app.clone();
                                 updater::leave_saving(_app, move || {
                                     use tauri::Manager;
+                                    for (label, window) in app.webview_windows() {
+                                        if secondary_window::session(&label).is_some() {
+                                            let _ = window.destroy();
+                                        }
+                                    }
                                     if let Some(window) = app.get_webview_window("main") {
                                         let _ = window.destroy();
                                     }

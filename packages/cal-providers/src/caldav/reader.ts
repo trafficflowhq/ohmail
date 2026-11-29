@@ -22,14 +22,13 @@
 import { createHash } from "node:crypto";
 import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
 import { CURSOR_MAX_CHARS, MAX_PAGES_PER_CALL, MAX_PAGE_LIMIT, TOKEN_MAX_CHARS } from "../limits.js";
-import type { Answer, CalendarInfo, CalendarReader, ChangeItem, ChangePage, ChangeToken, Connection, LeftReason } from "../port.js";
-import type { ProviderRefusal } from "../refusals.js";
+import type { Answer, CalendarInfo, CalendarReader, IncompleteDiscovery, ChangeItem, ChangePage, ChangeToken, Connection, LeftReason } from "../port.js";
 import type { AdapterDeps } from "../request/index.js";
 import { hopOf } from "../request/shape.js";
 import { addressOf, finding, refuse, samePlaceAt, tlsAlone, type Refused, type Session } from "./ask.js";
 import { findHomes, findPrincipal, typedAddress, type Typed } from "./discover.js";
 import { turnHostsOf } from "./hosts.js";
-import { askHome, calendarsOf, fetchMembers, listBySync, listByTags, tagOf, type FoundMembers, type Listed, type Listing } from "./report.js";
+import { askHome, calendarsOf, collectionWriteAccess, fetchMembers, listBySync, listByTags, tagOf, type FoundMembers, type Listed, type Listing } from "./report.js";
 
 /**
  * Multiget reports one page may send. One is the rule. More are sent only where an answer was past
@@ -157,7 +156,7 @@ function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Le
 }
 
 /** Where a server says the signed-in person's calendars are, and whether the sign-in had to turn to TLS alone on the way there. */
-type Found = { readonly ok: true; readonly tlsOnly: boolean; readonly principal: string; readonly homes: readonly string[]; readonly addresses: readonly string[] } | Refused;
+type Found = { readonly ok: true; readonly tlsOnly: boolean; readonly principal: string; readonly homes: readonly string[]; readonly addresses: readonly string[]; readonly incomplete?: IncompleteDiscovery; readonly retryAfterMs: number | null } | Refused;
 
 const LOCATED = new WeakMap<Connection, Promise<Found>>();
 /** The calendar homes as they answered when a turn followed them: the origins the server keeps the calendars at in that turn. */
@@ -171,8 +170,10 @@ async function find(s: Session, typed: Typed): Promise<Found> {
   const who = await findPrincipal(finding(s), typed);
   if (!who.ok) return who;
   const homes = await findHomes(who.session, who.principal);
-  if (!homes.ok) return homes;
-  return { ok: true, tlsOnly: who.session.auth.tlsOnly, principal: who.principal, homes: homes.homes, addresses: homes.addresses };
+  const retryAfterMs = Math.max(who.retryAfterMs ?? 0, homes.retryAfterMs ?? 0) || homes.retryAfterMs;
+  if (!homes.ok) return homes.reason === "sign_in_refused" ? homes : refuse(homes.reason, retryAfterMs);
+  return { ok: true, tlsOnly: who.session.auth.tlsOnly, principal: who.principal, homes: homes.homes,
+    addresses: homes.addresses, retryAfterMs, ...((who.incomplete || homes.incomplete) && { incomplete: { retryAfterMs } }) };
 }
 
 /**
@@ -186,7 +187,7 @@ export function caldavSession(deps: AdapterDeps, c: Connection, signal: AbortSig
   if (typed === null) return refuse("address_invalid");
   const hosts = turnHostsOf(c, typed);
   const session: Session = {
-    deps, signal, hosts,
+    deps, signal, hosts, established: c.established,
     // Typed with TLS (`secured` is the TLS form of an address typed without): the password then never travels without it,
     // whatever address a server's answer or a caller's stored calendar names.
     auth: { credential: c.credential, admits: hosts.admits, tlsOnly: typed.secured === null },
@@ -197,32 +198,41 @@ export function caldavSession(deps: AdapterDeps, c: Connection, signal: AbortSig
         LOCATED.set(c, lookup);
       }
       const found = await lookup;
-      if (!found.ok) return found;
+      if (!found.ok) return refuse(found.reason, found.retryAfterMs, true);
       const to = hopOf(new URL(refused), null);
       if (hosts.admits(to)) return { ok: true, url: refused };
-      const failed = await hosts.once(async () => {
+      const lookupHomes = await hosts.once(async () => {
         // An alias can redirect to the calendar's host. Follow the principal's homes at most once per turn.
         const discover = found.tlsOnly ? tlsAlone(session) : session;
         const answered: string[] = [];
         HOMES.set(c, answered);
-        let word: ProviderRefusal | null = null;
+        let failed: Refused | null = null;
+        let incomplete = found.incomplete !== undefined;
+        let wait = found.retryAfterMs ?? 0;
         for (const home of found.homes) {
           const admitted = hosts.admits(to);
           const answer = await askHome(discover, home);
+          if (!answer.ok || c.established) wait = Math.max(wait, answer.retryAfterMs ?? 0);
           if (answer.ok) answered.push(answer.url);
           // The home that named the refused host failed: its word is the answer.
-          else if (!admitted && hosts.admits(to)) word = answer.reason;
+          else {
+            incomplete = true;
+            if (!admitted && hosts.admits(to)) failed = answer;
+          }
         }
-        return word;
+        return { failed, incomplete, retryAfterMs: wait || null };
       });
-      if (failed !== null) return refuse(failed);
+      if (lookupHomes.failed !== null) {
+        const { reason, retryAfterMs } = lookupHomes.failed;
+        return refuse(reason, reason === "sign_in_refused" ? retryAfterMs : lookupHomes.retryAfterMs, true);
+      }
       if (hosts.admits(to)) return { ok: true, url: refused };
       // The server no longer names the stored host: the same place inside a home that answered this turn.
       for (const home of HOMES.get(c) ?? []) {
         const moved = samePlaceAt(refused, home);
         if (moved !== null && hosts.admits(hopOf(new URL(moved), null))) return { ok: true, url: moved };
       }
-      return refuse("host_changed");
+      return refuse("host_changed", lookupHomes.retryAfterMs, lookupHomes.incomplete ? true : undefined);
     },
   };
   return { ok: true, typed, session };
@@ -231,6 +241,13 @@ export function caldavSession(deps: AdapterDeps, c: Connection, signal: AbortSig
 export function makeReader(deps: AdapterDeps): CalendarReader {
   const open = (c: Connection, signal: AbortSignal) => caldavSession(deps, c, signal);
   const inventories = new WeakMap<object, { readonly collection: string; readonly cursor: string; readonly listing: Listing }>();
+  const discoveryFailures = new WeakSet<Refused>();
+  function readRefusal(fault: Refused): Refused {
+    const answer = refuse(fault.reason, fault.retryAfterMs);
+    if (fault.duringDiscovery) discoveryFailures.add(answer);
+    return answer;
+  }
+
 
   async function homesOf(c: Connection, signal: AbortSignal) {
     const opened = open(c, signal);
@@ -243,23 +260,36 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
 
   return {
     provider: "caldav",
+    isDiscoveryFailure: (answer) => !answer.ok && discoveryFailures.has(answer),
+
+    async readWriteAccess(c, cal, principal, signal) {
+      const collection = addressOf(cal.id);
+      const opened = open(c, signal);
+      return collection !== null && opened.ok ? collectionWriteAccess(opened.session, collection, principal) : null;
+    },
 
     async checkSignIn(c, signal) {
       const found = await homesOf(c, signal);
       if (!found.ok) return found;
-      return { ok: true, value: { principal: found.principal, addresses: found.addresses } };
+      return { ok: true, value: { principal: found.principal, addresses: found.addresses },
+        ...(found.incomplete && { incomplete: found.incomplete }) };
     },
 
     async listCalendars(c, signal) {
       const found = await homesOf(c, signal);
       if (!found.ok) return found;
       const calendars = new Map<string, CalendarInfo>();
+      let incomplete = found.incomplete !== undefined;
+      let wait = found.retryAfterMs ?? 0;
       for (const home of found.homes) {
         const listed = await calendarsOf(found.session, home, found.principal);
-        if (!listed.ok) return listed;
+        if (c.established) wait = Math.max(wait, listed.retryAfterMs ?? 0);
+        if (!listed.ok) return refuse(listed.reason, listed.reason === "sign_in_refused" ? listed.retryAfterMs
+          : wait || listed.retryAfterMs);
+        if (!listed.complete) incomplete = true;
         for (const calendar of listed.calendars) if (!calendars.has(calendar.id)) calendars.set(calendar.id, calendar);
       }
-      return { ok: true, value: [...calendars.values()] };
+      return { ok: true, value: [...calendars.values()], ...(incomplete && { incomplete: { retryAfterMs: wait || null } }) };
     },
 
     async readChanges(c, cal, since, page, signal): Promise<Answer<ChangePage>> {
@@ -283,7 +313,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       if (way === "tags" && page.cursor === null) {
         // A round from a tag: while the collection's tag is the one the last reading ended with, nothing in it changed.
         const now = await tagOf(s, collection);
-        if (!now.ok) return now;
+        if (!now.ok) return readRefusal(now);
         if (now.tag !== null && now.tag === began.from) {
           return { ok: true, value: { mode: "whole", unchanged: true, items: [], left: [], cursor: { kind: "end", token: since }, expanded: null, refreshMs: null } };
         }
@@ -296,18 +326,18 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       else if (way === "sync") {
         const listed = await listBySync(s, collection, from);
         if (listed.ok) listing = listed.listing;
-        else if (listed.status === null || !REFUSES_THE_REPORT.has(listed.status)) return refuse(listed.reason, listed.retryAfterMs);
+        else if (listed.status === null || !REFUSES_THE_REPORT.has(listed.status)) return readRefusal(listed);
         else if (from !== "" || page.cursor !== null) return refuse("token_gone");
         else {
           // No token was named, so it is the report this collection does not take: it is read by its members' tags.
           const byTags = await listByTags(s, collection);
-          if (!byTags.ok) return refuse(byTags.reason, byTags.retryAfterMs);
+          if (!byTags.ok) return readRefusal(byTags);
           way = "tags";
           listing = byTags.listing;
         }
       } else {
         const listed = await listByTags(s, collection);
-        if (!listed.ok) return refuse(listed.reason, listed.retryAfterMs);
+        if (!listed.ok) return readRefusal(listed);
         listing = listed.listing;
       }
 
@@ -344,7 +374,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
           fetches++;
           const fetched = await fetchMembers(s, listing.url, changed, collection);
           if (fetched.ok) found = fetched.found;
-          else if (fetched.reason !== "too_large") return refuse(fetched.reason, fetched.retryAfterMs);
+          else if (fetched.reason !== "too_large") return readRefusal(fetched);
           else if (batch.length > 1) {
             // The answer was past a ceiling: half as many are asked for.
             size = Math.ceil(batch.length / 2);
@@ -382,7 +412,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       } else {
         if (checkTag) {
           const current = await tagOf(s, collection);
-          if (!current.ok) return current;
+          if (!current.ok) return readRefusal(current);
           if (current.tag !== first) return refuse("token_gone");
         }
         // A token longer than a caller keeps is none: the calendar is then read whole each round, which is slow and never wrong.

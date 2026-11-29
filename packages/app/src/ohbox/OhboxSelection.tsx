@@ -15,14 +15,21 @@ import type { OhboxBeside } from "./beside.js";
 import { OhboxMoveAsk } from "./OhboxMoveAsk.js";
 import { pickVerbs, selectionHint } from "./selection-verbs.js";
 
-export function OhboxSelection({ model, beside }: { model: OhboxListModel; beside: OhboxBeside }) {
+export function OhboxSelection({
+  model,
+  beside,
+  phone,
+}: {
+  model: OhboxListModel;
+  beside: OhboxBeside;
+  phone: boolean;
+}) {
   const t = useText("ohbox");
   const reader = useText("reader");
   const mod = useModGlyph();
   const foot = useRef<HTMLDivElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const [more, setMore] = useState(false);
-  /* The verbs the bar had no room for (the kit says which, whenever that changes): they stand behind More. */
   const [folded, setFolded] = useState<readonly string[]>([]);
   const filingHint = model.pickedReplyCopyPending ? reader("replyCopyWaiting") : undefined;
   const filingHold = filingHint ? { disabled: true, disabledHint: filingHint } : {};
@@ -67,7 +74,15 @@ export function OhboxSelection({ model, beside }: { model: OhboxListModel; besid
         keysShown={beside.keysShown}
       />
       <OhboxMoveAsk model={model} foot={foot} />
-      <Menu open={more} onClose={() => setMore(false)} anchor={foot} up right label={t("actionMore")}>
+      <Menu
+        avoidReport
+        open={more}
+        onClose={() => setMore(false)}
+        anchor={foot}
+        up
+        right
+        label={t("actionMore")}
+      >
         {/* What folded out of the bar, in the bar's order, then what only ever stands here. */}
         {verbs
           .filter((verb) => folded.includes(verb.id))
@@ -99,6 +114,8 @@ export function OhboxSelection({ model, beside }: { model: OhboxListModel; besid
         </MenuItem>
       </Menu>
       <Menu
+        portal={phone}
+        avoidReport
         open={panel?.kind === "delete"}
         onClose={close}
         anchor={foot}

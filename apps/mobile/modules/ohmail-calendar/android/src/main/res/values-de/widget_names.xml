@@ -1,0 +1,24 @@
+<resources>
+  <string name="ohcal_widget_next">Als Nächstes</string>
+  <string name="ohmail_widget_ohbox">Ohbox</string>
+  <string name="ohmail_widget_doorbell">Screener</string>
+  <string name="ohmail_widget_answer_later">Später antworten</string>
+  <string name="ohmail_widget_no_mailbox">Kein Postfach</string>
+  <string name="ohmail_widget_all_read">Alles gelesen</string>
+  <string name="ohmail_widget_answered">Alles beantwortet</string>
+  <string name="ohcal_widget_waiting">%d zu beantworten</string>
+  <string name="ohcal_widget_join">Teilnehmen</string>
+  <string name="widget_select_account">Konto</string>
+  <string name="widget_account_number">Konto %d</string>
+  <string name="widget_no_account">Kein Konto</string>
+  <string name="widget_open_mail">Namen und Betreff anzeigen</string>
+  <string name="ohmail_widget_news">News %d</string>
+  <string name="ohmail_widget_receipts">Belege %d</string>
+  <string name="ohmail_widget_later">Später %d</string>
+  <string name="widget_connect">Verbinden</string>
+  <string name="ohcal_widget_no_calendar">Kein Kalender.</string>
+  <string name="ohcal_widget_connect">Kalender verbinden</string>
+  <string name="widget_open">Öffnen</string>
+  <string name="ohmail_widget_checked">Geprüft %1$s</string>
+  <string name="ohmail_widget_offline">Offline</string>
+</resources>

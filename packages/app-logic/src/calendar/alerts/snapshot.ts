@@ -22,13 +22,17 @@ import {
   CALENDAR_SNAPSHOT_VERSION,
   SNAPSHOT_DAYS,
   SNAPSHOT_DAY_EVENTS_MAX,
+  SNAPSHOT_WEEK_RADIUS,
+  SNAPSHOT_WEEK_MARKS_PER_DAY,
   SUMMARY_AT_START,
   aheadSet,
   eventLabel,
+  cleanNoticeText,
   readCalendarSnapshot,
   type CalendarSnapshot,
   type SnapshotDay,
   type SnapshotEvent,
+  type SnapshotMonth,
   type SnapshotSummary,
   type SummaryEvent,
 } from "@ohmail/client-engine";
@@ -36,6 +40,8 @@ import type { CalendarEventRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { dayNumberOf, daySpanOf } from "../spans/days.js";
 import { occurrencesIn } from "../window.js";
+import { hueOf } from "../offers.js";
+import { verifiedCallLink } from "../call-link.js";
 import { alertsAhead, noticeClockOf, startMsOf, type AheadInput } from "./ahead.js";
 
 export interface SnapshotInput extends AheadInput {
@@ -45,6 +51,8 @@ export interface SnapshotInput extends AheadInput {
   readonly alertsOn: boolean;
   /** "Show titles on widgets". */
   readonly widgetTitles: boolean;
+  /** Add presentation data for the phone widgets without changing alert or summary labels. */
+  readonly widgetPresentation?: { readonly titles: boolean };
   /** The day's summary is switched on, and when it rings: a whole minute of the day. */
   readonly summaryOn: boolean;
   readonly summaryAt: number;
@@ -59,6 +67,13 @@ const dateOf = (day: PlainDate) => ({
   dom: day.day,
   dow: (weekdayOf(dayNumber(day)) + 1) % 7,
 });
+
+interface PresentationEvent {
+  first: number;
+  last: number;
+  event: SnapshotEvent;
+  summaryLabel: SnapshotEvent["label"];
+}
 
 /** An invitation the person has still to answer: somebody else's, waiting, not called off. */
 function waitsForAnswer(record: CalendarEventRecord, own: ReadonlySet<string>): boolean {
@@ -80,20 +95,22 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
   const monthTo = daysFromCivil(year, month, daysInMonth(year, month));
   const shownDays = Array.from({ length: SNAPSHOT_DAYS }, (_, i) => addDays(today.day, i));
   const lastDay = Math.max(monthTo, dayNumber(shownDays[SNAPSHOT_DAYS - 1]!));
+  const todayN = dayNumber(today.day);
+  const firstWeekDay = todayN - SNAPSHOT_WEEK_RADIUS;
+  const lastWeekDay = todayN + SNAPSHOT_WEEK_RADIUS;
+  const week = input.widgetPresentation !== undefined;
   const { shown } = occurrencesIn({
     events: input.events,
     calendars: input.calendars,
-    query: { from: firstOfMonth, to: addDays(firstOfMonth, lastDay - monthFrom) },
+    query: {
+      from: addDays(firstOfMonth, week ? Math.min(0, firstWeekDay - monthFrom) : 0),
+      to: addDays(firstOfMonth, (week ? Math.max(lastDay, lastWeekDay) : lastDay) - monthFrom),
+    },
     zone: input.zone,
     zones: input.zones,
   });
 
-  const listed: {
-    first: number;
-    last: number;
-    event: SnapshotEvent;
-    summaryLabel: SnapshotEvent["label"];
-  }[] = [];
+  const listed: PresentationEvent[] = [];
   for (const o of shown) {
     const { record } = o;
     const busyOnly = o.calendar.access === "busy";
@@ -107,6 +124,19 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
       record.end !== null || record.duration !== null
         ? startMsOf(o.occurrence.end, input.zone, input.zones)
         : null;
+    const hue = hueOf(o.calendar.color);
+    const widget =
+      input.widgetPresentation && !busyOnly && !record.private && label.as !== "busy"
+        ? {
+            hue: typeof hue === "number" ? hue % 360 : null,
+            title: input.widgetPresentation.titles ? cleanNoticeText(record.title) : null,
+            call:
+              !span.allDay &&
+              endMs !== null &&
+              endMs >= startMs &&
+              verifiedCallLink(record.callLink) !== null,
+          }
+        : undefined;
     listed.push({
       first: dayNumberOf(span.first)!,
       last: dayNumberOf(span.last)!,
@@ -118,6 +148,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
         endMs: endMs !== null && endMs >= startMs ? endMs : null,
         allDay: span.allDay,
         toAnswer: !busyOnly && waitsForAnswer(record, own),
+        ...(widget ? { widget } : {}),
       },
     });
   }
@@ -148,15 +179,11 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     };
   });
 
-  const marked = new Set<number>();
-  for (const l of listed)
-    for (let n = Math.max(l.first, monthFrom); n <= Math.min(l.last, monthTo); n += 1)
-      marked.add(n - monthFrom + 1);
-
   // Invitations the person still has to answer, from today to the snapshot's last day: one for each event.
-  const todayN = dayNumber(today.day);
   const toAnswer = new Set(
-    listed.filter((l) => l.last >= todayN && l.event.toAnswer).map((l) => l.event.eventId),
+    listed
+      .filter((l) => l.first <= lastDay && l.last >= todayN && l.event.toAnswer)
+      .map((l) => l.event.eventId),
   ).size;
 
   return readCalendarSnapshot({
@@ -166,10 +193,49 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
     zone: input.zone,
     alerts: alerts.alerts,
     days,
-    month: { year, month, marked: [...marked].sort((a, b) => a - b) },
+    month: { year, month, ...monthMarks(listed, monthFrom, monthTo) },
     toAnswer,
     summary: input.summaryOn ? summaryOf(input, shownDays, today.minutes, days, agendas, toAnswer) : null,
+    ...(week ? { week: weekMarks(listed, firstWeekDay, lastWeekDay) } : {}),
   });
+}
+
+function weekMarks(
+  listed: readonly PresentationEvent[],
+  start: number,
+  end: number,
+): NonNullable<CalendarSnapshot["week"]> {
+  const selected = new Set<SnapshotEvent>();
+  const timed = listed.filter(({ event }) => !event.allDay).sort((a, b) => a.event.startMs - b.event.startMs);
+  for (let day = start; day <= end; day++) {
+    const onThisDay = timed.filter(({ first, last }) => first <= day && last >= day);
+    for (const { event } of onThisDay.slice(0, SNAPSHOT_WEEK_MARKS_PER_DAY)) selected.add(event);
+  }
+  return [...selected].map(({ startMs, endMs, widget }) => ({ startMs, endMs, hue: widget?.hue ?? null }));
+}
+
+function monthMarks(
+  listed: readonly PresentationEvent[],
+  monthFrom: number,
+  monthTo: number,
+): Pick<SnapshotMonth, "marked" | "colours"> {
+  const marked = new Set<number>();
+  const monthColours = new Map<number, Set<number>>();
+  for (const l of listed) {
+    for (let n = Math.max(l.first, monthFrom); n <= Math.min(l.last, monthTo); n += 1) {
+      const day = n - monthFrom + 1;
+      marked.add(day);
+      const hue = l.event.widget?.hue;
+      if (hue === undefined || hue === null) continue;
+      const colours = monthColours.get(day) ?? new Set<number>();
+      if (colours.size < 3) colours.add(hue);
+      monthColours.set(day, colours);
+    }
+  }
+  const colours = [...monthColours]
+    .sort(([a], [b]) => a - b)
+    .map(([day, hues]) => ({ day, hues: [...hues] }));
+  return { marked: [...marked].sort((a, b) => a - b), ...(colours.length ? { colours } : {}) };
 }
 
 /** The day's summary: at its minute today, or tomorrow where today's has come, with that day's events. */

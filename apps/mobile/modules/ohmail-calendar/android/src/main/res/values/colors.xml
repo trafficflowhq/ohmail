@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The calendar widget's colours, light: the app's paper (the splash's), its two inks, and the hot dot. -->
 <resources>
-  <color name="ohcal_widget_sheet">#fbfaf9</color>
-  <color name="ohcal_widget_ink">#1d1915</color>
-  <color name="ohcal_widget_ink_2">#5c544b</color>
-  <color name="ohcal_widget_hot">#d23c2a</color>
+  <color name="ohcal_widget_sheet">#ffffff</color>
+  <color name="ohcal_widget_ink">#12100E</color>
+  <color name="ohcal_widget_ink_2">#5A534B</color>
+  <color name="ohcal_widget_hot">#1F4BFF</color>
+  <color name="ohmail_widget_hot">#F8431A</color>
+  <color name="ohmail_widget_pill">#F0EBE3</color>
+  <color name="ohcal_widget_on_hot">#FFFFFF</color>
+  <color name="ohmail_widget_on_hot">#12100E</color>
+  <color name="ohcal_widget_line">#DDD5C9</color>
+  <color name="ohmail_widget_square_read">#857C72</color>
+  <color name="ohmail_widget_square_mine">#857C72</color>
 </resources>

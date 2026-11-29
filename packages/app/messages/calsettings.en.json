@@ -22,7 +22,6 @@
       "errorSince": "Since",
       "checkState": {
         "checking": "Checking…",
-        "current": "Checked",
         "failed": "Couldn’t check"
       },
       "useCalendar": "Use ohcal",
@@ -30,6 +29,7 @@
       "addAccount": "Add account",
       "none": "No calendar account",
       "noneShort": "None",
+      "connectionsKept": "ohcal is off. Any existing calendar connections are kept.",
       "signInAgain": "Sign in again",
       "state": {
         "inStep": "In step",

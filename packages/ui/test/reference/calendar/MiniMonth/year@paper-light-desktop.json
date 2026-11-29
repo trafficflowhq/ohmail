@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 232, 214],
   "clip": [24, 24, 232, 214],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -40,19 +40,6 @@
       "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
       "fontSize": "13px",
       "fontWeight": "700",
-      "fontStyle": "normal",
-      "lineHeight": "18.2px",
-      "letterSpacing": "normal",
-      "fontVariationSettings": "normal",
-      "textTransform": "none",
-      "fontVariantNumeric": "tabular-nums",
-      "webkitLocale": "\"en\""
-    },
-    {
-      "color": "rgb(18, 16, 14)",
-      "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
-      "fontSize": "13px",
-      "fontWeight": "400",
       "fontStyle": "normal",
       "lineHeight": "18.2px",
       "letterSpacing": "normal",
@@ -238,7 +225,7 @@
       "name": "Friday 1 January 2027",
       "box": [132, 46, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -250,17 +237,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "1", "type": 2 }]
+      "text": [{ "said": "1", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Saturday 2 January 2027",
       "box": [164, 46, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -271,17 +258,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "2", "type": 2 }]
+      "text": [{ "said": "2", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Sunday 3 January 2027",
       "box": [196, 46, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -292,9 +279,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "3", "type": 2 }]
+      "text": [{ "said": "3", "type": 0 }]
     },
     {
       "role": "button",
@@ -315,7 +302,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "4", "type": 3 }]
+      "text": [{ "said": "4", "type": 2 }]
     },
     {
       "role": "button",
@@ -336,7 +323,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "5", "type": 3 }]
+      "text": [{ "said": "5", "type": 2 }]
     },
     {
       "role": "button",
@@ -357,7 +344,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "6", "type": 3 }]
+      "text": [{ "said": "6", "type": 2 }]
     },
     {
       "role": "button",
@@ -378,14 +365,14 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "7", "type": 3 }]
+      "text": [{ "said": "7", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Friday 8 January 2027",
       "box": [132, 74, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -397,17 +384,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "8", "type": 2 }]
+      "text": [{ "said": "8", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Saturday 9 January 2027",
       "box": [164, 74, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -418,17 +405,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "9", "type": 2 }]
+      "text": [{ "said": "9", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Sunday 10 January 2027",
       "box": [196, 74, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -439,9 +426,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "10", "type": 2 }]
+      "text": [{ "said": "10", "type": 0 }]
     },
     {
       "role": "button",
@@ -462,7 +449,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "11", "type": 3 }]
+      "text": [{ "said": "11", "type": 2 }]
     },
     {
       "role": "button",
@@ -483,14 +470,14 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "12", "type": 3 }]
+      "text": [{ "said": "12", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Wednesday 13 January 2027",
       "box": [68, 102, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -502,9 +489,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "13", "type": 2 }]
+      "text": [{ "said": "13", "type": 0 }]
     },
     {
       "role": "button",
@@ -525,14 +512,14 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "14", "type": 3 }]
+      "text": [{ "said": "14", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Friday 15 January 2027",
       "box": [132, 102, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -544,17 +531,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "15", "type": 2 }]
+      "text": [{ "said": "15", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Saturday 16 January 2027",
       "box": [164, 102, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -565,17 +552,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "16", "type": 2 }]
+      "text": [{ "said": "16", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Sunday 17 January 2027",
       "box": [196, 102, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -586,9 +573,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "17", "type": 2 }]
+      "text": [{ "said": "17", "type": 0 }]
     },
     {
       "role": "button",
@@ -609,7 +596,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "18", "type": 3 }]
+      "text": [{ "said": "18", "type": 2 }]
     },
     {
       "role": "button",
@@ -630,7 +617,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "19", "type": 3 }]
+      "text": [{ "said": "19", "type": 2 }]
     },
     {
       "role": "button",
@@ -651,7 +638,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "20", "type": 3 }]
+      "text": [{ "said": "20", "type": 2 }]
     },
     {
       "role": "button",
@@ -672,14 +659,14 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "21", "type": 3 }]
+      "text": [{ "said": "21", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Friday 22 January 2027",
       "box": [132, 130, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -691,17 +678,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "22", "type": 2 }]
+      "text": [{ "said": "22", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Saturday 23 January 2027",
       "box": [164, 130, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -712,17 +699,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "23", "type": 2 }]
+      "text": [{ "said": "23", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Sunday 24 January 2027",
       "box": [196, 130, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -733,9 +720,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "24", "type": 2 }]
+      "text": [{ "said": "24", "type": 0 }]
     },
     {
       "role": "button",
@@ -756,7 +743,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "25", "type": 3 }]
+      "text": [{ "said": "25", "type": 2 }]
     },
     {
       "role": "button",
@@ -777,7 +764,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "26", "type": 3 }]
+      "text": [{ "said": "26", "type": 2 }]
     },
     {
       "role": "button",
@@ -798,7 +785,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "27", "type": 3 }]
+      "text": [{ "said": "27", "type": 2 }]
     },
     {
       "role": "button",
@@ -819,7 +806,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "28", "type": 3 }]
+      "text": [{ "said": "28", "type": 2 }]
     },
     {
       "role": "button",
@@ -840,15 +827,15 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "29", "type": 3 }]
+      "text": [{ "said": "29", "type": 2 }]
     },
     {
       "role": "button",
       "name": "Saturday 30 January 2027",
       "box": [164, 158, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -859,17 +846,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "30", "type": 2 }]
+      "text": [{ "said": "30", "type": 0 }]
     },
     {
       "role": "button",
       "name": "Sunday 31 January 2027",
       "box": [196, 158, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -880,9 +867,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "31", "type": 2 }]
+      "text": [{ "said": "31", "type": 0 }]
     },
     {
       "role": "button",
@@ -995,7 +982,7 @@
       "box": [164, 186, 32, 28],
       "drawn": {
         "color": "rgb(90, 83, 75)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1016,7 +1003,7 @@
       "box": [196, 186, 32, 28],
       "drawn": {
         "color": "rgb(90, 83, 75)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1034,8 +1021,8 @@
   ],
   "loose": {
     "text": [
-      { "said": "January 2027", "type": 4 },
-      { "said": "M T W T F S S", "type": 5 }
+      { "said": "January 2027", "type": 3 },
+      { "said": "M T W T F S S", "type": 4 }
     ],
     "surfaces": [{ "box": [112.2, 14, 5.4, 5.4], "paint": 2 }]
   }

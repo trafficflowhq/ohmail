@@ -11,12 +11,12 @@
  */
 
 /**
- * Every non-`full` answer means MARKETING — except where the resume marker (`tf_resume`, Lax,
- * credential-free) says otherwise. THE GATE NEVER ROUTES A FAULT TO A WRITE: with the marker, no
+ * An ordinary anonymous visit serves marketing and a detached window serves sign-in.
+ * The resume marker (`tf_resume`, Lax, credential-free) gives either one a way back to its session. THE GATE NEVER ROUTES A FAULT TO A WRITE: with the marker, no
  * token or a CODED 401 means resume (the splash spends the refresh token); a present token the API
  * could not vouch for — timeout, network, 5xx, 429, an uncoded 401 — means `app`, whose own check
  * verifies with backoff before showing the warm mirror. A throttled token-holder is served `app` without
- * a probe. No marker: the landing, whatever the fault. `?demo=1` is answered before the cookie.
+ * a probe with the marker. `?demo=1` is answered before the cookie.
  */
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
 import { isDemoBuild, isDemoRequested } from "./demo-mode";
@@ -176,7 +176,7 @@ interface SessionBody {
 }
 
 /**
- * Decide what `/` serves. Never throws: every failure is an answer of `"marketing"`.
+ * Decide what `/` serves before any app content is drawn.
  */
 export async function resolveSurface(input: GateInput): Promise<Surface> {
   const answer = await resolveFirstPage(input);
@@ -192,6 +192,12 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   //    network — a signed-in user asking for the demo gets the demo.
   if (isDemoBuild(env) || isDemoRequested(input.search)) return "demo";
 
+  const search = new URLSearchParams(input.search);
+  const kind = search.get("window") ?? "";
+  const windowOwner = search.get("windowOwner") ?? "";
+  const anonymous: Surface = ["mail", "cal", "reader", "compose"].includes(kind) && isOwnerShaped(windowOwner)
+    ? "door" : "marketing";
+
   // 2. No usable access cookie. Two very different situations, and conflating them is
   //    exactly the production defect: a stranger, versus a signed-in customer whose
   //    fifteen-minute access cookie lapsed while a ninety-day refresh token sits in the jar.
@@ -203,7 +209,7 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   const token = input.sessionToken?.trim();
   const resumable = input.resumeMarker === true && input.apiOrigin !== null;
   const noSession = (): Surface =>
-    resumable ? "resume" : input.signedOutJustNow === true && input.apiOrigin !== null ? "door" : "marketing";
+    resumable ? "resume" : input.signedOutJustNow === true && input.apiOrigin !== null ? "door" : anonymous;
 
   // 2a. A SIGN-OUT THIS BROWSER ASKED FOR AND THE SERVER NEVER CONFIRMED: the sign-in page finishes
   //     it. Before the probe and the throttle, because the answer does not depend on the session.
@@ -220,14 +226,14 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
 
   // 3. A cookie on a deployment with no API behind it proves nothing. Answering "app"
   //    on presence alone is the one shortcut this file refuses to take.
-  if (!input.apiOrigin) return "marketing";
+  if (!input.apiOrigin) return anonymous;
 
   // 3a. The first page the edge does not ask about: the setting, a token that could be one, and the marker. The token
   //     goes nowhere; the document answered draws nothing until the browser's check has spoken.
   if (input.firstPageUnasked === true && resumable) return "app-unasked";
 
   // 3b. Throttled: no probe, and never the splash. Only a token-holder reaches this line.
-  if (input.throttled === true) return resumable ? "app" : "marketing";
+  if (input.throttled === true) return resumable ? "app" : anonymous;
 
   const fetchImpl = input.fetchImpl ?? fetch;
   const timeoutMs = input.timeoutMs ?? SESSION_TIMEOUT_MS;
@@ -253,7 +259,7 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
     // mirror behind its check; the splash would spend a rotation the jar did not need and, while the API stays
     // busy, loop into a sign-in card over a live session. Without the marker there is no
     // standing to assume a session, which also keeps this branch worthless to a cookie sprayer.
-    return resumable ? "app" : "marketing";
+    return resumable ? "app" : anonymous;
   }
 
   // A CODED 401 is the API saying this access token is dead — with the marker, the refresh token
@@ -262,17 +268,17 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   // session, so the app (see the catch). Other refusals (400, 403, 404) are answers a refresh does
   // not fix, and land on the landing.
   if (response.status === 401) {
-    if (!resumable) return "marketing";
+    if (!resumable) return anonymous;
     return (await codedRefusal(response)) ? "resume" : "app";
   }
   if ((response.status >= 500 || response.status === 429) && resumable) return "app";
-  if (response.status !== 200) return "marketing";
+  if (response.status !== 200) return anonymous;
 
   let body: SessionBody;
   try {
     body = (await response.json()) as SessionBody;
   } catch {
-    return "marketing";
+    return anonymous;
   }
 
   // `=== "full"` and not `!== "enrollment"`: an unrecognised or absent scope must fail
@@ -280,8 +286,8 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   //
   // An ENROLLMENT session must never be routed to resume either: refreshing it would not
   // make it full, and mid-onboarding belongs on `/join`, not in a resume loop.
-  if (body?.scope !== "full") return "marketing";
-  if (typeof body?.user?.userId !== "string") return "marketing";
+  if (body?.scope !== "full") return anonymous;
+  if (typeof body?.user?.userId !== "string") return anonymous;
   const account = body.user.accountId;
   return typeof account === "string" && isOwnerShaped(account) ? { account } : "app";
 }

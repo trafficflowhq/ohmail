@@ -27,6 +27,7 @@ import {
   type GridItem,
 } from "../../src/calendar/grid/index.js";
 
+import { reschedule } from "../../src/calendar/reschedule.js";
 import { occurrencesIn } from "../../src/calendar/window.js";
 import { calendarOf, invitation } from "./invitations/fixtures.js";
 
@@ -38,6 +39,18 @@ const at = (y: number, mo: number, d: number, h: number, mi = 0): EventTime =>
 const day = (y: number, mo: number, d: number): PlainDate => plainDate(y, mo, d);
 const oneDay = (items: GridItem[], d: PlainDate, zone = ZURICH) =>
   placeDays(items, [d], zone, zones).timed[0]!.map((s) => [s.item.id, s.from, s.to]);
+
+it("moves a timed trip into and out of the second repeated hour without changing its duration", () => {
+  const late = instant(Date.UTC(2026, 9, 25, 1, 30));
+  expect(reschedule(at(2026, 10, 24, 23, 30), at(2026, 10, 25, 3, 30), 0, -60, ZURICH, zones)).toEqual({
+    start: { kind: "zoned", value: "20261024T223000", zone: ZURICH },
+    end: { kind: "instant", value: "20261025T013000Z" },
+  });
+  expect(reschedule(at(2026, 10, 24, 22, 30), late, 1, 0, ZURICH, zones)).toEqual({
+    start: { kind: "zoned", value: "20261025T223000", zone: ZURICH },
+    end: { kind: "zoned", value: "20261026T033000", zone: ZURICH },
+  });
+});
 
 describe("an event across a zone's change of hour sits on its wall-clock minutes", () => {
   it("on 2026-03-29, the 23-hour day in Europe/Zurich, 01:00 to 04:00 stands from 01:00 to 04:00", () => {

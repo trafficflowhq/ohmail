@@ -60,7 +60,7 @@ export interface MonthPiece<T> {
   readonly run: boolean;
   readonly goesOnBefore: boolean;
   readonly goesOnAfter: boolean;
-  /** A timed line's start on the reader's clock, in minutes; null for a run. */
+  /** A timed event's start on the reader's clock, in minutes, only where it begins. */
   readonly startMinute: number | null;
 }
 
@@ -146,7 +146,7 @@ function weekOfItems<T>(
       run: true,
       goesOnBefore: r.x.first < start,
       goesOnAfter: r.x.last > end,
-      startMinute: null,
+      startMinute: r.x.first < start ? null : r.x.minute,
     });
   }
   for (let k = 0; k < 7; k++) {

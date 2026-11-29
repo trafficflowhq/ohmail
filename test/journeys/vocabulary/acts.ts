@@ -11,7 +11,7 @@ export interface Act {
 }
 
 /** `aria-keyshortcuts` names its first chord as the keyboard API wants it ("Shift+F", "r"). */
-async function announcedKey(target: Locator): Promise<string> {
+export async function announcedKey(target: Locator): Promise<string> {
   const keys = (await target.getAttribute("aria-keyshortcuts"))?.trim() ?? "";
   if (keys === "") throw new Error("this control announces no keyboard shortcut");
   return keys.split(/\s+/)[0]!;
@@ -19,6 +19,8 @@ async function announcedKey(target: Locator): Promise<string> {
 
 export const ACTS = {
   press: { id: "press", web: (target) => target.click() },
+  contextPress: { id: "contextPress", web: (target) => target.click({ button: "right" }) },
+  doublePress: { id: "doublePress", web: (target) => target.dblclick() },
   /**
    * Fill a box, once, and see that it holds what was typed. Words a box drops are a fault, never typed again, and never
    * printed. The person is in the box before the first letter, as a person is: the box left (a recipient line that

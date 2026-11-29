@@ -1,8 +1,13 @@
 package app.ohmail.calendar
 
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
+import android.os.PowerManager
 import java.util.UUID
 
 /** The revoked marker remains on disk until a complete replacement is published. Launch retries cleanup from it. */
@@ -10,10 +15,95 @@ internal object CalendarLive {
   private var admitted: String? = null
   private var writable: String? = null
 
+  private var lockObserverInstalled = false
+
+  fun observeDeviceLock(context: Context) = CalendarStore.locked {
+    if (lockObserverInstalled) return@locked
+    val filter = IntentFilter().apply {
+      addAction(Intent.ACTION_USER_PRESENT)
+      addAction(Intent.ACTION_CONFIGURATION_CHANGED)
+    }
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+          Intent.ACTION_USER_PRESENT, Intent.ACTION_CONFIGURATION_CHANGED -> {
+            redrawAdmitted(context)
+            MailWidgets.redraw(context)
+          }
+        }
+      }
+    }
+    val app = context.applicationContext
+    if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    else app.registerReceiver(receiver, filter)
+    lockObserverInstalled = true
+  }
+
+  fun blockedByDevice(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isInteractive != true ||
+      context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
+
+  fun setAppLock(context: Context, enabled: Boolean): Boolean = CalendarStore.locked {
+    if (!WidgetProfiles.setAppLock(context, enabled)) return@locked false
+    if (!enabled) return@locked true
+    writable = null
+    val mail = MailWidgets.clear(context)
+    val calendar = clearWidgetContent(context)
+    val widgets = CalendarWidgets.redrawAll(context, showTarget = false)
+    mail && calendar && widgets
+  }
+
+  fun fenceWidgets(context: Context, pairing: String): Boolean = CalendarStore.locked {
+    if (admitted == pairing) {
+      writable = null
+      admitted = null
+    }
+    val mail = MailWidgets.clearIfOwner(context, pairing)
+    val current = CalendarStore.active(context)
+    if (current?.generation?.pairing != pairing) return@locked mail
+    val calendar = clearWidgetContent(context)
+    val widgets = CalendarWidgets.redrawAll(context, showTarget = false)
+    mail && calendar && widgets
+  }
+
+  private fun alarmContent(snapshot: Snapshot): Snapshot = snapshot.copy(
+    days = snapshot.days.map { it.copy(events = emptyList(), more = 0) },
+    month = snapshot.month.copy(marked = emptyList(), colours = emptyMap()), toAnswer = 0, summary = null, week = null,
+  )
+
+  private fun clearWidgetContent(context: Context): Boolean {
+    val hidden = CalendarStore.revokePresentation(context)
+    val current = CalendarStore.active(context) ?: return hidden
+    val pairing = current.generation.pairing
+    val cleared = CalendarStore.write(context, pairing, alarmContent(current.snapshot))
+    if (!hidden || !cleared) return CalendarStore.revoke(context) && CalendarStore.forgetSnapshot(context, pairing)
+    return true
+  }
+
+  fun widgetPresentation(context: Context, proposed: CalendarStore.Generation?): CalendarStore.Active? = CalendarStore.locked {
+    if (!WidgetProfiles.previewAllowed(context)) return@locked null
+    if (proposed != null) {
+      if (proposed.pairing != admitted) return@locked null
+      return@locked CalendarStore.read(context, proposed.pairing)?.let { CalendarStore.Active(proposed, it) }
+    }
+    CalendarStore.presentation(context)
+  }
+
+  fun widgetTarget(context: Context): CalendarStore.Active? = CalendarStore.locked {
+    if (!WidgetProfiles.previewAllowed(context)) null
+    else CalendarStore.presentation(context)?.takeIf { it.generation.pairing == admitted }
+  }
+
   fun told(context: Context, instance: String?): Boolean = CalendarStore.locked {
     admitted = null
+    observeDeviceLock(context)
     writable = null
-    if (!LiveInstanceGate.isInstance(instance)) return@locked clean(context)
+    if (!LiveInstanceGate.isInstance(instance)) {
+      val mail = MailWidgets.clear(context)
+      return@locked clean(context) && mail
+    }
+    if (blockedByDevice(context)) return@locked false
+    if (!MailWidgets.clearIfForeign(context, instance)) return@locked false
     val current = CalendarStore.active(context)
     if (current != null && current.generation.pairing == instance) {
       val restored = CalendarAlarms.arm(context, current.generation, current.snapshot.alerts, CalendarStore.rung(context, current.generation.pairing)) &&
@@ -24,6 +114,8 @@ internal object CalendarLive {
       }
     } else if (!clean(context)) return@locked false
     admitted = instance
+    observeDeviceLock(context)
+    MailWidgets.redraw(context)
     true
   }
 
@@ -34,17 +126,19 @@ internal object CalendarLive {
   fun allows(pairing: String): Boolean = CalendarStore.locked { admitted == pairing }
 
   fun redrawAdmitted(context: Context) = CalendarStore.locked {
-    if (admitted != null) CalendarWidgets.redrawAll(context)
+    CalendarWidgets.redrawAll(context)
   }
 
   fun forget(context: Context, pairing: String): Boolean = CalendarStore.locked {
+    val mail = if (admitted == pairing || admitted == null) MailWidgets.clear(context) else true
     if (admitted == pairing) {
       admitted = null
       writable = null
     }
     val current = CalendarStore.generation(context)
-    if (current != null && current.pairing != pairing) CalendarStore.forgetPairing(context, pairing)
-    else clean(context)
+    val erased = if (current != null && current.pairing != pairing) CalendarStore.forgetPairing(context, pairing)
+      else clean(context)
+    mail && erased
   }
 
   fun clear(context: Context, pairing: String, publication: String): Boolean = CalendarStore.locked {
@@ -67,13 +161,16 @@ internal object CalendarLive {
 
   fun keep(context: Context, pairing: String, snapshot: Snapshot, publication: String?): Boolean = CalendarStore.locked {
     if (admitted != pairing || publication == null || writable != publication) return@locked false
+    if (blockedByDevice(context)) return@locked false
     writable = null
     val generation = CalendarStore.Generation(pairing, UUID.randomUUID().toString())
     val published = try {
-      CalendarStore.write(context, pairing, snapshot) &&
+      val showWidget = !WidgetProfiles.appLockEnabled(context)
+      val kept = if (showWidget) snapshot else alarmContent(snapshot)
+      CalendarStore.write(context, pairing, kept) &&
         CalendarWidgets.redrawAll(context, proposed = generation) &&
         CalendarAlarms.arm(context, generation, snapshot.alerts, CalendarStore.rung(context, pairing)) &&
-        CalendarStore.activate(context, generation)
+        CalendarStore.activate(context, generation, showWidget)
     } catch (e: Exception) {
       false
     }

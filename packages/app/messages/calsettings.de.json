@@ -22,7 +22,6 @@
       "errorSince": "Seit",
       "checkState": {
         "checking": "Wird geprüft…",
-        "current": "Geprüft",
         "failed": "Prüfung fehlgeschlagen"
       },
       "useCalendar": "ohcal verwenden",
@@ -30,6 +29,7 @@
       "addAccount": "Account hinzufügen",
       "none": "Kein Kalender-Account",
       "noneShort": "Keiner",
+      "connectionsKept": "ohcal ist ausgeschaltet. Bestehende Kalenderverbindungen bleiben erhalten.",
       "signInAgain": "Neu anmelden",
       "state": {
         "inStep": "Aktuell",

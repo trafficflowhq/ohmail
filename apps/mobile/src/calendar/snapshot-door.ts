@@ -14,12 +14,12 @@
 import { readCalendarSnapshot, type CalendarSnapshot } from "./record";
 import type { CalendarKept } from "../shell/bridge-kinds";
 import { isInstance } from "../notices/notices-port";
-import { readWidgetTarget } from "./opened";
+import { calendarWidgetPlace, readWidgetTarget } from "./opened";
 import type { CalendarNative } from "./calendar-port";
 
 export interface SnapshotDoorDeps {
   /** The calendar's native module, or null where the build has none. */
-  readonly native: Pick<CalendarNative, "keep"> & Partial<Pick<CalendarNative, "clear" | "target">> | null;
+  readonly native: Pick<CalendarNative, "keep"> & Partial<Pick<CalendarNative, "clear" | "target" | "dayTarget">> | null;
   /** The pairing this door's session is: the profile's local id. */
   readonly instance: string;
   /** The scope native minted for this session's page; null until it is minted. */
@@ -31,7 +31,7 @@ export interface SnapshotDoorDeps {
 export interface SnapshotDoor {
   /** The record as the page handed it. One that does not read closed is refused and nothing runs. */
   clear(publication: string): Promise<{ readonly calendar: CalendarKept }>;
-  target(generation: string): { readonly widget?: NonNullable<ReturnType<typeof readWidgetTarget>> };
+  target(generation: string): { readonly widget?: NonNullable<ReturnType<typeof readWidgetTarget>>; readonly widgetDay?: string; readonly widgetPlace?: string };
   keep(raw: unknown, publication?: string): Promise<{ readonly calendar: CalendarKept } | { readonly refused: "malformed" }>;
 }
 
@@ -57,6 +57,12 @@ export function snapshotDoor(deps: SnapshotDoorDeps): SnapshotDoor {
     target(generation) {
       if (!deps.live()) return {};
       try {
+        const day = deps.native?.dayTarget?.(deps.instance, generation);
+        if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) return { widgetDay: day };
+        if (typeof day === "string") {
+          const widgetPlace = calendarWidgetPlace(day);
+          if (widgetPlace !== null) return { widgetPlace };
+        }
         const widget = readWidgetTarget(deps.native?.target?.(deps.instance, generation));
         return widget === null ? {} : { widget };
       } catch {

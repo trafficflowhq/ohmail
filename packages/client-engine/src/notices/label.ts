@@ -50,6 +50,12 @@ export function cleanNoticeText(raw: string): string | null {
   return kept === 0 ? null : out;
 }
 
+/** A widget never carries a URL, address, or a possible numeric passcode in its display text. */
+export function cleanWidgetLine(raw: string): string | null {
+  const text = cleanNoticeText(raw);
+  return text && !/[@/]|\p{Nd}(?:[ -]?\p{Nd}){3}/u.test(text) ? text : null;
+}
+
 /**
  * How `event` is named in a notice. `null` for an invitation not yet shown on the calendar: it makes
  * no notice at all. `Busy` for a private event whatever the switch says. `Event` where the person

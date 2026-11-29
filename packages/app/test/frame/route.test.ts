@@ -153,6 +153,10 @@ describe("the calendar's part of the route", () => {
   it("keeps a panel it does not know and the search's words out of every other place", () => {
     expect(routeOf("#/cal/week?panel=mail").words).toEqual({});
     expect(routeOf("#/cal/week?q=lunch").words).toEqual({});
+    expect(routeOf("#/cal/week?panel=agenda&from=letter").words).toEqual({ panel: "agenda" });
+    const fromLetter = "#/cal/week?panel=new&from=letter";
+    expect(routeOf(fromLetter).words).toEqual({ panel: "new", from: "letter" });
+    expect(fragmentOf(routeOf(fromLetter))).toBe(fromLetter);
   });
 
   it("tells a calendar fragment from mail's by its first segment alone", () => {

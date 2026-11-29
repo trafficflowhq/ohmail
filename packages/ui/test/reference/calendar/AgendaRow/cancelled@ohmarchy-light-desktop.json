@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [34, 24, 400, 84],
   "clip": [34, 24, 400, 84],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "ohmarchy",
@@ -63,7 +63,10 @@
       "webkitLocale": "\"en\""
     }
   ],
-  "paints": [{ "backgroundColor": "oklch(0.59 0.099 277.3)" }, { "backgroundColor": "rgb(32, 94, 166)" }],
+  "paints": [
+    { "after.backgroundColor": "oklch(0.59 0.099 277.3)", "after.opacity": "0.88" },
+    { "backgroundColor": "rgb(32, 94, 166)" }
+  ],
   "nodes": [
     {
       "role": "button",
@@ -90,7 +93,7 @@
         { "said": "13:00–13:45 Porto · Call · Inês Carvalho", "type": 2 }
       ],
       "surfaces": [
-        { "box": [28, 36, 12, 12], "paint": 0 },
+        { "box": [28, 36, 12, 12], "paint": 0, "parts": { "after": [6, 6, 4, 12] } },
         { "box": [290.8, 28.6, 8, 8], "paint": 1 }
       ]
     }

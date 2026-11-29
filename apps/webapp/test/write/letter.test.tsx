@@ -605,9 +605,9 @@ describe("send later", () => {
     await act(async () => {
       fireEvent.click(verb(W.later.verb));
     });
-    const tomorrow = screen.getByRole("menuitem", { name: /^Tomorrow morning/ });
+    const morning = screen.getByRole("menuitem", { name: /^(This|Tomorrow) morning/ });
     await act(async () => {
-      fireEvent.click(tomorrow);
+      fireEvent.click(morning);
     });
     await rounds(10);
     const out = w.sent.filter((m) => m.kind === "mail_send") as { sendAt?: string }[];
@@ -645,12 +645,11 @@ describe("send later", () => {
     expect(first[0]!.sendAt).toBe(held);
     expect(Date.parse(first[0]!.sendAt ?? "")).toBeGreaterThan(Date.now() + 60_000);
 
-    // In the small hours, "tomorrow morning" means the coming morning on the same calendar day.
     const mornings = [
-      [noon, "2026-11-21T09:00:00.000Z"],
-      [new Date("2026-11-20T01:23:00.000Z"), "2026-11-20T09:00:00.000Z"],
+      [noon, /^Tomorrow morning/, "2026-11-21T09:00:00.000Z"],
+      [new Date("2026-11-20T01:23:00.000Z"), /^This morning/, "2026-11-20T09:00:00.000Z"],
     ] as const;
-    for (const [now, sendAt] of mornings) {
+    for (const [now, name, sendAt] of mornings) {
       await unmountWritings();
       vi.setSystemTime(now);
       const again = await mountWriting({ view: true });
@@ -660,7 +659,7 @@ describe("send later", () => {
       });
       expect(sends(again)).toBe(0);
       await act(async () => {
-        fireEvent.keyDown(screen.getByRole("menuitem", { name: /^Tomorrow morning/ }), { key: "2" });
+        fireEvent.keyDown(screen.getByRole("menuitem", { name }), { key: "2" });
       });
       await rounds(10);
       const out = again.sent.filter((m) => m.kind === "mail_send") as { sendAt?: string }[];
@@ -683,9 +682,24 @@ describe("send later", () => {
     });
     await rounds(10);
     expect(sends(w)).toBe(0);
+    const custom = () => screen.getByRole("menuitem", { name: new RegExp(W.later.pick) });
+    await act(async () => {
+      fireEvent.keyDown(custom(), { key: "Enter", ctrlKey: true });
+    });
+    await rounds(10);
+    expect(sends(w)).toBe(0);
+    expect(custom()).toBeTruthy();
+    expect(richText().getText()).toBe("For the morning.");
   });
 
   it("a time under the floor is refused in words before the wire", async () => {
+    const opened = new Date("2026-11-20T12:00:15.000Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: opened });
+    setFormatWords({ locale: () => "en", zone: () => "UTC", translatorOf: () => null });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      setFormatWords(null);
+    });
     const w = await mountWriting({ view: true });
     await typeLetter("lena@example.invalid", "Too late for this.");
     await act(async () => {
@@ -694,16 +708,45 @@ describe("send later", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(W.later.pick) }));
     });
+    const day = screen.getByLabelText<HTMLInputElement>(W.later.day);
+    const time = screen.getByLabelText(W.later.time);
+    const confirm = screen.getByRole<HTMLButtonElement>("button", { name: W.later.confirm });
+    const openedDay = day.value;
     await act(async () => {
-      fireEvent.change(screen.getByLabelText(W.later.day), { target: { value: "2020-01-01" } });
+      fireEvent.change(day, { target: { value: "2020-01-01" } });
     });
     expect(document.body.textContent).toContain(W.later.past);
-    const confirm = screen.getByRole("button", { name: W.later.confirm }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     await act(async () => {
       fireEvent.click(confirm);
     });
     await rounds(6);
+    expect(sends(w)).toBe(0);
+
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: opened });
+    await act(async () => {
+      fireEvent.change(day, { target: { value: openedDay } });
+    });
+    const enter = (value: string) => act(async () => {
+      fireEvent.change(time, { target: { value } });
+    });
+    await enter("12:02");
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByText("Earliest send time is 12:04.")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000);
+    });
+    expect(screen.getByText("Earliest send time is 12:04.")).toBeTruthy();
+    await enter("12:04");
+    expect(confirm.disabled).toBe(false);
+    await enter("12:02");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByText(W.later.past)).toBeTruthy();
+    expect(screen.queryByText("Earliest send time is 12:04.")).toBeNull();
     expect(sends(w)).toBe(0);
   });
 });

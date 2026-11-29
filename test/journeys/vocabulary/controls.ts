@@ -26,6 +26,8 @@ export interface Control {
   counted?: true;
   /** The app nests a second control of the same role and name inside this one; the outer one is meant. */
   outer?: true;
+  /** A disclosure can be identified by its expanded state even when its name is shared. */
+  disclosure?: true;
   /** The app draws this control twice in one place, for the same act; either one is it. */
   either?: true;
 }
@@ -67,16 +69,27 @@ const entries: Array<[string, Control]> = [
   c("list-trash", "listbox", "trash.title", { within: "trash-region" }),
   c("trash-letter", "option", null, { within: "list-trash", nameFrom: "visible" }),
   c("conversation", "option", null, { within: "content", nameFrom: "visible" }),
+  c("agenda-letter", "button", null, { within: "content", nameFrom: "visible", searchResult: true }),
   c("mark-all-read", "button", "markAll.aria", { within: "content" }),
 
   // The open message.
   c("reader", "region", "reader.pane"),
   c("reader-subject", "heading", null, { within: "reader", nameFrom: "visible" }),
+  c("thread-message", "button", "message.markFromRead", { within: "reader" }),
+  c("letter-link", "link", null, { within: "reader", nameFrom: "visible" }),
+  c("letter-picture", "img", null, { within: "reader", nameFrom: "visible" }),
   c("letter", "article", null, { within: "reader", nameFrom: "none" }),
   c("reply", "button", "reader.verb.reply", { within: "reader" }),
   c("forward", "button", "message.menuForward", { within: "reader" }),
+  c("mark-read", "button", "reader.verb.markRead", { within: "reader" }),
+  c("mark-read-item", "menuitem", "reader.verb.markRead", { within: "reader-more" }),
   c("mark-unread", "button", "reader.verb.markUnread", { within: "reader" }),
   c("more", "button", "reader.verb.more", { within: "reader" }),
+  c("reader-move", "button", "reader.verb.move", { within: "reader" }),
+  c("move-letter", "menuitem", "reader.verb.move", { within: "reader-more" }),
+  c("move-receipts", "menuitem", "place.receipts"),
+  c("confirm-trash", "button", "reader.verb.move", { within: "trash-question" }),
+  c("trash-question", "dialog", "reader.trashAsk"),
   c("reader-more", "menu", "reader.verb.more"),
   c("delete-letter", "menuitem", "reader.verb.delete", { within: "reader-more" }),
   c("undo", "button", "screener.toastUndo"),
@@ -87,8 +100,13 @@ const entries: Array<[string, Control]> = [
   c("show-as-text", "button", "mailBody.plain", { within: "content" }),
   c("reply-send", "button", "reply.send", { within: "reader" }),
   c("reply-body", "textbox", "write.reply.text", { within: "reader" }),
+  c("reply-people", "button", "write.reply.change", { within: "reader" }),
+  c("reply-to", "combobox", "write.to", { within: "reader" }),
 
   // Compose.
+  c("open-window", "menuitem", "frame.windows.open"),
+  c("compose-actions", "toolbar", "write.verbs"),
+  c("compose-more", "button", "frame.dock.more", { within: "compose-actions" }),
   c("compose-letter", "region", "write.letter"),
   // Write's letter: its people and its subject as the kit's Write names them (`write.to`, `write.subject`).
   c("compose-to", "combobox", "write.to", { within: "content" }),
@@ -125,8 +143,28 @@ const entries: Array<[string, Control]> = [
 
   // Mail and Calendar.
   c("products", "group", "frame.products.label"),
+  c("calendar-shelf", "button", "calendar.calendars", { disclosure: true }),
+  c("calendar-visibility", "switch", null, { nameFrom: "visible" }),
+  c("add-letter-to-calendar", "menuitem", "reader.actions.addToCalendar", { within: "reader-more" }),
+  c("calendar-new-event", "button", "calendar.create.title"),
+  c("calendar-new-form", "dialog", "calendar.create.title"),
+  c("calendar-event-title", "textbox", "calendar.create.title", { within: "calendar-new-form" }),
+  c("calendar-close-event", "button", "calendar.closeEvent", { within: "calendar-new-form" }),
+  c("calendar-invite-from-letter", "button", "calmail.inviteGuest", { within: "calendar-new-form" }),
   c("switch-calendar", "button", "frame.products.cal", { within: "products" }),
   c("switch-mail", "button", "frame.products.mail", { within: "products" }),
+
+  c("calendar-month", "button", "calendar.view.month"),
+  c("calendar-day-hours", "region", "day.hours"),
+  c("calendar-new", "button", "calendar.create.title"),
+  c("calendar-draft", "dialog", "calendar.create.title"),
+  c("calendar-draft-title", "textbox", "calendar.create.title", { within: "calendar-draft" }),
+  c("calendar-draft-start-date", "button", "calendar.create.date", { within: "calendar-draft" }),
+  c("calendar-draft-start-time", "textbox", "calendar.create.from", { within: "calendar-draft" }),
+  c("calendar-draft-end-date", "button", "calendar.create.endDate", { within: "calendar-draft" }),
+  c("calendar-draft-end-time", "textbox", "calendar.create.to", { within: "calendar-draft" }),
+  c("calendar-add", "button", "calendar.create.add", { within: "calendar-draft" }),
+  c("calendar-discard", "button", "calendar.edit.cancel", { within: "calendar-draft" }),
 
   // Settings.
   c("settings-menu", "navigation", "settings.navAria", { within: "content" }),

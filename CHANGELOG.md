@@ -21,6 +21,128 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.0.13] — 2026-11-29
+
+### Mail shows its opening screen sooner after billing
+
+When you return from hosted billing on a slow connection, the web app can show the opening screen while the mailbox styles download.
+
+### Calendar keeps account retries and search navigation clear
+
+Check now stays available after a check is requested. The account shows the time of the last successful check and explains when the provider could not be reached.
+
+Browser Back from Calendar Search returns to the previous view in one step. Back from an opened result restores the search and its query.
+
+### CalDAV calendars recover sooner after a failed check
+
+When a CalDAV account already has calendars, ohmail retries a temporary discovery failure within minutes. An incomplete calendar list keeps the saved calendars in place.
+
+### Changed
+
+- ohcal uses quieter dotted grid lines, softly shaded weekends and vertical event colour marks. The current-time line stays visible over events, and the Year and rail calendars keep their dates and multi-day bands.
+
+### Calendar keeps its visible dates
+
+- Month stays on the dates you were looking at when you click the grid or start an event.
+- Day and Week keep the same hours in view when the grid fits to a different height.
+
+### Open a recipient’s menu while writing
+
+Select a recipient in the web or desktop composer to see their full address, move them between To, Cc and Bcc, or remove them.
+
+### Open mail, calendar and drafts in their own windows
+
+On desktop and in the web app, right-click or Control-click either side of the Mail and Calendar switch to open it in its own window. Open a message from its menu or double-click the row to keep the reader beside your work. The composer’s More menu moves your draft to a window of its own.
+
+The window shortcut opens the focused message, including from Search and inside a thread. While you are writing, it moves the focused composer into its own window.
+
+Queued mail changes survive a desktop window reload, and mail sent from a composer window stays queued after it closes. Changes to mail and Calendar appear in other open windows.
+
+Opening another message window keeps the Undo for a pending Trash move. Account settings open in the main desktop window.
+
+The reader keeps the system context menu on links, images, selected text and editable fields.
+
+If an interrupted move to Trash is refused on retry, the letter stays visible in its original list.
+
+### Reopen local draft edits after another device deletes the draft
+
+When a draft disappears from another device while your edits are waiting to sync,
+Restore draft takes you back to the copy still held in this browser.
+
+### The forward editor stays open after a double-click on the warning
+
+A quick second click on Forward no longer opens the conversation behind the warning.
+
+### Mail menus stay clear of notices
+
+Choose mail actions in Ohbox, Screener and the reader while a draft recovery or Undo notice is visible.
+
+### Manual mailbox setup is easier to finish
+
+On a phone, you can read the incoming mail warning and tap Connect with Host and ports still open. If a mail server refuses a sign-in during setup, the message asks you to check both your username and password.
+
+### Organizing setup shows which mailbox will change
+
+The consent screen keeps the mailbox name readable on narrow screens and previews older unread mail under History for the chosen window. In the Screener, a mailbox awaiting setup no longer reports missing settings from another install.
+
+### Mail widgets for Android
+
+Add Ohbox, Doorbell or Answer Later to the Android home screen. Choose the account when you add a widget. The widgets show counts or recent mail from the phone's local copy. They keep sign-in codes and security notices private even when previews are enabled.
+
+### Phone mail menus keep your draft or letter in place
+
+Tapping outside Drafts More closes the menu and keeps the draft beneath it. A quick repeat tap on a letter's More button leaves the menu open.
+
+### Filing mail from the reader works on phone-sized screens
+
+Move letters from News or Receipts to Ohbox in the web reader. When a move takes a letter out of Ohbox, the reader follows your after-action setting.
+
+### More reliable composing and sending
+
+On web and desktop, pasting a screenshot into a new message or an inline reply adds it as an attachment.
+
+A quick second click or tap on Send in an inline reply or forward leaves the reader alone.
+
+### Reopen a draft when the original message moves
+
+When the original message moves or is deleted in another window, you can reopen your saved reply or forward from the recovery notice. A forward keeps a single draft even if the original moves during its first save.
+
+### Recovering a reply draft with attachments
+
+Reopened reply drafts tell you which files to attach again. You can reattach them or remove them before sending.
+
+### Restore unsent draft edits across tabs
+
+Write offers Restore for your newer local edits after another tab sends or discards the saved draft.
+
+### The Screener explains when unsubscribe depends on the sender
+
+The action bar and confirmation now say when unsubscribe depends on what the sender offers.
+
+### Send Later shows the time before you book it
+
+On web and desktop, the custom form shows the earliest available send time and says when a choice has passed. Ctrl+Enter confirms a time only while the custom form is open. On web, desktop and phones, the early-hours preset says “This morning” when it books 09:00 today.
+
+### Sent messages leave Drafts right away
+
+When sending is confirmed, the delivered message disappears from Drafts immediately, even while mail sync catches up.
+
+### Timed events across several days
+
+- Creating an event keeps the calendar view and dates you were looking at, even if you scroll during a Month drag. An open Agenda stays in view.
+- Timed events can start and end on different dates. Both dates are editable, and events that cross midnight show their duration.
+- Drag across dates to select a timed range. On a phone, hold one Month date for a whole-day draft. The calendar shows where the event starts, continues and ends.
+- Moving a timed trip keeps its elapsed duration through clock changes.
+- Editing a later occurrence keeps a timed series editable and preserves its elapsed duration when you move all events. Timed invitations name both dates, including an end at midnight.
+- A recurring resize saves the time shown in the preview across clock changes. CalDAV exceptions save the edited time on their own clock. Dragging into tomorrow keeps the original visible hours behind the draft.
+- Shortening a recurring trip to one day keeps the entered duration. Confirming a suggested end date keeps that date when you edit its time.
+- Moving an overnight draft into a repeated hour keeps its elapsed duration. Turning All day back off restores the times, including a midnight end.
+
+### Undo leaves phone actions within reach
+
+You can confirm a move to Trash or pick a reminder date while an earlier change still offers Undo. In the
+calendar event editor, Undo moves above the sheet so you can keep editing and save.
+
 ## [2.0.12] — 2026-11-28
 
 ### Writable CalDAV calendars stay usable while a connection retries
@@ -19560,7 +19682,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.12...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.13...HEAD
+[2.0.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.13
 [2.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.12
 [2.0.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.11
 [2.0.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.10

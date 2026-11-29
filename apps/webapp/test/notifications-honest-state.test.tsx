@@ -21,6 +21,7 @@ import {
   /* THE STORED VALUE the emitter reads before every notice — the only thing that actually stops
      one being drawn, and therefore what the desktop cases assert rather than the rendered pip. */
   readChannels,
+  browserNotificationHost,
   type NotificationHost,
   type PushSyncOutcome,
 } from "../app/shell/notification-settings";
@@ -226,6 +227,14 @@ describe("a platform that refuses — no switch may claim ON", () => {
   it("DENIED: names the system settings, and never tells anyone to turn it on here", async () => {
     await renderPane(hostAt("denied"));
     expect(host.textContent).toContain(settingsCopy.notifyDenied!);
+
+    await renderPane({
+      ...browserNotificationHost,
+      permission: () => "denied",
+      syncSubscription: undefined,
+    });
+    expect(host.textContent).toContain("Allow notifications for this site in your browser settings.");
+    expect(host.textContent).not.toContain(settingsCopy.notifyDenied!);
   });
 
   it("UNSUPPORTED: says so, and is not confused with a refusal", async () => {

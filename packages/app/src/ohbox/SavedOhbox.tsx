@@ -77,6 +77,7 @@ export function SavedOhboxList({
               {rows.map((row) => (
                 <div key={row.id} data-saved-row="">
                   <Row
+                    messageId={row.id}
                     who={row.who}
                     subject={row.subject}
                     preview={row.preview}

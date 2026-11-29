@@ -6,6 +6,7 @@
  * `scheme`) and `lang`. With `sec=junk` the shell's Junk window is handed, answering the state the address names. The
  * rail is the frame's fed model; the report after a press is the frame's.
  */
+import { FixtureReport } from "./report-fixture.js";
 import type { FailedAtGateDTO, ScreenerSenderDTO } from "@ohmail/wire";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -1124,7 +1125,12 @@ const RAIL: RailModel = {
 
 function List(props: PaneProps) {
   useRailModel(RAIL);
-  return <ScreenerList {...props} />;
+  return (
+    <>
+      {q.has("recovery") ? <FixtureReport /> : null}
+      <ScreenerList {...props} />
+    </>
+  );
 }
 const screener: PlaceEntry = {
   ...screenerPlace,

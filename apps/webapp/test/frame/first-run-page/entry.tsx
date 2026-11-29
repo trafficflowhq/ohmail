@@ -16,7 +16,9 @@ import "../../../app/app.css";
 import "../../../app/zero-layout.css";
 
 const NOW = new Date("2026-11-17T09:00:00.000Z");
-const seedReview = new URLSearchParams(window.location.search).has("seed-review");
+const query = new URLSearchParams(window.location.search);
+const seedReview = query.has("seed-review");
+const mailboxAddress = query.get("mailbox-address") ?? "me@example.invalid";
 const sender = "writer" + "@" + "example.invalid";
 const asked = { organize: 0, complete: 0, ai: [] as boolean[] };
 (window as unknown as { firstRunAsked: typeof asked }).firstRunAsked = asked;
@@ -26,7 +28,7 @@ let consentedAt: string | null = seedReview ? NOW.toISOString() : null;
 let importedAt: string | null = null;
 let completedAt: string | null = seedReview ? NOW.toISOString() : null;
 const mailbox = (): MailboxFacts => ({
-  id: "mb1", address: "me@example.invalid", status: "connected", errorCode: null,
+  id: "mb1", address: mailboxAddress, status: "connected", errorCode: null,
   disabledReason: null, syncBlockedReason: null, syncBlockedSince: null,
   lastSyncAt: NOW.toISOString(), createdAt: "2026-11-17T08:00:00.000Z",
   organizerRole: "organizer", organizedBy: null, organizeConsentedAt: consentedAt,

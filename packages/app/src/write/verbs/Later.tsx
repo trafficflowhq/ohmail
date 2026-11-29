@@ -3,14 +3,13 @@
  * within the files' horizon), a day and a time of the person's own (refused in words before the wire when it is
  * past or too far ahead, the night that skips the typed hour said), the zone the times are in, and, where no time
  * may stand (a forward, files a server will not keep, a file still being read), why, in place of the times.
- * While it stands, Mod+Enter schedules the time it holds (never sends now), and the digits take the presets, 4 the
- * day of one's own.
+ * Mod+Enter confirms the visible custom time. The digits take the presets, with 4 opening the custom form.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Field, FieldStack, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import { ariaShortcut, chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import "./later.css";
-import { localInputValue } from "@ohmail/app-logic/text/format";
+import { dayValue, localInputValue } from "@ohmail/app-logic/text/format";
 import {
   LATER_CHOICES,
   SCHEDULE_CHORD,
@@ -32,7 +31,7 @@ function refusalWords(t: Text, r: LaterRefusal): string | undefined {
   }
 }
 
-/** The card, standing open; it reads the clock once, when it opens. */
+/** The card anchors its booking floor and presets to the time it opens. */
 function LaterCard({
   anchor,
   onClose,
@@ -56,6 +55,8 @@ function LaterCard({
   const [typed, setTyped] = useState(() => later.seed(openedAt));
   const files = later.useFiles(true);
   const floor = later.floor(openedAt);
+  const openedDay = dayValue(new Date(openedAt).toISOString());
+  const custom = later.compose(typed, floor);
   const plan = laterPlan({
     openedAt,
     floor,
@@ -64,13 +65,12 @@ function LaterCard({
     files,
     attaching,
     presets: later.options(openedAt),
-    custom: later.compose(typed, floor),
+    custom,
   });
   const pick = (at: string): void => {
     onClose();
     onPick(at);
   };
-  const custom = later.compose(typed, floor);
   const own = useRef<HTMLInputElement | null>(null);
   const title = t("later.title");
   const refusal = plan.refusal === null ? undefined : refusalWords(t, plan.refusal);
@@ -78,10 +78,16 @@ function LaterCard({
     own.current = node;
     node?.focus({ preventScroll: true });
   }, []);
-  const handleKey = laterKeys(plan.refusal === null, plan.custom?.at ?? null, plan.presets, pick, () => {
-    if (picking) own.current?.focus({ preventScroll: true });
-    else setPicking(true);
-  });
+  const handleKey = laterKeys(
+    plan.refusal === null,
+    picking ? (plan.custom?.at ?? null) : null,
+    plan.presets,
+    pick,
+    () => {
+      if (picking) own.current?.focus({ preventScroll: true });
+      else setPicking(true);
+    },
+  );
   return (
     <Menu
       open
@@ -104,21 +110,21 @@ function LaterCard({
           <MenuNote>{refusal}</MenuNote>
         )
       ) : picking ? (
-        <>
-          <LaterFields
-            typed={typed}
-            setTyped={setTyped}
-            plan={plan}
-            shifted={custom?.shifted}
-            pick={pick}
-            dateField={dateField}
-            onBack={() => setPicking(false)}
-          />
-        </>
+        <LaterFields
+          typed={typed}
+          setTyped={setTyped}
+          plan={plan}
+          custom={custom}
+          floor={floor}
+          pick={pick}
+          dateField={dateField}
+          onBack={() => setPicking(false)}
+        />
       ) : (
         <>
           {plan.presets.map((p) => {
             const key = laterChoiceKey(p.id);
+            const label = p.id === "tomorrow" && dayValue(p.at) === openedDay ? "thisMorning" : p.id;
             return (
               <MenuItem
                 key={p.id}
@@ -127,7 +133,7 @@ function LaterCard({
                 shortcut={key}
                 onPress={() => pick(p.at)}
               >
-                {t(`later.${p.id}`)}
+                {t(`later.${label}`)}
               </MenuItem>
             );
           })}
@@ -147,7 +153,8 @@ function LaterFields({
   typed,
   setTyped,
   plan,
-  shifted,
+  custom,
+  floor,
   pick,
   dateField,
   onBack,
@@ -155,13 +162,27 @@ function LaterFields({
   typed: string;
   setTyped: (value: string) => void;
   plan: ReturnType<typeof laterPlan>;
-  shifted?: { booked: string; asked: string } | null;
+  custom: ReturnType<typeof laterPlan>["custom"];
+  floor: number;
   pick: (at: string) => void;
   dateField: (node: HTMLInputElement | null) => void;
   onBack: () => void;
 }) {
   const t = useText("write");
+  const { later } = useWriteBeside();
   const mod = useModGlyph();
+  const [, refreshClock] = useState(0);
+  const chosenAt = custom === null ? null : Date.parse(custom.at);
+  const shortLeadAt =
+    plan.customRefused === "past" && chosenAt !== null && chosenAt > Date.now() ? chosenAt : null;
+  useEffect(() => {
+    if (shortLeadAt === null) return;
+    const timer = setTimeout(() => refreshClock(Date.now()), Math.max(0, shortLeadAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [shortLeadAt]);
+  const earliest =
+    shortLeadAt === null ? null : later.label(new Date(Math.ceil(floor / 60_000) * 60_000).toISOString());
+  const shifted = custom?.shifted;
   const [day = "", clock = ""] = typed.split("T");
   const lastDay =
     plan.latest === null ? undefined : localInputValue(new Date(plan.latest).toISOString()).slice(0, 10);
@@ -189,7 +210,9 @@ function LaterFields({
           onChange={(c) => setTyped(`${day}T${c}`)}
           refusal={
             plan.customRefused === "past"
-              ? t("later.past")
+              ? earliest === null
+                ? t("later.past")
+                : t("later.earliest", { when: earliest })
               : plan.customRefused === "tooFar"
                 ? t("later.filesTooFar", { days: plan.horizonDays ?? 0 })
                 : undefined
@@ -219,8 +242,8 @@ function LaterFields({
 }
 
 /**
- * The card's keys, read inside it (the card keeps every key from what lies under it): Mod+Enter the time it holds;
- * outside its fields 1 this evening, 2 tomorrow morning, 3 Monday, 4 to a day of one's own.
+ * The card's keys, read inside it (the card keeps every key from what lies under it): Mod+Enter the visible custom time;
+ * outside its fields 1 this evening, 2 the next morning preset, 3 Monday, 4 opens the custom form.
  */
 function laterKeys(
   times: boolean,

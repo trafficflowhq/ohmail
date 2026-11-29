@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ActionPanel, ListHead, Sheet } from "@ohmail/ui/mail";
 import { composePlan, type ComposeFields } from "@ohmail/app-logic/writing/compose";
+import { joinRecipients, moveRecipient, splitRecipients } from "@ohmail/app-logic/writing/recipient-lines";
 import type { ImageQualityLevel, PicturesPort, SendSurface } from "@ohmail/app-logic/write/files";
 import type { ScheduleFiles } from "@ohmail/app-logic/write/later";
 import { InlineReply } from "../../src/reader/parts.js";
@@ -169,15 +170,9 @@ const beside: WriteBeside = {
   sendLine: (send) => (send.phase === "idle" && send.previous !== true ? null : said.line),
   sendLineValues: () => ({ size: fileSize(256 * 1024) }),
   lines: {
-    split: (value) => ({
-      chips: value
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      tail: "",
-    }),
-    join: (chips, tail) => [...chips, tail.trim()].filter(Boolean).join(", "),
-    move: () => null,
+    split: splitRecipients,
+    join: joinRecipients,
+    move: ({ rows, move }) => moveRecipient(rows, move),
     refused: (_raw, _focused, invalid) => invalid,
   },
   suggest: (typed, taken) =>
@@ -257,7 +252,14 @@ function useWritingDouble(): Writing {
   const savedHtml = sessionStorage.getItem("signature-html");
   const [compose, setCompose] = useState<ComposeFields>(() => {
     const first = letterOf(q);
-    return note === "laterforward" ? { ...first, forwardOf: "ridge-photos" } : first;
+    const settled = (row: string) => joinRecipients(splitRecipients(row + ",").chips, "");
+    return {
+      ...first,
+      to: settled(first.to),
+      cc: settled(first.cc),
+      bcc: settled(first.bcc),
+      ...(note === "laterforward" ? { forwardOf: "ridge-photos" } : {}),
+    };
   });
   const [replyBody, onReplyBody] = useState({ text: "", html: "" });
   const own = useMemo(ownOf, []);
@@ -300,7 +302,7 @@ function useWritingDouble(): Writing {
         ? { why: "sent", typedSince: true, earlier: false, kept: false }
         : null,
     composeSaveRefused: false,
-    composeResumed: false,
+    composeResumed: q.has("resumed"),
     composeWaitNote: null,
     composeCloseRefusal: null,
     composeForwardFiles: forwardFiles(compose),
@@ -355,7 +357,7 @@ function useWritingDouble(): Writing {
             inline === "forward"
               ? "forward"
               : { to: [BOOK[0]!], cc: inline === "reply-all" ? [BOOK[1]!] : [] },
-          seed: { to: BOOK[0]!.address, cc: "", bcc: "" },
+          seed: { to: joinRecipients([BOOK[0]!.address], ""), cc: "", bcc: "" },
           invalid: { to: [], cc: [], bcc: [] },
           from: composeFrom,
           subject: { value: "Workshop notes", editable: false },

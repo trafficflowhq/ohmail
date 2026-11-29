@@ -78,6 +78,36 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.13" date="2026-11-29">
+      <description>
+        <ul>
+          <li>Mail shows its opening screen sooner after billing</li>
+          <li>Calendar keeps account retries and search navigation clear</li>
+          <li>CalDAV calendars recover sooner after a failed check</li>
+          <li>Changed</li>
+          <li>Calendar keeps its visible dates</li>
+          <li>Open a recipient’s menu while writing</li>
+          <li>Open mail, calendar and drafts in their own windows</li>
+          <li>Reopen local draft edits after another device deletes the draft</li>
+          <li>The forward editor stays open after a double-click on the warning</li>
+          <li>Mail menus stay clear of notices</li>
+          <li>Manual mailbox setup is easier to finish</li>
+          <li>Organizing setup shows which mailbox will change</li>
+          <li>Mail widgets for Android</li>
+          <li>Phone mail menus keep your draft or letter in place</li>
+          <li>Filing mail from the reader works on phone-sized screens</li>
+          <li>More reliable composing and sending</li>
+          <li>Reopen a draft when the original message moves</li>
+          <li>Recovering a reply draft with attachments</li>
+          <li>Restore unsent draft edits across tabs</li>
+          <li>The Screener explains when unsubscribe depends on the sender</li>
+          <li>Send Later shows the time before you book it</li>
+          <li>Sent messages leave Drafts right away</li>
+          <li>Timed events across several days</li>
+          <li>Undo leaves phone actions within reach</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.12" date="2026-11-28">
       <description>
         <ul>
@@ -125,19 +155,6 @@
           <li>Signup counts password characters consistently</li>
           <li>Workers report database outages at startup</li>
           <li>Mail sync starts after installation and upgrade</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.8" date="2026-11-26">
-      <description>
-        <ul>
-          <li>AI requests mask punctuated passphrases</li>
-          <li>Calendar replies and sync recover after interrupted checks</li>
-          <li>Sign-in and device sign-out are more reliable</li>
-          <li>Faster navigation in large mailboxes</li>
-          <li>Phone reader, subscription and draft fixes</li>
-          <li>Hosted alerts measure the serving API</li>
-          <li>First mail import reports when mail is still missing</li>
         </ul>
       </description>
     </release>
