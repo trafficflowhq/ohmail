@@ -20,6 +20,7 @@ import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import { liveBodyLoaded, liveBodyPath, liveBodyRefused, type LiveBodyWire } from "@ohmail/app-logic/reading/live-body";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
 import { isolatedScopeOf } from "../../shell/engine-config";
+import { dayStamp } from "../../shell/format";
 import { mirrorOwnerOf } from "@ohmail/app-logic/session/sync-scheduler";
 import { sessionMayAsk, subscribeSessionRevival, subscribeSessionTruth } from "@ohmail/app-logic/session/session-truth";
 import { mailboxTotalOf } from "@ohmail/app-logic/search";
@@ -110,6 +111,7 @@ export function useAccountNotices(): readonly FrameNotice[] {
       kind: payment ? "payment" : "grace",
       hot: true,
       title: t(payment ? "paymentFailedTitle" : "trialEnded").replace(/[.]$/u, ""),
+      line: t("organizingUntil", { date: dayStamp(notice.deadline) }),
       acts: [
         { label: tf("connection.act.billing"), onPress: () => commands.go({ place: "settings", sub: "billing" }) },
         { label: tf("notice.hide"), kind: "quiet", onPress: putAway },
