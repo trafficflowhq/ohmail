@@ -13,6 +13,7 @@ export interface MonthGridDay {
   /** The day named in full. */
   label: string;
   today?: boolean;
+  weekend?: boolean;
   /** The day you picked, where it is not today. */
   picked?: boolean;
   /** A day of another month than the one the view names: it steps back. */
@@ -79,18 +80,26 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
         />
       ) : null}
       {week.days.map((d, i) => (
-        <div
-          key={d.id}
-          className="oh-mo-cell"
-          data-cal-drop-day={d.id}
-          data-cal-drop-kind="month"
-          data-out={d.outside ? "" : undefined}
-          style={{ gridColumn: i + 1 }}
-          tabIndex={props.onDateMenu ? -1 : undefined}
-          onContextMenu={props.onDateMenu ? (e) => props.onDateMenu?.(d.id, e.currentTarget, e) : undefined}
-          onPointerDown={props.onCellPointerDown ? (e) => props.onCellPointerDown?.(d.id, e) : undefined}
-          onClick={onCellPress ? () => onCellPress(d.id) : undefined}
-        />
+        <Fragment key={d.id}>
+          <span
+            aria-hidden
+            className="oh-mo-ground"
+            data-weekend={d.weekend ? "" : undefined}
+            data-out={d.outside ? "" : undefined}
+            style={{ gridColumn: `${i + 1} / span 1` }}
+          />
+          <div
+            className="oh-mo-cell"
+            data-cal-drop-day={d.id}
+            data-cal-drop-kind="month"
+            data-out={d.outside ? "" : undefined}
+            style={{ gridColumn: i + 1 }}
+            tabIndex={props.onDateMenu ? -1 : undefined}
+            onContextMenu={props.onDateMenu ? (e) => props.onDateMenu?.(d.id, e.currentTarget, e) : undefined}
+            onPointerDown={props.onCellPointerDown ? (e) => props.onCellPointerDown?.(d.id, e) : undefined}
+            onClick={onCellPress ? () => onCellPress(d.id) : undefined}
+          />
+        </Fragment>
       ))}
       {week.days.map((d, i) => (
         <div

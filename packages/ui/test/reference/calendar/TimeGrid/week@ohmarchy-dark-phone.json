@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 1392, 600],
   "clip": [24, 24, 1392, 600],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "phone",
     "face": "ohmarchy",
@@ -147,20 +147,24 @@
     { "outline": "1px dashed rgb(141, 150, 188) -1px" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 3 8c8578e2e715" },
     { "boxShadow": "oklch(0.83 0.085 151.7) 0px 0px 0px 1px inset" },
-    { "backgroundColor": "oklch(0.83 0.085 151.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 151.7)", "after.opacity": "0.88" },
     { "opacity": "0.75" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 4 b8f33a558d38" },
     { "boxShadow": "oklch(0.83 0.085 241.7) 0px 0px 0px 1px inset" },
-    { "backgroundColor": "oklch(0.83 0.085 241.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 241.7)", "after.opacity": "0.88" },
     { "boxShadow": "rgb(62, 64, 82) 0px 0px 0px 1px inset" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 3 e11d3fbc7e31" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 2 6a115827ced0" },
     { "backgroundColor": "rgb(122, 162, 247)" },
     { "boxShadow": "rgb(62, 64, 82) 0px 0px 0px 1px" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 1 541a4a0ad8ca" },
-    { "backgroundColor": "oklch(0.83 0.085 286.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 286.7)", "after.opacity": "0.88" },
     { "backgroundColor": "rgb(26, 27, 38)", "boxShadow": "rgb(66, 66, 69) 0px 0px 0px 2px" },
-    { "backgroundColor": "rgb(122, 162, 247)", "boxShadow": "rgb(26, 27, 38) 0px 0px 0px 2px" }
+    {
+      "maskImage": "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))",
+      "before.backgroundColor": "color(srgb 0.478431 0.635294 0.968627 / 0.26)"
+    },
+    { "backgroundColor": "rgb(122, 162, 247)", "borderRadius": "1px" }
   ],
   "nodes": [
     {
@@ -230,7 +234,7 @@
       "text": [{ "said": "Studio Monday", "type": 1 }],
       "surfaces": [
         { "box": [64, 382, 180.8, 26], "paint": 2 },
-        { "box": [70, 390.3, 8, 8], "paint": 3 },
+        { "box": [70, 390.3, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [225.8, 386.3, 13, 13], "paint": 4 },
         { "box": [226.8, 386.3, 13, 13], "paint": 5 }
       ]
@@ -257,7 +261,7 @@
       "text": [{ "said": "Invoices, new template", "type": 2 }],
       "surfaces": [
         { "box": [252.8, 382, 164.9, 54], "paint": 6 },
-        { "box": [258.8, 389, 8, 8], "paint": 7 }
+        { "box": [258.8, 389, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -309,7 +313,7 @@
       ],
       "surfaces": [
         { "box": [441.7, 326, 164.9, 222], "paint": 2 },
-        { "box": [447.7, 333, 8, 8], "paint": 3 }
+        { "box": [447.7, 333, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -358,7 +362,7 @@
       "text": [{ "said": "Run with Reto", "type": 5 }],
       "surfaces": [
         { "box": [630.6, 270, 180.9, 40], "paint": 6 },
-        { "box": [636.6, 278, 8, 8], "paint": 7 },
+        { "box": [636.6, 278, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [792.4, 274, 13, 13], "paint": 4 },
         { "box": [793.4, 274, 13, 13], "paint": 5 }
       ]
@@ -385,7 +389,7 @@
       "text": [{ "said": "Dentist", "type": 5 }],
       "surfaces": [
         { "box": [630.6, 410, 180.9, 68], "paint": 6 },
-        { "box": [636.6, 417, 8, 8], "paint": 7 }
+        { "box": [636.6, 417, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -410,7 +414,7 @@
       "text": [{ "said": "Glaze evening, planning call", "type": 1 }],
       "surfaces": [
         { "box": [655.9, 438, 155.5, 26], "paint": 6 },
-        { "box": [661.9, 445.8, 8, 8], "paint": 7 },
+        { "box": [661.9, 445.8, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [797.4, 447.5, 8, 8], "paint": 11 }
       ]
     },
@@ -420,7 +424,7 @@
       "box": [1008.3, 327.9, 180.9, 186.5],
       "drawn": {
         "color": "rgb(169, 177, 214)",
-        "backgroundColor": "rgb(26, 27, 38)",
+        "backgroundColor": "color(srgb 0.10902 0.112941 0.157255)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "14px",
         "fontWeight": "400",
@@ -464,7 +468,7 @@
       "surfaces": [
         { "box": [204.8, 467, 38, 24], "paint": 12 },
         { "box": [209.8, 472, 14, 14], "paint": 13 },
-        { "box": [225.8, 475, 8, 8], "paint": 7 }
+        { "box": [225.8, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -489,9 +493,9 @@
       "surfaces": [
         { "box": [369.7, 467, 62, 24], "paint": 12 },
         { "box": [374.7, 472, 14, 14], "paint": 13 },
-        { "box": [390.7, 475, 8, 8], "paint": 14 },
-        { "box": [402.7, 475, 8, 8], "paint": 3 },
-        { "box": [414.7, 475, 8, 8], "paint": 7 }
+        { "box": [390.7, 475, 8, 8], "paint": 14, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [402.7, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [414.7, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -516,7 +520,7 @@
       "surfaces": [
         { "box": [582.6, 467, 38, 24], "paint": 12 },
         { "box": [587.6, 472, 14, 14], "paint": 13 },
-        { "box": [603.6, 475, 8, 8], "paint": 3 }
+        { "box": [603.6, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -541,9 +545,9 @@
       "surfaces": [
         { "box": [747.4, 467, 62, 24], "paint": 12 },
         { "box": [752.4, 472, 14, 14], "paint": 13 },
-        { "box": [768.4, 475, 8, 8], "paint": 3 },
-        { "box": [780.4, 475, 8, 8], "paint": 14 },
-        { "box": [792.4, 475, 8, 8], "paint": 7 }
+        { "box": [768.4, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [780.4, 475, 8, 8], "paint": 14, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [792.4, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -568,9 +572,9 @@
       "surfaces": [
         { "box": [936.3, 467, 62, 24], "paint": 12 },
         { "box": [941.3, 472, 14, 14], "paint": 13 },
-        { "box": [957.3, 475, 8, 8], "paint": 7 },
-        { "box": [969.3, 475, 8, 8], "paint": 7 },
-        { "box": [981.3, 475, 8, 8], "paint": 3 }
+        { "box": [957.3, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [969.3, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [981.3, 475, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -595,7 +599,7 @@
       "surfaces": [
         { "box": [1149.1, 467, 38, 24], "paint": 12 },
         { "box": [1154.1, 472, 14, 14], "paint": 13 },
-        { "box": [1170.1, 475, 8, 8], "paint": 7 }
+        { "box": [1170.1, 475, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],
@@ -606,7 +610,9 @@
     ],
     "surfaces": [
       { "box": [0, 0, 1392, 600], "paint": 15 },
-      { "box": [245.8, 399.4, 10, 10], "paint": 16 }
+      { "box": [250.8, 404.4, 188.9, 1], "paint": 16, "parts": { "before": [0, 0, 182.9, 1] } },
+      { "box": [417.7, 404.4, 16, 1], "paint": 17 },
+      { "box": [245.8, 399.4, 10, 10], "paint": 11 }
     ]
   }
 }

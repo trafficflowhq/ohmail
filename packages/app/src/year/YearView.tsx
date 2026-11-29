@@ -84,11 +84,12 @@ export function YearView({ input, acts, edge }: YearViewProps) {
               <MiniMonth
                 size="year"
                 weekdays={letters}
-                days={m.days.map((d) => ({
+                days={m.days.map((d, index) => ({
                   id: d.id,
                   number: String(d.day),
                   label: dayLong(d.id, locale, thisYear),
                   today: d.today,
+                  weekend: (input.weekStart + index) % 7 >= 5,
                   picked: d.picked,
                   outside: d.outside,
                   busy: d.busy,

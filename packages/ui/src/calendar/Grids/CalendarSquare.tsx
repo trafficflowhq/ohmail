@@ -8,13 +8,15 @@ export interface CalendarSquareProps {
   size?: 6 | 8 | 10 | 12;
   /** A calendar that is hidden: the square is hollow. */
   hollow?: boolean;
+  /** A vertical event mark in the existing swatch slot. */
+  eventMark?: "grid" | "list";
 }
 
 /**
  * Whose it is: one square in the calendar's hue. It is decoration beside a name, never a state and
  * never a control of its own.
  */
-export function CalendarSquare({ tone, size = 8, hollow = false }: CalendarSquareProps) {
+export function CalendarSquare({ tone, size = 8, hollow = false, eventMark }: CalendarSquareProps) {
   const own = tone === undefined ? { className: "" } : toneOf(tone);
   return (
     <span
@@ -23,6 +25,7 @@ export function CalendarSquare({ tone, size = 8, hollow = false }: CalendarSquar
       data-tone={own["data-tone"]}
       data-size={size === 8 ? undefined : size}
       data-hollow={hollow ? "" : undefined}
+      data-event-mark={eventMark}
       style={tone === undefined ? undefined : toneStyle(tone)}
     />
   );

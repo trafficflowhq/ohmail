@@ -14,6 +14,7 @@ export interface MiniMonthDay {
   /** The day named in full: "Tuesday 10 November". */
   label: string;
   today?: boolean;
+  weekend?: boolean;
   /** The day you picked, where it is not today. */
   picked?: boolean;
   /** A day of the month before or after. */
@@ -121,6 +122,7 @@ export function MiniMonth({
                     data-off={d.disabled ? "" : undefined}
                     disabled={d.disabled}
                     data-today={d.today ? "" : undefined}
+                    data-weekend={d.weekend ? "" : undefined}
                     data-picked={d.picked && !d.today ? "" : undefined}
                     data-busy={d.busy ? "" : undefined}
                     data-band={
@@ -160,7 +162,7 @@ export function MiniMonth({
                     {d.marks?.length ? (
                       <span className="oh-mini-marks" aria-hidden>
                         {d.marks.map((tone, index) => (
-                          <CalendarSquare key={index} size={6} tone={tone} />
+                          <CalendarSquare key={index} size={6} tone={tone} eventMark="grid" />
                         ))}
                       </span>
                     ) : null}

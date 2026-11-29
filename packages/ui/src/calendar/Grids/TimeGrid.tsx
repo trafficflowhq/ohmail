@@ -34,6 +34,7 @@ export interface TimeGridDay {
   date: string;
   label: string;
   today?: boolean;
+  weekend?: boolean;
   /** The day you picked, where it is not today. */
   picked?: boolean;
   /** What stands in the day's hours: its chips, each placed by its own `place`. */
@@ -110,6 +111,7 @@ function Heads({
           className="oh-control oh-tg-day"
           style={{ gridColumn: dayColumn(i, crease) }}
           data-today={d.today ? "" : undefined}
+          data-weekend={d.weekend ? "" : undefined}
           data-picked={d.picked && !d.today ? "" : undefined}
           aria-label={d.label}
           aria-current={d.today ? "date" : undefined}
@@ -165,6 +167,8 @@ function Column({
       className="oh-tg-col"
       style={{ gridColumn: dayColumn(index, frame.crease) }}
       data-today={day.today ? "" : undefined}
+      data-weekend={day.weekend ? "" : undefined}
+      data-divider={index > 0 && index !== frame.crease ? "" : undefined}
     >
       <div
         ref={column}

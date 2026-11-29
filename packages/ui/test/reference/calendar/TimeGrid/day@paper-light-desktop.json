@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 420, 560],
   "clip": [24, 24, 420, 560],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -108,7 +108,12 @@
     { "outline": "1px dashed rgb(90, 83, 75) -1px", "borderRadius": "999px" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 3 8c8578e2e715" },
     { "borderRadius": "12px" },
-    { "backgroundColor": "oklch(0.6 0.14 243)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 243)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "opacity": "0.75" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 4 b8f33a558d38" },
     { "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 2px", "borderRadius": "12px" },
@@ -118,8 +123,18 @@
       "borderRadius": "999px"
     },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 1 541a4a0ad8ca" },
-    { "backgroundColor": "oklch(0.6 0.14 153)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.6 0.14 288)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 153)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 288)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "backgroundColor": "rgb(255, 255, 255)", "borderRadius": "20px" }
   ],
   "nodes": [
@@ -190,7 +205,7 @@
       "text": [{ "said": "Run with Reto", "type": 1 }],
       "surfaces": [
         { "box": [54, 266, 352, 43], "paint": 2 },
-        { "box": [61, 277, 8, 8], "paint": 3 },
+        { "box": [61, 277, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [386, 273, 13, 13], "paint": 4 },
         { "box": [387, 273, 13, 13], "paint": 5 }
       ]
@@ -217,7 +232,7 @@
       "text": [{ "said": "Dentist", "type": 1 }],
       "surfaces": [
         { "box": [54, 416, 352, 73], "paint": 2 },
-        { "box": [61, 427, 8, 8], "paint": 3 }
+        { "box": [61, 427, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -242,7 +257,7 @@
       "text": [{ "said": "Glaze evening, planning call", "type": 2 }],
       "surfaces": [
         { "box": [103.3, 446, 302.7, 28], "paint": 6 },
-        { "box": [110.3, 456, 8, 8], "paint": 3 },
+        { "box": [110.3, 456, 8, 8], "paint": 3, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [391, 456, 8, 8], "paint": 7 }
       ]
     },
@@ -269,8 +284,8 @@
       "surfaces": [
         { "box": [102.1, 535, 301.9, 20], "paint": 8 },
         { "box": [105.1, 538, 14, 14], "paint": 9 },
-        { "box": [225.7, 541, 8, 8], "paint": 10 },
-        { "box": [389, 541, 8, 8], "paint": 11 }
+        { "box": [225.7, 541, 8, 8], "paint": 10, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [389, 541, 8, 8], "paint": 11, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],

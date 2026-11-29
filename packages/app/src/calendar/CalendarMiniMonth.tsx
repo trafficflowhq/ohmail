@@ -109,6 +109,7 @@ export function CalendarMiniMonth({
             number: String(d.day),
             label: dayLong(d.id, locale, yearOf(today)),
             today: d.today,
+            weekend: mode !== "picker" && (weekStart + index) % 7 >= 5,
             picked: d.picked,
             outside: !strip && d.outside,
             busy: d.more > 0 || pieces.length > 0,

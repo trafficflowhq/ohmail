@@ -3,7 +3,7 @@
    --oh-ev-under is what the chip stands on; --oh-ev-bg is the chip's own ground in each state. */
 @layer oh {
   .oh-ev {
-    --oh-ev-under: var(--sheet);
+    --oh-ev-under: var(--oh-tg-column-ground, var(--sheet));
     --oh-ev-ring: var(--oh-cal-mark, var(--ink2));
     --oh-ev-edge: var(--oh-cal-mark, var(--ink));
     --oh-ev-bg: var(--oh-cal-tint, transparent);
@@ -311,6 +311,13 @@
     border-radius: var(--r-pill);
     font-size: var(--t-meta);
     white-space: nowrap;
+  }
+  .oh-ev[data-size="line"] > .oh-csq[data-event-mark] {
+    --oh-ev-month-mark-slot: 10px;
+    --oh-ev-month-mark-inset: -1px;
+    width: var(--oh-ev-month-mark-slot);
+    height: var(--oh-ev-month-mark-slot);
+    margin-inline: var(--oh-ev-month-mark-inset);
   }
   .oh-ev-time {
     flex: none;

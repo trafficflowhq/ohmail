@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 1392, 600],
   "clip": [24, 24, 1392, 600],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "fold",
     "face": "ohmarchy",
@@ -185,19 +185,23 @@
     { "outline": "1px dashed rgb(141, 150, 188) -1px" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 3 8c8578e2e715" },
     { "boxShadow": "oklch(0.83 0.085 151.7) 0px 0px 0px 1px inset" },
-    { "backgroundColor": "oklch(0.83 0.085 151.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 151.7)", "after.opacity": "0.88" },
     { "opacity": "0.75" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 4 b8f33a558d38" },
     { "boxShadow": "oklch(0.83 0.085 241.7) 0px 0px 0px 1px inset" },
-    { "backgroundColor": "oklch(0.83 0.085 241.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 241.7)", "after.opacity": "0.88" },
     { "boxShadow": "rgb(62, 64, 82) 0px 0px 0px 1px inset" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 3 e11d3fbc7e31" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 2 6a115827ced0" },
     { "boxShadow": "rgb(62, 64, 82) 0px 0px 0px 1px" },
     { "ink": "stroke rgb(141, 150, 188) 1.6px square miter 4; shapes 1 541a4a0ad8ca" },
-    { "backgroundColor": "oklch(0.83 0.085 286.7)" },
+    { "after.backgroundColor": "oklch(0.83 0.085 286.7)", "after.opacity": "0.88" },
     { "backgroundColor": "rgb(26, 27, 38)", "boxShadow": "rgb(66, 66, 69) 0px 0px 0px 2px" },
-    { "backgroundColor": "rgb(122, 162, 247)", "boxShadow": "rgb(26, 27, 38) 0px 0px 0px 2px" }
+    {
+      "maskImage": "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))",
+      "before.backgroundColor": "color(srgb 0.478431 0.635294 0.968627 / 0.26)"
+    },
+    { "backgroundColor": "rgb(122, 162, 247)", "borderRadius": "1px" }
   ],
   "nodes": [
     {
@@ -327,7 +331,7 @@
       "box": [1006.6, 6, 185.7, 44],
       "drawn": {
         "color": "rgb(169, 177, 214)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.10902 0.112941 0.157255)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "14px",
         "fontWeight": "400",
@@ -351,7 +355,7 @@
       "box": [1196.3, 6, 185.7, 44],
       "drawn": {
         "color": "rgb(169, 177, 214)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.10902 0.112941 0.157255)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "14px",
         "fontWeight": "400",
@@ -436,7 +440,7 @@
       "text": [{ "said": "Studio Monday", "type": 5 }],
       "surfaces": [
         { "box": [58, 448, 181.7, 28], "paint": 3 },
-        { "box": [64, 456.8, 8, 8], "paint": 4 },
+        { "box": [64, 456.8, 8, 8], "paint": 4, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [220.7, 452.8, 13, 13], "paint": 5 },
         { "box": [221.7, 452.8, 13, 13], "paint": 6 }
       ]
@@ -463,7 +467,7 @@
       "text": [{ "said": "Invoices, new template", "type": 6 }],
       "surfaces": [
         { "box": [247.7, 448, 165.7, 58], "paint": 7 },
-        { "box": [253.7, 455, 8, 8], "paint": 8 }
+        { "box": [253.7, 455, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -536,7 +540,7 @@
       "text": [{ "said": "Run with Reto", "type": 7 }],
       "surfaces": [
         { "box": [627.1, 328, 181.7, 43], "paint": 7 },
-        { "box": [633.1, 336, 8, 8], "paint": 8 },
+        { "box": [633.1, 336, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [789.8, 332, 13, 13], "paint": 5 },
         { "box": [790.8, 332, 13, 13], "paint": 6 }
       ]
@@ -563,7 +567,7 @@
       "text": [{ "said": "Dentist", "type": 7 }],
       "surfaces": [
         { "box": [627.1, 478, 181.7, 73], "paint": 7 },
-        { "box": [633.1, 485, 8, 8], "paint": 8 }
+        { "box": [633.1, 485, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -588,7 +592,7 @@
       "text": [{ "said": "Glaze evening, planning call", "type": 5 }],
       "surfaces": [
         { "box": [652.6, 508, 156.3, 28], "paint": 7 },
-        { "box": [658.6, 516.3, 8, 8], "paint": 8 },
+        { "box": [658.6, 516.3, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [794.8, 518, 8, 8], "paint": 0 }
       ]
     },
@@ -598,7 +602,7 @@
       "box": [1006.6, 390, 181.7, 200],
       "drawn": {
         "color": "rgb(169, 177, 214)",
-        "backgroundColor": "rgb(26, 27, 38)",
+        "backgroundColor": "color(srgb 0.10902 0.112941 0.157255)",
         "fontFamily": "\"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Menlo, Consolas, monospace",
         "fontSize": "14px",
         "fontWeight": "400",
@@ -642,7 +646,7 @@
       "surfaces": [
         { "box": [199.7, 571, 38, 24], "paint": 12 },
         { "box": [204.7, 576, 14, 14], "paint": 13 },
-        { "box": [220.7, 579, 8, 8], "paint": 8 }
+        { "box": [220.7, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -667,9 +671,9 @@
       "surfaces": [
         { "box": [365.4, 571, 62, 24], "paint": 12 },
         { "box": [370.4, 576, 14, 14], "paint": 13 },
-        { "box": [386.4, 579, 8, 8], "paint": 14 },
-        { "box": [398.4, 579, 8, 8], "paint": 4 },
-        { "box": [410.4, 579, 8, 8], "paint": 8 }
+        { "box": [386.4, 579, 8, 8], "paint": 14, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [398.4, 579, 8, 8], "paint": 4, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [410.4, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -694,7 +698,7 @@
       "surfaces": [
         { "box": [579.1, 571, 38, 24], "paint": 12 },
         { "box": [584.1, 576, 14, 14], "paint": 13 },
-        { "box": [600.1, 579, 8, 8], "paint": 4 }
+        { "box": [600.1, 579, 8, 8], "paint": 4, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -719,9 +723,9 @@
       "surfaces": [
         { "box": [744.8, 571, 62, 24], "paint": 12 },
         { "box": [749.8, 576, 14, 14], "paint": 13 },
-        { "box": [765.8, 579, 8, 8], "paint": 4 },
-        { "box": [777.8, 579, 8, 8], "paint": 14 },
-        { "box": [789.8, 579, 8, 8], "paint": 8 }
+        { "box": [765.8, 579, 8, 8], "paint": 4, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [777.8, 579, 8, 8], "paint": 14, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [789.8, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -746,9 +750,9 @@
       "surfaces": [
         { "box": [934.6, 571, 62, 24], "paint": 12 },
         { "box": [939.6, 576, 14, 14], "paint": 13 },
-        { "box": [955.6, 579, 8, 8], "paint": 8 },
-        { "box": [967.6, 579, 8, 8], "paint": 8 },
-        { "box": [979.6, 579, 8, 8], "paint": 4 }
+        { "box": [955.6, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [967.6, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [979.6, 579, 8, 8], "paint": 4, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -773,7 +777,7 @@
       "surfaces": [
         { "box": [1148.3, 571, 38, 24], "paint": 12 },
         { "box": [1153.3, 576, 14, 14], "paint": 13 },
-        { "box": [1169.3, 579, 8, 8], "paint": 8 }
+        { "box": [1169.3, 579, 8, 8], "paint": 8, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],
@@ -784,7 +788,9 @@
     ],
     "surfaces": [
       { "box": [0, 0, 1392, 600], "paint": 15 },
-      { "box": [240.7, 467, 10, 10], "paint": 16 }
+      { "box": [245.7, 472, 189.7, 1], "paint": 16, "parts": { "before": [0, 0, 183.7, 1] } },
+      { "box": [413.4, 472, 16, 1], "paint": 17 },
+      { "box": [240.7, 467, 10, 10], "paint": 0 }
     ]
   }
 }

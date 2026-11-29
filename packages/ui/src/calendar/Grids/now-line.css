@@ -1,10 +1,9 @@
 /* The present hour: a line across today with the dot at its head. */
 @layer oh {
   .oh-now {
-    --oh-now-w: 2px;
-    --oh-now-r: 1px;
+    --oh-now-w: var(--cal-now-width);
     --oh-now-head: 10px;
-    --oh-now-z: 3;
+    --oh-now-z: 7;
     --oh-now-pull: calc(var(--oh-now-w) / -2);
     position: absolute;
     right: calc(var(--s2) - var(--oh-now-w));
@@ -14,10 +13,14 @@
     margin-top: var(--oh-now-pull);
     pointer-events: none;
   }
+  .oh-now-base {
+    position: absolute;
+    inset: 0 0 0 calc(var(--oh-now-head) / 2);
+    background: var(--cal-now-over);
+  }
   .oh-now-stroke {
     position: absolute;
     height: 100%;
-    border-radius: var(--oh-now-r);
     background: var(--hot);
   }
   .oh-now::before {

@@ -21,6 +21,7 @@ import {
   pillChip,
   useHoursScroller,
   useTimeGrid,
+  weekdayOfDay,
   type PlainDate,
   type Segment,
   type TimeGridDay,
@@ -77,6 +78,7 @@ export function DayView(props: CalendarViewProps) {
     ...dayHead(d.day, locale),
     id: d.id,
     today: d.today,
+    weekend: weekdayOfDay(d.day) >= 5,
     cursor:
       slot?.day === d.id
         ? { minutes: slot.from, length: slot.to - slot.from }

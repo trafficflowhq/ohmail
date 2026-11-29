@@ -99,7 +99,7 @@ const LOCK = <Icon name="lock" size={16} className="oh-ev-ico" />;
 
 function lead(p: EventChipProps): ReactNode {
   if (p.state === "from-mail") return <Icon name="frommail" size={16} className="oh-ev-ico" />;
-  return p.tone === null ? null : <CalendarSquare />;
+  return p.tone === null ? null : <CalendarSquare eventMark="grid" />;
 }
 
 function tail(p: EventChipProps): ReactNode {
