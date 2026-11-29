@@ -49,7 +49,7 @@ afterAll(async () => {
 });
 
 /** The demo at an address, on a phone under a finger. The page's body is the product layout's. */
-async function demo(at: string, phone = true, look?: { face: string; colorScheme: "light" | "dark" }, touch = phone): Promise<Page> {
+async function openDemo(at: string, phone = true, look?: { face: string; colorScheme: "light" | "dark" }, touch = phone): Promise<Page> {
   const context = await browser!.newContext({
     viewport: phone ? PHONE : { width: 1440, height: 900 },
     hasTouch: touch,
@@ -75,6 +75,11 @@ async function demo(at: string, phone = true, look?: { face: string; colorScheme
     });
   });
   await page.goto(`${ORIGIN}/demo${at}`);
+  return page;
+}
+
+async function demo(...args: Parameters<typeof openDemo>): Promise<Page> {
+  const page = await openDemo(...args);
   await page.getByRole("navigation", { name: "Places" }).waitFor();
   return page;
 }
@@ -397,7 +402,7 @@ it.each(looks)("shows the keyboard's indicator in $face $colorScheme (phone: $ph
 
 describe("phone notification choices and letter reading", () => {
   it("fits the words of demo notification labels next to their switches", async () => {
-    const page = await demo("#/settings/notifications", true, { face: "paper", colorScheme: "dark" });
+    const page = await openDemo("#/settings/notifications", true, { face: "paper", colorScheme: "dark" });
     try {
       const group = page.getByRole("group", { name: "People in Ohbox" });
       const label = group.getByText("People in Ohbox", { exact: true });
@@ -426,6 +431,11 @@ describe("phone notification choices and letter reading", () => {
       const before = await toggle.getAttribute("aria-checked");
       await toggle.tap();
       expect(await toggle.getAttribute("aria-checked")).not.toBe(before);
+      // A phone Settings section takes the dock's place until Back returns to the list.
+      const places = page.getByRole("navigation", { name: "Places" });
+      expect(await places.count()).toBe(0);
+      await page.getByRole("button", { name: "Back to Settings" }).tap();
+      await places.waitFor();
     } finally {
       await page.context().close();
     }
