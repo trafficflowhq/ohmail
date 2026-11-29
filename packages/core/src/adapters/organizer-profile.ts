@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   DEFAULT_STALE_AFTER_MS, META_FOLDER, MetaEnumRefusedError, createParentFirst, enumerateMetaFolder,
   isMalformed, makeMetaFolderRef, metaReadBudget, parseClaim, withServerClock,
-  type MetaEnumCode, type MetaFolderClient,
+  type MetaEnumCode, type MetaFolderClient, type OrganizerFolderAccess,
 } from "./organizer-lease.js";
 import type { ImapDeadline } from "./imap-bounds.js";
 import { readAwayPiles } from "../away-scope.js";
@@ -1798,7 +1798,7 @@ export function makeProfileIo(
   client: ProfileImapClient,
   toServerPath: (canonical: string) => string,
   identity: MetaIdentity,
-  limits?: { maxBytes?: number; now?: () => number },
+  limits?: { maxBytes?: number; now?: () => number; folderAccess?: OrganizerFolderAccess },
 ): ProfileIo {
   assertMetaIdentity("makeProfileIo", identity);
   const maxBytes = limits?.maxBytes ?? PROFILE_BYTES_MAX_PER_FETCH;
@@ -1822,17 +1822,22 @@ export function makeProfileIo(
   // `listMeta` takes the read's one budget here; the wrapper below enters it.
   const io: ProfileIo & { listMeta(opts?: ProfileListOptions, budget?: ImapDeadline): Promise<ProfileListing> } = {
     async ensureMetaFolder(): Promise<void> {
+      const access = limits?.folderAccess;
+      access?.check();
       const at = await meta.locate();
       const found = at.row;
       if (!found) {
-        await createParentFirst(client, at.parent, "path");
-        try {
-          const info = await client.mailboxCreate(at.path);
-          const landed = (info as { path?: string } | undefined)?.path;
-          if (typeof landed === "string" && landed !== "") meta.adopt(landed);
-        } catch (err) {
-          if (!/already exists/i.test(String((err as Error).message))) throw err;
-        }
+        const create = async () => {
+          await createParentFirst(client, at.parent, "path");
+          try {
+            const info = await client.mailboxCreate(at.path);
+            const landed = (info as { path?: string } | undefined)?.path;
+            if (typeof landed === "string" && landed !== "") meta.adopt(landed);
+          } catch (err) {
+            if (!/already exists/i.test(String((err as Error).message))) throw err;
+          }
+        };
+        await (access ? access.create(create) : create());
       }
       if (!found || found.subscribed) await client.mailboxUnsubscribe(await meta.path());
     },
@@ -1847,8 +1852,11 @@ export function makeProfileIo(
      * holds a readable document; a pile of any size costs one header FETCH and one body.
      */
     async listMeta(opts?: ProfileListOptions, budget: ImapDeadline = metaReadBudget(now)): Promise<ProfileListing> {
+      const access = limits?.folderAccess;
+      access?.check();
       const metaPath = await meta.path(budget);
-      const lock = await client.getMailboxLock(metaPath);
+      const select = () => client.getMailboxLock(metaPath);
+      const lock = await (access ? access.select(select) : select());
       try {
         const claims: MetaClaimSeen[] = [];
         const out: RawProfileMessage[] = [];

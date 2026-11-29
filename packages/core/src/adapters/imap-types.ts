@@ -976,6 +976,8 @@ export interface ChangeBatch {
   hasBacklog?: boolean;
   /** Folders whose reads could not be completed. Their cursor is retried on the next poll. */
   incompleteFolders?: readonly string[];
+  /** An organizer folder was inaccessible or skipped during folder fallback, so a disappearance cannot be proved. */
+  organizerFoldersUnread?: true;
   /** A read retired the transport after earlier folders had already answered. */
   scanFailure?: Error;
   /**
@@ -1230,6 +1232,11 @@ export interface MailboxAdapter {
   capabilities(): Promise<ImapCapabilities>;
   /** Creates the `ohmail/*` tree an organizer files into; every CREATE and RENAME asks `door`. */
   ensureFolders(door: WriteDoor): Promise<void>;
+  /** A helper folder was refused and still needs a successful probe. */
+  organizerFoldersNeedCheck?(): boolean;
+  organizerFolderRefused?(folder: string): boolean;
+  /** Decline organizer work during the current folder retry delay. */
+  checkOrganizerFolders?(): void;
   /**
    * Makes ONE of {@link OHMAIL_FOLDERS} again after a filing found it gone: `made`, or `exists`
    * when it is there. Throws for any other name before a command; CREATE only, asked at `door`.

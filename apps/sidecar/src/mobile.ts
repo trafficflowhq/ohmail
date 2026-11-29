@@ -244,6 +244,7 @@ export type ClaimHereOutcome =
    */
   | "meta_folder_full"
   | "meta_undeletable"
+  | "organizer_folders_unavailable"
   /** The mailbox is at its quota on the mail server, so the gate's claim was refused for room. */
   | "mailbox_full"
   /** The gate refused this phone's clock as too far from the server's (`LeaseClockSkewError`). */
@@ -252,7 +253,7 @@ export type ClaimHereOutcome =
   | "refused";
 
 /** The lease refusals a person can act on, which the door answers under their own codes. */
-const NAMED_META_BLOCKS: ReadonlySet<string> = new Set(["meta_folder_full", "meta_undeletable", "mailbox_full", "clock_off"]);
+const NAMED_META_BLOCKS: ReadonlySet<string> = new Set(["meta_folder_full", "meta_undeletable", "mailbox_full", "clock_off", "organizer_folders_unavailable"]);
 
 /** A consent press's body, read once by the door: see `readOrganizePress`. */
 interface OrganizePress {
@@ -1619,7 +1620,9 @@ async function composePhoneEngine(
       error: NAMED_META_BLOCKS.has(op ?? "")
         ? {
           code: op,
-          message: op === "clock_off"
+          message: op === "organizer_folders_unavailable"
+            ? "the mail server refused an organizer folder; mail still syncs"
+            : op === "clock_off"
             ? "this phone's clock is too far from the mail server's to organize this mailbox"
             : op === "mailbox_full" ? "the mailbox on this mail server is full"
               : "the claim folder on this mail server cannot be read until it is fixed there",
@@ -2262,7 +2265,8 @@ async function composePhoneEngine(
       );
       if (body.error?.code === "organizer_unreadable") return "unreadable";
       const code = body.error?.code;
-      if (code === "meta_folder_full" || code === "meta_undeletable" || code === "mailbox_full" || code === "clock_off") return code;
+      if (code === "meta_folder_full" || code === "meta_undeletable" || code === "mailbox_full" || code === "clock_off"
+        || code === "organizer_folders_unavailable") return code;
       return "refused";
     }
     /* ── THE LOCAL DOOR ANSWERS 200 FOR EVERY OUTCOME, so the OUTCOME is what is read ────────

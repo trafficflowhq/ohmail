@@ -8,7 +8,7 @@ import {
   rules, recordMailboxProfileChange, type LedgerTx, parkedResumeWhere, parkedResumeSet, mailboxRowsInIdOrder,
 } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
-import { workerHeartbeats, pushSubscriptions } from "@trafficflow/db/cloud";
+import { workerHeartbeats, pushSubscriptions, reopenedSyncBlockSet } from "@trafficflow/db/cloud";
 import type { KeyProvider, OAuthTokenProvider } from "@trafficflow/core";
 import {
   buildImapAuth, oauthSmtpEndpoint, type ImapAuth, type CredMetaAuth,
@@ -1033,10 +1033,24 @@ export function makeSyncWriteFence(
 }
 
 interface FailureWriteOptions {
+  preserveOrganizerFolderBlock?: boolean;
   fence?: LeaderFence;
   now?: Date;
   retryAfter?: Date | null;
   kickAsRead?: string | null;
+}
+
+// A connection change leaves subscription closure and known folder refusals in force.
+function syncBlockAfterConnectionChange(
+  preserveOrganizerFolderBlock: boolean | undefined, reason: MailboxSyncBlockReason | null = null,
+  since: SQL | null = null,
+): { syncBlockedReason: SQL | MailboxSyncBlockReason | null; syncBlockedSince: SQL | null } {
+  if (!preserveOrganizerFolderBlock) return { syncBlockedReason: reason, syncBlockedSince: since };
+  const keep = inArray(mailboxes.syncBlockedReason, ["organizer_folders_unavailable", "account_closed"]);
+  return {
+    syncBlockedReason: sql`case when ${keep} then ${mailboxes.syncBlockedReason} else ${reason} end`,
+    syncBlockedSince: sql`case when ${keep} then ${mailboxes.syncBlockedSince} else ${since} end`,
+  };
 }
 
 function kickMatches(stamp: string | null): SQL {
@@ -1097,7 +1111,7 @@ export async function markMailboxFailed(
     // Mail migration 0029: a quarantine is an ANSWER, so the "we declined to serve this" note goes. A row
     // that said both would tell the mailbox's owner "your mailbox rejected the password" and "we could not
     // read the organizer lease" at once, and only one of those can be the reason it is not syncing.
-    syncBlockedReason: null, syncBlockedSince: null,
+    ...syncBlockAfterConnectionChange(opts.preserveOrganizerFolderBlock),
   }).where(failureWriteWhere(mailboxId, opts)).returning({ id: mailboxes.id }));
 }
 
@@ -1110,14 +1124,16 @@ export async function markMailboxFailed(
  * would render "connected" and "the mailbox rejected the password" side by side.
  */
 export async function markMailboxConnected(
-  db: WorkerDb, mailboxId: string, opts: { fence?: LeaderFence; authKickAsRead?: string | null } = {},
+  db: WorkerDb, mailboxId: string, opts: {
+    fence?: LeaderFence; authKickAsRead?: string | null; preserveOrganizerFolderBlock?: boolean;
+  } = {},
 ): Promise<boolean> {
   return applyFenced(db, mailboxId, opts.fence, (w) => w.update(mailboxes).set({
     status: "connected", errorCode: null, errorDetail: null, failedAt: null, retryCount: 0,
     retryAfter: null,
     // A successful login or sync invalidates the previous block. The roster will record
     // a new reason if the mailbox is still blocked.
-    syncBlockedReason: null, syncBlockedSince: null,
+    ...syncBlockAfterConnectionChange(opts.preserveOrganizerFolderBlock),
   }).where(and(
     lifecycleWhere(mailboxId, opts.fence),
     opts.authKickAsRead === undefined ? undefined
@@ -1281,12 +1297,8 @@ export async function markMailboxStoodDown(
     organizedByCapabilities: capabilitiesColumn(opts.by?.capabilities),
     // Standing down is not failing. See the block above.
     errorCode: null, errorDetail: null, failedAt: null, retryCount: 0,
-    // Mail 0029. `disabled_reason` is now the whole answer to "why is this mailbox not syncing",
-    // and it is a BETTER answer than any member of the sync-block set: somebody else is organizing
-    // it. A stale `lease_unreadable` beside it would be the older, weaker guess about the same
-    // mailbox. This is also the write that makes the cycle's stand-down path safe — see the note
-    // on `leaseBlocked` in `index.ts`.
-    syncBlockedReason: null, syncBlockedSince: null,
+    // The new holder answers who organizes. A folder refusal stays until the scan verifies recovery.
+    ...syncBlockAfterConnectionChange(true),
     // Mail 0039, for the same reason as the four failure columns above it: standing down is not
     // failing, so there is no attempt to schedule. A leftover backoff on a mailbox somebody else
     // is organizing would also outlive the stand-down — a user who takes this mailbox back to
@@ -1400,7 +1412,7 @@ export async function markMailboxReleased(
     ...(opts.cause === "account_parked" ? {} : {
       errorCode: null, errorDetail: null, failedAt: null, retryCount: 0, retryAfter: null,
     }),
-    syncBlockedReason: null, syncBlockedSince: null,
+    ...syncBlockAfterConnectionChange(true),
     // Mail 0088 — the fifth writer of the triple. See `markMailboxStoodDown`'s note.
     organizerEventAt: now,
     /* THE GAP WINDOW OPENS WHERE THIS TENURE'S LAST FINISHED DRAIN BEGAN (mail 0169), never after
@@ -1473,14 +1485,30 @@ export async function markMailboxSyncBlocked(
   // store carries no CHECK for it, so the membership test is the refusal on both dialects — and
   // the typed parameter is not one: this function is reachable from code the compiler never saw.
   const member = closedSetValue("mailboxes_sync_blocked_reason_shape", reason);
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const hadFolderBlock = eq(mailboxes.syncBlockedReason, "organizer_folders_unavailable");
+  const closingWithFolderBlock = reason === "account_closed" ? hadFolderBlock : sql`false`;
+  const folderRefusal = reason === "organizer_folders_unavailable";
+  const refusalWhileParked = folderRefusal ? eq(mailboxes.syncBlockedReason, "account_closed") : sql`false`;
+  const folderBlockSince = sql`coalesce(${mailboxes.organizerFolderBlockSince},
+    case when ${hadFolderBlock} then ${mailboxes.syncBlockedSince} end, ${at})`;
   return applyFenced(db, mailboxId, opts.fence, (w) => w.update(mailboxes).set({
-    syncBlockedReason: member,
-    syncBlockedSince: sql`coalesce(${mailboxes.syncBlockedSince}, ${now.toISOString()}::timestamptz)`,
-    // NOTHING ELSE. Not `status`, not `error_code`, not `error_detail`, not `failed_at`, not
-    // `retry_count`. The absence is the design — see the block above this function.
+    syncBlockedReason: sql`case when ${refusalWhileParked} then ${mailboxes.syncBlockedReason} else ${member} end`,
+    syncBlockedSince: sql`case
+      when ${closingWithFolderBlock} then ${at}
+      when ${refusalWhileParked} then ${mailboxes.syncBlockedSince}
+      when ${folderRefusal} then ${folderBlockSince}
+      else coalesce(${mailboxes.syncBlockedSince}, ${at}) end`,
+    // Track filing independently so a closure can replace the visible block while a cycle finishes.
+    organizerFolderBlockSince: reason === "account_closed" || folderRefusal ? sql`case
+      when ${closingWithFolderBlock} or ${folderRefusal} then ${folderBlockSince}
+      else ${mailboxes.organizerFolderBlockSince} end` : undefined,
   }).where(and(
     lifecycleWhere(mailboxId, opts.fence),
     opts.kickAsRead === undefined ? undefined : kickMatches(opts.kickAsRead),
+    reason === "account_closed" || folderRefusal ? undefined : sql`
+      ${mailboxes.syncBlockedReason} is distinct from 'account_closed'
+      and ${mailboxes.syncBlockedReason} is distinct from 'organizer_folders_unavailable'`,
   )).returning({ id: mailboxes.id }));
 }
 
@@ -1541,9 +1569,9 @@ async function markMailboxSoftBlocked(
     errorDetail: sql`case when ${wasAuthError} then null else ${mailboxes.errorDetail} end`,
     failedAt: sql`case when ${wasAuthError} then null else ${mailboxes.failedAt} end`,
     retryCount: sql`case when ${wasAuthError} then 0 else ${mailboxes.retryCount} end`,
-    syncBlockedReason: reason,
-    // `coalesce`: the caller repeats this while the block lasts, and the column holds its START.
-    syncBlockedSince: sql`coalesce(${mailboxes.syncBlockedSince}, ${at})`,
+    ...syncBlockAfterConnectionChange(
+      opts.preserveOrganizerFolderBlock, reason, sql`coalesce(${mailboxes.syncBlockedSince}, ${at})`,
+    ),
     ...(reason === "read_limited"
       ? { syncProgressAt: sql`case when ${mailboxes.lastSyncAt} is null then ${at} else ${mailboxes.syncProgressAt} end` }
       : {}),
@@ -1553,22 +1581,23 @@ async function markMailboxSoftBlocked(
   }).where(failureWriteWhere(mailboxId, opts)).returning({ id: mailboxes.id }));
 }
 
-/**
- * The mailbox is being served again (or is no longer ours to serve): drop the note. Called by
- * `reconcileRoster` only when the row it just read ACTUALLY CARRIES a reason, so the steady state for
- * a healthy mailbox is zero writes per pass rather than one UPDATE per mailbox per 30 seconds. It
- * cannot be folded into `markMailboxConnected`: `attach` ends with `if (mb.status !== "connected")
- * await markRecovered(mb)`, and in this entire scenario `status` IS `connected` (a declined mailbox
- * was never marked failed), so `markRecovered` never runs and a clear living only inside it would
- * never fire.
- */
+/** Clear the observed block if it still applies. Reopening restores any saved filing restriction. */
 export async function clearMailboxSyncBlock(
-  db: WorkerDb, mailboxId: string, opts: { fence?: LeaderFence } = {},
-): Promise<boolean> {
-  return applyFenced(db, mailboxId, opts.fence, (w) => w.update(mailboxes)
-    .set({ syncBlockedReason: null, syncBlockedSince: null })
-    .where(lifecycleWhere(mailboxId, opts.fence))
-    .returning({ id: mailboxes.id }));
+  db: WorkerDb, mailboxId: string, opts: { fence?: LeaderFence; reason: string },
+): Promise<Pick<EnabledMailbox, "syncBlockedReason" | "syncBlockedSince"> | undefined> {
+  let updated: Pick<EnabledMailbox, "syncBlockedReason" | "syncBlockedSince"> | undefined;
+  await applyFenced(db, mailboxId, opts.fence, async (w) => {
+    const rows = await w.update(mailboxes)
+      .set(opts.reason === "account_closed" ? reopenedSyncBlockSet() : {
+        syncBlockedReason: null, syncBlockedSince: null,
+        organizerFolderBlockSince: opts.reason === "organizer_folders_unavailable" ? null : undefined,
+      })
+      .where(and(lifecycleWhere(mailboxId, opts.fence), eq(mailboxes.syncBlockedReason, opts.reason)))
+      .returning({ id: mailboxes.id, syncBlockedReason: mailboxes.syncBlockedReason, syncBlockedSince: mailboxes.syncBlockedSince });
+    [updated] = rows;
+    return rows;
+  });
+  return updated;
 }
 
 /**
