@@ -22,19 +22,24 @@ internal data class NoticeDate(val month: Int, val dom: Int, val dow: Int)
 /** A time as numbers; `day` is "today" or "tomorrow" where `date` is null. */
 internal data class Clock(val hour: Int, val minute: Int, val day: String?, val date: NoticeDate?)
 
+internal data class WidgetEvent(val hue: Int?, val title: String?, val call: Boolean)
+
 internal data class SnapEvent(
   val eventId: String, val label: Label, val startMs: Long, val endMs: Long?, val allDay: Boolean, val toAnswer: Boolean,
+  val widget: WidgetEvent? = null,
 )
 
 internal data class SnapDay(val year: Int, val date: NoticeDate, val events: List<SnapEvent>, val more: Int)
+internal data class WeekMark(val startMs: Long, val endMs: Long?, val hue: Int?)
 
-internal data class SnapMonth(val year: Int, val month: Int, val marked: List<Int>)
+internal data class SnapMonth(val year: Int, val month: Int, val marked: List<Int>, val colours: Map<Int, List<Int>> = emptyMap())
 
 internal data class SnapSummary(val atMs: Long, val events: Int, val first: Clock?, val toAnswer: Int)
 
 internal data class Snapshot(
   val scope: String, val writtenAt: Long, val zone: String, val alerts: List<Ahead>, val days: List<SnapDay>,
   val month: SnapMonth, val toAnswer: Int, val summary: SnapSummary?,
+  val week: List<WeekMark>? = null,
 ) {
   fun hasTitles(): Boolean = alerts.any { it.label.word == "title" } ||
     days.any { day -> day.events.any { it.label.word == "title" } }
@@ -50,6 +55,7 @@ internal object CalendarSnapshot {
   const val AHEAD_ID_MAX = 160
   const val DAYS = 3
   const val DAY_EVENTS_MAX = 12
+  private const val WEEK_MARKS_MAX = 13 * 5
   const val COUNT_MAX = 9999
   const val LEAD_MAX_MIN = 40_320
   const val INSTANT_MAX_MS = 8_640_000_000_000_000L
@@ -60,6 +66,9 @@ internal object CalendarSnapshot {
   private val ID = Regex("[A-Za-z0-9._:-]{1,128}")
   private val SCOPE = Regex("[A-Za-z0-9._~-]{1,128}")
   private val ZONE = Regex("[A-Za-z0-9_+\\-/]{1,64}")
+  private val widgetPrivateText = Regex("[@/]|\\p{Nd}(?:[ -]?\\p{Nd}){3}")
+
+  fun widgetText(raw: String): String? = NoticeText.clean(raw)?.takeUnless(widgetPrivateText::containsMatchIn)
 
   /** The record `text` holds, read closed, or null. */
   fun read(text: String): Snapshot? = of(ClosedJson.read(text))
@@ -161,7 +170,9 @@ internal object CalendarSnapshot {
   }
 
   private fun event(raw: Any?): SnapEvent? {
-    val m = exactly(raw, "eventId", "label", "startMs", "endMs", "allDay", "toAnswer") ?: return null
+    val base = arrayOf("eventId", "label", "startMs", "endMs", "allDay", "toAnswer")
+    val extra = raw is Map<*, *> && raw.containsKey("widget")
+    val m = exactly(raw, *(if (extra) base + "widget" else base)) ?: return null
     val eventId = idOf(m["eventId"]) ?: return null
     val label = label(m["label"]) ?: return null
     val startMs = instant(m["startMs"]) ?: return null
@@ -169,7 +180,21 @@ internal object CalendarSnapshot {
     if (endMs != null && endMs < startMs) return null
     val allDay = flag(m["allDay"]) ?: return null
     val toAnswer = flag(m["toAnswer"]) ?: return null
-    return SnapEvent(eventId, label, startMs, endMs, allDay, toAnswer)
+    val widget = if (extra) {
+      val w = exactly(m["widget"], "hue", "title", "call") ?: return null
+      val hue = if (w["hue"] == ClosedJson.Null) null else
+        (whole(w["hue"], 0, 359) ?: return null).toInt()
+      val rawTitle = w["title"]
+      val title = if (rawTitle == ClosedJson.Null) null else {
+        val safe = (rawTitle as? String)?.let(NoticeText::clean) ?: return null
+        if (safe != rawTitle) return null
+        safe
+      }
+      val call = flag(w["call"]) ?: return null
+      if (label.word == "busy" && (title != null || call)) return null
+      WidgetEvent(hue, title, call)
+    } else null
+    return SnapEvent(eventId, label, startMs, endMs, allDay, toAnswer, widget)
   }
 
   private fun day(raw: Any?): SnapDay? {
@@ -182,12 +207,19 @@ internal object CalendarSnapshot {
   }
 
   private fun month(raw: Any?): SnapMonth? {
-    val m = exactly(raw, "year", "month", "marked") ?: return null
+    val m = exactly(raw, "year", "month", "marked") ?: exactly(raw, "year", "month", "marked", "colours") ?: return null
     val year = whole(m["year"], 1, 9999)?.toInt() ?: return null
     val month = whole(m["month"], 1, 12)?.toInt() ?: return null
     val marked = listOf(m["marked"], 31) { whole(it, 1, 31)?.toInt() } ?: return null
     for (i in 1 until marked.size) if (marked[i - 1] >= marked[i]) return null
-    return SnapMonth(year, month, marked)
+    val colours = if (!m.containsKey("colours")) emptyList() else listOf(m["colours"], 31) { rawDay ->
+      val row = exactly(rawDay, "day", "hues") ?: return@listOf null
+      val day = whole(row["day"], 1, 31)?.toInt()?.takeIf { it in marked } ?: return@listOf null
+      val hues = listOf(row["hues"], 3) { whole(it, 0, 359)?.toInt() } ?: return@listOf null
+      if (hues.isEmpty() || hues.distinct().size != hues.size) null else day to hues
+    } ?: return null
+    if (colours.zipWithNext().any { (a, b) -> a.first >= b.first }) return null
+    return SnapMonth(year, month, marked, colours.toMap())
   }
 
   private fun summary(raw: Any?): SnapSummary? {
@@ -201,7 +233,8 @@ internal object CalendarSnapshot {
 
   /** The record from a parsed value, or null. */
   fun of(raw: Any?): Snapshot? {
-    val m = exactly(raw, "v", "scope", "writtenAt", "zone", "alerts", "days", "month", "toAnswer", "summary") ?: return null
+    val fields = arrayOf("v", "scope", "writtenAt", "zone", "alerts", "days", "month", "toAnswer", "summary")
+    val m = exactly(raw, *fields) ?: exactly(raw, *(fields + "week")) ?: return null
     if (m["v"] != VERSION.toDouble()) return null
     val scope = scopeOf(m["scope"]) ?: return null
     val writtenAt = instant(m["writtenAt"]) ?: return null
@@ -211,7 +244,16 @@ internal object CalendarSnapshot {
     val month = month(m["month"]) ?: return null
     val toAnswer = whole(m["toAnswer"], 0, COUNT_MAX.toLong())?.toInt() ?: return null
     val summary = if (m["summary"] == ClosedJson.Null) null else (summary(m["summary"]) ?: return null)
-    return Snapshot(scope, writtenAt, zone, alerts, days, month, toAnswer, summary)
+    val week = if (m.containsKey("week")) listOf(m["week"], WEEK_MARKS_MAX, ::weekMark) ?: return null else null
+    return Snapshot(scope, writtenAt, zone, alerts, days, month, toAnswer, summary, week)
+  }
+
+  private fun weekMark(raw: Any?): WeekMark? {
+    val mark = exactly(raw, "startMs", "endMs", "hue") ?: return null
+    val start = instant(mark["startMs"]) ?: return null
+    val end = if (mark["endMs"] == ClosedJson.Null) null else instant(mark["endMs"])?.takeIf { it >= start } ?: return null
+    val hue = if (mark["hue"] == ClosedJson.Null) null else whole(mark["hue"], 0, 359)?.toInt() ?: return null
+    return WeekMark(start, end, hue)
   }
 
   // ── The one form the file is written in: the copy's members, in the record's own order ──────────────────────────
@@ -240,16 +282,26 @@ internal object CalendarSnapshot {
           linkedMapOf(
             "eventId" to e.eventId, "label" to labelOut(e.label), "startMs" to e.startMs,
             "endMs" to (e.endMs ?: ClosedJson.Null), "allDay" to e.allDay, "toAnswer" to e.toAnswer,
-          )
+          ).apply {
+            e.widget?.let { put("widget", mapOf(
+              "hue" to (it.hue ?: ClosedJson.Null), "title" to (it.title ?: ClosedJson.Null), "call" to it.call,
+            )) }
+          }
         },
         "more" to d.more,
       )
     },
-    "month" to linkedMapOf("year" to s.month.year, "month" to s.month.month, "marked" to s.month.marked),
+    "month" to linkedMapOf<String, Any>("year" to s.month.year, "month" to s.month.month, "marked" to s.month.marked).apply {
+      if (s.month.colours.isNotEmpty()) put("colours", s.month.colours.map { (day, hues) -> mapOf("day" to day, "hues" to hues) })
+    },
     "toAnswer" to s.toAnswer,
     "summary" to (s.summary?.let { linkedMapOf(
       "atMs" to it.atMs, "events" to it.events, "first" to (it.first?.let(::clockOut) ?: ClosedJson.Null),
       "toAnswer" to it.toAnswer,
     ) } ?: ClosedJson.Null),
-  ))
+  ).apply {
+    s.week?.let { marks -> put("week", marks.map {
+      mapOf("startMs" to it.startMs, "endMs" to (it.endMs ?: ClosedJson.Null), "hue" to (it.hue ?: ClosedJson.Null))
+    }) }
+  })
 }

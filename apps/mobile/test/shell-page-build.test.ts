@@ -926,14 +926,21 @@ describe("the built page in a browser", () => {
     } finally { await close(); }
   }, 120_000);
 
-  it("keeps Calendar notification and widget titles private on the phone", async () => {
+  it("keeps phone calendar titles private by default and lets the account opt in for widgets", async () => {
     const { page, close } = await drawn({
       ...CONFIG, app: "ohcal", language: "en", place: "#/cal/calendars/notifications", notifications: "granted",
     });
     try {
       await browserExpect(page.getByRole("switch", { name: "An alert", exact: true })).toBeVisible();
-      await browserExpect(page.getByRole("switch", { name: /show titles/i })).toHaveCount(0);
-      await browserExpect(page.getByText("Reminders and widgets show no event details.", { exact: true })).toBeVisible();
+      await browserExpect(page.getByRole("switch", { name: "Show titles in notifications", exact: true })).toHaveCount(0);
+      const titles = page.getByRole("switch", { name: "Show titles on widgets", exact: true });
+      await browserExpect(titles).toHaveAttribute("aria-checked", "false");
+      await browserExpect(page.getByText("Reminders always keep event details private.", { exact: true })).toBeVisible();
+      await titles.click();
+      await page.reload();
+      await browserExpect(titles).toHaveAttribute("aria-checked", "true");
+      await titles.click();
+      await browserExpect(titles).toHaveAttribute("aria-checked", "false");
     } finally { await close(); }
   }, 120_000);
 

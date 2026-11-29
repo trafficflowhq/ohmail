@@ -20,19 +20,58 @@ struct CalDate: Equatable { let month: Int; let dom: Int; let dow: Int }
 /// A time as numbers; `day` is "today" or "tomorrow" where `date` is nil.
 struct CalClock: Equatable { let hour: Int; let minute: Int; let day: String?; let date: CalDate? }
 
+struct CalWidgetEvent: Equatable {
+  let hue: Int?; let title: String?; let call: Bool
+}
+
 struct CalEvent: Equatable {
   let eventId: String; let label: CalLabel; let startMs: Int64; let endMs: Int64?; let allDay: Bool; let toAnswer: Bool
+  var widget: CalWidgetEvent? = nil
 }
 
 struct CalDay: Equatable { let year: Int; let date: CalDate; let events: [CalEvent]; let more: Int }
 
-struct CalMonth: Equatable { let year: Int; let month: Int; let marked: [Int] }
+struct CalMonth: Equatable {
+  let year: Int
+  let month: Int
+  let marked: [Int]
+  var colours: [MonthColour] = []
+
+  struct MonthColour: Codable, Equatable {
+    let day: Int
+    let hues: [Int]
+  }
+}
 
 struct CalSummary: Equatable { let atMs: Int64; let events: Int; let first: CalClock?; let toAnswer: Int }
+
+struct CalWeekMark: Codable, Equatable {
+  let begins: Int64
+  let ends: Int64?
+  let hue: Int?
+
+  init(begins: Int64, ends: Int64?, hue: Int?) {
+    self.begins = begins; self.ends = ends; self.hue = hue
+  }
+
+  // The App Group projection uses a compact tuple to leave room for dense timed weeks.
+  init(from decoder: Decoder) throws {
+    let values = try [Int64?](from: decoder)
+    guard values.count == 3, let start = values[0], (0...CalendarRecord.instantMaxMs).contains(start),
+          values[1].map({ (start...CalendarRecord.instantMaxMs).contains($0) }) ?? true,
+          values[2].map({ (0...359).contains($0) }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+    self.init(begins: start, ends: values[1], hue: values[2].map(Int.init))
+  }
+
+  func encode(to encoder: Encoder) throws {
+    try [begins, ends, hue.map(Int64.init)].encode(to: encoder)
+  }
+}
 
 struct CalSnapshot: Equatable {
   let scope: String; let writtenAt: Int64; let zone: String; let alerts: [CalAhead]; let days: [CalDay]
   let month: CalMonth; let toAnswer: Int; let summary: CalSummary?
+  let week: [CalWeekMark]?
 
   var hasTitles: Bool {
     alerts.contains { $0.label.word == "title" } || days.contains { day in day.events.contains { $0.label.word == "title" } }
@@ -47,6 +86,7 @@ enum CalendarRecord {
   static let instantMaxMs: Int64 = 8_640_000_000_000_000
   /// The longest text read: far past the largest record a page writes.
   static let most = 262_144
+  private static let weekMarksMax = 13 * 5
   static let acts = ["join", "again"]
   private static let titleInMax = 1024
 
@@ -170,8 +210,16 @@ enum CalendarRecord {
     return CalClock(hour: Int(hour), minute: Int(minute), day: nil, date: d)
   }
 
+  static func widgetText(_ value: String) -> String? {
+    guard let line = label(["as": "title", "text": value])?.text,
+          line.range(of: #"[@/]|\p{Nd}(?:[ -]?\p{Nd}){3}"#, options: .regularExpression) == nil else { return nil }
+    return line
+  }
+
   private static func event(_ raw: Any?) -> CalEvent? {
-    guard let m = exactly(raw, ["eventId", "label", "startMs", "endMs", "allDay", "toAnswer"]),
+    let base = ["eventId", "label", "startMs", "endMs", "allDay", "toAnswer"]
+    let extra = (raw as? [String: Any])?["widget"] != nil
+    guard let m = exactly(raw, extra ? base + ["widget"] : base),
           let eventId = idOf(m["eventId"]), let label = label(m["label"]), let startMs = instant(m["startMs"]),
           let allDay = flag(m["allDay"]), let toAnswer = flag(m["toAnswer"]) else { return nil }
     var endMs: Int64? = nil
@@ -179,7 +227,24 @@ enum CalendarRecord {
       guard let end = instant(m["endMs"]), end >= startMs else { return nil }
       endMs = end
     }
-    return CalEvent(eventId: eventId, label: label, startMs: startMs, endMs: endMs, allDay: allDay, toAnswer: toAnswer)
+    var widget: CalWidgetEvent? = nil
+    if extra {
+      guard let w = exactly(m["widget"], ["hue", "title", "call"]), let call = flag(w["call"]) else { return nil }
+      var hue: Int? = nil
+      if !isNull(w["hue"]) {
+        guard let value = whole(w["hue"], 0, 359) else { return nil }
+        hue = Int(value)
+      }
+      var title: String? = nil
+      if !isNull(w["title"]) {
+        guard let value = w["title"] as? String,
+              Self.label(["as": "title", "text": value])?.text == value else { return nil }
+        title = value
+      }
+      if label.word == "busy" && (title != nil || call) { return nil }
+      widget = .init(hue: hue, title: title, call: call)
+    }
+    return CalEvent(eventId: eventId, label: label, startMs: startMs, endMs: endMs, allDay: allDay, toAnswer: toAnswer, widget: widget)
   }
 
   private static func day(_ raw: Any?) -> CalDay? {
@@ -190,11 +255,23 @@ enum CalendarRecord {
   }
 
   private static func monthOf(_ raw: Any?) -> CalMonth? {
-    guard let m = exactly(raw, ["year", "month", "marked"]), let year = whole(m["year"], 1, 9999),
+    guard let m = exactly(raw, ["year", "month", "marked"]) ?? exactly(raw, ["year", "month", "marked", "colours"]), let year = whole(m["year"], 1, 9999),
           let month = whole(m["month"], 1, 12),
           let marked = list(m["marked"], 31, { whole($0, 1, 31).map { Int($0) } }) else { return nil }
     for i in marked.indices.dropFirst() where marked[i - 1] >= marked[i] { return nil }
-    return CalMonth(year: Int(year), month: Int(month), marked: marked)
+    var colours: [CalMonth.MonthColour] = []
+    if let rawColours = m["colours"] {
+      guard let read = list(rawColours, 31, { item -> CalMonth.MonthColour? in
+        guard let row = exactly(item, ["day", "hues"]), let day = whole(row["day"], 1, 31),
+              marked.contains(Int(day)),
+              let hues = list(row["hues"], 3, { whole($0, 0, 359).map(Int.init) }),
+              !hues.isEmpty, Set(hues).count == hues.count else { return nil }
+        return CalMonth.MonthColour(day: Int(day), hues: hues)
+      }) else { return nil }
+      for i in read.indices.dropFirst() where read[i - 1].day >= read[i].day { return nil }
+      colours = read
+    }
+    return CalMonth(year: Int(year), month: Int(month), marked: marked, colours: colours)
   }
 
   private static func summaryOf(_ raw: Any?) -> CalSummary? {
@@ -210,7 +287,8 @@ enum CalendarRecord {
 
   /// The record from a parsed value, or nil.
   static func of(_ raw: Any?) -> CalSnapshot? {
-    guard let m = exactly(raw, ["v", "scope", "writtenAt", "zone", "alerts", "days", "month", "toAnswer", "summary"]),
+    let fields = ["v", "scope", "writtenAt", "zone", "alerts", "days", "month", "toAnswer", "summary"]
+    guard let m = exactly(raw, fields) ?? exactly(raw, fields + ["week"]),
           whole(m["v"], 1, 1) != nil, let scope = scopeOf(m["scope"]), let writtenAt = instant(m["writtenAt"]),
           let zone = zoneOf(m["zone"]), let alerts = alerts(m["alerts"]), let days = list(m["days"], days, day),
           let month = monthOf(m["month"]), let toAnswer = whole(m["toAnswer"], 0, Int64(countMax)) else { return nil }
@@ -219,8 +297,18 @@ enum CalendarRecord {
       guard let s = summaryOf(m["summary"]) else { return nil }
       summary = s
     }
+    let week = list(m["week"], weekMarksMax, weekMark)
+    if m["week"] != nil && week == nil { return nil }
     return CalSnapshot(scope: scope, writtenAt: writtenAt, zone: zone, alerts: alerts, days: days, month: month,
-                       toAnswer: Int(toAnswer), summary: summary)
+                       toAnswer: Int(toAnswer), summary: summary, week: week)
+  }
+
+  private static func weekMark(_ raw: Any?) -> CalWeekMark? {
+    guard let mark = exactly(raw, ["startMs", "endMs", "hue"]), let start = instant(mark["startMs"]) else { return nil }
+    let end = isNull(mark["endMs"]) ? nil : instant(mark["endMs"])
+    let hue = isNull(mark["hue"]) ? nil : whole(mark["hue"], 0, 359)
+    guard isNull(mark["endMs"]) || (end ?? -1) >= start, isNull(mark["hue"]) || hue != nil else { return nil }
+    return CalWeekMark(begins: start, ends: end, hue: hue.map(Int.init))
   }
 
   // ── The one form the file is written in ─────────────────────────────────────────────────────────────────────
@@ -242,19 +330,32 @@ enum CalendarRecord {
       } ?? NSNull()
       return ["atMs": NSNumber(value: su.atMs), "events": su.events, "first": first, "toAnswer": su.toAnswer]
     } ?? NSNull()
-    let record: [String: Any] = [
+    var record: [String: Any] = [
       "v": version, "scope": s.scope, "writtenAt": NSNumber(value: s.writtenAt), "zone": s.zone,
       "alerts": s.alerts.map(aheadOut),
       "days": s.days.map { d -> [String: Any] in
         ["year": d.year, "date": dateOut(d.date), "more": d.more,
          "events": d.events.map { e -> [String: Any] in
-           ["eventId": e.eventId, "label": labelOut(e.label), "startMs": NSNumber(value: e.startMs),
-            "endMs": e.endMs.map { NSNumber(value: $0) as Any } ?? NSNull(), "allDay": e.allDay, "toAnswer": e.toAnswer]
+           var fields: [String: Any] = [
+             "eventId": e.eventId, "label": labelOut(e.label), "startMs": NSNumber(value: e.startMs),
+             "endMs": e.endMs.map { NSNumber(value: $0) as Any } ?? NSNull(), "allDay": e.allDay, "toAnswer": e.toAnswer
+           ]
+           if let widget = e.widget {
+             fields["widget"] = ["hue": widget.hue.map { $0 as Any } ?? NSNull(),
+                                 "title": widget.title.map { $0 as Any } ?? NSNull(), "call": widget.call] as [String: Any]
+           }
+           return fields
          }]
       },
-      "month": ["year": s.month.year, "month": s.month.month, "marked": s.month.marked],
+      "month": ["year": s.month.year, "month": s.month.month, "marked": s.month.marked,
+                "colours": s.month.colours.map { ["day": $0.day, "hues": $0.hues] }],
       "toAnswer": s.toAnswer, "summary": summary,
     ]
+    if let week = s.week {
+      record["week"] = week.map { mark -> [String: Any] in
+        ["startMs": mark.begins, "endMs": mark.ends.map { $0 as Any } ?? NSNull(), "hue": mark.hue.map { $0 as Any } ?? NSNull()]
+      }
+    }
     return try? JSONSerialization.data(withJSONObject: record, options: [])
   }
 }

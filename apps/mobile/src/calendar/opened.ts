@@ -1,15 +1,40 @@
-/** A widget's private route is resolved only after its opaque generation has been verified. */
-const EVENT = /^[A-Za-z0-9._:-]{1,128}$/;
+import { isMailWidgetAction } from "./mail-widget-record";
 
-/** An opaque generation is the only data exposed to launchers, WidgetKit and the launch URL. */
+/** Native verifies the account before the phone reads a widget's destination. */
+const EVENT = /^[A-Za-z0-9._:-]{1,128}$/;
+const ACCOUNT = /^[0-9a-f]{64}$/;
+const WIDGET_DATE = /^(?:d[0-9]{4}-[0-9]{2}-[0-9]{2}|m[0-9]{4}-[0-9]{2}-01|invitations)$/;
+
+/** Older widget links and reminder notifications use a publication identifier. */
 export const isWidgetGeneration = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+export function calendarWidgetSelection(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const [selector, action, id, start, extra] = value.split("/");
+  if (typeof selector !== "string") return false;
+  if (isWidgetGeneration(selector)) {
+    return id === undefined && (action === undefined || WIDGET_DATE.test(action) || /^[ej](?:[0-9]|[12][0-9]|3[0-5])$/.test(action));
+  }
+  if (!ACCOUNT.test(selector) || action === undefined) return false;
+  if (WIDGET_DATE.test(action)) return id === undefined;
+  return (action === "e" || action === "j") && id !== undefined && EVENT.test(id) && start !== undefined &&
+    /^(?:0|[1-9][0-9]{0,15})$/.test(start) && Number(start) <= 8_640_000_000_000_000 && extra === undefined;
+}
+
+export function mailWidgetSelection(selector: unknown, action: unknown): boolean {
+  if (typeof selector !== "string" || typeof action !== "string") return false;
+  if (isWidgetGeneration(selector)) return isMailWidgetAction(action);
+  if (!ACCOUNT.test(selector)) return false;
+  if (action.startsWith("a:") || action.startsWith("r:")) return EVENT.test(action.slice(2));
+  return isMailWidgetAction(action) && !/^[ra][0-4]$/.test(action);
+}
 
 export function widgetGeneration(url: string | null, scheme: string): string | null {
   const prefix = scheme + "://calendar-widget/";
   if (url === null || !url.startsWith(prefix)) return null;
   const generation = url.slice(prefix.length);
-  return isWidgetGeneration(generation) ? generation : null;
+  return calendarWidgetSelection(generation) ? generation : null;
 }
 
 export interface WidgetTarget { readonly event: string; readonly startMs: number }
@@ -22,26 +47,76 @@ export function readWidgetTarget(raw: unknown): WidgetTarget | null {
     Number.isSafeInteger(startMs) && startMs >= 0 ? { event, startMs } : null;
 }
 
-// The router consumes widget launch URLs before they become routes or enter navigation history.
-let pendingWidget: string | null = null;
-const widgetListeners = new Set<(generation: string) => void>();
+export interface MailWidgetLink { readonly generation: string; readonly action: string }
+type WidgetListener<T> = (value: T) => unknown;
+
+class WidgetArrival<T> {
+  private pending: T | null = null;
+  private listeners = new Set<WidgetListener<T>>();
+
+  readonly flush = () => {
+    const value = this.pending;
+    if (value === null) return;
+    for (const listener of this.listeners) {
+      if (listener(value) === false) continue;
+      if (this.pending === value) this.pending = null;
+      break;
+    }
+  };
+
+  readonly hasPending = () => this.pending !== null;
+
+  receive(value: T) {
+    this.pending = value;
+    this.flush();
+  }
+
+  readonly watch = (listener: WidgetListener<T>) => {
+    this.listeners.add(listener);
+    this.flush();
+    return () => { this.listeners.delete(listener); };
+  };
+}
+
+const mailArrivals = new WidgetArrival<MailWidgetLink>();
+const calendarArrivals = new WidgetArrival<string>();
+export const watchMailWidgetLinks = mailArrivals.watch;
+export const watchWidgetLinks = calendarArrivals.watch;
+export const hasMailWidgetLink = mailArrivals.hasPending;
+export const hasCalendarWidgetLink = calendarArrivals.hasPending;
+export function flushWidgetLinks(): void {
+  mailArrivals.flush();
+  calendarArrivals.flush();
+}
+
+let lastWidgetPath: string | null = null;
+
+export function captureInitialWidgetLink(path: string): boolean {
+  return path === lastWidgetPath || captureWidgetLink(path);
+}
 
 export function captureWidgetLink(path: string): boolean {
   if (typeof path !== "string") return false;
+  const mail = /^(?:ohmail|ohmail-preview):\/\/mail-widget\/(.*)$/.exec(path);
+  if (mail) {
+    lastWidgetPath = path;
+    const [generation, action, extra] = mail[1]!.split("/");
+    if (extra === undefined && generation !== undefined && action !== undefined && mailWidgetSelection(generation, action)) {
+      mailArrivals.receive({ generation, action });
+    }
+    return true;
+  }
   const scheme = ["ohcal", "ohcal-preview"].find((name) => path.startsWith(name + "://calendar-widget/"));
   if (!scheme) return false;
+  lastWidgetPath = path;
   const generation = widgetGeneration(path, scheme);
-  if (generation !== null) {
-    if (widgetListeners.size === 0) pendingWidget = generation;
-    else for (const listener of widgetListeners) listener(generation);
-  }
+  if (generation !== null) calendarArrivals.receive(generation);
   return true;
 }
 
-export function watchWidgetLinks(listener: (generation: string) => void): () => void {
-  widgetListeners.add(listener);
-  const prior = pendingWidget;
-  pendingWidget = null;
-  if (prior !== null) listener(prior);
-  return () => { widgetListeners.delete(listener); };
+export function calendarWidgetPlace(action: string): string | null {
+  if (action === "invitations") return "#/cal/week?panel=invitations";
+  const place = /^([dm])(\d{4}-\d{2}-\d{2})$/.exec(action);
+  if (!place) return null;
+  return `#/cal/${place[1] === "m" ? "month" : "day"}/${place[2]}`;
 }

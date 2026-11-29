@@ -18,7 +18,10 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PostureCanvas, PostureProvider, WindowControlsInsets } from "../src/ui/posture";
 import { NavRail } from "../src/ui/nav-rail";
+import { AppLockGate } from "../src/ui/AppLock";
+import { recoverWidgetLaunch } from "../src/calendar/calendar-native";
 import { ThemeProvider, resolveFace, useTheme } from "../src/theme";
+import { NativeMailWidgets } from "../src/calendar/NativeMailWidgets";
 import { ConnectionProvider, useConnection } from "../src/net/connection";
 import { noteActivity } from "../src/net/activity";
 import { gateFor } from "../src/state/gate";
@@ -41,6 +44,7 @@ import { setPadDevice } from "../src/i18n/device";
 /* ONE APP PER BUILD: the identifier the system installed this app under must be the one its embedded configuration
    was resolved for, or the native project and the JavaScript were made for different apps. Before anything else. */
 assertEmbeddedApp(APP, Platform.OS === "ios" ? Constants.expoConfig?.ios?.bundleIdentifier : Constants.expoConfig?.android?.package);
+recoverWidgetLaunch();
 
 /* Before the first render, for the reason in the header. The answer is the registry's — `false`
    would mean a second engine, which one artifact cannot produce — and it is read by nothing, so
@@ -102,7 +106,7 @@ function Shell() {
   const world = useWorld();
   return (
     <ThemeProvider pref={prefs.themePref} face={resolveFace(prefs.facePin, world.face.account)}>
-      <Screens />
+      <AppLockGate><Screens /></AppLockGate>
     </ThemeProvider>
   );
 }
@@ -114,6 +118,7 @@ function Screens() {
   useLocale();
   /* The dock and the rail stand only once a mailbox is open; the connect flow clears neither. */
   const conn = useConnection();
+  const world = useWorld();
   const navDrawn = gateFor(conn.state, conn.profiles.length).to === "mail";
   return (
     /* The foot's chrome reports its height here and the toast reads it: the provider encloses
@@ -147,6 +152,8 @@ function Screens() {
         </Stack>
         {/* The vertical rail, once, over every screen of the postures that own it (the closed
             Duo, a split); the tab bar keeps the dock and yields the rail to this. */}
+        {conn.state.k === "live" &&
+          <NativeMailWidgets key={conn.state.session.profile.id} session={conn.state.session} settled={world.boot.settled} />}
         <NavRail />
       </SurfaceBoundary>
       {/* LAST, so it draws over every screen, the rail and the dock: absolute, outside the shell

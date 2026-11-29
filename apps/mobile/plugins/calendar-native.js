@@ -1,34 +1,21 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {
-  AndroidConfig, createRunOncePlugin, withAndroidManifest, withDangerousMod, withEntitlementsPlist, withInfoPlist,
+  AndroidConfig, createRunOncePlugin, withAndroidManifest, withDangerousMod, withEntitlementsPlist, withInfoPlist, withMainActivity,
   withXcodeProject,
 } = require("expo/config-plugins");
 const { variantOfAppId } = require("../variant-config");
 
-/**
- * THE CALENDAR OUTSIDE THE APP, AS EACH APP DECLARES IT. Read from the app's own row of `variants.json`, found by the
- * identifier the resolved configuration names; which app carries what is the architecture's (OHCAL 5.1 to 5.3): the
- * widget belongs to the calendar's app alone.
- *
- * iPhone, the calendar's app: the shared group (one name, `group.` and the app's identifier: a working name until the
- * group is registered, which is the release's signing step and not this build's) in the app's entitlements and in its
- * Info.plist (`OhcalGroup`, which the module's store reads); and the widget's extension, `OhcalWidget`, as a target of
- * the Xcode project by the installed config plugins' own `xcode` (no dependency is added): its sources (the
- * extension's own and the three files it shares with the module, copied at prebuild), its Info.plist (the widget
- * extension point, the group's name), its entitlements (the group), its identifier (the app's, `.widget`), its version
- * the app's, and embedded in the app. No identifier, profile or signing file is made here. The mail app gets none of it.
- *
- * Android, the calendar's app: the exact alarm a calendar app that shows notifications for upcoming events may declare
- * (`USE_EXACT_ALARM`, from Android 13, granted at install, a store declaration; `SCHEDULE_EXACT_ALARM` up to Android
- * 12L, where it stands for the same), and its four widgets as receivers of the system's widget updates, each with its
- * widget's description. The mail app declares neither: its alerts ring by the plain alarm, and it has no widget.
- */
+/** Each app embeds its own WidgetKit bundle and has its own group. Only ohcal declares exact alarms. */
 const TARGET = "OhcalWidget";
 const MODULE = path.join(__dirname, "../modules/ohmail-calendar");
 /** The extension's own sources, and the three it compiles with the module. */
-const WIDGET_SOURCES = ["OhcalWidget.swift"];
-const SHARED_SOURCES = ["CalendarSnapshot.swift", "CalendarStore.swift", "CalendarWords.swift"];
+const WIDGET_SOURCES = ["OhcalWidget.swift", "OhmailWidget.swift"];
+const SHARED_SOURCES = ["CalendarSnapshot.swift", "CalendarStore.swift", "CalendarWords.swift", "MailWidgetStore.swift", "WidgetAccounts.swift"];
+const FONTS = ["bricolage-800.ttf", "hanken-400.ttf", "hanken-600.ttf", "hanken-700.ttf"];
+const SETTINGS_CATALOG = "Localizable.xcstrings";
+const WIDGET_RESOURCES = [...FONTS, SETTINGS_CATALOG];
+const FONT_ROOT = path.join(__dirname, "../../../packages/tokens/fonts");
 const GROUP_KEY = "com.apple.security.application-groups";
 
 function rowOf(id) {
@@ -37,15 +24,13 @@ function rowOf(id) {
   return found.row;
 }
 
-/** The store app keeps the host group and alerts. Widgets ship in the calendar preview. */
-const carriesWidget = (row) => row.app === "ohcal" && row.channel === "preview";
+const carriesWidget = (row) => row.app === "ohcal";
 /** The shared group's name for the calendar store. */
 const groupOf = (row) => `group.${row.id}`;
 const widgetIdOf = (row) => `${row.id}.widget`;
 
 /** The app's entitlements with its shared group, where it carries the widget. */
 function calendarEntitlements(entitlements, row) {
-  if (row.app !== "ohcal") return entitlements;
   const groups = entitlements[GROUP_KEY] ?? [];
   if (!groups.includes(groupOf(row))) entitlements[GROUP_KEY] = [...groups, groupOf(row)];
   return entitlements;
@@ -53,7 +38,7 @@ function calendarEntitlements(entitlements, row) {
 
 /** The app's Info.plist with the group's name for the module's store, where it carries the widget. */
 function calendarInfoPlist(plist, row) {
-  if (row.app === "ohcal") plist.OhcalGroup = groupOf(row);
+  plist.OhcalGroup = groupOf(row);
   return plist;
 }
 
@@ -77,6 +62,8 @@ function extensionFiles(row, name) {
   <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
   <key>OhcalGroup</key><string>${xmlEscape(groupOf(row))}</string>
   <key>OhcalWidgetScheme</key><string>${xmlEscape(row.scheme)}</string>
+  <key>UIAppFonts</key>
+  <array>${FONTS.map((font) => `<string>${font}</string>`).join("")}</array>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
@@ -90,7 +77,7 @@ function extensionFiles(row, name) {
 <dict>
   <key>${GROUP_KEY}</key>
   <array><string>${xmlEscape(groupOf(row))}</string></array>
-  <key>com.apple.developer.default-data-protection</key><string>NSFileProtectionComplete</string>
+  <key>com.apple.developer.default-data-protection</key><string>NSFileProtectionCompleteUntilFirstUserAuthentication</string>
 </dict>
 </plist>
 `,
@@ -113,7 +100,7 @@ function appSetting(project, name) {
  */
 function addWidgetTarget(project, row, { version, build }) {
   // The `xcode` package keeps a target's name quoted.
-  if (!carriesWidget(row) || project.pbxTargetByName(TARGET) || project.pbxTargetByName(`"${TARGET}"`)) return project;
+  if (project.pbxTargetByName(TARGET) || project.pbxTargetByName(`"${TARGET}"`)) return project;
   // The package adds the app's dependency on the extension only into sections that exist: a project of one target
   // has neither, so they are made first (empty), or the app would embed a product it does not build first.
   const objects = project.hash.project.objects;
@@ -121,17 +108,23 @@ function addWidgetTarget(project, row, { version, build }) {
   objects.PBXContainerItemProxy = objects.PBXContainerItemProxy ?? {};
   const target = project.addTarget(TARGET, "app_extension", TARGET, widgetIdOf(row));
   const sources = [...WIDGET_SOURCES, ...SHARED_SOURCES];
-  const group = project.addPbxGroup([...sources, `${TARGET}-Info.plist`, `${TARGET}.entitlements`], TARGET, TARGET);
+  const group = project.addPbxGroup([...sources, ...WIDGET_RESOURCES, `${TARGET}-Info.plist`, `${TARGET}.entitlements`], TARGET, TARGET);
   project.addToPbxGroup(group.uuid, project.getFirstProject().firstProject.mainGroup);
   project.addBuildPhase(sources, "PBXSourcesBuildPhase", "Sources", target.uuid);
-  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase(WIDGET_RESOURCES, "PBXResourcesBuildPhase", "Resources", target.uuid);
+  for (const file of Object.values(project.pbxFileReferenceSection())) {
+    if (file.path === SETTINGS_CATALOG || file.path === `"${SETTINGS_CATALOG}"`) {
+      file.lastKnownFileType = "text.json.xcstrings";
+    }
+  }
   project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
   const list = project.pbxXCConfigurationList()[target.pbxNativeTarget.buildConfigurationList];
   const configs = project.pbxXCBuildConfigurationSection();
   for (const { value } of list.buildConfigurations) {
     Object.assign(configs[value].buildSettings, {
       SWIFT_VERSION: "5.0",
-      IPHONEOS_DEPLOYMENT_TARGET: appSetting(project, "IPHONEOS_DEPLOYMENT_TARGET") ?? "16.4",
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: row.app === "ohmail" ? "OHMAIL_WIDGETS" : "OHCAL_WIDGETS",
+      IPHONEOS_DEPLOYMENT_TARGET: Math.max(parseFloat(appSetting(project, "IPHONEOS_DEPLOYMENT_TARGET")) || 0, 17).toFixed(1),
       TARGETED_DEVICE_FAMILY: '"1,2"',
       CODE_SIGN_ENTITLEMENTS: `"${TARGET}/${TARGET}.entitlements"`,
       CODE_SIGN_STYLE: "Automatic",
@@ -155,8 +148,17 @@ const WIDGETS = [
   ["app.ohmail.calendar.CalendarWidgetToday", "today"],
   ["app.ohmail.calendar.CalendarWidgetWeek", "week"],
 ];
-/** The names a widget is listed under, the catalogue's words (the module's strings); Next has none and takes the app's. */
-const WIDGET_LABELS = { month: "@string/ohcal_widget_month", today: "@string/ohcal_widget_today", week: "@string/ohcal_widget_week" };
+const MAIL_WIDGETS = [
+  ["app.ohmail.calendar.MailWidgetOhbox", "ohbox"],
+  ["app.ohmail.calendar.MailWidgetDoorbell", "doorbell"],
+  ["app.ohmail.calendar.MailWidgetAnswerLater", "answer_later"],
+];
+const WIDGET_LABELS = {
+  next: "@string/ohcal_widget_next",
+  ohbox: "@string/ohmail_widget_ohbox",
+  doorbell: "@string/ohmail_widget_doorbell",
+  answer_later: "@string/ohmail_widget_answer_later",
+  month: "@string/ohcal_widget_month", today: "@string/ohcal_widget_today", week: "@string/ohcal_widget_week" };
 
 const named = (list, name) => (list ?? []).some((e) => e?.$?.["android:name"] === name);
 
@@ -172,15 +174,14 @@ function calendarManifest(manifest, row) {
       root["uses-permission"].push({ $: { "android:name": "android.permission.SCHEDULE_EXACT_ALARM", "android:maxSdkVersion": "32" } });
     }
   }
-  if (!carriesWidget(row)) return manifest;
   const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
   app.receiver = app.receiver ?? [];
-  for (const [name, kind] of WIDGETS) {
+  for (const [name, kind] of carriesWidget(row) ? WIDGETS : MAIL_WIDGETS) {
     if (named(app.receiver, name)) continue;
     app.receiver.push({
       $: { "android:name": name, "android:exported": "true", ...(WIDGET_LABELS[kind] ? { "android:label": WIDGET_LABELS[kind] } : {}) },
       "intent-filter": [{ action: [{ $: { "android:name": "android.appwidget.action.APPWIDGET_UPDATE" } }] }],
-      "meta-data": [{ $: { "android:name": "android.appwidget.provider", "android:resource": `@xml/ohcal_widget_${kind}_info` } }],
+      "meta-data": [{ $: { "android:name": "android.appwidget.provider", "android:resource": `@xml/${carriesWidget(row) ? "ohcal" : "ohmail"}_widget_${kind}_info` } }],
     });
   }
   return manifest;
@@ -192,13 +193,34 @@ function writeExtension(iosRoot, row, name) {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of WIDGET_SOURCES) fs.copyFileSync(path.join(MODULE, "ios-widget", f), path.join(dir, f));
   for (const f of SHARED_SOURCES) fs.copyFileSync(path.join(MODULE, "ios", f), path.join(dir, f));
+  for (const font of FONTS) fs.copyFileSync(path.join(FONT_ROOT, font), path.join(dir, font));
+  fs.copyFileSync(path.join(MODULE, "ios-widget", SETTINGS_CATALOG), path.join(dir, SETTINGS_CATALOG));
   for (const [f, text] of Object.entries(extensionFiles(row, name))) fs.writeFileSync(path.join(dir, f), text, "utf8");
   return dir;
+}
+
+function keepActivityIntent(source) {
+  const override = `  override fun onNewIntent(intent: android.content.Intent) {
+    setIntent(intent)
+    super.onNewIntent(intent)
+  }
+`;
+  if (source.includes(override)) return source;
+  const onCreate = /^  override fun onCreate\(/m;
+  if (!onCreate.test(source) || source.includes("override fun onNewIntent(")) {
+    throw new Error("calendar-native: could not retain the latest Android activity intent");
+  }
+  // A restored task can receive its widget tap before Expo is ready to dispatch a linking event.
+  return source.replace(onCreate, `${override}\n$&`);
 }
 
 function withCalendarNative(config) {
   config = withAndroidManifest(config, (c) => {
     c.modResults = calendarManifest(c.modResults, rowOf(c.android?.package));
+    return c;
+  });
+  config = withMainActivity(config, (c) => {
+    c.modResults.contents = keepActivityIntent(c.modResults.contents);
     return c;
   });
   config = withEntitlementsPlist(config, (c) => {
@@ -211,7 +233,7 @@ function withCalendarNative(config) {
   });
   config = withDangerousMod(config, ["ios", (c) => {
     const row = rowOf(c.ios?.bundleIdentifier);
-    if (carriesWidget(row)) writeExtension(c.modRequest.platformProjectRoot, row, c.name);
+    writeExtension(c.modRequest.platformProjectRoot, row, c.name);
     return c;
   }]);
   return withXcodeProject(config, (c) => {
@@ -234,3 +256,4 @@ module.exports.calendarInfoPlist = calendarInfoPlist;
 module.exports.addWidgetTarget = addWidgetTarget;
 module.exports.writeExtension = writeExtension;
 module.exports.extensionFiles = extensionFiles;
+module.exports.keepActivityIntent = keepActivityIntent;

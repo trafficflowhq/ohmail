@@ -58,6 +58,33 @@ const listed = (s: CalendarSnapshot) =>
   s.days.map((d) => [d.date.dom, d.events.map((e) => e.eventId), d.more]);
 
 describe("the phone's snapshot", () => {
+  it("projects timed Week marks beyond the three day list and across a month boundary", () => {
+    const made = snapshotOf(
+      [
+        event("prior", "20261031", {
+          start: zurich("20261031", "140000"),
+          end: zurich("20261031", "150000"),
+        }),
+        event("sunday", "20261101", {
+          start: zurich("20261101", "140000"),
+          end: zurich("20261101", "150000"),
+        }),
+        event("friday", "20261106", {
+          start: zurich("20261106", "140000"),
+          end: zurich("20261106", "150000"),
+        }),
+      ],
+      { nowMs: Date.UTC(2026, 10, 2, 8), widgetPresentation: { titles: true } },
+    );
+    expect(made.days).toHaveLength(3);
+    expect(made.days.every(({ events }) => events.length === 0)).toBe(true);
+    expect(made).toHaveProperty("week", [
+      { startMs: Date.UTC(2026, 9, 31, 13), endMs: Date.UTC(2026, 9, 31, 14), hue: 220 },
+      { startMs: Date.UTC(2026, 10, 1, 13), endMs: Date.UTC(2026, 10, 1, 14), hue: 220 },
+      { startMs: Date.UTC(2026, 10, 6, 13), endMs: Date.UTC(2026, 10, 6, 14), hue: 220 },
+    ]);
+  });
+
   it("omits the explicitly hidden invitation from both alerts and the widget", () => {
     const active = invitation("appointment", "20261116", {
       start: zurich("20261116", "120000"),
@@ -148,6 +175,49 @@ describe("the phone's snapshot", () => {
       { as: "busy" },
       { as: "event" },
     ]);
+  });
+
+  it("projects only the allowed widget title, colours and Join flag", () => {
+    const visible = event("planning", "20261116", {
+      title: "Planning",
+      callLink: "https://example.invalid/meeting",
+      start: zurich("20261116", "100000"),
+      end: zurich("20261116", "110000"),
+    });
+    const privateEvent = event("personal", "20261116", {
+      private: true,
+      title: "Personal",
+      callLink: visible.callLink,
+    });
+    const other = event("design", "20261116", { calendarId: "design" });
+    const options = {
+      calendars: [calendarOf({ color: "#ff0000" }), calendarOf({ id: "design", color: "#0000ff" })],
+      widgetTitles: false,
+      showTitles: false,
+    };
+    const open = snapshotOf([visible, privateEvent, other], {
+      ...options,
+      widgetPresentation: { titles: true },
+    });
+    const rows = open.days[0]!.events;
+    const meeting = rows.find(({ eventId }) => eventId === "planning")!;
+    const hidden = rows.find(({ eventId }) => eventId === "personal")!;
+    expect(meeting).toMatchObject({
+      label: { as: "event" },
+      widget: { title: "Planning", hue: 0, call: true },
+    });
+    expect(hidden).toMatchObject({ label: { as: "busy" } });
+    expect(hidden.widget).toBeUndefined();
+    expect(open.month.colours).toEqual([{ day: 16, hues: expect.arrayContaining([0, 240]) }]);
+    expect(open.month.colours?.[0]?.hues).toHaveLength(2);
+    expect(JSON.stringify(open)).not.toContain("https://");
+
+    const quiet = snapshotOf([visible], { ...options, widgetPresentation: { titles: false } });
+    expect(quiet.days[0]!.events[0]!.widget?.title).toBeNull();
+    const copy = JSON.parse(JSON.stringify(open));
+    const busy = copy.days[0].events.find((row: { eventId: string }) => row.eventId === "personal");
+    busy.widget = meeting.widget;
+    expect(readCalendarSnapshot(copy)).toBeNull();
   });
 
   it("replaces the details of retained invitations when the same calendar becomes busy-only", () => {

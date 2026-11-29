@@ -556,6 +556,7 @@ export interface PairingEnv {
   shell?: ShellStores;
   calendar?: {
     open?(id: string): Promise<void>;
+    fenceWidgets?(id: string): Promise<boolean>;
     revoke(id: string): Promise<boolean>;
     close?(): Promise<boolean>;
   };
@@ -1456,6 +1457,10 @@ async function finishProfileForget(
   env: PairingEnv, profileId: string, row: ServerProfile | null, ownerKey: string | null, opts: ForgetProfileOptions,
 ): Promise<ForgetOutcome> {
   forgetAccessFeed(profileId);
+  if (ownerKey !== null && profileId !== "" && env.calendar?.fenceWidgets) {
+    // Close publication immediately. The durable removal still has to run if storage is unavailable.
+    await env.calendar.fenceWidgets(profileId).catch(() => false);
+  }
   // The intent names BOTH stores. An owner key alone made this crash boundary RESURRECT the
   // pairing: a kill here left the profile standing and still active, and the next launch
   // deleted the mirror, cleared the debt, then reconnected and drained the mailbox back.
@@ -1487,7 +1492,7 @@ async function finishProfileForget(
       (clear) => ({ clear }), (error: unknown) => ({ error }),
     ) : null;
   // Other removals require native to revoke the pairing before changing its stores.
-  if (erasure === null && env.calendar && !await env.calendar.revoke(profileId).catch(() => false)) {
+  if (erasure === null && env.calendarOnly && env.calendar && !await env.calendar.revoke(profileId).catch(() => false)) {
     return { kind: "partial", reason: refuse("calendarCopyRemains") };
   }
 
@@ -1604,6 +1609,9 @@ async function finishProfileForget(
       await forgetMirror(env.engineDeps, ownerKey);
       if (env.shell) await payShellWipe(env.shell, ownerKey, env.calendarOnly === true);
     }
+    if (!env.calendarOnly && env.calendar && !await env.calendar.revoke(profileId).catch(() => false)) {
+      return { kind: "partial", reason: refuse("calendarCopyRemains") };
+    }
     // INSIDE the try, because its read-back can refuse. A debt that survives being cleared is
     // collected by a later launch against whatever mirror that owner key names THEN — which,
     // after a re-pair, is the mailbox the person just re-authorized. Reporting a completed
@@ -1662,7 +1670,7 @@ export async function drainPendingWipes(env: PairingEnv): Promise<string[]> {
         }
       }
       const clearErasedView = calendarErasure ? await eraseCalendarCopies(env, owed.owner, owed.id) : undefined;
-      if (!calendarErasure && owed.id !== "" && env.calendar && !await env.calendar.revoke(owed.id)) {
+      if (!calendarErasure && env.calendarOnly && owed.id !== "" && env.calendar && !await env.calendar.revoke(owed.id)) {
         stillOwed.push(owed.owner);
         continue;
       }
@@ -1686,6 +1694,10 @@ export async function drainPendingWipes(env: PairingEnv): Promise<string[]> {
       } else {
         await forgetMirror(env.engineDeps, owed.owner);
         if (env.shell) await payShellWipe(env.shell, owed.owner, env.calendarOnly === true);
+      }
+      if (!env.calendarOnly && owed.id !== "" && env.calendar && !await env.calendar.revoke(owed.id)) {
+        stillOwed.push(owed.owner);
+        continue;
       }
       // Its read-back can refuse, and a debt that survives being cleared stays owed rather than
       // being reported paid — the next launch tries again.

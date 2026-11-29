@@ -13,8 +13,20 @@ applyKotlinExpoModulesCorePlugin()
 useCoreDependencies()
 useExpoPublishing()
 
+def widgetFontResources = layout.buildDirectory.dir("generated/widgetFonts")
+def widgetFonts = tasks.register("copyWidgetFonts", Copy) {
+  from(file("../../../../../packages/tokens/fonts")) {
+    include "bricolage-800.ttf", "hanken-400.ttf", "hanken-600.ttf", "hanken-700.ttf"
+    rename(/-/, "_")
+    into "font"
+  }
+  into widgetFontResources
+}
+tasks.named("preBuild").configure { dependsOn widgetFonts }
+
 android {
   namespace "app.ohmail.calendar"
+  sourceSets.main.res.srcDir(widgetFontResources)
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 24)
     compileSdkVersion safeExtGet("compileSdkVersion", 36)

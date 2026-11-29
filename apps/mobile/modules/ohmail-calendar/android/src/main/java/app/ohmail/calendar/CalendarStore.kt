@@ -23,6 +23,7 @@ internal object CalendarStore {
     if (LiveInstanceGate.isInstance(pairing)) File(dir(context), pairing) else null
 
   private const val GENERATION_FILE = "ohcal-widget-generation"
+  private const val PRESENTATION_FILE = "ohcal-widget-visible"
   private const val REVOKED = "revoked"
   private var blocked = false
   private val generationShape = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -47,15 +48,27 @@ internal object CalendarStore {
 
   fun revoke(context: Context): Boolean {
     blocked = true
-    if (mark(context, REVOKED)) return true
+    val hidden = revokePresentation(context)
+    if (mark(context, REVOKED)) return hidden
     val base = context.noBackupFilesDir
     val contents = base.listFiles() ?: return false
-    val previous = contents.firstOrNull { it.name == GENERATION_FILE } ?: return true
-    return previous.delete() && base.listFiles()?.none { it.name == GENERATION_FILE } == true
+    val previous = contents.firstOrNull { it.name == GENERATION_FILE } ?: return hidden
+    return previous.delete() && base.listFiles()?.none { it.name == GENERATION_FILE } == true && hidden
   }
 
-  fun activate(context: Context, marker: Generation): Boolean {
-    val saved = mark(context, "${marker.pairing}\n${marker.id}")
+  fun presentation(context: Context): Active? = locked {
+    val visible = readBounded(File(context.noBackupFilesDir, PRESENTATION_FILE), 128)
+    active(context)?.takeIf { it.generation.id == visible }
+  }
+
+  fun revokePresentation(context: Context): Boolean {
+    val path = File(context.noBackupFilesDir, PRESENTATION_FILE)
+    return writeWhole(context.noBackupFilesDir, PRESENTATION_FILE, REVOKED) || !path.exists() || path.delete()
+  }
+
+  fun activate(context: Context, marker: Generation, showWidget: Boolean): Boolean {
+    val saved = mark(context, "${marker.pairing}\n${marker.id}") &&
+      if (showWidget) writeWhole(context.noBackupFilesDir, PRESENTATION_FILE, marker.id) else revokePresentation(context)
     if (saved) blocked = false
     return saved
   }

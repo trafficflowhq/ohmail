@@ -1,16 +1,90 @@
 import Foundation
 
+struct CalendarWidgetData: Codable {
+  static let byteLimit = 8192
+
+  func encodeForWidget() throws -> Data {
+    let encoder = JSONEncoder()
+    let open = try encoder.encode(self)
+    if open.count <= Self.byteLimit { return open }
+    let quiet = Self(
+      accountTag: accountTag, writtenAt: writtenAt, zone: zone,
+      events: events.map { Event(begins: $0.begins, ends: $0.ends, busy: $0.busy, slot: $0.slot, id: $0.id,
+                                 title: nil, hue: $0.hue, call: $0.call) },
+      month: month, year: year, marked: marked, colours: colours, waiting: waiting, week: week
+    )
+    var trimmed = quiet
+    while true {
+      let data = try encoder.encode(trimmed)
+      if data.count <= Self.byteLimit { return data }
+      guard !trimmed.events.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+      trimmed.events.removeLast()
+    }
+  }
+
+  struct Event: Codable {
+    let begins: Int64
+    let ends: Int64?
+    let busy: Bool
+    let slot: Int
+    let id: String?
+    let title: String?
+    let hue: Int?
+    let call: Bool
+
+    func joinDestination(from base: URL?, at now: Double) -> URL? {
+      guard call, let ends = ends, now >= Double(begins) - 600_000, now <= Double(ends) else { return nil }
+      return destination(from: base, action: "j")
+    }
+
+    func destination(from base: URL?, action: String) -> URL? {
+      guard !busy, let base = base else { return nil }
+      guard let id = id else { return base.appendingPathComponent("\(action)\(slot)") }
+      guard isWidgetRouteID(id) else { return nil }
+      return base.appendingPathComponent(action).appendingPathComponent(id).appendingPathComponent(String(begins))
+    }
+  }
+
+  static func firstJoin(in events: [Event], from base: URL?, at now: Double) -> (index: Int, url: URL)? {
+    for (index, event) in events.enumerated() {
+      if let url = event.joinDestination(from: base, at: now) { return (index, url) }
+    }
+    return nil
+  }
+
+  let accountTag: String
+  let writtenAt: Int64
+  let zone: String
+  var events: [Event]
+  let month: Int
+  let year: Int
+  let marked: [Int]
+  let colours: [CalMonth.MonthColour]?
+  let waiting: Int
+  let week: [CalWeekMark]?
+}
+
 enum CalendarStore {
   static let dirName = "ohcal"
   static let liveName = "ohcal-live"
   static let rungName = "ohcal-rung"
+  private static let widgetMarker = "calendar-widget-visible"
+  private static let widgetFile = "calendar-widget-data"
   private static let generationFile = "ohcal-widget-generation"
   private static let cleanupFile = "ohcal-widget-cleanup"
+  private static let routesFile = "calendar-widget-recent-routes"
   private static let revoked = "revoked"
   private static let lock = NSRecursiveLock()
 
   struct Generation: Equatable { let pairing: String; let id: String }
   struct Active { let generation: Generation; let snapshot: CalSnapshot }
+  static func widgetEvent(_ pairing: String, _ selection: String) -> (id: String, start: Int64)? {
+    let parts = selection.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 4, parts[0] == widgetAccountTag(pairing), parts[1] == "e" || parts[1] == "j",
+          let start = Int64(parts[3]), (0...8_640_000_000_000_000).contains(start), String(start) == parts[3] else { return nil }
+    let id = String(parts[2])
+    return isWidgetRouteID(id) ? (id, start) : nil
+  }
 
   static func isInstance(_ text: String?) -> Bool {
     guard let text = text, text.utf8.count >= 7, text.utf8.count <= 31, text.first == "p" else { return false }
@@ -54,20 +128,87 @@ enum CalendarStore {
     return String(data: data, encoding: .ascii)
   }
 
-  private static func mark(_ directory: URL?, _ value: String) -> Bool {
+  private static func mark(_ directory: URL?, _ value: String, shared: Bool = false) -> Bool {
     guard let path = directory?.appendingPathComponent(generationFile), let data = value.data(using: .ascii) else { return false }
     do {
-      try data.write(to: path, options: [.atomic, .completeFileProtection])
+      let protection: Data.WritingOptions = shared ? .completeFileProtectionUntilFirstUserAuthentication : .completeFileProtection
+      try data.write(to: path, options: [.atomic, protection])
       return marker(directory) == value
     } catch { return false }
   }
 
-  /// The extension can read only an opaque shortcut. It never reads the app-private event or alarm record.
-  static func widgetLink() -> URL? {
-    guard let path = shared(), let value = marker(path), let id = generationID(value),
+  private static func widgetGeneration(_ directory: URL) -> String? {
+    guard let data = read(directory.appendingPathComponent(widgetMarker), limit: 128) else { return nil }
+    return String(data: data, encoding: .ascii)
+  }
+
+  private static func markWidget(_ directory: URL, _ generation: String) -> Bool {
+    let path = directory.appendingPathComponent(widgetMarker)
+    do {
+      try Data(generation.utf8).write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      return true
+    } catch {
+      if generation == revoked {
+        try? FileManager.default.removeItem(at: path)
+        return widgetGeneration(directory) == nil
+      }
+      return false
+    }
+  }
+
+  @discardableResult static func clearWidgetProjection() -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard let group = shared() else { return false }
+    let fenced = markWidget(group, revoked)
+    let erased = erase(group) { $0 == widgetFile }
+    let routesErased = erase(privateRecords()) { $0 == routesFile }
+    return fenced && erased && routesErased
+  }
+
+  static func restoreWidgetProjection() -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard let active = readLive(), let group = shared() else { return false }
+    return restoreWidgetProjection(active, in: group, appLocked: WidgetAccounts.appLockEnabled())
+  }
+
+  static func restoreWidgetProjection(_ active: Active, in group: URL, appLocked: Bool) -> Bool {
+    guard !appLocked, marker(group) == active.generation.id,
+          widgetGeneration(group) == active.generation.id,
+          read(group.appendingPathComponent(widgetFile), limit: CalendarWidgetData.byteLimit) == nil else { return false }
+    do {
+      try writeWidgetData(active.snapshot, pairing: active.generation.pairing, in: group)
+      return true
+    } catch { return false }
+  }
+
+  /// Read the projection and its opaque shortcut under the same publication marker.
+  static func widgetPresentation(accountTag: String? = nil) -> (data: CalendarWidgetData, link: URL)? {
+    guard !WidgetAccounts.appLockEnabled(), let directory = shared(), let before = marker(directory), generationID(before) != nil, widgetGeneration(directory) == before,
+          let data = read(directory.appendingPathComponent(widgetFile), limit: CalendarWidgetData.byteLimit),
+          let record = try? JSONDecoder().decode(CalendarWidgetData.self, from: data),
+          accountTag == nil || accountTag == record.accountTag,
           let scheme = Bundle.main.object(forInfoDictionaryKey: "OhcalWidgetScheme") as? String,
-          marker(path) == id else { return nil }
-    return URL(string: "\(scheme)://calendar-widget/\(id)")
+          let link = URL(string: "\(scheme)://calendar-widget/\(widgetSelector(record, legacy: before))"),
+          marker(directory) == before, widgetGeneration(directory) == before, !WidgetAccounts.appLockEnabled() else { return nil }
+    return (record, link)
+  }
+
+  private static func widgetSelector(_ record: CalendarWidgetData, legacy: String) -> String {
+    record.events.contains { !$0.busy && $0.id == nil } ? legacy : record.accountTag
+  }
+
+  private static func writeWidgetData(_ snapshot: CalSnapshot, pairing: String, in directory: URL) throws {
+    let projection = CalendarWidgetData(
+      accountTag: widgetAccountTag(pairing), writtenAt: snapshot.writtenAt, zone: snapshot.zone,
+      events: snapshot.days.flatMap { $0.events }.enumerated().filter { !$0.element.allDay }.map { slot, event in
+        .init(begins: event.startMs, ends: event.endMs, busy: event.label.word == "busy", slot: slot,
+              id: event.label.word == "busy" ? nil : event.eventId, title: event.widget?.title, hue: event.widget?.hue, call: event.widget?.call == true)
+      },
+      month: snapshot.month.month, year: snapshot.month.year, marked: snapshot.month.marked, colours: snapshot.month.colours,
+      waiting: snapshot.toAnswer, week: snapshot.week
+    )
+    let data = try projection.encodeForWidget()
+    try data.write(to: directory.appendingPathComponent(widgetFile), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
   }
 
   private static func cleanupPending(_ local: URL) -> Bool {
@@ -94,9 +235,10 @@ enum CalendarStore {
     lock.lock(); defer { lock.unlock() }
     let local = privateRecords()
     let owed = oweCleanup(local)
-    let publicRevoked = mark(shared(), revoked)
+    let publicRevoked = mark(shared(), revoked, shared: true)
     let privateRevoked = mark(local, revoked)
-    return owed && publicRevoked && privateRevoked
+    let widgetRevoked = clearWidgetProjection()
+    return owed && publicRevoked && privateRevoked && widgetRevoked
   }
 
   /// Both marker reads must agree before a snapshot may be used.
@@ -128,7 +270,9 @@ enum CalendarStore {
     do {
       try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
       try data.write(to: path, options: [.atomic, .completeFileProtection])
-      guard mark(local, "\(pairing)\n\(id)"), mark(group, id), let current = readLive(),
+      let showWidget = !WidgetAccounts.appLockEnabled()
+      if showWidget { try writeWidgetData(snapshot, pairing: pairing, in: group) }
+      guard mark(local, "\(pairing)\n\(id)"), mark(group, id, shared: true), markWidget(group, showWidget ? id : revoked), let current = readLive(),
             current.snapshot == snapshot, current.generation.id == id else {
         _ = revoke()
         return nil

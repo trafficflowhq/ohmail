@@ -1,3 +1,5 @@
+import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
+import { mailWidgetRecord } from "../../src/calendar/mail-widget-projection";
 import { useNoticesVersion } from "@ohmail/app-logic/notices/browser-channels";
 import { CalendarDeviceContext } from "@ohmail/app/calsettings";
 /**
@@ -28,6 +30,7 @@ import { PhoneLanguage, type PhoneLanguageDoor } from "./phone-language";
 
 const themeStorage = localStorageDoor("theme");
 const noAppearanceEvents = () => () => {};
+const zero = () => 0;
 
 function PhoneFrame({ host, openServers }: { readonly host: HostContract; readonly openServers?: () => Promise<unknown> }) {
   const { face, scheme } = useThemeLook();
@@ -81,10 +84,15 @@ export interface PhonePageProps {
   /** This device's notice choices, read at each settle of the copy. */
   readonly noticeChoices: () => NoticeChoices;
   readonly widgets?: WidgetPublisher;
+  readonly widgetRefresh?: { read(): number; readCalendarPreview(): number; subscribe(changed: () => void): () => void };
+  readonly wantsMailWidgetDetails?: () => Promise<boolean>;
+  readonly sendMailWidget?: (snapshot: MailWidgetRecord | null) => Promise<boolean>;
   readonly openServers?: () => Promise<unknown>;
 }
 
-export function PhonePage({ host, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, openServers }: PhonePageProps) {
+export function PhonePage({ host, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, widgetRefresh, sendMailWidget, wantsMailWidgetDetails, openServers }: PhonePageProps) {
+  const widgetRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.read ?? zero);
+  const previewRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.readCalendarPreview ?? zero);
   const calendarOnly = host.capabilities.products === "calendar";
   const calendarDevice = usePhoneCalendarDevice(calendarOnly ? host.session.scope : null);
   const zone = calendarDevice.settings.zone ?? timeZone;
@@ -118,8 +126,9 @@ export function PhonePage({ host, language, catalogue, timeZone, sync, drawn, no
       <CalendarDeviceContext.Provider value={calendarOnly ? calendarDevice : null}>
       <EngineContext.Provider value={binding}>
         <PhoneNotices host={host} choices={noticeChoices} />
+        {sendMailWidget && pageReady && <PhoneMailWidgets key={widgetRevision} send={sendMailWidget} wantsDetails={wantsMailWidgetDetails} />}
         {widgets && pageReady && host.session.scope !== null &&
-          <PhoneCalendarWidgets scope={host.session.scope} zone={zone} widgets={widgets} />}
+          <PhoneCalendarWidgets revision={widgetRevision} previewRevision={previewRevision} scope={host.session.scope} zone={zone} widgets={widgets} />}
         <ThemeProvider storage={themeStorage} faces stampPaper={host.capabilities.products === "calendar"} deferLinuxFace accountFaceScope={host.session.scope}>
           <PhoneFrame host={host} openServers={openServers} />
         </ThemeProvider>
@@ -137,13 +146,15 @@ interface WidgetPublisher {
   open(generation: string): Promise<void>;
 }
 
-function PhoneCalendarWidgets({ scope, zone, widgets }: { scope: string; zone: string; widgets: WidgetPublisher }) {
+function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRevision }: {
+  scope: string; zone: string; widgets: WidgetPublisher; revision: number; previewRevision: number;
+}) {
   const engine = useEngine();
   const version = useNoticesVersion(useDerivedVersion());
   const sync = useSyncStatus();
   const dead = useSessionDead();
   const refused = dead || sync.terminal || sync.refused || sync.ownerLost || !!sync.standingDown;
-  const publish = useMemo(() => calendarPublisher(widgets.send, widgets.clear), [widgets]);
+  const publish = useMemo(() => calendarPublisher(widgets.send, widgets.clear), [widgets, previewRevision]);
   const opening = useRef(false);
   const [settledOpen, setSettledOpen] = useState(0);
   useEffect(() => {
@@ -157,7 +168,7 @@ function PhoneCalendarWidgets({ scope, zone, widgets }: { scope: string; zone: s
       const arrival = widgets.take();
       if (arrival !== null) {
         opening.current = true;
-        void widgets.open(arrival).finally(() => {
+        void publish.afterPublication(() => widgets.open(arrival)).catch(() => {}).finally(() => {
           opening.current = false;
           setSettledOpen((previous) => previous + 1);
         });
@@ -169,6 +180,31 @@ function PhoneCalendarWidgets({ scope, zone, widgets }: { scope: string; zone: s
     update();
     const timer = setInterval(update, 60_000);
     return () => { clearInterval(timer); off(); };
-  }, [engine, publish, refused, scope, settledOpen, sync.bootstrapping, version, widgets, zone]);
+  }, [engine, publish, refused, revision, scope, settledOpen, sync.bootstrapping, version, widgets, zone]);
+  return null;
+}
+
+function PhoneMailWidgets({ send, wantsDetails }: { send: (snapshot: MailWidgetRecord | null) => Promise<boolean>; wantsDetails?: () => Promise<boolean> }) {
+  const engine = useEngine();
+  const version = useDerivedVersion();
+  const sync = useSyncStatus();
+  const dead = useSessionDead();
+  const last = useRef<string | undefined>(undefined);
+  const refused = dead || sync.terminal || sync.refused || sync.ownerLost || !!sync.standingDown;
+  useEffect(() => {
+    if (sync.bootstrapping && !refused) return;
+    let live = true;
+    const publish = async () => {
+      const details = !refused && await wantsDetails?.();
+      if (!live) return;
+      const snapshot = refused ? null : mailWidgetRecord(engine.read(), details === true);
+      const key = JSON.stringify(snapshot);
+      if (last.current === key) return;
+      void send(snapshot).then((kept) => { if (live && kept) last.current = key; });
+    };
+    publish();
+    const timer = setInterval(publish, 60_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [engine, refused, send, sync.bootstrapping, version, wantsDetails]);
   return null;
 }

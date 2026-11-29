@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/mail_widget_root"
+  android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/mail_widget_count"
+    android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center"
+    android:background="@drawable/ohmail_widget_hot_dot" android:scaleType="centerInside" />
+</FrameLayout>

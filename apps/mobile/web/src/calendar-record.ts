@@ -9,9 +9,9 @@
  */
 import { calendarSnapshotOf, readerZones } from "@ohmail/app-logic/calendar/alerts";
 import type { CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
-import { nowIn, occurrencesIn } from "@ohmail/app-logic/calendar";
+import { nowIn, occurrencesIn, verifiedCallLink } from "@ohmail/app-logic/calendar";
 import { startMsOf } from "@ohmail/app-logic/calendar/alerts";
-import { isWidgetGeneration, readWidgetTarget } from "../../src/calendar/opened";
+import { calendarWidgetSelection, readWidgetTarget } from "../../src/calendar/opened";
 import type { CalendarKept } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
 import { readCalendarSnapshot, type CalendarNoticeChoices, type CalendarSnapshot, type MirrorStore } from "./engine-package";
@@ -51,7 +51,7 @@ const calendarEvents = (store: CalendarRows | null) =>
 const calendarRows = (store: CalendarRows | null) =>
   store?.entries<CalendarRecord | null>("calendar").flatMap(({ entity }) => entity ?? []) ?? [];
 
-export function widgetEventFragment(store: CalendarRows, zone: string, raw: unknown): string | null {
+function widgetOccurrence(store: CalendarRows, zone: string, raw: unknown) {
   const target = readWidgetTarget(raw);
   if (target === null) return null;
   const zones = readerZones();
@@ -63,12 +63,17 @@ export function widgetEventFragment(store: CalendarRows, zone: string, raw: unkn
   const hit = shown.find((item) => item.record.id === target.event && item.calendar.access !== "busy" &&
     !item.record.private && item.record.status !== "cancelled" && item.record.myAnswer !== "declined" &&
     startMsOf(item.occurrence.start, zone, zones) === target.startMs);
+  return hit ?? null;
+}
+
+export function widgetEventFragment(store: CalendarRows, zone: string, raw: unknown): string | null {
+  const hit = widgetOccurrence(store, zone, raw);
   if (!hit) return null;
   const event = hit.key === null ? hit.record.id : (hit.series?.id ?? hit.record.id) + "@" + hit.key;
   return `#/cal/day/${hit.day}/e/${encodeURIComponent(event)}`;
 }
 
-/** Only a current native generation and a successful fresh drain can open a calendar occurrence. */
+/** Native admits the route. The fresh mirror decides whether the occurrence can still open. */
 export async function followWidget(
   generation: string,
   resolve: (generation: string) => Promise<unknown>,
@@ -76,12 +81,28 @@ export async function followWidget(
   store: CalendarRows,
   zone: string,
   navigate: (fragment: string) => void,
+  join?: (href: string) => void,
 ) {
-  if (!isWidgetGeneration(generation)) return;
+  if (!calendarWidgetSelection(generation)) return;
   try {
     if (readWidgetTarget(await resolve(generation)) === null) return;
     await refresh();
-    const fragment = widgetEventFragment(store, zone, await resolve(generation));
+    const target = readWidgetTarget(await resolve(generation));
+    if (!target) return;
+    if (generation.split("/")[1]?.startsWith("j")) {
+      const hit = widgetOccurrence(store, zone, target);
+      const href = verifiedCallLink(hit?.record.callLink);
+      const end = hit ? startMsOf(hit.occurrence.end, zone, readerZones()) : null;
+      const now = Date.now();
+      if (href && end !== null && now >= target.startMs - 600_000 && now <= end) join?.(href);
+      return;
+    }
+    if (generation.split("/")[1] === "e") {
+      const hit = widgetOccurrence(store, zone, target);
+      const end = hit ? startMsOf(hit.occurrence.end, zone, readerZones()) : null;
+      if ((end ?? target.startMs) < Date.now()) return;
+    }
+    const fragment = widgetEventFragment(store, zone, target);
     if (fragment !== null) navigate(fragment);
   } catch {
     // A failed or refused refresh leaves the route untouched.
@@ -105,7 +126,8 @@ export function snapshotFromMirror(
     return calendarSnapshotOf({
       scope, zone, nowMs, events, calendars, ownAddresses, zones: readerZones(),
       acts: [], alertsOn: choices.cal_alert, showTitles: false,
-      widgetTitles: false, summaryOn: false, summaryAt: choices.summaryAt,
+      widgetTitles: false, widgetPresentation: { titles: choices.widgetTitles },
+      summaryOn: false, summaryAt: choices.summaryAt,
     });
   } catch {
     return null;
@@ -120,20 +142,31 @@ export function calendarPublisher(
   let installed: string | undefined;
   let requested: string | undefined;
   let revision = 0;
-  return async (record: CalendarSnapshot | null) => {
+  let pending: Promise<void> | undefined;
+  const publish = (record: CalendarSnapshot | null): Promise<void> => {
     const key = JSON.stringify(record === null ? null : { ...record, writtenAt: 0 });
-    if (key === requested || (requested === undefined && key === installed)) return;
+    if (key === requested || (requested === undefined && key === installed)) return pending ?? Promise.resolve();
     const current = ++revision;
     const publication = crypto.randomUUID();
     requested = key;
     installed = undefined;
-    try {
+    pending = (async () => {
       const cleared = await clear(publication);
       if (current !== revision || cleared !== "kept") return;
       const answer = record === null ? "kept" : await send(record, publication);
       if (current === revision && answer === "kept") installed = key;
-    } finally {
-      if (current === revision) requested = undefined;
-    }
+    })().finally(() => {
+      if (current !== revision) return;
+      requested = undefined;
+      pending = undefined;
+    });
+    return pending;
   };
+  return Object.assign(publish, {
+    async afterPublication(open: () => void | Promise<void>) {
+      // A previously drawn tile can arrive after clear made its route temporarily unavailable.
+      while (pending) await pending.catch(() => {});
+      await open();
+    },
+  });
 }

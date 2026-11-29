@@ -14,7 +14,7 @@
  */
 import { IDBFactory } from "fake-indexeddb";
 import { IndexedDbMirrorStore, readCalendarSnapshot } from "@ohmail/client-engine";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { redirectSystemPath } from "../app/+native-intent";
 import { watchWidgetLinks, widgetGeneration } from "../src/calendar/opened";
 import { snapshotDoor, type SnapshotDoorDeps } from "../src/calendar/snapshot-door";
@@ -160,10 +160,11 @@ describe("what native is handed", () => {
     const current = "00000001-0000-4000-8000-000000000000";
     const stale = "00000002-0000-4000-8000-000000000000";
     const target = { event: event.id, startMs: Date.UTC(2026, 10, 16, 9) };
+    const retained = "a".repeat(64) + "/e/" + event.id + "/" + target.startMs;
     const p = phone({ live: () => live });
     const bridge = pageOver({
       ...p.deps, native: { ...p.native, clear: async () => true, target: (id, generation) =>
-        id === A && generation === current ? target : null },
+        id === A && (generation === current || generation === retained) ? target : null },
     });
     const publish = calendarPublisher(calendarRecordSender(bridge), calendarRecordClearer(bridge));
     const latest = () => readCalendarSnapshot(JSON.parse(p.kept.at(-1)![1]))!;
@@ -198,6 +199,13 @@ describe("what native is handed", () => {
     await go(stale);
     await go(current, async () => { throw new Error("offline"); });
     expect(opened).toEqual(["#/cal/day/2026-11-16/e/shared-event", "#/cal/day/2026-11-16/e/shared-event"]);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await go(retained);
+      expect(opened.pop()).toBe("#/cal/day/2026-11-16/e/shared-event");
+    } finally {
+      clock.mockRestore();
+    }
     expect(widgetEventFragment(store, "UTC", { ...target, startMs: target.startMs + 60_000 })).toBeNull();
 
     await store.applyResponse({
@@ -208,6 +216,9 @@ describe("what native is handed", () => {
       },
     });
     await go(current);
+    const privateClock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try { await go(retained); }
+    finally { privateClock.mockRestore(); }
     expect(opened).toHaveLength(2);
     store.close();
     const reopened = new IndexedDbMirrorStore({ owner: SCOPE, factory });
@@ -334,4 +345,33 @@ it("strips a well-formed title from every label before handing the snapshot to p
   await expect(snapshotDoor(p.deps).keep(row.record)).resolves.toEqual({ calendar: "kept" });
   const snapshot = readCalendarSnapshot(JSON.parse(p.kept[0]![1]))!;
   expect([...snapshot.alerts, ...snapshot.days.flatMap((day) => day.events)].some(({ label }) => label.as === "title")).toBe(false);
+});
+
+it("holds the calendar tap until the most recent replacement has finished", async () => {
+  const record = readCalendarSnapshot(FIRST.record)!;
+  let visible = false;
+  const releases: (() => void)[] = [];
+  const publish = calendarPublisher(
+    async () => {
+      const write = releases.length;
+      await new Promise<void>((done) => { releases.push(done); });
+      if (write === 1) visible = true;
+      return "kept";
+    },
+    async () => { visible = false; return "kept"; },
+  );
+  const first = publish(record);
+  await Promise.resolve();
+  const opened: boolean[] = [];
+  const open = () => { opened.push(visible); };
+  const handled = publish.afterPublication(open);
+  const second = publish({ ...record, toAnswer: record.toAnswer + 1 });
+  await Promise.resolve();
+  releases[0]!();
+  await first;
+  const whileReplacing = [...opened];
+  releases[1]!();
+  await Promise.all([second, handled]);
+  expect(whileReplacing).toEqual([]);
+  expect(opened).toEqual([true]);
 });

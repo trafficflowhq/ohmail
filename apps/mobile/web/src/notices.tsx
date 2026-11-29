@@ -51,7 +51,9 @@ export function storedWidgetChoices(storage: Pick<Storage, "getItem">, scope?: s
   const where = { ohcalPhone: true };
   const { mail, calendar } = storedChoices(storage, where.ohcalPhone, scope);
   const choices = calendarChoicesOf(calendar, where);
-  return { ...choices, cal_alert: mailChoicesOf(mail, where).master && choices.cal_alert };
+  const explicitTitles = typeof calendar === "object" && calendar !== null &&
+    (calendar as { widgetTitles?: unknown }).widgetTitles === true;
+  return { ...choices, widgetTitles: explicitTitles, cal_alert: mailChoicesOf(mail, where).master && choices.cal_alert };
 }
 
 /**
