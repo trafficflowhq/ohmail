@@ -564,6 +564,7 @@
     "testingLocal": "Der Server auf diesem Computer wird gefragt. Meldet er sich zuerst anderswo an (ein Gateway wie DavMail), schließ das dort ab — ohmail wartet bis zu zwei Minuten.",
     "testAgain": "Nochmal testen",
     "probeOk": "{host} hat geantwortet. Angemeldet als {user} · {count, plural, one {1 Ordner} other {# Ordner}}.",
+    "probeOkUncounted": "{host} hat geantwortet. Angemeldet als {user}.",
     "sendingOk": "Senden: {host} hat dieselbe Anmeldung akzeptiert.",
     "sendingNotSet": "Senden: nicht eingerichtet. Dieses Postfach empfängt Mails, aber senden kannst du erst, wenn ein Ausgangsserver eingetragen ist.",
     "sendingRefused": "Senden: {host} hat abgelehnt. Prüf den Ausgangsserver und seinen Port.",
