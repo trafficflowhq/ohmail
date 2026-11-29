@@ -5,11 +5,13 @@
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 
-const CAN_FOCUS =
-  'a[href],button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])';
+const CAN_FOCUS = ':is(a[href],button,input,textarea,select,[tabindex]):not(:disabled,input[type="hidden"])';
 
 /** Everything in `box` the keys can reach, in order. */
-export const reachable = (box: Element): HTMLElement[] => [...box.querySelectorAll<HTMLElement>(CAN_FOCUS)];
+export const reachable = (box: Element): HTMLElement[] =>
+  [...box.querySelectorAll<HTMLElement>(CAN_FOCUS)].filter(
+    (el) => el.tabIndex >= 0 && !el.closest("[hidden], [inert]"),
+  );
 
 /** True where the page says a finger is used: the kit's own stylesheet answers, not the host. */
 export const onTouch = (el: Element): boolean =>
