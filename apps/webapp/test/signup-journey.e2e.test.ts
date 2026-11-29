@@ -550,9 +550,12 @@ describe.skipIf(!ENABLED)("the signup, from /join to a connected mailbox — a p
       await setPassword("a different phrase");
       await p.getByText(text.mismatch, { exact: true }).waitFor();
       expect(new URL(p.url()).searchParams.has("token")).toBe(false);
+      await p.reload();
       await setPassword(password);
       await p.getByText(text.doneLine, { exact: true }).waitFor();
       expect(await p.getByRole("link", { name: text.signIn }).getAttribute("href")).toBe("/login");
+      await p.reload();
+      await p.getByText(text.refusedLine, { exact: true }).waitFor();
       await openLink();
       await setPassword(password);
       await p.getByText(text.refusedLine, { exact: true }).waitFor();

@@ -10,7 +10,8 @@ import { WebDoor } from "../door-device";
 
 export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
   const t = useTranslations("passwordReset");
-  const [state, setState] = useState<"form" | "done" | "refused">(initialToken ? "form" : "refused");
+  const [token, setToken] = useState<string | null>(initialToken || null);
+  const [done, setDone] = useState(false);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,13 +19,27 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has("token")) return;
-    url.searchParams.delete("token");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  }, []);
+    if (url.searchParams.has("token")) {
+      url.searchParams.delete("token");
+      // Keep the link with this entry so reload can resume it with a clean URL.
+      window.history.replaceState({ passwordResetToken: initialToken }, "", url);
+    }
+    const saved = window.history.state?.passwordResetToken;
+    setToken(initialToken || (typeof saved === "string" ? saved : ""));
+  }, [initialToken]);
+
+  function clearResetLink() {
+    const entry = window.history.state;
+    if (entry?.passwordResetToken === token) {
+      const rest = { ...entry };
+      delete rest.passwordResetToken;
+      window.history.replaceState(rest, "");
+    }
+    setToken("");
+  }
 
   async function submit() {
-    if (busy) return;
+    if (busy || !token) return;
     const length = [...password].length;
     if (length < MIN_LENGTH) { setRefusal(t("tooShort")); return; }
     if (length > MAX_LENGTH) { setRefusal(t("tooLong")); return; }
@@ -32,11 +47,12 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
     setBusy(true);
     setRefusal(null);
     try {
-      await auth.completePasswordReset({ token: initialToken, password });
-      setState("done");
+      await auth.completePasswordReset({ token, password });
+      clearResetLink();
+      setDone(true);
     } catch (error) {
       const code = codeOf(error);
-      if (code === "invalid_token") setState("refused");
+      if (code === "invalid_token") clearResetLink();
       else setRefusal(t(code === "session_conflict" ? "otherAccount" : "changeRefused"));
     } finally {
       setPassword("");
@@ -45,11 +61,11 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
     }
   }
 
-  const done = state === "done";
+  if (token === null) return <WebDoor>{null}</WebDoor>;
   const signIn = <WayButton way={{ href: "/login" }} kind="quiet">{t("signIn")}</WayButton>;
   return (
     <WebDoor>
-      {state === "form" ? (
+      {token && !done ? (
         <DoorForm onSubmit={() => void submit()}>
           <Page
             refusal={refusal ? [refusal] : undefined}
