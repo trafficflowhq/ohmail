@@ -2786,7 +2786,8 @@ export function useShellCompose({
         }
         const current = () => draftFrame.current === openedBy && composeRef.current === outgoing && (stillCurrent?.() ?? true);
         if (parked || waiting || handle.kind !== "row") openSeeded(null);
-        else recoverClosedComposeRow(scope, d.id, current, openSeeded);
+        // Only a moved editor hands its edits back through Drafts. Other tabs leave theirs for Restore in Write.
+        else recoverClosedComposeRow(scope, d.id, current, openSeeded, "detached");
       };
       /* WORDS ON SCREEN NO SAVE HOLDS (a refused save): the composer's own save goes first. Still unheld,
          the row they are bound to opens with them on screen, and another row is not opened over them. */
