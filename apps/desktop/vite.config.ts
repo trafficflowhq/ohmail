@@ -400,7 +400,6 @@ export const SHELL_MESSAGE_NAMESPACES = [
  * first thing standalone onboarding shows. Without it the screen reads `join.mailboxConnected`.
  */
 export const SHELL_MESSAGE_KEYS: Record<string, readonly string[]> = {
-  appError: ["reload"],
   join: ["mailboxConnected"],
 };
 
