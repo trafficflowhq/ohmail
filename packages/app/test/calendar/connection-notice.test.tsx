@@ -34,6 +34,75 @@ function openCalendar(nextPollAt: string, lastSyncedAt = stamp(-23 * 60)) {
 }
 
 describe("calendar connection notices", () => {
+  it.each([
+    [
+      "calendar.example.org",
+      false,
+      "The server did not accept the username and password. Check them and the server address.",
+    ],
+    [
+      "calendar.example.org",
+      true,
+      "The server did not accept the username and password. Check them and the server address.",
+    ],
+    ["caldav.icloud.com", true, /iCloud did not accept this sign-in/],
+  ] as const)(
+    "shows the sign-in guidance for %s (previously connected: %s)",
+    async (serverHost, connected, guidance) => {
+      const w = mirror();
+      w.put(
+        "calendar_connection",
+        "conn-1",
+        connectionRecord({
+          serverHost,
+          status: "reconnect",
+          errorCode: "sign_in_refused",
+          lastSyncedAt: connected ? stamp(-60) : null,
+          updatedAt: stamp(-1),
+        }),
+      );
+      if (connected) w.put("calendar", "cal-1", calendarRecord());
+      const { address } = mountFrame(
+        "#/cal/week",
+        w,
+        setupPort(async () => []),
+        { words: settingsEn },
+      );
+      await act(async () => undefined);
+
+      fireEvent.click(screen.getByRole("button", { name: "Open Calendars" }));
+      await screen.findByRole("button", { name: /Studio account/, expanded: true });
+
+      expect(address.read()).toContain("account=conn-1");
+      expect(screen.getByText(guidance)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Sign in again" })).toBeTruthy();
+    },
+  );
+
+  it("explains that Calendar will retry after a server moves its calendars", async () => {
+    const w = mirror();
+    w.put(
+      "calendar_connection",
+      "conn-1",
+      connectionRecord({ status: "failing", errorCode: "host_changed", updatedAt: stamp(-1) }),
+    );
+    w.put("calendar", "cal-1", calendarRecord());
+    mountFrame(
+      "#/cal/week",
+      w,
+      setupPort(async () => []),
+      { words: settingsEn },
+    );
+    await act(async () => undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Calendars" }));
+    await screen.findByRole("button", { name: /Studio account/, expanded: true });
+
+    expect(
+      screen.getByText("The server moved its calendars to another address. It is tried again by itself."),
+    ).toBeTruthy();
+  });
+
   it("keeps a writable CalDAV calendar available while explaining that its connection failed", async () => {
     const w = mirror();
     w.put(
