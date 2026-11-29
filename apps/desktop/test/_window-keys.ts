@@ -1,4 +1,5 @@
 import { expect } from "vitest";
+import { finishQueuedSend, rememberQueuedSend, sentCopyNotesKey } from "@ohmail/app-logic/writing/mail-send";
 import { TOLD_DEVICES_PREFIX, routingIntentsKey } from "@ohmail/client-engine";
 
 import { imageQualityKeyFor } from "@ohmail/app-logic/write/image-quality";
@@ -60,6 +61,12 @@ export function seedWindowKeys(end?: "erased"): WindowKeys {
     windowSentFoldersKey("mbx-10"), windowSentFoldersKey("mbx-1.x"), `${TOLD_DEVICES_PREFIX}mbx-10`,
   ];
   for (const k of [...gone, ...kept]) (k.startsWith(NOTE) ? sessionStorage : localStorage).setItem(k, "[]");
+  for (const scope of ["mbx-1", "mbx-10", "mbx-1.x"]) {
+    rememberQueuedSend(sentCopyNotesKey(scope), "queued-letter", "window");
+    const receipt = finishQueuedSend(sentCopyNotesKey(scope), "queued-letter", "sent");
+    expect(receipt).not.toBeNull();
+    (scope === "mbx-1" ? gone : kept).push(receipt!);
+  }
   expectKept({ gone, kept }, "seeded");
   return { gone, kept };
 }

@@ -347,6 +347,39 @@ describe("a send nobody could confirm", () => {
     expect(screen.queryByRole("toolbar", { name: words.drafts.heldActs })).toBeNull();
   });
 
+  it("offers both answers and Discard when the phone reader has to fold the actions", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+    const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.getAttribute("aria-label") !== words.drafts.heldActs) return 0;
+      const buttons = [...this.querySelectorAll("button")].filter((button) => !button.hidden);
+      return (
+        240 +
+        buttons.reduce(
+          (total, button) => total + (button.getAttribute("aria-haspopup") === "menu" ? 40 : 95),
+          0,
+        )
+      );
+    });
+    try {
+      const seen = fresh();
+      draw(<Drafts seen={seen} open="held" drafts={[draft({ id: "held", status: "unverified" })]} phone />);
+      const panel = within(screen.getByRole("toolbar", { name: words.drafts.heldActs }));
+      expect(panel.getByRole("button", { name: words.drafts.sendAgain })).toBeTruthy();
+      const more = panel.getByRole("button", { name: "More" });
+      fireEvent.click(more);
+      expect(screen.getByRole("menuitem", { name: words.drafts.discard })).toBeTruthy();
+      fireEvent.click(screen.getByRole("menuitem", { name: words.drafts.heldItWasSent }));
+      expect(seen.resolved).toEqual([["held", "arrived"]]);
+      expect(seen.again).toEqual([]);
+      expect(seen.discarded).toEqual([]);
+    } finally {
+      content.mockRestore();
+      width.mockRestore();
+    }
+  });
+
   it("a row this browser holds by its own record is held too, though the server calls it a draft", () => {
     const seen = fresh();
     const held = draft({ id: "h1", subject: "Sent or not", updatedAt: "2026-08-02T09:55:00.000Z" });

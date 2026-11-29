@@ -2323,6 +2323,7 @@ export function useShellCompose({
   const autosave = useComposeAutosave({
     engine,
     scope,
+    onRestoredSent: mailSend.reportRestoredSent,
     fields: compose,
     mailboxId: composeMailbox,
     /* A reopened draft whose mailbox cannot send resolves to a substitute; autosave leaves the

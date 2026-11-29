@@ -22,7 +22,7 @@
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { settingsSection } from "../../settings/menu.js";
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { useAbandoned } from "@ohmail/app-logic/engine";
 import { footLineSeen } from "@ohmail/app-logic/layout/narrow";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
@@ -169,6 +169,7 @@ export function sendNotices(
         kind: "sentCopy",
         id: one.id,
         hot: true,
+        ...(one.onPresented ? { onPresented: one.onPresented } : {}),
         title: address
           ? t("sentCopy.quotaMailbox", { address: displayAddress(address) })
           : t("sentCopy.quotaUnknown"),
@@ -198,21 +199,32 @@ export function sendNotices(
       kind: "sentCopy",
       id: one.id,
       hot: one.copy!.state === "missing",
+      ...(one.onPresented ? { onPresented: one.onPresented } : {}),
       title,
       line: t(why.key, why.values),
       acts: [{ label: t("sendingLine.dismiss"), onPress: () => dismiss(one.id) }],
     };
   });
-  const rows = lineRows(items.filter((item) => !noted(item))).flatMap((row): LineRow[] =>
-    row.kind === "ended" && !draftsAvailable
-      ? row.items.map((item) => ({ kind: "ended", items: [item] }))
-      : [row],
+  const recovered = items
+    .filter((item) => item.recovered !== undefined && !noted(item))
+    .map((item): FrameNotice => ({
+      kind: "sentCopy",
+      id: item.id,
+      ...(item.onPresented ? { onPresented: item.onPresented } : {}),
+      title: t(item.recovered === "earlier" ? "compose.toastEarlierWent" : "sendingLine.sent"),
+      acts: [{ label: t("sendingLine.dismiss"), onPress: () => dismiss(item.id) }],
+    }));
+  const rows = lineRows(items.filter((item) => !noted(item) && item.recovered === undefined)).flatMap(
+    (row): LineRow[] =>
+      row.kind === "ended" && !draftsAvailable
+        ? row.items.map((item) => ({ kind: "ended", items: [item] }))
+        : [row],
   );
   const rest = rows.map((row): FrameNotice => ({
     ...rowNotice(t, row, open),
     id: `${row.kind}:${row.items[0]!.id}`,
   }));
-  return [...notes, ...rest];
+  return [...notes, ...recovered, ...rest];
 }
 
 /** The part of the composer's record the notices read: the send machine's line, and the door back to a letter. */
@@ -229,7 +241,7 @@ export function useSendingNotices(): readonly FrameNotice[] {
   /* The slot says a send's ending where today's two lines were seen (the rail's foot, or the narrow-width pill), by
      today's own rule; where neither was, the ending is a report, as today. */
   const { mountLine } = line;
-  useEffect(() => mountLine(() => footLineSeen("rail") || footLineSeen("shell")), [mountLine]);
+  useLayoutEffect(() => mountLine(() => footLineSeen("rail") || footLineSeen("shell")), [mountLine]);
   useSyncExternalStore(line.subscribeLine, line.lineVersion, line.lineVersion);
   const open = (items: readonly SendLineItem[]): void => {
     const one = items.length === 1 ? items[0]! : null;

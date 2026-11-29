@@ -11,6 +11,7 @@ interface FedNotice extends SlotNotice {
   readonly feed: string;
   readonly collapsible: boolean;
   readonly failedSendIds?: readonly string[];
+  readonly onPresented?: () => void;
 }
 
 export interface NoticeStore {
@@ -48,6 +49,7 @@ function face(notices: readonly FrameNotice[]): string {
       n.line,
       n.acts?.map(({ label, busy, disabled, kind }) => [label, busy, disabled, kind]),
       n.more,
+      Boolean(n.onPresented),
     ]),
   );
 }
@@ -101,6 +103,15 @@ export function createNoticeStore(): NoticeStore {
     progress: notice.kind === "firstSync",
     hot: notice.hot,
     line: notice.line,
+    ...(notice.onPresented
+      ? {
+          onPresented: () =>
+            latest
+              .get(feed)
+              ?.find((n) => noticeId(n) === noticeId(notice))
+              ?.onPresented?.(),
+        }
+      : {}),
     acts: answers(feed, notice, at),
   });
   /* Its answers as the slot presses them; its more, where it hands one, the last. */

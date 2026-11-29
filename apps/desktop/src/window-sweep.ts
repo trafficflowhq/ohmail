@@ -16,7 +16,7 @@ import {
 } from "@ohmail/app-logic/writing/compose";
 import { DELETE_INTENTS_PREFIX } from "@ohmail/app-logic/press/delete-intents";
 import {
-  OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX, REPLY_DRAFT_PREFIX, REPLY_META_PREFIX, sentCopyNotesKey,
+  OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX, REPLY_DRAFT_PREFIX, REPLY_META_PREFIX, queuedSendNoticePrefix, sentCopyNotesKey,
 } from "@ohmail/app-logic/writing/mail-send";
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
 import { RETIRED_ID_SETS } from "@ohmail/app-logic/storage/persisted-ui";
@@ -95,13 +95,15 @@ function scopedTo(key: string, scope: string): boolean {
 /**
  * Remove the window's keys for `scopes`, read back: Sign out's and a revoke's sweep, the send lanes kept.
  * A reply buffer that names no mailbox (written before they did) goes whole; one that names a mailbox goes
- * with it, and so do the mailbox's Sent copy notes (exactly its own key: each names a recipient and a
- * subject). Nothing owed (no scope) touches nothing and answers null, so a card still up at the next launch
- * sweeps nothing again. The marker goes once a clean sweep covered it; a sweep that did not read back clean
+ * with it, along with its Sent copy notes and queued delivery confirmations. Without a scope, a card still
+ * up at the next launch has nothing to sweep. The marker goes once a clean sweep covered it; a sweep that did not read back clean
  * keeps it, and the next end retries.
  */
 export function forgetWindowScopes(scopes: readonly (string | null | undefined)[]): LocalSweep | null {
-  return sweepScopes(scopes, (key, scope) => key === sentCopyNotesKey(scope));
+  return sweepScopes(scopes, (key, scope) => {
+    const notes = sentCopyNotesKey(scope);
+    return key === notes || key.startsWith(queuedSendNoticePrefix(notes));
+  });
 }
 
 /**

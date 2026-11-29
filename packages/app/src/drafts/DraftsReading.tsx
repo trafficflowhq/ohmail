@@ -4,7 +4,9 @@
  * draft is the composer's, which its seat stands here.
  */
 import { heldSentence, isHeld, useDraftsModel } from "@ohmail/app-logic/drafts";
-import { ActionPanel, BlankColumn, Message, ReadingHead, Sheet } from "@ohmail/ui/mail";
+import { useRef, useState } from "react";
+import { Menu, MenuItem } from "@ohmail/ui/base";
+import { ActionPanel, BlankColumn, Message, ReadingHead, Sheet, type PanelVerb } from "@ohmail/ui/mail";
 import { recipientsOf } from "./words.js";
 import type { PaneProps } from "../frame/contract.js";
 import { useText } from "../text/index.js";
@@ -27,10 +29,10 @@ export function DraftsReading({ route }: PaneProps) {
             onSendAgain={() => model.door.sendAgain(open)}
           >
             {(again, sent) => (
-              <ActionPanel
-                label={t("heldActs")}
-                items={[
-                  { note: t(heldSentence(open, model.now)), keep: true },
+              <HeldDraftActions
+                key={open.id}
+                note={t(heldSentence(open, model.now))}
+                verbs={[
                   { ...again, kind: "ink", rank: 0 },
                   sent,
                   {
@@ -56,5 +58,52 @@ export function DraftsReading({ route }: PaneProps) {
     <BlankColumn>{t("metaCount", { count })}</BlankColumn>
   ) : (
     <div className="oh-blankcolumn" data-blank-column="" />
+  );
+}
+
+function HeldDraftActions({ note, verbs }: { note: string; verbs: readonly PanelVerb[] }) {
+  const t = useText("drafts");
+  const reader = useText("reader");
+  const label = reader("verb.more");
+  const anchor = useRef<HTMLElement>(null);
+  const [more, setMore] = useState(false);
+  const [folded, setFolded] = useState<readonly string[]>([]);
+  return (
+    <>
+      <ActionPanel
+        label={t("heldActs")}
+        items={[{ note, keep: true }, ...verbs]}
+        folded={folded}
+        onFold={(ids) => {
+          setFolded(ids);
+          if (ids.length === 0) setMore(false);
+        }}
+        more={{
+          label,
+          behind: false,
+          expanded: more,
+          onPress: (at) => {
+            anchor.current = at;
+            setMore((open) => !open);
+          },
+        }}
+      />
+      <Menu open={more} onClose={() => setMore(false)} anchor={anchor} label={label} up right avoidReport>
+        {verbs
+          .filter(({ id }) => folded.includes(id))
+          .map((verb) => (
+            <MenuItem
+              key={verb.id}
+              icon={verb.icon}
+              onPress={() => {
+                setMore(false);
+                if (anchor.current) verb.onPress?.(anchor.current);
+              }}
+            >
+              {verb.label}
+            </MenuItem>
+          ))}
+      </Menu>
+    </>
   );
 }
