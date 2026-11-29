@@ -5,9 +5,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Composer, SendStatus, Sheet, type RecipientsProps } from "@ohmail/ui/mail";
+import { requiredMissingAttachments } from "@ohmail/app-logic/writing/compose";
 import { COMPOSE_SEND_KEY, sendRefusal } from "@ohmail/app-logic/writing/mail-send";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
-import { useWindowHost } from "../frame/windows.js";
 import type { PaneProps } from "../frame/contract.js";
 import type { EditorHandle, Writing } from "./ports.js";
 import { useText } from "../text/index.js";
@@ -17,16 +17,15 @@ import { fieldIn } from "./head/field.js";
 import { useLetterSendLines } from "./status/Status.js";
 import { useOverLimit, type OverLimit } from "./status/over-limit.js";
 import { useNeedsContent, type NeedsContent } from "./status/needs-content.js";
-import { letterNote } from "./status/LetterNote.js";
-import { canReassure, saveLines } from "./status/save-note.js";
-import { elsewhereForSave, useWentElsewhere } from "./status/elsewhere.js";
+import { letterNote, useLetterSaveLines } from "./status/LetterNote.js";
+import { useWentElsewhere } from "./status/elsewhere.js";
 import { useEmoji } from "./text/Emoji.js";
 import { useMarks } from "./text/Marks.js";
 import { modalIsOpen } from "@ohmail/app-logic/session/modal-gate";
 import { useFiles } from "./files/Files.js";
 import { useForwarded } from "./files/Forwarded.js";
 import { letterCap } from "@ohmail/app-logic/write/files";
-import { letterDiscardHeld, letterGoing, sendWaits, Verbs, type SendSaid } from "./verbs/Verbs.js";
+import { letterDiscardHeld, letterGoing, Verbs, type SendSaid } from "./verbs/Verbs.js";
 import { Later } from "./verbs/Later.js";
 import { composeStamp, useComposeFromLine, withStamp } from "./head/From.js";
 import { useLetterKeys, useLetterWriting } from "./keys.js";
@@ -281,34 +280,6 @@ function forkSaid(w: Writing): boolean {
   return w.composeElsewhere?.why === "changed" && w.composeSend.code === "draft_changed";
 }
 
-/** Whether the letter is kept, said over its foot (`save-note.ts`): the close refusal, the account's refusal, the resumed note. */
-function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
-  const tc = useText("compose");
-  const w = useWriting();
-  const { phase, previous } = w.composeSend;
-  const sending = previous !== true && (phase === "sending" || sendWaits(phase));
-  const sendStatusTakesPrecedence = w.composeLocked !== null || sending || phase === "unverified";
-  const moved = useWindowHost()?.current?.kind === "compose";
-  const state = {
-    closeRefusal: w.composeCloseRefusal,
-    ceiling,
-    saveRefused: w.composeSaveRefused,
-    resumed: w.composeResumed && !sendStatusTakesPrecedence && !moved,
-    elsewhere: elsewhereForSave(w.composeElsewhere),
-  };
-  const saved = tc("draftNote");
-  const filenames = w.compose.missingAttachmentNames?.join(", ");
-  return {
-    saving: saveLines(state, {
-      notSaved: tc("draftNotSaved"),
-      resumed: tc("resumedNote"),
-      saved: hasFrom ? undefined : saved,
-      reattach: filenames ? tc("reattachAfterRecovery", { filenames }) : undefined,
-    }),
-    reassurance: hasFrom && canReassure(state) ? saved : undefined,
-  };
-}
-
 /**
  * Whether Send may take the letter now; a file still being read is not on the letter yet: Send waits for it, and the
  * line over the foot says so. PAST THE DRAFT CEILING, and WITH NOTHING TO SEND, Send stays pressable: its press (or
@@ -323,7 +294,11 @@ function useLetterGate(attaching: boolean): {
   const w = useWriting();
   const beside = useWriteBeside();
   const refusal = sendRefusal(w.composeSend, w.plan.mutation);
-  const held = w.composeLocked !== null || attaching || w.detachingCompose === true;
+  const held =
+    w.composeLocked !== null ||
+    attaching ||
+    w.detachingCompose === true ||
+    requiredMissingAttachments(w.compose).length > 0;
   const long = useOverLimit(
     { refusal, held, words: w.compose },
     {

@@ -57,6 +57,7 @@ import {
   parseRecipients,
   readComposeDraft,
   readComposeRow,
+  requiredMissingAttachments,
   readComposeSession,
   takeRecoveredComposer,
   whenComposerReady,
@@ -427,17 +428,33 @@ export function useShellCompose({
     if (back !== null && back.envelope !== null) setReplyEnvelope(back.envelope);
   }, [replyTo, replyMode]);
   /**
-   * THE REPLY'S PICKED SENDER and THE FILES IT WILL CARRY — both PER-MESSAGE and both stored
-   * nowhere. The From pick overrides the mailbox the message arrived in (`resolveReplyFrom`); the
-   * attachments ride the `mail_send` mutation and NEVER the `localStorage` reply scratch, which
-   * serialises only the body (`mail-send.ts`). They live HERE beside `replyBody` for the
-   * mounted-twice reason, and they RESET on `replyTo` alone — not on `replyAll` like the envelope:
-   * a From choice and a file belong to the MESSAGE, and toggling reply/reply-all is still the same
-   * message answered from the same address with the same files. Closing the editor and a settled
-   * send both null `replyTo`, so this one effect is also the close and the post-send clear.
+   * The From choice and picked files belong to the open reply. Switching between Reply and
+   * Reply all keeps them. Picked bytes live beside `replyBody` and ride the `mail_send` mutation.
+   * The reply metadata keeps filenames so a reload can report which files need reattaching.
    */
   const [replyFromId, setReplyFromId] = useState<string | null>(null);
   const [replyAttachments, setReplyAttachments] = useState<ComposeAttachment[]>([]);
+  const replyFileLane = replyMode === "reply" ? replyTo : null;
+  const missingReplyFiles = replyFileLane === null
+    ? []
+    : unmatchedFileNames(readReplyMeta(replyFileLane, scope).recovery?.missingAttachmentNames ?? [], replyAttachments);
+  const keepReplyFileNames = useStableCallback((lane: string, names: readonly string[]) => {
+    const meta = readReplyMeta(lane, scope);
+    writeReplyMeta(lane, { ...meta, recovery: names.length ? { missingAttachmentNames: names, holdMissingAttachments: true } : undefined }, scope);
+  });
+  const onReplyAttachments = useStableCallback((next: ComposeAttachment[]) => {
+    if (replyFileLane !== null) {
+      const picked = next.filter((file) => !replyAttachments.includes(file));
+      const missing = unmatchedFileNames(missingReplyFiles, picked);
+      keepReplyFileNames(replyFileLane, [...missing, ...next.map((file) => file.filename)]);
+    }
+    setReplyAttachments(next);
+  });
+  const removeMissingReplyFiles = useStableCallback(() => {
+    if (replyFileLane === null) return;
+    keepReplyFileNames(replyFileLane, replyAttachments.map((file) => file.filename));
+    setReplyAttachments([...replyAttachments]);
+  });
   /**
    * THE REPLY'S SIGNATURE BLOCK STATE and ITS SUBJECT AS EDITED — both per-message, both
    * stored nowhere (the reply scratch serialises only the body). The signature follows the
@@ -589,11 +606,7 @@ export function useShellCompose({
       const saved = readComposeDraft(scope);
       const files = takeComposeWindowFiles(scope, composerId());
       if (files.length) {
-        const missing = [...(saved.missingAttachmentNames ?? [])];
-        for (const { filename } of files) {
-          const index = missing.lastIndexOf(filename);
-          if (index !== -1) missing.splice(index, 1);
-        }
+        const missing = unmatchedFileNames(saved.missingAttachmentNames ?? [], files);
         fill({ ...saved, attachments: files, missingAttachmentNames: missing });
       } else {
         fill(saved);
@@ -963,6 +976,12 @@ export function useShellCompose({
         // A reply the account already holds as a row with these words is a draft already.
         const kept = lane === id ? accountReplyRow(id) : null;
         if (kept?.body != null && kept.body.trim() === readReplyDraft(lane, owner).text.trim()) {
+          const draftLane = `draft:${kept.id}`;
+          const recovery = readReplyMeta(lane, owner).recovery;
+          if (recovery?.missingAttachmentNames?.length) {
+            const meta = readReplyMeta(draftLane, owner);
+            if (!writeReplyMeta(draftLane, { ...meta, recovery: { ...meta.recovery, ...recovery, holdMissingAttachments: true } }, owner)) continue;
+          }
           clearReplyLane(lane, owner);
           continue;
         }
@@ -1982,7 +2001,7 @@ export function useShellCompose({
   /* The one door both presses take: `andDone` is Send + Done's release, `null` a plain Send. */
   const sendReply = useStableCallback((messageId: string, andDone: SendAndDonePlan | null = null) => {
     const withDone = <T extends object>(o: T): T => (andDone !== null ? { ...o, andDone } : o);
-    if (messageId !== replyTo) return;
+    if (messageId !== replyTo || missingReplyFiles.length > 0) return;
     if (replyMode !== "forward" && draftReply?.preview !== undefined && draftReply.messageId === messageId) return;
     // A forward of a row the mirror does not hold reads the row its open resolved (`openForward`).
     const fwdGate = replyMode === "forward" && forwardGate?.id === messageId ? forwardGate : null;
@@ -2323,13 +2342,13 @@ export function useShellCompose({
   /** The last compose press's message, for the files a letter let go of while it waits (no row stores them). */
   const lastComposePress = useRef<MailSendMutation | null>(null);
   /** Hand the recovery details to the saved draft before replacing its active buffer. */
-  const keepDraftRecovery = useStableCallback(() => {
+  const keepDraftRecovery = useStableCallback((fields = composeRef.current) => {
     const id = autosave.rowNow();
     if (id === null) return;
-    const { draftVersions, aiDraft } = composeRef.current;
-    const names = missingComposeFiles(composeRef.current);
+    const { draftVersions, aiDraft, holdMissingAttachments } = fields;
+    const names = missingComposeFiles(fields);
     const recovery = draftVersions || names.length > 0
-      ? { draftVersions, aiDraft, missingAttachmentNames: names.length > 0 ? names : undefined }
+      ? { draftVersions, aiDraft, holdMissingAttachments, missingAttachmentNames: names.length > 0 ? names : undefined }
       : undefined;
     const lane = `draft:${id}`;
     const meta = readReplyMeta(lane, scope);
@@ -2640,7 +2659,8 @@ export function useShellCompose({
       const meta = d.status === "draft" && !live ? readReplyMeta(`draft:${d.id}`, scope) : {};
       const sig = live?.sig ?? meta.sig;
       const recovery = live
-        ? { draftVersions: live.draftVersions, missingAttachmentNames: live.missingAttachmentNames, aiDraft: live.aiDraft }
+        ? { draftVersions: live.draftVersions, missingAttachmentNames: live.missingAttachmentNames,
+          holdMissingAttachments: live.holdMissingAttachments, aiDraft: live.aiDraft }
         : meta.recovery;
       const forwardSources = d.forwardSources ?? (live ?? meta).forwardSources;
       const seeded: ComposeFields = {
@@ -2648,6 +2668,7 @@ export function useShellCompose({
         ...(sig && sig.kind !== "following" ? { sig } : {}),
         draftVersions: recovery?.draftVersions,
         missingAttachmentNames: recovery?.missingAttachmentNames,
+        holdMissingAttachments: recovery?.holdMissingAttachments,
         to: formatRecipientChips(d.to),
         cc: formatRecipientChips(d.cc),
         bcc: formatRecipientChips(d.bcc),
@@ -3190,6 +3211,8 @@ export function useShellCompose({
     }
     setCompose(next);
     writeComposeDraft(next, scope);
+    if (next.holdMissingAttachments && (next.attachments !== prev.attachments
+      || next.missingAttachmentNames !== prev.missingAttachmentNames)) keepDraftRecovery(next);
     // The close's refusal was about the text as it stood; an edit makes it a stale sentence.
     setComposeCloseRefusal(null);
   });
@@ -3248,7 +3271,7 @@ export function useShellCompose({
    * rebuilt.
    */
   const sendCompose = useStableCallback((sendAt?: string) => {
-    if (pendingSources.length || allowance < 0) return;
+    if (pendingSources.length || allowance < 0 || requiredMissingAttachments(composeRef.current).length > 0) return;
     if (draftReply?.preview !== undefined && draftReply.messageId === NEW_LETTER) return;
     /**
      * THE SIGNATURE, DERIVED EXACTLY AS THE BLOCK RENDERS IT — the form's own state, the server-confirmed map, and
@@ -3448,7 +3471,7 @@ export function useShellCompose({
     if (SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(lane).phase)) return;
     const snapshot = {
       all: replyAll, body: replyBody, envelope: replyEnvelope, from: replyFromId, sig: replySig,
-      subject: replySubjectEdit, files: replyAttachments,
+      subject: replySubjectEdit, files: replyAttachments, missing: missingReplyFiles,
     };
     const row = replyRows.current.get(lane)?.row ?? replySeedDrafts.current.get(lane) ?? readReplyMeta(lane, scope).row?.id ?? null;
     if (row !== null) {
@@ -3463,7 +3486,7 @@ export function useShellCompose({
     // A discarded reply's own text, kept beside a draft of it, goes with it; Undo puts it back.
     const kept = mode === "reply" ? draftReply?.own.get(id) : undefined;
     if (mode === "reply") draftReply?.forget(id);
-    if (isRichEmpty(snapshot.body) && snapshot.files.length === 0) return;
+    if (isRichEmpty(snapshot.body) && snapshot.files.length === 0 && snapshot.missing.length === 0) return;
     const back = (): void => {
       if (mode === "forward") openForward(id);
       else openReply(id, snapshot.all);
@@ -3472,6 +3495,7 @@ export function useShellCompose({
       setReplyFromId(snapshot.from);
       onReplySig(snapshot.sig);
       if (snapshot.subject !== null) onReplySubject(snapshot.subject);
+      if (mode === "reply") keepReplyFileNames(lane, [...snapshot.missing, ...snapshot.files.map((file) => file.filename)]);
       setReplyAttachments(snapshot.files);
       if (kept !== undefined) draftReply?.keep(kept);
       if (mode === "reply") draftReply?.restore(id);
@@ -3761,6 +3785,8 @@ export function useShellCompose({
     releaseConfirmed,
     replyAll,
     replyAttachments,
+    missingReplyFiles,
+    removeMissingReplyFiles,
     replyBody,
     replyBook,
     replyDone,
@@ -3784,11 +3810,21 @@ export function useShellCompose({
     },
     replyForwardFiles,
     sendReply,
-    setReplyAttachments,
+    setReplyAttachments: onReplyAttachments,
     setReplyEnvelope,
     setReplyFromId,
     toggleReply,
     writeTo,
     writeSupport,
   };
+}
+
+/** Match one name for each available file, including when two picks have the same name. */
+function unmatchedFileNames(names: readonly string[], files: readonly ComposeAttachment[]): string[] {
+  const missing = [...names];
+  for (const { filename } of files) {
+    const index = missing.lastIndexOf(filename);
+    if (index !== -1) missing.splice(index, 1);
+  }
+  return missing;
 }

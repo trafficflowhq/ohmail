@@ -1064,7 +1064,7 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
   }
 }
 
-export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: StorageScope): void {
+export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: StorageScope): boolean {
   // A meta with neither field stores nothing — absence IS the resting state, see above.
   const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
     && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
@@ -1072,6 +1072,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   const key = replyMetaKey(lane, owner);
   const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");
+  return kept === "stored";
 }
 
 /**
@@ -1222,8 +1223,11 @@ export async function promoteOrphanedReplyLane(
      the meta here would restore a signature somebody had struck. Written before the old lane is
      cleared: the order is the same invariant as above. */
   const meta = readReplyMeta(lane, owner);
-  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined) {
-    writeReplyMeta(`draft:${rowId}`, meta, owner);
+  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined || meta.recovery !== undefined) {
+    const recovery = meta.recovery?.missingAttachmentNames?.length
+      ? { ...meta.recovery, holdMissingAttachments: true as const } : meta.recovery;
+    const stored = writeReplyMeta(`draft:${rowId}`, { ...meta, recovery }, owner);
+    if (!stored && recovery?.missingAttachmentNames?.length) return "refused";
   }
   clearReplyLane(lane, owner);
   return "promoted";

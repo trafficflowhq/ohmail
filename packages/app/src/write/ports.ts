@@ -121,9 +121,8 @@ export interface WritePerson {
 }
 
 /**
- * THE REPLY BEING WRITTEN, as the composition plans it for the letter it answers: who it goes to while the people
- * are folded, the lines they open with, its subject, who it goes from, its send, and why Send rests. Planned by
- * the shell's own helpers, the ones its send builds the letter with: the view derives none of it.
+ * The reply's people, subject, sender and send state as planned by the shell.
+ * The shell uses the same helpers when building the send.
  */
 export interface WriteReply {
   readonly messageId: string;
@@ -143,6 +142,7 @@ export interface WriteReply {
   readonly from: WriteFrom;
   readonly send: SendState;
   readonly saveRefused?: boolean;
+  readonly missingFiles?: { readonly names: readonly string[]; readonly remove: () => void };
   /** Why Send rests, as the send's own gate reads the reply as it would go now; null: it may go. */
   readonly refusal: "locked" | "too_long" | "needs_content" | "incomplete" | null;
   /** The row of this reply's send nobody confirmed (a reply only): its two answers are offered. */

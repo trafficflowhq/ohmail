@@ -1808,6 +1808,7 @@
     "sendLaterThisComputer": "Sie geht zu dieser Zeit raus, wenn ohmail auf diesem Computer geöffnet ist, sonst beim nächsten Öffnen von ohmail, bis zu einem Tag später.",
     "filesNotKept": "{count, plural, one {Diese Nachricht war mit einer Datei geplant, die nicht aufbewahrt wurde. Hänge sie vor dem Senden erneut an.} other {Diese Nachricht war mit # Dateien geplant, die nicht aufbewahrt wurden. Hänge sie vor dem Senden erneut an.}}",
     "reattachAfterRecovery": "Hänge {filenames} vor dem Senden erneut an.",
+    "removeMissingFiles": "Fehlende Anhänge entfernen",
     "toastScheduled": "{when}",
     "keySchedule": "Versand planen"
   },

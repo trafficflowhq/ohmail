@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 import { SendStatus } from "@ohmail/ui/mail";
-import { FilesNote } from "../files/Files.js";
+import { FilesNote, MissingFilesNote } from "../files/Files.js";
 import { ForwardRefusal } from "../files/Forwarded.js";
-import type { WentElsewhere } from "./elsewhere.js";
-import type { saveLines } from "./save-note.js";
+import { elsewhereForSave, type WentElsewhere } from "./elsewhere.js";
+import { canReassure, saveLines } from "./save-note.js";
+import { requiredMissingAttachments } from "@ohmail/app-logic/writing/compose";
+import { useWindowHost } from "../../frame/windows.js";
+import { useText } from "../../text/index.js";
+import { useWriting } from "../above.js";
+import { sendWaits } from "../verbs/Verbs.js";
 
 /**
  * The lines over the foot: that the letter's row went elsewhere (first, as today's said it above the rest), why a
@@ -14,7 +19,7 @@ import type { saveLines } from "./save-note.js";
  */
 export function letterNote(
   { wait, send }: { readonly wait: string | null; readonly send: ReactNode | null },
-  saving: ReturnType<typeof saveLines>,
+  saving: ReturnType<typeof useLetterSaveLines>["saving"],
   long: string | null,
   notice: string | null,
   refusal: string | null,
@@ -22,10 +27,12 @@ export function letterNote(
   went: WentElsewhere,
 ): ReactNode {
   const kept = [...saving.before, ...saving.after];
+  const { recovery } = saving;
   if (
     went.note === null &&
     wait === null &&
     send === null &&
+    recovery === null &&
     kept.length === 0 &&
     long === null &&
     notice === null &&
@@ -64,6 +71,48 @@ export function letterNote(
       ) : null}
       {refusal !== null ? <ForwardRefusal sentence={refusal} /> : null}
       {files !== null ? <FilesNote sentence={files} /> : null}
+      {recovery}
     </>
   );
+}
+
+/** Whether the letter is kept, said over its foot (`save-note.ts`): the close refusal, the account's refusal, the resumed note. */
+export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
+  const tc = useText("compose");
+  const w = useWriting();
+  const { phase, previous } = w.composeSend;
+  const sending = previous !== true && (phase === "sending" || sendWaits(phase));
+  const sendStatusTakesPrecedence = w.composeLocked !== null || sending || phase === "unverified";
+  const moved = useWindowHost()?.current?.kind === "compose";
+  const state = {
+    closeRefusal: w.composeCloseRefusal,
+    ceiling,
+    saveRefused: w.composeSaveRefused,
+    resumed: w.composeResumed && !sendStatusTakesPrecedence && !moved,
+    elsewhere: elsewhereForSave(w.composeElsewhere),
+  };
+  const saved = tc("draftNote");
+  const needFiles = requiredMissingAttachments(w.compose);
+  const filenames = w.compose.missingAttachmentNames?.join(", ");
+  return {
+    saving: {
+      ...saveLines(state, {
+        notSaved: tc("draftNotSaved"),
+        resumed: tc("resumedNote"),
+        saved: hasFrom ? undefined : saved,
+        reattach:
+          filenames && !w.compose.holdMissingAttachments
+            ? tc("reattachAfterRecovery", { filenames })
+            : undefined,
+      }),
+      recovery:
+        needFiles.length === 0 ? null : (
+          <MissingFilesNote
+            names={needFiles}
+            remove={() => w.onComposeFields({ ...w.compose, missingAttachmentNames: undefined })}
+          />
+        ),
+    },
+    reassurance: hasFrom && canReassure(state) ? saved : undefined,
+  };
 }
