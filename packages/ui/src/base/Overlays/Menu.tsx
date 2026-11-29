@@ -70,7 +70,7 @@ export interface MenuProps {
   closeWhenFull?: string;
   /** The control that takes focus when the overlay opens. */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** Whether an explicit initial field opens the keyboard on touch. */
+  /** Whether this menu takes initial focus on a touch device. Defaults to true for an explicit initial field. */
   initialFocusOnTouch?: boolean;
   /**
    * The app's own keys over this menu (a card's digits, the key that sends), asked before Esc, Tab and the
@@ -168,7 +168,7 @@ export function Menu(props: MenuProps) {
     anchored,
     closeWhenFull,
     initialFocus,
-    initialFocusOnTouch = true,
+    initialFocusOnTouch = initialFocus !== undefined,
     onKey,
     children,
   } = props;
@@ -184,7 +184,7 @@ export function Menu(props: MenuProps) {
     box,
     (el) => initialFocus?.current ?? firstStop(el),
     () => (from && "current" in from ? from.current : from),
-    initialFocus === undefined || !initialFocusOnTouch,
+    !initialFocusOnTouch,
   );
   useOverlayEscape(open, box, onClose);
   useMenuPosition(props, box, closeBar, setFull);

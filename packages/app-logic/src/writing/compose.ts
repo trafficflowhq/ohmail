@@ -1442,11 +1442,11 @@ function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (strin
  * composer owns — so a second owner is refused by asking it, not by a registry beside it.
  */
 export function composeStillHolds(
-  held: ComposeHeld, owner: StorageScope,
+  held: ComposeHeld, owner: StorageScope, mountedRow?: () => string | null,
 ): boolean {
-  // A ROW NAMES ITSELF. The send carried one, so the question is whether the composer still has
-  // that one — a different row, or none, is a different message.
-  if (held.draftId !== null) return readComposeRow(owner) === held.draftId;
+  // Another tab can clear the delivered recovery copy before the sending editor gets its answer.
+  // The mounted editor still owns that row until it releases its binding.
+  if (held.draftId !== null) return (readComposeRow(owner) ?? mountedRow?.()) === held.draftId;
   /* NO ROW: the press beat the first autosave, so the session is the message's only name. Every
      door that replaces the form drops it ({@link clearComposeDraft}) and the next read mints a
      fresh one, which is exactly what makes this comparison the door's own signature. */

@@ -1726,10 +1726,12 @@ export function useShellCompose({
 
   /** The composer's binding epoch, late-bound like {@link settleComposeRef}: the sent beat's mark. */
   const composeEpochRef = useRef<() => number>(() => 0);
+  const composeRowRef = useRef<() => string | null>(() => null);
   const mailSend = useMailSend(
     engine, scope, toast, useSendText(t, words.scheduleLabel), onSendSettled, onSendOutcome,
     (key) => (key === COMPOSE_SEND_KEY ? composeEpochRef.current() : null),
     !draftsAvailable,
+    () => composeRowRef.current(),
   );
   const showSend = useStableCallback((lane: string, seen?: () => boolean) =>
     mailSend.showing(lane, seen ?? (lane === COMPOSE_SEND_KEY ? composeVisible : undefined)),
@@ -2301,6 +2303,7 @@ export function useShellCompose({
   keptToComposer.current = autosave.keptAsNew;
   useEffect(() => { if (keptAsNew.length > 0) keptToComposer.current(keptAsNew); }, [keptAsNew]);
   composeEpochRef.current = autosave.epochNow;
+  composeRowRef.current = autosave.rowNow;
   restoredRef.current = autosave.restored;
   releaseDraftIdRef.current = autosave.draftId;
   releaseBindingRef.current = autosave.release;
