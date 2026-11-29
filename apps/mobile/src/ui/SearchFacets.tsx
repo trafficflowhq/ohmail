@@ -19,7 +19,8 @@ type Menu = "sender" | "to" | "folder" | "date";
 
 const FILTER_GAP = mailSize.rowInset;
 
-export function SearchFacets({ filters, order, onFilters, onOrder, locale }: {
+export function SearchFacets({ query, filters, order, onFilters, onOrder, locale }: {
+  query: string;
   filters: SearchFilters;
   order: SearchOrder;
   locale: string;
@@ -63,8 +64,9 @@ export function SearchFacets({ filters, order, onFilters, onOrder, locale }: {
     ["ohbox", Copy.ohbox], ["reads", Copy.reads], ["receipts", Copy.receipts], ["screener", Copy.screener],
     ["screened", Copy.searchPlaceScreened], ["spam", Copy.segSpam], ["Sent", Copy.searchPlaceSent],
   ]);
+  const resting = query.trim() === "" && Object.values(filters).every((value) => value === undefined);
   const placeOptions: { key: string; label: string; count?: number }[] = inventory.length > 0
-    ? inventory.map(({ pick, label, count }) => ({ key: pick.raw, label: placeLabels.get(label) ?? label, count }))
+    ? inventory.map(({ pick, label, count }) => ({ key: pick.raw, label: placeLabels.get(label) ?? label, count: resting ? count : undefined }))
     : [...places].map(([key, label]) => ({ key, label }));
   const labels: Record<Menu, string> = {
     sender: Copy.searchFacetFrom, to: Copy.searchTo, folder: Copy.searchFacetPlace,

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddressBookEntry } from "@ohmail/client-engine";
-import { DESKTOP, letter, page, search, settle, type Asked, type StoreFn, wideWindow } from "./search-world.js";
+import { DESKTOP, letter, page, search, settle, type Asked, type ServerSearchWire, type StoreFn, wideWindow } from "./search-world.js";
 
 /**
  * A PERSON FIRST, THEN THE FILTERS, where the host's server takes them: a person typed or picked stands in the field
@@ -295,7 +295,7 @@ describe("the filters beside the words", () => {
     expect(results().map((li) => li.getAttribute("data-hit"))).toEqual([first.id]);
   });
 
-  it("keeps the inventory in Place after typing and sends the folder with the words", async () => {
+  it("shows query counts in Place and still lets you choose a folder with no matches", async () => {
     const hit = letter({ id: "glaze-note", subject: "Glaze note" });
     const remoteFolder = "Archive/Samples";
     const facets = {
@@ -313,17 +313,53 @@ describe("the filters beside the words", () => {
       ],
       store: (q, opts) => page(opts.filters?.folder ? [] : [hit], { facets })(q, opts),
     });
+    await press("Place");
+    const inventory = within(screen.getByRole("menu", { name: "Place" }));
+    expect(inventory.getByRole("menuitem", { name: "Ohbox 20" })).toBeTruthy();
+    expect(inventory.getByRole("menuitem", { name: "Samples 8" })).toBeTruthy();
+    await press("Place");
     await type("glaze");
     await settle();
     expect(results().map((row) => row.getAttribute("data-hit"))).toEqual([hit.id]);
     await press("Place");
     const menu = within(screen.getByRole("menu", { name: "Place" }));
     expect(menu.getByRole("menuitem", { name: "Empty 0" })).toBeTruthy();
-    expect(menu.getByRole("menuitem", { name: "Ohbox 20" })).toBeTruthy();
-    await act(async () => { fireEvent.click(menu.getByRole("menuitem", { name: "Samples 8" })); });
+    expect(menu.getByRole("menuitem", { name: "Ohbox 1" })).toBeTruthy();
+    await act(async () => { fireEvent.click(menu.getByRole("menuitem", { name: "Samples 0" })); });
     await settle();
     expect(pages(world.asked).at(-1)).toMatchObject({ q: "glaze", opts: { filters: { folder: remoteFolder } } });
     expect(results()).toEqual([]);
+  });
+
+  it("waits for confirmed Place counts when the estimate covers only part of the matches", async () => {
+    const hit = letter({ id: "trail-notes", subject: "Trail notes" });
+    const facets = {
+      folder: { INBOX: 1 }, sender: [], hasAttachments: { true: 0, false: 1 }, unread: { true: 0, false: 1 },
+    };
+    let finishSummary!: (value: ServerSearchWire) => void;
+    const summary = new Promise<ServerSearchWire>((resolve) => { finishSummary = resolve; });
+    const world = await search([hit], {
+      searchBy: "people",
+      searchPlaces: async () => [{ folder: "INBOX", count: 20 }, { folder: "Sent", count: 8 }],
+      store: (q, opts) => {
+        if (opts.parts === "summary") return summary;
+        if (opts.parts === "estimate") return page([], { facets, total: 1, totalExact: false })(q, opts);
+        return page([hit])(q, opts);
+      },
+    });
+    await type("trail");
+    await settle();
+    expect(results()).toHaveLength(1);
+    expect(world.asked.some(({ opts }) => opts.parts === "summary")).toBe(true);
+
+    await press("Place");
+    const menu = within(screen.getByRole("menu", { name: "Place" }));
+    expect(menu.getByRole("menuitem", { name: "Ohbox" })).toBeTruthy();
+    expect(menu.getByRole("menuitem", { name: "Sent" })).toBeTruthy();
+    const answered = await page([], { facets: { ...facets, folder: { INBOX: 1, Sent: 2 } }, total: 3 })("trail", {});
+    await act(async () => { finishSummary(answered); });
+    expect(menu.getByRole("menuitem", { name: "Ohbox 1" })).toBeTruthy();
+    expect(menu.getByRole("menuitem", { name: "Sent 2" })).toBeTruthy();
   });
 
   it("a date window asks for the days it spans, and a press takes it off", async () => {
@@ -507,7 +543,10 @@ it("keeps the refine controls while a query waits and after both kinds of answer
   };
   const world = await search([archived], {
     searchBy: "people",
-    store: (q, opts) => page(q === "glaze" ? [archived] : [], { facets, ms: 19 })(q, opts),
+    store: (q, opts) => page(q === "glaze" ? [archived] : [], {
+      facets: { ...facets, folder: q === "glaze" ? { Archive: 1 } : {} },
+      ms: 19,
+    })(q, opts),
   });
   const refine = () => within(screen.getByRole("group", { name: "Refine" }));
   const checkControls = () => expect(refine().getAllByRole("button").map((button) => button.textContent))
@@ -521,11 +560,16 @@ it("keeps the refine controls while a query waits and after both kinds of answer
   checkControls();
   expect(screen.queryByRole("button", { name: /^Sorted by/ })).toBeNull();
   await press("Place");
-  expect(within(screen.getByRole("menu", { name: "Place" })).getByRole("menuitem", { name: /^Archive 1$/ })).toBeTruthy();
+  const menu = () => within(screen.getByRole("menu", { name: "Place" }));
+  expect(menu().getByRole("menuitem", { name: "Archive 0" })).toBeTruthy();
   await press("Place");
 
   await type("glaze");
+  await press("Place");
+  expect(menu().getByRole("menuitem", { name: "Archive" })).toBeTruthy();
   await settle();
+  expect(menu().getByRole("menuitem", { name: "Archive 1" })).toBeTruthy();
+  await press("Place");
   checkControls();
   const heading = screen.getByRole("heading", { name: /^Results/ });
   await act(async () => {
