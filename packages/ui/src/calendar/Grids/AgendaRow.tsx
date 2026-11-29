@@ -58,7 +58,7 @@ export interface AgendaRowProps {
 }
 
 function gutter(mark: AgendaMark): ReactNode {
-  if (mark.kind === "calendar") return <CalendarSquare tone={mark.tone} size={12} />;
+  if (mark.kind === "calendar") return <CalendarSquare eventMark="list" tone={mark.tone} size={12} />;
   if (mark.kind === "outlined") return <i className="oh-erow-out" aria-hidden />;
   if (mark.kind === "draft") return <i className="oh-erow-drsq" aria-hidden />;
   if (mark.kind === "found") {

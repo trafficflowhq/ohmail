@@ -138,6 +138,7 @@
   .oh-tg-grid {
     --oh-tg-grid-pad: var(--oh-tg-air) var(--oh-tg-end) var(--oh-tg-air) 0;
     position: relative;
+    isolation: isolate;
     flex: none;
     height: calc(var(--oh-tg-hours) * var(--oh-tg-hour) + 2 * var(--oh-tg-air));
     padding: var(--oh-tg-grid-pad);
@@ -169,23 +170,36 @@
     font-weight: var(--w-bold);
   }
   .oh-tg-col {
+    --oh-tg-column-ground: var(--sheet);
     position: relative;
     min-width: 0;
     touch-action: pan-y;
   }
-  /* The hours' lines: a row of dots on paper, a rule on ohmarchy. */
-  .oh-tg-col::before {
+  .oh-tg-day[data-weekend]:not(:hover) {
+    background: var(--cal-weekend-sheet);
+  }
+  .oh-tg-col[data-weekend] {
+    --oh-tg-column-ground: var(--cal-weekend-sheet);
+    background: var(--oh-tg-column-ground);
+  }
+  .oh-tg-col::before,
+  .oh-tg-col[data-divider]::after {
     content: "";
     position: absolute;
-    inset: 0 6px 0 2px;
-    background-image: radial-gradient(circle at 1px 1px, var(--rule) 1px, transparent 1.3px);
-    background-size: 6px var(--oh-tg-hour);
     pointer-events: none;
   }
-  :root[data-face="ohmarchy"] .oh-tg-col::before {
-    background-image: linear-gradient(var(--rule) 1px, transparent 1px);
-    background-repeat: repeat-y;
-    background-size: 100% var(--oh-tg-hour);
+  .oh-tg-col::before {
+    inset: 0;
+    background: linear-gradient(var(--cal-rule-color) var(--cal-rule-width), transparent 0) 0 0 / 100%
+      var(--oh-tg-hour) repeat-y;
+    mask-image: var(--oh-cal-rule-across);
+  }
+  .oh-tg-col[data-divider]::after {
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--cal-rule-width);
+    background: var(--cal-rule-color);
+    mask-image: var(--oh-cal-rule-down);
   }
   .oh-tg-in {
     position: absolute;
@@ -200,7 +214,7 @@
     left: 4px;
     transform: translateY(-50%);
     padding: var(--oh-tg-free-pad);
-    background: var(--sheet);
+    background: var(--oh-tg-column-ground);
     color: var(--ink2);
     font-size: var(--t-meta);
     pointer-events: none;

@@ -170,6 +170,7 @@ function PhoneMonth({
           number: String(d.day),
           label: dayLong(d.id, locale, thisYear),
           today: d.today,
+          weekend: (input.weekStart + index) % 7 >= 5,
           picked: d.picked,
           outside: d.outside,
           run:
@@ -271,6 +272,7 @@ function GridMonth({
       today: d.today,
       picked: d.picked,
       outside: d.outside,
+      weekend: (input.weekStart + i) % 7 >= 5,
       lines: w.pieces
         .filter((p) => !p.run && p.from === i)
         .map((p) => {

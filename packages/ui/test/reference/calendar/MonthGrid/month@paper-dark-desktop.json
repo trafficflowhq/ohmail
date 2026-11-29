@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 1392, 816],
   "clip": [24, 24, 1392, 816],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -128,13 +128,43 @@
     }
   ],
   "paints": [
-    { "backgroundColor": "rgb(143, 135, 124)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "rgb(143, 135, 124)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "ink": "stroke rgb(184, 175, 163) 1.8px round round; shapes 2 199f07f2a48b" },
-    { "backgroundColor": "oklch(0.83 0.093 155.7)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.83 0.093 290.7)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.83 0.093 245.7)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.83 0.093 15.7)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.83 0.093 65.7)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 155.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 290.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 245.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 15.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 65.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "backgroundColor": "rgb(127, 160, 255)", "borderRadius": "999px" },
     { "backgroundColor": "rgb(246, 241, 233)", "borderRadius": "999px" },
     { "outline": "1px dashed rgb(184, 175, 163) -1px", "borderRadius": "999px" },
@@ -145,8 +175,18 @@
     { "after.backgroundColor": "oklch(0.83 0.093 245.7)", "after.opacity": "0", "after.borderRadius": "1px" },
     { "backgroundColor": "rgb(35, 32, 28)", "borderRadius": "20px" },
     {
-      "before.backgroundImage": "radial-gradient(circle at 1px 1px, color(srgb 0.335922 0.316157 0.289804) 1px, rgba(0, 0, 0, 0) 1.3px)",
-      "before.backgroundSize": "6px 2px"
+      "before.backgroundColor": "color(srgb 0.181255 0.166902 0.148627)",
+      "before.maskImage": "repeating-linear-gradient(rgb(0, 0, 0) 0px, rgb(0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 4px)",
+      "borderRadius": "12px"
+    },
+    {
+      "backgroundColor": "color(srgb 0.147843 0.134902 0.119216)",
+      "before.backgroundColor": "color(srgb 0.181255 0.166902 0.148627)",
+      "before.maskImage": "repeating-linear-gradient(rgb(0, 0, 0) 0px, rgb(0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 4px)"
+    },
+    {
+      "before.backgroundColor": "color(srgb 0.181255 0.166902 0.148627)",
+      "before.maskImage": "repeating-linear-gradient(to right, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 4px)"
     },
     { "ink": "stroke rgb(184, 175, 163) 1.8px round round; shapes 3 e11d3fbc7e31" },
     { "ink": "stroke rgb(184, 175, 163) 1.8px round round; shapes 2 6a115827ced0" }
@@ -320,7 +360,7 @@
       },
       "text": [{ "said": "All Saints' Day (regional)", "type": 2 }],
       "surfaces": [
-        { "box": [1197.4, 74, 8, 8], "paint": 0 },
+        { "box": [1196.4, 73, 10, 10], "paint": 0, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [1356, 71, 14, 14], "paint": 1 }
       ]
     },
@@ -347,7 +387,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Studio Monday", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 74, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 73, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -372,7 +412,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Catalogue weekly", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 74, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [213.6, 73, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -397,7 +437,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 95, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 94, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -422,7 +462,7 @@
         { "said": "07:00", "type": 0 },
         { "said": "Run with Reto", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 74, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 73, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -447,7 +487,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Glaze firing", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 95, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [606.7, 94, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -472,7 +512,7 @@
         { "said": "16:30", "type": 0 },
         { "said": "Catalogue check-in", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 116, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [606.7, 115, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -642,7 +682,7 @@
       },
       "text": [{ "said": "Tim Berger's birthday", "type": 2 }],
       "surfaces": [
-        { "box": [411.1, 202.7, 8, 8], "paint": 5 },
+        { "box": [410.1, 201.7, 10, 10], "paint": 5, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [556.6, 199.7, 14, 14], "paint": 1 }
       ]
     },
@@ -669,7 +709,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Studio Monday", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 202.7, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 201.7, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -694,7 +734,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Catalogue weekly", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 202.7, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [213.6, 201.7, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -719,7 +759,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 223.7, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 222.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -744,7 +784,7 @@
         { "said": "10:00", "type": 0 },
         { "said": "Catalogue captions", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 223.7, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [410.1, 222.7, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -769,7 +809,7 @@
         { "said": "07:00", "type": 0 },
         { "said": "Run with Reto", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 202.7, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 201.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -794,7 +834,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Glaze firing (small kiln)", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 223.7, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [606.7, 222.7, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -819,7 +859,7 @@
         { "said": "16:30", "type": 0 },
         { "said": "Catalogue check-in", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 244.7, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [606.7, 243.7, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -844,7 +884,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Poster photos: twelve tiles", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 202.7, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [803.3, 201.7, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -869,7 +909,7 @@
         { "said": "18:00", "type": 0 },
         { "said": "Dinner at Mum's", "type": 2 }
       ],
-      "surfaces": [{ "box": [1197.4, 202.7, 8, 8], "paint": 6 }]
+      "surfaces": [{ "box": [1196.4, 201.7, 10, 10], "paint": 6, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1068,7 +1108,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Studio Monday", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 331.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 330.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1093,7 +1133,7 @@
         { "said": "15:00", "type": 0 },
         { "said": "Menu cards to Gartenlokal Rosa", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 352.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [17, 351.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1118,7 +1158,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Invoices, new template", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 331.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 330.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1143,7 +1183,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Catalogue weekly", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 352.3, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [213.6, 351.3, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1170,7 +1210,7 @@
       ],
       "surfaces": [
         { "box": [206.6, 367.3, 188.6, 20], "paint": 11 },
-        { "box": [214.6, 373.3, 8, 8], "paint": 2 }
+        { "box": [213.6, 372.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }
       ]
     },
     {
@@ -1196,7 +1236,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 394.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 393.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1221,7 +1261,7 @@
         { "said": "08:00", "type": 0 },
         { "said": "Kiln technician", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 331.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [410.1, 330.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1246,7 +1286,7 @@
         { "said": "18:00", "type": 0 },
         { "said": "Open bench", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 352.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [410.1, 351.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1271,7 +1311,7 @@
         { "said": "07:00", "type": 0 },
         { "said": "Run with Reto", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 352.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 351.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1296,7 +1336,7 @@
         { "said": "09:30", "type": 0 },
         { "said": "Dentist", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 373.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 372.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1342,7 +1382,7 @@
         { "said": "12:15", "type": 0 },
         { "said": "Lunch with Anna", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 331.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [803.3, 330.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1367,7 +1407,7 @@
         { "said": "15:00", "type": 0 },
         { "said": "Glaze test review", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 352.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [803.3, 351.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1392,7 +1432,7 @@
         { "said": "18:00", "type": 0 },
         { "said": "Pizza, wood oven", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 373.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [803.3, 372.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1445,7 +1485,7 @@
         { "said": "12:00", "type": 0 },
         { "said": "Monte Brè with Reto", "type": 2 }
       ],
-      "surfaces": [{ "box": [1000.8, 352.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [999.8, 351.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1615,7 +1655,7 @@
       },
       "text": [{ "said": "Makersfest", "type": 2 }],
       "surfaces": [
-        { "box": [804.3, 460, 8, 8], "paint": 2 },
+        { "box": [803.3, 459, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [796.3, 454, 10, 20], "paint": 12, "parts": { "after": [4, 5, 2, 10] } },
         { "box": [1368, 454, 10, 20], "paint": 12, "parts": { "after": [4, 5, 2, 10] } }
       ]
@@ -1643,7 +1683,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Studio Monday", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 460, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 459, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1668,7 +1708,7 @@
         { "said": "10:00", "type": 0 },
         { "said": "Slides, last pass", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 481, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [17, 480, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1693,7 +1733,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Stand list with Jonas", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 502, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 501, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1719,7 +1759,7 @@
         { "said": "Catalogue weekly", "type": 6 }
       ],
       "surfaces": [
-        { "box": [214.6, 460, 8, 8], "paint": 3 },
+        { "box": [213.6, 459, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [379.1, 460, 8, 8], "paint": 7 }
       ]
     },
@@ -1746,7 +1786,7 @@
         { "said": "16:00", "type": 0 },
         { "said": "Pack samples for Porto", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 481, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 480, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1771,7 +1811,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 502, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 501, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1796,7 +1836,7 @@
         { "said": "06:55", "type": 0 },
         { "said": "Flight to Porto", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 460, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [410.1, 459, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1822,7 +1862,7 @@
         { "said": "Catalogue shoot, day 1", "type": 2 }
       ],
       "surfaces": [
-        { "box": [411.1, 481, 8, 8], "paint": 3 },
+        { "box": [410.1, 480, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [575.7, 481, 8, 8], "paint": 7 }
       ]
     },
@@ -1849,7 +1889,7 @@
         { "said": "18:00", "type": 0 },
         { "said": "Open bench", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 502, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [410.1, 501, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1874,7 +1914,7 @@
         { "said": "20:30", "type": 0 },
         { "said": "Dinner with Inês and Duarte", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 523, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [410.1, 522, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1899,7 +1939,7 @@
         { "said": "10:00", "type": 0 },
         { "said": "Catalogue shoot, day 2", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 460, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [606.7, 459, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1924,7 +1964,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Glaze firing", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 481, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [606.7, 480, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1949,7 +1989,7 @@
         { "said": "16:20", "type": 0 },
         { "said": "Flight to Zürich", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 502, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 501, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1974,7 +2014,7 @@
         { "said": "16:30", "type": 0 },
         { "said": "Catalogue check-in", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 523, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [606.7, 522, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -1999,7 +2039,7 @@
         { "said": "10:00", "type": 0 },
         { "said": "Talk rehearsal", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 481, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [803.3, 480, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2024,7 +2064,7 @@
         { "said": "15:30", "type": 0 },
         { "said": "Stand set-up, Hall 2", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 502, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [803.3, 501, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2105,7 +2145,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Stand shift", "type": 2 }
       ],
-      "surfaces": [{ "box": [1000.8, 502, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [999.8, 501, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2158,7 +2198,7 @@
         { "said": "10:00", "type": 0 },
         { "said": "Stand shift", "type": 2 }
       ],
-      "surfaces": [{ "box": [1197.4, 481, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [1196.4, 480, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2183,7 +2223,7 @@
         { "said": "16:00", "type": 0 },
         { "said": "Stand take-down", "type": 2 }
       ],
-      "surfaces": [{ "box": [1197.4, 502, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [1196.4, 501, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2353,7 +2393,7 @@
       },
       "text": [{ "said": "Days off", "type": 2 }],
       "surfaces": [
-        { "box": [18, 588.7, 8, 8], "paint": 4 },
+        { "box": [17, 587.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [10, 582.7, 10, 20], "paint": 14, "parts": { "after": [4, 5, 2, 10] } },
         { "box": [581.7, 582.7, 10, 20], "paint": 14, "parts": { "after": [4, 5, 2, 10] } }
       ]
@@ -2379,7 +2419,7 @@
       },
       "text": [{ "said": "Photo selects due", "type": 2 }],
       "surfaces": [
-        { "box": [214.6, 609.7, 8, 8], "paint": 3 },
+        { "box": [213.6, 608.7, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [338.4, 606.7, 14, 14], "paint": 1 }
       ]
     },
@@ -2404,7 +2444,7 @@
       },
       "text": [{ "said": "Lea Brunner's birthday", "type": 2 }],
       "surfaces": [
-        { "box": [607.7, 588.7, 8, 8], "paint": 5 },
+        { "box": [606.7, 587.7, 10, 10], "paint": 5, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [760.6, 585.7, 14, 14], "paint": 1 }
       ]
     },
@@ -2429,7 +2469,7 @@
       },
       "text": [{ "said": "Proofs due", "type": 2 }],
       "surfaces": [
-        { "box": [804.3, 588.7, 8, 8], "paint": 3 },
+        { "box": [803.3, 587.7, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [887.2, 585.7, 14, 14], "paint": 1 }
       ]
     },
@@ -2454,7 +2494,7 @@
       },
       "text": [{ "said": "First Advent", "type": 2 }],
       "surfaces": [
-        { "box": [1197.4, 588.7, 8, 8], "paint": 0 },
+        { "box": [1196.4, 587.7, 10, 10], "paint": 0, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [1289, 585.7, 14, 14], "paint": 1 }
       ]
     },
@@ -2481,7 +2521,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 630.7, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 629.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2506,7 +2546,7 @@
         { "said": "18:00", "type": 0 },
         { "said": "Open bench", "type": 2 }
       ],
-      "surfaces": [{ "box": [411.1, 609.7, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [410.1, 608.7, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2531,7 +2571,7 @@
         { "said": "07:00", "type": 0 },
         { "said": "Run with Reto", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 609.7, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [606.7, 608.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2556,7 +2596,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Glaze firing", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 630.7, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [606.7, 629.7, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2602,7 +2642,7 @@
         { "said": "15:00", "type": 0 },
         { "said": "Month-end books", "type": 2 }
       ],
-      "surfaces": [{ "box": [804.3, 609.7, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [803.3, 608.7, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2772,7 +2812,7 @@
       },
       "text": [{ "said": "Catalogue to print", "type": 2 }],
       "surfaces": [
-        { "box": [804.3, 717.3, 8, 8], "paint": 3 },
+        { "box": [803.3, 716.3, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [931.2, 714.3, 14, 14], "paint": 1 }
       ]
     },
@@ -2797,7 +2837,7 @@
       },
       "text": [{ "said": "Open studio? (hold)", "type": 2 }],
       "surfaces": [
-        { "box": [1000.8, 717.3, 8, 8], "paint": 2 },
+        { "box": [999.8, 716.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [992.8, 711.3, 10, 20], "paint": 12, "parts": { "after": [4, 5, 2, 10] } },
         { "box": [1171.4, 711.3, 10, 20], "paint": 12, "parts": { "after": [4, 5, 2, 10] } }
       ]
@@ -2823,7 +2863,7 @@
       },
       "text": [{ "said": "St Nicholas' Day", "type": 2 }],
       "surfaces": [
-        { "box": [1197.4, 717.3, 8, 8], "paint": 0 },
+        { "box": [1196.4, 716.3, 10, 10], "paint": 0, "parts": { "after": [5, 5, 4, 8] } },
         { "box": [1311.2, 714.3, 14, 14], "paint": 1 }
       ]
     },
@@ -2850,7 +2890,7 @@
         { "said": "09:00", "type": 0 },
         { "said": "Studio Monday", "type": 2 }
       ],
-      "surfaces": [{ "box": [18, 717.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [17, 716.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2875,7 +2915,7 @@
         { "said": "14:00", "type": 0 },
         { "said": "Catalogue weekly", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 717.3, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [213.6, 716.3, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2900,7 +2940,7 @@
         { "said": "18:30", "type": 0 },
         { "said": "Bouldering with Tim", "type": 2 }
       ],
-      "surfaces": [{ "box": [214.6, 738.3, 8, 8], "paint": 4 }]
+      "surfaces": [{ "box": [213.6, 737.3, 10, 10], "paint": 4, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2925,7 +2965,7 @@
         { "said": "13:00", "type": 0 },
         { "said": "Glaze firing", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 717.3, 8, 8], "paint": 2 }]
+      "surfaces": [{ "box": [606.7, 716.3, 10, 10], "paint": 2, "parts": { "after": [5, 5, 4, 8] } }]
     },
     {
       "role": "button",
@@ -2950,21 +2990,57 @@
         { "said": "16:30", "type": 0 },
         { "said": "Catalogue check-in", "type": 2 }
       ],
-      "surfaces": [{ "box": [607.7, 738.3, 8, 8], "paint": 3 }]
+      "surfaces": [{ "box": [606.7, 737.3, 10, 10], "paint": 3, "parts": { "after": [5, 5, 4, 8] } }]
     }
   ],
   "loose": {
     "text": [{ "said": "Mon Tue Wed Thu Fri Sat Sun", "type": 7 }],
     "surfaces": [
       { "box": [0, 0, 1392, 816], "paint": 15 },
-      { "box": [8, 164.7, 1376, 128.7], "paint": 16, "parts": { "before": [4, 0, 1368, 2] } },
-      { "box": [8, 293.3, 1376, 128.7], "paint": 16, "parts": { "before": [4, 0, 1368, 2] } },
-      { "box": [381.1, 304.3, 14, 14], "paint": 17 },
-      { "box": [577.7, 304.3, 14, 14], "paint": 18 },
-      { "box": [8, 422, 1376, 128.7], "paint": 16, "parts": { "before": [4, 0, 1368, 2] } },
-      { "box": [184.6, 433, 14, 14], "paint": 17 },
-      { "box": [8, 550.7, 1376, 128.7], "paint": 16, "parts": { "before": [4, 0, 1368, 2] } },
-      { "box": [8, 679.3, 1376, 128.7], "paint": 16, "parts": { "before": [4, 0, 1368, 2] } }
+      { "box": [204.6, 36, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 36, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 36, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 36, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 36, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 36, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [8, 164.7, 1376, 128.7], "paint": 18, "parts": { "before": [0, 0, 1376, 1] } },
+      { "box": [204.6, 164.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 164.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 164.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 164.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 164.7, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 164.7, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [8, 293.3, 1376, 128.7], "paint": 18, "parts": { "before": [0, 0, 1376, 1] } },
+      { "box": [204.6, 293.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 293.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 293.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 293.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 293.3, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 293.3, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [381.1, 304.3, 14, 14], "paint": 19 },
+      { "box": [577.7, 304.3, 14, 14], "paint": 20 },
+      { "box": [8, 422, 1376, 128.7], "paint": 18, "parts": { "before": [0, 0, 1376, 1] } },
+      { "box": [204.6, 422, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 422, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 422, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 422, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 422, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 422, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [184.6, 433, 14, 14], "paint": 19 },
+      { "box": [8, 550.7, 1376, 128.7], "paint": 18, "parts": { "before": [0, 0, 1376, 1] } },
+      { "box": [204.6, 550.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 550.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 550.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 550.7, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 550.7, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 550.7, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [8, 679.3, 1376, 128.7], "paint": 18, "parts": { "before": [0, 0, 1376, 1] } },
+      { "box": [204.6, 679.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [401.1, 679.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [597.7, 679.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [794.3, 679.3, 196.6, 128.7], "paint": 16, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [990.8, 679.3, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } },
+      { "box": [1187.4, 679.3, 196.6, 128.7], "paint": 17, "parts": { "before": [0, 0, 1, 128.7] } }
     ]
   }
 }

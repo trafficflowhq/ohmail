@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 153.8281, 22],
   "clip": [24, 24, 154, 22],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -38,7 +38,12 @@
   ],
   "paints": [
     { "boxShadow": "oklch(0.6 0.14 288) 0px 0px 0px 1px inset", "borderRadius": "999px" },
-    { "backgroundColor": "oklch(0.6 0.14 288)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 288)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 2 199f07f2a48b" }
   ],
   "nodes": [
@@ -64,7 +69,7 @@
       "text": [{ "said": "Photo selects due", "type": 0 }],
       "surfaces": [
         { "box": [0, 0, 153.8, 22], "paint": 0 },
-        { "box": [8, 7, 8, 8], "paint": 1 },
+        { "box": [8, 7, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [131.8, 4, 14, 14], "paint": 2 }
       ]
     }

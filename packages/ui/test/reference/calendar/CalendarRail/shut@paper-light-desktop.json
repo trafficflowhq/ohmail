@@ -5,7 +5,7 @@
   "place": "block",
   "target": [12, 12, 232, 876],
   "clip": [12, 12, 232, 876],
-  "studioCommit": "73819da01a972966b4d64dea5b656d1dc6f81eee",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -99,19 +99,6 @@
     },
     {
       "color": "rgb(90, 83, 75)",
-      "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
-      "fontSize": "13px",
-      "fontWeight": "400",
-      "fontStyle": "normal",
-      "lineHeight": "18.2px",
-      "letterSpacing": "normal",
-      "fontVariationSettings": "normal",
-      "textTransform": "none",
-      "fontVariantNumeric": "tabular-nums",
-      "webkitLocale": "\"en\""
-    },
-    {
-      "color": "rgb(18, 16, 14)",
       "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
       "fontSize": "13px",
       "fontWeight": "400",
@@ -540,7 +527,7 @@
       "box": [164, 162, 32, 28],
       "drawn": {
         "color": "rgb(90, 83, 75)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -560,8 +547,8 @@
       "name": "Sunday 1 November",
       "box": [196, 162, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -572,9 +559,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "1", "type": 7 }]
+      "text": [{ "said": "1", "type": 6 }]
     },
     {
       "role": "button",
@@ -595,7 +582,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "2", "type": 8 }]
+      "text": [{ "said": "2", "type": 7 }]
     },
     {
       "role": "button",
@@ -616,7 +603,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "3", "type": 8 }]
+      "text": [{ "said": "3", "type": 7 }]
     },
     {
       "role": "button",
@@ -637,7 +624,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "4", "type": 8 }]
+      "text": [{ "said": "4", "type": 7 }]
     },
     {
       "role": "button",
@@ -658,7 +645,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "5", "type": 8 }]
+      "text": [{ "said": "5", "type": 7 }]
     },
     {
       "role": "button",
@@ -679,15 +666,15 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "6", "type": 8 }]
+      "text": [{ "said": "6", "type": 7 }]
     },
     {
       "role": "button",
       "name": "Saturday 7 November",
       "box": [164, 190, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -698,9 +685,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "7", "type": 7 }]
+      "text": [{ "said": "7", "type": 6 }]
     },
     {
       "role": "button",
@@ -708,7 +695,7 @@
       "box": [196, 190, 32, 28],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "700",
@@ -721,7 +708,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "8", "type": 8 }]
+      "text": [{ "said": "8", "type": 7 }]
     },
     {
       "role": "button",
@@ -742,7 +729,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "9", "type": 8 }],
+      "text": [{ "said": "9", "type": 7 }],
       "surfaces": [{ "box": [4, 218, 32, 28], "paint": 8, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -765,7 +752,7 @@
         "borderColor": "rgb(18, 16, 14)"
       },
       "state": ["current date"],
-      "text": [{ "said": "10", "type": 9 }],
+      "text": [{ "said": "10", "type": 8 }],
       "surfaces": [
         { "box": [36, 218, 32, 28], "paint": 9, "parts": { "before": [0, 0, 32, 28] } },
         { "box": [40, 220, 24, 24], "paint": 0 }
@@ -790,7 +777,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "11", "type": 8 }],
+      "text": [{ "said": "11", "type": 7 }],
       "surfaces": [{ "box": [68, 218, 32, 28], "paint": 9, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -812,7 +799,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "12", "type": 8 }],
+      "text": [{ "said": "12", "type": 7 }],
       "surfaces": [{ "box": [100, 218, 32, 28], "paint": 9, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -834,7 +821,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "13", "type": 8 }],
+      "text": [{ "said": "13", "type": 7 }],
       "surfaces": [{ "box": [132, 218, 32, 28], "paint": 9, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -843,7 +830,7 @@
       "box": [164, 218, 32, 28],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "700",
@@ -856,7 +843,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "14", "type": 8 }],
+      "text": [{ "said": "14", "type": 7 }],
       "surfaces": [{ "box": [164, 218, 32, 28], "paint": 9, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -864,8 +851,8 @@
       "name": "Sunday 15 November",
       "box": [196, 218, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -876,9 +863,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "15", "type": 7 }],
+      "text": [{ "said": "15", "type": 6 }],
       "surfaces": [{ "box": [196, 218, 32, 28], "paint": 10, "parts": { "before": [0, 0, 32, 28] } }]
     },
     {
@@ -900,7 +887,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "16", "type": 8 }]
+      "text": [{ "said": "16", "type": 7 }]
     },
     {
       "role": "button",
@@ -921,7 +908,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "17", "type": 8 }]
+      "text": [{ "said": "17", "type": 7 }]
     },
     {
       "role": "button",
@@ -942,7 +929,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "18", "type": 8 }]
+      "text": [{ "said": "18", "type": 7 }]
     },
     {
       "role": "button",
@@ -963,7 +950,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "19", "type": 8 }]
+      "text": [{ "said": "19", "type": 7 }]
     },
     {
       "role": "button",
@@ -984,7 +971,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "20", "type": 8 }],
+      "text": [{ "said": "20", "type": 7 }],
       "surfaces": [{ "box": [138.4, 247, 25.6, 23], "paint": 11 }]
     },
     {
@@ -993,7 +980,7 @@
       "box": [164, 246, 32, 28],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "700",
@@ -1006,7 +993,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "21", "type": 8 }],
+      "text": [{ "said": "21", "type": 7 }],
       "surfaces": [{ "box": [164, 247, 32, 23], "paint": 12 }]
     },
     {
@@ -1015,7 +1002,7 @@
       "box": [196, 246, 32, 28],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "700",
@@ -1028,7 +1015,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "22", "type": 8 }],
+      "text": [{ "said": "22", "type": 7 }],
       "surfaces": [{ "box": [196, 247, 25.6, 23], "paint": 13 }]
     },
     {
@@ -1036,7 +1023,7 @@
       "name": "Monday 23 November",
       "box": [4, 274, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
+        "color": "rgb(90, 83, 75)",
         "backgroundColor": "rgba(0, 0, 0, 0)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
@@ -1048,9 +1035,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "23", "type": 7 }],
+      "text": [{ "said": "23", "type": 6 }],
       "surfaces": [{ "box": [10.4, 275, 25.6, 23], "paint": 14 }]
     },
     {
@@ -1072,7 +1059,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "24", "type": 8 }],
+      "text": [{ "said": "24", "type": 7 }],
       "surfaces": [{ "box": [36, 275, 32, 23], "paint": 15 }]
     },
     {
@@ -1094,7 +1081,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "25", "type": 8 }],
+      "text": [{ "said": "25", "type": 7 }],
       "surfaces": [{ "box": [68, 275, 25.6, 23], "paint": 16 }]
     },
     {
@@ -1116,7 +1103,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "26", "type": 8 }]
+      "text": [{ "said": "26", "type": 7 }]
     },
     {
       "role": "button",
@@ -1137,15 +1124,15 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "27", "type": 8 }]
+      "text": [{ "said": "27", "type": 7 }]
     },
     {
       "role": "button",
       "name": "Saturday 28 November",
       "box": [164, 274, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1156,17 +1143,17 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "28", "type": 7 }]
+      "text": [{ "said": "28", "type": 6 }]
     },
     {
       "role": "button",
       "name": "Sunday 29 November",
       "box": [196, 274, 32, 28],
       "drawn": {
-        "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "color": "rgb(90, 83, 75)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1177,9 +1164,9 @@
         "paddingRight": "0px",
         "paddingBottom": "0px",
         "paddingLeft": "0px",
-        "borderColor": "rgb(18, 16, 14)"
+        "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "29", "type": 7 }]
+      "text": [{ "said": "29", "type": 6 }]
     },
     {
       "role": "button",
@@ -1200,7 +1187,7 @@
         "paddingLeft": "0px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "30", "type": 8 }]
+      "text": [{ "said": "30", "type": 7 }]
     },
     {
       "role": "button",
@@ -1292,7 +1279,7 @@
       "box": [164, 302, 32, 28],
       "drawn": {
         "color": "rgb(90, 83, 75)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1313,7 +1300,7 @@
       "box": [196, 302, 32, 28],
       "drawn": {
         "color": "rgb(90, 83, 75)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.920314 0.897412 0.861647)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "13px",
         "fontWeight": "400",
@@ -1348,7 +1335,7 @@
         "borderColor": "rgb(18, 16, 14)"
       },
       "text": [
-        { "said": "Invitations", "type": 10 },
+        { "said": "Invitations", "type": 9 },
         { "said": "3", "type": 5 }
       ],
       "surfaces": [{ "box": [12, 352, 20, 20], "paint": 17 }]
@@ -1373,7 +1360,7 @@
         "borderColor": "rgb(18, 16, 14)"
       },
       "text": [
-        { "said": "From mail", "type": 10 },
+        { "said": "From mail", "type": 9 },
         { "said": "5", "type": 5 }
       ],
       "surfaces": [{ "box": [12, 394, 20, 20], "paint": 18 }]
@@ -1399,7 +1386,7 @@
       },
       "state": ["collapsed"],
       "text": [
-        { "said": "Calendars", "type": 10 },
+        { "said": "Calendars", "type": 9 },
         { "said": "11 of 12", "type": 5 }
       ],
       "surfaces": [{ "box": [14, 448, 16, 16], "paint": 19 }]
@@ -1423,7 +1410,7 @@
         "paddingLeft": "12px",
         "borderColor": "rgb(18, 16, 14)"
       },
-      "text": [{ "said": "Settings", "type": 10 }],
+      "text": [{ "said": "Settings", "type": 9 }],
       "surfaces": [{ "box": [12, 498, 20, 20], "paint": 20 }]
     },
     {
@@ -1445,7 +1432,7 @@
         "paddingLeft": "12px",
         "borderColor": "rgb(90, 83, 75)"
       },
-      "text": [{ "said": "Check now", "type": 11 }],
+      "text": [{ "said": "Check now", "type": 10 }],
       "surfaces": [{ "box": [12, 794, 20, 20], "paint": 21 }]
     },
     {
@@ -1468,9 +1455,9 @@
         "borderColor": "rgb(18, 16, 14)"
       },
       "text": [
-        { "said": "M", "type": 12 },
-        { "said": "Mila Brunner", "type": 13 },
-        { "said": "8 calendars", "type": 14 }
+        { "said": "M", "type": 11 },
+        { "said": "Mila Brunner", "type": 12 },
+        { "said": "8 calendars", "type": 13 }
       ],
       "surfaces": [{ "box": [12, 838, 28, 28], "paint": 22 }]
     },

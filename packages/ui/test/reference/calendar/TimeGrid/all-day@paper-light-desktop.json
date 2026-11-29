@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 1392, 260],
   "clip": [24, 24, 1392, 260],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "desktop",
     "face": "paper",
@@ -77,7 +77,12 @@
   ],
   "paints": [
     { "boxShadow": "oklch(0.6 0.14 153) 0px 0px 0px 1px inset", "borderRadius": "999px" },
-    { "backgroundColor": "oklch(0.6 0.14 153)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 153)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "after.backgroundColor": "oklch(0.6 0.14 153)", "after.opacity": "0", "after.borderRadius": "1px" },
     {
       "boxShadow": "rgb(221, 213, 201) 0px 0px 0px 1px, rgba(18, 16, 14, 0.22) 0px 6px 20px -8px, rgba(18, 16, 14, 0.08) 0px 1px 3px 0px",
@@ -85,8 +90,18 @@
     },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 1 541a4a0ad8ca" },
     { "ink": "stroke rgb(90, 83, 75) 1.8px round round; shapes 3 e11d3fbc7e31" },
-    { "backgroundColor": "oklch(0.6 0.14 243)", "borderRadius": "2px" },
-    { "backgroundColor": "oklch(0.6 0.14 288)", "borderRadius": "2px" },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 243)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
+    {
+      "after.backgroundColor": "oklch(0.6 0.14 288)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    },
     { "boxShadow": "rgb(18, 16, 14) 0px 0px 0px 1.5px inset", "borderRadius": "2px" },
     { "outline": "1px dashed rgb(90, 83, 75) -1px", "borderRadius": "2px" },
     { "backgroundColor": "rgb(255, 255, 255)", "borderRadius": "20px" }
@@ -218,7 +233,7 @@
       "box": [1005.4, 10, 182.3, 32],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.982353 0.976471 0.967059)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "16px",
         "fontWeight": "400",
@@ -242,7 +257,7 @@
       "box": [1195.7, 10, 182.3, 32],
       "drawn": {
         "color": "rgb(18, 16, 14)",
-        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundColor": "color(srgb 0.982353 0.976471 0.967059)",
         "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
         "fontSize": "16px",
         "fontWeight": "400",
@@ -302,7 +317,7 @@
       "text": [{ "said": "Makersfest", "type": 2 }],
       "surfaces": [
         { "box": [815.1, 52, 560.9, 22], "paint": 0 },
-        { "box": [823.1, 59, 8, 8], "paint": 1 },
+        { "box": [823.1, 59, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [815.1, 52, 10, 22], "paint": 2, "parts": { "after": [4, 6, 2, 10] } },
         { "box": [1366, 52, 10, 22], "paint": 2, "parts": { "after": [4, 6, 2, 10] } }
       ]
@@ -330,9 +345,9 @@
         { "box": [158.3, 235, 76, 20], "paint": 3 },
         { "box": [161.3, 238, 14, 14], "paint": 4 },
         { "box": [177.3, 238, 14, 14], "paint": 5 },
-        { "box": [195.3, 241, 8, 8], "paint": 1 },
-        { "box": [207.3, 241, 8, 8], "paint": 6 },
-        { "box": [219.3, 241, 8, 8], "paint": 1 }
+        { "box": [195.3, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [207.3, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [219.3, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -357,9 +372,9 @@
       "surfaces": [
         { "box": [366.6, 235, 58, 20], "paint": 3 },
         { "box": [369.6, 238, 14, 14], "paint": 4 },
-        { "box": [385.6, 241, 8, 8], "paint": 7 },
-        { "box": [397.6, 241, 8, 8], "paint": 6 },
-        { "box": [409.6, 241, 8, 8], "paint": 6 }
+        { "box": [385.6, 241, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [397.6, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [409.6, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -384,10 +399,10 @@
       "surfaces": [
         { "box": [544.8, 235, 70, 20], "paint": 3 },
         { "box": [547.8, 238, 14, 14], "paint": 4 },
-        { "box": [563.8, 241, 8, 8], "paint": 6 },
-        { "box": [575.8, 241, 8, 8], "paint": 7 },
-        { "box": [587.8, 241, 8, 8], "paint": 1 },
-        { "box": [599.8, 241, 8, 8], "paint": 7 }
+        { "box": [563.8, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [575.8, 241, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [587.8, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [599.8, 241, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -412,10 +427,10 @@
       "surfaces": [
         { "box": [735.1, 235, 70, 20], "paint": 3 },
         { "box": [738.1, 238, 14, 14], "paint": 4 },
-        { "box": [754.1, 241, 8, 8], "paint": 7 },
-        { "box": [766.1, 241, 8, 8], "paint": 1 },
-        { "box": [778.1, 241, 8, 8], "paint": 6 },
-        { "box": [790.1, 241, 8, 8], "paint": 7 }
+        { "box": [754.1, 241, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [766.1, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [778.1, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [790.1, 241, 8, 8], "paint": 7, "parts": { "after": [4, 4, 4, 8] } }
       ]
     },
     {
@@ -440,8 +455,8 @@
       "surfaces": [
         { "box": [937.4, 235, 58, 20], "paint": 3 },
         { "box": [940.4, 238, 14, 14], "paint": 4 },
-        { "box": [956.4, 241, 8, 8], "paint": 6 },
-        { "box": [968.4, 241, 8, 8], "paint": 1 },
+        { "box": [956.4, 241, 8, 8], "paint": 6, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [968.4, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [980.4, 241, 8, 8], "paint": 8 }
       ]
     },
@@ -468,7 +483,7 @@
         { "box": [1127.7, 235, 58, 20], "paint": 3 },
         { "box": [1130.7, 238, 14, 14], "paint": 4 },
         { "box": [1146.7, 241, 8, 8], "paint": 9 },
-        { "box": [1158.7, 241, 8, 8], "paint": 1 },
+        { "box": [1158.7, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
         { "box": [1170.7, 241, 8, 8], "paint": 9 }
       ]
     },
@@ -494,8 +509,8 @@
       "surfaces": [
         { "box": [1330, 235, 46, 20], "paint": 3 },
         { "box": [1333, 238, 14, 14], "paint": 4 },
-        { "box": [1349, 241, 8, 8], "paint": 1 },
-        { "box": [1361, 241, 8, 8], "paint": 1 }
+        { "box": [1349, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } },
+        { "box": [1361, 241, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],

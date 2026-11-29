@@ -5,7 +5,7 @@
   "place": "cell",
   "target": [24, 24, 220, 56],
   "clip": [24, 24, 220, 56],
-  "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21",
+  "studioCommit": "e645bda138d26a0566ea377d9cae1b2151d61d93",
   "variant": {
     "device": "phone",
     "face": "paper",
@@ -51,7 +51,12 @@
   ],
   "paints": [
     { "borderRadius": "12px" },
-    { "backgroundColor": "oklch(0.83 0.093 245.7)", "borderRadius": "2px" }
+    {
+      "after.backgroundColor": "oklch(0.83 0.093 245.7)",
+      "after.opacity": "0.88",
+      "after.borderRadius": "2px",
+      "borderRadius": "2px"
+    }
   ],
   "nodes": [
     {
@@ -79,7 +84,7 @@
       ],
       "surfaces": [
         { "box": [0, 0, 220, 56], "paint": 0 },
-        { "box": [7, 11, 8, 8], "paint": 1 }
+        { "box": [7, 11, 8, 8], "paint": 1, "parts": { "after": [4, 4, 4, 8] } }
       ]
     }
   ],

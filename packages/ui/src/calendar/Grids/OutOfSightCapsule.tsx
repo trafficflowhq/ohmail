@@ -30,7 +30,7 @@ export interface OutOfSightCapsuleProps {
 const SHOWN = 4;
 
 function mark(item: OutOfSightItem) {
-  if (item.kind === "calendar") return <CalendarSquare tone={item.tone} />;
+  if (item.kind === "calendar") return <CalendarSquare eventMark="grid" tone={item.tone} />;
   if (item.kind === "mail") return <Icon name={item.icon} size={16} className="oh-oos-glyph" />;
   return <i className="oh-oos-sq" data-dashed={item.kind === "dashed" ? "" : undefined} aria-hidden />;
 }

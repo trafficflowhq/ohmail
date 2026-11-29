@@ -76,6 +76,15 @@
   .oh-mini-day[data-off] {
     color: var(--ink2);
   }
+  .oh-mini-day[data-weekend] {
+    background: var(--cal-weekend-ground);
+  }
+  .oh-mini[data-size="year"] .oh-mini-day[data-weekend] {
+    background: var(--cal-weekend-sheet);
+  }
+  .oh-mini:not([data-size]):has([data-weekend]) .oh-mini-day:not([data-busy], [data-today], [data-picked]) {
+    color: var(--ink2);
+  }
   .oh-mini-day[data-busy] {
     font-weight: var(--w-bold);
   }
@@ -174,13 +183,36 @@
     right: calc(50% + 17px);
   }
   .oh-mini[data-size="phone"][data-compact-days] {
+    --oh-cal-phone-rule: repeating-linear-gradient(
+      to right,
+      var(--cal-rule-ground) 0 var(--cal-rule-dot),
+      transparent var(--cal-rule-dot) var(--cal-rule-step)
+    );
     --oh-mini-row: var(--cal-phone-month-row);
     --oh-mini-disc: var(--cal-phone-month-disc);
+  }
+  .oh-mini[data-compact-days] .oh-mini-day {
+    background-image: var(--oh-cal-phone-rule);
+    background-size: 100% var(--cal-rule-width);
+    background-repeat: no-repeat;
+  }
+  .oh-mini[data-compact-days] [role="gridcell"] + [role="gridcell"] .oh-mini-day::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--cal-rule-width);
+    background: var(--cal-rule-ground);
+    mask-image: var(--oh-cal-rule-down);
+    pointer-events: none;
   }
   .oh-mini[data-size="phone"][data-compact-days] .oh-mini-day {
     grid-template-rows: var(--cal-strip-disc) var(--cal-phone-month-marks);
     align-content: center;
     gap: var(--s1);
+  }
+  .oh-mini[data-size="phone"][data-compact-days] .oh-mini-day[data-out] .oh-mini-marks {
+    opacity: 0.55;
   }
 
   /* In a compact month, a day without anything uses the second ink. */
