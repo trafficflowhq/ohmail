@@ -47,9 +47,9 @@ export function useComposerLists(engine: OhmailEngine, reader: EntityReader, der
     );
     return at(
       derived,
-      draftsList(reader).filter((d) => !paints.has(d.id)),
+      draftsList(reader).filter((d) => !paints.has(d.id) && !engine.draftDeliveryConfirmed?.(d.id)),
     );
-  }, [reader, derived, waiting]);
+  }, [engine, reader, derived, waiting]);
   return useMemo(() => ({ mailboxes, drafts, fallbackMailboxId }), [mailboxes, drafts, fallbackMailboxId]);
 }
 

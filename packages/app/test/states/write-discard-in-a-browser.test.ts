@@ -59,6 +59,115 @@ it.each([
   30_000,
 );
 
+it.each([
+  ["desktop", 1440],
+  ["phone", 390],
+] as const)(
+  "opens the committed recipient's menu in %s Write",
+  async (device, width) => {
+    const phone = device === "phone";
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?device=${device}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const address = "workshop-coordinator@neighbourhood-classes.example";
+      const to = page.getByRole("group", { name: "To", exact: true });
+      const input = to.getByRole("combobox");
+      const subject = page.getByRole("textbox", { name: "Subject" });
+      await subject.fill("Next workshop");
+      await input.fill(address);
+      await input.press("Enter");
+
+      const chip = to.getByRole("button", { name: address, exact: true });
+      if (phone) await chip.tap();
+      else await chip.click();
+      const menu = page.getByRole("menu", { name: address, exact: true });
+      expect(await menu.count(), "pressing the recipient opens its menu").toBe(1);
+      const heading = menu.getByRole("heading", { name: address, exact: true });
+      expect(await heading.isVisible()).toBe(true);
+      expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await chip.getAttribute("aria-expanded")).toBe("true");
+      expect(await menu.getByRole("menuitemradio", { name: "To", checked: true }).count()).toBe(1);
+      await page.keyboard.press("Escape");
+      expect(await menu.count()).toBe(0);
+      expect(await chip.getAttribute("aria-expanded")).toBe("false");
+      expect(await chip.evaluate((el) => el === document.activeElement)).toBe(true);
+      await chip.press("Enter");
+      await menu.getByRole("menuitemradio", { name: "Cc", exact: true }).click();
+
+      const cc = page.getByRole("group", { name: "Cc", exact: true });
+      expect(await to.getByRole("button", { name: address, exact: true }).count()).toBe(0);
+      const moved = cc.getByRole("button", { name: address, exact: true });
+      await moved.click();
+      await menu.getByRole("menuitem", { name: "Remove" }).click();
+      expect(await moved.count()).toBe(0);
+      expect(await subject.inputValue()).toBe("Next workshop");
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
+it.each([
+  ["desktop", "move"],
+  ["desktop", "remove"],
+  ["phone", "move"],
+  ["phone", "remove"],
+] as const)(
+  "keeps keyboard focus in %s Write after recipient menu %s",
+  async (device, action) => {
+    const phone = device === "phone";
+    const page = await browser!.newPage({
+      viewport: { width: phone ? 390 : 1440, height: 900 },
+      hasTouch: phone,
+    });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?device=${device}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const address = "workshop-coordinator@neighbourhood-classes.example";
+      const to = page.getByRole("group", { name: "To", exact: true });
+      const bcc = page.getByRole("group", { name: "Bcc", exact: true });
+      const input = to.getByRole("combobox");
+      await input.fill(address);
+      await input.press("Enter");
+      const toChip = to.getByRole("button", { name: address, exact: true });
+      const bccChip = bcc.getByRole("button", { name: address, exact: true });
+      const menu = page.getByRole("menu", { name: address, exact: true });
+      if (action === "remove") {
+        await toChip.click();
+        await menu.getByRole("menuitemradio", { name: "Bcc", exact: true }).click();
+      }
+      const chip = action === "move" ? toChip : bccChip;
+      await chip.press("Enter");
+      await menu.waitFor();
+      expect(
+        await menu
+          .getByRole("menuitemradio", { name: "To", exact: true })
+          .and(page.locator(":focus"))
+          .count(),
+      ).toBe(1);
+      if (action === "move") {
+        await page.keyboard.press("Home");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+      } else {
+        await page.keyboard.press("End");
+      }
+      await page.keyboard.press("Enter");
+      expect(await menu.count()).toBe(0);
+      expect(await chip.count()).toBe(0);
+      const target = action === "move" ? bccChip : bcc.getByRole("combobox");
+      expect(await target.and(page.locator(":focus")).count(), "focus stays with the recipients").toBe(1);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
 it("shows the failed send with the studio's verdict and way back", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   try {
@@ -223,6 +332,31 @@ for (const { width, height, zoom, face, modes } of [
     }, 30_000);
   }
 }
+
+it.each([
+  [
+    "en",
+    "This is the message you left unfinished. Close it to keep the draft, then choose Write to start a new message. Discard deletes this draft.",
+  ],
+  [
+    "de",
+    "Das ist die Nachricht, die du nicht fertig geschrieben hast. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du diesen Entwurf.",
+  ],
+] as const)(
+  "explains how to keep a restored draft in %s",
+  async (lang, note) => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?state=draft&device=phone&resumed&lang=${lang}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      expect(await page.getByText(note, { exact: true }).isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
 
 it.each([344, 390, 884])(
   "keeps Send and the editor above a keyboard at width %i",

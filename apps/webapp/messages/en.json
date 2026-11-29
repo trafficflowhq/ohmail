@@ -7577,6 +7577,7 @@
     "subject": "Subject",
     "subjectPlaceholder": "Subject",
     "remove": "Remove {name}",
+    "removeRecipient": "Remove",
     "refused": "Not an address: {list}",
     "suggestions": "Address suggestions",
     "wroteToYou": "wrote to you",
