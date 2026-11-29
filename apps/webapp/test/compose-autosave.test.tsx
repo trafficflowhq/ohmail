@@ -1548,16 +1548,8 @@ describe("the shell is the consumer, not just the harness", () => {
       "the explicit Discard no longer writes the selected row's delete",
     ).toContain('engine.mutate({ kind: "draft_discard", draftId, ...version },');
 
-    // 6. THE ORPHANED-LANE PROMOTION. It creates a row for a reply whose parent another mail
-    //    client deleted, so the compose surface's record says nothing about it — the question is
-    //    whether THAT LANE's send is already on its way, and it is asked with the same three
-    //    witnesses (queue, durable outbox, jar record) before the lane is touched at all.
-    expect(shell, "the promotion writes a row for a lane whose send may already have gone")
-      .toMatch(/sendPendingInOutbox\(engine, lane\)\s*\|\| sendPendingInDurableOutbox\(engine, lane\)\s*\|\| holdOf\(engine, \{ lane, draftId: null, session: null \}, scope\)\.kind !== "free"\s*\) continue;/);
-    //    …and the lane is cleared only once the row is CONFIRMED — the server's id for a create,
-    //    the row it wrote for an update — so a refusal leaves the words where they were.
-    expect(send, "the promoted lane is cleared before its row exists")
-      .toMatch(/const rowId = result\.entityId \?\? plan\.rowId;\s*if \(result\.status !== "confirmed" \|\| !rowId\) return "refused";/);
+    // 6. THE ORPHANED-LANE PROMOTION. reply-survives-its-parent.test.tsx exercises all three
+    //    send guards and checks that the lane clears only after its draft save confirms a row.
 
     /* ── AND THE THREE SITES THAT DECIDE WHAT THE MESSAGE IS ─────────────────────────────────
        Not writes, but they choose the row every later write goes to. All ask the predicate. */

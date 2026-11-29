@@ -170,7 +170,11 @@ export function useSignedOutElsewhere(demo: boolean, resolveOwner: OwnerResolver
       const reason = exitForJar(jarReading());
       if (reason !== null || (!pendingPressHere() && !jarNames(owner))) leave(reason ?? "signOut");
     });
-    const stopChange = listenBrowserSession(() => check());
+    const stopChange = listenBrowserSession(() => check(), () => {
+      // A replacement session ends the old mailbox immediately. Cookie removal here can
+      // precede the refresh verdict, which decides between the expiry dialog and leaving.
+      if (exitForJar(jarReading()) === "accountChange") leave("accountChange");
+    });
     const stopLocal = listenLocalSignOut(() => {
       if (exitForJar(jarReading()) === "signOut") leave("signOut", false, false);
     });
