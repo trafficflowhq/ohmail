@@ -12,7 +12,7 @@ import { createThreadRead } from "../src/ui/reader-seen";
 import { openLetterSession, ownedLetters } from "../src/compose/letter-keeper";
 import { restoreLetters, settleLetters } from "../src/compose/letter-restore";
 import { letterDoor } from "../src/compose/letter-store";
-import { flushQueued, keptRecipients, liveActions, liveDrafts, type DraftKeep } from "../src/state/live";
+import { dayAtHour, flushQueued, keptRecipients, liveActions, liveDrafts, type DraftKeep } from "../src/state/live";
 
 function inputEvent<T>(type: string, nativeEvent: T): NativeSyntheticEvent<T> {
   const target = document.activeElement as unknown as NativeSyntheticEvent<T>["target"];
@@ -307,6 +307,23 @@ describe("the phone letter while writing", () => {
     c.press(`button[data-button="${Copy.sendLater}"]`);
     expect(c.q('[data-phone-menu="inline"]')?.textContent).toContain(Copy.sendLaterPick);
     expect(c.q(`input[data-label="${Copy.composePaperPlaceholder}"]`)?.getAttribute("value")).toBe("A synthetic letter");
+  });
+
+  it("names the same-day morning appointment This morning", async () => {
+    look.paper = true;
+    const day = new Date();
+    vi.useFakeTimers({ toFake: ["Date"], now: dayAtHour(day, 0, 1).instant });
+    try {
+      const c = open = composer();
+      c.type(Copy.forwardTo, "reader@example.invalid");
+      c.type(Copy.composePaperPlaceholder, "For this morning.");
+      act(() => buttonByName(c.el, Copy.sendLater).click());
+      await act(async () => buttonByName(c.el, "This morning").click());
+      expect(c.sendNew).toHaveBeenCalledTimes(1);
+      expect(c.sendNew.mock.calls[0]?.[5]).toBe(dayAtHour(day, 0, 9).instant.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens the forward More panel below the conversation, with no Send later", () => {
@@ -637,6 +654,7 @@ describe("the phone letter while writing", () => {
     actions.sendReply = send;
     const m = { id: "m1", mailboxId: "mb-1", from: { name: "Lena", address: "lena@x.test" }, subject: "Q3 plan" };
     const c = mount(h(ComposeSheet, { m, mode: "reply", inline: true, onClose: () => undefined } as never));
+    vi.useFakeTimers({ toFake: ["Date"], now: dayAtHour(new Date(), 0, 12).instant });
     try {
       const type = (label: string, value: string) => act(() => {
         const input = c.el.querySelector<HTMLInputElement>(`input[data-label="${label}"]`)!;
@@ -652,6 +670,7 @@ describe("the phone letter while writing", () => {
       await act(async () => c.el.querySelector<HTMLElement>(`[data-menu-row="${Copy.sendLaterTomorrow()}"]`)!.click());
       expect(send).not.toHaveBeenCalled();
     } finally {
+      vi.useRealTimers();
       c.unmount();
     }
   });
