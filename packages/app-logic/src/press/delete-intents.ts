@@ -40,6 +40,8 @@ export interface DeleteIntent {
   owner?: string;
   /** Earliest replay when liveness cannot be checked. Absent on legacy rows. */
   undoUntil?: number;
+  /** The originating tab closed its Undo window as it was leaving. */
+  handoff?: true;
   /**
    * Which verb was held — and ABSENT means `delete`, the legacy shape. Restoring out of Trash is
    * held by the same window for the same reason (no un-restore on the wire), one journal for both.
@@ -127,6 +129,7 @@ function read(scope: StorageScope): DeleteIntent[] {
         messageIds: ids,
         at: row.at,
         kind,
+        ...(row.handoff === true ? { handoff: true as const } : {}),
         ...(typeof row.owner === "string" && row.owner !== "" ? { owner: row.owner } : {}),
         ...(typeof row.undoUntil === "number" && Number.isFinite(row.undoUntil)
           ? { undoUntil: row.undoUntil }
@@ -177,12 +180,13 @@ export function armDeleteIntent(intent: DeleteIntent, scope: StorageScope): Dura
 }
 
 /** Undo has ended. Keep the request and its original identity replayable even while it is in flight. */
-export function commitDeleteIntent(pressId: string, scope: StorageScope): void {
+export function commitDeleteIntent(pressId: string, scope: StorageScope, handoff = false): void {
   const rows = read(scope);
   const intent = rows.find((row) => row.id === pressId);
   if (intent?.undoUntil === undefined) return;
   delete intent.owner;
   delete intent.undoUntil;
+  if (handoff) intent.handoff = true;
   write(rows, scope);
 }
 
