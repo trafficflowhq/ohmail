@@ -61,7 +61,7 @@ const probe = (o: Partial<AiProbeReport> = {}): AiProbeReport => ({
 
 /** A status in exactly the shape the engine sends, with one outcome selected. */
 function statusOf(o: {
-  provider?: LocalAiStatus["provider"];
+  provider?: Exclude<LocalAiStatus["provider"], "custom-local">;
   available?: boolean;
   reason?: AiUnavailableReason | null;
   probe?: AiProbeReport | null;
