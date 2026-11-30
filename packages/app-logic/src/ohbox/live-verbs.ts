@@ -71,6 +71,7 @@ export function useOhboxVerbs(input: OhboxVerbsInput): OhboxVerbs {
     tags: mirror.tags,
     ownAddresses,
     firstImportDoneAt,
+    mailboxFacts: facts,
     rulesTravel,
     surface: mirror.surface,
     markSeen,

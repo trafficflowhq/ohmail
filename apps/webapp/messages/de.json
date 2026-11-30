@@ -784,6 +784,7 @@
       "screenCommit": "Screenen",
       "screenConfirm": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht keine Regel.",
       "screenConfirmRules": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht eine Regel.",
+      "screenBlocked": "{count, plural, one {1 Nachricht kann nicht verschoben werden, weil ihr Postfach ohmails Ordner blockiert} other {# Nachrichten können nicht verschoben werden, weil ihre Postfächer ohmails Ordner blockieren}}.",
       "screenNothing": "Schon dort.",
       "screenTo": "Screenen nach",
       "screenOut": "Aussortieren",
