@@ -20,6 +20,8 @@ export interface MessageClip {
 }
 
 export interface MessageProps {
+  /** The shared reader marks its cards so the host can keep their outer width stable. */
+  readerCard?: boolean;
   /** Its head: who wrote it, to whom, when. */
   head: ReactNode;
   /** Not read yet: the sheet is tinted. */
@@ -50,6 +52,7 @@ export interface MessageProps {
 
 /** One message of a conversation: a sheet of its own. */
 export function Message({
+  readerCard,
   head,
   unread,
   back,
@@ -85,6 +88,7 @@ export function Message({
       aria-setsize={position?.total}
       data-unread={unread ? "" : undefined}
       data-back={back ? "" : undefined}
+      data-reader-card={readerCard ? "" : undefined}
     >
       {head}
       {line ? <p className="oh-text oh-message-line">{line}</p> : null}

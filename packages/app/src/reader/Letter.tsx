@@ -163,6 +163,7 @@ export function Letter({
     >
       {look === "tint" && unread ? <span className="oh-vh">{messageText("rowUnread")}</span> : null}
       <Message
+        readerCard
         clip={clip}
         compactSubject={compactSubject}
         subject={clip || showSubject ? message.subject || undefined : subject}
