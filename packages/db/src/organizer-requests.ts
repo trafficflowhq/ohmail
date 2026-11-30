@@ -3,7 +3,6 @@ import { mailboxes, organizerRequests } from "./schema-mail.js";
 import type { Tx } from "./change-log.js";
 import { fenceErased } from "./erasure-fence.js";
 import { dialect } from "./dialect/index.js";
-import { OrganizerFoldersUnavailableError, readOrganizerRole } from "./organizer-role.js";
 import { ruleMatchKey } from "./screener-apply.js";
 
 /**
@@ -68,15 +67,6 @@ function toRow(r: {
   };
 }
 
-/** Called while the mailbox row is locked by the erasure fence. */
-async function assertFolderRequestAllowed(tx: Tx, input: {
-  accountId: string; mailboxId: string; kind: string;
-}): Promise<void> {
-  if (input.kind !== "message.move" && input.kind !== "message.file") return;
-  const role = await readOrganizerRole(tx, dialect(tx), input.accountId, input.mailboxId);
-  if (role?.foldersUnavailable) throw new OrganizerFoldersUnavailableError();
-}
-
 /**
  * WRITE ONE — the reader's own door creating a request. `id` is caller-supplied (not
  * `defaultRandom()`'s auto-generation) because it doubles as the `X-Ohmail-Request-Id` the
@@ -85,8 +75,6 @@ async function assertFolderRequestAllowed(tx: Tx, input: {
  */
 export async function insertOrganizerRequest(tx: Tx, input: {
   id: string; accountId: string; mailboxId: string; kind: string; payload: unknown; decidedAt: Date;
-  /** New decisions from a reader need admission. Handover records carry decisions already accepted. */
-  requireOrganizerFolders?: boolean;
 }): Promise<OrganizerRequestRow> {
   /* THE FENCE, WITH THE MAILBOX IN IT. `reader-request.ts` already fenced before calling here and
      the row still landed: the fence was account-only while the erasure was of a MAILBOX, whose row
@@ -95,7 +83,6 @@ export async function insertOrganizerRequest(tx: Tx, input: {
   await fenceErased(tx, dialect(tx), {
     accountId: input.accountId, mailboxId: input.mailboxId,
   });
-  if (input.requireOrganizerFolders) await assertFolderRequestAllowed(tx, input);
   const [row] = await tx.insert(organizerRequests).values({
     id: input.id, accountId: input.accountId, mailboxId: input.mailboxId, kind: input.kind,
     payload: input.payload, decidedAt: input.decidedAt, state: "pending",
@@ -121,7 +108,6 @@ export async function insertOrganizerRequestSet(tx: Tx, input: {
   await fenceErased(tx, dialect(tx), {
     accountId: input.accountId, mailboxId: input.mailboxId,
   });
-  await assertFolderRequestAllowed(tx, input);
   const rows = await tx.insert(organizerRequests).values(
     input.records.map((r) => ({
       id: r.id, accountId: input.accountId, mailboxId: input.mailboxId, kind: input.kind,

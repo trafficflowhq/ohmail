@@ -184,7 +184,6 @@ function leaseOutcome(m: DiagnosticMailboxInput): DiagnosticLeaseOutcome {
   if (m.syncBlockedReason === "clock_off") return "clock_off";
   if (m.syncBlockedReason === "meta_folder_full") return "meta_folder_full";
   if (m.syncBlockedReason === "meta_undeletable") return "meta_undeletable";
-  if (m.syncBlockedReason === "organizer_folders_unavailable") return "organizer_folders_unavailable";
   if (m.syncBlockedReason === "mailbox_full") return "mailbox_full";
   if (m.releaseRefusal === "sibling_lapse") return "sibling_lapse";
   if (m.organizerChecked === false) return "unchecked";

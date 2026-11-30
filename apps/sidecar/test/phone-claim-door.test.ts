@@ -1040,25 +1040,6 @@ describe.runIf(ON_DEVICE_STORE)("the person's two verbs, on the engine's own doo
       .not.toBeNull();
   });
 
-  it("names a folder refusal discovered by the first Start press", async () => {
-    const exec = nodeExecutor();
-    const meta = new MemoryMeta();
-    meta.ensureMetaFolder = async () => {
-      throw new LeaseUnavailableError("the server refused the claim folder", { op: "organizer_folders_unavailable" });
-    };
-    live = await startPhoneEngine(deps(exec, { adapterFactory: claimable(meta) }));
-    const id = soleMailbox(live);
-    seedCredential(exec, id);
-    expect(live.runtimes().organizer[id]?.unreadableReason).toBeNull();
-
-    await expect(live.claimHere({ by: "press" })).resolves.toBe("organizer_folders_unavailable");
-    expect(live.runtimes().organizer[id]).toMatchObject({
-      organizing: false,
-      unreadableReason: "organizer_folders_unavailable",
-    });
-    await expect(live.claimHere({ by: "press" })).resolves.toBe("organizer_folders_unavailable");
-  });
-
   it("CLAIM is taken SIX MINUTES into the launch — the defect this lane closes", async () => {
     /* ══ THE MEASUREMENT, AS THE DEVICE MADE IT ═══════════════════════════════════════════
      *

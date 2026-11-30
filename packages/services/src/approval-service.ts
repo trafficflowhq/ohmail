@@ -2,9 +2,8 @@ import type { ApprovalDTO, Page } from "@ohmail/wire";
 import { and, asc, eq, gt } from "drizzle-orm";
 import {
   approvals, routingDecisions, messages, folderState, claimIdempotencyKey, lockAccountRuleKeys, recordChange,
-  assertOrganizerRole, recordLearningSignal, type Tx,
+  recordLearningSignal, type Tx,
 } from "@trafficflow/db";
-import { dialect } from "@trafficflow/db/dialect";
 import type { AdapterPort, Destination, NativeLocator } from "@trafficflow/core/mail";
 import { applyReconcileAction, createLogger } from "@trafficflow/core/mail";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
@@ -195,10 +194,7 @@ export class ApprovalService {
              message that did not move would tell every client to re-render it in a folder it is
              not in. */
         } else {
-          await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, {
-            requireOrganizerFolders: true,
-          });
-          // scoped-by: msg is the account-scoped read above.
+          // scoped-by: msg is the account-scoped read above and routeMailboxWrite just proved the organizer
           await tx.insert(folderState).values({
             messageId: msg.id, accountId: ctx.accountId, desiredFolder: target, observedFolder: msg.observedFolder,
             lastSetBy: "us", reconcileStatus: "pending", conflict: false,

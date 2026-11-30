@@ -110,7 +110,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
 
       const drain = async (
         maxCycles: number, gen: number, conn: MailboxAdapter, organizing: boolean, turns: LoopDelayReader | null,
-      ): Promise<{ cycles: number; inboundDrained: boolean }> => {
+      ): Promise<number> => {
         // The marker-surfacing preflight, at the top of the drain both doors share. Routing no
         // longer depends on it (`importHoldNow` re-evaluates each cycle) but the confirm
         // surface does: the hold it offers is readable only through the durable marker this
@@ -275,7 +275,6 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
             // `organizing` is the gate's own answer for THIS pass, handed down rather than read
             // back off the engine, so a demotion or a promotion applies to the very next PASS.
             role: organizing ? "organizer" : "reader",
-            onOrganizerFoldersUnavailable: () => box.noteOrganizerFoldersUnavailable(box.organizer),
             // The FIRST cycle of a drain files pending moves before its folder walk, so a Move
             // rung by a press reaches the server first. Later cycles follow the previous tail.
             fileBeforeWalk: cycles === 0,
@@ -289,7 +288,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
             // mirror-image race). One `ohmail/_meta` FETCH per cycle; a store serialize and an
             // indexed read only when a foreign document is present; a faulted read answers what
             // the previous cycle answered.
-            importHold: conn.organizerFoldersNeedCheck?.() ? undefined : await box.profileSync.importHoldNow(),
+            importHold: await box.profileSync.importHoldNow(),
           }));
             /* AN ANSWER OVER A CONNECTION WHOSE CLOSE WAS ALREADY REPORTED is neither served nor
                drained: what it read after the close is not the mailbox. */
@@ -325,7 +324,6 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
                next cycle edge decides anything. */
             await scope.opened.endIngestPage?.();
           }
-          if (conn.organizerFoldersNeedCheck?.()) organizing = false;
           cycleMs.push(Date.now() - cycleStart);
           cycles++;
           const { hasBacklog, owesFiling, importIncomplete } = outcome;
@@ -615,19 +613,19 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
           writeDrainLine();
         }
         if (drained) scope.searchWarmup?.settled();
-        return { cycles, inboundDrained };
+        return cycles;
       };
       /* THE STORE'S SENTENCE, SETTLED AT EVERY DRAIN'S END (both doors drain through here): a store
          mark anywhere on what the drain threw raises it, a write the store committed since lowers it. */
       const settledDrain = async (
         maxCycles: number, gen: number, conn: MailboxAdapter, organizing: boolean,
-      ): Promise<{ cycles: number; inboundDrained: boolean }> => {
+      ): Promise<number> => {
         // One loop monitor per drain, stopped whatever the drain did.
         const turns = config.loopDelay?.() ?? null;
         try {
-          const outcome = await drain(maxCycles, gen, conn, organizing, turns);
+          const cycles = await drain(maxCycles, gen, conn, organizing, turns);
           box.deadLetters.settleStoreFault(undefined);
-          return outcome;
+          return cycles;
         } catch (err) {
           box.deadLetters.settleStoreFault(err);
           throw err;

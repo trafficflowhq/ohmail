@@ -46,11 +46,9 @@ function repoOf(rec: Recorded, pendingFlags: PendingFlagState[]): WorkerRepo {
     // No folder work at all: this file's subject is the read-state queue, and a folder backlog
     // would make `owesMore` true for the other pass's reason.
     listPendingFolderStates: async () => [],
-    listPendingFlagStates: async (_mailboxId: string, limit?: number, excludedFolders: readonly string[] = []) => {
+    listPendingFlagStates: async (_mailboxId: string, limit?: number) => {
       rec.askedLimit = limit;
-      const available = pendingFlags.filter(({ nativeLocator }) =>
-        nativeLocator === null || !excludedFolders.includes(nativeLocator.folder));
-      return limit != null ? available.slice(0, limit) : available;
+      return limit != null ? pendingFlags.slice(0, limit) : pendingFlags;
     },
     upsertFlagState: async () => {},
     primaryInstanceVanished: async () => false,
@@ -115,24 +113,4 @@ describe("reconcileFlags — the per-cycle read-state budget", () => {
     expect(owesMore).toBe(true);
     expect(rec.stores).toHaveLength(RECONCILE_FLAGS_PER_CYCLE);
   });
-});
-
-it("pushes an Inbox read mark behind a full page for a refused helper and preserves the older marks", async () => {
-  const rec: Recorded = { askedLimit: undefined, stores: [] };
-  const flags = flagRows(RECONCILE_FLAGS_PER_CYCLE + 1);
-  for (const row of flags.slice(0, RECONCILE_FLAGS_PER_CYCLE)) {
-    row.nativeLocator = { ...row.nativeLocator!, folder: "ohmail/Screener" };
-  }
-  const adapter = adapterOf(rec);
-  let refusing = true;
-  adapter.organizerFolderRefused = (folder) => refusing && folder === "ohmail/Screener";
-  const repo = repoOf(rec, flags);
-  const first = await run(repo, adapter, "reader");
-  expect(rec.stores).toEqual([flags.at(-1)!.nativeLocator!.ref]);
-  expect(first.owesMore).toBe(false);
-
-  refusing = false;
-  rec.stores.length = 0;
-  await run(repo, adapter, "reader");
-  expect(rec.stores).toEqual(flags.slice(0, RECONCILE_FLAGS_PER_CYCLE).map((row) => row.nativeLocator!.ref));
 });

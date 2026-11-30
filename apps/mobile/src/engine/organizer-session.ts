@@ -755,12 +755,11 @@ async function claimByConsent(consent: () => Promise<ConsentAnswer>): Promise<Cl
   const answer = await consent().catch((): ConsentAnswer => "refused");
   if (answer === "held" || answer === "refused") return answer;
   await held.resume().catch(() => undefined);
-  /* Carry the folder block or holder the cycle found after the door answered. */
+  /* A holder the cycle found after the door answered is named, never a could-not-check. */
   const here = standaloneHere();
   const holder = here?.heldBy ?? null;
   const outcome: ClaimHereOutcome = here?.organizing === true ? "claimed"
-    : here?.metaBlocked
-      ?? (holder !== null && holder.holderState !== "none" && holder.holderState !== "stopped" ? "held" : "unreadable");
+    : holder !== null && holder.holderState !== "none" && holder.holderState !== "stopped" ? "held" : "unreadable";
   if (outcome === "claimed") settingsLeftBehind = null;
   notifyOrganizerState();
   return outcome;

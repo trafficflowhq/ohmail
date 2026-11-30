@@ -144,11 +144,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
 
       /** The one place this runtime writes "the lease could not be read" — kept from the FIRST
        *  failure, so a surface can say how long; a look that answers clears it. */
-      const markLeaseUnreadable = async (err: unknown, op: LeaseOp): Promise<void> => {
-        if (op === "organizer_folders_unavailable") {
-          await box.noteOrganizerFoldersUnavailable(box.organizer);
-          return;
-        }
+      const markLeaseUnreadable = (err: unknown, op: LeaseOp): void => {
         box.organizer = {
           ...box.organizer,
           unreadableSince: box.organizer.unreadableSince ?? new Date().toISOString(),
@@ -176,7 +172,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
              holder columns alone — a failed look is not evidence about who holds the mailbox —
              and says so where a person and the door can both read it. */
           if (answered.answer === "unreadable") {
-            await markLeaseUnreadable(answered.cause, answered.op);
+            markLeaseUnreadable(answered.cause, answered.op);
             return;
           }
           const seen = answered.peek;
@@ -255,7 +251,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
             const mkIo = (box.adapter as Partial<{
               profileIo(id: { installId: string; mailboxId: string }): ProfileIo;
             }>).profileIo;
-            if (typeof mkIo === "function" && !box.adapter.organizerFoldersNeedCheck?.()) {
+            if (typeof mkIo === "function") {
               const left = await readNewestSettings(mkIo.call(box.adapter, { installId: "reader-profile-mirror", mailboxId: mb.id }), scope.log);
               if (left !== null) written = { by: left.by, at: left.at };
               if (left?.gap) travelled = { since: new Date(left.gap.since), by: left.gap.by, at: new Date(left.gap.at) };
@@ -316,7 +312,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
            * healthy-state shape surviving at poll time, where a mailbox spends its life.
            * `answerLeasePeek` answers the folder's own faults rather than throwing them, so what
            * reaches here is the WRITE below failing — which is still a pass that learned nothing. */
-          await markLeaseUnreadable(err, "list_claims");
+          markLeaseUnreadable(err, "list_claims");
         }
       };
 
@@ -829,7 +825,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
             const mkIo = (box.adapter as Partial<{
               profileIo(id: { installId: string; mailboxId: string }): ProfileIo;
             }>).profileIo;
-            if (typeof mkIo === "function" && !box.adapter.organizerFoldersNeedCheck?.()) {
+            if (typeof mkIo === "function") {
               await syncProfileMirror({
                 db: scope.db, accountId: scope.world.accountId, mailboxId: mb.id,
                 /* A NAMED READER IDENTITY, not this install's own. `readOrganizerProfile` remembers
@@ -853,10 +849,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
          * pass after "Agree" promotes. `organizer` IS set here (`drain` gates organizer-only
          * work on it); `reason` is NULL — no holder to name; `priorStandDown` is NOT set. */
         if (!box.consented && !box.takeoverAuthorized) {
-          const foldersLimited = box.organizer.unreadableReason === "organizer_folders_unavailable";
-          box.organizer = { organizing: false, reason: null, heldBy: null,
-            unreadableSince: foldersLimited ? box.organizer.unreadableSince : null,
-            unreadableReason: foldersLimited ? "organizer_folders_unavailable" : null,
+          box.organizer = { organizing: false, reason: null, heldBy: null, unreadableSince: null, unreadableReason: null,
             releaseRequestedAt: releaseStamp, claimed: false,
             releaseRefusal: box.organizer.releaseRefusal, holderState: box.organizer.holderState };
           await notePeekedHolder(null);
