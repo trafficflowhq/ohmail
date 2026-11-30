@@ -134,7 +134,11 @@ describe("a new invite", () => {
 
   it("says copied only once the clipboard took it", async () => {
     const taking = held<boolean>();
-    const door = fakeInvitesDoor({ reads: [ok([]), ok([])], makes: [ok(made())], copies: [taking.promise] });
+    const door = fakeInvitesDoor({
+      reads: [ok([]), ok([]), ok([])],
+      makes: [ok(made())],
+      copies: [taking.promise],
+    });
     const { result } = await opened(door);
     await settled(() => result.current.copy());
     expect(door.copied()).toEqual([]);
@@ -149,7 +153,7 @@ describe("a new invite", () => {
 
   it("a clipboard that refuses, or throws, is said; a copy that is taken afterwards takes that back", async () => {
     const door = fakeInvitesDoor({
-      reads: [ok([]), ok([])],
+      reads: [ok([]), ok([]), ok([]), ok([]), ok([])],
       makes: [ok(made())],
       copies: [false, THROWS, true],
     });
@@ -178,17 +182,30 @@ describe("an open invite", () => {
     expect(result.current.invites).toEqual([]);
   });
 
-  it("revoked while its link is on show: the link stays up, as it always did", async () => {
+  it("revoked while its link is on show: the link is removed", async () => {
     const door = fakeInvitesDoor({
       reads: [ok([]), ok([FOR_RAHEL]), ok([])],
-      makes: [ok(made())],
+      makes: [ok({ ...made(), id: FOR_RAHEL.id })],
       revokes: [ok(null)],
     });
     const { result } = await opened(door);
     await settled(() => result.current.make());
     await settled(() => result.current.revoke(FOR_RAHEL.id));
     expect(result.current.told).toEqual({ kind: "revoked" });
-    expect(result.current.made).toEqual(made());
+    expect(result.current.made).toBeNull();
+  });
+
+  it("does not copy a link that another tab revoked", async () => {
+    const door = fakeInvitesDoor({
+      reads: [ok([FOR_RAHEL]), ok([])],
+      makes: [ok({ ...made(), id: FOR_RAHEL.id })],
+      copies: [true],
+    });
+    const { result } = await opened(door);
+    await settled(() => result.current.make());
+    await settled(() => result.current.copy());
+    expect(door.copied()).toEqual([]);
+    expect(result.current.made).toBeNull();
   });
 });
 

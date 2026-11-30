@@ -28,7 +28,7 @@ async function sent(door: InvitesDoor, act: InvitesAct, step: Step): Promise<Gat
   }
   const gone = await door.revoke(act.id);
   if (!gone.ok) return gone;
-  step({ kind: "revoked" });
+  step({ kind: "revoked", id: act.id });
   return TAKEN;
 }
 
@@ -74,9 +74,21 @@ export function useInvites(door: InvitesDoor): InvitesModel {
       setState(next.state);
 
       if (next.then === "copy" && next.state.made !== null) {
-        void door.copy(next.state.made.link).then(
-          (took) => step({ kind: "copied", took }),
-          () => step({ kind: "copied", took: false }),
+        // Re-read before copying. Another tab may have revoked the invite since this pane
+        // opened, and the link must not be handed out after that server-side change.
+        const made = next.state.made;
+        void door.read().then(
+          (answer) => {
+            step({ kind: "read", answer });
+            if (!answer.ok) return;
+            const stillOpen = made.id === undefined || answer.value.some((invite) => invite.id === made.id);
+            if (!stillOpen) return;
+            void door.copy(made.link).then(
+              (took) => step({ kind: "copied", took }),
+              () => step({ kind: "copied", took: false }),
+            );
+          },
+          () => step({ kind: "read", answer: UNANSWERED }),
         );
       }
       if (next.run === null) return;
