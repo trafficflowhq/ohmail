@@ -751,6 +751,7 @@ apps/webapp/test/mounted-stream-paint.test.ts	source-text	reads the reader style
 apps/webapp/test/mounted-switch-readiness.test.ts	source-text	the registered places and their readiness timing calls	layer 2	removals	
 apps/webapp/test/narrow-title-names-trash.test.tsx	behaviour	the narrow top bar's title and back chip name Trash	none	frame	gone:apps/webapp/app/shell/AppShell.tsx#className="topbar
 apps/webapp/test/news-card-recipients.test.tsx	source-text	reads the live message head and stream component sources	layer 2	streams	
+apps/webapp/test/news-reader-layout.test.tsx	source-text	reads source as text (mjs)	layer 2	reader	
 apps/webapp/test/newsletter-corpus.test.tsx	data	reads data files (html)	none	removals	
 apps/webapp/test/notice-emitter.test.ts	source-text	reads source as text (tsx): the shell's mount, which counts the Devices list as read only in its pane, in a window looked at	layer 2	notices	
 apps/webapp/test/notifications-gate-census.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	doors	

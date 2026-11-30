@@ -91,6 +91,17 @@ if (q.get("read") === "1" || squareStates) {
       ...(squareStates && i === 1 ? { folder: "Sent" } : {}),
       unread: !squareStates || i !== 0,
     } as (typeof letters)[number]);
+  if (q.get("wide") === "1") {
+    const wideMarkup = (id: string) =>
+      `<table width="1800"><tr><td><p>${id} wide notification</p>` +
+      `<p>${"This notification keeps a deliberately wide table to exercise the reader column. ".repeat(18)}</p>` +
+      `</td></tr></table>`;
+    for (const id of ["rd-a", "rd-b", "rd-c"]) {
+      const message = letters.find((letter) => letter.id === id)! as EngineMessage & Record<string, unknown>;
+      message.body = undefined;
+      (message as { wideHtml?: string }).wideHtml = wideMarkup(id);
+    }
+  }
 }
 /* `all=1` (the panel's own case, no reference draws it): the opened letter went to two more people, so the panel
    offers Reply all beside every other verb. */
@@ -111,6 +122,8 @@ const WITHHELD: Record<string, string> = {
 };
 const bodies: Record<string, unknown> = {};
 for (const m of letters) {
+  const wideHtml = (m as EngineMessage & { wideHtml?: string }).wideHtml;
+  if (wideHtml) bodies[m.id] = { state: "ready", text: m.snippet, html: wideHtml };
   const withheld = WITHHELD[m.id];
   const slow = m.id === "lt-slow" && (state === "loading" || state === "session" || state === null);
   if (withheld || slow) {

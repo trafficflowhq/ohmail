@@ -10,6 +10,19 @@
   min-width: 0;
   min-height: 0;
 }
+
+/* Every letter is a flex item in the shared reading run. Give its card the run's measured width explicitly so a
+   sender-supplied wide document can never make one card shrink to its content or move its neighbours. */
+.rd-column .rd-letter > [data-reader-card] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.rd-column [data-read-body] {
+  min-width: 0;
+  max-width: 100%;
+}
 :root[data-face="ohmarchy"] .rd-column {
   --oh-sheet-run-start: var(--s3);
 }
