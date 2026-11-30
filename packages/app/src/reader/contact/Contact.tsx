@@ -85,6 +85,7 @@ export function ContactDetails({
   return (
     <ContactCard
       open
+      portal={screening !== undefined}
       onClose={onClose}
       label={t("contactAria", { who: person.name })}
       person={{ name: person.name, address: displayAddress(person.address) }}
