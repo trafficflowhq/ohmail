@@ -127,11 +127,11 @@ describe("the event chip", () => {
     expect(screen.getByText("11:00").tagName).toBe("S");
   });
 
-  it("gives a run across days no time", () => {
+  it("gives a timed run across days its start time", () => {
     const { rerender } = render(<EventChip size="line" tone={150} title="Makersfest" time="09:00" />);
     expect(screen.queryByText("09:00")).not.toBeNull();
     rerender(<EventChip size="line" tone={150} title="Makersfest" time="09:00" run />);
-    expect(screen.queryByText("09:00")).toBeNull();
+    expect(screen.queryByText("09:00")).not.toBeNull();
   });
 
   it("keeps the copy that follows a drag out of the keys and out of what is read", () => {
