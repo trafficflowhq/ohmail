@@ -42,7 +42,6 @@ import type {
   EntityReader, MutationResult, OhmailEngine, SendAndDonePlan,
 } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
-import type { ReplyEnvelopeEdit } from "./compose-from.js";
 import { sourcesFromDraft, type ForwardSource } from "./forward-selection.js";
 import {
   clearComposeDraft, clearEndedComposeCopies, composeOrigin, composeSessionId, composeStillHolds, composeWordsFingerprint,
@@ -986,8 +985,6 @@ export interface ReplyEditorMeta {
   forwardParts?: string[];
   /** The original messages still attached to a compose draft on this device. */
   forwardSources?: ForwardSource[];
-  /** Unfinished recipient text kept on this device beside the row's saved addresses. */
-  recipientText?: Partial<ReplyEnvelopeEdit>;
   /** Versions and missing picked files kept on this device for a saved compose draft. */
   recovery?: ComposeDraftRecovery;
 }
@@ -1048,17 +1045,12 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     const parts = parsed.forwardParts;
     const forwardSources = sourcesFromDraft(parsed.forwardSources);
     const recovery = readComposeDraftRecovery(parsed.recovery);
-    const recipientText = parsed.recipientText;
-    const to = typeof recipientText?.to === "string" ? recipientText.to : undefined;
-    const cc = typeof recipientText?.cc === "string" ? recipientText.cc : undefined;
-    const bcc = typeof recipientText?.bcc === "string" ? recipientText.bcc : undefined;
     return {
       ...(typeof parsed.subject === "string" ? { subject: parsed.subject } : {}),
       ...(envelope !== null ? { envelope } : {}),
       ...(Array.isArray(parts) && parts.length <= 100 && parts.every((id) => typeof id === "string")
         ? { forwardParts: [...parts] } : {}),
       ...(forwardSources ? { forwardSources } : {}),
-      ...(to || cc || bcc ? { recipientText: { to, cc, bcc } } : {}),
       ...(recovery ? { recovery } : {}),
       ...(typeof row?.id === "string" && typeof row.at === "string"
         ? { row: {
@@ -1085,8 +1077,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   // A meta with neither field stores nothing — absence IS the resting state, see above.
   const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
     && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
-    && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined
-    && meta.recipientText === undefined;
+    && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined;
   const key = replyMetaKey(lane, owner);
   const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");

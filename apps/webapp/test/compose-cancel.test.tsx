@@ -117,13 +117,8 @@ const cancelButton = (): HTMLButtonElement => verb("Discard")!;
 /** A question the press might raise (today's alertdialog): any dialog on the page. */
 const question = (): Element | null => document.querySelector('[role="alertdialog"], [role="dialog"]');
 /** The frame's report, and its Undo press. */
-/** The report's Undo by what it says: its key hint is drawn for the eye and not spoken. */
 const reportUndo = (): HTMLButtonElement | null =>
-  [...document.querySelectorAll<HTMLButtonElement>(".fr-report button")].find((b) => {
-    const said = b.cloneNode(true) as HTMLElement;
-    said.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
-    return said.textContent?.trim() === "Undo";
-  }) ?? null;
+  [...document.querySelectorAll<HTMLButtonElement>(".fr-report button")].find((b) => b.textContent?.trim() === "Undo") ?? null;
 
 /** The To entries as the letter holds them: its people (each a press "Remove <address>"), then the typed tail. */
 const toEntries = (): string => {
