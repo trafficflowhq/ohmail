@@ -11,7 +11,7 @@ import type { SendAndDonePlan } from "../send-and-done.js";
 import type {
   MutationRejectedError,
 } from "../types.js";
-import type { DraftDeliveryReceipt, PersistedOutboxEntry } from "./outbox-record.js";
+import type { PersistedOutboxEntry } from "./outbox-record.js";
 
 /**
  * `queued` and `awaiting_organizer` are two different waits and must never be collapsed:
@@ -330,8 +330,6 @@ interface PendingMutation {
   released?: true;
   /** A send the server confirmed, kept only for its echo — see {@link PersistedOutboxEntry.confirmed}. */
   confirmed?: true;
-  /** The delivery fact kept here when the mirror could not write its separate receipt. */
-  draftDelivery?: DraftDeliveryReceipt;
   /** This disk may have put the send on the wire — see {@link PersistedOutboxEntry.wired}. Never cleared. */
   wired?: true;
   /** A Cancel the server has not answered yet — see {@link PersistedOutboxEntry.withdrawOwed}. */

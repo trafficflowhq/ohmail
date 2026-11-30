@@ -1736,8 +1736,6 @@
     "toastAlreadySent": "Diese Nachricht wurde bereits gesendet. Sie ging einmal raus.",
     "toastUseDraft": "Entwurf steht im Editor.",
     "toastDiscard": "Verworfen",
-    "discardUndoKept": "Der verworfene Entwurf wurde als eigener Entwurf wiederhergestellt.",
-    "discardUndoUnsaved": "Der verworfene Entwurf konnte nicht gespeichert werden.",
     "signatureRemoved": "Signatur entfernt",
     "cancel": "Abbrechen",
     "cancelWhat": "Das löscht, was du geschrieben hast — hier und in deinem Account. Es ist nicht wiederherstellbar.",

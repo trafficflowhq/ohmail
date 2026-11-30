@@ -907,20 +907,6 @@ describe("the reply's open letter is the mount's own", () => {
     expect(sends(A), "taking Done back sends nothing again").toHaveLength(1);
   }, 60_000);
 
-  it("Discard's Undo is the one z takes: the discarded letter comes back as the button brings it", async () => {
-    const A = await account("acc-a", { at: "#/compose" });
-    await stand(A.host);
-    await writeLetter("Plans for Friday", "Shall we meet at noon?");
-    await act(async () => now().composer.discardCompose());
-    await waitFor(() => A.address.read() === "#/ohbox", "the Ohbox after Discard");
-    expect(now().composer.compose.subject, "the letter put away").toBe("");
-    await act(async () => {
-      fireEvent.keyDown(document.body, { key: "z" });
-    });
-    await waitFor(() => now().composer.compose.subject === "Plans for Friday", "the discarded letter back after z");
-    expect(now().composer.compose.body).toBe("Shall we meet at noon?");
-  }, 60_000);
-
   it("Send + Done reads where a letter is presented, never its folder: a letter held at the gate is sent and nothing is filed", async () => {
     /* No rule names this sender: the presentation holds the letter at the gate, while the server's folder is INBOX. */
     const stranger = { address: "stranger@example.invalid", name: "A stranger" };
