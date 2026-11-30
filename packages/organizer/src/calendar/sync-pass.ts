@@ -91,10 +91,11 @@ export async function calendarSyncPass(deps: CalendarSyncDeps, c: DueConnection,
 
 async function openMoveDestination(
   deps: CalendarSyncDeps, db: ConnectionDb, calendarId: string, source: ConnectionKey, signIn: PassSignIn,
+  checkAccess: boolean, signal: AbortSignal,
 ) {
   const destination = await inConnection(db, source, async ({ tx }) => {
     const [row] = await tx.select({ connectionId: calCalendars.connectionId }).from(calCalendars)
-      .where(and(eq(calCalendars.accountId, source.accountId), eq(calCalendars.id, calendarId), eq(calCalendars.access, "owner"))).limit(1);
+      .where(and(eq(calCalendars.accountId, source.accountId), eq(calCalendars.id, calendarId))).limit(1);
     return row ?? null;
   });
   if (destination === "gone" || !destination) return null;
@@ -102,22 +103,29 @@ async function openMoveDestination(
   const gate = await inConnection(db, key, async ({ tx, held }) => {
     if (!isProviderWord(held.provider) || held.provider === "ics" || oauthIdentityAmbiguous(held.provider, held.organizerAddresses) ||
         await calendarEnabledAt(tx, key.accountId) === null) return null;
-    const [calendar] = await tx.select({ id: calCalendars.providerId }).from(calCalendars).where(and(
+    const [calendar] = await tx.select({ id: calCalendars.providerId, access: calCalendars.access }).from(calCalendars).where(and(
       eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id), eq(calCalendars.id, calendarId),
-      eq(calCalendars.access, "owner"),
     )).limit(1);
     const provider = deps.providers.get(held.provider);
-    return calendar && provider?.writer?.readForMove ? {
+    return calendar && provider?.writer?.readForMove && (provider.reader.readWriteAccess || calendar.access === "owner") ? {
       held, calendar, word: held.provider, provider,
       sealed: key.id === source.id ? null : await sealedCredentialOf(tx, key, held.provider),
     } : null;
   });
   if (gate === "gone" || !gate || !gate.provider.writer) return null;
-  if (key.id === source.id) return { writer: gate.provider.writer, cal: gate.calendar, connection: signIn.connection,
-    markDue: () => markMoveDue(db, key, calendarId, deps.clock.now()) };
-  const opened = await openPassSignIn(deps, { db, key }, gate.sealed, gate.held, gate.word, gate.provider);
-  if (!opened.ok) return null;
-  return { writer: gate.provider.writer, cal: gate.calendar, connection: opened.signIn.connection,
+  const opened = key.id === source.id ? { ok: true as const, signIn }
+    : await openPassSignIn(deps, { db, key }, gate.sealed, gate.held, gate.word, gate.provider);
+  const reader = gate.provider.reader;
+  if (!opened.ok) return checkAccess && reader.readWriteAccess ? "retry" as const : null;
+  const connection = opened.signIn.connection;
+  if (checkAccess && reader.readWriteAccess) {
+    const access = await reader.readWriteAccess(connection, gate.calendar, gate.held.principal, signal);
+    if (access === null || signal.aborted) return "retry" as const;
+    if (access !== "owner") return null;
+    const destinationDb = credentialBound(db, key, opened.signIn.stillStored);
+    if (await inConnection(destinationDb, key, async () => true) === "gone") return "retry" as const;
+  }
+  return { writer: gate.provider.writer, cal: gate.calendar, connection,
     markDue: () => markMoveDue(db, key, calendarId, deps.clock.now()),
   };
 }
@@ -197,12 +205,15 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     incomplete = { retryAfterMs: Math.max(incomplete?.retryAfterMs ?? 0, retryAfterMs ?? 0) || null };
     deps.memory.unlisted.delete(key.id);
   };
+  const legacyHold = knownCalDav && gate.held.status === "failing" &&
+    CALDAV_LEGACY_LOOKUP_FAULTS.includes(gate.held.errorCode ?? "") &&
+    gate.held.listToken === null && (gate.held.nextPollAt?.getTime() ?? 0) > deps.clock.now();
   const settle = (reason: string, retryAfterMs: number | null, discovery = false, retryHostFor: string | null = null) => {
     const wait = incomplete?.retryAfterMs ?? 0;
     if (discovery) retryAfterMs = Math.max(wait, retryAfterMs ?? 0) || retryAfterMs;
     else if (incomplete) discoveryAt = discoveryRetry(deps, key.id, wait).untilMs;
     return settleConnection(deps, db, key, signIn, reason, retryAfterMs, retryHostFor,
-      knownCalDav ? { discovery, discoveryAt, eventHold } : undefined);
+      knownCalDav ? { discovery, discoveryAt, eventHold, legacyHold } : undefined);
   };
 
   const oauth = w === "google" || w === "microsoft";
@@ -220,9 +231,6 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   const listedAt = deps.memory.listedAt.get(key.id);
   // A subscription is one calendar whose id never changes, and listing it fetches its whole file: it is
   // listed once, while it has no row, and from then on asked only as often as the file itself wishes.
-  const legacyHold = knownCalDav && gate.held.status === "failing" &&
-    CALDAV_LEGACY_LOOKUP_FAULTS.includes(gate.held.errorCode ?? "") &&
-    gate.held.listToken === null && (gate.held.nextPollAt?.getTime() ?? 0) > deps.clock.now();
   const listsAgain = w !== "ics" && (legacyHold ||
     deps.clock.now() >= (discoveryAt ?? (listedAt === undefined ? 0 : listedAt + LIST_EVERY_MS)));
   if (w === "caldav" && (listsAgain || gate.held.organizerAddresses === null || principal === null)) {
@@ -327,7 +335,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   let drainNext: Date | null = null;
   let accessChanges = 0;
   if (deps.drainWrites !== undefined && !identityAmbiguous && (w === "ics" || principal !== null)) {
-    const drained = await deps.drainWrites({ db, key, provider: p, connection: signIn.connection, signal, moveDestination: (calendarId) => openMoveDestination(deps, db, calendarId, key, signIn) });
+    const drained = await deps.drainWrites({ db, key, provider: p, connection: signIn.connection, signal, moveDestination: (calendarId, checkAccess) => openMoveDestination(deps, db, calendarId, key, signIn, checkAccess, signal) });
     if (signIn.superseded()) return { kind: "superseded" };
     const asked = drained.nextAttemptAt;
     accessChanges = drained.accessChanges ?? 0;
@@ -472,7 +480,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
  */
 async function settleConnection(
   deps: CalendarSyncDeps, db: ConnectionDb, key: ConnectionKey, signIn: PassSignIn | null, reason: string, retryAfterMs: number | null,
-  retryHostFor: string | null = null, caldav?: { discovery: boolean; discoveryAt: number | undefined; eventHold: number | undefined },
+  retryHostFor: string | null = null, caldav?: { discovery: boolean; discoveryAt: number | undefined; eventHold: number | undefined; legacyHold: boolean },
 ): Promise<CalendarSyncOutcome> {
   const fault = faultWord(reason);
   const registrationRefused = fault === "sign_in_refused" && signIn?.tradeRefusal()?.reason === fault;
@@ -496,8 +504,9 @@ async function settleConnection(
     const retry = caldav?.discovery ? discoveryRetry(deps, key.id, retryAfterMs ?? 0) : undefined;
     const failures = retry?.failures ?? (retryHost ? failed(deps, `host:${retryHostFor}`)
       : act === "retry" ? failed(deps, key.id) : FAILING_FROM);
-    const until = retry?.untilMs ?? now + (retryHost && failures < FAILING_FROM
-      ? doublingWait(failures) : waitFor(timing, failures, retryAfterMs));
+    const wait = retryHost && failures < FAILING_FROM ? doublingWait(failures) : waitFor(timing, failures, retryAfterMs);
+    const until = retry?.untilMs ?? now + (caldav?.legacyHold && act === "connection_day"
+      ? Math.min(wait, CALDAV_DISCOVERY_CEILING_MS) : wait);
     const discoveryAt = retry?.untilMs ?? caldav?.discoveryAt;
     if (caldav?.eventHold !== undefined) {
       await storeDiscoverySchedule(tx, key, discoveryToken(discoveryAt, caldav.eventHold));
