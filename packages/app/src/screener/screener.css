@@ -172,3 +172,11 @@
   min-inline-size: var(--sc-mailbox-badge-least);
   margin-inline-start: var(--oh-row-wrap-gap);
 }
+
+/* A section's search stands over its rows, at their edges. */
+.sc-find {
+  padding: 0 var(--s2) var(--s1);
+}
+:root[data-device="phone"] .sc-find {
+  padding: 0 var(--s1) var(--s1);
+}

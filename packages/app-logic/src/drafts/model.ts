@@ -42,6 +42,15 @@ export interface DraftsModel {
   readonly now: Date;
 }
 
+/**
+ * Whether Drafts may say only that its list is on its way. Drafts are the account's own rows and never come from a mail
+ * server, so a mailbox import still running owes this list nothing: only this window's own first read of the account
+ * does.
+ */
+export function draftsOwed(mail: { readonly owed: boolean; readonly key: string }): boolean {
+  return mail.owed && mail.key !== "importing";
+}
+
 const sendsAt = (d: EngineDraft): number => {
   const at = d.sendAt ? Date.parse(d.sendAt) : Number.NaN;
   return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;

@@ -65,6 +65,7 @@
     "refusedNobody": "Nothing changed — nothing organizes this mailbox. Settings → Mailboxes has the button to organize it here.",
     "pressQueuedOrganized": "Queued for {name} — it happens on the next pass.",
     "pressQueuedOrganizedUnknown": "Queued for the organizer — it happens on the next pass.",
+    "pressStillRunning": "Still working on that — ohmail says so when it is done.",
     "pressPartlyRefused": "{count, plural, one {1 message did not change} other {# messages did not change}}.",
     "pressPartlyQueued": "{count, plural, one {1 message is queued for the organizer} other {# messages are queued for the organizer}}.",
     "pressPartlyRetrying": "{count, plural, one {1 message is waiting to be retried} other {# messages are waiting to be retried}}.",

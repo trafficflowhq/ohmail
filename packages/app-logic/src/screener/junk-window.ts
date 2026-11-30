@@ -12,13 +12,13 @@
  */
 
 /**
- * The rescue and its second verb: "Not junk" RECORDS a command and the organizer makes the move on
- * its next cycle, so the press answers 202 and the row STAYS — marked `rescue: "queued"`, which is
- * the truth until the message is actually out of Junk. It leaves the window when the next read no
- * longer finds it there. A press that never reached the queue keeps the row and says so; a row the
- * mail server refused comes back `rescue: "refused"` and a fresh press tries once more. "Not junk,
- * always allow" is the same command plus one statement about the SENDER, written in the same
- * transaction — so there is no outcome where one half stands without the other.
+ * The rescue and its second verb: "Not junk" takes the row off the list at the press and says the letter will be moved
+ * to the inbox, with Undo for the screener's undo window. The command is recorded when the window closes (or the window
+ * unmounts), and the organizer makes the move on its next cycle; the row stays off the list while that command stands
+ * (`rescue: "queued"`), and the next read no longer finds it once it is out of Junk. A press that never reached the
+ * queue brings the row back and says so; a row the mail server refused comes back `rescue: "refused"` and a fresh press
+ * tries once more. "Not junk, always allow" is the same command plus one statement about the SENDER, written in the
+ * same transaction — so there is no outcome where one half stands without the other.
  */
 
 /**
@@ -40,6 +40,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
+import { UNDO_MS } from "../press/undo-window.js";
 import { FOLDER_OF_VIEW, createSessionBodyDoor, type EntityReader, type SessionBodyHeld } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
 import type { Translator } from "../text/translator.js";
@@ -204,7 +205,7 @@ export interface JunkWindowControl {
    */
   openBody: (item: JunkItemWire, opts?: { retry?: boolean }) => void;
   /**
-   * "Not junk" — the rescue. The row leaves the list when the server confirmed the move.
+   * "Not junk" — the rescue. The row leaves the list at the press; the command is recorded when Undo is gone.
    * `allow: true` is the second verb — "Not junk, always allow" — same press, plus the sender's
    * rules (their spam rule off, their allow minted) written before the move.
    */
@@ -279,6 +280,8 @@ export function useJunkPileKey(on: boolean): number {
   const derived = useDerivedVersion();
   return useMemo(() => (on ? junkPileKeyOf(engine.read()) : 0), [on, engine, derived]);
 }
+/** The Undo capsule's fade, after which the press is sent: the screener decisions' grace (`screener-state.ts`). */
+const COMMIT_GRACE_MS = 400;
 /** How long a typed query rests before the server is asked for it. */
 export const JUNK_SEARCH_DEBOUNCE_MS = 450;
 /** How often the queued sweep re-reads its preview, and for how long, before it stops asking. */
@@ -474,10 +477,19 @@ export function useJunkWindow(
    * ask that ran, whatever generation is current on screen.
    */
   const pendingTerms = useRef(new Set<string>());
-  const localKept = useMemo(
-    () => (query.trim().length === 0 ? items : items.filter((i) => junkRowMatches(i, query))),
-    [items, query],
-  );
+  /**
+   * Rows a "Not junk" took off the list: `held` while its Undo stands (nothing asked yet), `sent` once the command is
+   * recorded. A sent row comes back only when the mail server refused the move.
+   */
+  const [leaving, setLeaving] = useState<ReadonlyMap<string, "held" | "sent">>(() => new Map());
+  const localKept = useMemo(() => {
+    const listed = (i: JunkItemWire): boolean => {
+      const state = leaving.get(junkKeyOf(i));
+      return state === undefined || (state === "sent" && i.rescue === "refused");
+    };
+    const term = query.trim();
+    return items.filter((i) => listed(i) && (term.length === 0 || junkRowMatches(i, query)));
+  }, [items, query, leaving]);
 
   const searchServer = useStableCallback((q?: string) => {
     const term = (q ?? query).trim();
@@ -545,10 +557,14 @@ export function useJunkWindow(
   }, [active, query, phase, searchPhase, localKept.length, searchServer]);
 
   const visible = useMemo(() => {
-    if (query.trim().length === 0) return items;
+    if (query.trim().length === 0) return localKept;
     const have = new Set(localKept.map(junkKeyOf));
-    return [...localKept, ...hits.filter((h) => !have.has(junkKeyOf(h)))];
-  }, [items, query, localKept, hits]);
+    const off = (h: JunkItemWire) => {
+      const state = leaving.get(junkKeyOf(h));
+      return state === "held" || (state === "sent" && h.rescue !== "refused");
+    };
+    return [...localKept, ...hits.filter((h) => !have.has(junkKeyOf(h)) && !off(h))];
+  }, [query, localKept, hits, leaving]);
 
   /** Set below, once the preview's read exists; the rescue calls it through this ref. */
   const rereadAfterMove = useRef<() => void>(() => {});
@@ -566,25 +582,70 @@ export function useJunkWindow(
     setHits((cur) => cur.map(stamp));
   });
 
-  const rescue = useStableCallback((item: JunkItemWire, opts: { allow?: boolean } = {}) => {
+  const leave = useStableCallback((key: string, state: "held" | "sent" | null) => {
+    setLeaving((cur) => {
+      const next = new Map(cur);
+      if (state === null) next.delete(key);
+      else next.set(key, state);
+      return next;
+    });
+  });
+
+  /** The command itself, asked once Undo is gone. */
+  const send = useStableCallback((item: JunkItemWire, allow: boolean) => {
     const key = junkKeyOf(item);
-    const allow = opts.allow === true;
+    leave(key, "sent");
     setBusy((cur) => new Set(cur).add(key));
     void wire.rescue(item.mailboxId, item.uid, item.uidValidity, allow ? { allow: { sender: item.from.address } } : {}).then(
       () => {
         setBusy((cur) => { const n = new Set(cur); n.delete(key); return n; });
         markQueued(key);
         rereadAfterMove.current();
-        toast(t(allow ? "junkRescueQueuedAllowed" : "junkRescueQueued"));
       },
       () => {
         setBusy((cur) => { const n = new Set(cur); n.delete(key); return n; });
-        // The command was not recorded — nothing changed, on either half. ONE sentence, because
-        // there is no longer a partial outcome to describe: the allow and the command commit
-        // together or not at all.
+        // The command was not recorded — nothing changed, on either half, and the row is back. ONE sentence,
+        // because there is no partial outcome to describe: the allow and the command commit together or not at all.
+        leave(key, null);
         toast(t("junkRescueFailed"));
       },
     );
+  });
+
+  /** Presses whose Undo still stands, by row: the timer that sends each, and what it sends. */
+  const undoable = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; item: JunkItemWire; allow: boolean }>());
+  /* A window that goes away sends what it holds: a press is never lost by leaving. */
+  useEffect(() => () => {
+    const waiting = [...undoable.current.values()];
+    undoable.current.clear();
+    for (const press of waiting) {
+      clearTimeout(press.timer);
+      send(press.item, press.allow);
+    }
+  }, [send]);
+
+  const rescue = useStableCallback((item: JunkItemWire, opts: { allow?: boolean } = {}) => {
+    const key = junkKeyOf(item);
+    const allow = opts.allow === true;
+    if (undoable.current.has(key) || busy.has(key)) return;
+    leave(key, "held");
+    const timer = setTimeout(() => {
+      undoable.current.delete(key);
+      send(item, allow);
+    }, UNDO_MS + COMMIT_GRACE_MS);
+    undoable.current.set(key, { timer, item, allow });
+    toast(t(allow ? "junkRescueQueuedAllowed" : "junkRescueQueued"), {
+      action: t("toastUndo"),
+      duration: UNDO_MS,
+      onAction: () => {
+        const press = undoable.current.get(key);
+        if (press === undefined) return;
+        clearTimeout(press.timer);
+        undoable.current.delete(key);
+        leave(key, null);
+        toast(t("junkRescueDismissed"));
+      },
+    });
   });
 
   const rescuing = useStableCallback((item: JunkItemWire) => busy.has(junkKeyOf(item)));
