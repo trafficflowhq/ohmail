@@ -32,7 +32,7 @@ const SENDER = "counterparty@example.invalid";
 let seq = 0;
 
 function msg(o: {
-  id: string; from: string; folder: string; date: string; unread?: boolean; lastReadAt?: string;
+  id: string; from: string; folder: string; date: string; unread?: boolean; lastReadAt?: string; openReadAt?: string;
 }): EngineMessage {
   return {
     id: o.id, accountId: "acct", mailboxId: "mb", threadId: null, messageIdHeader: null,
@@ -44,6 +44,7 @@ function msg(o: {
     sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
     triage: null, labels: [], remoteContent: "none", updatedAt: o.date,
     ...(o.lastReadAt ? { lastReadAt: o.lastReadAt } : {}),
+    ...(o.openReadAt ? { openReadAt: o.openReadAt } : {}),
   } as EngineMessage;
 }
 
@@ -73,6 +74,7 @@ async function afterDone(): Promise<{ store: MemoryMirrorStore; original: Engine
   const original = msg({
     id: "orig", from: SENDER, folder: "INBOX", date: "2026-09-11T08:00:00.000Z",
     lastReadAt: "2026-09-21T09:29:00.000Z",
+    openReadAt: "2026-09-21T09:30:00.000Z",
   });
   const newer = [
     msg({ id: "n1", from: "a@example.invalid", folder: "INBOX", date: "2026-09-21T09:04:00.000Z" }),
@@ -88,14 +90,14 @@ async function afterDone(): Promise<{ store: MemoryMirrorStore; original: Engine
 }
 
 describe("a resurfaced message marked Done", () => {
-  it("stands under Earlier at its arrival slot — below everything newer, whatever it was read", async () => {
+  it("stands FIRST under Earlier after Done, ahead of older mail", async () => {
     const { store, original } = await afterDone();
     expect(isResurfaced(original)).toBe(false);
     const view = ohboxView(store);
     expect(view.resurfaced).toEqual([]);
     expect(view.newForYou).toEqual([]);
     // One chronology, newest first; the freshest `lastReadAt` in the mirror moves nothing.
-    expect(view.previouslySeen.map((m) => m.id)).toEqual(["n1", "own", "n2", "n3", "orig"]);
+    expect(view.previouslySeen.map((m) => m.id)).toEqual(["orig", "n1", "own", "n2", "n3"]);
   });
 
   it("is not in History — a decided sender's mail never is — and keeps its folder", async () => {
