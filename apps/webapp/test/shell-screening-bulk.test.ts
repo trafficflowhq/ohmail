@@ -6,7 +6,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { UNDO_MS } from "@ohmail/app-logic/press/routing-undo";
-import { FOLDER_OF_VIEW } from "@ohmail/client-engine";
+import { FOLDER_OF_VIEW, MutationRejectedError } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { Row } from "@ohmail/ui/mail";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
@@ -796,6 +796,44 @@ describe("a bulk screening decision states what will PERSIST before it commits",
     expect(moved.every((m) => m.folder === "ohmail/News")).toBe(true);
     expect(kinds("screener_decide"), "no fixture sender is waiting").toEqual([]);
     expect(said()).toContain("No rule was made");
+
+    window.location.hash = "#/ohbox";
+    await mountShell();
+    await pick(3);
+    await click(barButton("Screening"));
+    await click(screenTo("News"));
+
+    const adapter = vi.mocked(FixturesAdapter.prototype.mutate);
+    const mutate = adapter.getMockImplementation();
+    expect(mutate).toBeDefined();
+    sent = [];
+    let refusedId: string | undefined;
+    adapter.mockImplementation(function (this: FixturesAdapter, ...args) {
+      const [mutation] = args;
+      if (mutation.kind === "move" && kinds("move").length === 1) {
+        refusedId = mutation.messageId;
+        sent.push(mutation);
+        return Promise.reject(new MutationRejectedError("The folder could not be reached", {
+          status: 409, code: "organized_elsewhere", retryable: false,
+        }));
+      }
+      return mutate!.apply(this, args);
+    });
+    await click(barButton("Screen them"));
+
+    expect(refusedId).toBeDefined();
+    const filed = kinds("move").filter((m) => m.kind === "move" && m.messageId !== refusedId);
+    expect(filed.length).toBeGreaterThan(0);
+    const undo = within(document.body).queryByRole("button", { name: /^Undo\b/i });
+    expect(undo, "the notice should offer Undo for the mail that moved").toBeTruthy();
+    expect(said()).toContain("News");
+    expect(said()).toContain("1 message did not change");
+
+    sent = [];
+    adapter.mockImplementation(mutate!);
+    await click(undo);
+    expect(kinds("move").map((m) => m.kind === "move" && m.messageId).sort())
+      .toEqual(filed.map((m) => m.kind === "move" && m.messageId).sort());
   });
 
   it("screening a selection that is ALREADY where it is going dispatches nothing", async () => {

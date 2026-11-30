@@ -784,6 +784,7 @@
       "screenCommit": "Screen them",
       "screenConfirm": "{count, plural, one {1 message moves} other {# messages move}} and no rule is made.",
       "screenConfirmRules": "{count, plural, one {1 message moves} other {# messages move}} and a rule is made.",
+      "screenBlocked": "{count, plural, one {1 message cannot move because its mailbox blocks ohmail’s folders} other {# messages cannot move because their mailboxes block ohmail’s folders}}.",
       "screenNothing": "Already there.",
       "screenTo": "Screen to",
       "screenOut": "Screen out",

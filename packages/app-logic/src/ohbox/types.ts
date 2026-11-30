@@ -45,7 +45,10 @@ export interface BulkVerbs {
    */
   run: (action: BulkAction, ids: string[], options?: BulkActionOptions) => boolean;
   tag: (ids: string[], anchor: HTMLElement | null) => void;
-  screenPreview: (ids: string[], dest: ScreeningDest) => { senders: number; messages: number; rules: number };
+  screenPreview: (
+    ids: string[],
+    dest: ScreeningDest,
+  ) => { senders: number; messages: number; rules: number; blocked?: number };
   /** Commit the screening. `false` for the refusal, exactly as `run` — see there. */
   screen: (ids: string[], dest: ScreeningDest) => boolean;
 }
@@ -256,7 +259,12 @@ export interface OhboxListModel {
   /** The conversation's squares, where it has two messages or more. */
   marksOf: (row: OhboxRowGroup) => readonly ThreadMark[] | undefined;
   /** What screening the picked rows' senders to a place would move and make, before it is asked. */
-  screenPreview: (dest: ScreeningDest) => { senders: number; messages: number; rules: number };
+  screenPreview: (dest: ScreeningDest) => {
+    senders: number;
+    messages: number;
+    rules: number;
+    blocked?: number;
+  };
   /** Screen them: the pick clears when it went, and stays when it was refused at the press. */
   screenPicked: (dest: ScreeningDest) => void;
   /** Mark every unread letter of the Ohbox read, where the shell has the verb. */

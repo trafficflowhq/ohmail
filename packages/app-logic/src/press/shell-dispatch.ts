@@ -131,6 +131,7 @@ export interface ShellDispatch {
   mutateSetAndReport: (
     mutations: readonly EngineMutation[],
     say: (stood: number) => string | null,
+    options?: { undoPartial: boolean },
   ) => Promise<number>;
   /** Where the Ohbox registers its answer to an Undo — see {@link UndoLink}. */
   undoLink: MutableRefObject<UndoLink | null>;
@@ -628,8 +629,8 @@ export function useShellDispatch({
    * better than the count of what was picked and is not yet the truth. What is waiting on the
    * organizer is counted separately again, because nothing has happened to it.
    */
-  const mutateSetAndReport = useStableCallback(
-    (mutations: readonly EngineMutation[], say: (stood: number) => string | null): Promise<number> => {
+  const mutateSetAndReport = useStableCallback<ShellDispatch["mutateSetAndReport"]>(
+    (mutations, say, options) => {
       /* One pre-press read for the whole set; the sentence, the count and the undo cover exactly the
          presses that STAND (`stands`), as `mutateAndReport` does for one: a retry-queued press lands
          on the next drive, and an inverse of a refused press would change state it never touched. */
@@ -648,6 +649,15 @@ export function useShellDispatch({
         const stood = outs.filter(stands).length;
         const whole = tally.refused === 0 && waiting === 0;
         const sentence = stood === 0 && outs.length > 0 ? null : say(stood);
+        if (sentence !== null && !whole && options?.undoPartial) {
+          // Keep the result and its Undo in one report. A separate notice would replace the offer.
+          const parts = [sentence];
+          if (tally.refused > 0) parts.push(t("ohbox.pressPartlyRefused", { count: tally.refused }));
+          if (waiting > 0) parts.push(t("ohbox.pressPartlyQueued", { count: waiting }));
+          const inverses = outs.flatMap((out, i) => stands(out) ? inversesOf[i]! : []);
+          toastWithUndo(parts.join(" "), inverses, undefined, claim);
+          return stood;
+        }
         if (claim && (sentence === null || !whole)) door.drop(claim);
         if (stood === 0 && outs.length > 0) {
           // Every press replaced by a newer one for the same thing: that press says the sentence.

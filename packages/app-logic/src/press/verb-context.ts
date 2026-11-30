@@ -11,6 +11,7 @@ import type { Translator } from "../text/translator.js";
 import type { FirstImports, ShellConsentFacts } from "./consent-options.js";
 import type { ToastFn } from "./report.js";
 import type { ShellDispatch } from "./shell-dispatch.js";
+import type { MailboxFacts } from "../mail-state/mail-state.js";
 
 /** What of the frame's press seam a list's verbs leave through. Never a second seam. */
 export type ListPress = Pick<
@@ -52,6 +53,7 @@ export interface VerbContext {
   readonly ownAddresses: readonly string[];
   /** Each mailbox's first import, for the held-claim term of every read-back. */
   readonly firstImportDoneAt?: FirstImports | undefined;
+  readonly mailboxFacts?: readonly Pick<MailboxFacts, "id" | "syncBlockedSince">[] | null;
   /** Every message the place can show past the mirror, by id (the Ohbox's surface, `ohbox-surface.ts`). */
   readonly surfaceById: ReadonlyMap<string, EngineMessage>;
   /** Read state through the one seam, with no sentence of its own. */
