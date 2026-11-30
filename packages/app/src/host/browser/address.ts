@@ -75,7 +75,7 @@ export function fragmentAddress(window: Window): HostAddress {
   let returning: { delta: number; approved: boolean } | null = null;
   let holding = false;
   const dismissDialog = dialogBack(window);
-  const dismissPreview = previewBack(window, position);
+  const preview = previewBack(window, position);
   const hold = leaveHold((held) => {
     holding = held;
     if (held) {
@@ -157,7 +157,7 @@ export function fragmentAddress(window: Window): HostAddress {
   function write(next: string, how: "push" | "replace", mark?: AddressMark) {
     if (heldBefore(next, () => write(next, how, mark))) return;
     if (mark === "dismiss-dialog" && dismissDialog()) return;
-    if (mark === "dismiss-preview" && dismissPreview(next)) return;
+    if (mark === "dismiss-preview" && preview.dismiss(next)) return;
     if (window.location.hash === next) return;
     if (holding) standing = next;
     const current = writeFragment(window, position, next, how, mark);
@@ -170,7 +170,7 @@ export function fragmentAddress(window: Window): HostAddress {
   function read() {
     return returning || parked !== null || (holding && hold.leaving(window.location.hash))
       ? standing
-      : window.location.hash;
+      : (preview.from() ?? window.location.hash);
   }
 
   return {
@@ -203,32 +203,35 @@ function dialogBack(window: Window): () => boolean {
   };
 }
 
-/** Keep the latest Search words on the list entry when Escape unwinds the preview. */
-function previewBack(
-  window: Window,
-  position: ReturnType<typeof historyPosition>,
-): (next: string) => boolean {
-  let pending = false;
-  return (next) => {
+/** Finish the traversal before showing the list's new address to the frame. */
+function previewBack(window: Window, position: ReturnType<typeof historyPosition>) {
+  let pending: { from: string; opener: string; next: string } | null = null;
+
+  function finish() {
+    const visit = pending;
+    pending = null;
+    const hash = window.location.hash;
+    if (visit !== null && hash !== visit.next && hash.split("?", 1)[0] === visit.opener) {
+      const current = position.arrived();
+      window.history.replaceState(window.history.state, "", visit.next);
+      if (current) position.returned(current);
+    }
+    // replaceState does not notify the frame. Publish now, before another keystroke.
+    window.dispatchEvent(new Event("hashchange"));
+  }
+
+  function dismiss(next: string): boolean {
+    if (pending !== null) {
+      pending.next = next;
+      return true;
+    }
     const opener = window.history.state?.ohmailPreviewFrom;
     if (typeof opener !== "string" || window.history.length <= 1) return false;
-    if (!pending) {
-      pending = true;
-      window.addEventListener(
-        "popstate",
-        () => {
-          pending = false;
-          const hash = window.location.hash;
-          if (hash !== next && hash.split("?", 1)[0] === opener) {
-            const current = position.arrived();
-            window.history.replaceState(window.history.state, "", next);
-            if (current) position.returned(current);
-          }
-        },
-        { capture: true, once: true },
-      );
-      window.history.back();
-    }
+    pending = { from: window.location.hash, opener, next };
+    window.addEventListener("popstate", finish, { capture: true, once: true });
+    window.history.back();
     return true;
-  };
+  }
+
+  return { dismiss, from: () => pending?.from };
 }

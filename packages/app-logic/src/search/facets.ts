@@ -62,7 +62,7 @@ export function matchesFolder(message: EngineMessage, filter: Filter): boolean {
 }
 
 /** One pressed facet holds for a letter. */
-function holds(m: EngineMessage, filter: Filter): boolean {
+export function matchesFacet(m: EngineMessage, filter: Filter): boolean {
   if (filter.group === "folder") return matchesFolder(m, filter);
   if (filter.group === "from") {
     return filter.raw !== undefined
@@ -75,7 +75,7 @@ function holds(m: EngineMessage, filter: Filter): boolean {
 /** What is pressed narrows the device's first paint; the store answers it by itself. */
 export function applyFilter(list: readonly SearchHit[], pressed: Pressed): readonly SearchHit[] {
   if (pressed.length === 0) return list;
-  return list.filter(({ message: m }) => pressed.every((f) => holds(m, f)));
+  return list.filter(({ message: m }) => pressed.every((f) => matchesFacet(m, f)));
 }
 
 /** The pick a facet item carries, as the filter it becomes. */

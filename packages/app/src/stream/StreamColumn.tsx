@@ -11,13 +11,13 @@ import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { lineStampOf, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
-import { Button } from "@ohmail/ui/base";
 import { BlankColumn, GroupHeading, Sheet } from "@ohmail/ui/mail";
 import { estimateCardHeight } from "@ohmail/ui/stream-estimate";
 import { useFrame, useSelectionBar } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { ListTouch, useGroundPull } from "../touch/index.js";
+import { OlderReceipts } from "./OlderReceipts.js";
 import { ReceiptEvents } from "./ReceiptEvents.js";
 import { receiptAmount, useStreamText } from "./words.js";
 
@@ -156,7 +156,7 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
           <div aria-hidden data-stream-tail style={{ height: padBottomPx }} />
         ) : null}
       </div>
-      {phone ? olderReceiptsLink(state) : null}
+      {phone ? olderReceiptsLink(model, viewport) : null}
     </Sheet>
   );
 }
@@ -166,17 +166,9 @@ function backToTop(model: StreamModel): void {
   model.read.own(() => model.scroller?.scrollTo({ top: 0, behavior: "instant" }));
 }
 
-function olderReceiptsLink({ model, host, viewport, commands, t }: ReturnType<typeof useStreamColumnModel>) {
-  return viewport.armed &&
-    model.place === "receipts" &&
-    host.features.places.search !== NONE &&
-    model.items.length > 0 &&
-    viewport.end === model.items.length ? (
-    <div className="st-search-tail">
-      <Button kind="quiet" size="s" icon="search" onPress={() => commands.go({ place: "search" })}>
-        {t("search.older")}
-      </Button>
-    </div>
+function olderReceiptsLink(model: StreamModel, { armed, end }: ReturnType<typeof useStreamViewport>) {
+  return armed && model.place === "receipts" && end === model.items.length ? (
+    <OlderReceipts oldest={model.items.at(-1)} />
   ) : null;
 }
 
@@ -289,7 +281,6 @@ function useStreamColumnModel({
     locale,
     now,
     lineStamp,
-    host,
     commands,
     reader,
     reply,

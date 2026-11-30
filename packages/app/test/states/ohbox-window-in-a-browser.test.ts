@@ -215,6 +215,45 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 const tap = (control: Locator) => control.tap({ position: { x: 45, y: 20 }, timeout: 2000 });
 const click = (control: Locator) => control.click({ position: { x: 45, y: 20 }, timeout: 2000 });
 
+it.each([
+  ["paper", 320],
+  ["paper", 420],
+  ["ohmarchy", 320],
+  ["ohmarchy", 420],
+])(
+  "opens the desktop selection menu without jumping to the top (%s, %i)",
+  async (face, width) => {
+    const page = await visitWithNotice(
+      html,
+      `open=none&screen=ohbox&many=400&show=pick&face=${face}`,
+      false,
+      1000,
+    );
+    try {
+      await page.evaluate(
+        (width) => document.documentElement.style.setProperty("--split-user", `${width}px 1fr`),
+        width,
+      );
+      const list = page.locator(".ob-scroll");
+      await page.locator(".ob-scroll [role=option][data-id]").first().waitFor({ state: "attached" });
+      await list.evaluate((node) => {
+        node.scrollTop = 1600;
+      });
+      await page.getByRole("button", { name: "Back to top", exact: true }).waitFor();
+      const offset = await list.evaluate((node) => node.scrollTop);
+      expect(offset).toBeGreaterThan(0);
+
+      const more = (await selectionMore(page).boundingBox())!;
+      await page.mouse.click(more.x + more.width / 2, more.y + more.height / 2);
+      expect(await list.evaluate((node) => node.scrollTop)).toBe(offset);
+      await menuItem(page, "Delete").waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  15_000,
+);
+
 describe("mail menus alongside a notice", () => {
   let screener: string;
   let news: string;

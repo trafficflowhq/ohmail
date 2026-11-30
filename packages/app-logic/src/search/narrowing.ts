@@ -5,7 +5,7 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import type { SearchHit } from "@ohmail/client-engine";
-import { dayBounds, type SearchNarrowing } from "./question.js";
+import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question.js";
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -20,18 +20,27 @@ export function applyNarrowing(
   n: SearchNarrowing,
   openId?: string | null,
 ): readonly SearchHit[] {
-  if (n.person === null && !n.unread && n.date === null) return list;
+  if (!narrowed(n)) return list;
+  const matches = narrowingMatch(n, openId);
+  return list.filter(({ message }) => matches(message));
+}
+
+export function narrowingMatch(
+  n: SearchNarrowing,
+  openId?: string | null,
+): (message: EngineMessage) => boolean {
   const first = n.date?.from ? (dayBounds(n.date.from)?.first ?? null) : null;
-  const last = n.date?.to ? (dayBounds(n.date.to)?.last ?? null) : null;
-  return list.filter(({ message: m }) => {
+  const last = upperDate(n);
+  return (m) => {
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
     if (first !== null || last !== null) {
       if (!m.date) return false;
-      const at = new Date(m.date).getTime();
+      const at = Date.parse(m.date);
+      if (!Number.isFinite(at)) return false;
       if (first !== null && at < new Date(first).getTime()) return false;
       if (last !== null && at > new Date(last).getTime()) return false;
     }
     return true;
-  });
+  };
 }

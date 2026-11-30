@@ -97,6 +97,8 @@ export interface SearchListInput {
   readonly holds?: { readonly held: ReadonlySet<string>; readonly places: ReadonlyMap<string, Folder> };
   readonly linkWords?: Readonly<Record<string, string>>;
   readonly openId?: string | null;
+  /** The result selected from this Search list, including an older row held outside the mirror. */
+  readonly openResult?: SearchHit["message"] | null;
   /** Arrow and letter keys follow the preview when the list is beside it. */
   readonly walkPreview?: boolean;
   readonly closePreview?: () => void;
