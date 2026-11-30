@@ -14,7 +14,7 @@ import { SignInPage, type SignInDoor, type SignInState } from "@ohmail/app/doors
 import { webauthnAvailable } from "../../api-client";
 import { SELF_HOST_BUILD } from "../../hello";
 import { WebDoor } from "../door-device";
-import { MANAGE_ROUTE, type Continuation } from "./continuation";
+import { CALENDAR_ROUTE, MANAGE_ROUTE, type Continuation } from "./continuation";
 import { usePendingDoor } from "./use-pending-door";
 import { FACTOR_OF, METHOD_OF, useSignInDoor, type SignInCeremony } from "./use-sign-in-door";
 
@@ -41,7 +41,7 @@ export function SignInRoute({ publicSignup = false, next = null, handoff = null,
     state: stateOf(c),
     /* What this deployment asks a stranger for: read on the server and handed down; invite-only unless said. */
     note: signupPosture(SELF_HOST_BUILD, publicSignup),
-    continues: next === null ? null : next === MANAGE_ROUTE ? "manage" : "join",
+    continues: next === null ? null : next === MANAGE_ROUTE ? "manage" : next === CALENDAR_ROUTE ? null : "join",
     why: c.signedOut,
     pending,
     fields: { email: c.email, password: c.password, code: c.code },
