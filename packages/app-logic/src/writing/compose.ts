@@ -379,13 +379,8 @@ function removeUnit(keys: readonly string[], unit: readonly (string | null)[]): 
   return true;
 }
 
-type OfferComposer = (restore: () => boolean, available: () => boolean, read: () => (string | null)[] | null) => void;
-type RestoreOffer = {
-  restore: () => Promise<boolean>;
-  available: () => boolean;
-  draftId: () => string | null;
-  savedIn: (row: EngineDraft) => boolean;
-};
+type OfferComposer = (restore: () => boolean, available: () => boolean) => void;
+type RestoreOffer = { restore: () => Promise<boolean>; available: () => boolean };
 
 type ClosedCompose = { key: string; raw: string; unit: (string | null)[]; ownTab: boolean };
 
@@ -396,7 +391,7 @@ function closedVersion({ unit }: ClosedCompose) {
   if (holds?.row !== row || typeof holds.rev !== "string" || !holds.rev
     || typeof holds.sig !== "string" || holds.gone) return null;
   const fields = decodeComposeDraft(raw);
-  const edited = holds.sig !== holdsSig(fields) || holds.pending !== undefined || hasComposeRecoveryDetails(fields)
+  const edited = holds.sig !== holdsSig(fields) || holds.pending !== undefined || fields.sig?.kind === "edited"
     || (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId);
   // Older markers lack the From choice. Their matching text can rank the copies,
   // but only the full saved proof lets recovery remove a duplicate.
@@ -514,7 +509,7 @@ function adoptClosedComposer(
       }, () => {
         const left = decodeUnit(handoffs.get(selected.key));
         return left !== null && left[0] === selected.unit[0] && hasRecoveryContent(left[2]);
-      }, () => decodeUnit(handoffs.get(selected.key)));
+      });
       return true;
     }
     const accepted = take(selected.unit, selected.raw);
@@ -731,7 +726,7 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
           }, () => {
             const left = readUnit(from);
             return left[0] === session && hasRecoveryContent(left[2]);
-          }, () => readUnit(from));
+          });
           return false;
         }
         return moveUnit(from, own, unit);
@@ -768,18 +763,9 @@ export function whenComposerReady(
   }
   let r = recoveries.get(o);
   if (r === undefined) {
-    const defer: OfferComposer | undefined = offer && ((restore, available, read) => {
+    const defer = offer && ((restore: () => boolean, available: () => boolean) => {
       recoveryOffers.set(o, {
         available: () => { try { return available(); } catch { return false; } },
-        draftId: () => read()?.[1] ?? null,
-        savedIn: (row) => {
-          try {
-            const unit = read();
-            if (unit?.[1] !== row.id || !unit[2]) return false;
-            const { holds, creates } = JSON.parse(unit[2]) as { holds?: Partial<ComposeRowHolds>; creates?: string[] };
-            return !creates?.length && composeBufferMatchesRevision(decodeComposeDraft(unit[2]), holds, row);
-          } catch { return false; }
-        },
         restore: async () => {
           try {
             const restored = await locks.request(RECOVERY_LOCK, {}, restore) === true;
@@ -1022,8 +1008,6 @@ export interface ComposeRowHolds {
   gone?: boolean;
   /** The row's version at that write (`contentRevision`), when the server said. */
   rev?: string;
-  /** The account sequence that confirmed this exact version, when known. */
-  seq?: number;
 }
 /* Read once per key per page. A unit moves INTO a composer's keys only before its composer is ready
    (the handoff, a dead tab's recovery), and the marker is read after; a stale miss reads as unknown. */
@@ -1043,7 +1027,6 @@ function rowHoldsOf(key: string): ComposeRowHolds | null {
         ...(typeof h.pending === "string" ? { pending: h.pending } : {}),
         ...(h.gone === true ? { gone: true } : {}),
         ...(typeof h.rev === "string" && h.rev !== "" ? { rev: h.rev } : {}),
-        ...(typeof h.seq === "number" && Number.isSafeInteger(h.seq) && h.seq > 0 ? { seq: h.seq } : {}),
       };
     }
   } catch { /* a refused jar or a foreign shape knows nothing */ }
@@ -1325,13 +1308,6 @@ export function sameRecipientList(before: readonly EmailAddress[], after: readon
 
 export type ComposeSavedRevision = Pick<EngineDraft, "id" | "contentRevision" | "mailboxId">;
 
-/** Parts of a recovery buffer that the draft row's saved revision does not cover. */
-export function hasComposeRecoveryDetails(fields: ComposeFields): boolean {
-  return fields.draftVersions !== undefined || !!fields.missingAttachmentNames?.length || !!fields.attachments?.length
-    || fields.diag !== undefined || (fields.sig !== undefined && fields.sig.kind !== "following")
-    || [fields.to, fields.cc, fields.bcc].some((line) => parseRecipients(line).invalid.length > 0);
-}
-
 /** Recover the From proof of a saved copy when only its revision survived. */
 function matchesDraftRevision(fields: ComposeFields, mailboxId: string, revision: string): boolean {
   if (!/^[0-9a-f]{64}$/.test(revision)) return false;
@@ -1353,7 +1329,7 @@ function matchesSavedMarker(
 ): boolean {
   return !!row.contentRevision && marker?.row === row.id && marker.rev === row.contentRevision
     && marker.pending === undefined && marker.gone !== true && marker.sig === holdsSig(fields)
-    && !hasComposeRecoveryDetails(fields)
+    && fields.sig?.kind !== "edited"
     && (marker.fromMailboxId !== undefined ? marker.fromMailboxId === fields.fromMailboxId
       : fields.fromMailboxId === null || fields.fromMailboxId === row.mailboxId
         || matchesDraftRevision(fields, fields.fromMailboxId, row.contentRevision));
@@ -1420,7 +1396,6 @@ function reconcileComposeCopies(owner: StorageScope, ended: (held: ComposeHeld) 
     try {
       const marker = (JSON.parse(raw) as { holds?: Partial<ComposeRowHolds> }).holds;
       const fields = decodeComposeDraft(raw);
-      if (hasComposeRecoveryDetails(fields)) return false;
       const observed = ending.observed;
       if (observed !== undefined && !worthSaving(fields)) return true;
       if (observed?.fingerprint !== undefined && observed.fingerprint === composeWordsFingerprint(fields)) return true;
@@ -1429,61 +1404,6 @@ function reconcileComposeCopies(owner: StorageScope, ended: (held: ComposeHeld) 
       return matchesSavedMarker(fields, marker, saved ?? { id: draftId, mailboxId: observed?.mailboxId, contentRevision: marker?.rev });
     } catch { return false; }
   }, includeCurrent);
-}
-
-/**
- * Drop a closed copy once Drafts holds the same saved version or a version known to follow it.
- * A different revision hash by itself says nothing about which version was saved first.
- */
-export type ReadSavedDraftBody = (row: string, revision: string) => { body: string; html: string | null } | undefined;
-
-export function clearSupersededComposeCopies(
-  owner: StorageScope, current: (row: string) => (EngineDraft & { seq?: number }) | undefined,
-  includeCurrent = false, recoveredSession: string | null = null,
-  readSavedDraftBody?: ReadSavedDraftBody,
-): boolean {
-  const superseded = ([, row, buffer]: readonly (string | null)[]): boolean => {
-    if (!row || !buffer) return false;
-    const now = current(row);
-    if (!now?.contentRevision) return false;
-    try {
-      const { holds, creates } = JSON.parse(buffer) as { holds?: Partial<ComposeRowHolds>; creates?: string[] };
-      if (!holds?.rev || creates?.length) return false;
-      const fields = decodeComposeDraft(buffer);
-      if (holds.rev === now.contentRevision) {
-        if (typeof now.body === "string") return composeBufferMatchesRevision(fields, holds, now);
-        const body = readSavedDraftBody?.(row, holds.rev);
-        return body !== undefined && composeBufferMatchesRevision(fields, holds, { ...now, ...body });
-      }
-      if (!matchesSavedMarker(fields, holds, { id: row, mailboxId: now.mailboxId, contentRevision: holds.rev })) return false;
-      if (typeof holds.seq === "number" && Number.isSafeInteger(holds.seq) && holds.seq > 0) {
-        return (now.seq ?? 0) > holds.seq;
-      }
-      // An older buffer has no sequence. A fresh server read can confirm the mirror's
-      // different version. If the read cannot prove it, leave the recovery copy intact.
-      return (typeof now.body !== "string"
-        || !composeBufferMatchesRevision(fields, { ...holds, rev: now.contentRevision }, now))
-        && readSavedDraftBody?.(row, now.contentRevision) !== undefined;
-    } catch { return false; }
-  };
-  const scope = scopeSuffix(owner);
-  const prefix = handoffPrefix(scope);
-  try {
-    for (const key of composerKeys(prefix)) {
-      const raw = handoffs.get(key);
-      const unit = decodeUnit(raw);
-      if (unit !== null && superseded(unit) && handoffs.get(key) === raw) handoffs.remove(key);
-    }
-    if ((!includeCurrent && recoveredSession === null) || isolatedComposer || detachedUnits.has(scope)) return false;
-    const own = unitKeys(`${scope}.${composerId()}`);
-    const unit = readUnit(own);
-    const recovered = (includeCurrent && unannounced.has(scope)) || (recoveredSession !== null && unit[0] === recoveredSession);
-    if (recovered && superseded(unit) && removeUnit(own, unit)) {
-      unannounced.delete(scope);
-      return true;
-    }
-  } catch { /* a refused jar leaves the copies for the next recovery */ }
-  return false;
 }
 
 function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (string | null)[]) => boolean, includeCurrent = false): void {

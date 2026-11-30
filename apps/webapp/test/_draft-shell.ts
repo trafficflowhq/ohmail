@@ -196,11 +196,6 @@ export class DraftServer {
   rows = new Map<string, EngineDraft>();
   draftCreateAnswers = new Map<string, { id: string; revision: string | null } | null>();
   log: SyncChange[] = [];
-  /**
-   * The send route as HTTP answers it: the delivered row's id and seq, no changes. The row's `sent`
-   * state then reaches a mirror only on its next `/sync`. Off: the answer carries the row's change.
-   */
-  sentRowBySync = false;
   constructor(seed: EngineDraft[] = []) {
     for (const d of seed) this.commit({ ...d, contentRevision: `rev-${++seq}` }, "create");
   }
@@ -411,14 +406,8 @@ export function engineOver(
                 updatedAt: NOW.toISOString(), entity: e.entity,
               }) as unknown as SyncChange)
             : [];
-          const deliveredDraft = served.changes.find((change) => change.type === "draft");
-          if (m.kind === "mail_send" && server!.sentRowBySync) {
-            return {
-              changes: [], seq: served.seq,
-              ...(deliveredDraft ? { sentDraftId: deliveredDraft.id, sentDraftThrough: deliveredDraft.seq } : {}),
-            };
-          }
           await s.applyChanges([...local, ...served.changes]);
+          const deliveredDraft = served.changes.find((change) => change.type === "draft");
           if (sendKey !== null && deliveredDraft) delivered.set(sendKey, { sentDraftId: deliveredDraft.id, sentDraftThrough: deliveredDraft.seq });
           return {
             changes: [...local, ...served.changes], seq: served.seq,
@@ -638,8 +627,6 @@ export async function mountShell(
     mailto?: ComposePrefill;
     /** What the first `/sync` carries: a launch over an empty mirror (the desktop rebuilds it each start). */
     remoteAtStart?: SyncChange[];
-    /** Pause sync from the first read, even when the network is up. */
-    syncHeld?: DraftShell["syncHeld"];
     /** No mailbox connected: the roster reads empty, so nothing can be sent or saved as a new row. */
     noMailbox?: boolean;
     /** Another window of this browser: an IndexedDB mirror on the one disk (`indexedDB`), under these Web Locks. */
@@ -666,7 +653,7 @@ export async function mountShell(
     : versions === null ? drafts : drafts.map((d) => ({ ...d, contentRevision: versions.get(d.id)! }));
   const store = options.store ?? await storeWith(messagesIn, seeded,
     options.locks !== undefined ? new IndexedDbMirrorStore({ owner: "draft-shell" }) : undefined);
-  const syncHeld: DraftShell["syncHeld"] = options.syncHeld ?? { on: false };
+  const syncHeld: DraftShell["syncHeld"] = { on: false };
   const sent: EngineMutation[] = [];
   const refuseSend: DraftShell["refuseSend"] = { on: false };
   const saveGate: DraftShell["saveGate"] = { wait: null };
