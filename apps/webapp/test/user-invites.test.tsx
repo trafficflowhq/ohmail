@@ -237,6 +237,7 @@ describe("the Settings nav — a wired invitesSection is an entry, an absent one
 
 describe("mint → one link, shown as a QR and a copy button — never as printed text", () => {
   it("POST /pair carries the label; the QR decodes to the exact invite link; the clipboard gets the same", async () => {
+    answers["GET /api/pair"] = { status: 200, body: { items: [{ ...LIVE_ROW, id: "pt-9", label: "Mara" }] } };
     answers["POST /api/pair"] = {
       status: 200,
       body: { id: "pt-9", token: TOKEN, grant: "invite", label: "Mara", expiresAt: "2026-08-25T09:00:00.000Z" },
@@ -266,6 +267,7 @@ describe("mint → one link, shown as a QR and a copy button — never as printe
     // The raw token is never PRINTED — scan or copy, per the design rules.
     expect(c.textContent).not.toContain(TOKEN);
 
+    answers["GET /api/pair"] = { status: 200, body: { items: [{ ...LIVE_ROW, id: "pt-9", label: "Mara" }] } };
     await click(button(c, "Copy the link"));
     expect(written).toEqual([link]);
     // The toast may only speak AFTER the write fulfilled — see the refusal case below.
@@ -273,6 +275,7 @@ describe("mint → one link, shown as a QR and a copy button — never as printe
   });
 
   it("a refused clipboard never claims success — the QR is named as the path that still works", async () => {
+    answers["GET /api/pair"] = { status: 200, body: { items: [{ ...LIVE_ROW, id: "pt-9", label: "" }] } };
     answers["POST /api/pair"] = {
       status: 200,
       body: { id: "pt-9", token: TOKEN, grant: "invite", label: "", expiresAt: "2026-08-25T09:00:00.000Z" },
@@ -287,6 +290,7 @@ describe("mint → one link, shown as a QR and a copy button — never as printe
 
     const c = await mountSection();
     await click(button(c, "Make an invite link"));
+    answers["GET /api/pair"] = { status: 200, body: { items: [{ ...LIVE_ROW, id: "pt-9", label: "" }] } };
     await click(button(c, "Copy the link"));
 
     expect(document.body.textContent).not.toContain("Link copied.");

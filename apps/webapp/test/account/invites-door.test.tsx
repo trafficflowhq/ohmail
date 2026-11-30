@@ -77,7 +77,10 @@ beforeEach(() => {
   clipboard = watchClipboard();
   server = serve({
     [LIST]: () => json({ items: invites }),
-    [MINT]: () => minted(),
+    [MINT]: () => {
+      invites = [{ ...INVITE, id: "pt-9" }];
+      return minted();
+    },
     [REVOKE]: GONE,
   });
 });
@@ -240,9 +243,11 @@ describe("opening the pane", () => {
 describe("the invite link, made once", () => {
   it("one request with the grant and the name; the picture and the clipboard are one link on this page's origin; it is never printed", async () => {
     server.answer(MINT, minted("Rahel Beck"));
+    invites = [{ ...INVITE, id: "pt-9", label: "Rahel Beck" }];
     await openMountedInvites();
     await typeName("  Rahel Beck ");
     await press(en.invites.mintAction);
+    invites = [{ ...INVITE, id: "pt-9", label: "Rahel Beck" }];
     expect(server.on(MINT).map((sent) => sent.body)).toEqual([{ grant: "invite", label: "Rahel Beck" }]);
     expect(scanned()).toBe(LINK);
     expect(said(MADE)).toBe(false);
@@ -258,6 +263,7 @@ describe("the invite link, made once", () => {
     clipboard = watchClipboard(false);
     await opened();
     await press(en.invites.mintAction);
+    invites = [{ ...INVITE, id: "pt-9", label: "" }];
     expect(server.on(MINT).map((sent) => sent.keys)).toEqual([["grant"]]);
     await press(en.invites.copyLink);
     expect(said(en.invites.copyFailed)).toBe(true);
@@ -267,6 +273,7 @@ describe("the invite link, made once", () => {
   it("is in nothing but the picture and the clipboard; Done takes it down and asks the server nothing", async () => {
     await opened();
     await press(en.invites.mintAction);
+    invites = [{ ...INVITE, id: "pt-9" }];
     expect(scanned()).toBe(LINK);
     expect(foundIn(SECRETS, server, written.lines)).toEqual([]);
     expect(document.body.innerHTML).not.toContain(MADE);
@@ -299,7 +306,7 @@ describe("the invite link, made once", () => {
     });
     await settle();
     expect(server.on(REVOKE)).toHaveLength(1);
-    expect(scanned()).toBe(LINK);
+    expect(scanned()).toBeNull();
   });
 });
 
