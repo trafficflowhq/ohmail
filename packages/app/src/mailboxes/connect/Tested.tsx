@@ -15,7 +15,9 @@ export function Tested({ ok, onboarding }: { ok: ConnectProbed; onboarding: Text
   return (
     <div className="mbx-connect-part">
       <SettingNote>
-        {onboarding("probeOk", { host: ok.host, user: ok.user, count: ok.folders ?? 0 })}
+        {ok.folders === null
+          ? onboarding("probeOkUncounted", { host: ok.host, user: ok.user })
+          : onboarding("probeOk", { host: ok.host, user: ok.user, count: ok.folders })}
       </SettingNote>
       <SettingNote>{onboarding("probeOkDetail")}</SettingNote>
       {sending === null ? null : sending.state === "bad" ? (

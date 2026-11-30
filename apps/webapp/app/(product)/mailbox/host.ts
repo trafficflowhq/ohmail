@@ -7,7 +7,7 @@
 import {
   CANNOT, NONE,
   type DeviceNotifications, type Entries, type FrameSupplies, type HostConnectionState, type HostContract, type HostDevice, type HostReads, type HostSession,
-  type LinkedDraft, type MayBeNone, type Transports,
+  type LinkedDraft, type MayBeNone, type Transports, type WakeSignal,
 } from "@ohmail/app/host";
 import type { OlderBodyWire } from "@ohmail/client-engine";
 import type { AwayTransport, mailboxes } from "../../api-client";
@@ -28,6 +28,16 @@ import type { TrashWire } from "../../shell/trash-window";
 
 type Engine = HostContract["engine"];
 type Supplied<T> = Exclude<T, typeof NONE>;
+
+export const browserWake: WakeSignal = {
+  subscribe(woke) {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") woke("foreground");
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  },
+};
 
 /** The web offers the latest release. The desktop build has no use for this address. */
 export const DESKTOP_DOWNLOAD_URL =
@@ -200,7 +210,7 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
       insets: NONE,
       keyboard: NONE,
       back: NONE,
-      wake: NONE,
+      wake: browserWake,
     },
   };
 }

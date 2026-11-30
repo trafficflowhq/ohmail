@@ -30,10 +30,10 @@ import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/co
 import { cloudLane, cloudPushWakes, cloudWakeStream, createEngine, EngineUnarmedError, syncsWhileHidden } from "./engine-config";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import { MailboxOpening } from "../(product)/mailbox/MailboxOpening";
-import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
+import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { accountCleanupOwed, finishRetiredComposeCleanup, isolateAccountScope, otherAccountCleanup, readIsolatedScope } from "../pending-sign-out-storage";
 import { listenBrowserSession, readSessionFamily } from "../signed-out-signal";
-import { waitForWakeSession } from "../session-refresh";
+import { lastRefreshReport, waitForWakeSession } from "../session-refresh";
 import { serverHello, type ServerHello } from "../hello";
 import { setDemoStorage } from "@ohmail/app-logic/storage/storage-owner";
 import { markStartup } from "@ohmail/app-logic/session/ui-vitals";
@@ -574,11 +574,16 @@ export function EngineProvider({
    * from the page before this mount is somebody else's evidence, so the subscription records
    * the false → true transition and an already-true store at mount is not counted.
    */
-  const [deathSeenHere, setDeathSeenHere] = useState(false);
+  const [deathSeenHere, setDeathSeenHere] = useState<"expired" | "ended" | null>(null);
   useEffect(() => {
     if (!live) return;
     return subscribeSessionTruth(() => {
-      if (sessionIsDead()) setDeathSeenHere(true);
+      if (!sessionIsDead()) {
+        setDeathSeenHere(null);
+        return;
+      }
+      const ending = lastRefreshReport()?.code === "refresh_expired" ? "expired" : "ended";
+      setDeathSeenHere((seen) => seen ?? ending);
     });
   }, [live]);
 
@@ -722,8 +727,11 @@ export function EngineProvider({
     return <SessionScreen status="resolving" />;
   }
 
+  // Expiry clears the cookie. This mount's confirmed mailbox stays covered by the sign-in dialog.
+  const expiredMailbox = binding.status === "ready" && deathSeenHere === "expired"
+    && sessionIsDead() && readOwnerMarker().kind === "absent";
   if (edgeOwner !== undefined && !desired && engine !== null
-      && mirrorOwnerOf(engine) !== readOwner()) return <SessionScreen status="resolving" />;
+      && mirrorOwnerOf(engine) !== readOwner() && !expiredMailbox) return <SessionScreen status="resolving" />;
 
   if (engine === null) {
     /* Unreachable: every status still standing is `ready` or carries a warm mirror, so

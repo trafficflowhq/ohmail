@@ -83,7 +83,8 @@ interface Second {
 
 type Claim =
   | {
-      readonly kind: "claimed"; readonly write: ClaimedWrite & { readonly calendarAccess: string }; readonly payload: CalendarWritePayload; readonly event: StoredEvent | null; readonly to: string | null;
+      readonly kind: "claimed"; readonly write: ClaimedWrite & { readonly calendarAccess: string }; readonly payload: CalendarWritePayload; readonly event: StoredEvent | null;
+      readonly to: { readonly providerId: string; readonly needsGrant: boolean } | null;
       readonly organizer: string | null; readonly principal: string | null;
       /** Whose an event is: the account's mailboxes by the one own set, and the connection's principal; the door asks the same. */
       readonly owners: ReadonlySet<string>;
@@ -147,7 +148,7 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
       next = deps.clock.now() + used;
       break;
     }
-    const claim = await claimNext(deps, input, tally, checkedAccess);
+    let claim = await claimNext(deps, input, tally, checkedAccess);
     if (claim.kind === "check_access") {
       checkedAccess.add(claim.calendarId);
       const access = await reader.readWriteAccess?.(input.connection, { id: claim.providerId }, claim.principal, input.signal);
@@ -164,7 +165,22 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
       break;
     }
     if (claim.kind !== "claimed") break;
-    const answer = await carryOut(deps, input, word, claim);
+    const freshAccess = claim.write.calendarAccess === "reader" && reader.readWriteAccess &&
+      input.provider.writer && claim.payload.act.kind === "calendar_event_create"
+      ? await reader.readWriteAccess(input.connection, { id: claim.write.calendarProviderId }, claim.principal, input.signal)
+      : undefined;
+    if (freshAccess) {
+      const { calendarId, calendarProviderId } = claim.write;
+      if (freshAccess !== "reader") {
+        const changed = await restoreCalendarWriteAccess(input.db, input.key, calendarId, calendarProviderId, freshAccess);
+        if (changed === "gone") break;
+        accessChanges += changed;
+      }
+      claim = { ...claim, write: { ...claim.write, calendarAccess: freshAccess } };
+    }
+    const answer = freshAccess === null || input.signal.aborted
+      ? accessReadFailure(input.signal)
+      : await carryOut(deps, input, word, claim);
     const ctx: SettleContext = { db: input.db, key: input.key, word, map: { zones: deps.zones, ownAddresses: claim.owners, principal: claim.principal, ownCalendar: claim.write.calendarAccess === "owner" } };
     const step = await settle(ctx, claim, answer, tally, input.signal.aborted);
     if (step === "stop") break;
@@ -387,15 +403,19 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
         ownInvitee = copy && (copy.calendarId !== head.calendarId || head.calendarAccess !== "owner" ||
           copy.attendee !== attendee) ? null : attendee;
       }
-      let to: string | null = null;
+      let to: Extract<Claim, { kind: "claimed" }>["to"] = null;
       if (write.toCalendarId !== null && payload.act.kind === "calendar_event_move" &&
           payload.act.toCalendarId === write.toCalendarId && !payload.transfer) {
         const [dest] = await tx.select({ providerId: calCalendars.providerId, access: calCalendars.access, nativeMove: calCalendars.nativeMove }).from(calCalendars).where(and(
           eq(calCalendars.id, write.toCalendarId), eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id),
         )).limit(1);
-        if (dest?.access === "owner" && (input.provider.writer?.provider === "google" ||
-          (input.provider.writer?.provider === "caldav" && head.calendarNativeMove && dest.nativeMove))) {
-          to = dest.providerId;
+        // The write door checked MOVE at both ends. A read-only listing doesn't check the
+        // destination capability, so let a fresh grant and the provider decide in that case.
+        const needsGrant = dest?.access === "reader" && input.provider.reader.readWriteAccess !== undefined;
+        if (dest && (dest.access === "owner" || needsGrant) &&
+          (input.provider.writer?.provider === "google" ||
+            (input.provider.writer?.provider === "caldav" && head.calendarNativeMove && (dest.nativeMove || needsGrant)))) {
+          to = { providerId: dest.providerId, needsGrant };
         }
       }
       let organizer: string | null;
@@ -559,6 +579,10 @@ function sentAnswer(payload: CalendarWritePayload | null) {
 }
 
 /** The writer's call, made with no transaction open; a throw out of a writer is answered `unknown`. */
+function accessReadFailure(signal: AbortSignal): Outcome {
+  return { ok: false, reason: signal.aborted ? "timeout" : "unknown", retryAfterMs: null };
+}
+
 async function carryOut(
   deps: WriteDrainDeps, input: CalendarWriteDrainInput, word: ProviderWord, claim: Extract<Claim, { kind: "claimed" }>,
 ): Promise<Outcome> {
@@ -607,8 +631,15 @@ async function carryOut(
   const act = claim.exception && claim.write.eventId && submitted.kind !== "calendar_event_create"
     ? { ...submitted, eventId: claim.write.eventId, base: paired?.[1] ?? claim.event?.updatedAt?.toISOString() ?? submitted.base }
     : submitted;
+  let to = claim.to?.providerId ?? null;
+  const reader = input.provider.reader;
+  if (claim.to?.needsGrant && reader.readWriteAccess) {
+    const access = await reader.readWriteAccess(input.connection, { id: claim.to.providerId }, claim.principal, input.signal);
+    if (access === null || input.signal.aborted) return accessReadFailure(input.signal);
+    if (access !== "owner") to = null;
+  }
   const call = writeCallOf({
-    place: claim.place, act, event: claim.event, base: claim.write.baseVersionTag, organizer: claim.organizer, owners: claim.owners, access: claim.write.calendarAccess, to: claim.to,
+    place: claim.place, act, event: claim.event, base: claim.write.baseVersionTag, organizer: claim.organizer, owners: claim.owners, access: claim.write.calendarAccess, to,
     zones: deps.zones, now: deps.clock.now(), proven: deps.proven,
     cancellationAttempted: claim.write.attempts > 1 || claim.payload.cancellationAttempted === true,
     firstAttempt: claim.write.attempts === 1 && !claim.payload.exception?.masterReceipt,
@@ -723,7 +754,8 @@ async function carryTransfer(
       (sharedCopyNeedsProtection(claim.event, claim.owners, write.calendarAccess) && claim.event.organizer !== null) || isAttendeeCopy(claim.event, claim.owners, write.calendarAccess))) {
     return { ok: false, reason: "version_stale", retryAfterMs: null };
   }
-  const destination = await input.moveDestination?.(write.toCalendarId) ?? null;
+  const destination = await input.moveDestination?.(write.toCalendarId, transfer.progress === undefined) ?? null;
+  if (destination === "retry") return accessReadFailure(input.signal);
   const remember = async (progress: CalendarTransferProgress) => {
     const saved = await inConnection(input.db, input.key, async ({ tx }) => {
       const [row] = await tx.update(calWrites).set({

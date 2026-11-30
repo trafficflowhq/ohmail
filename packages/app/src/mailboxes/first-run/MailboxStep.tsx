@@ -35,7 +35,9 @@ export function MailboxStep(props: StepProps): ReactNode {
                   key={row.id}
                   label={row.address}
                   tag={
-                    row.organizerRole === "reader"
+                    /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
+                       only connected. */
+                    row.organizerRole === "reader" && row.organizedBy != null
                       ? say("onboarding.readerTag")
                       : row.id === mailbox.id && !row.unreachable
                         ? say("onboarding.connectedTag")
@@ -131,6 +133,7 @@ function Connect({ run, say, slots, connect, onCodeStarted }: StepProps): ReactN
             trail={
               choosing && addresses.length > 0 ? (
                 <SaidTrail
+                  wrapLastWord
                   text={say("onboarding.providerExisting", {
                     addresses: new Intl.ListFormat(locale).format(addresses),
                   })}

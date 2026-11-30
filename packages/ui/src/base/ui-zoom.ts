@@ -48,8 +48,8 @@ export function cssRect(target: Element | Range): CssRect {
 }
 
 /** A pointer's `clientX/Y` in CSS px. */
-export function cssPoint(e: { clientX: number; clientY: number }): { x: number; y: number } {
-  const z = uiZoom();
+export function cssPoint(e: { clientX: number; clientY: number }, doc?: Document): { x: number; y: number } {
+  const z = uiZoom(doc);
   return { x: e.clientX / z, y: e.clientY / z };
 }
 

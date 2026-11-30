@@ -29,9 +29,10 @@ import type { UndoToastFn } from "./undo-door.js";
 import type { DisabledReason, KeyBinding } from "../keys/binding.js";
 import { isModalOpen } from "../session/modal-gate.js";
 import {
-  armDeleteIntent, commitDeleteIntent, disarmDeleteIntent, readDeleteIntent, takeDeleteIntents,
+  armDeleteIntent, commitDeleteIntent, deleteIntentsKey, disarmDeleteIntent, readDeleteIntent, takeDeleteIntents,
   type DeleteIntent, type HeldVerb,
 } from "./delete-intents.js";
+import { onLocalStorageChanged } from "../storage/durable.js";
 import { UNDO_MS } from "./undo-window.js";
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
 
@@ -222,7 +223,7 @@ export interface DeleteUndo {
   /** Take back the press holding this message. Silent for an id in no open window. */
   undo: (messageId: string) => void;
   /** Commit every open window at once, without waiting. Unmount, and `pagehide`. */
-  flush: () => void;
+  flush: (handoff?: boolean) => void;
   held: () => ReadonlySet<string>;
 }
 
@@ -316,10 +317,10 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
     }
   };
 
-  const commit = (pressId: string) => {
+  const commit = (pressId: string, handoff = false) => {
     const ids = forget(pressId);
     if (ids.length === 0) return;
-    if (deps.owner) commitDeleteIntent(pressId, scope);
+    if (deps.owner) commitDeleteIntent(pressId, scope, handoff);
     if (holdsThroughAnswer) for (const id of ids) answering.add(id);
     publish();
     dispatch(pressId, ids);
@@ -421,8 +422,8 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
       const pressId = heldBy.get(messageId);
       if (pressId !== undefined) take(pressId);
     },
-    flush: () => {
-      for (const pressId of [...open.keys()]) commit(pressId);
+    flush: (handoff) => {
+      for (const pressId of [...open.keys()]) commit(pressId, handoff);
     },
     held: heldNow,
   };
@@ -456,6 +457,7 @@ export interface ReplayEnv {
   retryMs?: number;
   wait?: (ms: number) => Promise<void>;
   liveOwners?: () => Promise<ReadonlySet<string> | null>;
+  inFlight?: Set<string>;
 }
 
 /** Three tries, two seconds apart — enough for a blip, short enough to still be this launch. */
@@ -523,7 +525,7 @@ async function settlePress(
   const attempts = env ? Math.max(1, env.attempts ?? REPLAY_ATTEMPTS) : 1;
   const pause = env?.wait ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
   const verb = intent.kind ?? "delete";
-  const current = intent.undoUntil === undefined ? intent : readDeleteIntent(intent.id, scope);
+  const current = readDeleteIntent(intent.id, scope);
   if (!current) return false;
   let owed = current.messageIds.slice();
   for (let attempt = 1; ; attempt++) {
@@ -571,8 +573,10 @@ export function replayDeleteIntents(
    * that could mean "not there yet" keeps the record instead of consuming it.
    */
   env?: ReplayEnv,
+  handoffsOnly = false,
 ): number {
-  const intents = takeDeleteIntents(nowMs, scope);
+  const intents = takeDeleteIntents(nowMs, scope).filter((intent) =>
+    !env?.inFlight?.has(intent.id) && (!handoffsOnly || intent.handoff === true));
   for (const intent of intents) {
     /* DISPATCH BY KIND. A row with no `kind` reads as `delete` (the journal's own default — see
        `DeleteIntent.kind`), so every row a previous build wrote replays exactly as it did. */
@@ -590,9 +594,10 @@ export function replayDeleteIntents(
        it was recorded in, and clearing it early would drop the record of the messages still in
        flight. A press with anything still owed stays written down whole — the messages that did
        settle answer `not_found` on the next launch and settle again, which costs nothing. */
+    env?.inFlight?.add(intent.id);
     void settlePress(fn, intent, env, scope, nowMs).then((settled) => {
       if (settled) disarmDeleteIntent(intent.id, scope);
-    });
+    }).finally(() => env?.inFlight?.delete(intent.id));
   }
   return intents.length;
 }
@@ -786,11 +791,11 @@ export function useDeleteUndo(deps: Omit<DeleteUndoDeps, "onHeld">): {
    * get out is replayed at the next launch.
    */
   useEffect(() => {
-    const commitAll = () => queue.flush();
-    window.addEventListener("pagehide", commitAll);
+    const handoff = () => queue.flush(true);
+    window.addEventListener("pagehide", handoff);
     return () => {
-      window.removeEventListener("pagehide", commitAll);
-      commitAll();
+      window.removeEventListener("pagehide", handoff);
+      queue.flush();
     };
   }, [queue]);
   return {
@@ -830,12 +835,14 @@ export function useDeleteIntentReplay(opts: DeleteIntentReplayOptions): void {
   latest.current = opts;
   const owner = useRef(usePinnedScope(opts.scope));
   const ran = useRef(false);
+  const inFlight = useRef(new Set<string>());
   const enabled = opts.enabled ?? true;
   useEffect(() => {
-    if (!enabled || ran.current) return;
-    ran.current = true;
+    if (!enabled) return;
     const at = latest.current;
-    replayDeleteIntents(at.mutate, at.now(), owner.current, at.restore, {
+    const scope = owner.current;
+    const replayEnv: ReplayEnv = {
+      inFlight: inFlight.current,
       hydrated: () => latest.current.hydrated(),
       tell: (sentence) => latest.current.tell(sentence),
       ...(at.liveOwners ? { liveOwners: at.liveOwners } : {}),
@@ -843,6 +850,14 @@ export function useDeleteIntentReplay(opts: DeleteIntentReplayOptions): void {
       ...(at.attempts !== undefined ? { attempts: at.attempts } : {}),
       ...(at.retryMs !== undefined ? { retryMs: at.retryMs } : {}),
       ...(at.wait ? { wait: at.wait } : {}),
+    };
+    if (!ran.current) {
+      ran.current = true;
+      replayDeleteIntents(at.mutate, at.now(), scope, at.restore, replayEnv);
+    }
+    const key = deleteIntentsKey(scope);
+    return onLocalStorageChanged((changed) => {
+      if (changed === key) replayDeleteIntents(at.mutate, at.now(), scope, at.restore, replayEnv, true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);

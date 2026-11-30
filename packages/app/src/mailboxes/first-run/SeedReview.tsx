@@ -4,7 +4,7 @@
  * ticked; whom the robot filter left out is said, folded, with its reason; and the sentence above the button says what
  * pressing does and what it does not: it writes rules and moves nothing. A refused confirm keeps every tick.
  */
-import type { ReactNode } from "react";
+import type { KeyboardEventHandler, ReactNode } from "react";
 import { Button, Field, Page, Sentence } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
@@ -82,6 +82,11 @@ export function SeedReview({
 }): ReactNode {
   const { phase } = review;
   const said = (s: string | null): string => s ?? say("seed.errorGeneric");
+  const dismissOnEscape: KeyboardEventHandler<HTMLElement> = (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    offer.later();
+  };
   if (phase.at === "loading")
     return (
       <Page acts={null}>
@@ -94,6 +99,7 @@ export function SeedReview({
     return (
       <Page
         line={said(phase.said)}
+        onKeyDown={dismissOnEscape}
         acts={
           <Button kind="two" onPress={offer.later}>
             {say("seed.later")}
@@ -110,6 +116,7 @@ export function SeedReview({
     return (
       <Page
         line={say("seed.nothingToDecide")}
+        onKeyDown={dismissOnEscape}
         acts={
           <Button kind="two" onPress={offer.later}>
             {say("seed.close")}
@@ -128,6 +135,7 @@ export function SeedReview({
   return (
     <Page
       {...(failure === null ? {} : { refusal: [say("seed.errorTitle"), failure] as const })}
+      onKeyDown={busy ? undefined : dismissOnEscape}
       line={truncated ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }] : undefined}
       material={
         <div className="mbx-run-material">

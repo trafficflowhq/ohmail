@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ISO, installShellEnv, teardownShellEnv } from "./fixtures/live-walk-shell.js";
-import { LENA, click, mountThread, msg, patches, readSlot } from "./fixtures/thread-read-shell.js";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ISO, act, installShellEnv, liveAccountResponse, teardownShellEnv, tick } from "./fixtures/live-walk-shell.js";
+import { LENA, ME, click, mountThread, msg, patches, readSlot, settle } from "./fixtures/thread-read-shell.js";
+import { stubThreadLayout } from "./fixtures/thread-layout.js";
 import { letterShown, openLetter } from "./ohbox/_finders.js";
 
 /**
@@ -40,4 +42,82 @@ describe("the read slot off the Ohbox", () => {
       expect(patches, "the flip of the opened message, in the face's direction").toEqual([{ ids: ["a1"], unread: true }]);
     }, 30_000);
   }
+});
+
+describe("the active letter outside Ohbox", () => {
+  let layout: ReturnType<typeof stubThreadLayout>;
+  beforeEach(() => { layout = stubThreadLayout({ defaultHeight: 760 }); });
+  afterEach(() => { layout.restore(); });
+
+  const active = (name: RegExp) => screen.getByRole("button", { name, current: true });
+
+  it("opens each connected copy of a reply on its own square from Search", async () => {
+    window.location.hash = "#/search";
+    const sender = { name: "Robin", address: ME };
+    const sent = msg("sent", 10, { folder: "Sent", from: sender, unread: false });
+    const delivered = msg("delivered", 11, { mailboxId: "mb_2", from: sender, unread: false });
+    const answer = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input), window.location.href).pathname.endsWith("/search")) {
+        return liveAccountResponse(Response.json({ items: [delivered.entity, sent.entity], total: 2, totalExact: true }));
+      }
+      return answer(input, init);
+    });
+    await mountThread([sent, delivered]);
+    await act(async () => {
+      fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "Q3 plan" } });
+    });
+    await tick(1500);
+
+    const results = () => within(screen.getByRole("list", { name: "Search" }));
+    await click(results().getByRole("button", { name: /Sent.*Q3 plan/ }), "the Sent result");
+    expect(active(/Message 1 of 2, sent by you/)).toBeTruthy();
+
+    await click(results().getByRole("button", { name: /Ohbox.*Q3 plan/ }), "the delivered result");
+    expect(active(/Message 2 of 2 from Robin/)).toBeTruthy();
+  }, 30_000);
+
+  it("opens the parked letter when a newer reply belongs to the same conversation", async () => {
+    window.location.hash = "#/triage/aside";
+    const parked = msg("parked", 0, { triage: {
+      messageId: "parked", state: "set_aside", bubbleUpAt: null,
+      setAt: ISO, updatedAt: ISO,
+    } });
+    await mountThread([parked, msg("latest", 10)]);
+
+    await click(screen.getByRole("option", { name: /Q3 plan/ }), "the Parked row");
+    expect(active(/Message 1 of 2 from Lena/)).toBeTruthy();
+  }, 30_000);
+
+  it("moves the older letter selected in a History conversation", async () => {
+    window.location.hash = "#/history";
+    const middle = { name: "Maple", address: ["maple", "example.invalid"].join("@") };
+    const moved: string[] = [];
+    const answer = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), window.location.href).pathname;
+      const match = /\/messages\/([^/]+)\/move$/.exec(path);
+      if (match && init?.method === "POST") {
+        moved.push(match[1]!);
+        return liveAccountResponse(Response.json({}));
+      }
+      return answer(input, init);
+    });
+    await mountThread([
+      { type: "rule", op: "create", id: "allow-maple", seq: 1, updatedAt: ISO, entity: {
+        id: "allow-maple", kind: "sender", match: middle.address, destination: "INBOX", enabled: true, createdAt: ISO, updatedAt: ISO,
+      } },
+      msg("first", 0, { unread: false }),
+      msg("middle", 10, { from: middle, unread: false }),
+      msg("latest", 20, { subject: "Re: Q3 plan", unread: false }),
+    ]);
+    await click(within(screen.getByRole("listbox", { name: "History" })).getByRole("option", { name: /Re: Q3 plan/ }), "the History row");
+    await click(screen.getByRole("button", { name: /Message 2 of 3 from Maple/ }), "the middle letter's square");
+    expect(active(/Message 2 of 3 from Maple/)).toBeTruthy();
+    const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
+    await click(actions.getByRole("button", { name: "Move" }), "Move");
+    await click(screen.getByRole("menuitem", { name: "Screened" }), "Screened");
+    await settle();
+    expect(moved).toEqual(["middle"]);
+  }, 30_000);
 });

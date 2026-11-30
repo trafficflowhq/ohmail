@@ -116,7 +116,7 @@
   /* The phone: at the foot, as wide as the window, the line lowest, where the keyboard is. */
   :root[data-device="phone"] .oh-qa-wrap {
     --oh-qa-z: 11;
-    bottom: 0;
+    bottom: var(--kb, 0px);
   }
   :root[data-device="phone"] .oh-qa {
     --oh-qa-pad: var(--s3) var(--s4) var(--s4);

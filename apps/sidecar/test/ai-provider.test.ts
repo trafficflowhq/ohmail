@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { FIXTURE_SHAPES, anthropicKey } from "../../../test/support/fixture-credentials.js";
+import { FIXTURE_SHAPES, anthropicKey, openAiKey } from "../../../test/support/fixture-credentials.js";
 import {
   CLASSIFY_RESULT_SCHEMA, SCREEN_DESTINATIONS, SCREENING_PREFIX, SCREENING_RESULT_SCHEMA,
   StaticKeyProvider, TAXONOMY_PREFIX, classifyUserPayload,
@@ -768,7 +768,12 @@ describe("the source census — outbound requests live at the seam and nowhere e
   const SRC = fileURLToPath(new URL("../src/", import.meta.url));
   const TRANSPORTS = fileURLToPath(new URL("../../../packages/core/src/ai/transports/", import.meta.url));
   const PROVIDERS = new Set([
-    "ai-anthropic.ts", "ai-ollama.ts", "ai-openai.ts", "ai-opencode-go.ts", "ai-opencode-go-chat.ts",
+    "ai-anthropic.ts",
+    "ai-custom-local.ts",
+    "ai-ollama.ts",
+    "ai-openai.ts",
+    "ai-opencode-go.ts",
+    "ai-opencode-go-chat.ts",
   ]);
   /**
    * A CALL of the global `fetch`. The two lookbehinds are both load-bearing: `[\w$.]` keeps
@@ -937,5 +942,184 @@ describe("contentGoesTo — stated from the stored origin, absent when it cannot
     for (const [name, status] of states.slice(0, 3)) {
       expect(onTheWire(status), `${name} should state a destination`).toContain("contentGoesTo");
     }
+  });
+});
+
+it("records a successful OpenAI check after an overlapping check fails", async () => {
+  const model = "fixture-chat-model";
+  const catalogue = () => json({ data: [{ id: model }] });
+  const overlapping = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+  const started = overlapping.map(() => Promise.withResolvers<void>());
+  let nextCheck = 0;
+  let overlap = false;
+  const fetchImpl: typeof fetch = async (url) => {
+    if (overlap && new URL(String(url)).pathname === "/v1/models") {
+      const index = nextCheck++;
+      started[index]!.resolve();
+      return overlapping[index]!.promise;
+    }
+    return catalogue();
+  };
+  const ai = await make({ dataDir: dataDir(), fetchImpl });
+  const saved = await ai.save({
+    provider: "openai",
+    openai: { apiKey: openAiKey("overlapping-checks"), classifyModel: model, draftModel: model },
+  });
+  expect(saved.available).toBe(true);
+
+  overlap = true;
+  const first = ai.verify();
+  await started[0]!.promise;
+  const second = ai.verify();
+  await started[1]!.promise;
+  overlapping[0]!.resolve(new Response(null, { status: 429 }));
+  expect((await first).available).toBe(false);
+  overlapping[1]!.resolve(catalogue());
+  expect((await second).available).toBe(true);
+  expect(ai.status().available).toBe(true);
+});
+
+describe("custom-local — keyless OpenAI-compatible endpoint", () => {
+  const config = { baseUrl: "http://127.0.0.1:1234/v1", classifyModel: "local-model", draftModel: "local-model" };
+  const catalogue = () => json({ data: [{ id: "local-model" }] });
+
+  it.each([
+    "file:///tmp/model", `http://user:${["fixture", "password"].join("-")}@localhost:1234/v1`,
+    "http://localhost:1234/v1?token=fixture", "http://localhost:1234/v1#fragment",
+  ])("rejects an unsafe endpoint before saving or making a request: %s", async (baseUrl) => {
+    const { calls, fetchImpl } = recorder([]);
+    const ai = await make({ dataDir: dataDir(), fetchImpl });
+    await expect(ai.save({ provider: "custom-local", customLocal: { ...config, baseUrl } })).rejects.toMatchObject({ code: "invalid_ai_endpoint_url" });
+    expect(ai.status().provider).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("rejects an invalid model ID before saving or making a request", async () => {
+    const { calls, fetchImpl } = recorder([]);
+    const ai = await make({ dataDir: dataDir(), fetchImpl });
+    await expect(ai.save({
+      provider: "custom-local",
+      customLocal: { ...config, draftModel: "a".repeat(129) },
+    })).rejects.toMatchObject({ code: "invalid_ai_endpoint_model" });
+    expect(ai.status().provider).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("saves and restores the endpoint without a keystore, and routes all three questions without credentials", async () => {
+    const dir = dataDir();
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      calls.push({ url: String(url), init });
+      if (init?.method === "GET") return catalogue();
+      const { response_format } = JSON.parse(String(init?.body));
+      const question = response_format.json_schema.name;
+      const suggestion = { destination: "ohmail/News", confidence: 0.92, rationale: "a newsletter", spam: false };
+      const answer = question === "reply_draft"
+        ? { subject: "Re: Question", body: "I am free tomorrow afternoon.", rationale: "availability" }
+        : question === "screening" ? { ...suggestion, topic: "newsletter" } : suggestion;
+      return json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+    };
+    const ai = await make({ dataDir: dir, fetchImpl, canStoreKey: false, keyProvider: refusingKeyProvider() });
+    const saved = await ai.save({ provider: "custom-local", customLocal: config });
+    expect(saved.available).toBe(true);
+    expect(saved.contentGoesTo).toBe("this_machine");
+    expect(saved.settings.customLocal).toEqual(config);
+    expect((await ai.classifier()!.classify(anInput("Digest"))).destination).toBe("ohmail/News");
+    expect((await ai.classifier()!.screen!(anInput("Digest"))).destination).toBe("ohmail/News");
+    expect((await ai.drafter()!.draft(aDraftInput())).body).toBe("I am free tomorrow afternoon.");
+    const chatCalls = calls.filter((c) => c.url.endsWith("/chat/completions"));
+    expect(chatCalls).toHaveLength(3);
+    for (const call of calls) expect(new Headers(call.init?.headers).has("authorization")).toBe(false);
+    expect(JSON.parse(String(chatCalls[0]!.init?.body)).model).toBe("local-model");
+    const restarted = await make({ dataDir: dir, fetchImpl, canStoreKey: false, keyProvider: refusingKeyProvider() });
+    expect(restarted.status().settings.customLocal).toEqual(config);
+    expect(restarted.status().available).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, AI_STORE_FILE), "utf8")).customLocal).toEqual(config);
+  });
+
+  it("choosing the provider alone makes no request and offers no AI capability", async () => {
+    const { calls, fetchImpl } = recorder([]);
+    const ai = await make({ dataDir: dataDir(), fetchImpl });
+    const status = await ai.save({ provider: "custom-local" });
+    expect(status.settings.customLocal).toEqual({ baseUrl: "", classifyModel: "", draftModel: "" });
+    expect(status.unavailableReason).toBe("unverified");
+    expect(status.probe).toBeNull();
+    expect(ai.classifier()).toBeUndefined();
+    expect(ai.drafter()).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["missing model", () => json({ data: [{ id: "another-model" }] }), "model_absent"],
+    ["empty catalogue", () => json({ data: [] }), "model_absent"],
+    ["HTML", () => new Response("<html>Not a model server</html>"), "bad_response"],
+    ["wrong JSON shape", () => json({ healthy: true }), "bad_response"],
+    ["missing catalogue", () => new Response("not found", { status: 404 }), "bad_response"],
+    ["unsupported catalogue", () => new Response("not allowed", { status: 405 }), "bad_response"],
+  ] as const)("withholds AI when verification returns %s", async (_name, response, reason) => {
+    const ai = await make({ dataDir: dataDir(), fetchImpl: recorder([[/\/models$/, response]]).fetchImpl });
+    const saved = await ai.save({ provider: "custom-local", customLocal: config });
+    expect(saved.available).toBe(false);
+    expect(saved.probe?.reason).toBe(reason);
+    expect(saved.probe?.models).not.toContain(config.classifyModel);
+    expect(ai.classifier()).toBeUndefined();
+    expect(ai.drafter()).toBeUndefined();
+    expect(ai.classifierForCycle()).toBeUndefined();
+  });
+
+  it("reports a non-loopback endpoint as another machine", async () => {
+    const ai = await make({ dataDir: dataDir(), fetchImpl: recorder([[/\/models$/, catalogue]]).fetchImpl });
+    const saved = await ai.save({ provider: "custom-local", customLocal: { ...config, baseUrl: "http://model.example.test/v1" } });
+    expect(saved.available).toBe(true);
+    expect(saved.contentGoesTo).toBe("another_machine");
+  });
+
+  it("accepts an endpoint-defined model ID offered by the catalogue", async () => {
+    const model = "/models/qwen.gguf";
+    const { fetchImpl } = recorder([[/\/models$/, () => json({ data: [{ id: model }] })]]);
+    const ai = await make({ dataDir: dataDir(), fetchImpl });
+    const first = await ai.save({ provider: "custom-local", customLocal: config });
+    expect(first.probe?.models).toEqual([model]);
+
+    const corrected = await ai.save({
+      provider: "custom-local",
+      customLocal: { classifyModel: model, draftModel: model },
+    });
+    expect(corrected.available).toBe(true);
+  });
+
+  it("discards a late catalogue from the previous server", async () => {
+    const started = Promise.withResolvers<void>();
+    const oldCatalogue = Promise.withResolvers<Response>();
+    const fetchImpl: typeof fetch = async (url) => {
+      if (String(url).startsWith("http://127.0.0.1:1234")) {
+        started.resolve();
+        return oldCatalogue.promise;
+      }
+      return json({ data: [{ id: "other-model" }] });
+    };
+    const ai = await make({ dataDir: dataDir(), fetchImpl });
+    const first = ai.save({ provider: "custom-local", customLocal: config });
+    await started.promise;
+    const nextConfig = { ...config, baseUrl: "http://other.example.test/v1" };
+    const next = await ai.save({ provider: "custom-local", customLocal: nextConfig });
+    expect(next.probe?.reason).toBe("model_absent");
+    oldCatalogue.resolve(catalogue());
+    await first;
+    expect(ai.status().settings.customLocal).toEqual(nextConfig);
+    expect(ai.status().available).toBe(false);
+    expect(ai.classifier()).toBeUndefined();
+  });
+
+  it("ignores unsolicited token fields instead of persisting or forwarding them", async () => {
+    const dir = dataDir();
+    const { calls, fetchImpl } = recorder([[/\/models$/, catalogue]]);
+    const ai = await make({ dataDir: dir, fetchImpl, canStoreKey: false, keyProvider: refusingKeyProvider() });
+    const customLocal = { ...config, apiKey: "unsolicited-fixture-token", localToken: "unsolicited-fixture-token" };
+    await ai.save({ provider: "custom-local", customLocal });
+    await ai.save({ provider: "custom-local", customLocal: { baseUrl: "http://another.example.test/v1" } });
+    expect(readFileSync(join(dir, AI_STORE_FILE), "utf8")).not.toContain("unsolicited-fixture-token");
+    expect(JSON.stringify(ai.status())).not.toContain("unsolicited-fixture-token");
+    for (const call of calls) expect(call.headers.authorization).toBeUndefined();
   });
 });

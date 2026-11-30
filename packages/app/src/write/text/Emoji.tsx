@@ -33,7 +33,7 @@ export function useEmoji(handle: EditorHandle | null, locked: boolean) {
               onClick={() => {
                 close();
                 handle.focus({ preventScroll: true });
-                handle.insert({ text: emoji, html: "" }, "atCaret");
+                handle.insert({ text: emoji, html: "" }, "atCaret", true);
               }}
             >
               {emoji}

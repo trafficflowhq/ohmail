@@ -20,9 +20,11 @@ const ICON = {
 export function OhboxMoveAsk({
   model,
   foot,
+  phone,
 }: {
   model: OhboxListModel;
   foot: RefObject<HTMLDivElement | null>;
+  phone: boolean;
 }) {
   const t = useText("ohbox");
   const places = useText("place");
@@ -39,6 +41,7 @@ export function OhboxMoveAsk({
   return (
     <>
       <Menu
+        portal={phone}
         avoidReport
         open={panel?.kind === "move" || panel?.kind === "screen"}
         onClose={close}
@@ -63,6 +66,7 @@ export function OhboxMoveAsk({
         ))}
       </Menu>
       <Menu
+        portal={phone}
         avoidReport
         open={panel?.kind === "confirm"}
         onClose={close}
@@ -80,9 +84,14 @@ export function OhboxMoveAsk({
             <MenuNote>
               {plan.senders === 0
                 ? t("bar.screenNothing")
-                : t(plan.rules > 0 ? "bar.screenConfirmRules" : "bar.screenConfirm", {
-                    count: plan.messages,
-                  })}
+                : [
+                    t(plan.rules > 0 ? "bar.screenConfirmRules" : "bar.screenConfirm", {
+                      count: plan.messages,
+                    }),
+                    ...(plan.blocked !== undefined && plan.blocked > 0
+                      ? [t("bar.screenBlocked", { count: plan.blocked })]
+                      : []),
+                  ].join(" ")}
             </MenuNote>
             <MenuItem disabled={plan.senders === 0} onPress={() => model.screenPicked(panel.dest)}>
               {t("bar.screenCommit")}

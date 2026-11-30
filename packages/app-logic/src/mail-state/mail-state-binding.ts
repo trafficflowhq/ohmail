@@ -366,6 +366,8 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
    * before the re-ask effect so adoption's own read sees itself.
    */
   const answering = useRef(now);
+  // A poll already in flight when the tab returns may settle after the fresh roster.
+  const rosterReads = useRef({ started: 0, answered: 0 });
   /** See {@link MailStateBinding.factsReadAt}: reset with the identity, set by every accepted answer. */
   const factsReadAtRef = useRef<number | null>(null);
   useCommitEffect(() => { answering.current = adopted; }, [adopted]);
@@ -401,19 +403,22 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
      * `revoked`. An UNCONFIRMED gate still reads: the ordinary warm open.
      */
     if (!syncMayRead(probeEngine)) return;
+    const readNumber = ++rosterReads.current.started;
+    const canPublish = () => alive.current && answering.current === now
+      && readNumber > rosterReads.current.answered && syncMayRead(probeEngine);
     try {
       const ci = countsInputs.current;
       const got = await now.probe({
         counts: wantsImportCounts(ci.facts, ci.growth, ci.bootstrapping, Date.now()),
       });
-      if (!syncMayRead(probeEngine)) return;
       /* THE OWNERSHIP TEST. `now` is this callback's OWN identity, frozen when the callback was
          made; `answering.current` is what is on screen when the answer lands. A request issued for
          the previous account resolves whenever the network says so — `alive.current` only asks
          whether the component is still mounted — and publishing it would put the old account's
          rows straight back over the clear, indistinguishable from an ordinary poll and caught by
          no timeout. */
-      if (alive.current && answering.current === now) {
+      if (canPublish()) {
+        rosterReads.current.answered = readNumber;
         factsReadAtRef.current = Date.now();
         setFacts((prev) => (sameWire(prev, got) ? prev : got));
         setRosterFailed(false);
@@ -423,7 +428,10 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
       // `facts` already says — and if we DID see mailboxes a moment ago, the last thing we knew
       // is a better answer than a fabricated empty account. A signed-out tab is the shell's own
       // `SessionScreen`'s business, not this strip's.
-      if (alive.current && answering.current === now && syncMayRead(probeEngine)) setRosterFailed(true);
+      if (canPublish()) {
+        rosterReads.current.answered = readNumber;
+        setRosterFailed(true);
+      }
     }
   }, [now, probeEngine]);
 

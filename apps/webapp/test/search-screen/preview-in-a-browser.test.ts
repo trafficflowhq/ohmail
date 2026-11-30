@@ -316,3 +316,165 @@ it("Back on a phone returns to the query and focuses the opened result", () => i
   await page.locator('[data-hit="sample-2"][aria-posinset]').waitFor();
   await expect.poll(() => row(page, 2).evaluate((el) => el === document.activeElement)).toBe(true);
 }, "#/search", 390));
+
+it.each([1440, 390])("opens older Receipts in Search at %i px", (width) => inBrowser(async (page) => {
+  const footer = page.getByRole("button", { name: "Older in Search" });
+  await page.getByText("Glaze sample 5", { exact: true }).first().waitFor();
+  await footer.click();
+  const receipts = page.getByRole("button", { name: "Receipts", exact: true, pressed: true });
+  const until = page.getByRole("button", { name: /^Until /, pressed: true });
+  await receipts.waitFor();
+  await until.waitFor();
+  await field(page).fill("glaze");
+  await row(page, 2).waitFor();
+  await row(page, 6).waitFor();
+  for (const id of [1, 3, 4, 5]) expect(await row(page, id).count()).toBe(0);
+  await page.reload();
+  await receipts.waitFor();
+  await until.waitFor();
+  expect(await field(page).inputValue()).toBe("glaze");
+}, "?older=1#/receipts", width));
+
+it("keeps the exact older Receipts cutoff on a host with basic Search", () => inBrowser(async (page) => {
+  await page.getByRole("button", { name: "Older in Search" }).click();
+  await field(page).fill("glaze");
+  await row(page, 2).waitFor();
+  await row(page, 6).waitFor();
+  for (const id of [1, 3, 4, 5]) expect(await row(page, id).count()).toBe(0);
+}, "?older=words#/receipts"));
+
+it("closes the open letter when the date range excludes it", () => inBrowser(async (page) => {
+  await search(page);
+  await open(page, 2);
+  const subject = reader(page).getByRole("heading", { name: "Glaze sample 2", exact: true });
+  await subject.waitFor();
+  const date = page.getByRole("button", { name: "Date", exact: true });
+  await date.click();
+  await page.getByLabel("Since", { exact: true }).fill("2026-11-20");
+  await page.getByRole("menuitem", { name: "Apply" }).click();
+  const since = page.getByRole("button", { name: /^Since /, pressed: true });
+  await since.waitFor();
+  expect(await subject.count()).toBe(1);
+  await since.click();
+  await date.click();
+  await page.getByLabel("Since", { exact: true }).fill("2026-11-21");
+  await page.getByRole("menuitem", { name: "Apply" }).click();
+  await row(page, 2).waitFor({ state: "detached" });
+  await subject.waitFor({ state: "detached" });
+  expect(await reader(page).getByRole("button", { name: "Reply", exact: true }).count()).toBe(0);
+}, "?date=1#/search"));
+
+it("closes the open letter when the words change while offline", () => inBrowser(async (page) => {
+  await search(page);
+  await open(page, 2);
+  const subject = reader(page).getByRole("heading", { name: "Glaze sample 2", exact: true });
+  await subject.waitFor();
+  await page.context().setOffline(true);
+  await field(page).fill("unmatched dispatch");
+  await row(page, 2).waitFor({ state: "detached" });
+  await subject.waitFor({ state: "detached" });
+}));
+
+it.each(["pair", "single"])("keeps the opened Unread letter after a matching date (%s)", (unread) => inBrowser(async (page) => {
+  await row(page, 2).waitFor();
+  await open(page, 2);
+  await reader(page).getByRole("button", { name: "Mark unread", exact: true }).waitFor();
+  expect(await row(page, 2).getAttribute("data-unread")).toBeNull();
+  await page.getByRole("button", { name: "Date", exact: true }).click();
+  await page.getByLabel("Since", { exact: true }).fill("2026-11-20");
+  await page.getByLabel("Until", { exact: true }).fill("2026-11-20");
+  await page.getByRole("menuitem", { name: "Apply" }).click();
+  await expect.poll(() => hash(page)).toBe("#/search/m/sample-2?q=glaze&unread=1&since=2026-11-20&until=2026-11-20");
+  // The fixture reports the synced scope only with its answer to this date refinement.
+  await page.getByText(/only the mail synced so far was searched/i).waitFor();
+  await reader(page).getByRole("button", { name: "Reply", exact: true }).waitFor();
+  expect(await row(page, 2).count()).toBe(1);
+  expect(await row(page, 2).getAttribute("data-open")).toBe("");
+  expect(await row(page, 3).count()).toBe(unread === "pair" ? 1 : 0);
+  await reader(page).getByRole("button", { name: "Reply", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await row(page, 2).waitFor({ state: "detached" });
+  expect(await row(page, 3).count()).toBe(unread === "pair" ? 1 : 0);
+}, `?unread=${unread}#/search?q=glaze&unread=1`));
+
+it("after a reload, the open letter stays with its filtered Unread result", () => inBrowser(async (page) => {
+  // A reload brings the reader back from the link; the letter it shows was read before the reload.
+  await reader(page).getByRole("heading", { name: "Glaze sample 4", exact: true }).waitFor();
+  await page.getByText(/only the mail synced so far was searched/i).waitFor();
+  await row(page, 2).waitFor();
+  await row(page, 4).waitFor();
+  expect(await row(page, 4).getAttribute("data-open")).toBe("");
+  await reader(page).getByRole("button", { name: "Reply", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await row(page, 4).waitFor({ state: "detached" });
+  expect(await row(page, 2).count()).toBe(1);
+}, "?unread=single#/search/m/sample-4?q=glaze&unread=1&since=2026-11-20&until=2026-11-20"));
+
+it.each(["date", "words"] as const)("Back leaves Search after an automatic close by %s", (change) => inBrowser(async (page) => {
+  await page.locator(".fr-list .ob-scroll").waitFor();
+  await page.keyboard.press("/");
+  await search(page);
+  await open(page, 2);
+  if (change === "date") {
+    await page.getByRole("button", { name: "Date", exact: true }).click();
+    await page.getByLabel("Since", { exact: true }).fill("2026-11-21");
+    await page.getByRole("menuitem", { name: "Apply" }).click();
+    await expect.poll(() => hash(page)).toBe("#/search?q=glaze&since=2026-11-21");
+  } else {
+    await field(page).evaluate((input) => {
+      if (!(input instanceof HTMLInputElement)) throw new Error("Search field is missing");
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, "clay");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      setValue.call(input, input.value + " study");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect.poll(() => hash(page)).toBe("#/search?q=clay+study");
+    expect(await field(page).inputValue()).toBe("clay study");
+  }
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe("#/ohbox");
+}, "?date=1#/ohbox"));
+
+it.each([0, 10, 20])("keeps every character while closing an open result at %i ms per key", (delay) => inBrowser(async (page) => {
+  await page.locator(".fr-list .ob-scroll").waitFor();
+  await page.keyboard.press("/");
+  await search(page);
+  await open(page, 2);
+  const subject = reader(page).getByRole("heading", { name: "Glaze sample 2", exact: true });
+  await subject.waitFor();
+  const input = field(page);
+  await input.selectText();
+  await input.pressSequentially("clay study", { delay });
+  await subject.waitFor({ state: "detached" });
+  await expect.poll(() => hash(page)).toBe("#/search?q=clay+study");
+  expect(await input.inputValue()).toBe("clay study");
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe("#/ohbox");
+}, "?date=1#/ohbox"));
+
+it("keeps the opened letter when tighter search words still match it", () => inBrowser(async (page) => {
+  await search(page);
+  await open(page, 2);
+  const subject = reader(page).getByRole("heading", { name: "Glaze sample 2", exact: true });
+  await subject.waitFor();
+  await field(page).fill("glaze sample 2");
+  await row(page, 1).waitFor({ state: "detached" });
+  await row(page, 2).waitFor();
+  await expect.poll(() => subject.count()).toBe(1);
+}));
+
+it("keeps an opened archive letter when the new search still returns it", () => inBrowser(async (page) => {
+  await page.getByRole("button", { name: "Older in Search" }).click();
+  await field(page).fill("glaze");
+  await row(page, 6).waitFor();
+  await open(page, 6);
+  const subject = reader(page).getByRole("heading", { name: "Glaze sample 6", exact: true });
+  await subject.waitFor();
+  await field(page).fill("glaze sample 6");
+  await row(page, 2).waitFor({ state: "detached" });
+  await row(page, 6).waitFor();
+  expect(await subject.count()).toBe(1);
+  await field(page).fill("not in the archive");
+  await subject.waitFor({ state: "detached" });
+}, "?older=1#/receipts"));

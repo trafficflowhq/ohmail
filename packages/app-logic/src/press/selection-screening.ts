@@ -18,6 +18,7 @@ export interface BulkScreeningPlan {
   senders: number;
   messages: number;
   rules: number;
+  blocked: number;
   mutations: EngineMutation[];
   subject: EngineMessage[];
 }
@@ -60,7 +61,19 @@ export function planBulkScreening(cx: VerbContext, ids: string[], dest: Screenin
     if (plan.rule) rules++;
     plans.push(...plan.mutations, ...moves);
   }
-  return { senders, messages, rules, mutations: plans, subject };
+  const blockedMailboxes = new Set(
+    (cx.mailboxFacts ?? [])
+      .filter((mailbox) => mailbox.syncBlockedSince !== null)
+      .map((mailbox) => mailbox.id),
+  );
+  const byId = new Map(subject.map((message) => [message.id, message]));
+  const blocked = cx.demo
+    ? 0
+    : plans.filter(
+        (mutation) =>
+          mutation.kind === "move" && blockedMailboxes.has(byId.get(mutation.messageId)?.mailboxId ?? ""),
+      ).length;
+  return { senders, messages: Math.max(0, messages - blocked), rules, blocked, mutations: plans, subject };
 }
 
 /**
@@ -101,10 +114,13 @@ export function screenBulk(cx: VerbContext, ids: string[], dest: ScreeningDest):
   };
   const before = screeningShown(engine.verbRead(), plan.subject, dest, facts);
   const gained = () => pressGained(before, screeningShown(engine.verbRead(), plan.subject, dest, facts));
-  void cx.press.mutateSetAndReport(plan.mutations, () =>
-    plan.rules > 0
-      ? t("screening.toastBulkRuled", { place, senders: plan.senders, count: gained(), rules: plan.rules })
-      : t("screening.toastBulkMoved", { place, senders: plan.senders, count: gained() }),
+  void cx.press.mutateSetAndReport(
+    plan.mutations,
+    () =>
+      plan.rules > 0
+        ? t("screening.toastBulkRuled", { place, senders: plan.senders, count: gained(), rules: plan.rules })
+        : t("screening.toastBulkMoved", { place, senders: plan.senders, count: gained() }),
+    { undoPartial: plan.rules === 0 },
   );
   return true;
 }

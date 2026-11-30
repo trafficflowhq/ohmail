@@ -289,7 +289,8 @@ function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
         ? {
             marks: marksOf(editor, asks),
             focus: () => editor.commands.focus(null, { scrollIntoView: false }),
-            insert: (text, how) => {
+            insert: (text, how, preserveNativeSelection = false) => {
+              if (preserveNativeSelection) keepNativeSelection(editor.view);
               if (how === "replace") {
                 const history = historyIn(editor.state.doc);
                 editor
@@ -354,6 +355,9 @@ function editorKeyDown(
   keys: Pick<EditorProps, "onSendKey" | "onLeaveKey">,
   asks: ReadonlySet<() => void>,
 ): boolean {
+  if (view.editable && !e.isComposing && e.keyCode !== 229 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    keepNativeSelection(view);
+  }
   /* Mod+Shift+Enter is Send + Done, the app's key (bound where the reply's composer is): answered here only
      so that the editor's own Mod-Enter (a line break) does not take it, and left to reach the binding. */
   if (isSendKey(e)) {

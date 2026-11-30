@@ -21,17 +21,29 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
-## [2.0.13] — 2026-11-29
+## [2.0.14] — 2026-11-30
+
+2.0.13 was tagged without a GitHub release page.
 
 ### Mail shows its opening screen sooner after billing
 
 When you return from hosted billing on a slow connection, the web app can show the opening screen while the mailbox styles download.
+
+### The browser handles sign-out and expiry correctly
+
+A browser tab whose session was revoked returns to sign-in once its local mail copy is cleared. A tab with an expired session keeps its mail covered and asks you to sign in again.
 
 ### Calendar keeps account retries and search navigation clear
 
 Check now stays available after a check is requested. The account shows the time of the last successful check and explains when the provider could not be reached.
 
 Browser Back from Calendar Search returns to the previous view in one step. Back from an opened result restores the search and its query.
+
+### Calendar opens the date you choose
+
+On a phone, tapping a day in Year keeps that date selected when Month opens.
+
+Show in calendar opens a saved invitation on the appointment's current day after you move it.
 
 ### CalDAV calendars recover sooner after a failed check
 
@@ -46,9 +58,27 @@ When a CalDAV account already has calendars, ohmail retries a temporary discover
 - Month stays on the dates you were looking at when you click the grid or start an event.
 - Day and Week keep the same hours in view when the grid fits to a different height.
 
+### Calendar retries pick up after provider interruptions
+
+Queued events can be created or moved after the provider restores write access. A temporary failure to check the move destination leaves the move queued. Calendars on an old day-long retry hold can check for updates sooner.
+
 ### Open a recipient’s menu while writing
 
 Select a recipient in the web or desktop composer to see their full address, move them between To, Cc and Bcc, or remove them.
+
+### Test connection counts folders on a server without encryption
+
+When you test a mailbox on your own network that you allowed without encryption, the result shows how many folders it found. A test that counted no folders no longer reads as an empty mailbox.
+
+### Escape closes the contact review
+
+Press Escape from the contact review to return to Mail without confirming any contacts.
+
+### Use an OpenAI-compatible local model
+
+Settings → Desktop now offers a Custom Local Endpoint for keyless OpenAI-compatible servers such as LM Studio, vLLM and llama.cpp. Enter the server URL and model ID to use it for suggestions and reply drafts. Saving checks the server’s model list before enabling AI. Desktop.
+
+Thanks to @mirokikku-8bit for this contribution.
 
 ### Open mail, calendar and drafts in their own windows
 
@@ -69,6 +99,12 @@ If an interrupted move to Trash is refused on retry, the letter stays visible in
 When a draft disappears from another device while your edits are waiting to sync,
 Restore draft takes you back to the copy still held in this browser.
 
+### Drafts keeps unconfirmed send actions within reach
+
+On narrow screens, use More to confirm delivery or discard an unconfirmed message when the actions do not fit.
+
+If a message was queued when the browser reloaded, ohmail confirms delivery once it has been sent.
+
 ### The forward editor stays open after a double-click on the warning
 
 A quick second click on Forward no longer opens the conversation behind the warning.
@@ -81,9 +117,23 @@ Choose mail actions in Ohbox, Screener and the reader while a draft recovery or 
 
 On a phone, you can read the incoming mail warning and tap Connect with Host and ports still open. If a mail server refuses a sign-in during setup, the message asks you to check both your username and password.
 
+### Mail actions follow the letter you choose
+
+On web and desktop, you can open a Trash letter in its own window from the row menu or by double-clicking the row.
+Opening a Search result or a Parked letter starts on the message you chose, including when a newer copy is in the same conversation.
+In History, choosing another letter in a conversation makes Move act on that letter.
+
 ### Organizing setup shows which mailbox will change
 
 The consent screen keeps the mailbox name readable on narrow screens and previews older unread mail under History for the chosen window. In the Screener, a mailbox awaiting setup no longer reports missing settings from another install.
+
+### Undo is available when only some screened mail moves
+
+When a bulk Screening move without a rule partly succeeds, the result shows what moved and what could not. Undo returns the mail that moved.
+
+### Cc, Bcc and keyboard controls work in phone Write
+
+On the phone web composer, Cc and Bcc open on the first tap after you choose a suggested recipient. With a keyboard, Tab moves past Attach to the formatting and sending controls.
 
 ### Mail widgets for Android
 
@@ -93,9 +143,17 @@ Add Ohbox, Doorbell or Answer Later to the Android home screen. Choose the accou
 
 Tapping outside Drafts More closes the menu and keeps the draft beneath it. A quick repeat tap on a letter's More button leaves the menu open.
 
+### Mailbox providers fit on a phone
+
+On a phone, the providers in mailbox setup stand two to a row, so names such as Microsoft and Infomaniak are no longer broken inside the word.
+
 ### Filing mail from the reader works on phone-sized screens
 
 Move letters from News or Receipts to Ohbox in the web reader. When a move takes a letter out of Ohbox, the reader follows your after-action setting.
+
+### Fixed
+
+- An open draft updates its From choices when you return after disconnecting a mailbox in another tab. It shows the replacement sender and keeps your work in place.
 
 ### More reliable composing and sending
 
@@ -106,6 +164,10 @@ A quick second click or tap on Send in an inline reply or forward leaves the rea
 ### Reopen a draft when the original message moves
 
 When the original message moves or is deleted in another window, you can reopen your saved reply or forward from the recovery notice. A forward keeps a single draft even if the original moves during its first save.
+
+### Repeat clicks respect your text size
+
+On the web, a quick repeat click after Send or another confirmation keeps the same protection against activating the control underneath, at every text size.
 
 ### Recovering a reply draft with attachments
 
@@ -119,6 +181,22 @@ Write offers Restore for your newer local edits after another tab sends or disca
 
 The action bar and confirmation now say when unsubscribe depends on what the sender offers.
 
+### Screening previews explain mailbox folder blocks
+
+Bulk Screening now shows which messages cannot move when a mailbox is temporarily unable to use ohmail folders.
+
+### Search keeps the scope you choose
+
+Older in Search opens with Receipts and the stream's oldest day selected.
+Changing the search words clears the open letter. Applying a filter clears it
+if the letter falls outside the new scope.
+In Unread, a letter stays in the results while you read it if it still fits
+the other filters.
+
+### Search labels Screener results correctly
+
+A letter filed in the Screener now shows Screener on its result row when the Screener filter finds it.
+
 ### Send Later shows the time before you book it
 
 On web and desktop, the custom form shows the earliest available send time and says when a choice has passed. Ctrl+Enter confirms a time only while the custom form is open. On web, desktop and phones, the early-hours preset says “This morning” when it books 09:00 today.
@@ -126,6 +204,14 @@ On web and desktop, the custom form shows the earliest available send time and s
 ### Sent messages leave Drafts right away
 
 When sending is confirmed, the delivered message disappears from Drafts immediately, even while mail sync catches up.
+
+### The list of your mailboxes in setup wraps
+
+When you add another mailbox, the line naming the mailboxes you already connected wraps onto more lines instead of running past the edge of the screen.
+
+### Setup shows a new mailbox as connected
+
+In mailbox setup, a mailbox you just connected reads Connected in My mailboxes. Reader is kept for a mailbox that another computer organizes.
 
 ### Timed events across several days
 
@@ -138,10 +224,18 @@ When sending is confirmed, the delivered message disappears from Drafts immediat
 - Shortening a recurring trip to one day keeps the entered duration. Confirming a suggested end date keeps that date when you edit its time.
 - Moving an overnight draft into a repeated hour keeps its elapsed duration. Turning All day back off restores the times, including a midnight end.
 
+### The trial ended notice says until when ohmail keeps organizing
+
+When a trial has ended or a payment failed, the notice beside your places shows the date until which ohmail keeps organizing, so you know how long you have to choose a plan.
+
 ### Undo leaves phone actions within reach
 
 You can confirm a move to Trash or pick a reminder date while an earlier change still offers Undo. In the
 calendar event editor, Undo moves above the sheet so you can keep editing and save.
+
+### Worker health reports a complete mailbox outage
+
+On ohmail Cloud and self-hosted servers, the worker reports an outage after it loses its last working mailbox and the health grace period expires. A partial mailbox outage still reports degraded health while mail continues to sync.
 
 ## [2.0.12] — 2026-11-28
 
@@ -19682,8 +19776,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.13...HEAD
-[2.0.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.13
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.14...HEAD
+[2.0.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.14
 [2.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.12
 [2.0.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.11
 [2.0.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.10

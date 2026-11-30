@@ -27,11 +27,13 @@ export function Said({
   );
 }
 
-export function SaidTrail({ text }: { text: string }): ReactNode {
+/** The finished answers above a page's sentence, with the dot attached to the end of the text. */
+export function SaidTrail({ text, wrapLastWord }: { text: string; wrapLastWord?: boolean }): ReactNode {
   return (
-    <span className="oh-nowrap way-said-trail">
-      {text}
-      <Dot kind="hot" />
+    <span className="way-said-trail">
+      <EndDot kind="hot" wrapLastWord={wrapLastWord}>
+        {text}
+      </EndDot>
     </span>
   );
 }

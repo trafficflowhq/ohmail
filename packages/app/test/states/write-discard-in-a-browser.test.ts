@@ -1341,3 +1341,66 @@ it.each([
     }
   },
 );
+
+it.each([
+  { width: 390, device: "phone" },
+  { width: 1440, device: "desktop" },
+])(
+  "tabs through the writing and sending controls on $device",
+  async ({ width, device }) => {
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: device === "phone" });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?state=draft&device=${device}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const remove = page.getByRole("button", { name: en.write.signature.remove, exact: true });
+      await remove.focus();
+
+      for (const name of [
+        /^Attach/,
+        en.write.marks.show,
+        en.write.marks.emoji,
+        en.write.draft.letterVerb,
+        en.write.send,
+        en.write.later.verb,
+        en.write.discard,
+      ]) {
+        await page.keyboard.press("Tab");
+        const control = page.getByRole("button", { name, exact: true });
+        expect(await control.evaluate((el) => el === document.activeElement), String(name)).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
+it.each([510, 844])(
+  "opens Cc and Bcc on the first tap after choosing a recipient at %i px",
+  async (height) => {
+    const page = await browser!.newPage({ viewport: { width: 390, height }, hasTouch: true });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?state=suggest&device=phone`);
+      await page.locator('html[data-ready="1"]').waitFor();
+
+      const to = page.getByRole("combobox", { name: en.write.to, exact: true });
+      await to.fill("ben", { timeout: 5_000 });
+      const suggestions = page.getByRole("listbox", { name: en.write.suggestions, exact: true });
+      await suggestions.getByRole("option").filter({ hasText: "Ben Arnold" }).tap({ timeout: 5_000 });
+      const recipient = page.getByRole("group", { name: en.write.to, exact: true }).getByText("Ben Arnold");
+      expect(await recipient.isVisible()).toBe(true);
+      expect(await to.evaluate((el) => el === document.activeElement)).toBe(true);
+
+      await page.getByRole("button", { name: en.write.more, exact: true }).tap();
+      for (const name of [en.write.cc, en.write.bcc]) {
+        expect(await page.getByRole("combobox", { name, exact: true }).isVisible()).toBe(true);
+      }
+      expect(await recipient.isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);

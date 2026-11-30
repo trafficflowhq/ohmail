@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { AlertSinkHealth, PagerVerdict } from "@trafficflow/db/cloud";
 import type { ApiCronTargetHealth } from "./api-cron.js";
+import { MIN_SERVING_NOTHING_MAX_MS } from "./config.js";
 
 /**
  * What the worker's health endpoint reports. It answers 200 in the STANDBY state as well as the leader
@@ -369,6 +370,7 @@ export interface HealthInput extends DegradedCauses {
   calendarStalled?: boolean;
   calendarDatabaseFault?: boolean;
   watchIdleCycle?: boolean;
+  hasAttachedMailbox?: boolean;
   quarantined?: number;
   staleCycleMaxMs: number;
   /** The floor of {@link stuckCycleBoundMs} (`WorkerConfig.stuckCycleMaxMs`). */
@@ -474,12 +476,14 @@ export function evaluateHealth(input: HealthInput): HealthVerdict {
   // working. Not a new policy — `expected: 0` has never been a fault — this only says a mailbox someone
   // else organizes is not what this worker owes. The window is short (a stand-down writes
   // `status='disabled'`, so the next roster pass drops it from `expected`).
-  // Provider backoff is visible in the roster shortfall. The loop can still be alive
-  // and polling when every provider rejects its connection.
-  const owed = Math.max(0, input.expected - input.standDown - (input.quarantined ?? 0));
+  const owed = Math.max(0, input.expected - input.standDown);
   if (input.leader && owed > 0 && input.connected === 0) {
     const since = input.lastCycleAt ?? input.leaderSince;
-    if (since !== null && input.now - since >= input.maxMs) return verdict("serving_nothing");
+    // Give a cold leader whose whole roster is in provider backoff the deployment grace.
+    // Once a mailbox has joined the rotation, losing the whole roster uses the outage bound.
+    const coldProviderBackoff = !input.hasAttachedMailbox && input.quarantined === owed;
+    const bound = coldProviderBackoff ? Math.max(input.maxMs, MIN_SERVING_NOTHING_MAX_MS) : input.maxMs;
+    if (since !== null && input.now - since >= bound) return verdict("serving_nothing");
   }
 
   // A takeover in flight is NOT waiting for the lock — it holds it, so the standby clock must not fire

@@ -17,22 +17,23 @@ import { fakeAppearance, fakeWindow } from "../../../../packages/app/test/suppor
 
 const options = new URLSearchParams(location.search);
 const unreadCase = options.has("unread");
-const letters = Array.from({ length: 48 }, (_, i) => letter(`sample-${i + 1}`, {
+const olderCase = options.has("older");
+const letters = Array.from({ length: olderCase ? 6 : 48 }, (_, i) => letter(`sample-${i + 1}`, {
   subject: `Glaze sample ${i + 1}`,
-  date: new Date(Date.UTC(2026, 10, 20, 19, -i)).toISOString(),
+  date: new Date(Date.UTC(2026, 10, olderCase && i === 2 ? 21 : 20, 19, olderCase && i === 1 ? -10 : -i)).toISOString(),
   from: { name: "Ben Arnold", address: "ben@studio.example" },
   snippet: "Can we add the celadon to the next firing?",
   body: (
     "The celadon trials came out of the kiln this morning. Could we add another batch to the next firing?\n\n"
   ).repeat(options.has("long") ? 100 : 1).trimEnd(),
-  unread: unreadCase && (i === 1 || i === 2),
+  unread: unreadCase && (i === 1 || (i === 2 && options.get("unread") !== "single")),
   hasAttachments: true,
-  folder: i === 0 ? "ohmail/News" : "INBOX",
+  folder: olderCase && i > 0 ? "ohmail/Receipts" : i === 0 ? "ohmail/News" : "INBOX",
 }));
 
 const mirror = new MemoryMirrorStore();
 await mirror.load();
-await mirror.applyChanges(letters.map((m, i) => ({
+await mirror.applyChanges(letters.filter((m) => !olderCase || !["sample-2", "sample-3", "sample-6"].includes(m.id)).map((m, i) => ({
   type: "message", op: "create", seq: i + 1, id: m.id, entity: m, updatedAt: m.updatedAt,
 })));
 await mirror.applyChanges([{
@@ -69,16 +70,27 @@ const adapter: EngineAdapter = {
     text: letters[0]!.body!, html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null,
   }),
   withdrawSend: async () => ({ outcome: "unsupported" }),
-  searchServer: async (query, { filters }) => {
-    const matches = mirror.list<EngineMessage>("message")
+  searchServer: async (query, { filters, cursor }) => {
+    if (options.has("older") && query === "not in the archive") {
+      const remaining = letters.filter((m) => m.id !== "sample-6");
+      const items = cursor ? remaining.slice(24) : remaining.slice(0, 24);
+      return { items, total: remaining.length, totalExact: true, tier: "exact",
+        nextCursor: cursor ? null : "second", ms: 4 };
+    }
+    if (!navigator.onLine) throw new Error("Search is offline");
+    const matches = (olderCase ? letters : mirror.list<EngineMessage>("message"))
       .filter((m) => m.subject.toLowerCase().includes(query.toLowerCase()));
     const items = matches.filter((m) =>
-      (filters?.folder === undefined || filters.folder === m.folder) && (!filters?.unread || m.unread));
+      (filters?.folder === undefined || filters.folder === m.folder) &&
+      (!filters?.unread || m.unread) &&
+      (!filters?.dateFrom || (m.date !== null && m.date >= filters.dateFrom)) &&
+      (!filters?.dateTo || (m.date !== null && m.date <= filters.dateTo)));
     const unread = items.filter((m) => m.unread).length;
     const folder: Record<string, number> = {};
     for (const m of matches) folder[m.folder] = (folder[m.folder] ?? 0) + 1;
     return {
       items, total: items.length, totalExact: true, ms: 4, tier: "exact",
+      ...(unreadCase && filters?.dateTo ? { importing: true as const } : {}),
       facets: { folder, sender: [], hasAttachments: { true: items.length, false: 0 }, unread: { true: unread, false: items.length - unread } },
     };
   },
@@ -97,7 +109,7 @@ createRoot(document.getElementById("root")!).render(
   <TextProvider locale="en" messages={words as unknown as Messages} timeZone="UTC">
     <Frame host={{
       ...host,
-      capabilities: { ...host.capabilities, searchBy: unreadCase ? "people" : host.capabilities.searchBy },
+      capabilities: { ...host.capabilities, searchBy: unreadCase || options.get("older") === "1" || options.has("date") ? "people" : host.capabilities.searchBy },
       device: { ...host.device, address: fragmentAddress(window) },
     }} />
   </TextProvider>,

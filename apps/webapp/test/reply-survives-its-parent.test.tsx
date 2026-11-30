@@ -10,6 +10,7 @@ import {
   MemoryMirrorStore,
   MutationRejectedError,
   OhmailEngine,
+  OUTBOX_TYPE,
   mutationEffects,
   type MirrorStore,
   type SyncChange,
@@ -18,7 +19,8 @@ import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
-import { replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
+import { promoteOrphanedReplyLane, replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
+import { sendLocksKey } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. The cases under a
@@ -348,9 +350,9 @@ async function replyInProgress(text: string): Promise<HTMLElement> {
 }
 
 /** The parent leaves the mirror the way another client's move makes it leave: a tombstone. */
-async function tombstoneParent(): Promise<void> {
+async function tombstoneParent(id = "m1"): Promise<void> {
   pending = [{
-    type: "message", op: "delete", id: "m1", seq: ++seq,
+    type: "message", op: "delete", id, seq: ++seq,
     updatedAt: NOW.toISOString(), entity: null,
   } as unknown as SyncChange];
   await act(async () => { await engine!.syncOnce(); });
@@ -469,21 +471,30 @@ describe("a reply survives its parent's delete — PROMOTE, never drop", () => {
   });
 
   it("A LANE WHOSE SEND IS ALREADY OUT IS NOT PROMOTED — the double-send bait", async () => {
-    const { OUTBOX_TYPE } = await import("@ohmail/client-engine");
-    const container = await shell(["m1", "m2"]);
-    await openRow(container, "m1");
-    window.localStorage.setItem(replyDraftKey("m1", LANES_OWNER), "the answer, already sent");
-    // The durable outbox still holds this lane's `mail_send` — the send may already have been
-    // delivered, so a row created for it now is a second copy of a message that went.
-    await store!.putLocal(OUTBOX_TYPE, "o1", {
-      id: "o1", mutation: { kind: "mail_send", inReplyTo: "m1", body: "x" },
+    const container = await shell(["m1", "m2", "m3"]);
+    const words = "the answer, possibly already sent";
+    const send = (inReplyTo: string) => ({ kind: "mail_send", inReplyTo, body: words } as const);
+    const expectKept = async (id: string, reason: string) => {
+      await openRow(container, id);
+      const key = replyDraftKey(id, LANES_OWNER);
+      window.localStorage.setItem(key, words);
+      await tombstoneParent(id);
+      expect(draftSaves(), `a draft was written with ${reason}`).toHaveLength(0);
+      expect(window.localStorage.getItem(key), `the unsent words were cleared with ${reason}`).toBe(words);
+    };
+
+    await store!.putLocal(OUTBOX_TYPE, "o1", { id: "o1", mutation: send("m1") });
+    await expectKept("m1", "a send in the durable outbox");
+
+    vi.spyOn(engine!, "pendingMutations").mockReturnValue([{ id: "o2", key: "send-2", mutation: send("m2") }]);
+    await expectKept("m2", "a send pending in memory");
+
+    const getItem = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+      if (key === sendLocksKey(LANES_OWNER)) throw new DOMException("Storage unavailable", "SecurityError");
+      return getItem.call(this, key);
     });
-
-    await tombstoneParent();
-
-    expect(draftSaves(), "a row was written for a message already on its way").toHaveLength(0);
-    // LEFT, not dropped: `settle` still clears this lane when the send lands.
-    expect(laneBody()).toBe("the answer, already sent");
+    await expectKept("m3", "the send record unavailable");
   });
 
   it("(iii) it opens in the compose form — the path a dead parent already takes", async () => {
@@ -507,6 +518,20 @@ describe("a reply survives its parent's delete — PROMOTE, never drop", () => {
     expect(draftSaves().length, "the save was never attempted").toBeGreaterThan(0);
     // Unreachable, as it is today — but not gone, which is the whole difference.
     expect(laneBody(), "the lane was cleared over a refusal").toContain("the half-written answer");
+
+    // A create reply that confirms without a row id also leaves the recovery copy in place.
+    const recordRecovered = vi.fn();
+    const row = await promoteOrphanedReplyLane(
+      "m1", "m1",
+      { rowId: null, mailboxId: "mb1", subject: "Re: Subject m1", to: [], cc: [], bcc: [] },
+      async () => ({ status: "confirmed" }),
+      LANES_OWNER,
+      recordRecovered,
+    );
+
+    expect(row).toBeNull();
+    expect(recordRecovered).not.toHaveBeenCalled();
+    expect(laneBody()).toContain("the half-written answer");
   });
 
   it("a lane with NO envelope (written before it) whose parent died while CLOSED is promoted on mount", async () => {

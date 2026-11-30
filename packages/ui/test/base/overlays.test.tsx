@@ -334,6 +334,45 @@ const ask = () => {
 };
 
 describe("Dialog", () => {
+  it.each([
+    { zoom: 1.25, offset: 19, reachesButton: false },
+    { zoom: 0.8, offset: 15, reachesButton: true },
+  ])("uses the same repeat-press radius at $zoom zoom", ({ zoom, offset, reachesButton }) => {
+    const style = document.documentElement.style;
+    const previousZoom = style.getPropertyValue("--ui-zoom");
+    style.setProperty("--ui-zoom", String(zoom));
+    const exposed = vi.fn();
+    function SendDialog() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Button onPress={exposed}>Open message</Button>
+          <Dialog
+            open={open}
+            title="Send message?"
+            onClose={() => setOpen(false)}
+            confirm={{ label: "Send", guardRepeat: true, onPress: () => setOpen(false) }}
+            cancel={{ label: "Cancel" }}
+          />
+        </>
+      );
+    }
+    try {
+      render(<SendDialog />);
+      fireEvent.click(screen.getByRole("button", { name: "Send" }), {
+        detail: 1,
+        clientX: 100,
+        clientY: 100,
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const button = screen.getByRole("button", { name: "Open message" });
+      fireEvent.click(button, { detail: 2, clientX: 100 + offset, clientY: 100 });
+      expect(exposed).toHaveBeenCalledTimes(Number(reachesButton));
+    } finally {
+      style.setProperty("--ui-zoom", previousZoom);
+    }
+  });
+
   it("the host seats an alert outside its opener and Escape restores the opener’s focus", () => {
     const { container } = render(
       <portalRenderer.Provider value={createPortal}>

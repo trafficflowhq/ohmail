@@ -21,7 +21,6 @@ export function ProviderTiles({
   onBridge,
   query = "",
   ref,
-  compact = onPick !== undefined,
 }: {
   form: ConnectForm;
   picker: Text;
@@ -32,7 +31,6 @@ export function ProviderTiles({
   onBridge?: (() => void) | undefined;
   query?: string;
   ref?: Ref<HTMLDivElement>;
-  compact?: boolean;
 }): ReactNode {
   const [bridge, setBridge] = useState(false);
   const open = bridge || form.bridged;
@@ -41,7 +39,6 @@ export function ProviderTiles({
     <div ref={ref} className="mbx-connect-part">
       <ChoiceTiles
         label={picker("label")}
-        compact={compact}
         options={[
           ...form.presets.map((preset) => ({
             value: preset.id,

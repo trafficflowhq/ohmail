@@ -890,7 +890,11 @@ export function makeImapProbe(deps: ApiDeps, opts: ImapProbeOptions = {}): (i: I
         const port = input.imap.port ?? 143;
         const r = await dialOnce({ port, secure: false }, true, scope.pin);
         if (r.ok) {
-          return { verdict: "ok", proven: { host: input.imap.host, port, secure: false, insecure: true } };
+          return {
+            verdict: "ok",
+            proven: { host: input.imap.host, port, secure: false, insecure: true },
+            ...(r.folders === undefined ? {} : { folders: r.folders }),
+          };
         }
         if (!r.timedOut) {
           const v = verdictFor(r.err, input.imap.host);

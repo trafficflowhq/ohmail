@@ -77,6 +77,46 @@ describe("the review", () => {
     expect(o.done).toHaveBeenCalledTimes(1);
   });
 
+  it("defers a long review with Escape from Find", async () => {
+    const confirm = vi.fn();
+    const o = offer();
+    const candidates = Array.from({ length: 103 }, (_, index) => ({
+      ...REVIEW.candidates[0]!,
+      address: `contact-${index}@example.test`,
+    }));
+    draw({ read: async () => ({ ...REVIEW, candidates }), confirm }, o);
+    await settle();
+
+    const find = screen.getByRole("searchbox");
+    find.focus();
+    fireEvent.keyDown(find, { key: "Escape" });
+
+    expect(o.later).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps the review open while a confirmation is in progress", async () => {
+    let finish: (() => void) | undefined;
+    const confirm = vi.fn(
+      () =>
+        new Promise<object>((resolve) => {
+          finish = () => resolve({});
+        }),
+    );
+    const o = offer();
+    draw({ read: async () => REVIEW, confirm }, o);
+    await settle();
+
+    fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+
+    expect(o.later).not.toHaveBeenCalled();
+    await act(async () => {
+      finish?.();
+    });
+    expect(o.done).toHaveBeenCalledTimes(1);
+  });
+
   it("a refused press keeps every tick, says the server's own sentence, and the retry is a new press", async () => {
     const said = "The rules could not be written.";
     const confirm = vi

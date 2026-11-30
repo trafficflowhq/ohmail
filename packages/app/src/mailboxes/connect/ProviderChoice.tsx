@@ -67,7 +67,6 @@ export function ProviderChoice({
         query={address ? "" : query}
         onPick={onPick}
         onBridge={standalone ? () => setBridge(true) : undefined}
-        compact={!standalone}
       />
       <WaysOut d={drawn} showLater={false} />
     </>,

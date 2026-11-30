@@ -72,6 +72,7 @@ class World {
   log: Change[] = [];
   posts: string[] = [];
   patches: string[] = [];
+  patchRetro: Array<boolean | undefined> = [];
   deletes: string[] = [];
   /** Refuse every `PATCH /rules/:id` — the watched-rule-half case. */
   refuseRulePatch = false;
@@ -206,10 +207,11 @@ function installWorld(): void {
     }
     const rl = /\/rules\/([^/?]+)$/.exec(url);
     if (rl && method === "PATCH") {
-      const { destination, release } = JSON.parse(String(init?.body ?? "{}")) as {
-        destination: string; release?: { messageIds: string[]; to: string };
+      const { destination, release, applyRetro } = JSON.parse(String(init?.body ?? "{}")) as {
+        destination: string; release?: { messageIds: string[]; to: string }; applyRetro?: boolean;
       };
       w.patches.push(`rule ${rl[1]} → ${destination}`);
+      w.patchRetro.push(applyRetro);
       if (w.moveDelayMs > 0) await new Promise((r) => setTimeout(r, w.moveDelayMs));
       return w.patchRule(rl[1]!, destination, release);
     }
@@ -379,6 +381,7 @@ describe("releasing a sender a RULE holds in Screened out", () => {
   afterEach(teardownShellEnv);
 
   it("'Allow → Ohbox' retargets the screen-out rule and moves only the filed mail", async () => {
+    w.add({ id: "earlier-news", from: SENDER, folder: "ohmail/News", date: "2026-07-31T09:00:00.000Z" });
     const c = await openSegment("screened");
     expect(rowIds(c), "the rule-held sender did not present in Screened out").toContain("s-rep");
 
@@ -388,6 +391,10 @@ describe("releasing a sender a RULE holds in Screened out", () => {
 
     expect(w.patches, "the screen-out rule was not retargeted").toEqual(["rule rule-screenout → INBOX"]);
     expect(w.posts, "the release moved mail the rule change already covers").toEqual([`move s-filed → INBOX`]);
+    expect(w.rules.get("rule-screenout")?.destination).toBe("INBOX");
+    expect(w.msgs.get("s-filed")?.folder).toBe("INBOX");
+    expect(w.patchRetro, "the rule change would walk mail outside the released letters").toEqual([false]);
+    expect(w.msgs.get("earlier-news")?.folder).toBe("ohmail/News");
     expect(rowIds(c)).not.toContain("s-rep");
     expect(c.textContent).not.toContain("Not saved");
     expect(toastText()).not.toContain("could not be saved");

@@ -24,7 +24,7 @@ const nativeEvent = {
   title: "Quarterly planning", organizer: { address: organiser, name: "Ada Organizer" },
   myAnswer: "none", sequence: 0,
   invitees: [{ address: MAILBOX.address, name: null, role: "required", answer: "none" }] as const,
-};
+} satisfies CalendarEventRecord;
 Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
 afterEach(closeMailPage);
 
@@ -33,7 +33,10 @@ async function reader({ invitation = asks, native = false, nativeSequence, nativ
   const id = "calendar-letter";
   const parts = (metadataOnly ? [] : selfhost ? GOOGLE.parts.slice(0, 1) : GOOGLE.parts).map((part) => ({
     ...part,
-    bytes: part.bytes.replace("METHOD:REQUEST", `METHOD:${invitation.method}`).replace("SEQUENCE:0", `SEQUENCE:${invitation.sequence}`),
+    bytes: part.bytes
+      .replace("METHOD:REQUEST", `METHOD:${invitation.method}`)
+      .replace("SEQUENCE:0", `SEQUENCE:${invitation.sequence}`)
+      .replaceAll("20261027", invitation.start?.slice(0, 8) ?? "20261027"),
   }));
   if (!metadataOnly && !selfhost) parts.push({
     ...parts[1]!, id: "meeting-notes", filename: "Meeting notes.txt", contentType: "text/plain", bytes: "Notes",
@@ -422,6 +425,51 @@ const move: CalendarEventAct = {
   scope: { kind: "record" }, change: { start: time("15"), end: time("16") },
 };
 
+it("opens a saved invitation on the day the appointment was moved to", async () => {
+  const { card } = await reader({
+    selfhost: true, invitation: filedInvitation,
+    copy: {
+      ...filedEvent,
+      start: { kind: "instant", value: "20261030T130000Z" },
+      end: { kind: "instant", value: "20261030T140000Z" },
+    },
+  });
+  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  expect(location.hash).toContain(`#/cal/day/2026-10-30/e/${filedEvent.id}`);
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+});
+
+it("opens the proposed day from an unanswered organizer update", async () => {
+  const { card } = await reader({
+    selfhost: true,
+    invitation: {
+      ...asks, sequence: 1, start: "20261029T140000", startsAt: "2026-10-29T13:00:00Z",
+    },
+    copy: filedEvent,
+  });
+  fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  expect(location.hash).toContain("#/cal/day/2026-10-29/e/invitation-");
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+});
+
+it("opens the proposed day from an answered organizer update the calendar did not take", async () => {
+  // The answer went by mail, but filing the update was refused: the calendar still holds the earlier revision.
+  const { card } = await reader({
+    selfhost: true,
+    invitation: {
+      ...filedInvitation, sequence: 1, start: "20261029T140000", startsAt: "2026-10-29T13:00:00Z",
+    },
+    copy: filedEvent,
+  });
+  fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  expect(location.hash).toContain("#/cal/day/2026-10-29/e/invitation-");
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+});
+
 it.each(["pending", "refused"] as const)("leaves a %s calendar move out of the invitation reply", async (state) => {
   const result = await reader({
     selfhost: true, invitation: filedInvitation,
@@ -450,4 +498,19 @@ it.each(["version_stale", "earlier_refused"] as const)("explains a %s filing ref
   });
   expect(result.card.getByText(/The change could not be saved to your calendar/)).toBeTruthy();
   expect(result.card.queryByRole("button", { name: "Retry calendar update" })).toBeNull();
+});
+
+it.each([0, 1])("opens a moved provider appointment at revision %i from the original invitation", async (sequence) => {
+  const { card } = await reader({
+    copy: {
+      ...nativeEvent,
+      sequence,
+      start: { kind: "instant", value: "20261030T130000Z" },
+      end: { kind: "instant", value: "20261030T140000Z" },
+    },
+  });
+  fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  expect(location.hash).toContain("#/cal/day/2026-10-30/e/provider-event");
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
 });

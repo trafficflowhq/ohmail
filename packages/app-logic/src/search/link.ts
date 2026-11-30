@@ -15,6 +15,7 @@ export const SEARCH_LINK_FIELDS = [
   "unread",
   "since",
   "until",
+  "before",
 ] as const;
 type LinkWords = Readonly<Record<string, string>>;
 
@@ -37,6 +38,7 @@ function linkedDay(day: string | undefined): string | null {
 export function narrowingFromLink(words: LinkWords): SearchNarrowing {
   const from = linkedDay(words.since);
   const to = linkedDay(words.until);
+  const before = words.before ? new Date(words.before) : null;
   return {
     person: words.who
       ? {
@@ -47,6 +49,7 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
       : null,
     unread: words.unread === "1",
     date: from === null && to === null ? null : { from, to },
+    ...(before && Number.isFinite(before.getTime()) ? { before: before.toISOString() } : {}),
   };
 }
 
@@ -62,12 +65,13 @@ export function searchLink(query: string, pressed: Pressed, narrowing: SearchNar
     unread: unread ? "1" : "",
     since: date?.from ?? "",
     until: date?.to ?? "",
+    before: narrowing.before ?? "",
   };
 }
 
 /** A filter change updates a shareable question without adding an entry to Back. */
 export function useSearchFilterLink(
-  { query, openId, onRefine }: SearchListInput,
+  { query, openId, linkWords, onRefine }: SearchListInput,
   pressed: Pressed,
   narrowing: SearchNarrowing,
 ): void {
@@ -75,6 +79,8 @@ export function useSearchFilterLink(
   useEffect(() => {
     if (previous.current.pressed === pressed && previous.current.narrowing === narrowing) return;
     previous.current = { pressed, narrowing };
-    if (query.trim() || openId != null) onRefine?.(searchLink(query, pressed, narrowing));
-  }, [pressed, narrowing, query, openId, onRefine]);
+    if (query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
+      onRefine?.(searchLink(query, pressed, narrowing));
+    }
+  }, [pressed, narrowing, query, openId, linkWords, onRefine]);
 }

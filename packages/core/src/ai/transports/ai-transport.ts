@@ -176,7 +176,9 @@ export async function fetchWithDeadline(
   init: RequestInit,
   timeoutMs: number,
 ): Promise<Response> {
-  return doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return doFetch(url, { ...init, signal });
 }
 
 

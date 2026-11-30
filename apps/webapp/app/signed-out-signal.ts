@@ -70,15 +70,15 @@ export function listenSessionChange(onSignal: () => void): () => void {
 }
 
 /** Follow the browser's session marker in this tab as well as in other tabs. */
-export function listenBrowserSession(onSignal: () => void): () => void {
+export function listenBrowserSession(onSignal: () => void, onDocumentSignal = onSignal): () => void {
   const stop = listenSessionChange(onSignal);
   const cookies = window.cookieStore;
-  cookies?.addEventListener("change", onSignal);
-  window.addEventListener(SESSION_CHANGE_SIGNAL, onSignal);
+  cookies?.addEventListener("change", onDocumentSignal);
+  window.addEventListener(SESSION_CHANGE_SIGNAL, onDocumentSignal);
   return () => {
     stop();
-    cookies?.removeEventListener("change", onSignal);
-    window.removeEventListener(SESSION_CHANGE_SIGNAL, onSignal);
+    cookies?.removeEventListener("change", onDocumentSignal);
+    window.removeEventListener(SESSION_CHANGE_SIGNAL, onDocumentSignal);
   };
 }
 

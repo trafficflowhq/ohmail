@@ -52,6 +52,8 @@ interface FieldOfWords extends FieldShared {
   type?: "text" | "email" | "search" | "tel" | "url" | "time" | "date" | "number";
   value: string;
   onChange?: (value: string) => void;
+  /** ID of a native list of suggested values. */
+  list?: string;
   /** Several lines: how many it starts with. */
   lines?: number;
   /** A date's, a time's or a number's least and last ("2026-11-18"): the browser's own picker offers nothing past them. */
@@ -69,6 +71,7 @@ interface FieldOfSecret extends FieldShared {
   type: "password";
   value?: string;
   onChange?: (value: string) => void;
+  list?: never;
   lines?: never;
   min?: never;
   max?: never;
@@ -90,6 +93,7 @@ export function Field({
   refusal,
   refusalAlert,
   lines,
+  list,
   disabled,
   row,
   bare,
@@ -162,6 +166,7 @@ export function Field({
           min={min}
           max={max}
           autoComplete={autoComplete}
+          list={list}
           onChange={(e) => onChange?.(e.currentTarget.value)}
           onKeyDown={onEnter ? enter : undefined}
         />

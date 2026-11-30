@@ -44,3 +44,12 @@ it("the sender card leaves the wider count out while more senders remain to load
   expect(domain.textContent).not.toContain("messages");
   expect(domain.textContent).not.toContain("senders");
 });
+
+it("places the expanded sender card in the popover layer", () => {
+  mountPlace(modelOf({ flushes: 0 }, { waiting: [sender("first", "First sender")], waitingCount: 1 }));
+  fireEvent.keyDown(document.body, { key: "s" });
+  const card = screen.getByRole("dialog");
+  expect([...document.querySelectorAll(".oh-over")].map((el) => el.getAttribute("data-popover"))).toEqual([
+    "",
+  ]);
+});

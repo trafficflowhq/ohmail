@@ -151,6 +151,16 @@ describe("the connection test states both legs", () => {
     expect(rig.text(), "the incoming verdict did not render at all").toContain("imap.example.test answered");
     expect(rig.text(), "a verdict was invented for a leg nobody tested").not.toContain("Sending:");
   });
+
+  /* A test that took no folder count says who answered and nothing about folders: "0 folders" over a mailbox
+     nobody counted reads as an empty mailbox. */
+  it("a verdict without a folder count names no number of folders", async () => {
+    const rig = await mount({ ...RECEIVING, folders: null });
+    await rig.test();
+
+    expect(rig.text()).toContain("imap.example.test answered. Signed in as someone@example.test.");
+    expect(rig.text(), "an uncounted mailbox was shown as empty").not.toContain("0 folders");
+  });
 });
 
 /**

@@ -3,7 +3,7 @@
  * side); unread is `unread`; the days are the first and the last millisecond of the days picked, in this window's
  * zone (the service reads both ends inclusive). Only a host whose server said it takes them (`searchBy` "people")
  * sends any of them: an older server ignores what it does not know and would answer every letter under a person's
- * name. A pressed facet goes as it always went.
+ * name. An older-mail link carries its own absolute cutoff on every host.
  */
 import { useMemo, useState } from "react";
 import type { ServerSearchFilters } from "@ohmail/client-engine";
@@ -21,13 +21,23 @@ export interface SearchNarrowing {
   readonly person: SearchPerson | null;
   readonly unread: boolean;
   readonly date: SearchDates | null;
+  readonly before?: string;
 }
 
 export const NO_NARROWING: SearchNarrowing = { person: null, unread: false, date: null };
 
+/** The API's upper date is inclusive, so the older-mail link ends just before the boundary. */
+export function upperDate(n: SearchNarrowing): string | null {
+  const last = n.date?.to ? (dayBounds(n.date.to)?.last ?? null) : null;
+  if (n.before === undefined) return last;
+  const earlier = new Date(Date.parse(n.before) - 1);
+  return Number.isFinite(earlier.getTime()) ? earlier.toISOString() : last;
+}
+
 export function filtersOf(n: SearchNarrowing, searchBy: SearchBy): ServerSearchFilters {
-  if (searchBy !== "people") return {};
-  const out: ServerSearchFilters = {};
+  const to = searchBy === "people" || n.before !== undefined ? upperDate(n) : null;
+  const out: ServerSearchFilters = to === null ? {} : { dateTo: to };
+  if (searchBy !== "people") return out;
   if (n.person !== null) {
     if (n.person.dir === "from") out.sender = n.person.address;
     else if (n.person.dir === "to") out.to = n.person.address;
@@ -35,9 +45,7 @@ export function filtersOf(n: SearchNarrowing, searchBy: SearchBy): ServerSearchF
   }
   if (n.unread) out.unread = true;
   const from = n.date?.from ? dayBounds(n.date.from) : null;
-  const to = n.date?.to ? dayBounds(n.date.to) : null;
   if (from !== null) out.dateFrom = from.first;
-  if (to !== null) out.dateTo = to.last;
   return out;
 }
 
@@ -54,7 +62,8 @@ export function wordsAsked(query: string, searchBy: SearchBy): string {
 }
 
 /** Whether anything beside the words narrows the question. */
-export const narrowed = (n: SearchNarrowing): boolean => n.person !== null || n.unread || n.date !== null;
+export const narrowed = (n: SearchNarrowing): boolean =>
+  n.person !== null || n.unread || n.date !== null || n.before !== undefined;
 
 /** The question beside its words, as the list holds it: what is set, and what the store is asked with. */
 export interface Question {
@@ -79,7 +88,15 @@ export function useQuestion(
   initial: () => SearchNarrowing = () => NO_NARROWING,
 ): Question {
   const [own, setNarrowing] = useState(initial);
-  const narrowing = searchBy === "people" ? own : NO_NARROWING;
+  const narrowing = useMemo(
+    () =>
+      searchBy === "people"
+        ? own
+        : own.before === undefined
+          ? NO_NARROWING
+          : { ...NO_NARROWING, before: own.before },
+    [searchBy, own],
+  );
   const storeFilters = useMemo((): ServerSearchFilters | undefined => {
     const both = { ...storeFiltersOf(pressed), ...filtersOf(narrowing, searchBy) };
     return Object.keys(both).length === 0 ? undefined : both;
@@ -97,7 +114,7 @@ export function useQuestion(
       narrowed: isNarrowed,
       setPerson: (person) => setNarrowing((n) => ({ ...n, person })),
       setUnread: (unread) => setNarrowing((n) => ({ ...n, unread })),
-      setDate: (date) => setNarrowing((n) => ({ ...n, date })),
+      setDate: (date) => setNarrowing((n) => ({ ...n, date, before: undefined })),
     },
   };
 }

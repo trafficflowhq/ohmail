@@ -32,30 +32,6 @@ private struct CalendarEntry: TimelineEntry {
   }
 }
 
-private struct CalendarFaceData {
-  let date: Date
-  let data: CalendarWidgetData?
-  let link: URL?
-
-  var calendar: Calendar {
-    var value = Calendar.current
-    if let zone = data?.zone, let timeZone = TimeZone(identifier: zone) { value.timeZone = timeZone }
-    return value
-  }
-
-  var day: Date { calendar.startOfDay(for: date) }
-  var next: CalendarWidgetData.Event? {
-    let now = date.timeIntervalSince1970 * 1000
-    return data?.events.first { Double($0.begins) > now }
-  }
-  var remaining: [CalendarWidgetData.Event] {
-    guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
-    let now = date.timeIntervalSince1970 * 1000
-    let end = next.timeIntervalSince1970 * 1000
-    return (data?.events ?? []).filter { Double($0.ends ?? $0.begins) > now && Double($0.begins) < end }
-  }
-}
-
 private func calendarTimeline(_ entry: CalendarEntry) -> Timeline<CalendarEntry> {
   let now = entry.date
   let appearance = entry.presentation()
@@ -164,7 +140,8 @@ private struct CalendarTile: View {
       ZStack(alignment: .leading) {
         Capsule().fill(.secondary.opacity(0.28)).frame(height: 2)
         Capsule().fill(.primary).frame(width: width * position, height: 4)
-        ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+        let markers = redaction.isEmpty && face == .today ? entry.dayLineEvents : events
+        ForEach(Array(markers.enumerated()), id: \.offset) { _, event in
           let start = markerPosition(event.begins)
           let end = markerPosition(event.ends ?? event.begins)
           Capsule().fill(calendarColour(event.hue)).frame(width: max(4, width * (end - start)), height: 8)
@@ -178,13 +155,17 @@ private struct CalendarTile: View {
 
   private func markerPosition(_ stamp: Int64) -> CGFloat {
     let date = Date(timeIntervalSince1970: Double(stamp) / 1000)
+    if face == .today && !calendar.isDate(date, inSameDayAs: entry.day) {
+      return date < entry.day ? 0 : 1
+    }
     let hour = CGFloat(calendar.component(.hour, from: date))
     let minute = CGFloat(calendar.component(.minute, from: date))
     return min(1, max(0, (hour + minute / 60 - 7) / 15))
   }
 
   private var nothing: some View {
-    Text(WidgetWords.text("Nothing more today", "Heute nichts mehr"))
+    Text(face == .today ? entry.todayCaption(german: WidgetWords.german)
+         : WidgetWords.text("Nothing more today", "Heute nichts mehr"))
       .font(WidgetType.regular()).foregroundStyle(.secondary).lineLimit(1)
   }
 

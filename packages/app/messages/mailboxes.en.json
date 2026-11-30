@@ -564,6 +564,7 @@
     "testingLocal": "Asking the server on this computer. If it signs in somewhere else first (a gateway such as DavMail), finish that there — ohmail waits up to two minutes.",
     "testAgain": "Test again",
     "probeOk": "{host} answered. Signed in as {user} · {count, plural, one {1 folder} other {# folders}}.",
+    "probeOkUncounted": "{host} answered. Signed in as {user}.",
     "sendingOk": "Sending: {host} accepted the same login.",
     "sendingNotSet": "Sending: not set up. This mailbox will receive mail, and nothing can be sent from it until an outgoing server is filled in.",
     "sendingRefused": "Sending: {host} refused. Check the outgoing server and its port.",
