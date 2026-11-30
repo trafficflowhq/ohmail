@@ -42,6 +42,7 @@ export function ListColumn({
   head,
   foot,
   plan,
+  phoneListPadding,
   label,
   cursor = null,
   showEdges = false,
@@ -53,6 +54,8 @@ export function ListColumn({
   head: ReactNode;
   foot?: ReactNode;
   plan: LayoutPlan;
+  /** Extra clearance for a phone list's last row, such as the navigation dock. */
+  phoneListPadding?: "top" | "dock";
   /** Names the column as a region, where the place has no other name for it. */
   label?: string;
   /** The cursor's row among the column's rows, where the list walks by key: kept in view, the keyboard with it. */
@@ -131,7 +134,9 @@ export function ListColumn({
         <ListTouch scroller={scroller} run={false} pull={pull}>
           {plan.device === "phone" ? (
             <div className="pl-page">
-              <Sheet kind="plain">{children}</Sheet>
+              <Sheet kind="plain" phoneListPadding={phoneListPadding}>
+                {children}
+              </Sheet>
             </div>
           ) : (
             children
