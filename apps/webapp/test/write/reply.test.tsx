@@ -592,19 +592,25 @@ describe("draft from your text", () => {
   });
 });
 
-/** A drafter whose every purchase answers a draft of its own: "first draft", "second draft", ...; `gate` holds the next. */
+/**
+ * A drafter whose every purchase answers a draft of its own: "first draft", "second draft", ...; `gate` holds the next.
+ * Like the server, each purchase writes a row of its own (`rows`, while not discarded).
+ */
 function serial(fromText: "door" | "none" = "door") {
   const asked: { kind: "reply" | "words"; key: string; body?: unknown; messageId?: string }[] = [];
   const state = { gate: null as Promise<void> | null };
+  const rows = new Set<string>();
   let n = 0;
   const names = ["first draft", "second draft", "third draft", "fourth draft", "fifth draft"];
   const wire: DraftReplyWire = {
     configured: () => true,
+    discard: async (draftId) => rows.delete(draftId),
     create: async (messageId, key) => {
       asked.push({ kind: "reply", key, messageId });
       n += 1;
       const mine = n;
       if (state.gate) await state.gate;
+      rows.add(`d-${mine}`);
       return { draftId: `d-${mine}` };
     },
     read: async (draftId) => ({ body: names[Number(draftId.slice(2)) - 1] ?? "?", html: null }),
@@ -616,10 +622,11 @@ function serial(fromText: "door" | "none" = "door") {
             n += 1;
             const mine = n;
             if (state.gate) await state.gate;
+            rows.add(`d-${mine}`);
             return { draftId: `d-${mine}` };
           },
   };
-  return { wire, asked, state };
+  return { wire, asked, state, rows };
 }
 const press = async (label: string, settle = 10): Promise<void> => {
   await act(async () => {
@@ -712,6 +719,34 @@ describe("the person's own text, one tab away", () => {
     await press(W.draft.yours, 4);
     expect(replyText()).toBe("noon ok");
   });
+
+  it("three drafts of one reply stay one draft: no purchase leaves a row of its own, and Discard leaves none", async () => {
+    const d = serial();
+    const w = await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
+    await write(W.reply.text, "noon ok");
+    await press(W.draft.fromText);
+    await press(W.draft.again);
+    await press(W.draft.again);
+    /* The pause writes the reply into its own row: the one draft Drafts lists. */
+    await act(async () => new Promise((r) => setTimeout(r, 2_300)));
+    await rounds(8);
+    const listed = (): string[] =>
+      w.engine.read().list<{ id: string; status: string }>("draft").filter((x) => x.status === "draft").map((x) => x.id);
+    const written = { text: replyText(), purchases: d.asked.length, left: [...d.rows], listed: listed().length };
+    await press(W.draft.yours, 4);
+    const yours = replyText();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("toolbar", { name: W.verbs })).getByRole("button", { name: W.discard }));
+    });
+    await act(async () => new Promise((r) => setTimeout(r, UNDO_MS + 300)));
+    await rounds(10);
+    expect({ written, yours, left: [...d.rows], listed: listed() }).toEqual({
+      written: { text: "third draft", purchases: 3, left: [], listed: 1 },
+      yours: "noon ok",
+      left: [],
+      listed: [],
+    });
+  }, 20_000);
 
   it("a discarded reply lets its own text go: opened again, it has no Your text", async () => {
     const d = serial();

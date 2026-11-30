@@ -508,5 +508,6 @@ export function phoneDraftWire(session: DraftSession | null, allowed = true): Dr
         ...(typeof reply.html === "string" ? { html: reply.html } : {}),
       };
     },
+    discard: (id) => session.fetch(base + "/drafts/" + encodeURIComponent(id), { method: "DELETE" }),
   };
 }

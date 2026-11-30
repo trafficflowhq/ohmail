@@ -24,6 +24,14 @@ describe("Draft from text on the phone", () => {
     ]);
   });
 
+  it("lets go of the row a purchase wrote once its words stand in the letter", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: unknown) => new Response(null, { status: 204 }));
+    const wire = composer.phoneDraftWire(session(fetch));
+    if (wire === "none" || !wire.discard) throw new Error("Expected a drafter that lets go of its row");
+    await wire.discard("written");
+    expect(fetch.mock.calls).toEqual([["https://mail.example.test/api/drafts/written", { method: "DELETE" }]]);
+  });
+
   it("offers no draft purchase on a standalone phone or when the account turned it off", () => {
     const fetch = vi.fn();
     expect(composer.phoneDraftWire(session(fetch, true))).toBe("none");

@@ -36,8 +36,11 @@ const { CLOUD_WIRE } = await import("../app/(product)/mailbox/draft-reply-wire")
 const { ApiError } = await import("../app/api-client");
 type Control = NonNullable<ReturnType<typeof useDraftReply>>;
 
-/** Mounted over the wire a host hands: the web's unless a case names another. No wire at all is the last describe's. */
-function mount(wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"> = CLOUD_WIRE) {
+/**
+ * Mounted over the wire a host hands: the web's unless a case names another. No wire at all is the last describe's.
+ * `placed`: what the composer answers for a draft handed to it (true: its words stand in the composer).
+ */
+function mount(wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"> = CLOUD_WIRE, placed?: boolean) {
   host = document.createElement("div");
   document.body.appendChild(host);
   const drafts: Array<{ draft: { text: string; html: string }; messageId: string }> = [];
@@ -45,7 +48,11 @@ function mount(wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"
 
   function Harness() {
     control = useDraftReply({
-      onDraft: (draft, messageId) => drafts.push({ draft, messageId }), wire, t: useTranslations(),
+      onDraft: (draft, messageId) => {
+        drafts.push({ draft, messageId });
+        return placed;
+      },
+      wire, t: useTranslations(),
     })!;
     return <p>{control.phase}{control.preview}</p>;
   }
@@ -154,6 +161,27 @@ describe("one press is one purchase", () => {
       { draft: { text: "Thursday works.", html: "<p>Thursday works.</p>" }, messageId: "m1" },
     ]);
     expect(h.control.phase).toBe("closed");
+  });
+
+  it("a draft whose words stand in the composer lets go of the row its purchase wrote; one held elsewhere keeps it", async () => {
+    for (const placed of [true, false, undefined]) {
+      fetchMock.mockReset();
+      const h = mount(CLOUD_WIRE, placed);
+      fetchMock
+        .mockResolvedValueOnce({ draftId: "d1" })
+        .mockResolvedValueOnce({ body: "Thursday works.", html: "" })
+        .mockResolvedValueOnce(undefined);
+      act(() => { h.control.press("m1", typed("thursday?")); });
+      await flush();
+      await flush();
+      const deletes = fetchMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === "DELETE");
+      expect({ placed, handed: h.drafts.length, deletes }).toEqual({
+        placed, handed: 1, deletes: placed === true ? [["/drafts/d1", { method: "DELETE" }]] : [],
+      });
+      act(() => { root?.unmount(); });
+      root = null;
+      host.remove();
+    }
   });
 
   it("REUSES the key when the same press is pressed again after a failure", async () => {

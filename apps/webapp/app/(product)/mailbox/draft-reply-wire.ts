@@ -27,4 +27,5 @@ export const CLOUD_WIRE: DraftReplyWire = {
     onDraftPreview,
     body,
   }),
+  discard: (draftId) => api(`/drafts/${draftId}`, { method: "DELETE" }),
 };

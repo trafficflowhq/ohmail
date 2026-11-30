@@ -60,6 +60,8 @@ export interface DraftReplyWire {
   fromText:
     | ((body: RequestOf<"POST /drafts/from-text">, idempotencyKey: string, onPreview?: DraftPreview) => Promise<AnswerOf<"POST /drafts/from-text">>)
     | "none";
+  /** `DELETE /drafts/:id`: the purchase's own row, let go once its words stand in a composer's draft. */
+  discard?: (draftId: string) => Promise<unknown>;
   /**
    * The `draftReply` sentence for 503 `drafter_unconfigured` on a door where the person can fix
    * it: a desktop install's model is chosen in its own settings. Absent (the web, a desktop on an
@@ -84,9 +86,10 @@ export function useDraftReply(opts: {
   /**
    * Where the answer goes. Called with the drafted reply and the message it answers; the
    * CALLER decides whether it replaces or is appended to whatever is already typed, because
-   * only the caller can see the editor. `letter`: a new letter's draft, under the id its press named.
+   * only the caller can see the editor. `letter`: a new letter's draft, under the id its press named. `true`: the
+   * words stand in its composer, whose draft keeps them; the purchase's row then leaves Drafts.
    */
-  onDraft: (draft: DraftedReply, messageId: string, of: "reply" | "letter", versions: DraftVersions | undefined) => void;
+  onDraft: (draft: DraftedReply, messageId: string, of: "reply" | "letter", versions: DraftVersions | undefined) => boolean | void;
   /**
    * The host's draft wire, as its contract answers `draftReply`: the web hands the server client's, the desktop its
    * engine's, a paired browser its host computer's. `none`: this host has no drafter. The hook then answers no
@@ -219,7 +222,9 @@ export function useDraftReply(opts: {
         if (lands === "reply") {
           setOwn((all) => versions === undefined ? without(all, id) : withEntry(all, { ...versions, messageId: id }));
         }
-        onDraft(landed, id, lands, lands === "letter" ? versions : undefined);
+        if (onDraft(landed, id, lands, lands === "letter" ? versions : undefined) === true) {
+          void wire.discard?.(draftId).catch(() => undefined);
+        }
       } catch (err) {
         io.current.busy = false;
         if (io.current.run !== run) return;
