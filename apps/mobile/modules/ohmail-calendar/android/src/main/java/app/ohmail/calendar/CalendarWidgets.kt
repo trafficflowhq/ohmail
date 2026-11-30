@@ -21,6 +21,7 @@ import android.widget.RemoteViews
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal fun widgetContext(context: Context): Context {
   val system = Resources.getSystem().configuration
@@ -77,7 +78,7 @@ internal object CalendarWidgets {
                 compactNext(words, record, now, zone, locale, tap, minOf(width, height))
               !configured -> disconnected(words, tap, height)
               provider == CalendarWidgetMonth::class.java -> month(words, record, now, zone, locale, tap, height, width)
-              provider == CalendarWidgetToday::class.java && height < 145 -> shortToday(words, record, now, zone, locale, tap, width)
+              provider == CalendarWidgetToday::class.java && height < 145 -> shortToday(words, record, now, zone, locale, tap, height, width)
               provider == CalendarWidgetToday::class.java -> today(words, record, now, zone, locale, tap, height, width)
               provider == CalendarWidgetWeek::class.java -> week(words, record, now, zone, locale, tap, height, width)
               else -> next(words, record, now, zone, locale, tap, height, width)
@@ -247,10 +248,20 @@ internal object CalendarWidgets {
       setOnClickPendingIntent(R.id.ohcal_n, tap.day(model.day))
     }
 
-  private fun shortToday(context: Context, record: Snapshot?, now: Long, zone: java.util.TimeZone, locale: Locale, tap: Taps, width: Int) =
+  private fun shortToday(
+    context: Context, record: Snapshot?, now: Long, zone: java.util.TimeZone, locale: Locale, tap: Taps, height: Int, width: Int,
+  ) =
     RemoteViews(context.packageName, R.layout.ohcal_widget_today_short).apply {
-      val day = WidgetModel.today(record, now, zone, 1)
-      val event = day.rows.firstOrNull() ?: day.afterToday
+      val day = WidgetModel.shortToday(record, now, zone)
+      val event = day.event
+      val caption = todayCaption(context, day.emptyDay)
+      // The line and its gap take 20 dp, followed by the caption and optional single-line event.
+      val contentHeight = if (event == null) 36 else 52
+      val verticalPadding = if (caption == null) 16 else ((height - contentHeight) / 2).coerceIn(0, 16)
+      val density = context.resources.displayMetrics.density
+      val side = (16 * density).roundToInt()
+      val vertical = (verticalPadding * density).roundToInt()
+      setViewPadding(R.id.ohcal_t, side, vertical, side, vertical)
       drawWidgetLabel(R.id.ohcal_t_weekday, context, stamp(now, "EEEE", zone, locale))
       drawWidgetText(R.id.ohcal_t_date, context, day.day.dom.toString(), 44f,
         dotView = R.id.ohcal_t_dot, dotColor = R.color.ohcal_widget_hot)
@@ -262,16 +273,18 @@ internal object CalendarWidgets {
       setOnClickPendingIntent(R.id.ohcal_t_r1_join, action)
       setViewVisibility(R.id.ohcal_t_r1, if (event == null) View.GONE else View.VISIBLE)
       if (event != null) {
-        drawWidgetLabel(R.id.ohcal_t_r1_title, context, label(context, event), R.color.ohcal_widget_ink,
-          font = R.font.hanken_600, width = width - 130, mark = hue(context, event.widget?.hue))
         val until = event.untilMs
         val time = if (until != null) context.getString(R.string.ohcal_widget_until, eventTime(until, zone, locale))
           else eventTime(event.startMs, zone, locale, event.dow != null)
-        drawWidgetLabel(R.id.ohcal_t_r1_time, context, time, if (until != null) R.color.ohcal_widget_hot else R.color.ohcal_widget_ink_2,
+        val title = label(context, event)
+        drawWidgetLabel(R.id.ohcal_t_r1_title, context, if (caption == null) title else "$time · $title",
+          R.color.ohcal_widget_ink, font = R.font.hanken_600, width = width - 130, mark = hue(context, event.widget?.hue))
+        drawWidgetLabel(R.id.ohcal_t_r1_time, context, time.takeIf { caption == null },
+          if (until != null) R.color.ohcal_widget_hot else R.color.ohcal_widget_ink_2,
           font = if (until != null) R.font.hanken_700 else R.font.hanken_400)
         setOnClickPendingIntent(R.id.ohcal_t_r1, tap.event(event))
       }
-      drawWidgetLabel(R.id.ohcal_t_nothing, context, context.getString(R.string.ohcal_widget_nothing).takeIf { day.nothing && event == null },
+      drawWidgetLabel(R.id.ohcal_t_nothing, context, caption,
         font = R.font.hanken_400)
       setOnClickPendingIntent(R.id.ohcal_t, tap.day(day.day))
     }
@@ -299,7 +312,7 @@ internal object CalendarWidgets {
         row(context, ids, event, zone, locale, tap)
       }
       drawWidgetLabel(R.id.ohcal_t_more, context, context.getString(R.string.ohcal_widget_more, model.more).takeIf { model.more > 0 })
-      drawWidgetLabel(R.id.ohcal_t_nothing, context, context.getString(R.string.ohcal_widget_nothing).takeIf { model.nothing },
+      drawWidgetLabel(R.id.ohcal_t_nothing, context, todayCaption(context, model.emptyDay),
         font = R.font.hanken_400)
       val waiting = record?.toAnswer ?: 0
       drawWidgetLabel(R.id.ohcal_t_invites, context, context.getString(R.string.ohcal_widget_waiting, waiting).takeIf { waiting > 0 },
@@ -307,6 +320,12 @@ internal object CalendarWidgets {
       setOnClickPendingIntent(R.id.ohcal_t_invites, tap.invitations())
       setOnClickPendingIntent(R.id.ohcal_t, tap.day(model.day))
     }
+
+  private fun todayCaption(context: Context, emptyDay: WidgetModel.EmptyDay?): String? = when (emptyDay) {
+    WidgetModel.EmptyDay.FREE -> context.getString(R.string.ohcal_widget_today_free)
+    WidgetModel.EmptyDay.FINISHED -> context.getString(R.string.ohcal_widget_today_finished)
+    null -> null
+  }
 
   private val weekDates = intArrayOf(R.id.ohcal_w_date_0, R.id.ohcal_w_date_1, R.id.ohcal_w_date_2, R.id.ohcal_w_date_3, R.id.ohcal_w_date_4, R.id.ohcal_w_date_5, R.id.ohcal_w_date_6)
   private val weekLetters = intArrayOf(R.id.ohcal_w_letter_0, R.id.ohcal_w_letter_1, R.id.ohcal_w_letter_2, R.id.ohcal_w_letter_3, R.id.ohcal_w_letter_4, R.id.ohcal_w_letter_5, R.id.ohcal_w_letter_6)

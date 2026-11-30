@@ -71,8 +71,8 @@ export function useListVerbs(input: ListVerbsInput) {
      Committing is `screen`, which plans again from the same function, so a selection that changed between the two
      cannot commit a plan nobody was shown. */
   const screenPreview = useStableCallback((ids: string[], dest: ScreeningDest) => {
-    const { senders, messages, rules } = planBulkScreening(cx, ids, dest);
-    return { senders, messages, rules };
+    const { senders, messages, rules, blocked } = planBulkScreening(cx, ids, dest);
+    return { senders, messages, rules, blocked };
   });
   const tagSet = useStableCallback((ids: string[], anchor: HTMLElement | null) => {
     if (ids.length > 0) pickTags(ids, anchor);

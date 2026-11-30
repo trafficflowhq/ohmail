@@ -120,7 +120,7 @@ On Desktop by itself, pick your own provider in **Settings → Desktop**, under
 credits; when those run out, rules continue to file mail. On a self-hosted
 server, suggestions and drafts use the model the operator configured, if any.
 
-Desktop offers four options:
+Desktop offers these providers:
 
 - **Your Anthropic key** — requests go to `api.anthropic.com`, billed to your
   account.
@@ -140,12 +140,18 @@ Desktop offers four options:
   machine if the server is on it. `llama3.2` is the default because it is the
   smallest model measured to do both jobs; something much smaller will suggest
   a door and then fail to write a draft, and says so rather than hanging.
+- **Custom Local Endpoint** — enter a server URL and model ID for a keyless
+  OpenAI-compatible server such as LM Studio, vLLM or llama.cpp. The URL can
+  include an API prefix like `/v1`. Saving checks `GET /models` beneath that
+  prefix without running inference. ohmail uses the selected model for
+  suggestions and reply drafts through `/chat/completions`. Settings shows
+  when the address points to another machine.
 
 A key is sealed under a key held in your operating system's keystore, is never
 written down in the clear, is never read back, and is sent to no host but its
 own vendor's. The endpoint for a key is fixed in the code and no setting can
-move it — the option whose address you can change is the local one, which
-carries no key. Saving runs a fresh test (for OpenCode Go, the configuration
+move it. Ollama and Custom Local Endpoint carry no key and use the address
+you configure. Saving runs a fresh test (for OpenCode Go, the configuration
 read above), so a server that is not running, or
 is running without the model you named, is reported while you are still in the
 settings rather than the next time you open your mail.

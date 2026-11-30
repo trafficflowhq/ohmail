@@ -64,11 +64,12 @@ async function surface(engine: OhmailEngine) {
   const { useComposeAutosave } = await import("@ohmail/app-logic/writing/compose-autosave");
   const { readComposeDraft, writeComposeDraft } = await import("@ohmail/app-logic/writing/compose");
   const initial = readComposeDraft(null);
+  const notices: string[] = [];
   let api!: { body: () => string; held: () => boolean; phase: () => string; write: (b: string) => Promise<void>; press: () => Promise<void> };
   const Probe = (): null => {
     const [fields, setF] = React.useState<ComposeFields>({ ...EMPTY, ...initial } as ComposeFields);
     const settleRef = React.useRef<(rowId: string | null, about: boolean) => void>(() => {});
-    const mail = useMailSend(engine as never, null, (() => {}) as never,
+    const mail = useMailSend(engine as never, null, (notice) => { notices.push(notice); },
       useMailSendText(), ((key: string, m: { draftId?: string | null }, about: boolean) => { if (key === "compose") settleRef.current(m.draftId ?? null, about); }) as never);
     const autosave = useComposeAutosave({
       engine: engine as never, fields, mailboxId: "mb-1", active: true,
@@ -91,7 +92,7 @@ async function surface(engine: OhmailEngine) {
   const host = document.createElement("div"); document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => { root!.render(h(NextIntlClientProvider, { locale: "en", messages, timeZone: "UTC", children: h(Probe) })); });
-  return { body: () => api.body(), held: () => api.held(), phase: () => api.phase(), write: (b: string) => api.write(b), press: () => api.press() };
+  return { notices, body: () => api.body(), held: () => api.held(), phase: () => api.phase(), write: (b: string) => api.write(b), press: () => api.press() };
 }
 
 async function sentOffline(w: Awaited<ReturnType<typeof world>>): Promise<void> {
@@ -132,6 +133,7 @@ describe("a send's ending reaches its composer at any age", () => {
       await settle(60);
       expect({ delivered: w.fake.deliveries().length, body: s2.body(), buffer: await buffered(), held: s2.held() },
         "the sent words stayed in the composer").toEqual({ delivered: 1, body: "", buffer: "", held: false });
+      expect(s2.notices).toEqual([messages.compose.toastSent]);
       await s2.write("Friday works better, Bo.");
       await s2.press();
       await settle(40);

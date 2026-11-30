@@ -16,6 +16,7 @@ import { useText } from "../../text/index.js";
 import type { CalendarTones } from "../../calendar/tones.js";
 import { calendarCheckDeadline } from "../../calendar/connection-notice.js";
 import { CalendarLine } from "../../calsetup/index.js";
+import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
 import { useWhen } from "../when.js";
 
 export interface AccountLinesProps {
@@ -83,7 +84,13 @@ export function AccountLines({
     <>
       {account.fault ? (
         <>
-          <SettingNote warn>{faults(connectFaultKeyOf(account.fault))}</SettingNote>
+          <SettingNote warn>
+            {faults(
+              account.fault === "sign_in_refused"
+                ? setupFaultKeyOf(account.fault, account.way)
+                : connectFaultKeyOf(account.fault),
+            )}
+          </SettingNote>
           <SettingLine label={t("accounts.errorSince")} value={when(connection.updatedAt) ?? undefined} />
         </>
       ) : null}

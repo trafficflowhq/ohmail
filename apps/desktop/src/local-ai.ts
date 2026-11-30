@@ -15,7 +15,7 @@ import { bridgeFetch } from "./bridge-fetch.js";
 /** Where the engine serves this install's own AI settings. Root-relative, like every path here. */
 const AI_PATH = "/local/ai";
 
-export type AiProviderKind = "anthropic" | "openai" | "ollama" | "opencode-go";
+export type AiProviderKind = "anthropic" | "openai" | "ollama" | "opencode-go" | "custom-local";
 
 /** Why the chosen provider cannot answer right now. The engine's word; the pane renders it. */
 export type AiUnavailableReason =
@@ -54,13 +54,20 @@ export interface HostedAiSettings {
   hasKey: boolean;
 }
 
+interface LocalEndpointSettings {
+  baseUrl: string;
+  classifyModel: string;
+  draftModel: string;
+}
+
 export interface LocalAiSettings {
   provider: AiProviderKind | null;
   anthropic: HostedAiSettings;
   openai: HostedAiSettings;
   /** Optional, as the engine declares it: an engine without the Go block omits it. */
   opencodeGo?: HostedAiSettings;
-  ollama: { baseUrl: string; classifyModel: string; draftModel: string };
+  ollama: LocalEndpointSettings;
+  customLocal?: LocalEndpointSettings;
 }
 
 export interface LocalAiStatus {
@@ -73,11 +80,10 @@ export interface LocalAiStatus {
    *
    * OPTIONAL, and the absent case is not the `null` case. `null` says nothing is sent anywhere,
    * which is a claim; an absent member says the engine did not state a destination — what it
-   * answers for a model server that is not this machine — and this window must not put a sentence
-   * on the engine's authority where there is none. Absent is NOT "unknown until it loads": a
-   * status that has not arrived is `null` at the call site, never a status with a missing member.
+   * can return for Ollama at a non-loopback address. Custom Local Endpoint states whether
+   * its configured address is on this machine or another machine.
    */
-  contentGoesTo?: "anthropic" | "openai" | "opencode-go" | "this_machine" | null;
+  contentGoesTo?: "anthropic" | "openai" | "opencode-go" | "this_machine" | "another_machine" | null;
   settings: LocalAiSettings;
   probe: AiProbeReport | null;
   /**
@@ -93,7 +99,8 @@ export interface LocalAiWrite {
   anthropic?: { classifyModel?: string; draftModel?: string; apiKey?: string };
   openai?: { classifyModel?: string; draftModel?: string; apiKey?: string };
   opencodeGo?: { classifyModel?: string; draftModel?: string; apiKey?: string };
-  ollama?: { baseUrl?: string; classifyModel?: string; draftModel?: string };
+  ollama?: Partial<LocalEndpointSettings>;
+  customLocal?: Partial<LocalEndpointSettings>;
 }
 
 /** The engine's error envelope. */
@@ -101,22 +108,21 @@ interface WireError {
   error?: { code?: string; message?: string };
 }
 
-/**
- * The engine's own sentence for a refusal, or a plain one when it did not compose one.
- *
- * Its words and not ours, every time. The engine already says "this install has no durable key, so
- * an API key cannot be stored on this machine" and "a stored API key exists and this install's key
- * does not open it"; each is a different, actionable fact written by the code that made the
- * decision, and a second taxonomy here is how somebody gets told the wrong reason.
- */
-async function refusal(res: Response): Promise<Error> {
-  let said: string | undefined;
-  try {
-    said = ((await res.json()) as WireError).error?.message;
-  } catch {
-    /* Not JSON, or an empty body. The status is all there is. */
+/** Keep the engine's code for refusals the form can translate. */
+export class LocalAiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
   }
-  return new Error(said ?? `the mail engine answered ${res.status}`);
+}
+
+async function refusal(res: Response): Promise<LocalAiError> {
+  let error: WireError["error"];
+  try {
+    error = ((await res.json()) as WireError).error;
+  } catch {
+    /* An unreadable body leaves only the status. */
+  }
+  return new LocalAiError(error?.message ?? `the mail engine answered ${res.status}`, error?.code);
 }
 
 /**
@@ -184,6 +190,7 @@ function vendorName(provider: AiProviderKind | null): string {
     case "anthropic": return "Anthropic";
     case "openai": return "OpenAI";
     case "opencode-go": return "OpenCode Go";
+    case "custom-local": return "Custom Local Endpoint";
     default: return "The chosen provider";
   }
 }

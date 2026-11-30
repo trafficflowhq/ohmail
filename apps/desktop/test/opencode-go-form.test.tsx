@@ -97,7 +97,7 @@ afterEach(async () => {
 });
 
 type BridgeWrite = Record<string, unknown>;
-type WriteResponse = (write: BridgeWrite, previous: LocalAiStatus) => LocalAiStatus;
+type WriteResponse = (write: BridgeWrite, previous: LocalAiStatus) => LocalAiStatus | Uint8Array;
 
 async function render(
   locale: "en" | "de",
@@ -119,7 +119,9 @@ async function render(
       if (method === "PUT" && url === "/local/ai") {
         const write = JSON.parse(body) as BridgeWrite;
         bridge.writes.push(write);
-        bridge.status = respondToWrite(write, bridge.status);
+        const reply = respondToWrite(write, bridge.status);
+        if (reply instanceof Uint8Array) return reply;
+        bridge.status = reply;
         return encode(200, bridge.status);
       }
       return encode(200, bridge.status);
@@ -370,4 +372,37 @@ describe("OpenCode Go in the shared onboarding/settings provider form", () => {
       expect(element.textContent).toContain(cat.aiProvider.goFreePreviewNote);
     },
   );
+});
+
+
+describe("custom endpoint validation in the shared provider form", () => {
+  it.each([
+    ["invalid_ai_endpoint_url", "customBaseUrlError"],
+    ["invalid_ai_endpoint_model", "customModelError"],
+  ] as const)("translates the engine's %s refusal in German", async (code, messageKey) => {
+    const off = initialStatus();
+    const current: LocalAiStatus = {
+      ...off,
+      provider: "custom-local",
+      settings: {
+        ...off.settings,
+        provider: "custom-local",
+        customLocal: { baseUrl: "https://model.example.test/v1", classifyModel: "model-id", draftModel: "model-id" },
+      },
+    };
+    const engineMessage = "The engine reported an invalid value";
+    const { element, writes } = await render("de", current, () =>
+      encode(400, { error: { code, message: engineMessage } }),
+    );
+
+    const save = [...element.querySelectorAll("button")].find((button) =>
+      button.textContent === de.aiProvider.customSaveAndTest
+    );
+    expect(save).toBeTruthy();
+    await act(async () => { save!.click(); });
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(element.textContent).toContain(de.aiProvider[messageKey]);
+    expect(element.textContent).not.toContain(engineMessage);
+  });
 });

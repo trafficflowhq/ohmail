@@ -103,8 +103,7 @@ export interface Verbs {
   /** The letter's tags, by id. */
   readonly tagged: readonly string[];
   /**
-   * The places the letter may be moved to. Only where a list's visit stands: a move to a place writes the sender's
-   * routing, which runs on the list's path; the reader has no runner of its own for it.
+   * The places the letter may be moved to. A move writes the sender's routing through the list's visit or Move handler.
    */
   readonly moves: readonly MoveTarget[];
   /** More than one person besides the sender has the letter: Reply all is a verb of its own. */
@@ -125,10 +124,13 @@ export function useVerbs(
   own: Pick<ThreadReadWiring, "onMarkUnread"> | null,
   latest?: EngineMessage,
   filingMembers: readonly EngineMessage[] = [],
+  moveFrom?: EngineMessage,
 ): Verbs {
-  /* The seam is taken only where an own verb may run: a list's visit runs every verb on the list's path. */
+  /* List verbs use the list's own path. The press seam also serves readers that have no list visit. */
   const press = usePressWhereOn();
   const listMove = useContext(ListMoveContext);
+  const move = listMove && (moveFrom !== undefined || visit === null) ? listMove : null;
+  const moveTarget = move ? (moveFrom ?? message) : message;
   const afterAction = useContext(ListMeetingContext)?.afterAction;
   const { commands, host, route } = useFrame();
   const answer = useAnswer();
@@ -185,13 +187,13 @@ export function useVerbs(
         return;
       }
     }
-    if (visit !== null) {
-      visit.act(action);
+    if (move && moveTarget && action.startsWith("move:")) {
+      afterAction?.(moveTarget);
+      move(moveTarget, action.slice("move:".length) as MoveTarget);
       return;
     }
-    if (listMove && action.startsWith("move:")) {
-      afterAction?.(message);
-      listMove(message, action.slice("move:".length) as MoveTarget);
+    if (visit !== null) {
+      visit.act(action);
       return;
     }
     /* The quick return (`b` on a letter with no booking), where no list's visit runs it: tomorrow at the account's
@@ -214,7 +216,7 @@ export function useVerbs(
     if (acted && !afterAction?.(message) && action === "delete") commands.open(null);
   };
   const tagVerbs = useTagVerbs(message, press);
-  const moves = (visit !== null || listMove !== null) && message !== null ? moveTargetsOf(message) : [];
+  const moves = (visit !== null || move !== null) && moveTarget !== null ? moveTargetsOf(moveTarget) : [];
   const replyAll = hasReplyAll(replyTo, useOwnAddresses());
   const pile = message?.triage?.state;
   const filed = pile === "reply_later" || pile === "set_aside" || pile === "bubbled_up" ? pile : null;

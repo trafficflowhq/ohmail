@@ -115,9 +115,11 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
         place: (m) => {
           const filed = heldPlaces.get(m.id);
           if (filed !== undefined) return placeLabel(filed);
-          const known = placeOf?.has(m.id) === true;
-          const presented = known ? placeOf!.get(m.id)! : m.folder;
-          return known && presented === null ? t("hitHistory") : placeLabel(presented ?? m.folder);
+          const presented = placeOf?.get(m.id);
+          if (presented === null) return t("hitHistory");
+          // Search filters by the stored Screener folder even when the letter presents in Ohbox.
+          if (presented === "INBOX" && m.folder === "ohmail/Screener") return placeLabel(m.folder);
+          return placeLabel(presented ?? m.folder);
         },
         placeOfFolder: (key) => PLACE_LABEL[key] ?? key,
       },

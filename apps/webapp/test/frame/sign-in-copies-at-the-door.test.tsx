@@ -8,6 +8,7 @@
  */
 import { createElement } from "react";
 import { randomUUID } from "node:crypto";
+import { screen } from "@testing-library/dom";
 import { createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -134,7 +135,11 @@ describe("the sign-ins ohmail signed out, in the new shell's notice slot", () =>
 
 function TestBilling() {
   const model = useSubscription(useSubscriptionDoor("acct_A", () => undefined));
-  return createElement(SubscriptionPane, { model, toStorage: null });
+  return createElement(
+    "section",
+    { "aria-label": en.accountSubscription.billing },
+    createElement(SubscriptionPane, { model, toStorage: null }),
+  );
 }
 
 it.each([
@@ -145,7 +150,7 @@ it.each([
   lifecycle = { state, graceUntil: deadline };
   sweeps = [];
   await read();
-  const { el } = await mountShell("#/ohbox", [message("m1")], [], {
+  await mountShell("#/ohbox", [message("m1")], [], {
     accountNotices: true,
     billingSection: createElement(TestBilling),
   });
@@ -154,11 +159,26 @@ it.each([
   expect(manageCalls).toBe(0);
   await act(async () => { button(open)!.click(); });
   expect(window.location.hash).toBe("#/settings/billing");
+  const pane = await screen.findByRole("region", { name: en.accountSubscription.billing });
   const line = en.accountSubscription.organizingUntil.replace("{date}", dayStamp(deadline));
-  await waitFor(() => el.textContent?.includes(line) === true, "the organizing deadline in Billing");
+  await waitFor(() => pane.textContent?.includes(line) === true, "the organizing deadline in Billing");
+  await waitFor(() => button(label, pane) !== null, `the ${label} action in Billing`);
   bindApiOwner("acct_A");
-  await act(async () => { button(label, el)!.click(); });
-  await waitFor(() => el.textContent?.includes(en.settings.subscriptionManageFailed) === true, "the account page refusal");
+  await act(async () => { button(label, pane)!.click(); });
+  await waitFor(() => pane.textContent?.includes(en.settings.subscriptionManageFailed) === true, "the account page refusal");
   expect(manageCalls).toBe(1);
-  expect(el.textContent).toContain(line);
+  expect(pane.textContent).toContain(line);
+  expect(slot()).toContain(line);
+}, 30_000);
+
+/* The compact notice says until when ohmail keeps organizing: "Trial ended" alone reads as if the mail had
+   already stopped, and the date was only one press away in Billing. */
+it.each(["grace", "past_due"] as const)("the %s notice in the frame names the organizing deadline", async (state) => {
+  const deadline = new Date(Date.UTC(2026, 8, 27, 12)).toISOString();
+  lifecycle = { state, graceUntil: deadline };
+  sweeps = [];
+  await read();
+  await mountShell("#/ohbox", [message("m1")], [], { accountNotices: true });
+  await waitFor(() => button(en.frame.connection.act.billing) !== null, "the compact billing notice");
+  expect(slot()).toContain(en.accountLifecycle.organizingUntil.replace("{date}", dayStamp(deadline)));
 }, 30_000);

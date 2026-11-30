@@ -14,7 +14,7 @@
  * A result opens in Search through the frame, which keeps the list mounted.
  * The question asked starts the search mark (`beginSearch`), which the device's first paint ends.
  */
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { addressBook, type AddressBookEntry, type EntityReader, type SearchHit } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
@@ -29,6 +29,9 @@ import { usePresented } from "../reading/presented-mirror.js";
 import { useDayClock } from "../session/day-clock.js";
 import { beginSearch } from "../session/ui-vitals.js";
 import type { Translator } from "../text/translator.js";
+import { matchesFacet } from "./facets.js";
+import { filtersFromLink, narrowingFromLink } from "./link.js";
+import { narrowingMatch } from "./narrowing.js";
 import { useSearchOpen } from "./live-open.js";
 import { useSearchList } from "./search-list.js";
 import type { SearchListInput, SearchListModel } from "./types.js";
@@ -97,18 +100,20 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   const { mailboxes } = useMailState();
   const now = useDayClock(null, own.zone);
   const openId = args.route.open;
-  const linkedQuery = args.route.words.q;
+  const linkedQuery = args.route.words.q ?? (Object.keys(args.route.words).length > 0 ? "" : undefined);
   const [typed, setQuery] = useState(() => linkedQuery ?? own.rememberedQuery.current);
-  const query = linkedQuery ?? typed;
+  // The field follows keystrokes while the browser unwinds the preview entry.
+  const typingFrom = useRef<PlaceLiveArgs["route"]["words"] | null>(null);
+  const query = typingFrom.current === args.route.words ? typed : (linkedQuery ?? typed);
   useEffect(() => {
     if (linkedQuery === undefined) return;
     own.rememberedQuery.current = linkedQuery;
     setQuery(linkedQuery);
   }, [linkedQuery, own.rememberedQuery]);
-  const replaceWords = useStableCallback((words: PlaceLiveArgs["route"]["words"]) => {
+  const replaceWords = useStableCallback((words: PlaceLiveArgs["route"]["words"], open = openId) => {
     args.commands.go(
-      { ...args.route, words },
-      { replace: true, history: openId === null ? undefined : "preview" },
+      { ...args.route, words, open },
+      { replace: true, history: open !== null ? "preview" : openId !== null ? "dismiss-preview" : undefined },
     );
   });
   const onQuery = useStableCallback((q: string) => {
@@ -116,8 +121,12 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     own.rememberedQuery.current = q;
     setQuery(q);
     if (linkedQuery !== undefined || openId !== null) {
-      replaceWords({ ...args.route.words, q });
+      replaceWords({ ...args.route.words, q }, typingFrom.current === args.route.words ? null : openId);
     }
+  });
+  const dismissPreview = useStableCallback(() => {
+    typingFrom.current = args.route.words;
+    replaceWords(args.route.words, null);
   });
   const placeOf = consentView?.placeOf ?? null;
   const [carried, carry] = useState<SearchHit["message"] | null>(null);
@@ -130,6 +139,18 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     (id) => engine.messageIsGone(id),
     carry,
   );
+  const openResult = carried?.id === openId ? carried : null;
+  /* The letter the reader shows: the one opened from the list, or after a reload the mirror's copy the link names. */
+  const openShown =
+    openResult ?? (openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? null));
+  const onRefine = useStableCallback((words: PlaceLiveArgs["route"]["words"]) => {
+    const message = openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? openResult);
+    const matches =
+      message !== null &&
+      filtersFromLink(words, own.t).every((facet) => matchesFacet(message, facet)) &&
+      narrowingMatch(narrowingFromLink(words), openId)(message);
+    replaceWords(words, matches ? openId : null);
+  });
   const people = usePeople(presented, ownAddresses);
   const model = useSearchList({
     engine,
@@ -137,14 +158,14 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     query,
     onQuery,
     onOpen,
-    onRefine: replaceWords,
+    onRefine,
     linkWords: args.route.words,
     openId,
+    openResult: openShown,
     holds: own.holds,
     walkPreview: args.plan.columns === 2,
     closePreview: () => args.commands.open(null, "replace"),
-    dismissPreview: () =>
-      args.commands.go({ ...args.route, open: null }, { replace: true, history: "dismiss-preview" }),
+    dismissPreview,
     onExit: own.exit,
     boxRef: own.boxRef,
     scrollerRef: own.scrollerRef,
@@ -165,7 +186,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   const junk = useMemo(() => junkFolderSaid(mailboxes ?? []), [mailboxes]);
   return {
     model,
-    archiveHit: carried?.id === openId ? carried : null,
+    archiveHit: openResult,
     now,
     placeOf,
     junk,

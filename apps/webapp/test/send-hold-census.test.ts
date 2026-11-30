@@ -7,6 +7,7 @@ import {
   allSendLocks, claimSendLock, holdOf, SEND_LOCK_FORMAT, sendLocksKey, type Hold, type SendLock,
 } from "@ohmail/app-logic/writing/send-lock";
 import { composeRowKey, composeSessionKey, readComposeDraft, writeComposeDraft } from "@ohmail/app-logic/writing/compose";
+import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
 /* `(b)` below reads `discardDraft` as source. The rule it follows — anchor on the DECLARED NAME,
    never on the hook — and the three ways a hook spelling fails are written out in the helper;
    this file used to carry its own copy of it, which was two spellings of one rule. */
@@ -95,7 +96,8 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
   // ELEVEN: the row a reply stored before a door bound its own create's row goes only while free.
   // TWELVE: a dock reads the row its lane last wrote, at its open and while open: one sent from another device ends the lane.
   // ELEVEN AGAIN: writeTo and the mailto seam became one door, `replaceComposer`, which Compose takes too.
-  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 11,
+  // TWELVE AGAIN: orphaned-lane promotion also checks the saved row it may reuse from another tab.
+  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 12,
     "openDraft (above the reply arm, so a held reply takes the held view), replaceComposer (the "
     + "new-letter door: Compose, Write-to, a mail link), the Drafts list's Delete, replySendState (the reply editor's own lane, row "
     + "included), the orphaned-lane promotion (a dead parent's reply becoming a row), the "
@@ -103,12 +105,13 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
     + "reply left, before a press sends from it), accountReplyRow (the draft Reply opens), "
     + "heldLaneRow (the row a promoted lane writes into rather than beside), dropPriorRow (the "
     + "older row a reply's send from its own create's row leaves), and sentElsewhereOf (the row a lane "
-    + "last wrote, sent from another device: read when a dock opens and while one is open)"],
+    + "last wrote, sent from another device: read when a dock opens and while one is open), and "
+    + "orphaned-lane promotion's shared saved row (before reusing it)"],
   [WRITING_PROJECTION, 1, "the projection that feeds the compose's send state"],
 ];
 
 /** The SUM, apart from the rows: a split that loses part of a count cannot pass on the rows alone. */
-const CALL_SITES_TOTAL = 19;
+const CALL_SITES_TOTAL = 20;
 
 describe("the send hold is answered in one place, and every write site asks", () => {
   it("(a) the call-site count per file", () => {
@@ -680,8 +683,11 @@ describe("a compose's ending is written in one place", () => {
     expect(
       codeReleases.length,
       "the doors that replace the message on screen are the only places that forget the binding: "
-      + "the reopen's parked arm, and replaceComposer (Compose, Write-to, a mail link)",
-    ).toBe(2);
+      + "the reopen's parked arm, replaceComposer (Compose, Write-to, a mail link), and the handoff to another window",
+    ).toBe(3);
+    const detach = withoutComments(sliceOfDeclaration(shell, "detachCompose"));
+    expect(detach, "the source editor releases only after the new window takes its binding")
+      .toMatch(/if \(!opened\) return false;\s*if \(draftFrame\.current === frame && autosave\.epochNow\(\) === epoch\) \{\s*autosave\.release\(\);/);
 
     /* The Drafts list's Delete empties every editor bound to the row before the request goes, by
        design (`compose-draft-gone-elsewhere.test.tsx` drives it): a refusal leaves the row in Drafts

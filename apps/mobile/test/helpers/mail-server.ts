@@ -954,7 +954,7 @@ export function mailServer() {
           json(200, { status: "unverified", message: "the transport did not confirm" }, seq);
           return;
         }
-        const answer = { status: "sent", providerMessageId: `pm-${draftSend[1]!}` };
+        const answer = { status: "sent", providerMessageId: `pm-${draftSend[1]!}`, sentDraftId: row.id };
         if (idem !== null) sentByKey.set(idem, answer);
         if (contentClaim) deliveredContent.set(contentOf(row), Date.now());
         drafts.set(row.id as string, { ...row, status: "sent" });

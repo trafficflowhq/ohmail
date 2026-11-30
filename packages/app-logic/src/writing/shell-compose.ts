@@ -1133,17 +1133,21 @@ export function useShellCompose({
 
   useEffect(() => engine.onMessagesRemoved(promoteLanesOf), [engine, promoteLanesOf]);
 
-  /**
-   * A DRAFT THAT ARRIVED ON TOP OF SOMETHING ALREADY WRITTEN, and has not been placed yet.
-   *
-   * It is NOT cleared when the editor closes. The AI action has been spent by the time this
-   * exists, and dropping the result because somebody pressed Escape would be charging for
-   * something and then throwing it away — reopening the reply on that message asks the
-   * question again. It is cleared when the question is answered, and when a send for that
-   * message settles, which is the one moment the draft is genuinely moot.
-   */
-  const [pendingDraft, setPendingDraft] =
-    useState<{ draft: DraftedReply; messageId: string } | null>(null);
+  // An unplaced result belongs to its own reply, even while the user works on another one.
+  const [pendingDrafts, setPendingDrafts] = useState<ReadonlyMap<string, DraftedReply>>(() => new Map());
+  const clearPendingDraft = (messageId: string): void => {
+    setPendingDrafts((drafts) => {
+      if (!drafts.has(messageId)) return drafts;
+      const next = new Map(drafts);
+      next.delete(messageId);
+      return next;
+    });
+  };
+  const pendingDraft = useMemo(() => {
+    if (replyTo === null || replyMode !== "reply") return null;
+    const draft = pendingDrafts.get(replyTo);
+    return draft === undefined ? null : { draft, messageId: replyTo };
+  }, [pendingDrafts, replyMode, replyTo]);
 
   /** Open the reply on `messageId` and put `next` in it — memory, buffer and mobile alike. */
   const placeDraft = useStableCallback((messageId: string, next: RichValue) => {
@@ -1165,12 +1169,9 @@ export function useShellCompose({
   });
 
   /**
-   * The draft arrives. It goes into the editor and nowhere else: no
-   * mutation, nothing sent, no triage state moved — a generated draft is
-   * not an answered message, and the Reply Run's debt is discharged by a
-   * send settling and nothing else (`onSendSettled`); asserted in
-   * `draft-reply-wiring.test.tsx`. An empty editor takes the draft
-   * directly; a non-empty one is asked, and keeps its text until answered.
+   * Put the result in the reply it was made for. If another reply is open,
+   * hold the result until its editor opens. Drafting leaves send and triage
+   * state alone. The Reply Run advances on a settled send.
    */
   const onDraft = useStableCallback((
     draft: DraftedReply, messageId: string, of: "reply" | "letter", draftVersions: DraftVersions | undefined,
@@ -1181,20 +1182,20 @@ export function useShellCompose({
       onComposeFields({ ...composeRef.current, body: draft.text, html: draft.html, aiDraft: draft.aiDraft, draftVersions });
       return;
     }
-    // The FORWARD dock's body is not "existing reply text": when the open editor is the
-    // forward on this message, the reply's own scratch is the honest source.
-    const existing =
-      replyToRef.current === messageId && replyModeRef.current === "reply"
+    const activeReply = replyToRef.current;
+    if (activeReply === null || activeReply === messageId) {
+      // An open forward has its own scratch. Read the saved reply's text in that case.
+      const existing = activeReply === messageId && replyModeRef.current === "reply"
         ? replyBodyRef.current
         : readReplyDraft(messageId, scope);
-    if (isRichEmpty(existing)) {
-      placeDraft(messageId, draft);
-      return;
+      if (isRichEmpty(existing)) {
+        clearPendingDraft(messageId);
+        placeDraft(messageId, draft);
+        return;
+      }
+      placeDraft(messageId, existing);
     }
-    // The reply is opened either way, so the question is asked beside the text it is about
-    // rather than in a dialog over a message that is not on screen.
-    placeDraft(messageId, existing);
-    setPendingDraft({ draft, messageId });
+    setPendingDrafts((drafts) => new Map(drafts).set(messageId, draft));
   });
 
   const draftReply = useDraftReply({ onDraft, wire: draftReplyWire, t });
@@ -1202,12 +1203,9 @@ export function useShellCompose({
   const resolveDraft = useStableCallback((mode: "replace" | "append") => {
     if (!pendingDraft) return;
     const { draft, messageId } = pendingDraft;
-    const existing =
-      replyToRef.current === messageId && replyModeRef.current === "reply"
-        ? replyBodyRef.current
-        : readReplyDraft(messageId, scope);
-    placeDraft(messageId, mode === "replace" ? draft : appendRich(existing, draft));
-    setPendingDraft(null);
+    if (replyToRef.current !== messageId || replyModeRef.current !== "reply") return;
+    placeDraft(messageId, mode === "replace" ? draft : appendRich(replyBodyRef.current, draft));
+    clearPendingDraft(messageId);
   });
 
   /* `null` where the host has no drafter: no offer is drawn, as no control exists. */
@@ -1379,10 +1377,8 @@ export function useShellCompose({
     // The mirror-image of the fwd: guard above: a late REPLY confirmation must not close a
     // FORWARD newly opened on the same message.
     if (!moved) setReplyTo((cur) => (cur === key && replyModeRef.current === "reply" ? null : cur));
-    // A reply to this message has been delivered, so a drafted alternative to it is moot.
-    // This is the ONLY thing that discards an unplaced draft other than answering the
-    // question, because the AI action behind it has already been spent.
-    setPendingDraft((p) => (p?.messageId === key ? null : p));
+    // A delivered reply clears any unplaced draft for that message.
+    clearPendingDraft(key);
     // …and the person's own text kept beside a draft of it is let go with it, unless another draft of it stands now.
     if (!moved) draftReply?.forget(key);
 
@@ -2323,6 +2319,7 @@ export function useShellCompose({
   const autosave = useComposeAutosave({
     engine,
     scope,
+    onRestoredSent: mailSend.reportRestoredSent,
     fields: compose,
     mailboxId: composeMailbox,
     /* A reopened draft whose mailbox cannot send resolves to a substitute; autosave leaves the
@@ -3444,6 +3441,7 @@ export function useShellCompose({
    */
   const abandonCompose = useStableCallback((undo: boolean) => {
     const snapshot = composeRef.current;
+    const closesSentLetter = autosave.elsewhere?.why === "sent" && !autosave.elsewhere.typedSince;
     void (async () => {
       /**
        * CANCEL CANCELS, AND THE SEND IS THE FIRST THING IT CANCELS. A queued send is an intent
@@ -3497,7 +3495,9 @@ export function useShellCompose({
           if (may === true) open();
           else if (may !== false) void may.then((ok) => { if (ok) open(); });
         };
-        toast(t("compose.toastDiscard"), { action: t("ohbox.undo"), duration: UNDO_MS, onAction: back });
+        if (!closesSentLetter) {
+          toast(t("compose.toastDiscard"), { action: t("ohbox.undo"), duration: UNDO_MS, onAction: back });
+        }
       }
       setCompose(EMPTY_COMPOSE);
       clearComposeDraft(scope);
@@ -3819,7 +3819,7 @@ export function useShellCompose({
     detachingCompose,
     closeReply,
     compose,
-    composeEpochNow: autosave.epochNow,
+    composeEpochNow: autosave.editorEpochNow,
     composeHeldBySend,
     composeReopenedSending: composeHandedOff.current && pressedHere,
     composeResumed,

@@ -84,6 +84,8 @@ beforeEach(async () => {
   replaced = [];
   sessionStorage.clear();
   localStorage.clear();
+  // Each case starts on a fresh history entry, without an earlier invite's reload marker.
+  window.history.replaceState(null, "");
   document.cookie = "tf_owner=acct_A; Path=/";
   Object.defineProperty(window, "location", {
     configurable: true,

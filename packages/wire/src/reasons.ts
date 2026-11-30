@@ -15,6 +15,7 @@ import type { CalendarReason } from "./calendar.js";
 export type ServiceErrorCode =
   | "account_erased" | "account_locked" | "account_suspended" | "ai_disabled" | "ai_draft_declined"
   | "ai_draft_failed" | "ai_provider_unavailable" | "ai_unavailable" | "approval_denied"
+  | "invalid_ai_endpoint_model" | "invalid_ai_endpoint_url"
   | "approval_expired" | "approval_used" | "attachment_part_mismatch" | "auto_suggest_required"
   | "body_too_large" | "conflict" | "credential_needed" | "credential_refused"
   | "cross_site_denied" | "csrf_failed" | "cursor_expired" | "db_busy"

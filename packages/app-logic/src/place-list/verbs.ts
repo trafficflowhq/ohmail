@@ -81,6 +81,7 @@ export function usePlaceVerbs(
     tags,
     ownAddresses,
     firstImportDoneAt,
+    mailboxFacts: facts,
     rulesTravel,
     offOhbox: true,
     surface,

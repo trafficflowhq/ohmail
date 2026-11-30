@@ -351,11 +351,13 @@ describe("the AI provider form never sends a key to the vendor it was not typed 
           provider?: string | null;
           anthropic?: { apiKey?: string };
           openai?: { apiKey?: string };
+          customLocal?: NonNullable<LocalAiStatus["settings"]["customLocal"]>;
         };
         const provider = (write.provider ?? null) as LocalAiStatus["provider"];
         const settings = { ...current.settings, provider };
         if (write.anthropic?.apiKey) settings.anthropic = { ...settings.anthropic, hasKey: true };
         if (write.openai?.apiKey) settings.openai = { ...settings.openai, hasKey: true };
+        if (write.customLocal) settings.customLocal = write.customLocal;
         current = {
           ...current,
           provider,
@@ -683,6 +685,93 @@ describe("the AI provider form never sends a key to the vendor it was not typed 
     const el = await render(h(DesktopAiSettings, { door: "cloud" as const }));
     expect(el.textContent?.trim()).toBe("");
   });
+
+  it("shows the destination before saving a keyless endpoint", async () => {
+    const { el, asked } = await paneWith({ ...UNSET, canStoreKey: false });
+
+    await chooseProvider(el, /Custom Local Endpoint/);
+    expect(asked.filter((req) => req.method === "PUT")).toHaveLength(0);
+
+    const byLabel = (label: string) =>
+      [...el.querySelectorAll("label")].find((node) => node.textContent === label)?.control as HTMLInputElement;
+    const url = byLabel(en.aiProvider.customBaseUrlLabel);
+    const model = byLabel(en.aiProvider.customModelLabel);
+    const save = buttonSaying(el, /Save and test endpoint/)!;
+    expect(url.value).toBe("");
+    expect(model.value).toBe("");
+    expect(el.querySelector('input[type="password"]')).toBeNull();
+    expect(save.disabled).toBe(true);
+
+    const baseUrl = "http://model.example.test/v1";
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(url, baseUrl);
+      url.dispatchEvent(new Event("input", { bubbles: true }));
+      setter.call(model, "local-model");
+      model.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(el.textContent).toContain(en.aiProvider.choiceCustomLocalWhyElsewhereHttp.replace("{host}", new URL(baseUrl).host));
+
+    await act(async () => { save.click(); });
+    await settle();
+
+    const writes = asked.filter((req) => req.command === "engine_request" && req.method === "PUT");
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0]!.body)).toEqual({
+      provider: "custom-local",
+      customLocal: { baseUrl, classifyModel: "local-model", draftModel: "local-model" },
+    });
+  });
+
+  it("clears an unfinished hosted key when switching to the custom endpoint form", async () => {
+    const { el, asked } = await paneWith(UNSET);
+
+    await chooseProvider(el, /Anthropic/);
+    await settle();
+    await typeKey(el, KEY);
+    asked.length = 0;
+
+    await chooseProvider(el, /Custom Local Endpoint/);
+    expect(el.querySelector('input[type="password"]')).toBeNull();
+    await chooseProvider(el, /Anthropic/);
+    expect(el.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe("");
+    expect(asked.filter((req) => req.method === "PUT")).toHaveLength(0);
+  });
+
+  it("can forget a saved custom endpoint after choosing no provider", async () => {
+    const baseUrl = "https://model.example.test/v1";
+    const { el } = await paneWith({
+      ...UNSET,
+      settings: {
+        ...UNSET.settings,
+        customLocal: { baseUrl, classifyModel: "local-model", draftModel: "local-model" },
+      },
+    });
+    const forget = buttonSaying(el, /^Forget$/);
+    expect(forget).toBeTruthy();
+    await act(async () => { forget!.click(); });
+    await settle();
+    expect(buttonSaying(el, /^Forget$/)).toBeFalsy();
+  });
+
+  it("offers discovered model IDs when the configured model is missing", async () => {
+    const { el } = await paneWith({
+      ...UNSET,
+      provider: "custom-local",
+      unavailableReason: "unreachable",
+      settings: {
+        ...UNSET.settings, provider: "custom-local",
+        customLocal: { baseUrl: "http://127.0.0.1:1234/v1", classifyModel: "typo", draftModel: "typo" },
+      },
+      probe: { ok: false, reason: "model_absent", detail: null, models: ["actual-model"], at: "2026-01-01T00:00:00.000Z" },
+    });
+    const label = [...el.querySelectorAll("label")].find((node) => node.textContent === en.aiProvider.customModelLabel);
+    const input = label?.control as HTMLInputElement;
+    expect(input.value).toBe("typo");
+    expect(input.list?.querySelector("option")?.value).toBe("actual-model");
+    expect(el.textContent).toContain(en.aiProvider.customModelChoose);
+  });
+
 });
 
 /**

@@ -31,8 +31,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const [pressed, setPressed] = useState<Pressed>(() =>
     linkWords ? filtersFromLink(linkWords, t) : NONE_PRESSED,
   );
-  /* Where the host's server takes a person, the place and the files are two parts of the question, each pressed and
-     let go on its own, and they stand while the words change; elsewhere one facet stands at a time, as it always did. */
+  /* Where the host's server takes a person, the place and the files are two parts of the question. */
   const apart = searchBy === "people";
   const q = useQuestion(searchBy, pressed, linkWords && (() => narrowingFromLink(linkWords)));
   const { narrowing, isNarrowed } = q;
@@ -43,6 +42,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const overviewPeople = usePeopleOverview(engine, searchBy === "people" ? input.people : undefined);
   const [sort, setSort] = useSearchSort(scope, trimmed === "" && isNarrowed);
   const rows = useResultSlots(input, trimmed, sort, pressed, q);
+  const trackPreviewEdit = usePreviewEdit(input, trimmed, rows.openMatches);
   const { store, length, hitAt, similarOn, storeLength } = rows;
   const { walker, rev, ready, passState } = store;
   const storeReady = ready !== null;
@@ -61,7 +61,6 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     walked: storeLength,
     t,
   });
-  // A new query, order or pressed facet is a new question: the cursor starts at the top.
   const asked = `${trimmed}\u0000${sort}\u0000${pressed.map((f) => `${f.group}:${f.label}`).join("\u0001")}\u0000${JSON.stringify(narrowing)}`;
   const cursor = useSearchCursor(
     asked,
@@ -72,7 +71,8 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     },
     input.openId,
   );
-  const win = useStoreWindow(walker, storeReady, storeLength, rev, scrollerRef);
+  const { win, want } = useStoreWindow(walker, storeReady, storeLength, rev, scrollerRef, rows.offset);
+  useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
   const { open, afterAction } = useSearchInteraction(input, {
     open: (hit, entered) => onOpen(hit, searchLink(query, pressed, narrowing), entered),
     length,
@@ -80,6 +80,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     hitAt,
     question: asked,
     win,
+    want,
     present: rows.present,
     unread: narrowing.unread,
     walker: storeReady ? walker : null,
@@ -100,7 +101,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     /* The list's size as a screen reader hears it: the walked slots once the store's last page is in, the count the
        head states while that count is exact, and unknown (-1) until then. */
     setSize: walker.atEnd()
-      ? storeLength
+      ? storeLength + rows.offset
       : pressed.length === 0 && ready?.totalExact === true
         ? Math.max(rows.found, length)
         : -1,
@@ -135,6 +136,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     afterAction,
     type: (typed) => {
       if (!apart) setPressed(NONE_PRESSED);
+      trackPreviewEdit(typed);
       onQuery(typed);
     },
     submit: () => {
@@ -142,6 +144,41 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       if (trimmed.toLowerCase() === "blanc" && length === 0) return;
       if ((trimmed || isNarrowed) && store.available) store.retry();
     },
+  };
+}
+
+function useSearchMembership(
+  openId: string | null | undefined,
+  openMatches: boolean | undefined,
+  storeReady: boolean,
+  walker: StoreSearchWalker,
+  revision: number,
+): void {
+  useEffect(() => {
+    if (openId && storeReady && openMatches === undefined && !walker.atEnd() && !walker.atBound())
+      walker.more();
+  }, [openId, openMatches, storeReady, walker, revision]);
+}
+
+/** Only an edit made with this reader open can dismiss it on the new question's answer. */
+function usePreviewEdit(
+  { openId, searchBy, dismissPreview }: SearchListInput,
+  text: string,
+  matches: boolean | undefined,
+) {
+  const pending = useRef<{ id: string; text: string } | null>(null);
+  useEffect(() => {
+    const edit = pending.current;
+    if (edit === null) return;
+    if (openId !== edit.id) pending.current = null;
+    else if (text === edit.text && matches !== undefined) {
+      pending.current = null;
+      if (!matches) dismissPreview?.();
+    }
+  }, [openId, text, matches, dismissPreview]);
+  return (typed: string) => {
+    const next = wordsAsked(typed, searchBy);
+    if (openId && next !== text) pending.current = { id: openId, text: next };
   };
 }
 
@@ -194,6 +231,7 @@ interface SearchInteraction {
   readonly hitAt: Slots["hitAt"];
   readonly question: string;
   readonly win: ListWindow;
+  readonly want: (start: number, end: number) => void;
   readonly walker: StoreSearchWalker | null;
   readonly waitingForStore: boolean;
   readonly present: (message: EngineMessage) => EngineMessage | null;
@@ -201,7 +239,7 @@ interface SearchInteraction {
 }
 
 function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
-  const { open, length, cursor, hitAt, question, win, walker, present } = list;
+  const { open, length, cursor, hitAt, question, win, want, walker, present } = list;
   const { boxRef, onQuery, onExit, query, t } = input;
   /* RE-ENTRY DOES NOT APPEND: the kept text is selected on mount, so the first key replaces it ("invoicetickets");
      on every change it would swallow live typing's second character. */
@@ -229,7 +267,7 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
       walker === null
         ? () => list.waitingForStore
         : (i) => {
-            if (i < length) walker.want(i, i + 1);
+            if (i < length) want(i, i + 1);
             else if (!walker.atEnd() && !walker.atBound()) walker.more();
             else return false;
             return true;
@@ -243,7 +281,7 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     const row = el.querySelector<HTMLElement>(`[data-index="${i}"]`);
     if (row) revealInScroller(el, row);
     else if (walker !== null) el.scrollTop = win.offsetOf(i);
-    walker?.want(i, i + 1);
+    want(i, i + 1);
   };
   const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);
   const step = (direction: number, start = cursor.at + direction): void => {

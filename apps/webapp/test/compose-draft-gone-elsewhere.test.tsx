@@ -12,10 +12,11 @@ import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
-import { composeSessionId, handOffComposer, readComposeDraft, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
-import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
+import { composeOrigin, composeSessionId, handOffComposer, readComposeDraft, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
+import { COMPOSE_SEND_KEY, composeBufferFingerprint, rememberQueuedSend, sentCopyNotesKey } from "@ohmail/app-logic/writing/mail-send";
 import { claimSendLock, SEND_LOCK_FORMAT, type SendLock } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
+import { noticeRows } from "./_handoff-steps.js";
 import { act, message, messageRow, mountShell, NOW, press, stubDom, unmountAll, waitFor, type DraftShell } from "./_draft-shell.js";
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. */
@@ -94,7 +95,7 @@ async function openThenDeletedElsewhere(): Promise<void> {
 
 /** Close the tab as `pagehide` does, then reopen Compose in a new tab over a mirror where the row is sent. */
 async function reopenSent(
-  subject = "Plans for Friday", mirror: "sent" | "draft" | "empty" = "sent", ownRecord = false,
+  subject = "Plans for Friday", mirror: "sent" | "draft" | "empty" = "sent", ownRecord: "lock" | "receipt" | false = false,
 ): Promise<void> {
   handOffComposer();
   await unmountAll();
@@ -105,11 +106,17 @@ async function reopenSent(
   shell = await mountShell("#/compose", [], mirror === "sent" ? [sent] : mirror === "draft" ? [letter()] : []);
   if (mirror === "sent") return;
   // THIS BROWSER'S OWN SEND, its tab gone before the answer: the record the press wrote, unanswered.
-  if (ownRecord) {
+  if (ownRecord === "lock") {
     claimSendLock({
       v: SEND_LOCK_FORMAT, lane: COMPOSE_SEND_KEY, key: "KEY-OWN", at: Date.now(), draftId: D,
-      fp: "fp-own", session: composeSessionId(OWNER),
+      fp: "fp-own", subject: `draft:${D}`, session: composeSessionId(OWNER) ?? undefined,
+      bfp: composeBufferFingerprint(OWNER) ?? undefined,
     } as SendLock, () => false, OWNER);
+  } else if (ownRecord === "receipt") {
+    rememberQueuedSend(sentCopyNotesKey(OWNER), "queued-letter", composeOrigin(), {
+      draftId: D,
+      fingerprint: composeBufferFingerprint(OWNER),
+    });
   }
   // The send reaches this tab on `/sync`, after it has opened — past the first pause when nothing
   // is bound (the restored form's save waited on the row and ran for nothing).
@@ -268,12 +275,21 @@ describe("a draft sent from another device while this tab was closed, told on /s
   }
 
   it("this browser's own send, its tab gone before the answer, is not another device's: nothing is kept", async () => {
-    await openLetter();
-    await typeSubject("Plans for Friday, as sent");
-    await reopenSent("Plans for Friday, as sent", "draft", true);
-    await pause(AUTOSAVE_DELAY_MS + 400);
-    expect({ creates: saves().filter((m) => (m.draftId ?? null) === null).length, kept: text().includes(compose.sentElsewhereKept ?? "\u0000") },
-      "a send of this browser's was kept as a new draft, and offered again").toEqual({ creates: 0, kept: false });
+    for (const evidence of ["lock", "receipt"] as const) {
+      await openLetter();
+      await typeSubject("Plans for Friday, as sent");
+      await reopenSent("Plans for Friday, as sent", "draft", evidence);
+      await pause(AUTOSAVE_DELAY_MS + 400);
+      expect({ creates: saves().filter((m) => (m.draftId ?? null) === null).length, kept: text().includes(compose.sentElsewhereKept ?? "\u0000") },
+        "a send of this browser's was kept as a new draft, and offered again").toEqual({ creates: 0, kept: false });
+      expect(text()).not.toContain(compose.sentElsewhere);
+      expect(subject()).toBeNull();
+      expect(report() === compose.toastSent || noticeRows().some((line) => line.includes(compose.toastSent!))).toBe(true);
+      await unmountAll();
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      resetComposerForTest();
+    }
   }, 30_000);
 
   it("mirror draft at the reopen, nothing typed since the last save: cleared, no draft made", async () => {

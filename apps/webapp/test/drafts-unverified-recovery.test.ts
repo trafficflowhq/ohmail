@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
+import { sliceOfDeclaration } from "./source-anchor.js";
 
 /*
  * THE COMPOSER'S RECOVERY, READ FROM ITS SOURCE: moved word for word out of `drafts-unverified.test.tsx`, which
@@ -31,8 +32,9 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
     const shell = readFileSync(
       resolve(process.cwd(), "packages/app-logic/src/writing/shell-compose.ts"), "utf8",
     );
-    expect(shell, "the reopen adopts a row without asking whether the message is held")
-      .toMatch(/\} else \{[\s\S]{0,900}autosave\.adopt\((?:d|handle)\.id, seeded(?:, (?:d\.contentRevision \?\? null|handle\.revision))?\);/);
+    const reopen = withoutComments(sliceOfDeclaration(shell, "openDraftWithBody"));
+    expect(reopen, "the reopen adopts a row without first ruling out a hold")
+      .toMatch(/if \(parked\) \{[^{}]*\} else \{\s*if \(handle\.kind === "create"\) autosave\.awaitCreate\(handle\.key, seeded\);\s*else autosave\.adopt\(handle\.id, seeded, recovered\?\.revision \?\? handle\.revision\);/);
     expect(shell, "the recovery seed came back — a row a send may still be delivering is armed "
       + "for deletion again")
       .not.toMatch(/recoverySeed\.current =/);
@@ -128,9 +130,10 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
       .toMatch(/holdOf\(engine, \{\n\s*lane: COMPOSE_SEND_KEY, draftId: held, session: composeSessionId\(owner\.current\),\n\s*\}, owner\.current\)/);
 
     // The parked question is asked BEFORE anything is written to the form.
-    const askedAt = shell.indexOf('const parked = hold.kind !== "free";');
-    const statusAt = shell.indexOf('if (parked) {', askedAt);
-    const seedAt = shell.indexOf("setCompose(seeded);", askedAt);
+    const reopen = withoutComments(sliceOfDeclaration(shell, "openDraftWithBody"));
+    const askedAt = reopen.indexOf('const parked = hold.kind !== "free";');
+    const statusAt = reopen.indexOf('if (parked) {', askedAt);
+    const seedAt = reopen.indexOf("setCompose(recovered?.fields ?? seeded);");
     expect(askedAt, "the parked question is not asked in openDraft at all").toBeGreaterThan(-1);
     expect(statusAt, "there is no parked door").toBeGreaterThan(askedAt);
     expect(
@@ -148,7 +151,7 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
      * Sliced between the parked branch and the `else if`, so an `adopt` or a `release` belonging
      * to another door cannot satisfy it.
      */
-    const body = shell.slice(statusAt, shell.indexOf("} else {", statusAt));
+    const body = reopen.slice(statusAt, reopen.indexOf("} else {", statusAt));
     expect(body, "the parked door was not found").toContain("autosave.release();");
     expect(body, "reopening a parked row adopts it — every autosave PUT would answer 409")
       .not.toContain("autosave.adopt(");

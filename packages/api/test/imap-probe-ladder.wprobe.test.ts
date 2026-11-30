@@ -283,6 +283,24 @@ describe("makeImapProbe — the ladder, the consent gate, the suggestion", () =>
     });
   });
 
+  it("the consented plaintext login reports the folders it listed, as every other success does", async () => {
+    const factory = (config: ImapConfig): ProbeDialer => ({
+      connect: async () => {
+        if (config.secure) throw refusedPort();
+        if (!config.allowInsecure) throw noStartTls();
+      },
+      close: async () => { /* nothing held */ },
+      listFolders: async () => ["INBOX", "Archive", "Sent"],
+    });
+    const probe = makeImapProbe(fakeDeps(LAN), { adapterFactory: factory, countFolders: true });
+    const verdict = await probe({
+      accountId: "a", address: "u@vanity.example", imap: { ...CRED, allowInsecure: true },
+    });
+    expect(verdict).toEqual({
+      verdict: "ok", proven: { host: CRED.host, port: 143, secure: false, insecure: true }, folders: 3,
+    });
+  });
+
   it("a no-TLS server on the home network is OFFERED the consent, and nothing plaintext is dialled", async () => {
     const { factory, dialled } = scriptedFactory(async (c) => {
       if (c.secure) throw refusedPort();

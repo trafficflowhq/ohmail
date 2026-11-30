@@ -78,6 +78,7 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
   return (
     <ContactCard
       open
+      portal
       onClose={close}
       anchor={anchor}
       label={t("place.keyCard")}

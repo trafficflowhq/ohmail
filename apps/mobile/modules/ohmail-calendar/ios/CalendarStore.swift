@@ -64,6 +64,44 @@ struct CalendarWidgetData: Codable {
   let week: [CalWeekMark]?
 }
 
+struct CalendarFaceData {
+  let date: Date
+  let data: CalendarWidgetData?
+  let link: URL?
+
+  var calendar: Calendar {
+    var value = Calendar.current
+    if let zone = data?.zone, let timeZone = TimeZone(identifier: zone) { value.timeZone = timeZone }
+    return value
+  }
+
+  var day: Date { calendar.startOfDay(for: date) }
+  var next: CalendarWidgetData.Event? {
+    let now = date.timeIntervalSince1970 * 1000
+    return data?.events.first { Double($0.begins) > now }
+  }
+  var remaining: [CalendarWidgetData.Event] {
+    guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+    let now = date.timeIntervalSince1970 * 1000
+    let end = next.timeIntervalSince1970 * 1000
+    return (data?.events ?? []).filter { Double($0.ends ?? $0.begins) > now && Double($0.begins) < end }
+  }
+  var dayLineEvents: [CalendarWidgetData.Event] {
+    let start = day.timeIntervalSince1970 * 1000
+    guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+    let end = tomorrow.timeIntervalSince1970 * 1000
+    return (data?.events ?? []).filter { event in
+      Double(event.begins) < end &&
+        (Double(event.begins) >= start || Double(event.ends ?? event.begins) > start)
+    }
+  }
+
+  func todayCaption(german: Bool) -> String {
+    if dayLineEvents.isEmpty { return german ? "Heute nichts." : "Nothing today." }
+    return german ? "Heute nichts mehr." : "Nothing more today."
+  }
+}
+
 enum CalendarStore {
   static let dirName = "ohcal"
   static let liveName = "ohcal-live"

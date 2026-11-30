@@ -68,7 +68,7 @@ export interface CalendarWriteDrainInput {
   /** The port's connection for this turn: its sign-in is the turn's, and is gone when the turn is. */
   readonly connection: Connection;
   /** Opens the owned destination using the same account binding as a normal provider turn. */
-  readonly moveDestination?: (calendarId: string) => Promise<import("./personal-transfer.js").TransferCalendar | null>;
+  readonly moveDestination?: (calendarId: string, checkAccess: boolean) => Promise<import("./personal-transfer.js").TransferCalendar | "retry" | null>;
   readonly signal: AbortSignal;
 }
 /** A provider's own wish to be left alone, as it answered a write: its word, and how long. */

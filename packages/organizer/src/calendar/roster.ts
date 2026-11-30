@@ -11,9 +11,9 @@
  */
 import { and, asc, eq, gt, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { calConnections } from "@trafficflow/db";
-import { canRetryLegacyLookup, unboundPool, type CalendarPool } from "./connection.js";
+import { hasSavedCalendars, unboundPool, type CalendarPool } from "./connection.js";
 import type { DueConnection } from "./types.js";
-import { CALDAV_LEGACY_LOOKUP_FAULTS, CALDAV_LEGACY_SHARED_FAULTS, ROSTER_EXCEPT_MAX } from "./words.js";
+import { CALDAV_DISCOVERY_CEILING_MS, CALDAV_LEGACY_LOOKUP_FAULTS, ROSTER_EXCEPT_MAX } from "./words.js";
 
 /** This process's share of the accounts, as the worker's own roster rule writes it for a column. */
 export type ShardRule = (accountId: typeof calConnections.accountId) => SQL | undefined;
@@ -24,15 +24,13 @@ const dueAt = (now: Date): SQL | undefined => and(
   or(isNull(calConnections.nextPollAt), lte(calConnections.nextPollAt, now)),
 );
 
-/** Old fixed-day faults had no listing schedule marker. They are eligible even late in their wait. */
+/** Old fixed-day faults had no listing schedule marker. Wake once, even late in the hold. */
 const legacyAt = (now: Date): SQL | undefined => and(
   eq(calConnections.provider, "caldav"), eq(calConnections.status, "failing"),
   inArray(calConnections.errorCode, [...CALDAV_LEGACY_LOOKUP_FAULTS]),
   isNull(calConnections.listToken), gt(calConnections.nextPollAt, now),
+  sql`${calConnections.nextPollAt} > ${calConnections.updatedAt} + make_interval(secs => ${CALDAV_DISCOVERY_CEILING_MS / 1000})`,
 );
-
-const retryLegacyLookup = (pool: CalendarPool, row: { id: string; accountId: string; errorCode: string | null }) =>
-  canRetryLegacyLookup(pool, row, CALDAV_LEGACY_SHARED_FAULTS.includes(row.errorCode ?? ""));
 
 /** A lookup can wake independently of an event hold. If the row was parked, its new time wins. */
 const lookupDue = (now: Date): SQL<boolean> => sql<boolean>`(
@@ -60,7 +58,7 @@ export async function loadDueConnections(
     const remaining = limit - due.length;
     const rows = await db.select({
       id: calConnections.id, accountId: calConnections.accountId, provider: calConnections.provider,
-      status: calConnections.status, nextPollAt: calConnections.nextPollAt, errorCode: calConnections.errorCode, lookupDue: lookup,
+      status: calConnections.status, nextPollAt: calConnections.nextPollAt, lookupDue: lookup,
     }).from(calConnections)
       .where(and(
         or(dueAt(now), lookup, legacyAt(now), eq(calConnections.status, "removing")),
@@ -72,7 +70,7 @@ export async function loadDueConnections(
     if (rows.length === 0) break;
     for (const row of rows) {
       const { id, accountId, provider, status, nextPollAt, lookupDue } = row;
-      if (status === "removing" || lookupDue || nextPollAt === null || nextPollAt <= now || await retryLegacyLookup(pool, row)) {
+      if (status === "removing" || lookupDue || nextPollAt === null || nextPollAt <= now || await hasSavedCalendars(pool, row)) {
         due.push({ id, accountId, provider, status: status as DueConnection["status"] });
       }
     }
@@ -95,11 +93,11 @@ export async function dueAmong(pool: CalendarPool, now: Date, ids: readonly stri
   const db = unboundPool(pool);
   const among = inArray(calConnections.id, [...ids]);
   const rows = await db.select({
-    id: calConnections.id, accountId: calConnections.accountId, nextPollAt: calConnections.nextPollAt, errorCode: calConnections.errorCode,
+    id: calConnections.id, accountId: calConnections.accountId, nextPollAt: calConnections.nextPollAt,
   }).from(calConnections).where(and(among, or(dueAt(now), legacyAt(now))));
   const due = new Set<string>();
   for (const row of rows) {
-    if (row.nextPollAt === null || row.nextPollAt <= now || await retryLegacyLookup(pool, row)) due.add(row.id);
+    if (row.nextPollAt === null || row.nextPollAt <= now || await hasSavedCalendars(pool, row)) due.add(row.id);
   }
   return due;
 }

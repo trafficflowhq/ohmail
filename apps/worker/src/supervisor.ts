@@ -200,6 +200,7 @@ export async function runWorkerSupervised(
       maxMs, staleCycleMaxMs, stuckCycleMaxMs, pollIntervalMs: config.pollIntervalMs,
       heartbeatStalledSince,
       watchIdleCycle: stats !== undefined,
+      hasAttachedMailbox: stats?.hasAttachedMailbox ?? false,
       quarantined: stats?.unserved.quarantined ?? 0,
       ...causes,
     };

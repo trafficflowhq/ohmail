@@ -4,7 +4,7 @@
  * one in front is gone, the order stands again.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { NoticeSlot } from "@ohmail/ui/base";
+import { NoticeSlot, slotOrder } from "@ohmail/ui/base";
 import type { NoticeStore } from "./notice-store.js";
 import { useText, useTextPending } from "../text/index.js";
 
@@ -43,6 +43,13 @@ export function NoticeHost({
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const standing = front !== undefined && notices.some((n) => n.id === front);
+  const visibleId = slotOrder(notices, standing ? front : undefined)[0]?.id;
+  const presented = notices.find((notice) => notice.id === visibleId)?.onPresented;
+  useEffect(() => {
+    if (!presented) return;
+    const frame = requestAnimationFrame(presented);
+    return () => cancelAnimationFrame(frame);
+  }, [presented]);
 
   useEffect(() => {
     if (front !== undefined && !standing) setFront(undefined);
@@ -58,7 +65,7 @@ export function NoticeHost({
     <>
       <NoticeSlot
         place={place}
-        notices={notices.map((notice) => {
+        notices={notices.map(({ onPresented, ...notice }) => {
           if (!notice.collapsible) return notice;
           const collapsed = staysFolded(folded.get(notice.id), notice.failedSendIds);
           return {

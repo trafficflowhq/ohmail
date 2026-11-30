@@ -3,6 +3,7 @@
  * pressed facet). A new question drops the old one's pages; an answer for a question since edited is never read.
  */
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -164,10 +165,17 @@ export function useStoreWindow(
   storeLength: number,
   rev: number,
   scrollerRef: RefObject<HTMLElement | null>,
-): ListWindow {
-  const win = useListWindow({ scrollerRef, count: storeLength });
+  offset: number,
+): { win: ListWindow; want: (start: number, end: number) => void } {
+  const win = useListWindow({ scrollerRef, count: storeLength + offset });
+  const want = useCallback(
+    (start: number, end: number) => {
+      if (storeReady && end > offset) walker.want(Math.max(0, start - offset), end - offset);
+    },
+    [walker, storeReady, offset],
+  );
   useEffect(() => {
-    if (storeReady) walker.want(win.visibleStart, win.visibleEnd);
-  }, [walker, storeReady, win.visibleStart, win.visibleEnd, rev]);
-  return win;
+    want(win.visibleStart, win.visibleEnd);
+  }, [want, win.visibleStart, win.visibleEnd, rev]);
+  return { win, want };
 }

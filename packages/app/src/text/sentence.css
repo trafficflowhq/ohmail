@@ -5,6 +5,7 @@
 
 .way-said-trail {
   max-inline-size: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--f-display);
   font-weight: var(--w-display);
   font-size: var(--t-ui);

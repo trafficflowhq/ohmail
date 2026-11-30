@@ -389,7 +389,9 @@ it("uses the editor's midnight time in a live draft ending at the next day", asy
     await editor.waitFor();
     expect(await editor.getByLabel("Start time").inputValue()).toBe("23:00");
     expect(await editor.getByLabel("End time").inputValue()).toBe("00:00");
-    expect(await editor.getByRole("button", { name: "next day" }).isVisible()).toBe(true);
+    const endDate = editor.getByRole("button", { name: "End date" });
+    expect(await endDate.isVisible()).toBe(true);
+    expect(await endDate.textContent()).toContain("11");
   } finally {
     await page.close();
   }
@@ -613,7 +615,11 @@ it.each(["light", "dark"])(
       await captureRange(page, "month", scheme);
       await page.mouse.up();
       await editor.waitFor();
-      expect(await editor.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe("true");
+      expect(await editor.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe(
+        "false",
+      );
+      expect(await editor.getByLabel("Start time").inputValue()).toBe("09:00");
+      expect(await editor.getByLabel("End time").inputValue()).toBe("10:00");
       expect(await editor.getByRole("button", { name: "End date" }).textContent()).toContain("17");
     } finally {
       await page.close();

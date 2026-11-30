@@ -38,6 +38,8 @@
   <string name="ohcal_widget_more">+%d</string>
   <string name="ohcal_widget_to_answer">To answer</string>
   <string name="ohcal_widget_nothing">Nothing</string>
+  <string name="ohcal_widget_today_free">Nothing today.</string>
+  <string name="ohcal_widget_today_finished">Nothing more today.</string>
   <string name="ohcal_widget_month">Month</string>
   <string name="ohcal_widget_today">Today</string>
   <string name="ohcal_widget_week">Week</string>

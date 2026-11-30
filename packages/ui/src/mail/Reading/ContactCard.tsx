@@ -17,6 +17,8 @@ export interface ContactCardProps {
   onClose: () => void;
   /** The name that was pressed. Left out: the card comes up from the foot. */
   anchor?: MenuProps["anchor"];
+  /** Put a long card above the list's own clipping and overlay layers. */
+  portal?: MenuProps["portal"];
   /** The card's name, said to a screen reader. */
   label: string;
   onKey?: MenuProps["onKey"];
@@ -84,6 +86,7 @@ export function ContactCard(props: ContactCardProps) {
     id,
     onClose,
     anchor,
+    portal,
     label,
     onKey,
     closeWhenFull,
@@ -105,6 +108,7 @@ export function ContactCard(props: ContactCardProps) {
       open={open}
       id={id}
       modal={goes !== undefined || closeWhenFull !== undefined}
+      portal={portal}
       onClose={onClose}
       anchor={anchor}
       label={label}

@@ -15,7 +15,7 @@ import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
 import { draftsList, IndexedDbMirrorStore, INLINE_DRAFT_WRITE_TYPE, OUTBOX_TYPE } from "@ohmail/client-engine";
-import { typeInto } from "./fixtures/rich-editor-driver";
+import { editorOf, typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
 import {
   act, DraftServer, fillForward, FORWARD_PARTS, letterVerb, message, mountShell, NOW, press, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
@@ -87,6 +87,31 @@ async function openThenSentElsewhere(): Promise<void> {
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); setStorageOwner(OWNER); stubDom(); });
 afterEach(async () => { await unmountAll(); resetStorageOwnerForTest(); });
 
+it("keeps the typing position when the draft is deleted just as a new line starts", async () => {
+  const { readComposeDraft } = await import("@ohmail/app-logic/writing/compose");
+  const opening = "First line.\nSecond line.";
+  shell = await mountShell("#/drafts", [], [letter({ body: `${opening}\nClosing line.` })]);
+  await openFridayDraft();
+  const surface = () => within(composer()!).getByRole("textbox", { name: messages.write.text });
+  await waitFor(() => surface().textContent?.includes("Closing line.") === true, "the saved lines");
+  await act(async () => {
+    const editor = editorOf(surface());
+    editor.commands.setTextSelection(opening.length + 1);
+    editor.commands.keyboardShortcut("Enter");
+  });
+  expect(readComposeDraft(OWNER).body).toBe(`${opening}\n\nClosing line.`);
+  shell.remote.push({ type: "draft", op: "delete", id: D, seq: 0, updatedAt: NOW.toISOString(), entity: null });
+  await act(async () => { await shell.engine.syncOnce(); });
+  await waitFor(() => text().includes(compose.deletedElsewhere!), "the deletion notice");
+  await act(async () => {
+    editorOf(surface()).commands.insertContent("Third line.");
+  });
+  const continued = `${opening}\nThird line.\nClosing line.`;
+  expect(readComposeDraft(OWNER).body).toBe(continued);
+  await waitFor(() => saves().length > 0, "the replacement saved");
+  expect(saves()[0]).toMatchObject({ draftId: null, body: continued });
+}, 30_000);
+
 describe("a draft sent from another device while it is open here", () => {
   it("says so at once, and stops promising to save", async () => {
     await openThenSentElsewhere();
@@ -137,6 +162,18 @@ describe("a draft sent from another device while it is open here", () => {
     expect(discard, "Discard did not say the letter was already sent").not.toBeNull();
     await press(discard, "Discard");
     expect(shell.sent.filter((m) => m.kind === "draft_discard")).toEqual([]);
+  }, 30_000);
+
+  it("closing an unchanged sent letter offers no Undo that could recover it as a draft", async () => {
+    await openThenSentElsewhere();
+    const before = saves().length;
+    await press(button(`Discard. ${compose.cancelWhatSentElsewhere}`), "close the sent letter");
+    expect(composer()).toBeNull();
+    const undo = within(shell.el).queryByRole("button", { name: "Undo" });
+    if (undo) await press(undo, "Undo closing the letter");
+    expect(composer()).toBeNull();
+    expect(undo).toBeNull();
+    expect(saves()).toHaveLength(before);
   }, 30_000);
 
   it("a reload brings nothing back as a draft: the unchanged sent letter leaves this browser's buffer", async () => {

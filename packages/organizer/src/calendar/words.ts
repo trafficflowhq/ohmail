@@ -143,14 +143,10 @@ export const WORD_PLAN: Readonly<Record<CalendarSyncFault, WordAct>> = {
   provider_off: "off",
 };
 
-/** Transport faults could leave a fixed-day hold during either discovery or an event read. */
-export const CALDAV_LEGACY_SHARED_FAULTS: readonly string[] = [
-  "address_invalid", "address_not_allowed", "port_not_allowed", "host_changed", "too_many_redirects", "redirect_invalid",
-];
-
-/** Fixed-day discovery faults from the principal, calendar homes or home listings. */
+/** Fixed-day faults stored before CalDAV marked discovery deadlines. */
 export const CALDAV_LEGACY_LOOKUP_FAULTS: readonly string[] = [
-  "no_service", "unreadable", "forbidden", "not_found", "too_large", ...CALDAV_LEGACY_SHARED_FAULTS,
+  "no_service", "unreadable", "forbidden", "not_found", "too_large",
+  "address_invalid", "address_not_allowed", "port_not_allowed", "host_changed", "too_many_redirects", "redirect_invalid",
 ];
 
 /** Does this word act on the whole connection (and end the turn), or on one calendar? */

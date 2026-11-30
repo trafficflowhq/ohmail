@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { OhmailEngine, type EngineAdapter, type SyncChange } from "@ohmail/client-engine";
-import type { EngineMessage } from "@ohmail/wire";
+import {
+  OhmailEngine, SCREENER_WAITING_PAGE_ID, SCREENER_WAITING_TYPE, type EngineAdapter, type SyncChange,
+} from "@ohmail/client-engine";
+import type { EngineMessage, ScreenerWaitingPageDTO } from "@ohmail/wire";
 import { act, message, mountShell, NOW, press, storeWith, stubDom, unmountAll, waitFor } from "../_draft-shell.js";
 import { mountSeat, unmountSeat } from "../_ohbox-1-seat.js";
 import { typeInto } from "../fixtures/rich-editor-driver";
@@ -34,6 +36,44 @@ it("an older Screener hit opens that held letter within Search", async () => {
   expect(reading.querySelector('[data-conv-id="newest"]')).toBeNull();
   expect(row()?.querySelector(".oh-row[data-open]")).not.toBeNull();
 }, 60_000);
+
+it("labels an older search result with the Place filter that finds it", async () => {
+  const held = message("held-invoice", {
+    folder: "ohmail/Screener",
+    subject: "Ceramic invoice",
+    from: { name: "Potter", address: "potter@example.invalid" },
+    date: "2026-09-25T08:00:00Z",
+  });
+  const inbox = message("inbox-invoice", { subject: "Ceramic delivery" });
+  const store = await storeWith([held, inbox], []);
+  const page: ScreenerWaitingPageDTO = {
+    id: SCREENER_WAITING_PAGE_ID, kind: "page", total: 0, nextCursor: null, inFlight: [], ask: 1, rows: 0,
+  };
+  await store.commitLocal([{ type: SCREENER_WAITING_TYPE, id: page.id, entity: page }], []);
+  const shell = await mountShell("#/search?q=ceramic", [held, inbox], [], { store });
+
+  const ui = within(shell.el);
+  const row = (id: string) => shell.el.querySelector(`[data-hit="${id}"]`);
+  const place = (id: string) => row(id)?.querySelector(".oh-where")?.textContent;
+  await waitFor(() => !!row(held.id) && !!row(inbox.id), "both invoices in Search");
+  const initialPlace = place(held.id);
+  expect(place(inbox.id)).toBe("Ohbox");
+
+  const pick = async (label: string) => {
+    await press(ui.getByRole("button", { name: "Place" }), "Place");
+    const menu = within(ui.getByRole("menu", { name: "Place" }));
+    await press(menu.getByRole("menuitem", { name: label }), label);
+  };
+  await pick("Ohbox 1");
+  await waitFor(() => !row(held.id) && !!row(inbox.id), "only the Ohbox result");
+  await press(ui.getByRole("button", { name: "Ohbox", pressed: true }), "clear Ohbox");
+  await pick("Screener 1");
+  await waitFor(() => !!row(held.id) && !row(inbox.id), "only the Screener result");
+
+  expect({ initial: initialPlace, filtered: place(held.id) }).toEqual({
+    initial: "Screener", filtered: "Screener",
+  });
+}, 20_000);
 
 it("holds the Search reader filing controls after the reply it sent is confirmed", async () => {
   const source = message("source", { subject: "Kiln delivery", threadId: "shared", unread: false });

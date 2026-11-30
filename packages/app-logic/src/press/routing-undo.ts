@@ -164,7 +164,9 @@ export interface RoutingUndo {
   /** The subject a press is about — what {@link RoutingUndo.undo} takes. */
   subjectOf: (address: string) => string;
   /** Take the press on this subject back: the intent is dropped, nothing was sent. */
-  undo: (subject: string) => boolean;
+  undo: (subject: string, pressId?: string) => boolean;
+  /** Keep the projection for the letters this press still stands over. */
+  retainMessages: (subject: string, pressId: string, ids: ReadonlySet<string>) => void;
   /** Start this subject's window again from now, when its offer reaches the screen. */
   restart: (subject: string) => boolean;
   /** Where held presses are showing their mail — composed into the presentation reader. */
@@ -468,12 +470,17 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
       if (!out.held) notes.current.delete(press.id);
       return out;
     }, [window_]),
-    undo: useCallback((subject: string) => {
-      landingHold.drop(subject);
-      const out = window_.undo(subject);
-      recompute();
+    undo: useCallback((subject: string, pressId?: string) => {
+      const out = window_.undo(subject, pressId);
+      if (out || pressId === undefined) {
+        landingHold.drop(subject);
+        recompute();
+      }
       return out;
     }, [window_, landingHold, recompute]),
+    retainMessages: useCallback((subject: string, pressId: string, ids: ReadonlySet<string>) => {
+      window_.retainMessages(subject, pressId, ids);
+    }, [window_]),
     restart: useCallback((subject: string) => window_.restart(subject), [window_]),
   };
 }

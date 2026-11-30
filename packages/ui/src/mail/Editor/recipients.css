@@ -401,14 +401,13 @@
     width: var(--oh-recipients-chip);
   }
 
-  /* On a narrow sheet the place to type stays beside one person; with the keys in it, it takes a line of its own. */
+  /* On a narrow sheet the place to type can stay beside a recipient chip. */
   :root[data-touch="1"] .oh-recipients-flow:has(.oh-recipients-person) .oh-recipients-in {
     min-width: var(--oh-recipients-in-touch);
   }
 
-  :root[data-touch="1"]
-    .oh-recipients-flow:has(.oh-recipients-person)
-    .oh-recipients-type:has(.oh-recipients-in:focus) {
+  /* Keep the row in place as a press moves focus from the field to Cc Bcc. */
+  :root[data-touch="1"] .oh-recipients-flow:has(.oh-recipients-person) .oh-recipients-type:focus-within {
     flex-basis: 100%;
   }
 
