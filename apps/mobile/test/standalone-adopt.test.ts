@@ -184,6 +184,8 @@ interface DoorLog {
   organizer: {
     organizing: boolean; heldBy: string | null; reason: string | null;
     releaseRequestedAt: string | null;
+    unreadableReason?: string | null;
+    unreadableSince?: string | null;
   };
   /**
    * A GATE THE TWO VERBS AWAIT BEFORE THEY SETTLE — `null` means they answer at once.
@@ -1883,6 +1885,30 @@ describe("one standing instruction, and a press replaces it rather than racing i
     expect(log.resumed, "the gate waited for a poll").toBe(1);
     expect(organizerInstruction()).toBe("running");
     expect(claimHere(standaloneHere()!, organizerInstruction()).k).toBe("ours");
+  });
+
+  it("names a folder refusal discovered after consent at Connect", async () => {
+    const log = doorLog();
+    const door = fakeDoor(log);
+    log.organizer = { organizing: false, heldBy: null, reason: null, releaseRequestedAt: null };
+    const resume = door.resume.bind(door);
+    door.resume = async () => {
+      const served = await resume();
+      log.organizer = {
+        ...log.organizer,
+        unreadableReason: "organizer_folders_unavailable",
+        unreadableSince: new Date().toISOString(),
+      };
+      return served;
+    };
+    holdStandaloneDoor(door);
+    startOrganizerSession(standaloneLaunchGeneration(), sessionDeps(door, phaseLog()));
+
+    await expect(pressConsentHere(async () => "authorized")).resolves.toBe("organizer_folders_unavailable");
+    expect(log.resumed).toBe(1);
+    const claim = claimHere(standaloneHere()!, organizerInstruction());
+    expect(claim).toMatchObject({ k: "blocked", reason: "organizer_folders_unavailable" });
+    expect(mayStartHere(claim)).toBe(false);
   });
 
   it("a consent the door refuses for a live holder claims nothing, and the panel names the holder", async () => {
