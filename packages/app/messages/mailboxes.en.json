@@ -628,6 +628,7 @@
     "setupMenu": "Setup",
     "welcomeRing": "Ring the doorbell",
     "myMailboxes": "My mailboxes.",
+    "addMailbox": "Add a mailbox",
     "readerTag": "Reader",
     "connectedTag": "Connected",
     "elsewhereSay": "{name} organizes this one.",

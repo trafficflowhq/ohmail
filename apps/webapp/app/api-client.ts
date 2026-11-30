@@ -1848,6 +1848,9 @@ export const auth = {
   /** Another link for the SESSION's own address. Takes no recipient, by design; the mail is in `locale`. */
   resendVerification: (locale?: "de" | "en") =>
     api<{ ok: true }>("/auth/verify-email/resend", { method: "POST", body: locale ? { locale } : {} }),
+  /** Public signup resend. The server answers identically for every address and password pair. */
+  resendPublicVerification: (b: { email: string; password: string; locale?: "de" | "en" }) =>
+    api<{ ok: true }>("/auth/verify-email/resend-public", { method: "POST", body: b }),
 
   login: (b: { email: string; password: string }) =>
     api<LoginResult>("/auth/login", { method: "POST", body: b }),

@@ -482,7 +482,7 @@ describe("the mailbox step is the one connect form, and the mode is the route's,
     });
   }
 
-  it("an add's new row is written into the run's address by a replace; the typed password is held nowhere after", async () => {
+  it("an add returns to the mailbox list, where another can be added before Continue", async () => {
     const wire = fakeDoor({ connect: [{ ok: true, value: { mailboxId: id("mbx-2"), address: null } }] });
     const s = stage({
       verbs: verbs(),
@@ -493,10 +493,12 @@ describe("the mailbox step is the one connect form, and the mode is the route's,
     await settle();
     typed();
     await settle();
-    expect(s.address.writes).toEqual([{ next: "#/first-run/add?mailbox=mbx-2", how: "replace" }]);
+    expect(s.address.writes).toEqual([{ next: "#/first-run/add?mailbox=mbx-2&list=1", how: "replace" }]);
+    act(() => s.address.visit("#/first-run/add?mailbox=mbx-2&list=1"));
     act(() => s.facts.set(ground({ rows: [{ ...MAILBOX, id: id("mbx-2") }] })));
     await settle();
-    expect(heading()).toContain(O.organizeLast.split("<window>")[0]!.trim());
+    expect(heading()).toContain(O.myMailboxes.replace(/\.$/, ""));
+    expect(screen.getByRole("button", { name: O.addMailbox })).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(MARKER);
     expect([...document.querySelectorAll("input")].some((i) => i.value.includes(MARKER))).toBe(false);
   });

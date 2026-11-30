@@ -23,38 +23,46 @@ export function MailboxStep(props: StepProps): ReactNode {
   const { run, say } = props;
   const mailbox = run.facts.mailbox === null ? null : run.mailbox;
   if (mailbox !== null)
-    return (
-      <StepForm run={run} submit={run.acts.forward}>
-        <Page
-          {...stepTop(run, say, { back: true, mailboxScreen: 3 })}
-          columns={2}
-          material={
-            <DoorSheet kind="facts">
-              {(run.rows ?? [mailbox]).map((row) => (
-                <SettingLine
-                  key={row.id}
-                  label={row.address}
-                  tag={
-                    /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
+    if (!run.add || run.list)
+      return (
+        <StepForm run={run} submit={run.acts.forward}>
+          <Page
+            {...stepTop(run, say, { back: true, mailboxScreen: 3 })}
+            columns={2}
+            material={
+              <DoorSheet kind="facts">
+                {(run.rows ?? [mailbox]).map((row) => (
+                  <SettingLine
+                    key={row.id}
+                    label={row.address}
+                    tag={
+                      /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
                        only connected. */
-                    row.organizerRole === "reader" && row.organizedBy != null
-                      ? say("onboarding.readerTag")
-                      : row.id === mailbox.id && !row.unreachable
-                        ? say("onboarding.connectedTag")
-                        : undefined
-                  }
-                />
-              ))}
-            </DoorSheet>
-          }
-          acts={<Next label={say("onboarding.continue")} />}
-        >
-          <Sentence size="xl" level={1} end="hot">
-            {say("onboarding.myMailboxes")}
-          </Sentence>
-        </Page>
-      </StepForm>
-    );
+                      row.organizerRole === "reader" && row.organizedBy != null
+                        ? say("onboarding.readerTag")
+                        : row.id === mailbox.id && !row.unreachable
+                          ? say("onboarding.connectedTag")
+                          : undefined
+                    }
+                  />
+                ))}
+              </DoorSheet>
+            }
+            acts={
+              <>
+                <Button kind="two" onPress={run.acts.addMailbox}>
+                  {say("onboarding.addMailbox")}
+                </Button>
+                <Next label={say("onboarding.continue")} />
+              </>
+            }
+          >
+            <Sentence size="xl" level={1} end="hot">
+              {say("onboarding.myMailboxes")}
+            </Sentence>
+          </Page>
+        </StepForm>
+      );
   if (run.lagging)
     return (
       <StepForm run={run} submit={run.wait.retry}>

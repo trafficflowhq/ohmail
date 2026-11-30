@@ -127,6 +127,9 @@ function mailboxOf(query: string): string | null {
   const named = (new URLSearchParams(query).get("mailbox") ?? "").trim();
   return named === "" ? null : named;
 }
+function listOf(query: string): boolean {
+  return new URLSearchParams(query).get("list") === "1";
+}
 
 function hasLetterId(id: unknown): id is string {
   return typeof id === "string" && id !== "" && id !== "null" && id !== "undefined";
@@ -175,7 +178,9 @@ function placeOf(path: string, query: string): Route {
     const words: Record<string, string> = {};
     if (path !== "first-run") words.how = path.slice("first-run/".length);
     const mailbox = mailboxOf(query);
+    const list = listOf(query);
     if (mailbox !== null) words.mailbox = mailbox;
+    if (list) words.list = "1";
     return route("ohbox", { stage: { id: "firstRun", words } });
   }
   if (path === "search") {
@@ -203,15 +208,19 @@ export function routeOf(fragment: string): Route {
   return { ...found, ...selection, ...(fromDrafts ? { words: { draftReturnLetter: selection.open } } : {}) };
 }
 
-const named = (mailbox: string | undefined) =>
-  mailbox === undefined ? "" : `?mailbox=${encodeURIComponent(mailbox)}`;
+const named = (mailbox: string | undefined, list = false) => {
+  const query = mailbox === undefined ? new URLSearchParams() : new URLSearchParams({ mailbox });
+  if (list) query.set("list", "1");
+  const text = query.toString();
+  return text === "" ? "" : `?${text}`;
+};
 
 export function fragmentOf(to: Route): string {
   if (to.stage?.id === "calSetup") return `#/cal/${CALENDAR_STAGE_HEAD}${queryOf(to.stage.words)}`;
   if (isCalendarPlace(to.place)) return calendarFragmentOf(to.place, to);
   if (to.stage?.id === "firstRun") {
     const how = to.stage.words.how;
-    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox)}`;
+    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox, to.stage.words.list === "1")}`;
   }
   const tail =
     hasLetterId(to.open) && LISTS_LETTERS.has(to.place) ? `/${to.wholeThread ? "t" : "m"}/${to.open}` : "";
