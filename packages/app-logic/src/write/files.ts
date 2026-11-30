@@ -370,9 +370,11 @@ export function useLetterFiles(input: LetterFilesInput): LetterFiles {
       live.level.current = next;
       setLevelState(next);
       setNotes({ ...QUIET, scope: live.list.current.length > 0 });
-      void requalify(live, pictures, next);
+      const names = live.list.current.map((attachment) => attachment.filename);
+      const pending = begin(names.length > 0 ? names : ["attachment"]);
+      void requalify(live, pictures, next).finally(pending.end);
     },
-    [pictures, live],
+    [begin, pictures, live],
   );
 
   return { attaching, notes, level, used: totalBytes(list), add, remove, setLevel };
