@@ -16,6 +16,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly replyUnconfirmed?: boolean;
   readonly retryWriteId?: string;
   readonly failedCreate?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
+  /** A local CalDAV create is still settling and may receive an immediate move. */
+  readonly pendingCreate?: true;
   readonly invitation?: import("../reader/InvitationLetterCard.js").InvitationLetterProps;
   /** The account's own answer to this day, where it gave one; `apart`: a day of a series answered otherwise than the series. */
   readonly said?: { readonly answer: "accepted" | "tentative" | "declined"; readonly apart: boolean };
@@ -102,10 +104,12 @@ export function faceOf(
   const checkingReply = o.writes.replyUnconfirmed === true;
   const answer =
     checkingReply || replyUnconfirmed ? o.record.myAnswer : (o.record.mailAnswer ?? o.record.myAnswer);
-  const failedCreate =
-    connection?.provider === "caldav" && (!o.record.uid || o.record.uid.startsWith("pending:"))
-      ? refusal
-      : null;
+  // A local or provider-pending create has no refusal yet. Keep it movable while the
+  // provider settles, and reserve the recovery card for an actual create refusal.
+  const pendingShape =
+    connection?.provider === "caldav" && (!o.record.uid || o.record.uid.startsWith("pending:"));
+  const pendingCreate = pendingShape && refusal === null;
+  const failedCreate = pendingShape && refusal !== null ? refusal : null;
   const status =
     replyUnconfirmed || checkingReply
       ? { text: words.replyUnconfirmed, failed: false }
@@ -138,6 +142,7 @@ export function faceOf(
     status,
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
+    ...(pendingCreate && { pendingCreate: true as const }),
     ...(!failedCreate &&
       (conflict
         ? { conflict }
