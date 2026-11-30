@@ -315,3 +315,19 @@ calendarEditAndDragCases(() => browser);
 calendarMonthRangeCases();
 calendarTimedTripCases(() => browser);
 calendarBrowserCases();
+
+it("keeps the phone new-event sheet above the software keyboard", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await openCalRestPage(page, "screen=month&viewport");
+    await page.evaluate(() => document.documentElement.style.setProperty("--kb", "300px"));
+    await page.getByRole("button", { name: "New event", exact: true }).click();
+    const sheet = page.locator(".oh-qa-wrap");
+    await browserExpect(sheet).toBeVisible();
+    const box = await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844 - 299);
+  } finally {
+    await page.close();
+  }
+}, 20_000);
