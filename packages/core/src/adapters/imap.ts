@@ -2150,16 +2150,20 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return true;
   }
 
-  private organizerFolderAccess(folder: string): OrganizerFolderAccess {
+  private organizerFolderAccess(folder: string, { allowMissingOnSelect = false } = {}): OrganizerFolderAccess {
     const check = (): void => {
       if (!this.retryOrganizerFolder(folder)) throw this.organizerFolderError();
     };
-    const attempt = async <T>(command: () => Promise<T>): Promise<T> => {
+    const attempt = async <T>(command: () => Promise<T>, allowMissing = false): Promise<T> => {
       check();
       try {
         return await command();
       } catch (err) {
-        if (this.deferOrganizerFolder(folder, err)) throw this.organizerFolderError(err);
+        // ImapFlow sets mailboxMissing after confirming the failed SELECT with LIST.
+        const missing = (err as { mailboxMissing?: boolean } | null)?.mailboxMissing === true;
+        if (!(allowMissing && missing) && this.deferOrganizerFolder(folder, err)) {
+          throw this.organizerFolderError(err);
+        }
         throw err;
       }
     };
@@ -2167,7 +2171,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       check,
       create: attempt,
       select: async (command) => {
-        const result = await attempt(command);
+        const result = await attempt(command, allowMissingOnSelect);
         this.organizerFolderRetry.delete(folder);
         return result;
       },
@@ -3459,7 +3463,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     this.assertUsable();
     this.learnedDelimiter();
     return makeProfileIo(this.client as unknown as ProfileImapClient, (c) => this.toServerPath(c), identity, {
-      folderAccess: this.organizerFolderAccess(META_FOLDER),
+      // A reader can look for settings before the first organizer creates the metadata folder.
+      folderAccess: this.organizerFolderAccess(META_FOLDER, { allowMissingOnSelect: true }),
     });
   }
 
