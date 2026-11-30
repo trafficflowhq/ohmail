@@ -94,6 +94,61 @@ export async function checkPhoneDayDraftHours(bench: Bench) {
   }
 }
 
+export async function checkMonthViewSwitch(bench: Bench) {
+  const { page, go, fixture } = await browserPerson(bench, false);
+  const cases = [
+    {
+      day: fixture.date,
+      month: new Date(fixture.date).toLocaleDateString("en-US", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }),
+    },
+    { day: "2030-08-14", month: "August 2030" },
+  ];
+  const sizes = [
+    { width: 1440, height: 900 },
+    { width: 1100, height: 700 },
+    { width: 960, height: 560 },
+  ];
+  try {
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      for (const target of cases) {
+        for (const source of ["day", "week", "year"] as const) {
+          await go(`#/cal/${source}/${target.day}`);
+          await page.getByRole("button", { name: "Month", exact: true }).click();
+          await expect.poll(() => pageRoute(page)).toBe(`#/cal/month/${target.day}`);
+          await expect(page.locator("h1.oh-calhead-title")).toContainText(target.month);
+          const month = page.locator(".oh-mo-weeks[data-run]");
+          const visibleDays = () =>
+            month.evaluate((element) => {
+              const viewport = element.getBoundingClientRect();
+              return [...element.querySelectorAll<HTMLElement>("[data-cal-drop-day]")]
+                .filter((cell) => {
+                  const bounds = cell.getBoundingClientRect();
+                  return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+                })
+                .map((cell) => cell.dataset.calDropDay);
+            });
+          await expect
+            .poll(() => visibleDays().then((days) => days.some((day) => day?.startsWith(target.day.slice(0, 7)))))
+            .toBe(true);
+          await page.setViewportSize({ width: size.width - 80, height: size.height - 40 });
+          await expect.poll(() => pageRoute(page)).toBe(`#/cal/month/${target.day}`);
+          await expect(page.locator("h1.oh-calhead-title")).toContainText(target.month);
+          await expect
+            .poll(() => visibleDays().then((days) => days.some((day) => day?.startsWith(target.day.slice(0, 7)))))
+            .toBe(true);
+        }
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkDayDragHours(browser: CalendarBrowser, day: string) {
   const { page, go } = browser;
   const home = calendarHome("day", day, browser.phone);
