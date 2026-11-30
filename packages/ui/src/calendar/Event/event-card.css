@@ -74,11 +74,14 @@
   }
   /* Edit, and where there is nothing to edit the same place says why. */
   .oh-ecard-head-actions {
+    position: absolute;
+    top: var(--s2);
+    right: var(--oh-ecard-beside);
     display: flex;
     justify-content: flex-end;
     gap: var(--s1);
-    padding-inline-end: var(--oh-ecard-beside);
-    margin-block-end: var(--s1);
+    margin: 0;
+    padding: 0;
   }
   .oh-ecard-head:has(.oh-ecard-head-actions) .oh-ecard-why {
     position: static;
@@ -155,6 +158,16 @@
     white-space: pre-line;
   }
   .oh-ecard-head:has(.oh-ecard-head-actions) > .oh-ecard-title:not(.oh-ecard-title-input) {
+    box-sizing: border-box;
+    inline-size: calc(100% - (var(--oh-ecard-beside) + var(--h-s) + var(--s1)));
+    padding-inline-end: 0;
+  }
+  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(2)) > .oh-ecard-title:not(.oh-ecard-title-input) {
+    inline-size: calc(100% - (var(--oh-ecard-beside) + (var(--h-s) * 2) + var(--s1)));
+    padding-inline-end: 0;
+  }
+  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(3)) > .oh-ecard-title:not(.oh-ecard-title-input) {
+    inline-size: calc(100% - (var(--oh-ecard-beside) + (var(--h-s) * 3) + (var(--s1) * 2)));
     padding-inline-end: 0;
   }
   .oh-ecard-title-input {
@@ -176,11 +189,15 @@
   }
   .oh-ecard-head[data-act="edit"] > .oh-ecard-title {
     --oh-ecard-title-room: calc(88px + var(--oh-ecard-beside));
-    padding-right: var(--oh-ecard-title-room);
+    box-sizing: border-box;
+    inline-size: calc(100% - var(--oh-ecard-title-room));
+    padding-right: 0;
   }
   .oh-ecard-head[data-act="why"] > .oh-ecard-title {
     --oh-ecard-title-room: calc(100px + var(--oh-ecard-beside));
-    padding-right: var(--oh-ecard-title-room);
+    box-sizing: border-box;
+    inline-size: calc(100% - var(--oh-ecard-title-room));
+    padding-right: 0;
   }
   .oh-ecard-when {
     margin-top: var(--s1);
@@ -453,12 +470,21 @@
     top: var(--oh-ecard-grab-space);
     right: var(--s3);
   }
+  .oh-ecard[data-frame="sheet"] .oh-ecard-head-actions {
+    top: var(--oh-ecard-grab-space);
+    right: calc(var(--s3) + var(--oh-ecard-beside));
+  }
   .oh-ecard[data-frame="sheet"] .oh-ecard-title {
     --oh-ecard-title-room: calc(var(--h-s) + var(--s2));
     padding-right: var(--oh-ecard-title-room);
     font-size: var(--t-head);
     font-variation-settings: var(--opsz-l);
     line-height: 1.12;
+  }
+  .oh-ecard[data-frame="sheet"]
+    .oh-ecard-head:has(.oh-ecard-head-actions)
+    > .oh-ecard-title:not(.oh-ecard-title-input) {
+    padding-right: 0;
   }
   .oh-ecard[data-frame="sheet"][data-editing] > .oh-ecard-head {
     padding: var(--oh-ecard-grab-space) var(--s5) var(--s2);

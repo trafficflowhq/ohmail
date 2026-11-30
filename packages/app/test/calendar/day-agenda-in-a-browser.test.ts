@@ -176,6 +176,69 @@ it.each([
   },
 );
 
+it("keeps the event title on the card's top line beside its controls", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await openCalRestPage(page, "screen=invitations&viewport&open=ev-techcheck");
+    const card = page.getByRole("dialog", { name: "Tech check, main hall" });
+    const heading = card.getByRole("heading", { name: "Tech check, main hall" });
+    const actions = card.locator(".oh-ecard-head-actions .oh-button");
+    await browserExpect(heading).toBeVisible();
+    await browserExpect.poll(() => actions.count()).toBeGreaterThan(0);
+    const header = await card.locator(":scope > .oh-ecard-head").first().boundingBox();
+    const title = await heading.boundingBox();
+    const controls = await actions.nth(0).boundingBox();
+    expect(header).not.toBeNull();
+    expect(title).not.toBeNull();
+    expect(controls).not.toBeNull();
+    expect(title!.y - header!.y).toBeLessThan(16);
+    expect(Math.abs(title!.y - controls!.y)).toBeLessThan(8);
+
+    await page.close();
+    const longPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await openCalRestPage(longPage, "screen=day&viewport&state=long-title&open=garden-orientation");
+      const longCard = longPage.getByRole("dialog", {
+        name: "Autumn field work planning and volunteer orientation for the north garden",
+      });
+      const longHeading = longCard.getByRole("heading");
+      const edit = longCard.getByRole("button", { name: "Edit" });
+      await browserExpect(longHeading).toBeVisible();
+      await browserExpect(edit).toBeVisible();
+      const longBox = await longHeading.boundingBox();
+      const editBox = await edit.boundingBox();
+      expect(longBox).not.toBeNull();
+      expect(editBox).not.toBeNull();
+      expect(longBox!.height).toBeGreaterThan(longBox!.width / 3);
+      expect(longBox!.x + longBox!.width).toBeLessThanOrEqual(editBox!.x - 1);
+    } finally {
+      await longPage.close();
+    }
+  } finally {
+    if (!page.isClosed()) await page.close();
+  }
+});
+
+it("keeps a phone event title and details in the sheet header", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  try {
+    await openCalRestPage(page, "screen=day&viewport&device=phone&state=long-title&open=garden-orientation");
+    const card = page.locator('.oh-ecard[data-frame="sheet"]');
+    const heading = card.getByRole("heading");
+    const when = card.locator(".oh-ecard-when");
+    const box = await card.boundingBox();
+    const titleBox = await heading.boundingBox();
+    expect(box).not.toBeNull();
+    expect(titleBox).not.toBeNull();
+    expect(await heading.isVisible()).toBe(true);
+    expect(await when.isVisible()).toBe(true);
+    expect(titleBox!.y).toBeLessThan(box!.y + 60);
+    expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(box!.y + box!.height);
+  } finally {
+    await page.close();
+  }
+});
+
 it("keeps the open invitation facts within the tablet panel", async () => {
   const page = await browser.newPage({ viewport: { width: 1032, height: 1100 }, hasTouch: true });
   try {
