@@ -19,14 +19,6 @@ function anchorOfRows(): SQL<Date | null> {
   return sql<Date | null>`coalesce(max(${mailboxes.organizerParkedAt}), max(${mailboxes.syncBlockedSince}) filter (where ${mailboxes.syncBlockedReason} = 'account_closed'))`;
 }
 
-/** Spend a closure on the mailbox row while restoring any unresolved filing restriction. */
-export function reopenedSyncBlockSet() {
-  return {
-    syncBlockedReason: sql`case when ${mailboxes.organizerFolderBlockSince} is not null then 'organizer_folders_unavailable' end`,
-    syncBlockedSince: mailboxes.organizerFolderBlockSince,
-  };
-}
-
 /** A `reopened` row nobody has been told yet. The door's tell reads it too, so it is spelled once. */
 export function untoldCatchUpWhere(): SQL {
   return sql`${accountLifecycleNotices.sentAt} = ${accountLifecycleNotices.anchor}`;

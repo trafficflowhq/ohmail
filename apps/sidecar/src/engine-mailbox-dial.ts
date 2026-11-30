@@ -2,7 +2,7 @@ import { ImapConnectionClosedError } from "@trafficflow/core/adapters/imap";
 import { recordSpecialFolders } from "@trafficflow/core/adapters/drizzle-repo";
 import { PlaintextDialRefused } from "@trafficflow/api/local";
 import { breachSetAside } from "@ohmail/organizer/dead-letter";
-import { LeaseUnavailableError, writeDoorOf, leaseBlockReason, organizerFoldersUnavailable } from "@ohmail/organizer/lease";
+import { LeaseUnavailableError, writeDoorOf, leaseBlockReason } from "@ohmail/organizer/lease";
 import { firstPageDoorArmed } from "./first-page-gate.js";
 import type { LocalRosterRow } from "./identity.js";
 import { releaseOwnClaim } from "./engine-local-services.js";
@@ -87,14 +87,9 @@ export function dialSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
           // complete rather than a failed launch, exempted BY CLASS as the hosted worker does. The login is
           // KEPT — it is the connection the next poll asks over and the one non-throwing exit here with
           // further work to do.
-          let permitted = false;
-          const previousBlock = box.organizer;
+          let permitted: boolean;
           try {
-            permitted = await box.serialize(box.mayOrganize).catch(async (err: unknown) => {
-              if (!organizerFoldersUnavailable(err)) throw err;
-              await box.noteOrganizerFoldersUnavailable(previousBlock);
-              return false;
-            });
+            permitted = await box.serialize(box.mayOrganize);
           } catch (err) {
             if (!(err instanceof LeaseUnavailableError)) throw err;
             await box.shrinkRefusedMeta(err, conn);
@@ -209,15 +204,9 @@ export function dialSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
                Creating somebody else's `ohmail/*` tree through a connection this sequence never
                gated is the defect the cycles were fixed for, on the launch path. */
             box.assertSameConnection(gen, conn);
-            try {
-              await conn.ensureFolders(writeDoorOf({ lease: box.leasePermit }));
-              box.foldersEnsured = true;
-            } catch (err) {
-              if (!organizerFoldersUnavailable(err)) throw err;
-              await box.noteOrganizerFoldersUnavailable(previousBlock);
-              await box.releaseFolderLimitedClaim(gen, conn);
-              permitted = false;
-            }
+            await conn.ensureFolders(writeDoorOf({ lease: box.leasePermit }));
+            // See {@link foldersEnsured}: the poll's own call must not repeat what this just did.
+            box.foldersEnsured = true;
           }
           // Mail 0065: discover the provider's own \Junk and \Trash and write them down. The
           // hosted worker's attach hook, mirrored here because the LOCAL engine is its own attach
@@ -258,19 +247,9 @@ export function dialSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
           try {
             // `permitted`, the answer THIS launch's gate gave — the launch is a pass like any
             // other and its drain runs under the role that pass read.
-            const { inboundDrained } = await box.serialize(() => box.settledDrain(100, gen, conn, permitted));
-            if (permitted && conn.organizerFoldersNeedCheck?.()) {
-              await box.noteOrganizerFoldersUnavailable(previousBlock);
-              await box.releaseFolderLimitedClaim(gen, conn);
-            } else if (inboundDrained && box.organizerFolderBlockPending
-              && !conn.organizerFoldersNeedCheck?.() && box.organizer.unreadableSince === null) {
-              await box.setOrganizerFolderBlock(null);
-            }
+            await box.serialize(() => box.settledDrain(100, gen, conn, permitted));
           } catch (err) {
-            if (organizerFoldersUnavailable(err)) {
-              await box.noteOrganizerFoldersUnavailable(previousBlock);
-              if (permitted) await box.releaseFolderLimitedClaim(gen, conn);
-            } else if (fetchRefused(err)) box.noteFetchRefused(err);
+            if (fetchRefused(err)) box.noteFetchRefused(err);
             else if (drainFailureKeepsTheLogin(err)) drainError = err;
             else throw err;
           }

@@ -1,12 +1,10 @@
-import { and, eq, ne, sql } from "drizzle-orm";
-import { closeStoodDownAppointments, mailboxes, type MailboxDisabledReason, type Tx } from "@trafficflow/db";
+import { closeStoodDownAppointments, type MailboxDisabledReason, type Tx } from "@trafficflow/db";
 import { sweepScheduledSendFiles } from "@trafficflow/services/mail";
 import { withMinted } from "@trafficflow/core/adapters/organizer-lease";
 import { arrivalBackfill, type ArrivalBackfill } from "./arrival-backfill.js";
 import type { LocalRosterRow } from "./identity.js";
 import type { SidecarConfig } from "./engine-types.js";
 import { WallWait } from "./engine-reconnect.js";
-import { releaseOwnClaim } from "./engine-local-services.js";
 import type { EngineScope } from "./engine-scope.js";
 import type { MailboxScope } from "./engine-mailbox-scope.js";
 
@@ -135,42 +133,7 @@ export function stateSection(scope: EngineScope, box: MailboxScope, config: Side
        * pass loses a newer renewal, and the cost is a flip early by one pass's duration.
        */
       box.lastLeaseRenewalAt = null;
-      // A block from a prior process can only be cleared after a complete scan.
-      box.organizerFolderBlockPending = true;
-      box.setOrganizerFolderBlock = async (since) => {
-        const reason = "organizer_folders_unavailable";
-        await scope.db.update(mailboxes).set({
-          syncBlockedReason: since === null ? null : reason,
-          syncBlockedSince: since,
-          organizerFolderBlockSince: since,
-        }).where(and(
-          eq(mailboxes.id, mb.id), eq(mailboxes.accountId, scope.world.accountId), ne(mailboxes.status, "disabled"),
-          since === null ? eq(mailboxes.syncBlockedReason, reason)
-            : sql`(${mailboxes.syncBlockedReason} is distinct from ${reason} or ${mailboxes.organizerFolderBlockSince} is null)`,
-        ));
-        box.organizerFolderBlockPending = since !== null;
-      };
-      box.noteOrganizerFoldersUnavailable = async (previous) => {
-        const firstRefusal = previous.unreadableReason === "organizer_folders_unavailable" ? previous.unreadableSince
-          : box.organizer.unreadableReason === "organizer_folders_unavailable" ? box.organizer.unreadableSince : null;
-        const since = firstRefusal === null ? scope.now() : new Date(firstRefusal);
-        box.organizer = {
-          ...box.organizer,
-          organizing: false,
-          unreadableSince: since.toISOString(),
-          unreadableReason: "organizer_folders_unavailable",
-        };
-        box.leasePermit = { noLease: "not_supplied" };
-        box.foldersEnsured = false;
-        await box.setOrganizerFolderBlock(since);
-      };
-      box.releaseFolderLimitedClaim = async (gen, conn) => {
-        box.assertSameConnection(gen, conn);
-        await releaseOwnClaim(conn, scope.installId, mb.id, {
-          current: box.leaseNonce, minted: box.leaseMinted,
-        }, scope.log, "the claim could not be released after the server refused an organizer folder",
-        config.leaseStaleAfterMs);
-      };
+      /** The server's stamp on the claim the last gate wrote; null when it gave none or did not organize. */
       box.claimServerAt = null;
       /** The arrival times this store lost, asked a page per drain (the phone only), in the drain's upkeep. */
       const arrivals: ArrivalBackfill | null = config.arrivalBackfill === undefined ? null : arrivalBackfill({

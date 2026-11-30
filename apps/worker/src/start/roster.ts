@@ -45,7 +45,7 @@ export function rosterSection(scope: WorkerScope): void {
       // ── THE CATCH-UP'S DATE, RECORDED BEFORE THIS PASS SPENDS IT (cloud 0040) ──────────────
       //
       // An account reading open whose rows still carry the park or the `account_closed` block has
-      // just reopened, and this pass spends both before or when the mailbox reattaches. The door dates
+      // just reopened, and this pass clears both (the promotion, then the pass end). The door dates
       // its catch-up note from them, so the anchor is planted untold first. A FAILED plant defers the
       // spend: that account's rows skip the resume and the block clear, and the next pass plants
       // again. Erased is final and defers nothing. Bound: a persistent write fault on the notices
@@ -80,20 +80,6 @@ export function rosterSection(scope: WorkerScope): void {
       // marked issues no statement.
       for (const m of selected) {
         if (plantOwed.has(m.accountId)) continue;
-        if (m.syncBlockedReason === "account_closed") {
-          try {
-            const reopened = await clearMailboxSyncBlock(scope.forAccount(m.accountId).db, m.mailboxId, {
-              fence: scope.fence, reason: "account_closed",
-            });
-            // Use the restored block on the first attach. A concurrent update will be read next pass.
-            if (!reopened) continue;
-            m.syncBlockedReason = reopened.syncBlockedReason;
-            m.syncBlockedSince = reopened.syncBlockedSince;
-          } catch (err) {
-            scope.log.error("mailbox_sync_block_write_failed", { mailboxId: m.mailboxId, accountId: m.accountId, err });
-            continue;
-          }
-        }
         if (m.organizerParkedAt === null || m.organizerRole !== "reader" || m.organizeConsentedAt === null
           || m.releaseRequestedAt !== null || m.takeoverAuthorizedAt !== null) continue;
         const now = new Date();
@@ -282,7 +268,6 @@ export function rosterSection(scope: WorkerScope): void {
       const toSchedule: EnabledMailbox[] = [];
       for (const mb of served) {
         if (scope.stopped) return;
-        if (mb.syncBlockedReason === "account_closed") continue;
         const attached = scope.runtimes.get(mb.mailboxId);
         // One still attached under another account waits for its cycle to end it (above): nothing
         // of this row is written into it.
@@ -408,7 +393,11 @@ export function rosterSection(scope: WorkerScope): void {
         });
       }
 
-      // The parked rows ride along so this pass records account_closed before deleting push subscriptions.
+      // LAST in the pass, and the only place `sync_blocked_reason` is written. See below.
+      // The parked rows ride along (mail 0124): they are filtered out of `selected` by
+      // construction, and the writer below is what puts `account_closed` on them — and what
+      // clears it, because an un-parked account's rows re-enter `selected` with no bucket; the
+      // catch-up's date was planted at the top of this pass, and a failed plant defers the clear.
       await reconcileSyncBlocks([...selected, ...roster.parked], plantOwed);
 
       // Push rows go with the block, after it is written: idempotent, and only for an account
@@ -427,7 +416,7 @@ export function rosterSection(scope: WorkerScope): void {
     }
 
     /**
-     * The roster's writer of sync blocks. One place reads the buckets,
+     * The single writer of `sync_blocked_reason` (mail 0029). One place reads the three buckets,
      * compares elapsed time against ONE threshold, and writes or clears. The catch arms above only
      * RECORD, and that split is the design: an arm that decided for itself would need its own grace,
      * its own fenced write and its own idea of when to clear — three copies in the three places least
@@ -451,9 +440,6 @@ export function rosterSection(scope: WorkerScope): void {
           ?? scope.awaitingCreds.get(mb.mailboxId)
           ?? scope.capDropped.get(mb.mailboxId)
           ?? scope.readLimited.get(mb.mailboxId);
-        if (mb.syncBlockedReason === "account_closed" && block?.reason !== "account_closed") continue;
-        if (mb.syncBlockedReason === "organizer_folders_unavailable"
-          && block?.reason !== "organizer_folders_unavailable" && block?.reason !== "account_closed") continue;
         try {
           // `>=`, so a grace of 0 writes on the first observation — which is what the roster guards
           // configure. The narrowing is written inline rather than hoisted into a `due` boolean
@@ -478,16 +464,12 @@ export function rosterSection(scope: WorkerScope): void {
             if (mb.syncBlockedReason !== reason) {
               scope.log.warn("mailbox_sync_blocked", {
                 mailboxId: mb.mailboxId, accountId: mb.accountId, syncBlockedReason: reason,
-                reason: reason === "organizer_folders_unavailable"
-                  ? "mail keeps syncing while the server refuses an organizer folder"
-                  : "this process is NOT syncing this mailbox and the row now says so — " +
+                reason: "this process is NOT syncing this mailbox and the row now says so — " +
                   "status is unchanged, no error is recorded, and no retry backoff is earned",
               });
             }
           } else if (!block?.reason && mb.syncBlockedReason !== null) {
-            if (await clearMailboxSyncBlock(scope.forAccount(mb.accountId).db, mb.mailboxId, {
-              fence: scope.fence, reason: mb.syncBlockedReason,
-            })) {
+            if (await clearMailboxSyncBlock(scope.forAccount(mb.accountId).db, mb.mailboxId, { fence: scope.fence })) {
               scope.log.info("mailbox_sync_block_cleared", {
                 mailboxId: mb.mailboxId, accountId: mb.accountId,
                 reason: "this mailbox is being served again, or is no longer ours to serve",

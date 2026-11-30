@@ -570,7 +570,6 @@ export async function organizeHere(
       return { kind: "refused", reason: refuse("organizeHereStillLooking") };
     }
     /* The gate refused for a reason fixed on the server or the phone's clock: the desktop row's words. */
-    if (code === "organizer_folders_unavailable") return { kind: "refused", reason: refuse("phoneStateOrganizerFoldersUnavailable") };
     if (code === "meta_folder_full") return { kind: "refused", reason: refuse("phoneStateMetaFolderFull") };
     if (code === "meta_undeletable") return { kind: "refused", reason: refuse("phoneStateMetaUndeletable") };
     if (code === "mailbox_full") return { kind: "refused", reason: refuse("phoneStateMailboxFull") };

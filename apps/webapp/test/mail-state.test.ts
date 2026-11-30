@@ -602,18 +602,6 @@ describe("the precedence ladder", () => {
     expect(s.minutes).toBe(7);
   });
 
-  it("reports a disconnected mail server ahead of paused filing", () => {
-    const s = deriveMailState(inputs({
-      mailboxes: [mailbox({
-        status: "error",
-        errorCode: "connect",
-        syncBlockedReason: "organizer_folders_unavailable",
-        syncBlockedSince: new Date(NOW - 60_000).toISOString(),
-      })],
-    }));
-    expect(s).toMatchObject({ key: "mailboxError", errorCode: "connect" });
-  });
-
   it("mailboxError names the code, and outranks progress", () => {
     const s = deriveMailState(inputs({
       mailboxes: [mailbox({ status: "error", errorCode: "auth" })],

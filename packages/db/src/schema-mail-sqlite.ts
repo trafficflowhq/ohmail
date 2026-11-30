@@ -395,7 +395,6 @@ export const mailboxes = sqliteTable("mailboxes", {
   organizedThrough: integer("organized_through", { mode: "timestamp_ms" }),
   /** Mail 0169 — the last instant this row said another install held it; see the pg twin. LAST for 0111's reason. */
   heldElsewhereUntil: integer("held_elsewhere_until", { mode: "timestamp_ms" }),
-  organizerFolderBlockSince: integer("organizer_folder_block_since", { mode: "timestamp_ms" }),
 }, (t) => ({
   // Mail 0161: the list read, the caller's mailboxes in id order. Prebuilt CONCURRENTLY on a server.
   ixIdAccount: uniqueIndex("mailboxes_id_account_uq").on(t.id, t.accountId),

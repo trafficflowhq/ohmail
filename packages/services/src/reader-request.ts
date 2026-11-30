@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import {
   insertOrganizerRequest, insertOrganizerRequestSet, readRequestEligibility, readAccountErasedAt,
-  assertOrganizerRole, AccountErasedError, OrganizedElsewhereError, OrganizerFoldersUnavailableError, MailboxNotFoundError, mailboxes,
+  AccountErasedError, OrganizedElsewhereError, MailboxNotFoundError, mailboxes,
   MOVE_DESTINATIONS, messages, fanOutPlace, writesHere, lockAccountMailboxes,
   type OrganizedBy, type RequestRefusalReason, type Tx,
 } from "@trafficflow/db";
@@ -75,9 +75,6 @@ export async function routeMailboxWrite(
      reads `capable: false` and would fall to the request arm — which names a holder that holds
      nothing and offers a takeover of a mailbox that is gone. Not-found is what the row says. */
   if (eligibility.status === "disabled") throw new MailboxNotFoundError(mailboxId);
-  if (eligibility.foldersUnavailable && (kind === "message.move" || kind === "message.file")) {
-    throw new OrganizerFoldersUnavailableError();
-  }
   if (eligibility.role === "organizer") return { route: "organizer" };
   if (!eligibility.capable) {
     throw new OrganizedElsewhereError(mailboxId, eligibility.by, requestRefusalReason(eligibility));
@@ -289,7 +286,6 @@ export async function writeReaderRequest(
     kind: input.kind,
     payload: input.payload,
     decidedAt: input.decidedAt ?? ctx.now(),
-    requireOrganizerFolders: true,
   });
   return { pending: true, requestId, holder: input.holder };
 }
@@ -435,12 +431,7 @@ export async function planBulkMoveOnReader(
     // A row that vanished, or a tombstone: nothing there to organize or to read, and not a reason
     // to refuse either.
     if (!e || e.status === "disabled") continue;
-    if (e.foldersUnavailable) throw new OrganizerFoldersUnavailableError();
-    if (e.role === "organizer") {
-      await assertOrganizerRole(tx, dialect(tx), accountId, mailboxId, { requireOrganizerFolders: true });
-      organized.push(...rows.map((r) => r.id));
-      continue;
-    }
+    if (e.role === "organizer") { organized.push(...rows.map((r) => r.id)); continue; }
     if (!e.capable) {
       /* NAMED. `by` carries kind/name/since, so the sentence names the machine that holds it
          rather than "something else has one of these". The finer reason travels too:

@@ -20,7 +20,7 @@ import { FakeAdapterFleet, type FakeControl } from "../../../packages/organizer/
 // The door the first client read after a reopening goes through, driven against the rows this
 // worker left: the catch-up is the two halves meeting, so it is measured where they meet.
 import { bindDb } from "@trafficflow/db";
-import { reopenedCatchUp, resumeAfterReopen } from "../../../packages/api/src/account-reopen.js";
+import { reopenedCatchUp } from "../../../packages/api/src/account-reopen.js";
 
 /**
  * THE WALL'S ROSTER HALF, DRIVEN THROUGH THE REAL WORKER (mail 0124).
@@ -767,57 +767,6 @@ describe("the catch-up a reopening pass records before it spends it", () => {
     const bound = bindDb(db, { account: accountId });
     return reopenedCatchUp({ db: bound, now } as never, { accountId, db: bound, now } as never);
   };
-
-  it.each(["worker", "account access"])("parking a reader pauses sync and keeps filing blocked after reopening via %s", async (via) => {
-    const db = makeDb(DB);
-    const plane = fakePlane();
-    await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
-    closers.push(plane.close);
-
-    const blockedSince = new Date(Date.now() - 60_000);
-    const reader = await seedAccount(db, {
-      organizerRole: "reader", organizeConsentedAt: null,
-      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: blockedSince,
-    });
-    plane.parked.add(reader.accountId);
-    const fleet = new FakeAdapterFleet();
-    const w = await runWorkerSupervised(cfgFor(fleet, plane.url()));
-    closers.push(() => w.stop());
-
-    await expect.poll(async () => ({
-      reason: (await rowOf(db, reader.mailboxId)).syncBlockedReason,
-      pushes: await pushCount(db, reader.accountId),
-    }), { timeout: 8_000 }).toEqual({ reason: "account_closed", pushes: 0 });
-    const parked = await rowOf(db, reader.mailboxId);
-    const closedAt = parked.syncBlockedSince!;
-    expect(closedAt.getTime()).toBeGreaterThan(blockedSince.getTime());
-    expect(parked.organizerParkedAt).toBeNull();
-
-    // Reopening must preserve the stored restriction while the mail server still cannot be checked.
-    const { promise: canConnect, resolve: allowConnect } = Promise.withResolvers<void>();
-    fleet.behave(reader.mailboxId, { gate: canConnect });
-    closers.unshift(async () => { allowConnect(); });
-    if (via === "account access") {
-      await w.stop();
-      expect(await firstClientRead(db, reader.accountId)).toEqual({ since: closedAt.toISOString() });
-      const now = () => new Date();
-      const bound = bindDb(db, { account: reader.accountId });
-      await resumeAfterReopen({ db: bound, now } as never, { accountId: reader.accountId, db: bound, now } as never);
-    } else {
-      plane.parked.delete(reader.accountId);
-      await waitFor(async () => (await rowOf(db, reader.mailboxId)).syncBlockedReason !== "account_closed",
-        20_000, "the worker to reopen the mailbox");
-      expect(await firstClientRead(db, reader.accountId)).toEqual({ since: closedAt.toISOString() });
-    }
-    const reopened = await rowOf(db, reader.mailboxId);
-    expect([reopened.syncBlockedReason, reopened.syncBlockedSince]).toEqual(["organizer_folders_unavailable", blockedSince]);
-    expect(await firstClientRead(db, reader.accountId)).toBeNull();
-    if (via === "worker") {
-      allowConnect();
-      await waitFor(async () => (await rowOf(db, reader.mailboxId)).syncBlockedReason === null,
-        20_000, "a healthy sync to clear the filing restriction");
-    }
-  }, 60_000);
 
   it("an organizer and a reader-only account each keep their own untold row, told once by the door", async () => {
     const db = makeDb(DB);

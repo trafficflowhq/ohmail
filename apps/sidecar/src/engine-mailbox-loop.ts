@@ -1,5 +1,4 @@
 import { isImapBoundExceeded, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
-import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
 import { type Tx, seqBounds } from "@trafficflow/db";
 // ── THE ONE PIPELINE ────────────────────────────────────────────────────────────────────────
 // `runSyncCycle` is imported, never reimplemented. There is ONE pipeline implementation and both
@@ -13,7 +12,7 @@ import { type Tx, seqBounds } from "@trafficflow/db";
 // changes. A test in this package fails if a second copy of the loop ever appears beside it.
 import { runSyncCycle } from "@ohmail/organizer/sync";
 import { isDeviceStoreFault } from "@ohmail/organizer/dead-letter";
-import { LeaseUnavailableError, leaseStoodDown, writeDoorOf, cycleWriteAuthority, organizerFoldersUnavailable } from "@ohmail/organizer/lease";
+import { LeaseUnavailableError, leaseStoodDown, writeDoorOf, cycleWriteAuthority } from "@ohmail/organizer/lease";
 // THE SYMMETRIC-TAKEOVER REQUEST DRAIN (0.14.1), from the worker's own subpath for
 // the same reason `OrganizerProfileSync` is: one implementation of "apply a reader's decision" or
 // "carry this install's own decisions to the mailbox", not a second one that could disagree with
@@ -83,20 +82,14 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
            * measured an empty mirror). Now `mayOrganize()` runs for its decision AND side effects;
            * only the removed-mailbox arm, which sets `stopped`, stops the drain. The stand-down arm
            * sets neither, which is the distinction. */
-          let organizing = false;
-          let foldersLimited = false;
-          const previousBlock = box.organizer;
+          let organizing: boolean;
           try {
             organizing = await box.mayOrganize();
           } catch (err) {
             /* A `_meta` too full to read is swept here, on the connection the gate asked, before
                the refusal travels on; every other refusal runs nothing (`shrinkMetaOnRefusal`). */
-            if (!organizerFoldersUnavailable(err)) {
-              await box.shrinkRefusedMeta(err, conn);
-              throw err;
-            }
-            await box.noteOrganizerFoldersUnavailable(previousBlock);
-            foldersLimited = true;
+            await box.shrinkRefusedMeta(err, conn);
+            throw err;
           }
           if (box.stopped) return 0;
           /* THE GAP FOLLOWS THE ROLE THIS PASS RUNS UNDER: organizing re-arms the next gap's note, and
@@ -105,6 +98,10 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
           /* A stand-down ends this organizing life, as on the hosted worker (`forgetOrganizerLife`), and so
              does an organizing pass that did not continue this process's claim: another install may have
              organized in between (a hand-back and resume, a sleep through a takeover). */
+          if (box.lastPassOrganizing && !(organizing && box.gateContinued)) box.profileSync.forgetOrganizerLife();
+          box.lastPassOrganizing = organizing;
+          if (organizing) box.gapOpen = null;
+          else scope.gapCatchupReady.delete(mb.id);
           /* Create the `ohmail/*` tree at the moment this install becomes the organizer. `start()`
            * calls `ensureFolders` behind its own `permitted` gate, which was the ONLY call; a
            * MID-LIFE promotion — now the ordinary path, since a fresh install comes up a reader and
@@ -112,7 +109,7 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
            * into folders the server did not have. ONCE PER PROCESS: the flag is armed by whichever
            * path arrives first. A failure is NOT fatal and the flag is NOT set on it, so the drain
            * still mirrors and the next pass retries. */
-          if (organizing && (!box.foldersEnsured || conn.organizerFoldersNeedCheck?.())) {
+          if (organizing && !box.foldersEnsured) {
             try {
               /* THE MAILBOX WRITE THIS WHOLE ORDERING PROTECTS — creating somebody else's
                  `ohmail/*` tree. Refused outright if the connection has moved since the gate. */
@@ -120,12 +117,7 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
               await conn.ensureFolders(writeDoorOf({ lease: box.leasePermit }));
               box.foldersEnsured = true;
             } catch (err) {
-              if (organizerFoldersUnavailable(err)) {
-                await box.noteOrganizerFoldersUnavailable(previousBlock);
-                await box.releaseFolderLimitedClaim(gen, conn);
-                foldersLimited = true;
-                organizing = false;
-              } else scope.log("ensure_folders_failed", {
+              scope.log("ensure_folders_failed", {
                 err,
                 reason: "this install has just become the organizer and its ohmail/* tree could not "
                   + "be created; nothing is routed into a folder that does not exist and the next "
@@ -133,10 +125,6 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
               });
             }
           }
-          if (box.lastPassOrganizing && !(organizing && box.gateContinued)) box.profileSync.forgetOrganizerLife();
-          box.lastPassOrganizing = organizing;
-          if (organizing) box.gapOpen = null;
-          else scope.gapCatchupReady.delete(mb.id);
           /**
            * The request drain / the reader's own cycle (0.14.1). ONCE per `syncUntilQuiet()`, not
            * per inner `drain()` cycle — it reads or writes `ohmail/_meta`, a round trip per poll.
@@ -187,25 +175,13 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
            * takes the request channel below to run. See that block. */
           let cycleError: unknown = null;
           let cycles = 0;
-          let inboundDrained = false;
           box.drainDeclined = false;
           try {
-            ({ cycles, inboundDrained } = await box.settledDrain(maxCycles, gen, conn, organizing));
+            cycles = await box.settledDrain(maxCycles, gen, conn, organizing);
           } catch (err) {
             // Held: the request drain below runs once, then this is rethrown.
             cycleError = err;
           }
-
-          if (!foldersLimited && conn.organizerFoldersNeedCheck?.()) {
-            await box.noteOrganizerFoldersUnavailable(previousBlock);
-            if (organizing) await box.releaseFolderLimitedClaim(gen, conn);
-            foldersLimited = true;
-            organizing = false;
-          } else if (!foldersLimited && inboundDrained && box.organizerFolderBlockPending
-            && box.organizer.unreadableSince === null) {
-            await box.setOrganizerFolderBlock(null);
-          }
-          if (organizerFoldersUnavailable(cycleError)) cycleError = null;
 
           // The request channel, after the mail. Ordered so a flood of `ohmail/_meta` records
           // cannot delay reading someone's mail (bounded on both axes in `request-drain.ts`). It
@@ -228,10 +204,7 @@ export function loopSection(scope: EngineScope, box: MailboxScope, mb: LocalRost
           const permitStoodDown = organizing && (leaseStoodDown(box.leasePermit) || box.drainDeclined);
           /* AND NOTHING AFTER A HAND-BACK: from the latch on this install writes nothing to
              `ohmail/_meta`, and every round trip here is one the release waits behind. */
-          // Already queued reader decisions can travel while metadata is accessible.
-          const requestsReachable = !foldersLimited
-            || (!organizing && conn.organizerFolderRefused?.(META_FOLDER) === false);
-          const cycleMayStillWrite = requestsReachable && !permitStoodDown && !box.handedBack
+          const cycleMayStillWrite = !permitStoodDown && !box.handedBack
             && !(cycleError instanceof LeaseUnavailableError
               || cycleError instanceof ConnectionReplacedError);
           if (cycleMayStillWrite) try {
