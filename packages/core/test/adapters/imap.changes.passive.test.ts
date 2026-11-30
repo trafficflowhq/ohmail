@@ -319,12 +319,7 @@ describe("ImapAdapter.changesSince — the customer's own folders", () => {
     expect(batch.newCursor.folders["_archive/Clients"]!.uidNext).toBe(0);
   });
 
-  it("caps how many of the customer's folders one mailbox may have read", async () => {
-    // The HIGH ceiling, because this server answers LIST-STATUS: a settled folder then costs nothing
-    // per cycle, so what the ceiling bounds is SELECTs and not folders. See
-    // `DEFAULT_PASSIVE_FOLDERS_MAX` for why the conservative number is not the safe default — on the
-    // mailbox that produced this slice a ceiling of 64 admitted `Private/Editor` and cut
-    // `Private/<a person's name>`, hundreds of messages, on an alphabetical cut-line.
+  it("reports every admitted customer folder", async () => {
     const folders = emptyWatched();
     for (let i = 0; i < DEFAULT_PASSIVE_FOLDERS_MAX + 5; i++) {
       folders[`Folder ${String(i).padStart(3, "0")}`] = folder({ uids: [] });
@@ -334,20 +329,29 @@ describe("ImapAdapter.changesSince — the customer's own folders", () => {
     await adapter.connect();
 
     const report = adapter.passiveFolderReport();
-    expect(report.read).toHaveLength(DEFAULT_PASSIVE_FOLDERS_MAX);
-    // The overflow is REPORTED rather than silently dropped: a bounded, nameable gap, which is the
-    // whole difference between this and an unbounded first cycle.
-    expect(report.overflow).toHaveLength(5);
+    expect(report.read).toHaveLength(DEFAULT_PASSIVE_FOLDERS_MAX + 5);
+    expect(report.overflow).toHaveLength(0);
     // …and every declined folder carries the SENTENCE, not a boolean — for an operator answering
     // "why is this customer's folder not in search".
     expect(report.excluded.get("ohmail/Screener")).toMatch(/ohmail namespace/);
     expect(report.excluded.get("INBOX")).toMatch(/Imbox/);
   });
 
-  it("applies the LOW ceiling to a server that must be asked folder by folder", async () => {
-    // No LIST-STATUS ⇒ every folder in the scan is a SELECT on every cycle, and THAT is the cost the
-    // ceiling exists to bound. Mutation watched: use `DEFAULT_PASSIVE_FOLDERS_MAX` unconditionally in
-    // `learnPassiveFolders` and this reads 40 — 40 SELECTs per cycle on the worker's serial queue.
+  it("reads mail in a customer folder past the old no-status boundary", async () => {
+    const folders = emptyWatched();
+    for (let i = 0; i < PASSIVE_FOLDERS_MAX_NO_STATUS + 8; i++) {
+      folders[`Folder ${String(i).padStart(3, "0")}`] = folder({ uids: i === PASSIVE_FOLDERS_MAX_NO_STATUS + 7 ? [99] : [] });
+    }
+    const fake = makeFakeClient(folders);
+    const adapter = makeAdapter(fake);
+    await adapter.connect();
+
+    const batch = await adapter.changesSince(cursorFor(folders));
+
+    expect(batch.creates.map((c) => c.locator.folder)).toContain("Folder 039");
+  });
+
+  it("reports every folder on a server without LIST-STATUS", async () => {
     const folders = emptyWatched();
     for (let i = 0; i < PASSIVE_FOLDERS_MAX_NO_STATUS + 8; i++) {
       folders[`Folder ${String(i).padStart(3, "0")}`] = folder({ uids: [] });
@@ -357,8 +361,8 @@ describe("ImapAdapter.changesSince — the customer's own folders", () => {
     await adapter.connect();
 
     const report = adapter.passiveFolderReport();
-    expect(report.read).toHaveLength(PASSIVE_FOLDERS_MAX_NO_STATUS);
-    expect(report.overflow).toHaveLength(8);
+    expect(report.read).toHaveLength(PASSIVE_FOLDERS_MAX_NO_STATUS + 8);
+    expect(report.overflow).toHaveLength(0);
   });
 
   it("skips a provably-unchanged passive folder without a SELECT", async () => {

@@ -1170,11 +1170,11 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
     () => owingDoorbellWhileImportHolds(true), 120_000);
 
   /*
-   * AN IMPORT BESIDE ITS OWN ACCOUNT'S MAILBOXES TAKES SHORT TURNS. One cycle per account keeps
-   * them out of every lane while its turn runs, so it is steered toward their revisit, not the
-   * two-minute target; a lone import in another account keeps the long one.
+   * AN IMPORT BESIDE ITS OWN ACCOUNT'S MAILBOXES KEEPS MAKING PROGRESS. The first import uses the
+   * full backlog target until it drains, so a slow first turn cannot shrink every later page to a
+   * handful of messages. Once complete, the ordinary shared-account target governs steady state.
    */
-  it("steers an import toward short turns while another mailbox of its account is attached", async () => {
+  it("keeps a shared-account first import on productive turns", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
     const account = randomUUID();
@@ -1189,8 +1189,15 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
       60_000, "both imports");
     const asked = fleet.asked.get(h.mailboxId) ?? [];
     expect(asked[0], `asked ${asked}`).toBe(50);
-    expect(asked.every((a, i) => a !== undefined && (i === 0 || a <= asked[i - 1]!)), `asked ${asked}`).toBe(true);
-    expect(asked.at(-1), `asked ${asked}`).toBe(10);
+    expect(asked.every((a) => a <= 200), `asked ${asked}`).toBe(true);
+    let imported = 0;
+    const firstImportTurns = asked.filter((a) => {
+      if (imported >= 120) return false;
+      imported += a;
+      return true;
+    });
+    expect(firstImportTurns.every((a) => a >= 50),
+      `first-sync turns shrank before visible progress: ${firstImportTurns}`).toBe(true);
     expect(fleet.asked.get(lone.mailboxId), "the lone import").toContain(200);
     expect(fleet.indicesOf(sibling.mailboxId, "sync_end").length).toBeGreaterThan(0);
   }, 120_000);

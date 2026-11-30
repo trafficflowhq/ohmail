@@ -73,7 +73,7 @@ import {
   WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES,
   DEFAULT_SENT_HISTORY_MESSAGES,
   DEFAULT_SYNC_BATCH_MAX_MESSAGES, DEFAULT_SYNC_BATCH_MAX_BYTES, DEFAULT_SYNC_BATCH_MAX_FLAGS,
-  DEFAULT_PASSIVE_FOLDERS_MAX, PASSIVE_FOLDERS_MAX_NO_STATUS, passiveFolderExclusion,
+  passiveFolderExclusion,
   imapTlsFloor, smtpTlsFloor, loopbackDialPin, LOCALHOST_DIAL_ADDRESS,
   type ImapConfig, type ImapAdapterOpts, type ImapCapabilities, type MailboxAdapter, type TlsPin,
   type ImapCursor, type ChangeBatch, type ChangeBudget, type PersistedFolderCursor, type FolderCursor,
@@ -1616,7 +1616,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private passiveFolders: string[] | null = null;
   /** Folders LIST offered and the passive rule declined, path → reason. Reported, never read. */
   private passiveExcluded = new Map<string, string>();
-  /** Customer folders beyond {@link DEFAULT_PASSIVE_FOLDERS_MAX} — reported, never read. */
+  /** Kept as an observable report field for callers that inspect older adapter state. */
   private passiveOverflow: string[] = [];
   /**
    * Every canonical path the last LIST that ANSWERED named, whatever class it fell in. `null` until
@@ -3228,12 +3228,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (this.legacyNewsAt === null) this.legacyFoldParked = null;
     else if (this.legacyFoldParked === "empty" && legacyHolds !== 0) this.legacyFoldParked = null;
     const sent = this.sentFolder ?? this.scanSentFolder;
-    // The ceiling bounds SELECTS PER CYCLE, not folders — see {@link DEFAULT_PASSIVE_FOLDERS_MAX}.
-    // With LIST-STATUS a settled folder costs nothing at all, so the number that applies is the high
-    // one; without it every folder is a SELECT every cycle and the low one applies.
-    const cap = (this.client.capabilities?.has?.("LIST-STATUS") ?? false)
-      ? DEFAULT_PASSIVE_FOLDERS_MAX
-      : PASSIVE_FOLDERS_MAX_NO_STATUS;
     const admitted: string[] = [];
     const excluded = new Map<string, string>();
     // The folder a NAME or the stored answer gave a role is not read, as imapflow's winner was not.
@@ -3254,8 +3248,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
     admitted.sort();
     this.listedPaths = new Set([...admitted, ...excluded.keys()]);
-    this.passiveFolders = admitted.slice(0, cap);
-    this.passiveOverflow = admitted.slice(cap);
+    // Every customer folder is scanned. A folder-count cap made the alphabetic tail invisible on
+    // servers without LIST-STATUS, and the report was not consumed by any product path. The shared
+    // message and byte budgets still bound each pass, while rotation and the cursor carry the tail
+    // forward without making a correctness decision from the provider's optional extension set.
+    this.passiveFolders = admitted;
+    this.passiveOverflow = [];
     this.passiveExcluded = excluded;
     // The STATUS the server volunteered, when it was asked for one. REPLACED wholesale rather than
     // merged: a stale entry would be read as "this folder is unchanged", which is the one wrong
@@ -3267,7 +3265,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
 
   /**
    * What the passive-folder decision did on this connection: what is read, what was declined and
-   * why, and what the {@link DEFAULT_PASSIVE_FOLDERS_MAX} ceiling left out.
+   * why. Every admitted customer folder is read, so overflow is empty.
    *
    * For an operator answering "why is this customer's `Private/Editor` not in search". Read
    * by no product path — it exists so the ceiling and the exclusion list are observable rather than

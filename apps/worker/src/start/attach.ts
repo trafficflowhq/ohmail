@@ -25,6 +25,16 @@ import { deriveRequestKey } from "@trafficflow/core/adapters/organizer-lease";
 import { type MailboxRuntime, JUNK_SWEEP_PER_CYCLE } from "../index.js";
 import type { WorkerScope } from "./scope.js";
 
+/** Ring the new mailbox and name its first cycle once the boot roster has settled. */
+export function kickAttachedMailbox(
+  scope: Pick<WorkerScope, "cycleReady" | "noteWake" | "kickCycle">,
+  mailboxId: string,
+): void {
+  scope.noteWake(mailboxId);
+  if (scope.cycleReady) scope.kickCycle({ visit: [mailboxId] });
+  else scope.kickCycle();
+}
+
 /** The worker's start function, one section: a mailbox attached and detached. */
 export function attachSection(scope: WorkerScope): void {
     /** Unwatch + CLOSE a mailbox's connection and drop it from the rotation. */
@@ -639,8 +649,10 @@ export function attachSection(scope: WorkerScope): void {
           connectMs, leaseMs, foldersMs, kickstartMs, watchMs: Date.now() - tWatch,
           attachMs: Date.now() - tAttach,
         });
-        scope.noteWake(mb.mailboxId);
-        scope.kickCycle();
+        // The mailbox has just joined the runtime map. Name it on the queued visit as well as
+        // ringing the wake, so a cycle that is already winding down cannot leave this first sync
+        // behind the next poll or roster round.
+        kickAttachedMailbox(scope, mb.mailboxId);
         // The queued visit and the independent lock pulse publish progress. Neither holds
         // the provider's attach slot.
         // The recovery write is NOT here. It is on the cycle path. It used to be, and the definition it
