@@ -128,6 +128,7 @@ export function DraftsList({ route, plan }: PaneProps) {
   return (
     <ListColumn
       plan={plan}
+      phoneListPadding="dock"
       scrollerRef={scroller}
       head={<DraftsHead count={model.draftsSettled && count > 0 ? count : undefined} restore={restore} />}
     >

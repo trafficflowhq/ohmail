@@ -144,6 +144,16 @@ afterEach(() => {
 });
 
 describe("Drafts lists the sends set for later first, then the drafts", () => {
+  it("leaves the oldest draft above the phone navigation dock", () => {
+    const seen = fresh();
+    draw(<Drafts seen={seen} drafts={[draft({ id: "oldest", subject: "The oldest draft" })]} phone />);
+
+    expect(
+      document.querySelector('[data-phone-list-padding="dock"]'),
+      "the phone Drafts sheet leaves room to reach its last row above navigation",
+    ).not.toBeNull();
+  });
+
   it("puts the soonest scheduled send first, says when it sends, and offers Cancel send, not Discard", () => {
     const seen = fresh();
     draw(
