@@ -1329,9 +1329,11 @@ const addressSet = (list: readonly EmailAddress[]): string =>
 export function keptReplyOf(
   reader: EntityReader, parent: EngineMessage, waiting: readonly WaitingSend[], envelopes: readonly KeptEnvelope[], now: Date,
   mailboxes?: WorldView["mailboxes"],
+  /** A row whose send the server confirmed is not kept while sync catches up (`draftDeliveryConfirmed`). */
+  delivered: (id: string) => boolean = () => false,
 ): KeptReply {
   const named = new Set(waiting.flatMap((w) => [w.draftId, w.paintId]).filter((id): id is string => id !== null));
-  const rows = draftsList(reader, now).filter((d) => d.inReplyToMessageId === parent.id);
+  const rows = draftsList(reader, now).filter((d) => d.inReplyToMessageId === parent.id && !delivered(d.id));
   const sends = waiting.some((w) => w.mutation.inReplyTo === parent.id);
   if (rows.length === 0 && !sends) return { kind: "none" };
   const subject = replySubject(parent.subject).trim();
@@ -1386,7 +1388,11 @@ export function draftEditOf(d: EngineDraft): WorldDraftEdit | null {
  * on Scheduled, which absorbs it ({@link liveScheduled}'s own note). Both sentences are true, and
  * suppressing it on either would hide it from whoever came looking on that one.
  */
-export function liveDrafts(reader: EntityReader, v: WorldView, waiting: readonly WaitingSend[] = NO_WAITING): WorldDraft[] {
+export function liveDrafts(
+  reader: EntityReader, v: WorldView, waiting: readonly WaitingSend[] = NO_WAITING,
+  /** A row whose send the server confirmed is not listed while sync catches up (`draftDeliveryConfirmed`). */
+  delivered: (id: string) => boolean = () => false,
+): WorldDraft[] {
   const staleBefore = v.now.getTime() - SENDING_STALE_AFTER_MS;
   const whenOf = (date: string) => messageDisplayTime({ date }, v.now, v.zone, v.locale ?? "en");
   /* A WAITING SEND IS LISTED AS ONE, newest press first, from its own words (its paint carries the
@@ -1418,7 +1424,7 @@ export function liveDrafts(reader: EntityReader, v: WorldView, waiting: readonly
       waiting: { key: w.key, wire: w.wire, rowless: w.draftId === null },
     };
   });
-  return [...sends, ...draftsList(reader, v.now).filter((d) => !named.has(d.id)).map((d): WorldDraft => {
+  return [...sends, ...draftsList(reader, v.now).filter((d) => !named.has(d.id) && !delivered(d.id)).map((d): WorldDraft => {
     const parent = d.inReplyToMessageId;
     /* THE ROW'S OWN READING OF "can this device open what it answers" — the webapp asks its shell
        the same question (`repliesHere`) and for the same reason: the answer changes what the row
@@ -6161,7 +6167,8 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const parent = messageOf(messageId);
     if (!parent) return { kind: "none" };
     const envelopes = [keepEnvelope("reply", messageId), keepEnvelope("replyAll", messageId)].filter((e): e is KeptEnvelope => e !== null);
-    return keptReplyOf(engine.read(), parent, engine.waitingSends(), envelopes, now(), deps.mailboxes?.());
+    return keptReplyOf(engine.read(), parent, engine.waitingSends(), envelopes, now(), deps.mailboxes?.(),
+      (id) => engine.draftDeliveryConfirmed(id));
   };
 
   /** The newest row the engine kept a refused waiting edit of `from` in, as a new draft: one of this composer's own (`waited`). */
