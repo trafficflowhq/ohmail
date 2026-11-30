@@ -287,6 +287,26 @@ describe("the rich editor", () => {
     expect(m.said.at(-1)?.html).toContain("<strong>loud</strong>");
   });
 
+  it("inserts at the visible caret when a touch selection has not reached the editor yet", () => {
+    const m = mount(rich, { text: "Bring the compass on Friday.", html: "" });
+    const box = surface() as HTMLElement & { editor: TiptapEditor };
+    const paragraph = box.querySelector("p")!;
+    const text = paragraph.firstChild!;
+    act(() => {
+      box.editor.commands.focus("end");
+      box.focus();
+    });
+    const range = document.createRange();
+    range.setStart(text, "Bring the ".length);
+    range.collapse(true);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    m.handle().insert({ text: "paper ", html: "" }, "atCaret", true);
+    expect(m.said.at(-1)?.text).toBe("Bring the paper compass on Friday.");
+  });
+
   it("underlines: the strip offers it and the press puts it in the markup it reports", () => {
     const m = mount(rich);
     type(m, "plain ");
