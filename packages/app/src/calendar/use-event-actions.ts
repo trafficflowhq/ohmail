@@ -332,7 +332,10 @@ export function useEventActions(port: CalendarPort, zones: ZoneSource) {
     }
     const request = requestFrom(current, face, change, anchor, own, host);
     if (!request) return report(e("refusal.changed"));
-    if (expectedVersion !== undefined && request.version !== expectedVersion) {
+    // A just-created CalDAV event changes its provider version as the create is
+    // accepted. That expected settlement must not reject the person's immediate
+    // move as a concurrent edit.
+    if (expectedVersion !== undefined && request.version !== expectedVersion && !face.pendingCreate) {
       if (needsFreshSeriesQuestion(current, change, expectedVersion)) ask(request);
       else report(e("refusal.changed"));
       return;
