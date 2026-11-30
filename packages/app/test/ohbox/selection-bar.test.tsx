@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { at, msg, ohbox } from "./ohbox-world.js";
+import { at, msg, ohbox, PHONE } from "./ohbox-world.js";
 import { wideWindow } from "./setup.js";
 
 beforeEach(wideWindow);
@@ -132,6 +132,39 @@ describe("the selection's bar", () => {
     pick("a: A");
     fireEvent.click(within(bar()).getByRole("button", { name: /Move/ }));
     expect(screen.getByRole("dialog", { name: "Move" })).toBeTruthy();
+  });
+
+  it("puts the phone Move picker in the popover layer when More is open", () => {
+    const widths = {
+      scrollWidth: Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth"),
+      clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth"),
+    };
+    Object.defineProperty(Element.prototype, "scrollWidth", {
+      configurable: true,
+      get(this: Element) {
+        return this.matches(".oh-actionpanel-bar")
+          ? 100 * this.querySelectorAll("[data-rank]:not([hidden])").length
+          : 0;
+      },
+    });
+    Object.defineProperty(Element.prototype, "clientWidth", {
+      configurable: true,
+      get(this: Element) {
+        return this.matches(".oh-actionpanel") ? 450 : 0;
+      },
+    });
+    try {
+      ohbox({ newForYou: three() }, { plan: PHONE });
+      pick("a: A");
+      const bar = screen.getByRole("toolbar", { name: "Selection" });
+      fireEvent.click(within(bar).getByRole("button", { name: "More" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Move/ }));
+      const move = screen.getByRole("dialog", { name: "Move" });
+      expect(move.closest(".oh-over")?.hasAttribute("data-popover")).toBe(true);
+    } finally {
+      if (widths.scrollWidth) Object.defineProperty(Element.prototype, "scrollWidth", widths.scrollWidth);
+      if (widths.clientWidth) Object.defineProperty(Element.prototype, "clientWidth", widths.clientWidth);
+    }
   });
 
   it("explains when screening makes a rule", () => {

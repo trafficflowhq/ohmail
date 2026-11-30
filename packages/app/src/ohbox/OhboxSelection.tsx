@@ -73,7 +73,7 @@ export function OhboxSelection({
         }}
         keysShown={beside.keysShown}
       />
-      <OhboxMoveAsk model={model} foot={foot} />
+      <OhboxMoveAsk model={model} foot={foot} phone={phone} />
       <Menu
         avoidReport
         open={more}

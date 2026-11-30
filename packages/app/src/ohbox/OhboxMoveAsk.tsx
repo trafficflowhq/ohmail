@@ -20,9 +20,11 @@ const ICON = {
 export function OhboxMoveAsk({
   model,
   foot,
+  phone,
 }: {
   model: OhboxListModel;
   foot: RefObject<HTMLDivElement | null>;
+  phone: boolean;
 }) {
   const t = useText("ohbox");
   const places = useText("place");
@@ -39,6 +41,7 @@ export function OhboxMoveAsk({
   return (
     <>
       <Menu
+        portal={phone}
         avoidReport
         open={panel?.kind === "move" || panel?.kind === "screen"}
         onClose={close}
@@ -63,6 +66,7 @@ export function OhboxMoveAsk({
         ))}
       </Menu>
       <Menu
+        portal={phone}
         avoidReport
         open={panel?.kind === "confirm"}
         onClose={close}
