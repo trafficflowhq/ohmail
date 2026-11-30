@@ -204,8 +204,7 @@ export function routeOf(fragment: string): Route {
   const { path, ...selection } = cutTail(at === -1 ? whole : whole.slice(0, at));
   const found = placeOf(path, query);
   if (selection.open === null || found.stage !== null || !LISTS_LETTERS.has(found.place)) return found;
-  const fromDrafts = found.place === "ohbox" && new URLSearchParams(query).get("from") === "drafts";
-  return { ...found, ...selection, ...(fromDrafts ? { words: { draftReturnLetter: selection.open } } : {}) };
+  return { ...found, ...selection };
 }
 
 const named = (mailbox: string | undefined, list = false) => {
@@ -227,7 +226,7 @@ export function fragmentOf(to: Route): string {
   const head = ADDRESS[to.place];
   switch (to.place) {
     case "ohbox":
-      return `#/${head}${tail}${tail && to.open === to.words.draftReturnLetter ? "?from=drafts" : ""}`;
+      return `#/${head}${tail}`;
     case "search":
       return `#/${head}${tail}${queryOf(Object.fromEntries(SEARCH_LINK_FIELDS.map((key) => [key, to.words[key] ?? ""])))}`;
     case "tags":

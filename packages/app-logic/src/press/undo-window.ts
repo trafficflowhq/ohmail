@@ -8,3 +8,24 @@
  * the truth ("Too late to undo"), never "Undone — 0 waiting again."
  */
 export const UNDO_MS = 8000;
+
+/**
+ * How long after it is sent a press's answer still counts as the moment it was done. An answer later than this (a long
+ * line of earlier presses ahead of it, a slow server) no longer reports success on its own: the press already said what
+ * it does, or says now that it is still running. A refusal is always said.
+ */
+export const LATE_ANSWER_MS = 3_000;
+
+/** `still` is said once when `answer` has not come within {@link LATE_ANSWER_MS}; the answer passes through. */
+export function sayIfLate<T>(answer: Promise<T>, still: () => void): Promise<T> {
+  let answered = false;
+  const timer = setTimeout(() => {
+    if (!answered) still();
+  }, LATE_ANSWER_MS);
+  const settle = () => {
+    answered = true;
+    clearTimeout(timer);
+  };
+  answer.then(settle, settle);
+  return answer;
+}

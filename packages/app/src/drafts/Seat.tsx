@@ -1,12 +1,13 @@
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { isHeld, useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
+import { draftsOwed, isHeld, useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { scheduleLabel, stampOver } from "@ohmail/app-logic/text/format";
 import { useDraftSendLists } from "@ohmail/app-logic/writing/composer-lists";
 import { detachedComposeEditors } from "@ohmail/app-logic/writing/compose";
 import { useWindowHost } from "../frame/windows.js";
+import { useWritingIfMounted } from "../write/above.js";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
 import { unresolvedSendRows } from "@ohmail/app-logic/writing/send-lock";
@@ -22,6 +23,7 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
   const focusComposer = useWindowHost()?.focusComposer;
   const { state } = useMailState();
   const { commands, host, route } = useFrame();
+  const writing = useWritingIfMounted();
   const owner = host.session.scope;
   const press = useRef(0);
   useEffect(
@@ -47,6 +49,15 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
       if (isHeld({ heldHere: heldNow, waiting }, d)) {
         commands.go({ place: "drafts", open: d.id });
         return;
+      }
+      /* A reply under a letter this device holds is written in Drafts' reading column, under that letter: the row
+         is opened there, and the column opens the reply (a reload of that address too). */
+      if (composer.draftRepliesHere(d)) {
+        if (route.place !== "drafts" || route.open !== d.id) {
+          commands.go({ place: "drafts", open: d.id });
+          return;
+        }
+        if (writing?.replyTo === d.inReplyToMessageId) return;
       }
       if (!focusComposer || owner === null) {
         composer.openDraft(d);
@@ -78,7 +89,7 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
     drafts: composer.drafts,
     scheduled,
     settled: state.settled,
-    owed: state.owed,
+    owed: draftsOwed(state),
     door,
     report: undoToast,
     words,

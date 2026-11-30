@@ -79,6 +79,8 @@ let control: import("@ohmail/app-logic/screener/junk-window").JunkWindowControl 
 
 /** Toasts the hook spoke this mount — the sentences are the assertions for the two verbs. */
 let toasts: string[] = [];
+/** The action the last toast offered (its Undo), if any. */
+let lastAction: (() => void) | null = null;
 /** The `active` flag the probe renders with; `setActive` flips it live (segment left / returned). */
 let setActive: ((v: boolean) => void) | null = null;
 /** The `warm` flag (the Screener on screen, the segment maybe not). */
@@ -106,7 +108,7 @@ async function mountHook(
     setActive = set;
     setWarm = setW;
     setKeep = setK;
-    control = useJunkWindow(active, ((msg: string) => { toasts.push(msg); }) as never, hostWire ?? pagesOwn, useTranslations("screener") as never, warm, keep);
+    control = useJunkWindow(active, ((msg: string, opts?: { onAction?: () => void }) => { toasts.push(msg); lastAction = opts?.onAction ?? null; }) as never, hostWire ?? pagesOwn, useTranslations("screener") as never, warm, keep);
     return null;
   }
   host = document.createElement("div");
@@ -138,6 +140,7 @@ beforeEach(() => {
   junkSweepRequest.mockResolvedValue(NO_SWEEP);
   configured.value = true;
   toasts = [];
+  lastAction = null;
   setActive = null;
   setWarm = null;
   setKeep = null;
@@ -220,11 +223,11 @@ describe("useJunkWindow — the host wire is the door, and the only one", () => 
 
     await act(async () => { control!.openBody(row); });
     for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
-    await act(async () => { control!.rescue(row); });
+    await pressNotJunk(row);
     for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
 
-    // …and the command the wire recorded marks the row rather than removing it: the message is
-    // still in Junk until the organizer moves it.
+    // …and the command the wire recorded marks the window's row: the message is still in Junk until the organizer
+    // moves it (the list the person sees has let it go).
     expect(control!.items.map((i) => i.uid)).toEqual([9]);
     expect(control!.items[0]!.rescue).toBe("queued");
     expect(host.calls).toContain("list");
@@ -363,6 +366,17 @@ describe("useJunkWindow — Show older across an epoch boundary", () => {
 const settle = async (n = 4): Promise<void> => {
   for (let i = 0; i < n; i++) await act(async () => { await Promise.resolve(); });
 };
+/** How long a "Not junk" waits for its Undo before it is sent: the Undo, and the capsule's fade. */
+const UNDO_GONE_MS = 8_400;
+/** "Not junk", and its Undo let go: the command is sent once the window closes. */
+const pressNotJunk = async (row: JunkItemWire, opts?: { allow?: boolean }): Promise<void> => {
+  const faked = vi.isFakeTimers();
+  if (!faked) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => { control!.rescue(row, opts); });
+  await act(async () => { vi.advanceTimersByTime(UNDO_GONE_MS); });
+  if (!faked) vi.useRealTimers();
+  await settle();
+};
 /** Let the typing rest past the debounce — real timers, one short wait. */
 const restPastDebounce = async (): Promise<void> => {
   const { JUNK_SEARCH_DEBOUNCE_MS } = await import("@ohmail/app-logic/screener/junk-window");
@@ -441,7 +455,7 @@ describe("useJunkWindow — the search-append", () => {
     expect(control!.search.mailboxes).toEqual([]);
   });
 
-  it("a QUEUED search hit stays in both lists, marked — it is still in Junk", async () => {
+  it("a QUEUED search hit leaves the list it was pressed in, and stays marked among the server's hits", async () => {
     junkList.mockResolvedValueOnce(pageWire([item(60, "7", "2026-08-20T10:00:00.000Z")], null));
     junkSearch.mockResolvedValueOnce({ mailboxes: [win()], items: [item(12, "7", "2026-08-01T10:00:00.000Z")], truncated: false });
     await mountHook();
@@ -449,12 +463,54 @@ describe("useJunkWindow — the search-append", () => {
     await restPastDebounce();
     const hit = control!.visible[0]!;
     expect(hit.uid).toBe(12);
-    await act(async () => { control!.rescue(hit); });
-    await settle();
-    // The press RECORDS a command; nothing has moved, so the row is still a true row of the
-    // window — and it says what it is waiting for, on both lists it appears in.
-    expect(control!.visible.map((i) => i.rescue)).toEqual(["queued"]);
+    await pressNotJunk(hit);
+    // The press RECORDS a command: the person's list lets the row go at once, and the server's hit says what it is
+    // waiting for, since it is still in Junk.
+    expect(control!.visible).toEqual([]);
     expect(control!.search.hits.map((i) => i.rescue)).toEqual(["queued"]);
+  });
+});
+
+describe("useJunkWindow — Not junk moves the row at once, with Undo", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("the row leaves Junk at the press, Undo brings it back, and nothing is asked until Undo is gone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const rows = [item(60, "7", "2026-08-20T10:00:00.000Z"), item(59, "7", "2026-08-19T10:00:00.000Z")];
+    junkList.mockResolvedValueOnce(pageWire(rows, null)).mockResolvedValue(pageWire([{ ...rows[0]!, rescue: "queued", rescueId: "r1" }, rows[1]!], null));
+    await mountHook();
+    await act(async () => { control!.rescue(rows[0]!); });
+    expect(control!.visible.map((i) => i.uid), "the pressed row is still listed").toEqual([59]);
+    expect(toasts.at(-1)).toBe("Will be moved to your inbox.");
+    expect(lastAction, "the press offers no Undo").not.toBeNull();
+    await act(async () => { lastAction!(); });
+    expect(control!.visible.map((i) => i.uid)).toEqual([60, 59]);
+    expect(toasts.at(-1)).toBe("Left in Junk.");
+    await act(async () => { vi.advanceTimersByTime(UNDO_GONE_MS); });
+    await settle();
+    expect(junkRescue, "an undone press was sent").not.toHaveBeenCalled();
+
+    await act(async () => { control!.rescue(rows[0]!); });
+    await act(async () => { vi.advanceTimersByTime(UNDO_GONE_MS - 1); });
+    expect(junkRescue).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    await settle();
+    expect(junkRescue).toHaveBeenCalledTimes(1);
+    expect(control!.visible.map((i) => i.uid)).toEqual([59]);
+    // A read while the command stands still finds the letter in Junk; it stays off the list.
+    await act(async () => { control!.reload(); });
+    await settle();
+    expect(control!.visible.map((i) => i.uid)).toEqual([59]);
+  });
+
+  it("a window that goes away sends the press it holds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    junkList.mockResolvedValueOnce(pageWire([item(60, "7", "2026-08-20T10:00:00.000Z")], null));
+    await mountHook();
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    await act(async () => { root!.unmount(); });
+    root = null;
+    expect(junkRescue).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -465,11 +521,9 @@ describe("useJunkWindow — the second verb", () => {
     ], null));
     await mountHook();
     const [a, b] = control!.items;
-    await act(async () => { control!.rescue(a!, { allow: true }); });
-    await settle();
+    await pressNotJunk(a!, { allow: true });
     expect(junkRescue).toHaveBeenLastCalledWith("mb1", 60, "7", { allow: { sender: "s60@example.invalid" } });
-    await act(async () => { control!.rescue(b!); });
-    await settle();
+    await pressNotJunk(b!);
     expect(junkRescue).toHaveBeenLastCalledWith("mb1", 59, "7", {});
     // Both rows stand, both marked: two commands recorded, no move made here.
     expect(control!.items.map((i) => i.rescue)).toEqual(["queued", "queued"]);
@@ -582,15 +636,13 @@ describe("useJunkWindow — the review round's rules", () => {
     await act(async () => { control!.search.setQuery("acme"); });
     // Local rows match, so the human presses the server search; meanwhile they rescue row 60.
     await act(async () => { control!.search.searchServer(); });
-    await act(async () => { control!.rescue(control!.visible[0]!); });
-    await settle();
+    await pressNotJunk(control!.visible[0]!);
     expect(control!.items.map((i) => i.rescue)).toEqual(["queued"]);
     await act(async () => { answer(); });
     await settle();
-    // The answer carries row 60 too, and the LOADED row wins — the local one knows about the
-    // press this session made, and a hit already present is never appended twice.
-    expect(control!.visible.map((i) => i.uid)).toEqual([60, 12]);
-    expect(control!.visible[0]!.rescue).toBe("queued");
+    // The answer carries row 60 too, and the press this session made wins: the row stays off the list, and is never
+    // appended from the hits.
+    expect(control!.visible.map((i) => i.uid)).toEqual([12]);
   });
 
   it("leaving the segment CANCELS a pending kick and PAUSES the sweep's polling; returning resumes", async () => {
@@ -643,13 +695,12 @@ describe("useJunkWindow — the review round's rules", () => {
     junkRescue.mockRejectedValueOnce(new ApiError(409, "folders_disabled", "folders are off"));
     await mountHook();
     const row = control!.items[0]!;
-    await act(async () => { control!.rescue(row, { allow: true }); });
-    await settle();
+    await pressNotJunk(row, { allow: true });
     expect(control!.items).toHaveLength(1);
     expect(control!.items[0]!.rescue, "a refused press marks nothing").toBeUndefined();
+    expect(control!.visible.map((i) => i.uid), "a press that was not recorded keeps its row").toEqual([60]);
     expect(toasts.at(-1)).toBe("Couldn't ask for that move — try again.");
-    await act(async () => { control!.rescue(row); });
-    await settle();
+    await pressNotJunk(row);
     expect(toasts.at(-1)).toBe("Couldn't ask for that move — try again.");
   });
 });
@@ -1085,10 +1136,10 @@ describe("useJunkWindow — the kept page: no dial on the Spam entry's path", ()
     await mountHook(true, undefined, true, { on: true, moved: pile(2) });
     await act(async () => { setKeep!({ on: true, moved: pile(3) }); });
     await settleTimers(JUNK_MOVE_SETTLE_MS);
-    await act(async () => { control!.rescue(control!.visible[1]!); });
-    await settle();
+    await pressNotJunk(control!.visible[1]!);
     await settleTimers(JUNK_MOVE_SETTLE_MS * JUNK_MOVE_SETTLE_BEATS);
-    expect(control!.visible.map((i) => i.uid)).toEqual([3, 2, 1]);
+    // The letter that arrived is topped up; the one pressed Not junk stays off the list.
+    expect(control!.visible.map((i) => i.uid)).toEqual([3, 2]);
   });
 
   it("on the segment, a letter leaving the pile reads no list on the settle", async () => {
@@ -1167,14 +1218,13 @@ describe("useJunkWindow — the kept page: no dial on the Spam entry's path", ()
     expect(junkSweepPreview).toHaveBeenCalledTimes(3);
   });
 
-  it("a Not junk press keeps the queued row under the reader; the next entry reads it gone", async () => {
+  it("a Not junk press takes the row off the list at once; the next entry reads it gone", async () => {
     const { JUNK_MOVE_SETTLE_MS } = await import("@ohmail/app-logic/screener/junk-window");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     junkList.mockResolvedValueOnce(pageWire(two, null)).mockResolvedValue(pageWire([two[1]!], null));
     await mountHook(true, undefined, true, { on: true, moved: 0 });
-    await act(async () => { control!.rescue(two[0]!); });
-    await settle();
-    expect(control!.visible.map((i) => i.rescue ?? null)).toEqual(["queued", null]);
+    await pressNotJunk(two[0]!);
+    expect(control!.visible.map((i) => i.uid)).toEqual([1]);
     await settleTimers(JUNK_MOVE_SETTLE_MS);
     expect(junkList).toHaveBeenCalledTimes(1);
     await act(async () => { setActive!(false); });

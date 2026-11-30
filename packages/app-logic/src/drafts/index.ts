@@ -9,6 +9,7 @@ export {
 export { useDiscardWindow, type DiscardWindow, type DiscardWords } from "./discard-window.js";
 export {
   DraftsModelContext,
+  draftsOwed,
   useDraftsList,
   useDraftsModel,
   type DraftsInput,

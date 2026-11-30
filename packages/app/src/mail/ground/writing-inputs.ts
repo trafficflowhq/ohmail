@@ -170,6 +170,11 @@ function useWays(): Ways {
   });
   const openWithReply = useStableCallback((letter: EngineMessage): void => {
     const at = routeNow.current;
+    /* Drafts draws the letter of the reply it has open in its own reading column: the reply opens there. */
+    if (at.place === "drafts") {
+      setReplyTo(letter.id);
+      return;
+    }
     if (readerHere() || at.place === MAIL_HOME) {
       /* It stays on this place: nothing will close the reply, so it opens now, with its letter. */
       setReplyTo(letter.id);
@@ -178,13 +183,7 @@ function useWays(): Ways {
     }
     /* It walks to where a letter is read: the reply rides the walk, past the change of place that closes it. */
     rides.current = letter.id;
-    commands.go({
-      place: MAIL_HOME,
-      open: letter.id,
-      ...(at.place === "drafts" && columnsNow.current === 1
-        ? { words: { draftReturnLetter: letter.id } }
-        : {}),
-    });
+    commands.go({ place: MAIL_HOME, open: letter.id });
   });
   return { replyTo, setReplyTo, go, showLetter, openWithReply, atWrite: route.place === "write" };
 }

@@ -85,7 +85,7 @@ import { displayAddress, displayAddressee, displayDomain, displayDomainLabel } f
 import type { ToastFn } from "../press/report.js";
 import type { UndoToastFn } from "../press/undo-door.js";
 import type { ScreenerReleaseWindow } from "../press/release-window.js";
-import { UNDO_MS } from "../press/undo-window.js";
+import { LATE_ANSWER_MS, UNDO_MS } from "../press/undo-window.js";
 import { browserOffline, queuedSentence } from "../press/queued-sentence.js";
 import type { Translator } from "../text/translator.js";
 import type { SpamRow } from "./spam-row.js";
@@ -478,6 +478,12 @@ export interface PendingDecision {
    */
   refusedReason?: string | null;
 }
+
+/** The sentences that report a decision done: said only while the answer is prompt ({@link LATE_ANSWER_MS}). */
+const DONE_KEYS: ReadonlySet<string> = new Set([
+  "toastRuled", "toastRetargeted", "toastAlreadyRuled", "toastAlreadyRuledRetro", "toastClaimed", "toastClaimedRetro",
+  "toastRuledFuture", "toastRuledMoved", "toastMoved",
+]);
 
 const OUT_MS = 330;
 /* How long "Undo" is true is `UNDO_MS` (app-logic's `press/undo-window.ts`, which says why the two numbers agree). */
@@ -1289,8 +1295,11 @@ export function useScreenerState(
       && confirmedSyncEngine(engine) !== null;
     const mayDispatch = () => confirmed === undefined || mayReport();
     if (!mayDispatch()) { done(); forgetDecision?.(); return; }
+    /* What moved is said only while it is the moment the decision was done; the press said the decision already. */
+    const sentAt = Date.now();
+    const prompt = () => Date.now() - sentAt <= LATE_ANSWER_MS;
     const explainDecision = (retro: boolean): boolean => {
-      if (d.quiet || !mayReport()) return true;
+      if (d.quiet || !mayReport() || !prompt()) return true;
       const verdict = decisionVerdict?.(engine, d, retro);
       // Withhold the generic success sentence too when the confirmed account has changed.
       if (verdict === null || !mayReport()) return true;
@@ -1493,6 +1502,7 @@ export function useScreenerState(
             if (mayReport()) engine.fileHeldDecisions(heldFiling);
             if (explainDecision(plan.retro)) return;
           }
+          if (DONE_KEYS.has(key) && !prompt()) return;
           const why = key === "toastRuleFailed" ? whyOf(refused) : null;
           toast(ts(key, { sender: who, place, count: pressGained(before, shownAt(subject, dest)) }) + (why ? ` ${why}` : ""));
         }, () => { done(); forgetDecision?.(); refuse(d); });

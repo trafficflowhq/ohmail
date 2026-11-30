@@ -102,6 +102,27 @@ describe("the queue", () => {
     expect(column().getByRole("heading", { name: /Spam.*0/ })).toBeTruthy();
   });
 
+  it("searches Screened out by sender and subject, in the kit's search for a list", () => {
+    mountPlace(modelOf(asked, { waiting: [], waitingCount: 0, screenedOut: QUEUE }), {
+      at: "#/screener/screened",
+    });
+    const find = column().getByRole("searchbox", { name: "Search your screened-out mail" });
+    expect(find.getAttribute("placeholder")).toBe("Search Screened out");
+    expect(column().queryByText("Search your screened-out mail"), "the search draws a label").toBeNull();
+    const rows = () =>
+      within(column().getByRole("listbox"))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    expect(rows()).toHaveLength(3);
+    fireEvent.change(find, { target: { value: "kiln" } });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain("Ben Kiln");
+    fireEvent.change(find, { target: { value: "A letter from Ada" } });
+    expect(rows()[0]).toContain("Ada Pine");
+    fireEvent.change(find, { target: { value: "nobody" } });
+    expect(column().getByText("Nothing screened out matches “nobody”.")).toBeTruthy();
+  });
+
   it("shows the Spam origin only when it knows how the sender was screened", () => {
     const detection = { source: "engine", confidence: 0.98, reason: "An unsafe link", label: "Spam" };
     mountPlace(

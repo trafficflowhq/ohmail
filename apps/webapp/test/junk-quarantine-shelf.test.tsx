@@ -163,6 +163,8 @@ describe("the Quarantine shelf under the Junk window", () => {
     expect(junk.screen.getByRole("option", { name: /Another letter from that sender/ })).toBeTruthy();
     await junk.click(first);
     await junk.press("Not junk");
+    // The press is sent once its Undo is gone.
+    await tick(8_400);
     expect(junk.writes).toEqual([{ path: `${junkPath}/rescue`, body: { mailboxId: "mb_1", uid: 5, uidValidity: "7" } }]);
 
     await unmount();
