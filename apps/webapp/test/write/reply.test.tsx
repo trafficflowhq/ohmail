@@ -559,7 +559,9 @@ describe("draft from your text", () => {
 
   it("on another letter while a draft is being written, the control says it waits and a press asks nothing", async () => {
     const d = drafter();
-    const w = await open("reply", [message("m1"), message("m2")], ["m1", "m2"], { draftWire: d.wire });
+    const orchard = message("m2");
+    const w = await open("reply", [message("m1"), { ...orchard, from: { ...orchard.from, name: "Orchard grower" } }],
+      ["m1", "m2"], { draftWire: d.wire });
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
     await act(async () => {
@@ -574,8 +576,19 @@ describe("draft from your text", () => {
     });
     expect(d.bought).toHaveLength(1);
     expect(d.fromWords).toEqual([]);
+    await write(W.reply.text, "I can bring two ladders after lunch.");
+    w.asked.length = 0;
+
     await act(async () => release());
     await rounds(10);
+
+    expect(replyText()).toBe("I can bring two ladders after lunch.");
+    expect(screen.getByText("Orchard grower")).toBeTruthy();
+    expect(w.asked).toEqual([]);
+    await act(async () => w.now().openReply("m1"));
+    await rounds(8);
+    expect(replyText()).toBe("Drafted: noon suits me.");
+    expect(sends(w)).toEqual([]);
   });
 });
 
