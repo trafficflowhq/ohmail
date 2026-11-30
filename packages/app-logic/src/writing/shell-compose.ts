@@ -270,7 +270,7 @@ export interface ShellComposeInput {
    * The host's way to one of the composer's places: the compose form, Drafts, the Ohbox. `open: null`: a send has
    * left the compose form, and its list is arrived at with no letter open.
    */
-  go: (to: ComposerPlace, how?: { readonly open: null }) => void;
+  go: (to: ComposerPlace, how?: { readonly open?: null; readonly replace?: true }) => void;
   /** Whether the frame has a Drafts list. Without it, each failed send needs its own way back. */
   draftsAvailable?: boolean;
   /**
@@ -3502,7 +3502,9 @@ export function useShellCompose({
       setCompose(EMPTY_COMPOSE);
       clearComposeDraft(scope);
       setComposeCloseRefusal(null);
-      go("ohbox");
+      // Discard removes this compose entry. Replacing it keeps browser Back on the source
+      // letter instead of reopening the now-empty composer we just cleared.
+      go("ohbox", { replace: true });
     })();
   });
   const cancelCompose = useStableCallback(() => abandonCompose(false));
