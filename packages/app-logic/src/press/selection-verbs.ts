@@ -115,7 +115,7 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
       );
       if (stood === 0) return;
     }
-    if (await cx.markSeen(ids, false)) {
+    if (await cx.markSeen(ids, false, undefined, ids[0])) {
       // The conversation's newest member names the slot: the date its row wears.
       const newest = rows.reduce<string | null>(
         (best, r) => (r.date && (!best || r.date > best) ? r.date : best),

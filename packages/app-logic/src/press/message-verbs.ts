@@ -190,7 +190,7 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
     )
       return;
     /* WHERE IT WENT, named: Earlier is one chronology, so a ten-day-old row files ten days down. */
-    if (await cx.markSeen([m.id], false)) {
+    if (await cx.markSeen([m.id], false, undefined, m.id)) {
       cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDone", { when: dayStamp(m.date) }), inverses);
     }
   };
