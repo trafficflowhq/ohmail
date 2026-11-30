@@ -3445,6 +3445,7 @@ export function useShellCompose({
    */
   const abandonCompose = useStableCallback((undo: boolean) => {
     const snapshot = composeRef.current;
+    const closesSentLetter = autosave.elsewhere?.why === "sent" && !autosave.elsewhere.typedSince;
     void (async () => {
       /**
        * CANCEL CANCELS, AND THE SEND IS THE FIRST THING IT CANCELS. A queued send is an intent
@@ -3498,7 +3499,9 @@ export function useShellCompose({
           if (may === true) open();
           else if (may !== false) void may.then((ok) => { if (ok) open(); });
         };
-        toast(t("compose.toastDiscard"), { action: t("ohbox.undo"), duration: UNDO_MS, onAction: back });
+        if (!closesSentLetter) {
+          toast(t("compose.toastDiscard"), { action: t("ohbox.undo"), duration: UNDO_MS, onAction: back });
+        }
       }
       setCompose(EMPTY_COMPOSE);
       clearComposeDraft(scope);
@@ -3820,7 +3823,7 @@ export function useShellCompose({
     detachingCompose,
     closeReply,
     compose,
-    composeEpochNow: autosave.epochNow,
+    composeEpochNow: autosave.editorEpochNow,
     composeHeldBySend,
     composeReopenedSending: composeHandedOff.current && pressedHere,
     composeResumed,

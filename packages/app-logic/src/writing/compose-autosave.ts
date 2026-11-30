@@ -385,6 +385,8 @@ export interface ComposeAutosave {
    * composer holds another message now, and nothing about it is the settlement's to clear.
    */
   epochNow: () => number;
+  /** The editor keeps its document and selection when a remote deletion only changes the save binding. */
+  editorEpochNow: () => number;
   /** The row version the text on screen is based on, for the send's save; `null` = not known. */
   baseNow: () => string | null;
   /**
@@ -513,6 +515,11 @@ export function useComposeAutosave(opts: {
    * which is why it is closed in the same slice.
    */
   const epoch = useRef(0);
+  const editorEpoch = useRef(0);
+  const moveBinding = useCallback((keepEditor = false) => {
+    epoch.current += 1;
+    if (!keepEditor) editorEpoch.current = epoch.current;
+  }, []);
 
   /**
    * THE FORM AS IT STOOD WHEN THIS SURFACE LET GO OF ITS MESSAGE — {@link release} writes it,
@@ -630,7 +637,7 @@ export function useComposeAutosave(opts: {
   }, [takeBack]);
 
   const adopt = useCallback((id: string, f: ComposeFields, revision?: string | null) => {
-    epoch.current += 1;
+    moveBinding();
     reached.current = null;
     storeClaims();
     base.current = revision ?? null;
@@ -651,7 +658,7 @@ export function useComposeAutosave(opts: {
     abandonedAt.current = null;
     setElsewhereAt(null);
     setSaveRefused(false);
-  }, []);
+  }, [moveBinding]);
 
   /**
    * THE STANDING ADOPTION'S TEARDOWN, held so {@link release} can end it. The adoption below can
@@ -662,8 +669,8 @@ export function useComposeAutosave(opts: {
    */
   const adoptOff = useRef<(() => void) | null>(null);
 
-  const release = useCallback(() => {
-    epoch.current += 1;
+  const release = useCallback((keepEditor = false) => {
+    moveBinding(keepEditor);
     reached.current = null;
     storeClaims();
     pendingLand.current = null;
@@ -691,7 +698,7 @@ export function useComposeAutosave(opts: {
     base.current = null;
     setElsewhereAt(null);
     setSaveRefused(false);
-  }, []);
+  }, [moveBinding]);
 
   /**
    * LET GO OF A ROW ANOTHER DEVICE ENDED — sent or deleted. No delete, the form stays, the text the
@@ -712,7 +719,7 @@ export function useComposeAutosave(opts: {
     const holds = readComposeRowHolds(owner.current);
     const unsure = why === "deleted" && form !== at && holds !== null && holds.row === rowId
       && holds.pending === holdsSig(fieldsRef.current);
-    release();
+    release(why === "deleted");
     if (unsure) {
       keepUnsure(rowId, fieldsRef.current, holds);
       return;
@@ -853,7 +860,7 @@ export function useComposeAutosave(opts: {
         if (worthSaving(buffer) && press === undefined && !sendRecordNames(COMPOSE_SEND_KEY, held, session, owner.current)
           && !(holds !== null && holds.row === held && holds.sig === holdsSig(buffer))) {
           adopted.current = true;
-          epoch.current += 1;
+          moveBinding();
           writeComposeRow(null, owner.current);
           saved.current = null;
           abandonedAt.current = null;
@@ -882,7 +889,7 @@ export function useComposeAutosave(opts: {
       if (hold.kind === "unknown") askServer();
       if (hold.kind !== "free") return false;
       adopted.current = true;
-      epoch.current += 1;
+      moveBinding();
       // What the row holds is known here only as the marker's hash, and only for this row.
       const marked = readComposeRowHolds(owner.current);
       savedHash.current = marked !== null && marked.row === held ? marked.sig : null;
@@ -912,7 +919,7 @@ export function useComposeAutosave(opts: {
     }
     function goneAtStart(editedDuringCleanup = false): void {
       adopted.current = true;
-      epoch.current += 1;
+      moveBinding();
       adoptOff.current?.();
       adoptOff.current = null;
       saved.current = null;
@@ -953,7 +960,7 @@ export function useComposeAutosave(opts: {
       off = null;
       adoptOff.current = null;
     };
-  }, owner.current), [engine, release, restorePass]);
+  }, owner.current), [engine, moveBinding, release, restorePass]);
 
   const discard = useCallback(async () => {
     const id = draftIdRef.current ?? readComposeRow(owner.current);
@@ -1599,7 +1606,7 @@ export function useComposeAutosave(opts: {
       adoptOff.current?.();
       adoptOff.current = null;
       adopted.current = true;
-      epoch.current += 1;
+      moveBinding();
       reached.current = null;
       storeClaims();
       waitingUpdates.current.clear();
@@ -1617,7 +1624,7 @@ export function useComposeAutosave(opts: {
       setElsewhereAt({ why: "changed", rowId: k.from, at: null, earlier: true, kept: true });
       say(k.key, activeRef.current);
     }
-  }, [engine, letGo, storeClaims]);
+  }, [engine, letGo, moveBinding, storeClaims]);
 
   const elsewhere = elsewhereAt === null ? null : {
     why: elsewhereAt.why,
@@ -1720,6 +1727,7 @@ export function useComposeAutosave(opts: {
   settledRef.current = settled;
   settleComposeRef.current = settleCompose;
   const epochNow = useCallback((): number => epoch.current, []);
+  const editorEpochNow = useCallback((): number => editorEpoch.current, []);
   const baseNow = useCallback((): string | null => base.current, []);
   const rowNow = (): string | null => draftIdRef.current ?? readComposeRow(owner.current);
   const firstSave = (): { key: string; at?: number } | null => {
@@ -1773,7 +1781,7 @@ export function useComposeAutosave(opts: {
 
   return {
     draftId, adopt, release, discard, flush, firstSave, rowNow, sending, notSent, holdsCreate, awaitCreate, restored, settled, settleCompose, elsewhere, saveRefused, epochNow,
-    baseNow, keptAsNew, holdsOnScreen, adoptionAnswered, rowHoldsOnScreen, endWaiting,
+    editorEpochNow, baseNow, keptAsNew, holdsOnScreen, adoptionAnswered, rowHoldsOnScreen, endWaiting,
     recoverDeletedDraft: elsewhere?.why === "deleted" && hasLocalDeletedDraftEdits(owner.current),
   };
 }
