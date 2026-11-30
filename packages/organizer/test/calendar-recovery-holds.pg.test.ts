@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { CalendarReader } from "@ohmail/cal-providers";
-import { calCalendars, calConnections, calEvents, calWrites } from "@trafficflow/db";
+import { calCalendars, calEvents, calWrites } from "@trafficflow/db";
 import { loadDueConnections } from "../src/calendar/roster.js";
 import { calendarSyncPass } from "../src/calendar/sync-pass.js";
 import { LIST_EVERY_MS, TOKEN_POLL_MS, WAIT_DAY_MS } from "../src/calendar/words.js";
@@ -148,16 +148,12 @@ describe.skipIf(!AVAILABLE)("CalDAV recovery and event holds", () => {
     },
   );
 
-  it("keeps the stored deadline for an event-only hold made before the upgrade", async () => {
+  it("keeps the stored deadline for a current event-only hold", async () => {
     const t = await account();
     t.advance(TOKEN_POLL_MS);
     t.answer.refuseEvents = true;
     const deadline = t.clock.now() + WAIT_DAY_MS;
     expect(await t.turn()).toMatchObject({ kind: "backed_off", word: "redirect_invalid", untilMs: deadline });
-    await world.db
-      .update(calConnections)
-      .set({ listToken: null })
-      .where(eq(calConnections.id, t.connectionId));
 
     t.advance(65_000);
     t.answer.busy = true;
