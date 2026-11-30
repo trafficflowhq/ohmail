@@ -1171,19 +1171,22 @@ export function useShellCompose({
   /**
    * Put the result in the reply it was made for. If another reply is open,
    * hold the result until its editor opens. Drafting leaves send and triage
-   * state alone. The Reply Run advances on a settled send.
+   * state alone. The Reply Run advances on a settled send. `true`: the words
+   * stand in the composer (an open reply takes a held result at once), whose
+   * own draft keeps them; a result held for another reply keeps its row.
    */
   const onDraft = useStableCallback((
     draft: DraftedReply, messageId: string, of: "reply" | "letter", draftVersions: DraftVersions | undefined,
-  ) => {
+  ): boolean => {
     /* The visible letter and its other version are written to the same recovery buffer. */
     if (of === "letter") {
       // `onComposeFields` is declared below; a stable callback reads it when the answer lands.
       onComposeFields({ ...composeRef.current, body: draft.text, html: draft.html, aiDraft: draft.aiDraft, draftVersions });
-      return;
+      return true;
     }
     const activeReply = replyToRef.current;
-    if (activeReply === null || activeReply === messageId) {
+    const opens = activeReply === null || activeReply === messageId;
+    if (opens) {
       // An open forward has its own scratch. Read the saved reply's text in that case.
       const existing = activeReply === messageId && replyModeRef.current === "reply"
         ? replyBodyRef.current
@@ -1191,11 +1194,12 @@ export function useShellCompose({
       if (isRichEmpty(existing)) {
         clearPendingDraft(messageId);
         placeDraft(messageId, draft);
-        return;
+        return true;
       }
       placeDraft(messageId, existing);
     }
     setPendingDrafts((drafts) => new Map(drafts).set(messageId, draft));
+    return opens;
   });
 
   const draftReply = useDraftReply({ onDraft, wire: draftReplyWire, t });

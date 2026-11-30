@@ -73,6 +73,7 @@ export function draftReplyVia(
       await fetchImpl(`/drafts/${encodeURIComponent(draftId)}`),
     ),
     fromText: "none",
+    discard: async (draftId) => fetchImpl(`/drafts/${encodeURIComponent(draftId)}`, { method: "DELETE" }),
     ...(noModel !== undefined ? { noModel } : {}),
   };
 }

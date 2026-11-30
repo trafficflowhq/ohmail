@@ -46,4 +46,14 @@ describe("draft from your text where the host answers none", () => {
     expect(screen.getByRole("button", { name: W.draft.verb })).toBeTruthy();
     expect(asked).toEqual([]);
   });
+
+  it("their wire lets go of the row a purchase wrote, once its words stand in the composer", async () => {
+    const asked: { path: string; method?: string }[] = [];
+    const wire = draftReplyVia(async (path, init) => {
+      asked.push({ path, method: init?.method });
+      return new Response(null, { status: 204 });
+    }, () => true);
+    await wire.discard?.("d 1");
+    expect(asked).toEqual([{ path: "/drafts/d%201", method: "DELETE" }]);
+  });
 });

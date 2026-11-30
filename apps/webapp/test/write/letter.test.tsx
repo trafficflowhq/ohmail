@@ -811,20 +811,26 @@ describe("a send nobody can confirm", () => {
   });
 });
 
-/** A drafter: each purchase answers a draft of its own ("first draft", ...); `gate` holds the next answer. */
+/**
+ * A drafter: each purchase answers a draft of its own ("first draft", ...); `gate` holds the next answer. Like the
+ * server, each purchase writes a row of its own (`rows`, while not discarded).
+ */
 function drafter(fromText: "door" | "none" = "door") {
   const asked: { key: string; body: unknown }[] = [];
   const state = { gate: null as Promise<void> | null };
+  const rows = new Set<string>();
   let n = 0;
   const names = ["first draft", "second draft", "third draft"];
   const buy = async (): Promise<{ draftId: string }> => {
     n += 1;
     const mine = n;
     if (state.gate) await state.gate;
+    rows.add(`d-${mine}`);
     return { draftId: `d-${mine}` };
   };
   const wire: DraftReplyWire = {
     configured: () => true,
+    discard: async (draftId) => rows.delete(draftId),
     create: async (_id, key) => {
       asked.push({ key, body: "reply" });
       return buy();
@@ -838,7 +844,7 @@ function drafter(fromText: "door" | "none" = "door") {
             return buy();
           },
   };
-  return { wire, asked, state };
+  return { wire, asked, state, rows };
 }
 const letterText = (): string => richText().getText();
 const control = (label: string): HTMLButtonElement => screen.getByRole("button", { name: label }) as HTMLButtonElement;
@@ -922,6 +928,45 @@ describe("draft from your text, on a new letter", () => {
     expect(new Set(d.asked.map((a) => a.key)).size).toBe(2);
     expect(letterText()).toBe("second draft");
   });
+
+  it("three drafts of one letter stay one draft: no purchase leaves a row of its own, and Discard leaves none", async () => {
+    const d = drafter();
+    const w = await mountWriting({ view: true, draftWire: d.wire, metered: true });
+    await typeLetter("lena@example.invalid", "noon ok");
+    await act(async () => {
+      fireEvent.click(control(W.draft.fromText));
+    });
+    await rounds(10);
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        fireEvent.click(control(W.draft.again));
+      });
+      await rounds(10);
+    }
+    /* The pause writes the letter into its own row: the one draft Drafts lists. */
+    await act(async () => new Promise((r) => setTimeout(r, 2_300)));
+    await rounds(8);
+    const listed = (): string[] =>
+      w.engine.read().list<{ id: string; status: string }>("draft").filter((x) => x.status === "draft").map((x) => x.id);
+    const written = { text: letterText(), purchases: d.asked.length, left: [...d.rows], listed: listed().length };
+    /* Undo of the drafts: the person's own words, one tab away. */
+    await act(async () => {
+      fireEvent.click(control(W.draft.yours));
+    });
+    await rounds(4);
+    const yours = letterText();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("toolbar", { name: W.verbs })).getByRole("button", { name: W.discard }));
+    });
+    await act(async () => new Promise((r) => setTimeout(r, UNDO_MS + 300)));
+    await rounds(10);
+    expect({ written, yours, left: [...d.rows], listed: listed() }).toEqual({
+      written: { text: "third draft", purchases: 3, left: [], listed: 1 },
+      yours: "noon ok",
+      left: [],
+      listed: [],
+    });
+  }, 20_000);
 
   it("where the host has no door for it, or hands no draft wire, no draft control is drawn and nothing is asked", async () => {
     const d = drafter("none");
@@ -1101,6 +1146,8 @@ describe("draft from your text, on a new letter", () => {
       buffer: readComposeDraft("acc-1")?.body ?? "",
       tabs: screen.queryByRole("button", { name: W.draft.yours }) !== null,
       said: document.body.textContent?.includes(en.draftReply.letterLeft) === true,
+      /* No letter took it: its row stays in Drafts, where the sentence says it is. */
+      kept: [...first.rows],
     };
     await unmountWritings();
     resetComposerForTest();
@@ -1124,7 +1171,7 @@ describe("draft from your text, on a new letter", () => {
       await rounds(4);
     }
     expect({ discarded, undone, landed, yours, own: letterText() }).toEqual({
-      discarded: { text: "", buffer: "", tabs: false, said: true },
+      discarded: { text: "", buffer: "", tabs: false, said: true, kept: ["d-1"] },
       undone: "noon ok",
       landed: "first draft",
       yours: true,

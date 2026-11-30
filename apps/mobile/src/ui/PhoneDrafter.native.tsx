@@ -64,7 +64,7 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
       const field = active.current.props;
       if (!alive.current || started === null || started.session !== active.current.session
         || started.messageId !== field.messageId || target !== (started.messageId ?? NEW_LETTER)
-        || field.allowed === false || (started.contextOnly && field.allowed !== true)) return;
+        || field.allowed === false || (started.contextOnly && field.allowed !== true)) return false;
       if (started.contextOnly) setReplyOffer(null);
       const fieldRuns = field.bodyRuns ?? null;
       const unchanged = field.body === started.text && fieldRuns === started.runs;
@@ -73,9 +73,12 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
         sourceRuns: unchanged ? started.originalRuns : fieldRuns,
         draft: draft.text, messageId: started.messageId, owner: started.session?.ownerKey,
       });
+      /* Placed in the field, the letter's own draft keeps the words: the purchase's row leaves Drafts. */
       if (unchanged && !field.blocked && (!started.contextOnly || started.text.trim() === "")) {
         field.onChange(draft.text);
+        return true;
       }
+      return false;
     },
   });
   if (control === null) return props.children(null, null, null, false);
