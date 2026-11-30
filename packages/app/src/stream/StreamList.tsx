@@ -12,15 +12,14 @@ import { useListWindow } from "@ohmail/app-logic/lists";
 import { lineStampOf, presentsUnread, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
-import { Button, Empty } from "@ohmail/ui/base";
+import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
-import { useFrame } from "../frame/commands.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
-import { NONE } from "../host/index.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useRowPeople } from "../place-list/people.js";
 import { useLocale, useText, type Text } from "../text/index.js";
+import { OlderReceipts } from "./OlderReceipts.js";
 import { PileNote } from "./PileNote.js";
 import { StreamBackToTop } from "./StreamBackToTop.js";
 import { StreamColumn } from "./StreamColumn.js";
@@ -170,7 +169,6 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection }: Strea
   const rowPeople = useRowPeople();
   const t = useStreamText(model.place);
   const locale = useLocale();
-  const { host, commands } = useFrame();
   const rowsRef = useRef<HTMLDivElement>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const attach = useCallback((node: HTMLDivElement | null) => {
@@ -253,15 +251,8 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection }: Strea
         </Rows>
       ) : null}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-      {model.place === "receipts" &&
-      model.items.length > 0 &&
-      host.features.places.search !== NONE &&
-      win.end === model.items.length + line ? (
-        <div className="st-search-tail">
-          <Button kind="quiet" size="s" icon="search" onPress={() => commands.go({ place: "search" })}>
-            {t("search.older")}
-          </Button>
-        </div>
+      {model.place === "receipts" && win.end === model.items.length + line ? (
+        <OlderReceipts oldest={model.items.at(-1)} />
       ) : null}
       {empty}
       {contact.card}

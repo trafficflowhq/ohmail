@@ -18,6 +18,8 @@ export type ListPress = Pick<
   ShellDispatch,
   | "fileAndRefresh"
   | "toastWithUndo"
+  | "reserveUndo"
+  | "queuedSentence"
   | "mutateAndReport"
   | "mutateSetAndReport"
   | "refusalCopy"

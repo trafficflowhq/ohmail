@@ -10,9 +10,10 @@ import type {
   ServerSearchSort,
   StoreSearchWalker,
 } from "@ohmail/client-engine";
-import { matchesFolder, type Pressed } from "./facets.js";
+import { matchesFacet, matchesFolder, type Pressed } from "./facets.js";
 import { useDevicePaint, useLocalPass, type DevicePaint } from "./local-pass.js";
-import type { Question } from "./question.js";
+import { narrowingMatch } from "./narrowing.js";
+import type { Question, SearchNarrowing } from "./question.js";
 import { useStorePass } from "./store-pass.js";
 import type { SearchListInput, SearchSlot } from "./types.js";
 import { verdictModel } from "./verdict.js";
@@ -58,9 +59,31 @@ function useSlots(
   return { hitAt, slotAt };
 }
 
+/** Keep the selected result with the list if the Unread answer omitted it after opening marked it read. */
+function keepOpenedUnread(
+  message: EngineMessage | null,
+  pressed: Pressed,
+  narrowing: SearchNarrowing,
+): message is EngineMessage {
+  return (
+    message !== null &&
+    !message.unread &&
+    pressed.every((facet) => matchesFacet(message, facet)) &&
+    narrowingMatch(narrowing, message.id)(message)
+  );
+}
+
+function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
+  const first: SearchSlot = { kind: "hit", hit, similar };
+  return {
+    hitAt: (i) => (i === 0 ? hit : slots.hitAt(i - 1)),
+    slotAt: (i) => (i === 0 ? first : slots.slotAt(i - 1)),
+  };
+}
+
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
 export function useResultSlots(
-  { engine, holds, openId }: Pick<SearchListInput, "engine" | "holds" | "openId">,
+  { engine, holds, openId, openResult }: Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult">,
   text: string,
   sort: ServerSearchSort,
   pressed: Pressed,
@@ -74,30 +97,82 @@ export function useResultSlots(
   const similarOn = ready === null ? paint.similarOn : ready.tier === "similar" && storeLength > 0;
   // The store owns sender and attachment matches. Reader actions can change placement or read state.
   const place = pressed.find((facet) => facet.group === "folder");
+  const before = narrowing.before === undefined ? null : Date.parse(narrowing.before);
   const present = (message: EngineMessage): EngineMessage | null => {
     if (holds?.held.has(message.id) || (message.id !== openId && narrowing.unread && !message.unread))
       return null;
+    if (before !== null && (message.date === null || !(Date.parse(message.date) < before))) return null;
     const folder = holds?.places.get(message.id);
     const shown = folder !== undefined && folder !== message.folder ? { ...message, folder } : message;
     return place === undefined || matchesFolder(shown, place) ? shown : null;
   };
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
-  const length = ready === null ? paint.shown.length : storeLength;
+  const walked = ready === null ? paint.shown.length : storeLength;
   let removed = 0;
-  for (let i = 0; i < length; i++) {
-    if (slots.hitAt(i) === "gone") removed++;
+  let openShown = false;
+  let hasOwed = false;
+  for (let i = 0; i < walked; i++) {
+    const hit = slots.hitAt(i);
+    if (hit === "gone") removed++;
+    else if (hit === null) hasOwed = true;
+    else if (hit.message.id === openId) openShown = true;
   }
-  const count = ready === null ? 0 : Math.max(0, ready.total - removed);
+  const liveOpen =
+    ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
+      ? engine.storePageRow(openResult)
+      : null;
+  const kept = liveOpen === null ? null : present(liveOpen);
+  const retained = keepOpenedUnread(kept, pressed, narrowing)
+    ? {
+        message: kept,
+        score: 0,
+        matches: result?.items.find((hit) => hit.message.id === kept.id)?.matches ?? [],
+      }
+    : null;
+  const asked = store.askedText.current;
+  const currentAnswer = asked?.text === text && asked.filters === storeFilters;
+  const deviceOnly =
+    !store.available ||
+    text.length === 1 ||
+    (text === "" && !isNarrowed) ||
+    (currentAnswer && (store.passState === "unanswered" || store.passState === "unavailable"));
+  // A device miss or the first archive page alone cannot rule out a letter elsewhere in the archive.
+  let openMatches: boolean | undefined;
+  if (ready === null) {
+    if (deviceOnly && !result?.indexing) openMatches = openShown;
+  } else if (currentAnswer) {
+    const retainedMatches =
+      retained !== null && (text === "" || result?.items.some((hit) => hit.message.id === openId));
+    if (openShown || retainedMatches) openMatches = true;
+    else if (walker.atEnd() && !hasOwed && !result?.indexing) openMatches = false;
+  }
+  const offset = retained === null ? 0 : 1;
+  const length = walked + offset;
+  const count = ready === null ? 0 : Math.max(0, ready.total - removed) + offset;
   const found = ready !== null && pressed.length === 0 ? Math.max(count, length - removed) : length - removed;
   const verdict = verdictModel(
     {
       text,
       passState: store.passState,
-      ready: ready && removed > 0 ? { ...ready, total: count } : ready,
+      ready: ready && count !== ready.total ? { ...ready, total: count } : ready,
       cause: store.cause,
       filtered: isNarrowed,
     },
     { answered: result !== null, tookMs, atEnd: walker.atEnd(), walked: storeLength },
   );
-  return { result, tookMs, store, storeLength, paint, similarOn, present, length, found, verdict, ...slots };
+  return {
+    result,
+    tookMs,
+    store,
+    storeLength,
+    paint,
+    similarOn,
+    present,
+    length,
+    found,
+    verdict,
+    offset,
+    openMatches,
+    ...(retained === null ? slots : prependHit(slots, retained, similarOn)),
+  };
 }

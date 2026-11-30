@@ -655,6 +655,7 @@
     "pressQueuedOrganizedUnknown": "Queued for the organizer — it happens on the next pass.",
     "pressPartlyRefused": "{count, plural, one {1 message did not change} other {# messages did not change}}.",
     "pressPartlyQueued": "{count, plural, one {1 message is queued for the organizer} other {# messages are queued for the organizer}}.",
+    "pressPartlyRetrying": "{count, plural, one {1 message is waiting to be retried} other {# messages are waiting to be retried}}.",
     "undo": "Undo",
     "toastUndone": "Undone.",
     "toastUndoExpired": "Too late to undo — that has already been sent.",
@@ -743,7 +744,10 @@
     "toastBulkAside": "{count} · Parked",
     "toastBulkResurface": "{count} · {when}",
     "toastBulkMovedSenders": "{count} · {place}",
+    "toastBulkMoving": "Moving selected messages…",
     "toastBulkMoveFailed": "Nothing moved — that change could not be saved. Try it again.",
+    "toastBulkMoveFailedWithRouting": "The selected messages could not be moved",
+    "toastBulkMoveRoutingStays": "Future mail from these senders may still go to {place}.",
     "toastBulkMovedPlain": "{count} · {place}",
     "sentNote": "Your recent sent mail is included above. Older sent mail stays on your server — find it in Search.",
     "whyRefused": {

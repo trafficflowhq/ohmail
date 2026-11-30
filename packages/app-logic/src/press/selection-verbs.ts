@@ -24,7 +24,7 @@ import {
   planMoveToPlace,
   type RoutingPressPlan,
 } from "./move-to-place.js";
-import { dispatchScreeningChange, moveSubjectIds } from "./sender-screening.js";
+import { dispatchScreeningChange, moveSubjectIds, type PressMove } from "./sender-screening.js";
 import { mailboxesOf, rowOf, setRead, type MoveContext, type VerbContext } from "./verb-context.js";
 
 /**
@@ -155,14 +155,14 @@ function pileSet(cx: VerbContext, action: "later" | "aside" | "resurface", ids: 
 /**
  * THE GATE'S OWN SENDERS KEEP THE PATH THEY HAVE ALWAYS TAKEN (`fileThroughRouting` says why a decision may not be
  * held): dispatched and awaited, ONE sentence when every one of them has answered, and the two counts are what
- * APPLIED, never what was picked. The rest speak at the press, because their rules have not been sent: the counts
- * are what this press NAMED, and the window corrects the sentence per sender when it closes.
+ * APPLIED, never what was picked. The remaining moves journal the routing at the press and report the filing receipts.
  */
 function fileSenders(
   cx: MoveContext,
   view: OhmailView,
   plans: readonly RoutingPressPlan[],
   place: string,
+  unheld: readonly PressMove[],
 ): void {
   const { engine, t } = cx;
   const decided = plans.filter((p) => decidesAtGate(p.plan));
@@ -188,12 +188,11 @@ function fileSenders(
     fileThroughRouting(cx, {
       plans: held,
       view,
-      sentence: t("ohbox.toastBulkMovedSenders", {
-        count: held.reduce((n, p) => n + p.plan.moved, 0),
-        place,
-      }),
+      extraMoves: unheld,
       undone: t("screening.toastRoutingUndone"),
     });
+  } else {
+    for (const mu of unheld) void cx.press.fileAndRefresh(engine.mutate(mu));
   }
 }
 
@@ -203,12 +202,12 @@ function fileSenders(
  * selection spanning senders changes where mail from every one of them goes from now on.
  */
 function moveSet(cx: MoveContext, view: OhmailView, ids: string[], gate: "decide" | "leave"): boolean {
-  const { engine, t } = cx;
+  const { t } = cx;
   /* The destination has to BE one: the single arm's own guard, asked here too. */
   const wanted = FOLDER_OF_VIEW[view];
   if (!wanted) return false;
   const bySender = new Map<string, string[]>();
-  const unheld: EngineMutation[] = [];
+  const unheld: PressMove[] = [];
   for (const id of ids) {
     const m = rowOf(cx, id);
     /* A row neither the mirror nor a page holds is still moved, by id: the server answers. */
@@ -231,8 +230,7 @@ function moveSet(cx: MoveContext, view: OhmailView, ids: string[], gate: "decide
     );
     return true;
   }
-  for (const mu of unheld) void cx.press.fileAndRefresh(engine.mutate(mu));
-  fileSenders(cx, view, plans, place);
+  fileSenders(cx, view, plans, place, unheld);
   return true;
 }
 

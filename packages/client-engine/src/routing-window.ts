@@ -85,7 +85,9 @@ export interface RoutingWindow<I extends JarIntent = AnyRoutingIntent> {
   /** One press. Opens a window, or commits at once when the jar refused the record. */
   open: (intent: I) => RoutingOpen;
   /** Take the press on this subject back. `true` ONLY when a window was open. */
-  undo: (subject: string) => boolean;
+  undo: (subject: string, pressId?: string) => boolean;
+  /** Narrow the displayed rows once this press's own filing replies arrive. */
+  retainMessages: (subject: string, pressId: string, ids: ReadonlySet<string>) => void;
   /**
    * THE OFFER'S CLOCK. Re-arm this subject's close at the full window from now — the moment its
    * Undo reaches the screen — so the offer a person can press and the window end together. `false`
@@ -191,15 +193,24 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
      * reported as having taken something back. The journal row goes in the SAME synchronous act
      * as the timer, or the next boot would re-commit a press the reader had just reversed.
      */
-    undo(subject) {
+    undo(subject, pressId) {
       const entry = open.get(subject);
-      if (!entry) return false;
+      if (!entry || (pressId !== undefined && entry.intent.id !== pressId)) return false;
       disarm(entry.timer);
       open.delete(subject);
       disarmRoutingIntent(deps.door, deps.key, entry.intent.id);
       deps.windows?.release([entry.intent.id]);
       publish();
       return true;
+    },
+
+    retainMessages(subject, pressId, ids) {
+      const entry = open.get(subject);
+      if (!entry || entry.intent.id !== pressId) return;
+      const messageIds = entry.intent.messageIds.filter((id) => ids.has(id));
+      if (messageIds.length === entry.intent.messageIds.length) return;
+      entry.intent = { ...entry.intent, messageIds };
+      publish();
     },
 
     restart(subject) {

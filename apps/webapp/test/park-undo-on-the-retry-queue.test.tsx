@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
@@ -52,8 +52,10 @@ const originalFetch = globalThis.fetch;
 /** A three-letter conversation in the Ohbox, served when a case asks for it. */
 const CONVO = ["c1", "c2", "c3"];
 let convo = false;
+let splitMailboxes = false;
 /** The letters whose next triage write the server answers with a retryable 503 (a deploy). */
 let retrying = new Set<string>();
+let holdLastPark: (() => Promise<Response>) | undefined;
 let triagePosts: Array<{ id: string; state: string; status: number }> = [];
 
 beforeEach(() => {
@@ -62,9 +64,11 @@ beforeEach(() => {
   moveBodies = [];
   toasts.length = 0;
   convo = false;
+  splitMailboxes = false;
   retrying = new Set<string>();
   triagePosts = [];
-  localStorage.clear();
+  holdLastPark = undefined;
+  window.localStorage.clear();
   globalThis.fetch = ((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? init.body : "";
@@ -80,7 +84,7 @@ beforeEach(() => {
           { type: "message", op: "create", id: "m3", seq: 1, updatedAt: AT, entity: message("m3", "d@three.test", "ohmail/Screened") },
           { type: "rule", op: "create", id: "r3", seq: 1, updatedAt: AT, entity: rule("r3", "three.test", "ohmail/Screened", "domain") },
           ...(convo ? CONVO.map((id) => ({
-            type: "message", op: "create", id, seq: 1, updatedAt: AT, entity: { ...message(id, "pal@four.test", "INBOX"), threadId: "t1" },
+            type: "message", op: "create", id, seq: 1, updatedAt: AT, entity: { ...message(id, "pal@four.test", "INBOX"), mailboxId: splitMailboxes && id === "c2" ? "second" : "mb", threadId: "t1" },
           })) : []),
         ],
       }));
@@ -92,7 +96,9 @@ beforeEach(() => {
       triagePosts.push({ id: triage[1]!, state, status });
       return Promise.resolve(status === 503
         ? json(503, { error: { code: "unavailable", message: "deploying" } })
-        : json(200, { messageId: triage[1], state, bubbleUpAt: null, updatedAt: AT }));
+        : state === "set_aside" && triage[1] === "c2" && holdLastPark
+          ? holdLastPark()
+          : json(200, { messageId: triage[1], state, bubbleUpAt: null, updatedAt: AT }));
     }
     if (url.startsWith("/api/sync?")) {
       return Promise.resolve(json(200, {
@@ -220,5 +226,83 @@ describe("a conversation's Park with letters on the retry queue", () => {
     await flush();
     const last = (id: string) => triagePosts.filter((p) => p.id === id && p.status === 200).at(-1)?.state ?? "none";
     expect(CONVO.map(last), "the queued Undo did not land").toEqual(["none", "none", "none"]);
+
+    // When the person presses Undo before both answers, a refusal must not strand the other letter.
+    toasts.length = 0;
+    triagePosts = [];
+    splitMailboxes = true;
+    const refused = Promise.withResolvers<Response>();
+    holdLastPark = () => refused.promise;
+    await act(async () => {
+      void dispatch.current!.mutateSetAndReport(
+        ["c1", "c2"].map((messageId) => ({ kind: "triage_set" as const, messageId, state: "set_aside" as const })),
+        (n) => `Parked ${n}`,
+      );
+    });
+    const earlyOffer = toasts.find((x) => x.onAction !== undefined);
+    expect(earlyOffer?.message).toBe("Parked 2");
+    await act(async () => { earlyOffer!.onAction!(); });
+    expect(triagePosts.some((post) => post.state === "none")).toBe(false);
+
+    await act(async () => {
+      refused.resolve(json(403, { error: { code: "forbidden", message: "Park refused" } }));
+    });
+    await vi.waitFor(() => {
+      expect(triagePosts.filter((post) => post.state === "none").map((post) => post.id)).toEqual(["c1"]);
+    });
+
+    // A person who waits for both replies gets the same Undo, with the confirmed count.
+    await flush();
+    toasts.length = 0;
+    triagePosts = [];
+    const lateRefusal = Promise.withResolvers<Response>();
+    holdLastPark = () => lateRefusal.promise;
+    let result!: Promise<number>;
+    await act(async () => {
+      result = dispatch.current!.mutateSetAndReport(
+        ["c1", "c2"].map((messageId) => ({ kind: "triage_set" as const, messageId, state: "set_aside" as const })),
+        (n) => `Parked ${n}`,
+      );
+    });
+    await act(async () => {
+      lateRefusal.resolve(json(403, { error: { code: "forbidden", message: "Park refused" } }));
+      expect(await result).toBe(1);
+    });
+    const report = toasts.at(-1);
+    expect(report?.message).toBe("Parked 1");
+    expect(report?.onAction).toBeTypeOf("function");
+    await act(async () => report!.onAction!());
+    await vi.waitFor(() => {
+      expect(triagePosts.filter((post) => post.state === "none").map((post) => post.id)).toEqual(["c1"]);
+    });
+
+    // A newer Park must not cancel an Undo that was already pressed.
+    await flush();
+    toasts.length = 0;
+    triagePosts = [];
+    const secondPark = Promise.withResolvers<Response>();
+    holdLastPark = () => secondPark.promise;
+    await act(async () => {
+      void dispatch.current!.mutateSetAndReport(
+        ["c1", "c2"].map((messageId) => ({ kind: "triage_set" as const, messageId, state: "set_aside" as const })),
+        (n) => `First Park ${n}`,
+      );
+    });
+    const firstOffer = toasts.find((item) => item.message === "First Park 2");
+    expect(firstOffer?.onAction).toBeTypeOf("function");
+    await act(async () => { firstOffer!.onAction!(); });
+    await act(async () => {
+      void dispatch.current!.mutateSetAndReport(
+        [{ kind: "triage_set", messageId: "c3", state: "set_aside" }],
+        (n) => `Second Park ${n}`,
+      );
+    });
+    expect(toasts.some((item) => item.message === "Second Park 1" && item.onAction !== undefined)).toBe(true);
+    await act(async () => {
+      secondPark.resolve(json(403, { error: { code: "forbidden", message: "Park refused" } }));
+    });
+    await vi.waitFor(() => {
+      expect(triagePosts.filter((post) => post.state === "none").map((post) => post.id)).toEqual(["c1"]);
+    });
   });
 });

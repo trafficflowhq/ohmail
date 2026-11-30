@@ -655,6 +655,7 @@
     "pressQueuedOrganizedUnknown": "Für den Organizer vorgemerkt — passiert beim nächsten Durchgang.",
     "pressPartlyRefused": "{count, plural, one {1 Nachricht hat sich nicht geändert} other {# Nachrichten haben sich nicht geändert}}.",
     "pressPartlyQueued": "{count, plural, one {1 Nachricht ist für den Organizer vorgemerkt} other {# Nachrichten sind für den Organizer vorgemerkt}}.",
+    "pressPartlyRetrying": "{count, plural, one {1 Nachricht wartet auf einen erneuten Versuch} other {# Nachrichten warten auf einen erneuten Versuch}}.",
     "undo": "Rückgängig",
     "toastUndone": "Rückgängig gemacht.",
     "toastUndoExpired": "Zu spät — das ist schon abgeschickt.",
@@ -743,7 +744,10 @@
     "toastBulkAside": "{count} · Geparkt",
     "toastBulkResurface": "{count} · {when}",
     "toastBulkMovedSenders": "{count} · {place}",
+    "toastBulkMoving": "Ausgewählte Nachrichten werden verschoben…",
     "toastBulkMoveFailed": "Nichts verschoben — die Änderung konnte nicht gespeichert werden. Bitte noch einmal versuchen.",
+    "toastBulkMoveFailedWithRouting": "Die ausgewählten Nachrichten konnten nicht verschoben werden",
+    "toastBulkMoveRoutingStays": "Künftige Nachrichten dieser Absender können dennoch in {place} landen.",
     "toastBulkMovedPlain": "{count} · {place}",
     "sentNote": "Deine zuletzt gesendeten Mails stehen oben mit drin. Ältere gesendete Mails bleiben auf deinem Server, du findest sie über die Suche.",
     "whyRefused": {

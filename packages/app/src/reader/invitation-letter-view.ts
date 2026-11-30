@@ -26,8 +26,8 @@ import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
 const zones = readerZones();
 const folded = (address: string | undefined | null) => address?.trim().toLowerCase() ?? "";
-export const sameTime = (a: CalendarTime, b: CalendarTime) =>
-  a.kind === b.kind && a.value === b.value && a.zone === b.zone;
+export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
+  !!a && !!b && a.kind === b.kind && a.value === b.value && a.zone === b.zone;
 
 function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationLetterProps["invitation"]) {
   return (
@@ -134,6 +134,16 @@ function earlierStart(
   if (old?.start && /^\d{8}T\d{6}$/.test(old.start)) return { kind: "floating", value: old.start };
 }
 
+function followsSavedCopy(invitation: InvitationLetterProps["invitation"], record: CalendarEventRecord) {
+  // Revisions share a calendar copy. The copy holds this revision, or a later one, once its sequence reached it;
+  // a newer revision the calendar has not taken (unanswered, or its filing refused) shows its own time.
+  return (
+    invitation.method === "REQUEST" &&
+    !record.uid.startsWith("pending:") &&
+    record.sequence >= invitation.sequence
+  );
+}
+
 export function useLetterView(props: InvitationLetterProps & { port: CalendarPort | typeof NONE }) {
   const { invitation, port } = props;
   const { host } = useFrame();
@@ -146,13 +156,14 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const calendars = draftCalendars(sources.calendars, sources.connections);
   const [choice, choose] = useState<string | null>(props.chosenCalendarId ?? null);
   const record = mirrorInvitation(props, sources);
-  const start = props.start ?? record?.start;
-  const end = props.end ?? record?.end;
   const personal = !!record && record.id === invitation.calendarEventId;
+  const saved = !!record && followsSavedCopy(invitation, record);
+  const start = saved ? record.start : (props.start ?? record?.start);
+  const end = saved ? record.end : (props.end ?? record?.end);
   const current =
     !!record &&
     (personal
-      ? !!start && sameTime(record.start, start) && !!record.end && !!end && sameTime(record.end, end)
+      ? saved || (sameTime(record.start, start) && sameTime(record.end, end))
       : record.sequence === invitation.sequence);
   const calendar = sources.calendars.find(({ id }) => id === record?.calendarId);
   const copy = invitation.calendarEventId
@@ -179,7 +190,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   );
   const faces = availability?.events ?? [];
   const placed =
-    current &&
+    (saved || current) &&
     !copy?.uid.startsWith("pending:") &&
     faces.find(
       (face) =>
@@ -228,7 +239,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     when:
       face && endTime && day
         ? calendarInterval(face, zone, zones, day, locale, calendarText)
-        : (props.when ?? eventWhen({ start, end }, zone, zones, locale)),
+        : ((saved ? null : props.when) ?? eventWhen({ start, end }, zone, zones, locale)),
     calendars,
     choose,
     sources,

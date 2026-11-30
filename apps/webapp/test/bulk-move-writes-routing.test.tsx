@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { MutationRejectedError } from "@ohmail/client-engine";
 import type { EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
@@ -51,6 +52,9 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let sent: EngineMutation[] = [];
+let interceptMove: { ids: readonly string[]; mode: "refuse" | "retry" | "hold" } | undefined;
+let releaseMoveReply: ReturnType<typeof Promise.withResolvers<void>>;
+let acceptedHeldMove: boolean;
 
 async function unmount(): Promise<void> {
   if (root) await act(async () => { root!.unmount(); });
@@ -143,6 +147,9 @@ const placeOffered = (place: string): HTMLElement | undefined =>
 beforeEach(() => {
   window.location.hash = "#/ohbox";
   sent = [];
+  interceptMove = undefined;
+  releaseMoveReply = Promise.withResolvers<void>();
+  acceptedHeldMove = false;
   (window as unknown as { matchMedia: (q: string) => MediaQueryList }).matchMedia = (query: string) =>
     ({
       matches: false, media: query, onchange: null,
@@ -167,12 +174,24 @@ beforeEach(() => {
     this: FixturesAdapter,
     ...args: Parameters<FixturesAdapter["mutate"]>
   ) {
-    sent.push(args[0] as EngineMutation);
-    return real.apply(this, args);
+    const [mutation] = args;
+    sent.push(mutation);
+    if (mutation.kind !== "move" || !interceptMove?.ids.includes(mutation.messageId)) {
+      return real.apply(this, args);
+    }
+    if (interceptMove.mode === "hold") {
+      const receipt = await real.apply(this, args);
+      acceptedHeldMove = true;
+      await releaseMoveReply.promise;
+      return receipt;
+    }
+    const retryable = interceptMove.mode === "retry";
+    throw new MutationRejectedError("Move refused", { status: retryable ? 503 : 403, retryable });
   } as never);
 });
 
 afterEach(async () => {
+  releaseMoveReply.resolve();
   await unmount();
   document.body.innerHTML = "";
   delete (globalThis as Record<string, unknown>).IntersectionObserver;
@@ -184,11 +203,19 @@ afterEach(async () => {
  * the rows are still on screen: the press takes them out of the list, so a reading taken
  * afterwards is a reading of what is left.
  */
-async function moveSelectionTo(place: string, picks: number): Promise<{ ids: string[]; senders: Set<string> }> {
+async function moveSelectionTo(
+  place: string, picks: number, mode?: NonNullable<typeof interceptMove>["mode"] | "refuse-all",
+): Promise<{ ids: string[]; senders: Set<string> }> {
   for (let i = 0; i < picks; i += 1) await key("ArrowDown", { shiftKey: true });
   const ids = pickedIds();
   const senders = pickedSenders();
   expect(ids.length, "the selection gesture picked nothing").toBeGreaterThan(1);
+  if (mode === "hold") {
+    releaseMoveReply = Promise.withResolvers<void>();
+    acceptedHeldMove = false;
+  }
+  if (mode === "refuse-all") interceptMove = { ids, mode: "refuse" };
+  else if (mode) interceptMove = { ids: [(mode === "refuse" ? ids[0] : ids.at(-1))!], mode };
   sent = [];
   await click(buttonStarting("Move"));
   await click(placeOffered(place));
@@ -198,6 +225,26 @@ async function moveSelectionTo(place: string, picks: number): Promise<{ ids: str
 
 describe("the selection's Move", () => {
   it("writes the sender's routing, and says so in senders and messages", async () => {
+    // A complete filing refusal leaves the separate sender-rule change in its Undo window.
+    await mountShell();
+    const { ids: refused, senders: refusedSenders } = await moveSelectionTo("News", 2, "refuse-all");
+    expect(refusedSenders.size).toBeGreaterThan(1);
+    expect(new Set(sent.flatMap((m) => m.kind === "move" ? [m.messageId] : []))).toEqual(new Set(refused));
+    // The routing warning stands on a line of its own that wraps beside Undo; the pill would cut it off.
+    await vi.waitFor(() => {
+      const report = document.querySelector<HTMLElement>('.oh-report[role="status"]');
+      expect(report?.dataset.kind).toBe("detail");
+      expect(report?.querySelector(".oh-report-verdict")?.textContent).toBe("The selected messages could not be moved");
+      expect(report?.querySelector(".oh-report-why")?.textContent).toContain(
+        "Future mail from these senders may still go to News.",
+      );
+    });
+    expect(buttonStarting("Undo")).toBeTruthy();
+    expect(sent.filter((m) => m.kind.startsWith("rule_"))).toEqual([]);
+    await afterTheWindow();
+    expect(sent.filter((m) => m.kind.startsWith("rule_"))).toHaveLength(refusedSenders.size);
+    interceptMove = undefined;
+
     await mountShell();
     await moveSelectionTo("News", 2);
     // Read while it is on screen: the Undo capsule leaves the tree once its window has closed.
@@ -226,7 +273,20 @@ describe("the selection's Move", () => {
       .toEqual(["ohmail/News"]);
 
     expect(saidAtPress).toContain(`${intoReads.length} · News`);
-  }, 20000);
+
+    // A reply after the routing settles reports the result without a new Undo offer.
+    await mountShell();
+    const { ids, senders } = await moveSelectionTo("News", 2, "hold");
+    await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
+    expect(buttonStarting("Undo")).toBeTruthy();
+    await afterTheWindow();
+    await act(async () => { releaseMoveReply.resolve(); });
+    await vi.waitFor(() => {
+      expect(toastText()).toContain(`${ids.length} · News`);
+      expect(sent.filter((m) => m.kind.startsWith("rule_"))).toHaveLength(senders.size);
+    });
+    expect(buttonStarting("Undo")).toBeUndefined();
+  }, 35000);
 
   it("moves only the messages that were picked", async () => {
     await mountShell();
@@ -240,6 +300,28 @@ describe("the selection's Move", () => {
       .toBeGreaterThan(0);
     const strays = moves.map((m) => m.messageId).filter((id) => !picked.has(id));
     expect(strays, "a press on a selection moved mail nobody picked").toEqual([]);
+
+    // A refused move never counts as filed, and Undo only returns the accepted letters.
+    await mountShell();
+    const { ids: partlyMoved } = await moveSelectionTo("News", 2, "refuse");
+    expect(sent.some((m) => m.kind === "move" && m.messageId === partlyMoved[0])).toBe(true);
+    await vi.waitFor(() => {
+      expect(toastText()).toContain(`${partlyMoved.length - 1} · News`);
+      expect(toastText()).toContain("1 message did not change");
+    });
+    await click(buttonStarting("Undo"));
+    await vi.waitFor(() => {
+      const returned = sent.flatMap((m) => m.kind === "move" && m.folder === "INBOX" ? [m.messageId] : []);
+      expect(new Set(returned)).toEqual(new Set(partlyMoved.slice(1)));
+    });
+
+    await mountShell();
+    const { ids: retrying } = await moveSelectionTo("News", 2, "retry");
+    await vi.waitFor(() => {
+      expect(toastText()).toContain(`${retrying.length - 1} · News`);
+      expect(toastText()).toContain("1 message is waiting to be retried");
+    });
+    expect(buttonStarting("Undo")).toBeTruthy();
   }, 20000);
 
   /**
@@ -269,5 +351,36 @@ describe("the selection's Move", () => {
     expect(routing.length, "a sender got two routing writes from one press").toBe(senders.size);
 
     expect(saidAtPress).toContain(`${ids.length} · News`);
-  }, 20000);
+
+    await mountShell();
+    const { senders: leaving } = await moveSelectionTo("News", 2, "hold");
+    expect(leaving.size).toBeGreaterThan(1);
+    await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
+    expect(sent.filter((m) => m.kind.startsWith("rule_"))).toEqual([]);
+
+    // The browser is leaving before the filing reply arrives. The sender rules must
+    // already belong to the window that pagehide can flush.
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    await act(async () => { releaseMoveReply.resolve(); });
+    await vi.waitFor(() => {
+      expect(sent.filter((m) => m.kind.startsWith("rule_"))).toHaveLength(leaving.size);
+    });
+
+    // An early Undo cancels the rules immediately, even if filing answers later.
+    await mountShell();
+    const { ids: earlyIds } = await moveSelectionTo("News", 2, "hold");
+    await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
+    expect(toastText()).not.toContain(`${earlyIds.length} · News`);
+    await click(buttonStarting("Undo"));
+
+    // Let the routing window elapse before the held filing reply arrives.
+    await afterTheWindow();
+    expect(sent.filter((m) => m.kind.startsWith("rule_"))).toEqual([]);
+    interceptMove = undefined;
+    await act(async () => { releaseMoveReply.resolve(); });
+    await vi.waitFor(() => {
+      const returned = sent.flatMap((m) => m.kind === "move" && m.folder === "INBOX" ? [m.messageId] : []);
+      expect(new Set(returned)).toEqual(new Set(earlyIds));
+    });
+  }, 35000);
 });

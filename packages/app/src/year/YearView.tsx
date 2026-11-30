@@ -1,6 +1,6 @@
 /**
  * THE YEAR: twelve small months. A day with something is bold; a run of two days or more is marked on its
- * days. A press on a day opens its Day, on a month's name its Month.
+ * days. A press on a day opens Day, or Month on a phone, focused on that date.
  */
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { EndDot, RefusalLine } from "@ohmail/ui/base";
@@ -102,9 +102,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                     ? m.rows.map((r) => ({ number: r.week, label: t("weekLabel", { number: r.week }) }))
                     : undefined
                 }
-                onDayPress={(id) =>
-                  input.device === "phone" ? acts.view("month", `${m.month}-01`) : acts.view("day", id)
-                }
+                onDayPress={(id) => acts.view(input.device === "phone" ? "month" : "day", id)}
                 onWeekPress={(row) => acts.view("week", m.rows[row]!.first)}
               />
             </section>

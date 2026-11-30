@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { YearView } from "../../src/year/index.js";
@@ -65,6 +65,19 @@ describe("the Year", () => {
     fireEvent.click(screen.getByRole("button", { name: "März 2026, Monat" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Woche 1, Woche" })[0]!);
     expect(said).toEqual(["view day 2026-11-20", "view month 2026-03-01", "view week 2025-12-29"]);
+  });
+  it("on a phone, a day opens Month with that day selected", () => {
+    const { acts, said } = actLog();
+    render(
+      <Words>
+        <YearView input={rangeInput({ device: "phone" })} acts={acts} edge={NO_EDGE} />
+      </Words>,
+    );
+    const november = screen.getByRole("button", { name: "November 2026, Month" }).closest("section")!;
+    const december = screen.getByRole("button", { name: "December 2026, Month" }).closest("section")!;
+    fireEvent.click(within(november).getByRole("button", { name: "Friday 20 November" }));
+    fireEvent.click(within(december).getByRole("button", { name: "Thursday 3 December" }));
+    expect(said).toEqual(["view month 2026-11-20", "view month 2026-12-03"]);
   });
   it("the year of the picked day, not today's", () => {
     render(

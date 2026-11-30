@@ -24,6 +24,8 @@ export interface UndoDoor {
   press: () => boolean;
   /** Reserve `z` for a write awaiting its answer. `replace` also withdraws the current offer. */
   expect: (opts?: { replace?: boolean }) => UndoClaim;
+  /** Whether this press still owns the Undo offer on screen. */
+  ownsOffer: (claim: UndoClaim) => boolean;
   /** That press answered with no offer (refused, or replaced by a newer one). */
   drop: (claim: UndoClaim) => void;
 }
@@ -41,7 +43,7 @@ const PENDING_MS = 8000;
 export const UNDO_PRESSED = Symbol("Undo pressed");
 
 export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now()): UndoDoor {
-  let live: { take: () => boolean; cancel: () => void; until: number } | null = null;
+  let live: { take: () => boolean; cancel: () => void; until: number; claim: UndoClaim | undefined } | null = null;
   let owed: { claim: UndoClaim; since: number } | null = null;
   const settle = (claim: UndoClaim | undefined): void => { if (claim && owed?.claim === claim) owed = null; };
   const toast: UndoToastFn = (message, options) => {
@@ -59,6 +61,7 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
       show(message, options === undefined ? undefined : plain);
       return;
     }
+    if (claim !== undefined && live?.claim === claim) live.cancel();
     const ends = new AbortController();
     let taken = false;
     const close = () => { if (live?.take === take) live = null; };
@@ -71,13 +74,18 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
       return true;
     };
     const take = (): boolean => {
+      if (plain.actionDeadline !== undefined && now() >= plain.actionDeadline) {
+        end();
+        return false;
+      }
       if (!end(UNDO_PRESSED)) return false;
       onAction();
       return true;
     };
     const cancel = () => { end(); };
     plain.signal?.addEventListener("abort", cancel, { once: true });
-    live = { take, cancel, until: plain.actionUntilPressed ? Infinity : now() + (plain.duration ?? TOAST_DEFAULT_MS) };
+    const until = plain.actionDeadline ?? (plain.actionUntilPressed ? Infinity : now() + (plain.duration ?? TOAST_DEFAULT_MS));
+    live = { take, cancel, until, claim };
     show(message, { ...plain, actionKey: UNDO_KEY, onAction: () => { take(); }, signal: ends.signal });
   };
   return {
@@ -89,6 +97,7 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
       return claim;
     },
     drop: settle,
+    ownsOffer: (claim) => owed === null && live?.claim === claim,
     press: () => {
       // The newest press holds the door, its offer raised or not; one that never answers lets go.
       if (owed !== null && now() - owed.since <= PENDING_MS) {
