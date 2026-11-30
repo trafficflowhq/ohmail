@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { accounts, bindDb, users } from "@trafficflow/db";
-import { authThrottle, invites } from "@trafficflow/db/cloud";
+import { authThrottle, invites, loginTokens } from "@trafficflow/db/cloud";
 import { eq } from "drizzle-orm";
 import {
   AuthService, makeTestAuthDeps, issueInvite, revokeInvitesFor, MailService, SpyMailer, throttleKeysFor,
@@ -53,9 +53,9 @@ interface H {
  * `noMail: true` opts out, for the one case whose subject is the absent mailer.
  */
 async function harness(
-  over: Parameters<typeof makeTestAuthDeps>[0] & { noMail?: boolean } = {},
+  over: Parameters<typeof makeTestAuthDeps>[0] & { noMail?: boolean; mailRatePerWindow?: number } = {},
 ): Promise<H> {
-  const { noMail, ...cfg } = over;
+  const { noMail, mailRatePerWindow, ...cfg } = over;
   const db = await makeTestDb();
   const spy = new SpyMailer();
   const mail = noMail ? null : new MailService({
@@ -63,6 +63,7 @@ async function harness(
     config: {
       appUrl: "https://ohmail.app", siteUrl: "https://ohmail.app",
       supportEmail: "support@ohmail.app",
+      ...(mailRatePerWindow === undefined ? {} : { ratePerWindow: mailRatePerWindow }),
     },
     throttleKeys: throttleKeysFor(makeTestAuthDeps().keyProvider),
   });
@@ -125,6 +126,20 @@ describe("the gate opens, and ONLY the gate", () => {
 
     // …and no invite row was invented to make it work.
     expect(await h.db.select().from(invites)).toHaveLength(0);
+  });
+
+  it("a resend refused by the mail budget keeps the original link live", async () => {
+    const h = await harness({ publicSignup: true, mailRatePerWindow: 1 });
+    await h.svc.register(h.ctx(), body("resend@example.com"));
+    const [before] = await h.db.select().from(loginTokens).where(eq(loginTokens.purpose, "email_verify"));
+    expect(before?.consumedAt).toBeNull();
+
+    await expect(h.svc.resendVerificationPublic(h.ctx(), {
+      email: "resend@example.com", password: PW,
+    })).resolves.toEqual({ ok: true });
+
+    const [after] = await h.db.select().from(loginTokens).where(eq(loginTokens.id, before!.id));
+    expect(after?.consumedAt, "the only delivered link must survive a refused replacement").toBeNull();
   });
 
   it("an EMPTY or whitespace-only code is 'no code offered', not a wrong code", async () => {

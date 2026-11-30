@@ -103,6 +103,18 @@ export const coreRoutes: Route[] = [
     },
   },
   {
+    method: "POST",
+    pattern: "/auth/verify-email/resend-public",
+    relay: false,
+    cost: "ceremony",
+    options: { public: true, credentialSubject: true, credentialLookup: true },
+    handler: async (req, deps) => {
+      const body = await readBody<{ email?: unknown; password?: unknown; locale?: unknown }>(req);
+      const result = await auth(deps).resendVerificationPublic(serviceContext(deps, req), body);
+      return json(result, 200);
+    },
+  },
+  {
     // Two outcomes (§LoginResult): `twofa_required` normally, or — for a user with
     // ZERO enrolled methods — the same enrollment session register hands out, so a
     // registered-but-unenrolled user can resume onboarding (the re-entry path).

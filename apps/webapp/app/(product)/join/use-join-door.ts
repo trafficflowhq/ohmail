@@ -180,6 +180,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   const [code, setCode] = useState(initialCode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const publicPassword = useRef("");
   const [displayName, setDisplayName] = useState("");
 
   const [totp, setTotp] = useState<{ secret: string; otpauthUrl: string } | null>(null);
@@ -593,6 +594,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
         }
         throw err;
       }
+      publicPassword.current = password;
       setPassword("");
       // TWO OUTCOMES, and the wizard must not try to tell them apart beyond this. The PUBLIC path answers
       // `{status:"ok"}` with no session, byte-identically whether or not that address already had an account. There
@@ -768,8 +770,12 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
    * be a readout of the mail limiter, and the endpoint deliberately does not tell us.
    */
   const resendVerification = () => void run(async () => {
-    if (!await sameAccount()) return;
-    await auth.resendVerification(lang);
+    if (step === "sent") {
+      await auth.resendPublicVerification({ email: email.trim(), password: publicPassword.current, locale: lang });
+    } else {
+      if (!await sameAccount()) return;
+      await auth.resendVerification(lang);
+    }
     setResent(true);
   });
 

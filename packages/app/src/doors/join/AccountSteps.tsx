@@ -208,10 +208,22 @@ export function SentStep({ door, state, join, progress }: StepProps<"sent">): Re
           <p className="way-join-status" role="status">
             {join("sentContinuing")}
           </p>
+        ) : state.resent ? (
+          <p className="way-join-status" role="status">
+            {join("sentResent")}
+          </p>
         ) : undefined
       }
       acts={
         <>
+          <Button
+            kind="quiet"
+            size="l"
+            disabled={door.busy || state.continuing || state.resent}
+            onPress={door.resend}
+          >
+            {door.busy ? join("working") : state.resent ? join("verifyResent") : join("verifyResend")}
+          </Button>
           <SignOutAgain pending={door.pending} busy={door.busy} />
           <WayButton way={door.signIn} kind="quiet" size="l">
             {join("signIn")}
