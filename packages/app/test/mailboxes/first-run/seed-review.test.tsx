@@ -61,7 +61,9 @@ const draw = (wire: SeedReviewWireLike, o: SeedOffer) =>
       <Review wire={wire} offer={o} />
     </TextProvider>,
   );
-const ticks = (): boolean[] => screen.getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked);
+const ticks = (): boolean[] =>
+  screen.getAllByRole("checkbox").map((c) => c.getAttribute("aria-checked") === "true");
+const find = () => screen.getByRole("textbox", { name: "Find someone by name, address or domain" });
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -90,9 +92,8 @@ describe("the review", () => {
     draw({ read: async () => ({ ...REVIEW, candidates }), confirm }, o);
     await settle();
 
-    const find = screen.getByRole("searchbox");
-    find.focus();
-    fireEvent.keyDown(find, { key: "Escape" });
+    find().focus();
+    fireEvent.keyDown(find(), { key: "Escape" });
 
     expect(o.later).toHaveBeenCalledTimes(1);
     expect(confirm).not.toHaveBeenCalled();
@@ -111,7 +112,7 @@ describe("the review", () => {
     await settle();
 
     fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
-    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    fireEvent.keyDown(find(), { key: "Escape" });
 
     expect(o.later).not.toHaveBeenCalled();
     await act(async () => {
@@ -189,7 +190,7 @@ describe("the review, offered again for a mailbox's sent mail that arrived later
     await settle();
     expect(ticks()).toEqual([true, true]);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("2 more people you wrote to");
-    expect(screen.getByText(S.moreLine)).toBeTruthy();
+    expect(screen.getByText(S.summary)).toBeTruthy();
     expect(screen.queryByText("Ada")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
     await settle();
@@ -204,7 +205,7 @@ describe("the review, offered again for a mailbox's sent mail that arrived later
     const { container } = draw({ read: async () => nobodyNew, confirm: vi.fn() }, o);
     await settle();
     expect(o.nothingToDecide).toHaveBeenCalledTimes(1);
-    expect(container.querySelector("input[type=checkbox]")).toBeNull();
+    expect(container.querySelector("[role=checkbox]")).toBeNull();
   });
 
   it("an answer that does not say who is new (an older server) shows nobody", async () => {

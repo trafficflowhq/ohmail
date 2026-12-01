@@ -14,6 +14,8 @@ export interface TickPerson {
   said?: string;
   /** Ticked. */
   on: boolean;
+  /** Decided already: shown, never a press (`settled` for this row alone). */
+  settled?: boolean;
 }
 
 export interface TickListProps {
@@ -84,7 +86,7 @@ export function TickList(props: TickListProps) {
             amount={person.count}
             amountSaid={person.said}
             unread={person.on}
-            tick={{ on: person.on, settled }}
+            tick={{ on: person.on, settled: settled || person.settled }}
             onOpen={() => onTick?.(person.id)}
           />
         ))}
