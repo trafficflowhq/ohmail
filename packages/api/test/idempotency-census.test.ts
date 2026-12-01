@@ -142,23 +142,26 @@ describe("the idempotency census over everything that spends", () => {
     expect(conditionalDiscard.map((r) => ({
       replay: r.replay, cost: r.cost, keyed: r.options?.idempotent === true,
     }))).toEqual([{ replay: "state", cost: "work", keyed: false }]);
-    expect(otherSpenders(spenders)).toHaveLength(89);
+    // 89 -> 91 with Gmail's "Sign in with Google", the Microsoft door's pair: the start `ephemeral`
+    // (a replay mints a fresh ceremony), the complete `guarded` (a spent state completes nothing).
+    expect(otherSpenders(spenders)).toHaveLength(91);
     // 19 -> 25 with the six creates that mint a durable row per call and now claim their key:
     // snippets, kb, notify-rules, the two notes and workflows.
     // 25 -> 26 with the tag create, which claims its key: a retry whose answer was lost met the
     // name rule over the tag it had made.
     // 26 -> 27 with a draft from the person's own words, keyed like Draft reply.
     expect(keyedByMiddleware).toHaveLength(27);
-    expect(otherSpenders(declared)).toHaveLength(89 - 27);
+    expect(otherSpenders(declared)).toHaveLength(91 - 27);
     // Per disposition, so a route that CHANGES its answer moves two numbers rather than none.
     expect(withDisposition("handler").map(key))
       .toEqual(["DELETE /rules/:id", "POST /attachments/staging"]);
     expect(otherSpenders(withDisposition("state"))).toHaveLength(43);
-    expect(withDisposition("guarded")).toHaveLength(12);
+    expect(withDisposition("guarded")).toHaveLength(13);
     expect(withDisposition("ephemeral").map(key)).toEqual([
       "POST /account/checkout/confirm",
       "POST /account/manage-link",
       "POST /account/manage-link/change",
+      "POST /mail/oauth/google/start",
       "POST /mailboxes/oauth/microsoft/device/start",
       "POST /mailboxes/oauth/microsoft/start",
     ]);

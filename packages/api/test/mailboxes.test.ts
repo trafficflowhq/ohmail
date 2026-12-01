@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
-import { mailboxFolders } from "@trafficflow/db";
+import { mailboxFolders, mailboxes } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { makeDeps, seedSession, seedMailbox, req, FIXED_NOW } from "./helpers.js";
 
@@ -75,6 +75,38 @@ describe("mailboxes (read + resync)", () => {
     const other = await seedSession(db, { now: FIXED_NOW, token: "other-tok" });
     const id = await seedMailbox(db, { accountId: owner.accountId });
     expect((await H(req("POST", `/mailboxes/${id}/resync`, { bearer: other.token }), deps)).status).toBe(404);
+  });
+
+  it.each(["managed", "selfhost"] as const)("queues an ordinary check for a read-only mailbox on %s", async (flavor) => {
+    const { db, deps } = await makeDeps();
+    const owner = await seedSession(db, { now: FIXED_NOW });
+    const id = await seedMailbox(db, {
+      accountId: owner.accountId, folders: [{ folder: "INBOX", highestmodseq: 99n }],
+    });
+    const sibling = await seedMailbox(db, { accountId: owner.accountId });
+    const retryAfter = new Date("2099-01-01T00:00:00.000Z");
+    await db.update(mailboxes).set({
+      organizerRole: "reader", status: "error", errorCode: "connect", retryAfter,
+    }).where(eq(mailboxes.id, id));
+    const hosted = {
+      ...deps,
+      hello: {
+        flavor, needsSetup: false,
+        auth: { password: true, totp: true, webauthn: true, publicSignup: false },
+        features: { sse: false, staging: false, ai: false, pairing: false, remoteImages: false, scheduleFiles: false },
+      },
+    };
+
+    const res = await H(req("POST", `/mailboxes/${id}/resync`, { bearer: owner.token }), hosted);
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ status: "queued", readOnlyCheck: true });
+    const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, id));
+    expect(row).toMatchObject({ organizerRole: "reader", status: "error", retryAfter });
+    expect(row!.syncRequestedAt).not.toBeNull();
+    const [other] = await db.select().from(mailboxes).where(eq(mailboxes.id, sibling));
+    expect(other!.syncRequestedAt).toBeNull();
+    const [folder] = await db.select().from(mailboxFolders).where(eq(mailboxFolders.mailboxId, id));
+    expect(folder!.highestmodseq).toBe(99n);
   });
 
   // ── The forwarding-detection notice's dismissal (mail 0078). Same pipeline as resync —

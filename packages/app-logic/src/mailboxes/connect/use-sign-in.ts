@@ -47,7 +47,7 @@ export function useSignInReturn(input: ConnectFormInput, machine: Machine): bool
     if (purpose !== "join" || returned === null || said.current === returned) return;
     said.current = returned;
     if (returned.kind !== "refused" && returned.kind !== "failed") return;
-    dispatch({ kind: "provider", id: PRESET_OF_SIGN_IN.microsoft, byHand: true });
+    dispatch({ kind: "provider", id: PRESET_OF_SIGN_IN[returned.provider ?? "microsoft"], byHand: true });
     dispatch({ kind: "said", shown: saidOfReturn(returned, purpose), reason: returned.reason });
   }, [purpose, returned, dispatch]);
   return purpose === "join" && (returned?.kind === "refused" || returned?.kind === "failed");

@@ -21,6 +21,151 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.0.20] — 2026-12-01
+
+### Calendar account colours stay clear and editable
+
+Calendar accounts keep a separated colour swatch cluster in Settings, and each calendar can use the same colour picker as ohcal on web, desktop and phone.
+
+### Every event on a shared calendar you can write is yours to edit
+
+On a shared CalDAV or iCloud calendar that gives you write access, some events opened with no Edit and no Delete: the ones that carry an organizer and an invitee, as iCloud writes them when a member of the shared calendar adds an event through an invitation or invites one of your own addresses. ohmail took them for invitations although nothing asked for an answer, an event whose organizer iCloud names without a mail address was view only, and an event another member organized offered Edit and then did not save.
+
+The calendar's write access now decides, on web, desktop and phone. Every single event on such a calendar can be edited, moved in time and deleted, whoever organized it, and none of them asks for an answer: not in the event card, not in a notice, not in the list of what is coming up and not in the phone's summary. The change is sent to the calendar's server with the event's people as they were; the server tells them, and where it refuses, the event is restored and says so. A repeating event with an organizer on a shared calendar can be deleted and is not edited yet.
+
+An invitation from someone else on your own calendar still takes your answer and nothing else, a calendar shared to you for reading stays view only, and Google and Microsoft calendars are unchanged.
+
+### Repeating events on a shared calendar can be edited like single ones
+
+A repeating event with an organizer or guests on a shared CalDAV or iCloud calendar you can write had Delete and no Edit. It now opens for editing with the usual choice: this event, this and following, or all events. Its title, time, place and notes can be changed; its people stay as they are, and the calendar's server tells them. A repeating invitation from someone else on your own calendar still takes your answer and nothing else.
+
+An organizer that iCloud names by an account path instead of a mail address is now read by the mail address the line carries beside it. Your own meetings written that way are yours to edit, on a shared calendar and on your own, and a shared calendar's repeating events written that way can be edited and deleted.
+
+### Invitations show your latest answer
+
+Calendar invitations now show the latest answer after a reply.
+
+### Designed letters sit on their card as a rounded panel
+
+A letter that brings its own background, such as a newsletter or the address confirmation, now stands inside its card with rounded corners and a small gap from the edge. The card keeps its rounded edge and shadow around it instead of being cut into strips. On the web.
+
+### Folders with a slash in their name are read
+
+Some mail servers nest folders with a dot, so a folder can be named with a slash, as in "Cases/2024". ohmail asked such a server for a nested folder of that name, which it does not have: the folder's mail never arrived in ohmail, and the mailbox's first sync never finished ("First sync … so far" stayed in Settings → Mailboxes). The folder is now opened by the name the server lists, its mail is read like any other folder's, and the first sync finishes.
+
+### Folders in the sidebar
+
+- With up to ten folders at the first level, the sidebar lists every folder as its tree, with no "All folders" line under them repeating the same folders. With more, it shows the first few and one line, "Show all N folders", which opens every folder in place and reads "Show fewer folders" under the last one.
+- A folder's menu (Open, Pin, New subfolder, Rename, Delete) was cut at the sidebar's right edge and faded at its foot, and its right part could not be pressed. Every menu opened from the sidebar now stands over the whole window.
+- Moving or dragging a message into a folder you had just made said "This message can't move" until your mail server had made the folder. The move now waits for the folder and then says "Moved to …" with Undo. A folder that is being renamed or deleted, or is no longer there, says so instead.
+- Two folders of the same name on the shelf show the folder above one of them, as "test" and "test, Travel".
+
+### Connect Gmail with "Sign in with Google"
+
+On ohmail Cloud, adding a Gmail or Google Workspace mailbox now offers two equal ways in: Sign in with
+Google, with no App Password to create, or an App Password as before. Google may show a warning that ohmail
+is not verified yet; choose Advanced, then Go to ohmail. On a work or school account the administrator may
+first have to allow ohmail. If Google later ends the sign-in, the mailbox says so and offers Sign in again,
+and removing the mailbox ends ohmail's access at Google too.
+
+### Sign in with Google comes back and connects the mailbox, also in Firefox
+
+Coming back from Google's sign-in, Firefox ended on "ohmail could not be reached" and no mailbox was
+connected. The same happened to any visit that reached ohmail from a link on another site while signed in.
+ohmail now returns to the app by itself in every browser, and the mailbox is connected. The sign-in's
+one-time values leave the address bar, so reloading the page asks for nothing again; a sign-in that was
+already used says so calmly.
+
+### Calendar preview keeps loading invitation details
+
+Opening an invitation in Calendar before its details have arrived now keeps loading them, so the preview shows the right time and Yes can save the event.
+
+### Accepted repeating invitations reach the calendar
+
+Saying Yes or Maybe to a repeating invitation now saves the whole series to your calendar when its repeat is one ohmail can write, as it does for a single event.
+
+### Transactional mail follows the ohmail 2.0 design
+
+Account, security, billing and storage mails now share the ohmail 2.0 wordmark, type scale, paper sheet, ink action capsule and dark-mode colours. English and German mails keep their plain-text parts and work in clients that hide the action button.
+
+### Mailboxes in one account can sync provider data together
+
+Mailboxes belonging to the same account can wait on their providers at the same time while their database updates remain ordered. A slow mailbox no longer holds the account's other mailboxes in line.
+
+### Manual mail checks stay in view and report connection failures
+
+A quick second tap on Pull new mail leaves the current list open.
+
+When a mailbox could not be checked, the result offers to open that mailbox in Settings.
+
+### A menu's choice keeps its whole word beside a long note
+
+In the Screener's place menu, a suggested place with a note such as "suggested 80% · + unsubscribe if offered" squeezed the place's own name to one letter a line: "Spam" stood as S, p, a, m. The note now takes only the room the name leaves and wraps onto a second line of its own, the name stays whole on one line, and the keys stay in one column. This holds in every menu, on desktop and phone, in English and German.
+
+### The bookkeeping folder gets a new organizer note every few minutes, not at every sync
+
+While ohmail organizes a mailbox it keeps one short note in the `ohmail/_meta` folder that says which
+install organizes it. The note was replaced at every sync, a minute apart or less, and every replacement
+is a new message to any other mail app that lists that folder, Apple Mail among them, so a search there
+could fill with these notes. The note is now replaced once it is two and a half minutes old. The folder
+still holds one note and one settings message and stays unsubscribed, and a handover to another install
+is seen as fast as before. On Cloud, your own server, desktop and phone.
+
+### A meeting moved in Outlook leaves its old place
+
+When the organizer of a repeating Microsoft 365 or Outlook meeting moved one day of it, the day could stay at its old time in ohmail, still waiting for an answer, while the moved day never showed. Moving the whole series or cancelling one day could also make the series vanish until the calendar was read again in full. The moved day now shows at its new time only, a moved series at its new time, and a cancelled day leaves the series.
+
+### A conversation you answered last opens the other person's Screener choices
+
+In the Ohbox, a conversation whose newest letter is your own reply reads "Me → name". Its name and address now open that person's Screener card, as a sender's row does, so their Screener choice can be changed from the list on every app that shows the Ohbox.
+
+### Provider Junk mail appears in Spam
+
+Mail already held in a provider's Junk or Spam folder appears in ohmail's Spam place automatically. “Not junk” moves it back to the Inbox.
+
+### A first sync, a busy office and a returning sign-in no longer meet request limits
+
+The server's request budgets now fit real use: a first sync over many mailboxes, several people behind one
+office address, and the return from Google or Microsoft after connecting a mailbox. Renewing a sign-in and
+coming back from a provider's sign-in each have their own budget, so a busy sync never holds them up. One
+person's runaway app is still limited without limiting the others at the same address. When a read does
+meet the limit, the apps wait the moment the server names and ask again, instead of
+showing an error. On ohmail Cloud and your own server.
+
+### Move menus call the place Screened out
+
+The screened-out place now has the same name in Move menus, row actions, search, desktop, web and phone views.
+
+### Spam stays in the Screener bar
+
+Where the Screener bar is short of room, the "unsubscribe if offered" note now gives way before Spam moves behind the More menu. The sender card still says it.
+
+### Sent drafts stay hidden after an offline reload
+
+Once sending is confirmed, Drafts no longer shows the same letter again if the browser reloads before sync finishes.
+
+### The review of the people you wrote to keeps its buttons in sight
+
+In a desktop window the review listed everyone you wrote to in one long column, with the button that lets them in and "Not now" under the last row: with a few hundred people the buttons stood far below the window. The list now scrolls in its own box beside the sentence, and both buttons stay where the review opens. On a phone nothing changes: the buttons were already kept at the foot.
+
+### Setup takes all your mailboxes, and the people you wrote to from each
+
+On the web, "My mailboxes." in setup now offers Add a mailbox, so every mailbox can be connected before organizing starts; the same button in the app's own setup had no label and now has one, and after the first mailbox is connected setup rests on the list. After each "Agree and start organizing" setup goes on to the next connected mailbox nobody decided about, so none is left connected and unorganized. A mailbox added from Settings after setup is asked about again too.
+
+The review of the people you wrote to now covers every connected mailbox without holding setup up. It reads the list again when a mailbox's sent mail has arrived, and it comes back by itself when a mailbox is added later or a Sent folder finishes importing after you answered, showing only the people that mail revealed; whoever you already decided about, or left unticked, is not asked twice. Letting them in moves their mail out of the Screener. On the web, the desktop app and the phone.
+
+### "Send a new link" works while signing up
+
+On ohmail Cloud, after signing up, the page that asks you to open the confirmation link offers "Send a new link". Pressing it sent nothing and showed "That took a little too long" instead, with only a sign-in to go on from. The new link is now sent, and the page stays where it was.
+
+### Mail in Spam no longer brings old letters back into the Screener
+
+When ohmail began to show a provider's Junk folder in Spam, a recent junk letter made its sender count as writing again, and that sender's old letters, held since before the screening window, came back into Waiting. A letter in Spam no longer makes its sender waiting, on the server, in the web and desktop apps and on the phone.
+
+### The people you wrote to: a quiet notice, never a full-screen stop
+
+When sent mail arrives after you answered the review of the people you wrote to (a mailbox added later, a Sent folder that finished importing), the app no longer takes over the whole screen. A notice in the sidebar, or above the list on a phone, says how many people you wrote to and offers Review and Not now; the app stays usable underneath. Review opens the list with "Let N into Ohbox" and Not now at the top, always in view, and a field under them that narrows the list by name, address or domain, with All or None for what it shows. Each person is a row with their picture, address and how often you wrote to them. The words say what letting them in means: their mail goes straight to your Ohbox instead of the Screener. Not now keeps them in the Screener and the notice does not come back until more sent mail arrives; Settings → Screener still opens the review. Escape is Not now. The phone app shows the same answers at the top of its list.
+
 ## [2.0.15] — 2026-12-01
 
 ### Search within a person's mail
@@ -22014,7 +22159,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.15...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.20...HEAD
+[2.0.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.20
 [2.0.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.15
 [2.0.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.14
 [2.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.12

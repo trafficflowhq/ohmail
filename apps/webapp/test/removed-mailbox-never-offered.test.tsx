@@ -19,7 +19,7 @@ import { resetDecisionAskedForTests } from "@ohmail/app-logic/mailboxes/first-ru
  * only; the delivered-to chip and the rail's headings count addresses, so a removed mailbox of
  * another address keeps its name. Each sweep case has a control with two live ones.
  *
- * Setup, the reading head, the rail's All folders tree and Settings use the mounted frame and mail ground.
+ * Setup, the reading head, the rail's folders tree and Settings use the mounted frame and mail ground.
  */
 
 const h = React.createElement;
@@ -109,13 +109,12 @@ const deliveredTo = (el: HTMLElement, subject = "Hello there"): string[] =>
   [...(letterHead(el, subject)?.querySelectorAll(".oh-readinghead-mailbox") ?? [])]
     .map((word) => (word.textContent ?? "").trim());
 
+/** The rail's folders as their tree: a few folders stand so under Folders, with no line to show them. */
 async function openFolderTree(el: HTMLElement): Promise<HTMLElement> {
   const rail = within(el).getByRole("navigation", { name: messages.frame.landmark.places });
-  const all = messages.folder.rail.all;
-  const button = () => within(rail).queryByRole("button", { name: all });
-  await waitFor(() => button() !== null, "the All folders control");
-  await act(async () => { button()!.click(); });
-  return within(rail).getByRole("tree", { name: all });
+  const tree = () => within(rail).queryByRole("tree", { name: messages.folder.rail.label });
+  await waitFor(() => tree() !== null, "the folders' tree");
+  return tree()!;
 }
 const folderHeadings = (tree: HTMLElement): (string | null)[] =>
   [...tree.querySelectorAll(".oh-folderfold-mailbox")].map((word) => word.textContent);

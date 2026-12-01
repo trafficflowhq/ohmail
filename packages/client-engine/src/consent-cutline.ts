@@ -52,6 +52,9 @@ export const DEFAULT_DORMANCY_DAYS = 60;
 /** Every folder the product presents, both News spellings. A Sent folder or a user's own tree is not a place. */
 const KNOWN_FOLDERS: ReadonlySet<string> = new Set<string>(ORGANIZED_FOLDERS);
 
+/** The Spam place: its letters are no activity of their sender ({@link senderActivity}). */
+const SPAM_FOLDER: Folder = "ohmail/Quarantine";
+
 /**
  * The two folders a message can sit in without any decision standing behind it.
  *
@@ -692,6 +695,10 @@ export function senderActivity(
   const out = new Map<string, SenderActivity>();
   for (const m of messages) {
     if (!KNOWN_FOLDERS.has(m.folder)) continue;
+    // A LETTER IN SPAM MAKES NOBODY ACTIVE: the server's `CUTLINE_ACTIVITY_FOLDERS`. It is mail
+    // already judged (the provider's Junk folder is mirrored here), so it never brings its
+    // sender's old letters back to the gate.
+    if (m.folder === SPAM_FOLDER) continue;
     const key = senderKey(m.from.address);
     if (own.has(key)) continue;
     if (out.get(key) === "active") continue;

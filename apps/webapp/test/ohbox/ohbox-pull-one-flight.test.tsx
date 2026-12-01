@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 // First: the new shell's door pins the API base before anything reads it.
-import { act } from "../fixtures/live-walk-shell.js";
+import { act, ISO, liveAccountResponse, mailbox, mountShell, tick } from "../fixtures/live-walk-shell.js";
 import { mountSeated, seatDown, seatEnv, setViewport } from "../_ohbox-2-seated.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** A pull gesture and the list's menu item share one in-flight pull request. Exercise both entry points while the first request is pending. */
 
@@ -19,16 +20,16 @@ function phoneWindow(): void {
 }
 
 /** The served ring held: every `POST /sync/pull` counted, its answer kept until `release`. */
-function holdTheRing(): void {
+function holdTheRing(mailboxes: { id: string; requestedAt: string }[] = []): void {
   const base = globalThis.fetch;
   globalThis.fetch = ((url: unknown, init?: RequestInit) => {
     if ((init?.method ?? "GET").toUpperCase() === "POST" && /\/sync\/pull$/.test(String(url))) {
       posts += 1;
       return new Promise<Response>((done) => {
         release = () =>
-          done(new Response(JSON.stringify({ requested: 1, requestedAt: "2026-08-04T09:00:00.000Z", mailboxes: [] }), {
+          done(liveAccountResponse(new Response(JSON.stringify({ requested: 1, requestedAt: ISO, mailboxes }), {
             status: 202, headers: { "content-type": "application/json" },
-          }));
+          })));
       });
     }
     return base(url as RequestInfo, init);
@@ -89,5 +90,29 @@ describe("Pull new mail on a phone's browser", () => {
     expect(posts, "the two triggers are two flights").toBe(1);
     await act(async () => pullDown(scroller.querySelector('[role="option"]')!));
     expect(posts, "a pull while the first is under way").toBe(1);
+  });
+
+  it.each([
+    { place: "Drafts", route: "#/drafts", menu: "List" },
+    { place: "Ohbox", route: "#/ohbox", menu: "Ohbox actions" },
+  ])("$place offers to open the failed mailbox after a partial check", async ({ route, menu }) => {
+    window.location.hash = route;
+    await mountShell([
+      mailbox({ id: "mb_1", lastSyncAt: ISO }),
+      mailbox({ id: "mb_offline", status: "error", errorCode: "connect" }),
+    ], { mailboxesNotices: true });
+    holdTheRing([{ id: "mb_1", requestedAt: ISO }]);
+    const list = screen.getByRole("button", { name: menu });
+
+    fireEvent.click(list);
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Pull new mail" })); });
+    expect(posts).toBe(1);
+    await act(async () => release?.());
+    await tick(2_000);
+    fireEvent.click(list);
+    const openMailbox = screen.getByRole("menuitem", { name: /Open Mailboxes/ });
+    fireEvent.click(openMailbox);
+    expect(window.location.hash).toBe("#/settings/mailboxes?mailbox=mb_offline");
+    expect(posts).toBe(1);
   });
 });

@@ -110,6 +110,14 @@ export interface FoldGroup {
 /** All folders asks for a line that looks for a folder once there are more than this many. */
 export const FIND_FROM = FOLDER_FILTER_AT;
 
+/** Up to this many folders of the first level, the rail lists every folder as its tree, with no shelf and no fold. */
+export const LISTED_WHOLE = 10;
+
+/** Does the rail list every folder as it stands: few enough at the first level that no shelf picks among them? */
+export function listsEveryFolder(folders: readonly FolderEntity[]): boolean {
+  return treeRows(folders).filter((row) => row.depth === 0).length <= LISTED_WHOLE;
+}
+
 export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
   const paths = new Set(folders.map(shelfKeyOf));
   const roots = new Map<string, number>();
@@ -155,7 +163,8 @@ export function foldOf(
         .map((row) => ({ folder: row.folder, depth: 0, branch: false }));
     }
     if (rows.length === 0) continue;
-    const mailbox = own[0]!.mailbox;
+    /* A folder that reached the mirror without its mailbox's address still stands, under the mailbox's id. */
+    const mailbox = (own[0]!.mailbox as string | undefined) ?? "";
     const address = mailbox.trim().toLowerCase() || id;
     const previous = groups.get(address);
     // A removed copy can have its own folder tree under the same address.

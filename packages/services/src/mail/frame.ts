@@ -13,7 +13,9 @@
  *  3. Every value is text and is escaped; nothing is parsed for marks. An href is the action's URL,
  *     a link run's URL (both through `safeUrl`), or `mailto:` and one plain address.
  *
- * It imports nothing, so it can move to another package in one piece.
+ * The frame carries the paper-face token values as resolved, email-safe literals because clients
+ * cannot load the token stylesheet. `mail-colours-are-the-tokens.test.ts` compares every value with
+ * the generated `packages/tokens` source so the two stay one system without a package-border import.
  */
 
 export type MailLocale = "en" | "de";
@@ -101,8 +103,10 @@ export const MAIL_MEASURES = {
 const L = MAIL_COLOURS.light;
 const D = MAIL_COLOURS.dark;
 const M = MAIL_MEASURES;
-const TEXT = "Arial,Helvetica,sans-serif";
-const HEAD = "'Arial Black',Arial,Helvetica,sans-serif";
+// Resolved from the paper face's `f-text` and `f-display` tokens. The named faces are optional in
+// mail clients, so the system fallbacks remain in the same declaration.
+const TEXT = "'Hanken Grotesk','Helvetica Neue',Arial,sans-serif";
+const HEAD = "'Bricolage Grotesque','Arial Black','Helvetica Neue',Arial,sans-serif";
 const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono','Courier New',monospace";
 
 /** The one style element: the dark colours and nothing else. */

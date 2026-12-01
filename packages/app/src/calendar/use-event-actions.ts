@@ -21,7 +21,7 @@ import { useCalendarGestureReport } from "./update-report.js";
 import { canStartTimeChange, changedTimes, resizedDays, type EventChange } from "./event-time-change.js";
 import { eventWhen } from "./event-words.js";
 import { useEventProposals } from "./use-event-proposals.js";
-import { editGuestUpdate, guestUpdate } from "./guest-update.js";
+import { editGuestUpdate, removalGuestUpdate, type guestUpdate } from "./guest-update.js";
 
 const versionOf = (current: EditableEvent) => `${editVersions(current)}\n${editSchedule(current)}`;
 
@@ -68,7 +68,7 @@ function requestFor(
   const { record, exception } = current;
   const { names, audience } =
     change.kind === "delete" || change.kind === "calendar"
-      ? guestUpdate(exception ?? record, {})
+      ? removalGuestUpdate(current, exception ?? record)
       : editGuestUpdate(current, {});
   return {
     face,
@@ -97,7 +97,7 @@ function guestsFor(
 ) {
   const { record } = current;
   if (change.kind !== "delete" && change.kind !== "calendar") return editGuestUpdate(current, {}, scope);
-  if (!record.repeat) return guestUpdate(record, {});
+  if (!record.repeat) return removalGuestUpdate(current, record);
   const audience =
     change.kind === "calendar"
       ? seriesMoveAudience(record)

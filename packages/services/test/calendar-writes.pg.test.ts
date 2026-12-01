@@ -301,16 +301,18 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), "rename-own", update(w, { title: "Changed" })))).toBe("accepted");
   });
 
-  it("treats a verified organizer address as authority on its own calendar connection", async () => {
+  it.each(["owner", "writer"])("treats a verified organizer address as authority on its own calendar connection (%s calendar)", async (access) => {
     const organizer = ["other-calendar-address", "example.test"].join("@");
-    const own = await world({ provider: "caldav", access: "writer", organizer, myAnswer: "none" });
-    const other = await world({ provider: "caldav", access: "writer", organizer, myAnswer: "none" });
+    const own = await world({ provider: "caldav", access, organizer, myAnswer: "none" });
+    const other = await world({ provider: "caldav", access, organizer, myAnswer: "none" });
     await db.update(calConnections).set({ organizerAddresses: [organizer] }).where(eq(calConnections.id, own.connectionId));
     const shown = (await CALENDAR_BUILDERS.calendar_event(db, own.accountId, [own.eventId])).get(own.eventId);
     expect(shown).toMatchObject({ ownOrganizer: true });
     expect(shown?.hideAttendee).toBeUndefined();
     expect(await refusal(recordCalendarWrite(ctx(own.accountId), "rename-own", update(own, { title: "Changed" })))).toBe("accepted");
-    expect(await refusal(recordCalendarWrite(ctx(other.accountId), "rename-other", update(other, { title: "Changed" })))).toBe("409 calendar_read_only");
+    // Without that address the event is someone else's invitation on the account's own calendar; a shared calendar it writes holds none.
+    expect(await refusal(recordCalendarWrite(ctx(other.accountId), "rename-other", update(other, { title: "Changed" }))))
+      .toBe(access === "owner" ? "409 calendar_read_only" : "accepted");
   });
 
   it.each(["caldav", "google", "microsoft"])("records changes to another organizer's event on a writable %s calendar", async (provider) => {
@@ -320,7 +322,9 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const invitation = await world({ provider, access: "writer", organizer, myAnswer: "accepted" });
     expect(await refusal(recordCalendarWrite(ctx(writable.accountId), "edit", update(writable, { title: "Changed" })))).toBe("accepted");
     expect(await refusal(recordCalendarWrite(ctx(reader.accountId), "edit", update(reader, { title: "Changed" })))).toBe("409 calendar_read_only");
-    expect(await refusal(recordCalendarWrite(ctx(invitation.accountId), "edit", update(invitation, { title: "Changed" })))).toBe("409 calendar_read_only");
+    // A shared CalDAV calendar the account writes holds no invitation; Google and Microsoft keep the attendee's copy to its answer.
+    expect(await refusal(recordCalendarWrite(ctx(invitation.accountId), "edit", update(invitation, { title: "Changed" }))))
+      .toBe(provider === "caldav" ? "accepted" : "409 calendar_read_only");
     expect(await rowsOf(writable.accountId)).toMatchObject([{ op: "update", state: "pending" }]);
   });
 
@@ -363,6 +367,60 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
       : { kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" } };
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), op, act))).toBe("409 calendar_read_only");
     expect(await rowsOf(w.accountId)).toEqual([]);
+  });
+
+  it.each(["an address the account does not hold", "a line that names no mail address"] as const)("records an update and a removal on a shared CalDAV calendar the account writes for an event that names the account as an invitee, organized under %s", async (organizerKind) => {
+    const sharer = ["sharer", "example.test"].join("@");
+    const readable = organizerKind.startsWith("an address");
+    const w = await world({ provider: "caldav", access: "writer", organizer: readable ? sharer : null, myAnswer: "none" });
+    const [box] = await db.select({ address: mailboxes.address }).from(mailboxes).where(eq(mailboxes.accountId, w.accountId));
+    await db.insert(calAttendees).values({ accountId: w.accountId, eventId: w.eventId, address: box!.address, role: "required", answer: "none" });
+    {
+      await db.update(calEvents).set({ original: [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN", "BEGIN:VEVENT",
+        "UID:uid-1", "DTSTAMP:20261118T080000Z", "DTSTART:20261118T090000Z", "DTEND:20261118T100000Z",
+        readable ? `ORGANIZER;CN=Sharer:mailto:${sharer}` : `ORGANIZER;CN=Sharer;EMAIL=${sharer}:/1234567/principal/`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${box!.address}`,
+        "END:VEVENT", "END:VCALENDAR", "",
+      ].join("\r\n") }).where(eq(calEvents.id, w.eventId));
+    }
+    const c = ctx(w.accountId);
+    expect(await refusal(recordCalendarWrite(c, "edit", update(w, { title: "Changed" })))).toBe("accepted");
+    expect(await refusal(recordCalendarWrite(c, "remove", {
+      kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" },
+      ...(readable && { audience: { organizer: sharer, guests: [box!.address] } }),
+    }))).toBe("accepted");
+    expect((await rowsOf(w.accountId)).map(({ op, state, refusal }) => ({ op, state, refusal }))).toEqual([
+      { op: "update", state: "pending", refusal: null }, { op: "delete", state: "pending", refusal: null },
+    ]);
+  });
+
+  it("takes an event on the account's own CalDAV calendar for its own where the organizer line names a principal's path and carries one of the connection's addresses", async () => {
+    const identity = ["calendar-identity", "example.test"].join("@");
+    const guest = ["guest", "example.test"].join("@");
+    const made = async (address: string) => {
+      const w = await world({ provider: "caldav" });
+      await db.update(calConnections).set({ organizerAddresses: [identity] }).where(eq(calConnections.id, w.connectionId));
+      await db.insert(calAttendees).values({ accountId: w.accountId, eventId: w.eventId, address: guest, role: "required", answer: "none" });
+      await db.update(calEvents).set({ original: [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN", "BEGIN:VEVENT",
+        "UID:uid-1", "DTSTAMP:20261118T080000Z", "DTSTART:20261118T090000Z", "DTEND:20261118T100000Z",
+        `ORGANIZER;CN=Me;EMAIL=${address}:/1234567/principal/`, `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${guest}`,
+        "END:VEVENT", "END:VCALENDAR", "",
+      ].join("\r\n") }).where(eq(calEvents.id, w.eventId));
+      return w;
+    };
+    const own = await made(identity);
+    const row = (await CALENDAR_BUILDERS.calendar_event(db, own.accountId, [own.eventId])).get(own.eventId);
+    expect(row).toMatchObject({ ownOrganizer: true, organizer: { address: identity } });
+    expect(await refusal(recordCalendarWrite(ctx(own.accountId), "edit", {
+      ...update(own, { title: "Changed" }), audience: { organizer: identity, guests: [guest] },
+    }))).toBe("accepted");
+    // The same line with someone else's address is their invitation.
+    const theirs = await made(["someone-else", "example.test"].join("@"));
+    const other = (await CALENDAR_BUILDERS.calendar_event(db, theirs.accountId, [theirs.eventId])).get(theirs.eventId);
+    expect(other?.ownOrganizer).toBeUndefined();
+    expect(await refusal(recordCalendarWrite(ctx(theirs.accountId), "edit", update(theirs, { title: "Changed" })))).toBe("409 calendar_read_only");
   });
 
   it("refuses an invitation answer on an owned calendar without a stored answer", async () => {
@@ -848,6 +906,23 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(await db.select().from(calAttendees).where(eq(calAttendees.eventId, eventId))).toEqual([]);
     const wrongStart = { ...body, event: { ...body.event, start: { kind: "instant", value: "20261201T103000Z" } } };
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), "different-time", wrongStart))).toBe("409 calendar_read_only");
+  });
+
+  it("adds an accepted repeating invitation to a calendar that keeps the editor's repeats", async () => {
+    const w = await world({ provider: "caldav" });
+    const mailbox = await mailboxAt(db, w.accountId);
+    const messageId = await invitationLetter(db, w.accountId, mailbox);
+    const [invitation] = await db.select().from(messageInvitations).where(eq(messageInvitations.messageId, messageId));
+    const eventId = invitationCalendarId(invitation!);
+    await db.update(messageInvitations).set({ answer: "accepted" }).where(eq(messageInvitations.messageId, messageId));
+    const body = { kind: "calendar_event_create", eventId, calendarId: w.calendarId, invitationMessageId: messageId,
+      event: { ...FIELDS, start: { kind: "instant", value: "20261201T100000Z" },
+        end: { kind: "instant", value: "20261201T110000Z" }, alarms: [], repeat: "FREQ=WEEKLY;COUNT=3" } };
+    const saved = await recordCalendarWrite(ctx(w.accountId), "save-series", body);
+    expect(saved.answer.write?.state).toBe("pending");
+    expect(await rowsOf(w.accountId)).toMatchObject([{ op: "create", eventId, payload: { act: { event: { repeat: "FREQ=WEEKLY;COUNT=3" } } } }]);
+    const hourly = { ...body, event: { ...body.event, repeat: "FREQ=HOURLY;COUNT=3" } };
+    await expect(recordCalendarWrite(ctx(w.accountId), "save-hourly", hourly)).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
   });
 
   it.each(["accepted", "tentative", "declined"] as const)(

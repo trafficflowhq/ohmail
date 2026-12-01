@@ -140,6 +140,26 @@ export async function consumeOAuthCeremony(
 }
 
 /**
+ * Did THIS ACCOUNT already spend this state? Asked only after {@link consumeOAuthCeremony} answered `unknown`, so
+ * the account that finished a sign-in and presents its address again (a reloaded page, a restored tab) is told
+ * that, and not that its link is invalid. The account is in the predicate: to anybody else a spent state and one
+ * that never existed stay the same answer, which is the consume's rule. A read; it spends and changes nothing.
+ */
+export async function oauthCeremonySpentBy(
+  tx: Tx, input: { state: string; accountId: string; provider: string },
+): Promise<boolean> {
+  if (!input.state || !input.accountId) return false;
+  const table = mailboxOauthCeremonies;
+  const [row] = await tx.select({ consumedAt: table.consumedAt }).from(table).where(and(
+    eq(table.state, input.state),
+    eq(table.accountId, input.accountId),
+    eq(table.provider, input.provider),
+    eq(table.purpose, "mailbox"),
+  )).limit(1);
+  return row !== undefined && row.consumedAt !== null;
+}
+
+/**
  * Drop ceremonies older than the retention window.
  *
  * Called by the START handler, one indexed DELETE on the path already writing a row (keyed by

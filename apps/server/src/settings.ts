@@ -42,30 +42,46 @@ import type { RotationProofSettings } from "./db-rotation.js";
 export interface IngressPolicy {
   id: string;
   windowSeconds: number;
+  /** The sign-in doors: password, codes, registration, reset. */
   signIn: number;
+  /** A session's upkeep: renewing it, reading it, ending it. */
+  session: number;
+  /** The one-shot return from a provider's sign-in: the OAuth callbacks and completes. */
+  oauthReturn: number;
   ordinary: number;
   expensive: number;
   health: number;
+  /** The ordinary and expensive budgets of one presented credential, inside its address's. */
+  credentialOrdinary: number;
+  credentialExpensive: number;
 }
 
-// Per client, per minute. Bump the identity when changing these budgets so deployment
+// Per minute. The class budgets are per client address and sized for an office behind one address
+// (thirty people onboarding at once); the credential budgets are one person's, sized for a first
+// sync over thirty mailboxes. Bump the identity when changing these budgets so deployment
 // verification can distinguish the old listener from the new one.
 const DEFAULT_INGRESS_POLICY: Readonly<IngressPolicy> = {
-  id: "default-v1", windowSeconds: 60, signIn: 60, ordinary: 600, expensive: 120, health: 180,
+  id: "default-v2", windowSeconds: 60, signIn: 120, session: 600, oauthReturn: 300,
+  ordinary: 3000, expensive: 2400, health: 180, credentialOrdinary: 1200, credentialExpensive: 1200,
 };
+
+const INGRESS_BUDGETS = [
+  "signIn", "session", "oauthReturn", "ordinary", "expensive", "health", "credentialOrdinary", "credentialExpensive",
+] as const;
 
 function ingressPolicyOf(raw: string | undefined): IngressPolicy | undefined {
   if (!raw?.trim()) return undefined;
   try {
     const policy = JSON.parse(raw) as IngressPolicy;
-    const limits = [policy.signIn, policy.ordinary, policy.expensive, policy.health];
     if (typeof policy.id === "string" && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(policy.id) &&
         Number.isInteger(policy.windowSeconds) && policy.windowSeconds >= 1 && policy.windowSeconds <= 60 &&
-        limits.every((limit) => Number.isInteger(limit) && limit >= 1 && limit <= 100_000)) return policy;
+        INGRESS_BUDGETS.every((name) => Number.isInteger(policy[name]) && policy[name] >= 1 && policy[name] <= 100_000)) {
+      return policy;
+    }
   } catch {
     // The refusal names the setting and never echoes it.
   }
-  throw new Error("TF_API_INGRESS_POLICY must name a policy and four positive request budgets");
+  throw new Error("TF_API_INGRESS_POLICY must name a policy and every request budget");
 }
 
 export interface SettingsDoorInput {
@@ -190,6 +206,13 @@ export interface Settings {
    * endpoint or its own. Null means the server offers no map suggestions.
    */
   places: { address: ServiceAddress; token: string | null } | null;
+  /**
+   * Gmail by "Sign in with Google": the Google client (`OHCAL_GOOGLE_CLIENT_ID` and
+   * `OHCAL_GOOGLE_CLIENT_SECRET`, the calendar's registration, read whether or not the calendar is on)
+   * and the switch that offers the sign-in (`OHMAIL_GOOGLE_MAIL`, exactly `1`). Only the managed
+   * service arms it; `null` where the pair is not set.
+   */
+  googleMail: { clientId: string; clientSecret: string; onboarding: boolean } | null;
   /** Who this deployment is to a mailbox it organizes (`resolveCloudInstallId`). */
   installId: string;
 }
@@ -629,8 +652,19 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
     clocks: loadClocks(env, door, alerts, database),
     calendar: loadCalendar(env, dials),
     places: loadPlaces(env),
+    googleMail: loadGoogleMail(env),
     installId: resolveCloudInstallId(env),
   };
+}
+
+/** The Google client for mailboxes, and its switch. Both halves of the pair, or none. */
+function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
+  const clientId = trimmed(env, "OHCAL_GOOGLE_CLIENT_ID");
+  const clientSecret = trimmed(env, "OHCAL_GOOGLE_CLIENT_SECRET");
+  if (!clientId || !clientSecret) return null;
+  const word = env.OHMAIL_GOOGLE_MAIL ?? "";
+  if (word !== "" && word !== "0" && word !== "1") throw new Error("OHMAIL_GOOGLE_MAIL must be 1 (the sign-in offered) or unset");
+  return { clientId, clientSecret, onboarding: word === "1" };
 }
 
 /**

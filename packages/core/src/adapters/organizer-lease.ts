@@ -11,6 +11,7 @@ import {
 import { epochOf, epochVerdict, uidRefsAtEpoch } from "../epoch.js";
 import {
   assertMetaIdentity, readMemo, writeMemo, forgetMemo, peekMemo, noteMetaNearCeiling,
+  noteClaimWritten, claimWrittenMonoMs,
   type MetaIdentity, type Generation,
 } from "./meta-memo.js";
 
@@ -2408,6 +2409,12 @@ export interface LeaseIo {
   probeUndeletable?(): Promise<
     { kind: "landed" } | { kind: "standing"; uid: number; code: "still_present" | "expunge_refused" }
     | { kind: "unproven" } | { kind: "forgotten" }>;
+  /**
+   * How long ago THIS PROCESS appended the claim bearing `nonce`, on its monotonic clock, in
+   * milliseconds; `null` when it did not, or has no such clock. The gate holds a young claim on
+   * this and the wall clock together ({@link LeaseGateInput.renewAfterMs}).
+   */
+  claimWrittenAgo?(nonce: string): number | null;
 }
 
 /**
@@ -3429,6 +3436,8 @@ export function makeLeaseIo(
     async appendClaim(raw: string): Promise<void> {
       const path = await meta.path();
       let reply: unknown;
+      /* Read BEFORE the append, so the claim never looks younger than it is. */
+      const askedMono = monoNowMs();
       try {
         reply = await client.append(path, raw, ["\\Seen"]);
       } catch (err) {
@@ -3436,6 +3445,10 @@ export function makeLeaseIo(
           throw new MetaRoomRefusedError({ cause: err });
         }
         throw err;
+      }
+      const appended = parseClaim(raw);
+      if (askedMono !== null && appended !== null && !isMalformed(appended)) {
+        noteClaimWritten(identity, appended.nonce, askedMono);
       }
       /* UIDPLUS reports the uid the appended message was given. Servers that do not support it
        * say nothing, and then the read below simply works the way it did before this existed —
@@ -3555,6 +3568,12 @@ export function makeLeaseIo(
       return { refusals: held?.cleanupRefusals ?? 0, uid: held?.undeletableUid ?? null };
     },
 
+    claimWrittenAgo(nonce: string): number | null {
+      const at = claimWrittenMonoMs(identity, nonce);
+      const mono = monoNowMs();
+      return at === null || mono === null ? null : mono - at;
+    },
+
     noteCleanup(outcome: CleanupOutcome): void {
       noteCleanupOutcome(identity, outcome);
     },
@@ -3651,6 +3670,13 @@ export interface LeaseGateInput {
    * no foreign record. Our own older claims go in both modes.
    */
   residue?: "remove" | "count";
+  /**
+   * HOW LONG THIS PROCESS'S OWN STANDING CLAIM MAY STAND BEFORE A GATE RENEWS IT. Absent, every
+   * `organize` renews. A claim is fresh to every reader for a whole staleness window, and each
+   * renewal is a new message in every other mail app that lists the folder, so a gate whose read
+   * shows that claim alone, younger than this, writes nothing ({@link heldClaimOf}).
+   */
+  renewAfterMs?: number;
   log?: (event: string, detail: Record<string, unknown>) => void;
 }
 
@@ -3686,6 +3712,12 @@ export interface LeaseGateResult {
    * folder, a press, a fresh process resuming its own claim).
    */
   continued?: true;
+  /**
+   * HOW OLD THE STANDING CLAIM WAS AT THIS GATE, in milliseconds, when the gate held it instead of
+   * renewing ({@link LeaseGateInput.renewAfterMs}). Absent when this gate wrote the claim. A
+   * caller dating its receipt from this gate adds it: the gate's instant is no longer the heartbeat.
+   */
+  claimAgeMs?: number;
 }
 
 /**
@@ -3710,6 +3742,54 @@ export type MetaBaselineReading =
    * cannot be handed a "lost" it would have to re-classify.
    */
   | { readonly custody: "lost"; readonly verdict: StandDownVerdict };
+
+/**
+ * A quarter of the staleness window: how long a claim stands before its holder renews it
+ * ({@link LeaseGateInput.renewAfterMs}). With the skew a peer may carry and a poll between two
+ * gates it leaves the claim well inside the window every reader holds it fresh in.
+ */
+export const CLAIM_RENEW_WINDOW_FRACTION = 4;
+
+export function claimRenewAfterMs(staleAfterMs: number): number {
+  return Math.floor(staleAfterMs / CLAIM_RENEW_WINDOW_FRACTION);
+}
+
+/**
+ * THE STANDING CLAIM A GATE MAY HOLD INSTEAD OF RENEWING, with its age, or null: renew.
+ *
+ * Held only when every part is proved by this read: the folder holds ONE claim record; it is this
+ * install's, under the nonce this process last had acknowledged, appended through this process's
+ * own io; it has been renewed since its tenure began (a join reads a never-renewed claim as a
+ * press still racing); it states what a renewal would state; no press is offered and no clock was
+ * corrected; and it is younger than the bound on the writer's stamp, the server's stamp and this
+ * process's monotonic clock alike, so a suspend, a stepped clock or a slow append all renew.
+ */
+function heldClaimOf(o: {
+  claims: readonly ClaimRecord[]; self: LeaseSelf; now: Date; io: LeaseIo; input: LeaseGateInput;
+  authorizedAt: Date | null; intent: OrganizerIntent;
+}): { claim: OrganizerClaim; ageMs: number } | null {
+  const { self, input } = o;
+  const bound = input.renewAfterMs;
+  if (bound === undefined || !(bound > 0)) return null;
+  if ((input.takeover ?? null) !== null || self.clockCorrected === true || self.lastNonce === null) return null;
+  const c = o.claims.length === 1 ? o.claims[0]! : null;
+  if (c === null || isMalformed(c) || c.installId !== self.installId || c.nonce !== self.lastNonce) return null;
+  const sinceAppend = o.io.claimWrittenAgo?.(c.nonce) ?? null;
+  if (sinceAppend === null) return null;
+  if (writerStampOf(c) <= c.claimedAt.getTime()) return null;
+  const said = [...c.capabilities].sort().join(",");
+  const says = input.capabilities.map(headerSafe).filter((v) => v !== "").sort().join(",");
+  const same = c.kind === self.kind && c.protocol === (self.protocol ?? CLAIM_PROTOCOL)
+    && c.displayName === headerSafe(self.displayName) && said === says && c.intent === o.intent
+    && (c.authorizedAt?.getTime() ?? null) === (o.authorizedAt?.getTime() ?? null);
+  if (!same) return null;
+  const at = o.now.getTime();
+  const sinceWritten = at - writerStampOf(c);
+  const sinceServer = c.serverStamp instanceof Date ? at - c.serverStamp.getTime() : sinceWritten;
+  if (sinceWritten < 0) return null;
+  const ageMs = Math.max(sinceWritten, sinceServer, sinceAppend);
+  return ageMs < bound ? { claim: c, ageMs } : null;
+}
 
 /**
  * Read, decide, then write — the whole gate, in that order. Reconnect is learn-then-act: the
@@ -4101,6 +4181,82 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     ...fields,
   });
 
+  // A best-effort release of a set of refs — the failure mode of every release: logged, never
+  // thrown, because a cleanup must not convert the state it is cleaning into a fault.
+  const releaseRefs = async (refs: readonly unknown[]): Promise<void> => {
+    if (refs.length === 0) return;
+    try {
+      await io.removeClaims(refs);
+    } catch (releaseErr) {
+      log("lease_release_failed", {
+        op: "remove_claims" satisfies LeaseOp,
+        err: releaseErr,
+      });
+    }
+  };
+
+  /**
+   * THE BASELINE, AND THE PROOF THAT IT IS ONE — the gate's last act, issued and never awaited.
+   * Counters FIRST, custody re-proved by nonce behind them: a takeover before or between them
+   * leaves our claim missing from the proof, one after moves the counters off the baseline.
+   * Not awaited: the row write follows the verified claim ({@link LeaseGateResult.stamp}), and the
+   * permit awaits this before it grants. THE RULED BOUND, LEASE-BASELINE-RACES-THE-STATUS-ROUND-TRIP:
+   * a rival APPEND the server takes between our last write and this STATUS is inside the baseline
+   * — one round trip, irreducible for any answer read off the folder; the permit's TTL and write
+   * count stand behind it.
+   */
+  const proveAndStamp = async (standingNonce: string): Promise<MetaBaselineReading> => {
+    const stamp = io.stampMeta === undefined ? null : await io.stampMeta().catch(() => null);
+    let after: readonly ClaimRecord[];
+    try {
+      after = (await readClaims()).records
+        .map((m) => parseClaim(m.raw, m.ref, m.internalDate ?? null))
+        .filter((c): c is ClaimRecord => c !== null);
+    } catch {
+      /* COULD NOT LOOK, which is never a stand-down — this module's rule at every other probe. And
+         no baseline either: counters nothing can vouch for are not one. */
+      log("lease_baseline_unproven", { op: "list_claims" satisfies LeaseOp });
+      return { custody: "unproven" };
+    }
+    if (after.some((c): c is OrganizerClaim =>
+      !isMalformed(c) && c.installId === self.installId && c.nonce === standingNonce)) {
+      return { custody: "held", stamp };
+    }
+    /* OUR CLAIM IS GONE FROM UNDER THE COUNTERS. Decided over the survivors with this caller's own
+       identity, exactly as the verify's vanished-claim arm decides it: a live foreign winner is a
+       takeover we lost and this install stops; anything else is a WRITE we lost, which the next gate
+       re-enters cleanly, so it costs a look rather than somebody's mailbox. */
+    const survivors = decideLease({
+      self,
+      claims: after,
+      now,
+      ...(input.staleAfterMs !== undefined ? { staleAfterMs: input.staleAfterMs } : {}),
+    });
+    if (survivors.verdict !== "stand_down") {
+      log("lease_baseline_unproven", { op: "renew_claim" satisfies LeaseOp });
+      return { custody: "unproven" };
+    }
+    log("lease_lost_race", { verdict: "taken_over_mid_stamp" });
+    /* AND THE MAILBOX IS LEFT CONSISTENT — no half-move. Our records go back, best effort, so the
+       winner is not obstructed for a whole staleness window by an install that has stopped. */
+    await releaseRefs(after
+      .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
+      .map((c) => c.ref)
+      .filter((r): r is unknown => r !== undefined));
+    return { custody: "lost", verdict: survivors };
+  };
+  /* A YOUNG CLAIM STANDS: no append, no cleanup. The read shows one claim in the folder, the one
+     this process wrote, acknowledged and has renewed before, saying what a renewal would say, with
+     no press offered and nothing else to remove. Custody is proved and the baseline taken as after
+     a renewal. Anything else renews as ever. */
+  const held = heldClaimOf({ claims, self, now, io, input, authorizedAt, intent });
+  if (held !== null) {
+    return {
+      verdict, nonce: held.claim.nonce, uidValidity: electionUidValidity, stamp: proveAndStamp(held.claim.nonce),
+      claimServerAt: held.claim.serverStamp ?? null, continued: true as const, claimAgeMs: held.ageMs,
+    };
+  }
+
   const nonce = newNonce();
   /* RECORDED BEFORE IT IS WRITTEN — see {@link LeaseGateInput.onNonceMinted}. Nothing between this
      line and the APPEND, so a caller can always prove from what it wrote which claim is its own. */
@@ -4297,20 +4453,6 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   // WHAT THIS WIN DISPLACED, plus our own older copies. A takeover that lands half-applied is
   // caught by the custody re-read below — leaving the beaten claim behind is what made a takeover
   // reverse itself on the next cycle; our own older copies are the residue readers coalesce away.
-  // A best-effort release of a set of refs — the failure mode of every release: logged, never
-  // thrown, because a cleanup must not convert the state it is cleaning into a fault.
-  const releaseRefs = async (refs: readonly unknown[]): Promise<void> => {
-    if (refs.length === 0) return;
-    try {
-      await io.removeClaims(refs);
-    } catch (releaseErr) {
-      log("lease_release_failed", {
-        op: "remove_claims" satisfies LeaseOp,
-        err: releaseErr,
-      });
-    }
-  };
-
   /* A RENEW'S CLEANUP: our own older claims, as ever, and — displacing nothing — the foreign
      residue no election can rank ({@link claimResidue}), computed over the verify's complete read,
      oldest uid first, at most {@link RESIDUE_REMOVE_MAX_PER_PASS} per pass. A takeover already
@@ -4500,63 +4642,13 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     const removed = cleanupLanded ? thisPass.length : 0;
     log("lease_claim_residue", { residue: foreign.length, removed, remaining: foreign.length - removed });
   }
-  /**
-   * THE BASELINE, AND THE PROOF THAT IT IS ONE — the gate's last act, issued and never awaited.
-   * Counters FIRST, custody re-proved by nonce behind them: a takeover before or between them
-   * leaves our claim missing from the proof, one after moves the counters off the baseline.
-   * Not awaited: the row write follows the verified claim ({@link LeaseGateResult.stamp}), and the
-   * permit awaits this before it grants. THE RULED BOUND, LEASE-BASELINE-RACES-THE-STATUS-ROUND-TRIP:
-   * a rival APPEND the server takes between our last write and this STATUS is inside the baseline
-   * — one round trip, irreducible for any answer read off the folder; the permit's TTL and write
-   * count stand behind it.
-   */
-  const proveAndStamp = async (): Promise<MetaBaselineReading> => {
-    const stamp = io.stampMeta === undefined ? null : await io.stampMeta().catch(() => null);
-    let after: readonly ClaimRecord[];
-    try {
-      after = (await readClaims()).records
-        .map((m) => parseClaim(m.raw, m.ref, m.internalDate ?? null))
-        .filter((c): c is ClaimRecord => c !== null);
-    } catch {
-      /* COULD NOT LOOK, which is never a stand-down — this module's rule at every other probe. And
-         no baseline either: counters nothing can vouch for are not one. */
-      log("lease_baseline_unproven", { op: "list_claims" satisfies LeaseOp });
-      return { custody: "unproven" };
-    }
-    if (after.some((c): c is OrganizerClaim =>
-      !isMalformed(c) && c.installId === self.installId && c.nonce === standingNonce)) {
-      return { custody: "held", stamp };
-    }
-    /* OUR CLAIM IS GONE FROM UNDER THE COUNTERS. Decided over the survivors with this caller's own
-       identity, exactly as the verify's vanished-claim arm decides it: a live foreign winner is a
-       takeover we lost and this install stops; anything else is a WRITE we lost, which the next gate
-       re-enters cleanly, so it costs a look rather than somebody's mailbox. */
-    const survivors = decideLease({
-      self,
-      claims: after,
-      now,
-      ...(input.staleAfterMs !== undefined ? { staleAfterMs: input.staleAfterMs } : {}),
-    });
-    if (survivors.verdict !== "stand_down") {
-      log("lease_baseline_unproven", { op: "renew_claim" satisfies LeaseOp });
-      return { custody: "unproven" };
-    }
-    log("lease_lost_race", { verdict: "taken_over_mid_stamp" });
-    /* AND THE MAILBOX IS LEFT CONSISTENT — no half-move. Our records go back, best effort, so the
-       winner is not obstructed for a whole staleness window by an install that has stopped. */
-    await releaseRefs(after
-      .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
-      .map((c) => c.ref)
-      .filter((r): r is unknown => r !== undefined));
-    return { custody: "lost", verdict: survivors };
-  };
   const written = verifyClaims.find(
     (c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId && c.nonce === nonce,
   );
   const continued = !verdict.authorized && claims.some((c) =>
     !isMalformed(c) && c.installId === self.installId && writtenByThisProcess(self, c.nonce));
   return {
-    verdict, nonce: standingNonce, uidValidity: electionUidValidity, stamp: proveAndStamp(),
+    verdict, nonce: standingNonce, uidValidity: electionUidValidity, stamp: proveAndStamp(standingNonce),
     claimServerAt: written?.serverStamp ?? null,
     ...(continued ? { continued: true as const } : {}),
   };

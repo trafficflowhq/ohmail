@@ -97,33 +97,40 @@ async function watchScan(
   probe: MailboxProbe,
   rang: NonNullable<Awaited<ReturnType<Engine["requestPull"]>>>,
   alive: { readonly current: boolean },
-): Promise<{ settled: boolean; failedMailbox?: string }> {
-  /** Did the watch see every mailbox's own scan, or did the cap end it? */
-  let settled = false;
-  let failedMailbox: string | undefined;
+): Promise<{ settled: boolean; failedMailbox?: string; excludedMailbox?: string }> {
   // id → this mailbox's OWN baseline (DB-clock ms). Compared only against `lastSyncAt`,
   // which the worker writes with the same database clock.
   const baselines = new Map(rang.mailboxes.map((m) => [m.id, Date.parse(m.requestedAt)]));
   const deadline = Date.now() + SETTLE_CAP_MS;
+  let excludedMailbox: string | undefined;
+  let failedMailbox: string | undefined;
   while (alive.current && Date.now() < deadline) {
     await sleep(SETTLE_POLL_MS);
     try {
       const facts = await probe();
       const rung = facts.filter((m) => baselines.has(m.id));
-      settled = rung.every(
-        (m) => m.lastSyncAt !== null && Date.parse(m.lastSyncAt) >= (baselines.get(m.id) ?? Infinity),
-      );
-      if (settled) break;
-      // A scan that cannot reach the server will not happen: say so rather than wait.
-      failedMailbox = rung.find(
-        (m) => serverUnreachable(m) || (m.status === "error" && mailboxErrorNeedsAction(m)),
+      const failing = (m: (typeof facts)[number]): boolean =>
+        m.status !== "disabled" &&
+        (serverUnreachable(m) || (m.status === "error" && mailboxErrorNeedsAction(m)));
+      // A requested mailbox that failed is remembered; the healthy ones still finish their scans.
+      failedMailbox = rung.find(failing)?.id ?? failedMailbox;
+      // Remember excluded failures while the requested mailboxes finish their scans.
+      excludedMailbox = facts.find(
+        (m) =>
+          !baselines.has(m.id) && m.status !== "disabled" && (m.status === "error" || serverUnreachable(m)),
       )?.id;
-      if (failedMailbox) break;
+      const settled = rung.every(
+        (m) =>
+          failing(m) ||
+          (m.lastSyncAt !== null && Date.parse(m.lastSyncAt) >= (baselines.get(m.id) ?? Infinity)),
+      );
+      if (settled) return { settled: failedMailbox === undefined, failedMailbox, excludedMailbox };
     } catch {
+      if (baselines.size === 0) break;
       // A failed poll is "we cannot see yet" — keep waiting; the cap settles us.
     }
   }
-  return { settled, failedMailbox };
+  return { settled: false, failedMailbox, excludedMailbox };
 }
 
 /** One press, end to end: the ring, the watch, the judgment, and the one sentence a person needs. */
@@ -145,15 +152,15 @@ async function pullOnce(
   void engine.syncOnce().catch(() => undefined);
   // The server says it is not fetching: the request is stamped and nothing will scan it
   // until fetching runs again, so there is nothing to watch. Say so now.
-  if (rang?.fetching?.behind === true) {
+  if (!rang || rang.fetching?.behind === true) {
     return { key: "pullPaused" };
   }
-  const watched = rang !== null && rang.mailboxes.length > 0 && probe !== undefined;
-  const { settled, failedMailbox } = watched
+  const { settled, failedMailbox, excludedMailbox } = probe
     ? await watchScan(probe, rang, alive)
-    : { settled: false, failedMailbox: undefined };
-  if (failedMailbox) return { key: "pullMailboxFailed", mailboxId: failedMailbox };
-  if (!rang) return { key: "pullPaused" };
+    : { settled: false };
+  const mailboxId = failedMailbox ?? excludedMailbox;
+  const failure = mailboxId ? { key: "pullMailboxFailed", mailboxId } : undefined;
+  if (failure && rang.mailboxes.length === 0) return failure;
   /**
    * The judgment drain — bounded, FRESH, and success-gated. Two awaits, not one, because
    * `syncOnce()` is single-flight: the first flushes whatever drain is already running —
@@ -167,7 +174,8 @@ async function pullOnce(
   let judged = false;
   const flushed = await boundedDrain(engine);
   if (flushed !== "timeout") judged = (await boundedDrain(engine)) === "ok";
-  if (!watched || !judged) return undefined;
+  if (failure) return failure;
+  if (!probe || rang.mailboxes.length === 0 || !judged) return undefined;
   const arrived = engine
     .read()
     .entries("message")

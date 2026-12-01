@@ -346,6 +346,8 @@ class Mailbox {
     const removed = new Set(this.tombstones.filter((t) => t.calendarId === calendarId && t.rev > since).map((t) => t.id));
     // An event changed so that it left the range is handed over as removed, as Microsoft's page says.
     for (const i of this.instances(calendarId)) if (i.rev > since && !ids.has(i.id) && i.type !== "occurrence") removed.add(i.id);
+    // A series' own record is in no view: a changed series is handed over as removed, beside its days.
+    for (const e of this.events.values()) if (e.calendarId === calendarId && e.type === "seriesMaster" && e._rev > since) removed.add(e.id);
     return [
       ...[...removed].filter((id) => !ids.has(id)).map((id) => ({ "@odata.type": "#microsoft.graph.event", id, "@removed": { reason: "deleted" } })),
       ...inView.filter((i) => i.rev > since).map((i) => ({ "@odata.type": "#microsoft.graph.event", ...this.render(i, zoneName) })),

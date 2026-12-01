@@ -308,7 +308,7 @@ describe("the rule toggle", () => {
     }
     const { writes, el } = await render(letters, "a", opts);
     const sheet = within(el);
-    const label = name === "Screened" ? /^Screen out/ : new RegExp(`^${name}`);
+    const label = name === "Screened out" ? /^Screen out/ : new RegExp(`^${name}`);
     await click(sheet.getByRole("radio", { name: label }));
     if (confirmation) {
       expect(writes).toEqual([]);
@@ -328,7 +328,7 @@ describe("the rule toggle", () => {
   }
 
   it("does not offer to unsubscribe from an earlier letter", async () => {
-    await expectLetterMenuDecision("screened", "Screened", {
+    await expectLetterMenuDecision("screened", "Screened out", {
       letters: [{ posture: "no_header", authVerdict: "pass" }, { posture: "one_click", authVerdict: "pass" }],
     });
   });
@@ -341,12 +341,12 @@ describe("the rule toggle", () => {
     await click(sheet.getByRole("radio", { name: /^News/ }));
     await afterDecision();
     expect(rulesWritten(writes)).toEqual([expect.objectContaining({ kind: "sender", match: person, destination: "ohmail/News", applyRetro: true })]);
-    await expectLetterMenuDecision("screened", "Screened", {
+    await expectLetterMenuDecision("screened", "Screened out", {
       letters: [{ posture: "one_click", authVerdict: "pass" }],
     }, "Screen out and unsubscribe");
-    await expectLetterMenuDecision("screened", "Screened", { autoUnsubscribe: false });
+    await expectLetterMenuDecision("screened", "Screened out", { autoUnsubscribe: false });
     await expectLetterMenuDecision("spam", "Spam", { autoUnsubscribe: false });
-    await expectLetterMenuDecision("screened", "Screened", {
+    await expectLetterMenuDecision("screened", "Screened out", {
       letters: [{ posture: null, authVerdict: null }, { posture: "no_header", authVerdict: null }],
     }, "Continue");
   });

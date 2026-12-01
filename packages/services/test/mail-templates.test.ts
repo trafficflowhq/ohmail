@@ -173,9 +173,9 @@ const MAILS: Array<{ id: string; template: TemplateName; langs: Array<"en" | "de
   { id: "account-exists", template: "account_exists", langs: ["en", "de"], states: [["default", (lang) => ({ ...FIXTURES.account_exists, locale: lang })]] },
   { id: "connect-mailbox", template: "connect_reminder", langs: ["en", "de"],
     states: (["other", "gmail", "microsoft"] as const).map((provider) => [provider, (lang) => ({ ...FIXTURES.connect_reminder, locale: lang, provider })]) },
-  { id: "new-sign-in", template: "new_device_signin", langs: ["en"], states: [
-    ["default", () => ({ ...FIXTURES.new_device_signin, device: "ohmail for Mac" })],
-    ["unknown", () => ({ ...FIXTURES.new_device_signin, device: "Unknown device", ip: "unknown" })],
+  { id: "new-sign-in", template: "new_device_signin", langs: ["en", "de"], states: [
+    ["default", (lang) => ({ ...FIXTURES.new_device_signin, locale: lang, device: "ohmail for Mac" })],
+    ["unknown", (lang) => ({ ...FIXTURES.new_device_signin, locale: lang, device: "Unknown device", ip: "unknown" })],
   ] },
   { id: "sign-in-slowed", template: "security_notice", langs: ["en", "de"], states: [["default", (lang) => ({
     ...FIXTURES.security_notice, kind: "sign_in_slowed", locale: lang, at: date(lang, "26 September 2026, 12:00 UTC", "26. September 2026, 12:00 UTC") })]] },
@@ -366,7 +366,7 @@ describe("templates — the set is closed and complete", () => {
 
   it("the state table covers every template, and every state the brand kit draws", () => {
     expect([...new Set(STATES.map((s) => s.template))].sort()).toEqual([...ALL].sort());
-    expect(CUSTOMER).toHaveLength(56);
+    expect(CUSTOMER).toHaveLength(58);
   });
 
   it("the closed-set guarantee still holds: no template can carry a free-form body", () => {
@@ -708,7 +708,7 @@ describe("German says Mail and Konto, never E-Mail, Account or Nachricht", () =>
   const de = STATES.filter((s) => s.lang === "de");
 
   it("in every German mail", () => {
-    expect(de).toHaveLength(24);
+    expect(de).toHaveLength(26);
     for (const s of de) {
       const { subject, text } = render(s);
       for (const part of [subject, text]) {

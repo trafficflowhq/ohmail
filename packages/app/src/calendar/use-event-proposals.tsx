@@ -15,7 +15,7 @@ import { useFrame, useReport } from "../frame/commands.js";
 import { fragmentOf } from "../frame/route.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
-import { canProposeRecord, eventOwned } from "./editable-event.js";
+import { canProposeRecord, eventOwned, onSharedCalDav } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
 import { calendarInterval } from "./event-words.js";
 import { changedTimes, type EventChange } from "./event-time-change.js";
@@ -116,7 +116,10 @@ export function useEventProposals(port: CalendarPort, zones: ZoneSource) {
     port.events().find(({ record }) => record.id === face.recordId)?.record;
   const targetOf = (face: CalendarEventFace) => {
     const record = recordOf(face);
-    return !face.viewOnly && port.holdProposal && record && canProposeRecord(record, own) ? record : null;
+    const shared = onSharedCalDav(host, record);
+    return !face.viewOnly && port.holdProposal && record && canProposeRecord(record, own, shared)
+      ? record
+      : null;
   };
   const baseOf = (face: CalendarEventFace) => {
     const record = targetOf(face);

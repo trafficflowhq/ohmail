@@ -4,18 +4,29 @@
     padding: 0 0 var(--s1);
   }
 
+  /* The head stays at the top of the box the rows scroll in: the field and all-or-none are always at hand. */
   .oh-ticklist-head {
     --oh-ticklist-lead: var(--s5);
 
+    position: sticky;
+    top: 0;
+    z-index: var(--oh-layer-raised);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s2) var(--s3);
     padding: var(--s4) var(--s4) var(--s2) var(--oh-ticklist-lead);
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+    background: var(--sheet);
   }
 
   :root[data-device="phone"] .oh-ticklist-head {
     --oh-ticklist-lead: var(--s4);
+  }
+
+  /* On a phone the count takes its own line: the field and all-or-none share the next, never three lines. */
+  :root[data-device="phone"] .oh-ticklist-count {
+    flex-basis: 100%;
   }
 
   .oh-ticklist-count {

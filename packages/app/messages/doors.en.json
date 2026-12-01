@@ -255,6 +255,7 @@
     "codesSaved": "I saved them",
     "planTrial": "{part, select, chosen {Start 14 days on <plan></plan>.} payment {No card} signupPayment {No card needed} other {Start your 14-day trial.}}",
     "myMailboxes": "My mailboxes.",
+    "addMailbox": "Add a mailbox",
     "connected": "Connected",
     "changeAddress": "Change the email address",
     "planYearly": "Billed yearly",
