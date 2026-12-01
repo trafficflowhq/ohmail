@@ -70,7 +70,15 @@ export type OAuthOutcome =
   | { kind: "running" }
   | { kind: "connected"; address: string; created: boolean }
   | { kind: "refused"; reason: string; provider: OAuthProvider }
-  | { kind: "failed"; message: string; provider: OAuthProvider };
+  | { kind: "failed"; message: string; provider: OAuthProvider; calm?: true };
+
+/**
+ * The one refusal of `complete` that is no fault: this account presents a state it already spent (a reloaded page,
+ * a restored tab). The server says so in its own sentence, and the pane says it as a notice, not as an error.
+ */
+const SPENT_REASON = "state_spent";
+const isSpent = (err: unknown): boolean =>
+  err instanceof ApiError && (err.details as { reason?: unknown } | null | undefined)?.reason === SPENT_REASON;
 
 let outcome: OAuthOutcome | null = null;
 let started = false;
@@ -250,6 +258,26 @@ function waitForJoin(): void {
 }
 
 /**
+ * THE ADDRESS STAYS CLEAN ONCE THE ROUTER IS LIVE. The edit above is made at module scope, before Next's router
+ * has mounted in this page, and the router then writes the address it LOADED with back over it. Measured in a
+ * built app after a Google sign-in: the mailbox was connected and `state` and `code` stood in the address bar, so
+ * a reload posted the spent state again and the pane said the sign-in was no longer valid. The router takes an
+ * edit made through `history.replaceState` once it has mounted, so the shell calls this from an effect and the
+ * same edit is made again one task later, through the router's own door. Nothing on a load that is no return.
+ */
+export function keepOAuthReturnOffTheAddress(): () => void {
+  const where = landing;
+  if (!started || where === null || typeof window === "undefined") return () => undefined;
+  const timer = setTimeout(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!ONE_TIME.some((k) => q.has(k))) return;
+    if (where === "join") waitForJoin();
+    else landOn(where);
+  }, 0);
+  return () => { clearTimeout(timer); };
+}
+
+/**
  * FINISH THE CEREMONY. Once per page load, from the query alone, before anything renders.
  *
  * Returns the outcome so a caller can act on it synchronously; `null` means this page load is not a
@@ -345,7 +373,7 @@ export function beginOAuthReturn(): OAuthOutcome | null {
       publish({ kind: "connected", address: out.mailbox.address, created: out.created });
       handed = { kind: "connected" };
     } catch (err) {
-      publish({ kind: "failed", message: messageOf(err), provider: back.provider });
+      publish({ kind: "failed", message: messageOf(err), provider: back.provider, ...(isSpent(err) ? { calm: true as const } : {}) });
       handed = { ...joinFailureOf(err), ...google };
     }
     if (join) handBackToJoin(handed);

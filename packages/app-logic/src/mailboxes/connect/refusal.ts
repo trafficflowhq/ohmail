@@ -344,8 +344,8 @@ export function saidOf(r: Refusal, ctx: SaidContext): Said {
 }
 
 /**
- * A provider's sign-in that came back with nothing connected. A declined consent is no fault: it is said calmly.
- * What finishing it refused is said in the join's own words on the join, and in the server's elsewhere.
+ * A provider's sign-in that came back with nothing connected. A declined consent is no fault and is said calmly; so
+ * is a finished sign-in presented again. What finishing refused: the join's words on the join, the server's elsewhere.
  */
 export function saidOfReturn(
   back: Extract<SignInReturn, { kind: "refused" | "failed" }>,
@@ -369,7 +369,7 @@ export function saidOfReturn(
       back.message !== null && back.message !== ""
         ? { server: back.message }
         : mailboxes(google ? "oauth_google_consent_failed" : "oauth_consent_failed"),
-    calm: false,
+    calm: back.calm === true,
   };
 }
 

@@ -254,6 +254,17 @@ describe("a provider's sign-in that came back with nothing connected", () => {
       "mailboxes.oauth_consent_failed",
     );
   });
+
+  it("a sign-in already finished and presented again is no fault: the server's sentence, said calmly", () => {
+    const spent = "That Google sign-in was already used.";
+    expect(
+      saidOfReturn({ kind: "failed", reason: null, message: spent, provider: "google", calm: true }, "add"),
+    ).toEqual({ said: { server: spent }, calm: true });
+    // Every other failure of the finish stays an error.
+    expect(
+      saidOfReturn({ kind: "failed", reason: null, message: spent, provider: "google" }, "add").calm,
+    ).toBe(false);
+  });
 });
 
 describe("an unknown refusal", () => {

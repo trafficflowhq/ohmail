@@ -31,3 +31,28 @@ describe("the sign-in return's document", () => {
     expect(await policy("/?demo=1")).toBe(await policy("/?demo=1&x=1"));
   });
 });
+
+/**
+ * THE SPLASH'S WAY BACK TO THE ROOT. After a cross-site arrival the resume splash navigates to `/resume`, which the
+ * edge redirects to `/` with the query kept: a navigation the page starts carries the `SameSite=Strict` jar that a
+ * reload in Firefox withholds again. A sign-in's single-use code rides that redirect, so it is never stored.
+ */
+describe("the internal route's redirect to the root", () => {
+  const RETURN = "?settings=mailboxes&oauth=pending&state=a-state&code=a-code&provider=google";
+
+  it("keeps the whole query of a sign-in's return, and is neither stored nor a referrer", async () => {
+    const res = await answer(`/resume${RETURN}`, "tf_resume=marker");
+    expect(res.status).toBe(308);
+    const to = new URL(res.headers.get("location")!);
+    expect(`${to.origin}${to.pathname}${to.search}`).toBe(`${ORIGIN}/${RETURN}`);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("without a sign-in's return it is the plain redirect it was", async () => {
+    const res = await answer("/resume?settings=mailboxes");
+    expect(res.status).toBe(308);
+    expect(new URL(res.headers.get("location")!).search).toBe("?settings=mailboxes");
+    expect(res.headers.get("cache-control") ?? "").not.toContain("no-store");
+  });
+});

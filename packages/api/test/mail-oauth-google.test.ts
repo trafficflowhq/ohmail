@@ -200,6 +200,28 @@ describe("POST /mail/oauth/google/complete", () => {
     expect(w.google.seen).toHaveLength(1);
   });
 
+  it("the account that spent a state is told it was already used; anybody else, and an unknown state, that the link is not valid", async () => {
+    const w = await world();
+    const { state } = await start(w);
+    expect((await complete(w, w.token, state)).status).toBe(201);
+    // The same account again: a reloaded page, a restored tab. One sentence, calm, and Google is not asked.
+    const again = await complete(w, w.token, state);
+    expect(again.status).toBe(400);
+    const own = ((await again.json()) as { error: { code: string; message: string; details?: { reason?: string } } }).error;
+    expect(own).toMatchObject({ code: "oauth_state_invalid", details: { reason: "state_spent" } });
+    expect(own.message).toBe("That Google sign-in was already used. If the mailbox is in your list, it is connected. If it is not, start again from Settings.");
+    // Another account presenting it learns nothing: a spent state and one that never was are one answer.
+    const other = await seedSession(w.db, { now: FIXED_NOW });
+    const theirs = await errorOf(await complete(w, other.token, state));
+    const never = await errorOf(await complete(w, other.token, "n".repeat(43)));
+    expect(theirs).toMatchObject({ code: "oauth_state_invalid", details: { reason: "state_invalid" } });
+    expect(never).toEqual(theirs);
+    // The same account with a state that never was: the invalid link, not "already used".
+    expect((await errorOf(await complete(w, w.token, "u".repeat(43)))).details?.reason).toBe("state_invalid");
+    expect(w.google.seen, "a refused state reached Google").toHaveLength(1);
+    expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(1);
+  });
+
   it("an unticked Gmail permission, a missing refresh token or an unverified address stores nothing", async () => {
     for (const grant of [
       { scope: "openid https://www.googleapis.com/auth/userinfo.email" },
