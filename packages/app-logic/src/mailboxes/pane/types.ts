@@ -20,6 +20,12 @@ export type MailboxRow = Readonly<Omit<MailboxFacts, "id">> & {
   readonly retryCount?: number;
   /** Letters this mailbox set aside. */
   readonly setAside?: number;
+  /** The account-level worker status, carried on every row by the host roster seam. */
+  readonly service?: {
+    state: "ok" | "updating" | "catching_up" | "delayed";
+    since: string | null;
+    until: string | null;
+  } | null;
 };
 
 /**

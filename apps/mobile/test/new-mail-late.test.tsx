@@ -141,6 +141,57 @@ describe("the phone's read of a mailbox row carries the server's word on fetchin
   });
 });
 
+describe("the server's account-level word: ours is said once, calmly, and no mailbox says not checked", () => {
+  const withService = (flavor: string, service: unknown, rows: Record<string, unknown>[]): ConnectedSession => ({
+    standalone: false,
+    profile: { origin: "https://server.example", apiBase: null, flavor },
+    async fetch() { return Response.json({ items: rows, service }); },
+  }) as unknown as ConnectedSession;
+  const behind = { behind: true, since: ago(50 * MIN) };
+  const three = [wireRow(behind, { status: "disabled" }), wireRow(behind, { id: "m-2" }), wireRow(behind, { id: "m-3" })];
+  const said = async (flavor: string, service: unknown) => {
+    const session = withService(flavor, service, three);
+    const rows = (await readMailboxes(session))!;
+    return { rows, who: lateWho(session), strip: (who: "cloud" | "server") => lateStripSaid(rows, NOW.getTime(), readerZone(), "en", who) };
+  };
+
+  it("every row carries it, and during an update the strip says the update and no row says not checked", async () => {
+    const service = { state: "updating", since: ago(12 * MIN), until: ago(-48 * MIN) };
+    const { rows, strip } = await said("managed", service);
+    expect(rows.map((row) => row.service?.state)).toEqual(["updating", "updating", "updating"]);
+    expect(strip("cloud")?.title).toBe(Copy.serviceUpdating);
+    expect(strip("cloud")?.hot).toBeUndefined();
+    for (const row of rows) expect(notCheckedNoteSaid(row, NOW.getTime(), readerZone(), "en", "cloud")).toBeNull();
+  });
+
+  it("is silent in the server's silent minutes, and names a server somebody runs as theirs", async () => {
+    const quiet = await said("managed", { state: "ok", since: ago(3 * MIN), until: null });
+    expect(quiet.strip("cloud")).toBeNull();
+    for (const row of quiet.rows) expect(notCheckedNoteSaid(row, NOW.getTime(), readerZone(), "en", "cloud")).toBeNull();
+
+    const own = await said("self", { state: "delayed", since: ago(90 * MIN), until: null });
+    expect(own.who).toBe("server");
+    expect(own.strip("server")?.title).toBe(Copy.serviceDelayedServer(stamp(ago(90 * MIN))));
+    expect(own.strip("server")?.title).not.toMatch(/Cloud/);
+    const late = await said("self", { state: "catching_up", since: ago(20 * MIN), until: null });
+    expect(late.strip("server")?.title).toBe(Copy.serviceCatchingUpServer);
+  });
+
+  it("a mailbox's own refusal still stands first", async () => {
+    const session = withService("managed", { state: "updating", since: ago(12 * MIN), until: null },
+      [wireRow(behind), wireRow(behind, { id: "m-2", status: "error", errorCode: "auth", failedAt: ago(40 * MIN) })]);
+    const rows = (await readMailboxes(session))!;
+    expect(lateStripSaid(rows, NOW.getTime(), readerZone(), "en", "cloud")?.hot).toBe(true);
+  });
+
+  it("CONTROL: a server that gives no account status is read as before", async () => {
+    const { rows, strip } = await said("managed", undefined);
+    expect(rows.every((row) => !("service" in row))).toBe(true);
+    expect(strip("cloud")?.title).toBe(Copy.lateCloudSince(stamp(ago(50 * MIN))));
+    expect(notCheckedNoteSaid(rows[1]!, NOW.getTime(), readerZone(), "en", "cloud")).not.toBeNull();
+  });
+});
+
 describe("the strip over the Ohbox says new mail is late, for as long as the server says so", () => {
   const notice = (el: HTMLElement): HTMLElement | null => el.querySelector<HTMLElement>('[role="summary"]');
 

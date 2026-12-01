@@ -104,18 +104,71 @@ describe("rows open in place", () => {
   });
 });
 
+describe("the account service status applies to every mailbox row", () => {
+  const service = {
+    state: "updating" as const,
+    since: "2026-11-16T08:46:00.000Z",
+    until: "2026-11-16T09:46:00.000Z",
+  };
+  const during = (raw: string, address: string, over: Parameters<typeof row>[2] = {}) =>
+    row(raw, address, { service, fetching: { behind: true, since: service.since }, ...over });
+
+  it("keeps every row as it is during an update, the second one too, also behind a disabled first entry", async () => {
+    const pane = fakePane({
+      list: [
+        ok([
+          during("mbx-off", "alt@lichtgrat.example", { status: "disabled" }),
+          during("mbx-a", A),
+          during("mbx-b", B),
+        ]),
+      ],
+      allowance: [ALLOWED],
+    });
+    drawPane(pane.wire);
+    await settle();
+    expect(screen.queryAllByText(/Not checked/)).toHaveLength(0);
+    for (const address of [A, B]) {
+      expect(rowButton(address).textContent).toContain(say(M.syncedAgo, { when: "08:58" }));
+      fireEvent.click(rowButton(address));
+    }
+    // Opened, each says once when it synced and when it is checked again; neither claims to be up to date.
+    const statuses = [...document.querySelectorAll(".mbx-status")].map((el) => el.textContent);
+    expect(statuses).toHaveLength(2);
+    for (const said of statuses) {
+      expect(said).toContain(`${say(M.syncedAgo, { when: "08:58" })} · ${M.checksAfterUpdate}`);
+      expect(said).not.toContain(M.upToDate);
+    }
+    expect(screen.queryAllByText(/Not checked/)).toHaveLength(0);
+  });
+
+  it("CONTROL: a server that gives no account status still says it on the row", async () => {
+    const pane = fakePane({
+      list: [ok([row("mbx-a", A, { fetching: { behind: true, since: service.since } })])],
+      allowance: [ALLOWED],
+    });
+    drawPane(pane.wire);
+    await settle();
+    expect(screen.queryAllByText(/Not checked/).length).toBeGreaterThan(0);
+  });
+});
+
 describe("an opened row says its state with its exact time", () => {
   const exact = (iso: string): string =>
     new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(
       new Date(iso),
     );
+  const count = (text: string, part: string): number => text.split(part).length - 1;
+  const lines = (): string => document.querySelector(".mbx-row-lines")?.textContent ?? "";
 
   it("a synced mailbox: when it last synced, to the minute, as a setting's line", async () => {
     const pane = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [ALLOWED] });
     drawPane(pane.wire, { opened: "mbx-a" });
     await settle();
-    const line = screen.getByRole("group", { name: M.lineSynced });
-    expect(line.textContent).toContain("08:58");
+    const status = document.querySelector(".mbx-status")!;
+    expect(status.textContent).toContain(M.upToDate);
+    expect(status.textContent).toContain(say(M.syncedAgo, { when: "08:58" }));
+    expect(count(lines(), "08:58")).toBe(1);
+    expect(document.querySelectorAll(".mbx-status")).toHaveLength(1);
   });
 
   it("a failing mailbox gives a localized reason, the exact time and the attempt count", async () => {
@@ -130,10 +183,62 @@ describe("an opened row says its state with its exact time", () => {
     drawPane(pane.wire, { opened: "mbx-a" });
     await settle();
     const since = say(M.errSince, { when: exact("2026-11-16T07:00:00.000Z") });
-    const value = screen.getByText(`${since} · ${say(M.errAttempts, { count: "3" })}`);
-    expect(value.closest('[role="group"]')).toBe(screen.getByRole("group", { name: M.err_auth }));
+    const status = document.querySelector(".mbx-status")!;
+    expect(status.textContent).toContain(M.status_auth);
+    expect(status.textContent).toContain(`${since} · ${say(M.errAttempts, { count: "3" })}`);
+    expect(count(lines(), M.err_auth)).toBe(1);
+    expect(count(lines(), since)).toBe(1);
+    expect(rowButton(A).textContent).toContain(M.status_auth);
     expect(screen.queryByText(/ETIMEDOUT/)).toBeNull();
     expect(screen.queryByTitle(/ETIMEDOUT/)).toBeNull();
+  });
+
+  it("maps the stored auth code to the same refused-password row", async () => {
+    const failing = row("mbx-a", A, { status: "error", errorCode: "auth", errorDetail: "ETIMEDOUT" });
+    const pane = fakePane({ list: [ok([failing])], allowance: [ALLOWED] });
+    drawPane(pane.wire);
+    await settle();
+    expect(rowButton(A).textContent).toContain(M.status_auth);
+  });
+
+  it("a full mailbox is tried again by its one press: a re-sync, never the edit form", async () => {
+    const full = row("mbx-a", A, {
+      syncBlockedReason: "mailbox_full",
+      syncBlockedSince: "2026-11-16T08:00:00.000Z",
+    });
+    const pane = fakePane({ list: [ok([full])], allowance: [ALLOWED], resync: [ok(null)] });
+    drawPane(pane.wire, { opened: "mbx-a", connect: fakeDoor().door });
+    await settle();
+    expect(screen.queryByRole("button", { name: M.syncNow })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: M.tryAgain }));
+    await settle();
+    expect(pane.of("resync")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: M.edit })).toBeTruthy();
+  });
+
+  it("the details stand in the design's order, and the presses in one row with the removal apart", async () => {
+    const pane = fakePane({ list: [ok([row("mbx-a", A, { messageCount: 7912 })])], allowance: [ALLOWED] });
+    drawPane(pane.wire, { opened: "mbx-a", connect: fakeDoor().door });
+    await settle();
+    const text = lines();
+    const at = (part: string): number => text.indexOf(part);
+    expect(at(M.upToDate)).toBeGreaterThanOrEqual(0);
+    expect(at(M.details)).toBeGreaterThan(at(M.upToDate));
+    expect(at(M.lineProvider)).toBeGreaterThan(at(M.details));
+    expect(at(M.lineMessages)).toBeGreaterThan(at(M.lineProvider));
+    expect(at(M.checkServer)).toBeGreaterThan(at(M.lineMessages));
+    const organized = at(M.organizedBy);
+    if (organized >= 0) expect(organized).toBeGreaterThan(at(M.lineMessages));
+    const acts = document.querySelector(".mbx-acts")!;
+    expect([...acts.querySelectorAll(".mbx-acts-do button")].map((b) => b.textContent)).toEqual([
+      M.checkServer,
+      M.edit,
+    ]);
+    expect([...acts.querySelectorAll(".mbx-acts-remove button")].map((b) => b.textContent)).toEqual([
+      M.remove,
+    ]);
+    // The check's own line appears once a check has run, never as "not run".
+    expect(screen.queryByRole("group", { name: M.lastServerCheck })).toBeNull();
   });
 });
 

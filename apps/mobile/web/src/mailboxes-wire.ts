@@ -12,11 +12,17 @@ const NO_ANSWER: Answered<never> = { ok: false, refusal: refusalOf(null) };
 export async function readPhoneMailboxes(request: ReturnType<typeof bridgeFetch>, counts = false) {
   const response = await request(counts ? "/mailboxes?counts=1" : "/mailboxes");
   if (!response.ok) throw new Error(`Mailbox list refused (${response.status})`);
-  const answer = (await response.json()) as { items?: MailboxDTO[] } | null;
+  const answer = (await response.json()) as { items?: MailboxDTO[]; service?: PhoneService | null } | null;
   if (!Array.isArray(answer?.items) || answer.items.some((row) =>
     typeof row?.id !== "string" || typeof row.address !== "string" || typeof row.status !== "string"
   )) throw new Error("The engine did not answer with a mailbox list");
-  return answer.items;
+  return answer.items.map((row) => answer.service === undefined ? row : { ...row, service: answer.service });
+}
+
+interface PhoneService {
+  state: "ok" | "updating" | "catching_up" | "delayed";
+  since: string | null;
+  until: string | null;
 }
 
 export function phoneMailboxWires(bridge: Bridge, scope: string, standalone: boolean) {

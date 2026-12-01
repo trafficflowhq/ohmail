@@ -339,11 +339,11 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * so the ladder may only consult the fields it names — enforceable rather than aspirational.
    */
   const mailboxFacts = useCallback(async (): Promise<MailboxFacts[]> => {
-    const { items } = await mailboxApi.list();
+    const { items, service } = await mailboxApi.list();
     // The narrowing itself is `toMailboxFacts`, in its own module and tested directly. It used to
     // be inline here, which is what kept its absent-field defaults — including the one that
     // decides whether a claim banner appears at all — out of reach of every test in this app.
-    return items.map(toMailboxFacts);
+    return items.map((item) => toMailboxFacts(item, service));
   }, []);
 
   // After every hook: the tab is leaving, and nothing of the mailbox may paint again.

@@ -3740,16 +3740,34 @@
     "selfCheckFailed": "The check could not run. Nothing was changed.",
     "status_auth": "Password refused",
     "status_full": "Full",
+    "status_provider": "Provider down",
     "status_erasing": "Erasing",
     "lineProvider": "Provider",
+    "tryAgain": "Try again",
+    "serverSettingsAction": "Server settings",
+    "upToDate": "Up to date",
+    "details": "Details",
+    "serviceUpdatingTitle": "ohmail is updating",
+    "serviceUpdatingLine": "New mail arrives in a few minutes. Nothing is lost.",
+    "serviceCatchingUpTitleCloud": "ohmail Cloud is catching up",
+    "serviceCatchingUpTitleServer": "Your ohmail server is catching up",
+    "serviceCatchingUpLine": "New mail arrives a little later. Nothing is lost.",
+    "serviceDelayedTitleCloud": "ohmail Cloud is delayed since {since}",
+    "serviceDelayedTitleServer": "Your ohmail server is delayed since {since}",
+    "serviceDelayedLineCloud": "We are on it. Your mail waits at your provider.",
+    "serviceDelayedLineServer": "Your mail waits at your provider.",
     "lineSynced": "Synced",
+    "checksAfterUpdate": "Checks after the update",
+    "checksWhenCaughtUp": "Checks when caught up",
     "lineMessages": "Messages",
     "organizedBy": "Organized by",
     "organizerNameCloud": "ohmail Cloud",
     "organizerNameServer": "Your server",
     "handBack": "Hand back",
     "removeServerMail": "The folders and the mail stay on your mail server.",
+    "lastServerCheck": "Last server check",
     "mailServerCheck": "Mail server check",
+    "checkServer": "Check server",
     "checkAction": "Check",
     "checkBusy": "Checking",
     "checkNotRun": "Not checked",
@@ -6433,6 +6451,18 @@
       "behind": {
         "title": "Catching up",
         "asOf": "As of {time, date, ::HHmm}, catching up"
+      },
+      "serviceUpdating": {
+        "title": "ohmail is updating",
+        "line": "New mail arrives in a few minutes. Nothing is lost."
+      },
+      "serviceCatchingUp": {
+        "title": "ohmail Cloud is catching up",
+        "line": "New mail arrives a little later. Nothing is lost."
+      },
+      "serviceDelayed": {
+        "title": "ohmail Cloud is delayed since {time, date, ::HHmm}",
+        "line": "We are on it. Your mail waits at your provider."
       },
       "firstSync": {
         "title": "First sync",

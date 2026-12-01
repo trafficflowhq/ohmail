@@ -16,6 +16,7 @@ import { MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "@ohmail/app-logic/
 import type { HostConnectionState, HostSession } from "../host/index.js";
 import type { ConnectionReason } from "./commands.js";
 import type { FrameNotice, Recover } from "./contract.js";
+import { serviceWords } from "./connection-service.js";
 import { useLocale, useText, useTimeZone, type Locale, type Text } from "../text/index.js";
 
 export const CONNECTION_KINDS = [
@@ -87,7 +88,7 @@ export function connectionOf(input: ConnectionInput): ConnectionKind | null {
   if (key === "blocked") return "mailboxSync";
   if (key === "failing") return "reconnecting";
   /* The server answers and says it is not fetching new mail: calm, nothing to press, gone when it fetches again. */
-  if (key === "behind") return "late";
+  if (key === "behind") return input.mail?.serviceState ? "behind" : "late";
   if (key === "stale" || key === "catchingUp") return "behind";
   if (key === "importing" || key === "awaiting") return "firstSync";
   if (key === "filing") {
@@ -234,6 +235,7 @@ function noticeOf(
         title: t("connection.late.since", { time: new Date(mail!.asOf!) }),
       };
     case "behind":
+      if (mail?.serviceState) return { kind, ...serviceWords(mail, t) };
       return {
         kind,
         title: mail?.asOf
@@ -312,6 +314,7 @@ function actsOf(
 /** The states whose why a shell may say in its own words; the others are the frame's alone. */
 const REASONED: ReadonlySet<ConnectionKind> = new Set([
   "late",
+  "behind", // only our own side's states (`MailState.serviceState`) have a reason; catching up has none
   "mailboxSync",
   "firstSync",
   "filing",
@@ -330,6 +333,7 @@ const ACTIONABLE_BLOCKS = new Set([
 
 function needsNotice(kind: ConnectionKind | null, input: ConnectionInput): boolean {
   const { mail } = input;
+  if (kind === "behind") return mail?.serviceState !== undefined; // ours, past the server's silent minutes
   if (kind === "late") return noticeDelayPassed(mail?.asOf, Date.now());
   if (kind === "hostQuiet")
     return input.host?.words.link != null && noticeDelayPassed(input.copyAsOf, Date.now());
@@ -380,8 +384,8 @@ export function useConnectionNotice(
     };
   } else if (countLine !== null) {
     notice = { ...framed, line: countLine };
-  } else if (kind === "late" && said?.title) {
-    notice = { ...framed, title: said.title };
+  } else if ((kind === "late" || kind === "behind") && said?.title) {
+    notice = { ...framed, title: said.title, ...(said.line ? { line: said.line } : {}) };
   } else if (said?.line && input.mail?.reason === "mailbox_full") {
     const where = input.mail.address ? `${input.mail.address}: ` : "";
     notice = { ...framed, title: where + said.line.replace(/[.]$/u, "") };

@@ -2064,6 +2064,25 @@ describe("new mail is late: the server says it is not fetching", () => {
     }
   });
 
+  /* The account-level status (`service`): one fact for the account, carried on every row, read off any of them. */
+  it("the account's service status is the state, whichever row carries it, a disabled first mailbox too", () => {
+    const service = { state: "updating" as const, since: SINCE, until: new Date(NOW + 10 * 60_000).toISOString() };
+    const rows = [synced({ id: "mb0", status: "disabled", service }), late({ id: "mb1", service }), late({ id: "mb2", service })];
+    const s = deriveMailState(inputs({ mailboxes: rows }));
+    expect(s.key).toBe("behind");
+    expect(s.serviceState).toBe("updating");
+    expect(s.asOf).toBe(SINCE);
+    // Carried by the disabled row alone, it is still the account's.
+    const onlyFirst = [synced({ id: "mb0", status: "disabled", service }), late({ id: "mb1" })];
+    expect(deriveMailState(inputs({ mailboxes: onlyFirst })).serviceState).toBe("updating");
+    // Fine, or past its silent minutes not yet: no state of its own, and the old per-row reading stands.
+    const fine = { state: "ok" as const, since: null, until: null };
+    expect(deriveMailState(inputs({ mailboxes: [synced({ service: fine })] })).serviceState).toBeUndefined();
+    // A mailbox's own trouble that needs the person stands first.
+    const refused = synced({ id: "mb3", status: "error", errorCode: "auth", service });
+    expect(deriveMailState(inputs({ mailboxes: [refused, late({ id: "mb1", service })] })).key).toBe("mailboxError");
+  });
+
   it("it ranks with the connection: under a stopped, failing, lost or stale loop", () => {
     const rows = [late()];
     const sync = { bootstrapping: false, failures: 0, terminal: false, refused: false, ownerLost: false };

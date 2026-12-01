@@ -121,6 +121,21 @@ describe("toMailboxRow narrows a row at the seam", () => {
   });
 });
 
+describe("the account's service status reaches every row of the list", () => {
+  it("is carried by the second and third mailbox as by the first; absent where the server gives none", async () => {
+    const { wire } = await web();
+    const service = { state: "updating", since: "2026-11-16T08:46:00.000Z", until: "2026-11-16T09:46:00.000Z" };
+    const ids = ["0d3a8f1e-52c4-4c0e-9a7b-1f2e3d4c5b6a", "1d3a8f1e-52c4-4c0e-9a7b-1f2e3d4c5b6a", "2d3a8f1e-52c4-4c0e-9a7b-1f2e3d4c5b6a"];
+    mockAnswer = { items: ids.map((id, i) => ({ ...DTO, id, ...(i === 0 ? { status: "disabled" } : {}) })), service };
+    const listed = await wire.list({ counts: false });
+    expect(listed.ok && listed.value.map((r) => r.service)).toEqual([service, service, service]);
+
+    mockAnswer = { items: ids.map((id) => ({ ...DTO, id })) };
+    const plain = await wire.list({ counts: false });
+    expect(plain.ok && plain.value.every((r) => !("service" in r))).toBe(true);
+  });
+});
+
 describe("the web app ships every word the mailboxes pane says", () => {
   it.each([
     ["English", webEn.mailboxes, sharedEn.mailboxes],

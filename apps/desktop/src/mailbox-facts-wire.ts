@@ -19,6 +19,7 @@ const isStoreRefusals = (v: unknown): v is { count: number; retrying: number; ex
 
 /** What `GET /mailboxes` answers with, narrowed to the fields these two surfaces read. */
 interface MailboxWire {
+  service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null;
   id: string;
   address: string;
   provider?: string;
@@ -218,13 +219,14 @@ async function readMailboxWire(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
   opts: { counts?: boolean },
 ): Promise<MailboxWire[] | undefined> {
-  return (await readMailboxResponse(fetchImpl, opts)).items;
+  const answer = await readMailboxResponse(fetchImpl, opts);
+  return answer.items?.map((item) => answer.service === undefined ? item : { ...item, service: answer.service });
 }
 
 async function readMailboxResponse(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
   opts: { counts?: boolean },
-): Promise<{ items?: MailboxWire[] }> {
+): Promise<{ items?: MailboxWire[]; service?: MailboxWire["service"] }> {
   const res = await fetchImpl(opts.counts === true ? "/mailboxes?counts=1" : "/mailboxes");
   if (!res.ok) throw new Error(`the mail engine answered ${res.status} for the mailbox list`);
   return res.json();
@@ -234,6 +236,7 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts {
   return {
     id: m.id,
     address: m.address,
+    ...(m.service !== undefined ? { service: m.service } : {}),
     ...("displayName" in m ? { displayName: m.displayName } : {}),
     status: m.status,
     errorCode: m.errorCode ?? null,

@@ -63,9 +63,11 @@ export function Row(props: RowProps): ReactNode {
     ? "status_erasing"
     : m.syncBlockedReason === "mailbox_full"
       ? "status_full"
-      : m.status === "error" && m.errorCode === "imap_auth"
-        ? "status_auth"
-        : statusKey(m);
+      : m.syncBlockedReason === "provider_unavailable" && m.status !== "error"
+        ? "status_provider"
+        : m.status === "error" && (m.errorCode === "auth" || m.errorCode === "imap_auth")
+          ? "status_auth"
+          : statusKey(m);
   const gate = model.gated.state;
   /* The take-over is under way after its own press; once the server took it, the press is spent until the row's role moves. */
   const running = gate.at === "trying" && gate.act.verb === "organize" && gate.act.id === m.id;
@@ -85,7 +87,7 @@ export function Row(props: RowProps): ReactNode {
       expanded={props.open}
       onToggle={props.onToggle}
     >
-      <RowLines {...props} standing={standing} state={state} />
+      <RowLines {...props} standing={standing} state={state} stateWord={say({ key: stateKey })} />
     </AccountRow>
   );
 }
