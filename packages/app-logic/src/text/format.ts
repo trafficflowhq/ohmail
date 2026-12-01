@@ -42,14 +42,14 @@ function readerFields(d: Date): ReturnType<typeof zonedFields> {
  * strings below are the fallback and the parity oracle. Which of the six translate is a product
  * decision: `Ohbox`, `Screener`, `Spam` and `News` keep their names in every language (the first
  * two are what the product IS; `News` is the pile's user-facing name on every surface — the IMAP
- * folder behind it stays `ohmail/Reads`); `Receipts`/`Screened` translate. `test/locale-catalog.test.ts` enforces.
+ * folder behind it stays `ohmail/Reads`); `Receipts`/`Screened out` translate. `test/locale-catalog.test.ts` enforces.
  */
 const PLACE_EN = {
   ohbox: "Ohbox",
   reads: "News",
   receipts: "Receipts",
   screener: "Screener",
-  screened: "Screened",
+  screened: "Screened out",
   spam: "Spam",
 };
 
