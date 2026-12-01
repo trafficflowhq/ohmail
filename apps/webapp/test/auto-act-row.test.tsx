@@ -23,7 +23,7 @@ vi.mock("../app/(product)/mailbox/host", async (importOriginal) => {
 
 const TITLE = "Act on confident suggestions for me";
 const DESCRIPTION = "When a suggestion about a waiting sender is at least 90% sure that it is spam or one "
-  + "to screen out, ohmail files that sender to Spam or Screened and writes the rule for you. It never lets "
+  + "to screen out, ohmail files that sender to Spam or Screened out and writes the rule for you. It never lets "
   + "a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as "
   + "ohmail's and you can undo it in Settings → Rules. Senders you have written to are never "
   + "filed this way. If that suggestion is about a message whose sender was not confirmed — by your "

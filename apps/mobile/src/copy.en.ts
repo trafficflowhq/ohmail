@@ -1543,7 +1543,7 @@ const TABLE = {
   /** Settings → the act on suggestions — the webapp catalogue's `screener.suggest.act*`. */
   autoActTitle: "Act on confident suggestions for me",
   autoActDescription:
-    "When a suggestion about a waiting sender is at least 90% sure that it is spam or one to screen out, ohmail files that sender to Spam or Screened and writes the rule for you. It never lets a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as ohmail's and you can undo it in Settings → Rules. Senders you have written to are never filed this way. If that suggestion is about a message whose sender was not confirmed — by your mail provider, or by the signature the sender's own domain put on the message — or rests only on the same subject from other first-time senders, ohmail files only that message, writes no rule, and lists it under Filed automatically, where you can put it back. Off by default.",
+    "When a suggestion about a waiting sender is at least 90% sure that it is spam or one to screen out, ohmail files that sender to Spam or Screened out and writes the rule for you. It never lets a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as ohmail's and you can undo it in Settings → Rules. Senders you have written to are never filed this way. If that suggestion is about a message whose sender was not confirmed — by your mail provider, or by the signature the sender's own domain put on the message — or rests only on the same subject from other first-time senders, ohmail files only that message, writes no rule, and lists it under Filed automatically, where you can put it back. Off by default.",
   autoActNeedsSuggest: "Needs automatic suggestions",
   autoActReader: "Set this on the install that organizes your mail.",
   /* What the Screener filed on its own, and Put back — the web Settings row's words (row 140). */
@@ -1581,7 +1581,7 @@ const TABLE = {
      empty state offers (the web's own empty-state fix, mirrored). */
   searchFacetFrom: "From",
   searchFacetPlace: "Place",
-  searchPlaceScreened: "Screened",
+  searchPlaceScreened: "Screened out",
   searchPlaceSent: "Sent",
   searchNobody: "Nobody",
   searchFacetAttachment: "Has attachment",
@@ -2514,7 +2514,7 @@ const TABLE = {
   placeOhbox: "Ohbox",
   placeReads: "News",
   placeReceipts: "Receipts",
-  placeScreened: "Screened",
+  placeScreened: "Screened out",
   placeSpam: "Spam",
   /** The verbs' toasts — `ohbox.toast*`, each one sentence. */
   toastQueued: "Queued in Answer Later",
