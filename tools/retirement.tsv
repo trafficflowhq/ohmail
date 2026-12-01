@@ -710,6 +710,7 @@ apps/webapp/test/keymap-enter-on-link.test.tsx	behaviour	Enter on the where-line
 apps/webapp/test/lazy-view-retries.test.tsx	source-text	reads source as text (js, tsx)	layer 2	removals	
 apps/webapp/test/letter-body-words.test.tsx	data	reads data files (json): the message catalogue	none	reader	
 apps/webapp/test/letter-focus-browser.test.ts	source-text	reads source as text (js, mjs, ts)	layer 2	unassigned	
+apps/webapp/test/letter-paper-in-a-browser.test.ts	source-text	reads source as text (css, html, js)	layer 2	places	
 apps/webapp/test/list-older-wired.test.ts	source-text	reads source as text (ts)	layer 2	ohbox	
 apps/webapp/test/list-surface-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	ohbox	
 apps/webapp/test/list-title-size.test.ts	source-text	reads source as text (css)	layer 2: red with the list's title no heading	ohbox	held:packages/ui/test/mail/lists.test.tsx#is the heading of its list, with the list's tools beside it
