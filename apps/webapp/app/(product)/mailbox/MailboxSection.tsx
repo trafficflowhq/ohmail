@@ -69,6 +69,7 @@ import {
 } from "../../shell/probe-refusal";
 import { splitHostPort } from "../host-port";
 import { imapPatchOf, smtpPatchOf, validPort, type EditForm } from "@ohmail/app-logic/mailboxes/connect/body";
+import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import { sameVanityParent } from "@ohmail/app-logic/mailboxes/connect/hosts";
 import { AGO_COPY, agoStamp, dayStamp, waterlineStamp } from "../../shell/format";
 import {
@@ -290,6 +291,7 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
    */
   const [editing, setEditing] = useState<MailboxDTO | null>(null);
   const [edited, setEdited] = useState<EditForm>(emptyEdit);
+  const [editedSenderName, setEditedSenderName] = useState("");
   /**
    * THE WRITE A CLOSED STEP-UP WINDOW REFUSED, parked while {@link StepUpPrompt} runs: `run` is
    * the same write with the same body, re-run once by the verified factor; `back` is where Cancel
@@ -1363,9 +1365,30 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
       setStage("list");
       return;
     }
-    // The `smtp` block only when an SMTP field was typed — see {@link smtpPatchOf}.
-    const smtp = smtpPatchOf(edited);
-    await sendEdit(target.id, { imap: imapPatchOf(edited), ...(smtp ? { smtp } : {}) }, false);
+    const nextName = senderNameOf(editedSenderName);
+    if (nextName === undefined) {
+      setError(t("senderNameInvalid"));
+      setStage("edit");
+      return;
+    }
+    const currentName = senderNameOf(target.displayName ?? "") ?? null;
+    const body: UpdateMailboxBody = {};
+    if (nextName !== currentName) body.displayName = nextName;
+    const transportTouched = edited.pass.length > 0
+      || edited.host.trim() !== "" || edited.port.trim() !== "" || edited.user.trim() !== ""
+      || edited.smtpHost.trim() !== "" || edited.smtpPort.trim() !== "";
+    if (transportTouched) {
+      if (edited.pass.length === 0) {
+        setError(t("passwordRequired"));
+        setStage("edit");
+        return;
+      }
+      const smtp = smtpPatchOf(edited);
+      body.imap = imapPatchOf(edited);
+      if (smtp) body.smtp = smtp;
+    }
+    if (Object.keys(body).length === 0) return;
+    await sendEdit(target.id, body, false);
   };
 
   /** `PATCH /mailboxes/:id` with its body built once; a closed window parks exactly this call. */
@@ -1377,6 +1400,7 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
       if (!wins.publish()) return;
       // The password leaves this component the moment the server has it.
       setEdited(emptyEdit());
+      setEditedSenderName("");
       setError(null);
       setInsecureOffer(NO_OFFER);
       setSuggestion(null);
@@ -1531,6 +1555,7 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
     setOutlookOffer(false);
     setEditing(m);
     setEdited(emptyEdit());
+    setEditedSenderName(m.displayName ?? "");
     /* EVERYTHING LEARNED ABOUT THE LAST HOST GOES WITH THE FORM. `emptyEdit()` resets the fields,
        and the TLS offer and the certificate's host suggestion are NOT fields — they are shared
        state, so opening a DIFFERENT mailbox's edit form used to show the previous mailbox's
@@ -2686,11 +2711,21 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
               reads as "this will be erased" unless it says otherwise. */}
           <p className="acct-fine">{t(signsInWithAppPassword(editing) ? "editIntro_gmail" : "editIntro")}</p>
 
+          <label className="join-label" htmlFor="mb-edit-name">{t("senderNameLabel")}</label>
+          <input
+            id="mb-edit-name" className="join-input" autoComplete="name"
+            placeholder={t("senderNamePlaceholder")}
+            value={editedSenderName}
+            onChange={(e) => setEditedSenderName(e.target.value)}
+          />
+          <p className="acct-fine">{t("senderNameNote")}</p>
+
           <label className="join-label" htmlFor="mb-edit-pass">{t("passwordLabel")}</label>
           <input
             id="mb-edit-pass" className="join-input" type="password" autoComplete="off"
             value={edited.pass} onChange={(e) => setEdited((v) => ({ ...v, pass: e.target.value }))}
-            required
+            required={edited.pass.length > 0 || edited.host.trim() !== "" || edited.port.trim() !== ""
+              || edited.user.trim() !== "" || edited.smtpHost.trim() !== "" || edited.smtpPort.trim() !== ""}
           />
 
           <label className="join-label" htmlFor="mb-edit-host">{t("imapLabel")}</label>
@@ -2774,7 +2809,13 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
           />
 
           <div className="acct-actions">
-            <Button variant="primary" type="submit" disabled={edited.pass.length === 0}>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={edited.pass.length === 0 && senderNameOf(editedSenderName) === (senderNameOf(editing.displayName ?? "") ?? null)
+                && edited.host.trim() === "" && edited.port.trim() === "" && edited.user.trim() === ""
+                && edited.smtpHost.trim() === "" && edited.smtpPort.trim() === ""}
+            >
               {t("continue")}
             </Button>
             <Button onClick={() => {

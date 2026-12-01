@@ -1069,6 +1069,23 @@ describe("the hand-off row names the door's own place", () => {
 });
 
 describe("the desktop mailbox pane on the standalone door", () => {
+  it("lets a standalone mailbox set the name carried by outgoing mail", async () => {
+    bridgeReply = () => bridged.at(-1)?.url.endsWith("/name")
+      ? Response.json({ displayName: "Anna Muster" }, { status: 200 })
+      : Response.json({ items: [] }, { status: 200 });
+    const el = await render("local");
+
+    await act(async () => { buttonExactly(el, messages.mailboxes.edit!)!.click(); });
+    const name = within(el).getByRole("textbox", { name: messages.mailboxes.senderNameLabel! });
+    fireEvent.change(name, { target: { value: "Anna Muster" } });
+    await act(async () => { buttonExactly(el, messages.mailboxes.save!)!.click(); });
+
+    expect(sentBodies).toContainEqual({
+      url: "/local/mailboxes/mbx-1/name",
+      body: JSON.stringify({ displayName: "Anna Muster" }),
+    });
+  });
+
   it("is untouched: the list, the local heading, and NO hand-off to a website", async () => {
     const el = await render("local");
     const text = el.textContent ?? "";
