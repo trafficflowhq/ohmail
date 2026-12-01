@@ -15,6 +15,7 @@
     "accounts": {
       "noticeSignIn": "{name}: Erneut anmelden",
       "noticeConnection": "{name}: Kalender nicht erreichbar",
+      "behindSince": "Kalender sind seit {when} nicht aktuell. ohmail versucht es weiter.",
       "noticeOverdue": "{name}: Kalenderprüfung überfällig",
       "overdueDetail": "Die geplante Kalenderprüfung ist überfällig",
       "scheduledCheck": "Geplante Prüfung",

@@ -131,6 +131,11 @@ function load(scope: StorageScope): ScreenerIntent[] {
   }
 }
 
+/** Whether any decision taken on this device still waits out its Undo (or its boot's commit). */
+export function screenerIntentsArmed(scope: StorageScope): boolean {
+  return load(scope).length > 0;
+}
+
 /**
  * WRITE THE JOURNAL, AND SAY WHETHER IT LANDED.
  *

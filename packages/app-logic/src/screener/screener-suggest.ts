@@ -421,6 +421,29 @@ const ASSUMED_MAX_PER_REQUEST = 25;
 export const SUGGEST_CHUNK_SIZE = 15;
 
 /**
+ * HOW MANY PRICE CHECKS ONE RUN KEEPS IN THE AIR. A queue of two hundred senders was priced a chunk
+ * at a time, each dry run waiting for the one before; they spend nothing, so four go at once and the
+ * sum is the same chunks' quotes. The purchase stays a chunk at a time: a press that invalidates it
+ * must leave no later chunk on the wire, and the model calls inside each chunk already run in the
+ * server's lanes (`SUGGEST_LANES` in the screener service).
+ */
+export const SUGGEST_PRICE_LANES = 4;
+
+/** Runs `work` over `items`, at most `lanes` at once, in order; starts none once `halt()` says so. */
+async function inLanes<T>(
+  items: readonly T[], lanes: number, work: (item: T, index: number) => Promise<void>, halt: () => boolean,
+): Promise<void> {
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < items.length && !halt()) {
+      const i = next++;
+      await work(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(lanes, items.length) }, lane));
+}
+
+/**
  * The sizes offered, before clamping. The small end is watchable, the large end drains a
  * backlog: 10/25/50 to try a handful and see, 100/200/400 to clear a real first-contact pile
  * in one authorised purchase. Every one of these is still priced by a server dry run before it
@@ -1147,53 +1170,59 @@ export function useScreenerSuggestions(opts: {
       setRefused(false);
       io.current.quotedChunks = [];
       void (async () => {
-        let senders = 0;
-        let credits = 0;
-        for (const chunk of chunksOf(set)) {
-          if (io.current.run !== run || !canRequest(permissionVersion)) return;
+        const chunks = chunksOf(set);
+        const priced: Array<{ senders: string[]; ceiling: number; grant: ScreenerQuoteGrant | undefined; quoted: number }> = [];
+        // The first refusal, said once every chunk in the air has answered.
+        let refusal: (() => void) | null = null;
+        const live = () => io.current.run === run && canRequest(permissionVersion);
+        await inLanes(chunks, SUGGEST_PRICE_LANES, async (chunk, i) => {
           let res;
           try {
-            res = await wire.suggest(chunk, {
-              dryRun: true, relayGrant, maySend: () => io.current.run === run && canRequest(permissionVersion),
-            });
+            res = await wire.suggest(chunk, { dryRun: true, relayGrant, maySend: live });
           } catch (err) {
-            if (io.current.run !== run) return;
-            setPhase("ready");
-            setQuote(null);
-            // The server's own sentence. Every refusal on this path — no classifier
-            // connected, AI switched off, no credits — already has a true one, and a second
-            // taxonomy here is how a user gets told the wrong reason.
-            setNotice(whyFor(err, t("suggest.failed")));
-            if (clearedByAccess(err)) setRefused(true);
-            const stood = standingOfRefusal(err);
-            if (stood !== null) writeStanding(stood);
+            refusal ??= () => {
+              setPhase("ready");
+              setQuote(null);
+              // The server's own sentence. Every refusal on this path — no classifier
+              // connected, AI switched off, no credits — already has a true one, and a second
+              // taxonomy here is how a user gets told the wrong reason.
+              setNotice(whyFor(err, t("suggest.failed")));
+              if (clearedByAccess(err)) setRefused(true);
+              const stood = standingOfRefusal(err);
+              if (stood !== null) writeStanding(stood);
+            };
             return;
           }
-          if (io.current.run !== run || !canRequest(permissionVersion)) return;
           // NO PRICE, NO PURCHASE — for ANY chunk. A server that answers without `quotedCredits`
           // (one deployed before the field existed, reached in the minutes between two deploys)
           // leaves part of the cost unknown, and an unknown cost is not one a person can consent
           // to. One unpriceable chunk makes the WHOLE set unpriceable rather than partly guessed;
           // the confirm stays disabled because `quote` is null.
-          if (typeof res.quotedCredits !== "number") {
-            setPhase("ready");
-            setQuote(null);
-            setNotice(t("suggest.failed"));
-            return;
-          }
-          senders += res.quoted;
           const grant = res.quoteGrant;
-          if (res.quoted > 0 && (
+          if (typeof res.quotedCredits !== "number" || (res.quoted > 0 && (
             typeof grant?.proof !== "string" || !grant.proof || !Array.isArray(grant.pairs) ||
             grant.pairs.length !== res.quoted
-          )) {
-            setPhase("ready");
-            setQuote(null);
-            setNotice(t("suggest.failed"));
+          ))) {
+            refusal ??= () => {
+              setPhase("ready");
+              setQuote(null);
+              setNotice(t("suggest.failed"));
+            };
             return;
           }
-          credits += res.quotedCredits;
-          io.current.quotedChunks.push({ senders: chunk, ceiling: res.quotedCredits, grant });
+          priced[i] = { senders: chunk, ceiling: res.quotedCredits, grant, quoted: res.quoted };
+        }, () => refusal !== null || !live());
+        if (!live()) return;
+        if (refusal !== null) {
+          (refusal as () => void)();
+          return;
+        }
+        let senders = 0;
+        let credits = 0;
+        for (const { senders: chunk, ceiling, grant, quoted } of priced) {
+          senders += quoted;
+          credits += ceiling;
+          io.current.quotedChunks.push({ senders: chunk, ceiling, grant });
         }
         if (io.current.run !== run) return;
         setPhase("ready");

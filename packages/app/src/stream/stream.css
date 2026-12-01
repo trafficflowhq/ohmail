@@ -26,7 +26,9 @@
   margin-block-end: 0;
 }
 
-.st-window .st-item {
+/* The card's width is queried on its window box: Firefox draws a skipped item that is also a container with no
+   height, and the column then moves under the reader. */
+.st-window-card {
   container: stream-card / inline-size;
 }
 

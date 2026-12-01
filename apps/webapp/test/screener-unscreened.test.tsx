@@ -47,6 +47,9 @@ interface Door {
   total: number;
   /** False: the server's walk stopped at its bound, so `total` is a floor. */
   complete?: boolean;
+  /** Where the next part of this read goes on, answered `later` ms after it is asked. */
+  next?: string;
+  part?: { door: Door; later: number };
 }
 
 const scoped = { headers: { "X-Ohmail-Account": ACCOUNT } };
@@ -77,7 +80,12 @@ async function mount(door: Door | null): Promise<void> {
       presses.push(body.addresses);
       return Response.json({ screened: door.groups, total: door.total }, scoped);
     }
-    return Response.json({ ...door, max: 200 }, scoped);
+    const part = query.get("after") !== null ? door.part : undefined;
+    if (part) return new Promise<Response>((done) => {
+      setTimeout(() => done(Response.json({ ...part.door, max: 200 }, scoped)), part.later);
+    });
+    const { part: _, ...first } = door;
+    return Response.json({ ...first, max: 200 }, scoped);
   });
   host = await mountScreeningWeb();
   await tick(3000);
@@ -159,5 +167,27 @@ describe("the undecided-sender row in the Screener header", () => {
   it("draws no row when the door answers an empty set", async () => {
     await mount({ groups: [], total: 0 });
     expect(row()).toBeNull();
+  });
+
+  it("waits for a read that comes in parts, then states its whole number once", async () => {
+    await mount({
+      groups: [DOOR.groups[0]!], total: 30, complete: false, next: "c1",
+      part: { later: 6000, door: { groups: [DOOR.groups[1]!], total: 9 } },
+    });
+    const said = () => host.textContent ?? "";
+    expect(said(), "a floor still growing was shown").not.toContain("from senders you have not decided about");
+    await tick(4000);
+    expect(said()).toContain("39 messages from senders you have not decided about");
+    expect(said()).not.toContain("At least");
+  });
+
+  it("says nothing while a decision taken here is still on its way", async () => {
+    await mount(DOOR);
+    const said = () => host.textContent ?? "";
+    expect(said()).toContain("12 messages from senders");
+    await act(async () => { within(host).getByRole("option").dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, cancelable: true })); });
+    await tick(500);
+    expect(said(), "a count the decision is about to change was shown").not.toContain("from senders you have not decided about");
   });
 });

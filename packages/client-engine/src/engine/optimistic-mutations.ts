@@ -353,6 +353,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (awaitsHold) this.awaitingTurn.set(key, pending);
     // So does a read: a newer read or unread on its letters reaches it here (`readsTaken`).
     if (enriched.kind === "mark_seen" || enriched.kind === "feed_mark_seen") this.freshReads.add(pending);
+    this.changesInFlight++;
     try {
       return await this.dispatchFresh(
         pending, superseded, settleMarks, opts, awaitsHold,
@@ -361,6 +362,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     } finally {
       if (this.awaitingTurn.get(key) === pending) this.awaitingTurn.delete(key);
       this.freshReads.delete(pending);
+      this.changeSettled();
     }
   }
 

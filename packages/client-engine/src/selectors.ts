@@ -2376,6 +2376,12 @@ export function unscreenedTotalIsFloor(reader: EntityReader): boolean {
   return first?.complete === false;
 }
 
+/** Whether {@link unscreenedTotalOf} is still growing: more parts of the read are on their way. */
+export function unscreenedStillReading(reader: EntityReader): boolean {
+  const [first] = reader.list<UnscreenedGroupDTO>(UNSCREENED_TYPE);
+  return first?.reading === true;
+}
+
 /**
  * Every rule, newest first, each at the PLACE it files into. A rule stored before the 0.22 rename says
  * `ohmail/Reads` and the organizer files it into the one News folder, so every reader compares the canonical

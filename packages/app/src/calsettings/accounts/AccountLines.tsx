@@ -16,6 +16,7 @@ import { useText } from "../../text/index.js";
 import type { CalendarTones } from "../../calendar/tones.js";
 import { calendarCheckDeadline } from "../../calendar/connection-notice.js";
 import { CalendarLine } from "../../calsetup/index.js";
+import { checkNeedsWord } from "../../calendar/check.js";
 import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
 import { useWhen } from "../when.js";
 
@@ -48,13 +49,18 @@ function AccountCheck({ check }: { check: () => Promise<unknown> }) {
         void check().then(
           // The request schedules a check. The account shows the outcome from the mirror.
           () => setState(undefined),
-          () => setState("failed"),
+          (refusal: unknown) => setState(checkNeedsWord(refusal) ? "failed" : undefined),
         );
       }}
     >
       {t(state ? `accounts.checkState.${state}` : "accounts.checkNow")}
     </Button>
   );
+}
+
+function BehindNote({ since }: { since: string }) {
+  const t = useText("calsettings");
+  return <SettingNote warn>{t("accounts.behindSince", { when: since })}</SettingNote>;
 }
 
 export function AccountLines({
@@ -93,6 +99,9 @@ export function AccountLines({
           </SettingNote>
           <SettingLine label={t("accounts.errorSince")} value={when(connection.updatedAt) ?? undefined} />
         </>
+      ) : null}
+      {connection.status === "failing" && account.fault === null ? (
+        <BehindNote since={when(connection.updatedAt) ?? t("accounts.never")} />
       ) : null}
       {overdue ? (
         <>

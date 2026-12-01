@@ -702,6 +702,66 @@ it("opens a short final letter at the bottom and can still scroll to the first",
   }
 }, 60_000);
 
+it.each([6, 12])(
+  "opens %i letters with the short newest one resting on the panel from its first paint, as a hand scroll leaves it",
+  async (n) => {
+    const { readerStatesPage } = await import("./reader-states.mjs");
+    const threadHtml = await readerStatesPage("packages/app/test/states/squares-reader-1-page.tsx");
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: threadHtml }),
+      );
+      /* Every painted frame from the start: how far the newest letter's end stands above the panel, read in the task
+         right after the frame's paint (a frame callback reads before the layout's own corrections), once the typefaces
+         stand. */
+      await page.addInitScript(() => {
+        const gaps: number[] = [];
+        Object.assign(window, { gaps });
+        const after = new MessageChannel();
+        after.port1.onmessage = () => {
+          const letter = [...document.querySelectorAll("[data-reading-scroll] [data-conv-id]")].at(-1);
+          const foot = document.querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot');
+          if (letter?.hasAttribute("data-body-ready") && foot && document.fonts.status === "loaded")
+            gaps.push(foot.getBoundingClientRect().top - letter.getBoundingClientRect().bottom);
+          requestAnimationFrame(tick);
+        };
+        const tick = () => after.port2.postMessage(null);
+        requestAnimationFrame(tick);
+      });
+      await page.goto(`${ORIGIN}/?n=${n}`);
+      const latest = page.locator(`[data-conv-id="w${n - 1}"][aria-current="true"][data-body-ready]`);
+      await latest.waitFor();
+      const port = page.locator("[data-reading-scroll]");
+      const gap = () =>
+        latest.evaluate((letter) => {
+          const foot = document.querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot')!;
+          return foot.getBoundingClientRect().top - letter.getBoundingClientRect().bottom;
+        });
+      await page.waitForTimeout(500);
+      const opened = await gap();
+      expect(opened, "the newest letter's end stands just above the panel").toBeGreaterThanOrEqual(0);
+      expect(opened, "no empty room stands between the newest letter and the panel").toBeLessThanOrEqual(64);
+      const painted = (await page.evaluate(() => (window as unknown as { gaps: number[] }).gaps)).filter(
+        (g) => Math.abs(g - opened) > 2,
+      );
+      expect(painted, "no frame drew the newest letter anywhere else first").toEqual([]);
+      // A hand scroll up and back to the end leaves it exactly there.
+      await latest.hover();
+      await page.mouse.wheel(0, -300);
+      await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.mouse.wheel(0, 5000);
+      await expect
+        .poll(() => port.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+        .toBeLessThanOrEqual(1);
+      expect(Math.abs((await gap()) - opened)).toBeLessThanOrEqual(1);
+    } finally {
+      await page.close();
+    }
+  },
+  60_000,
+);
+
 it("lands the last message at the bottom after jumping away in a short thread", async () => {
   const { readerStatesPage } = await import("./reader-states.mjs");
   const threadHtml = await readerStatesPage("packages/app/test/states/squares-reader-1-page.tsx");

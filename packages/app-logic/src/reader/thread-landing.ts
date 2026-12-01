@@ -18,11 +18,14 @@ export function measureLanding(
     newestFirst,
     bodyChanged,
     line,
+    last = false,
   }: {
     keepLanding: boolean;
     newestFirst: boolean;
     bodyChanged: boolean;
     line: number;
+    /** The landing is the open's, on the conversation's last letter. */
+    last?: boolean;
   },
 ): { max: number; top: number | null } {
   const firstTop = keepLanding ? heldTop : null;
@@ -34,6 +37,18 @@ export function measureLanding(
   if (!landing || !Number.isFinite(landing.top)) return { max, top: firstTop };
 
   const { letter, top } = landing;
+  if (last && keepLanding && (firstTop !== null || letterBodyIsReady(letter))) {
+    // Once its body is in, the last letter rests on the panel while it is shorter than the column, as a hand scroll
+    // to the end leaves it, with no room kept under it; taller, it stays on the reading line. Until then it waits on
+    // the reading line like any landing.
+    const natural = max - (Number.parseFloat(scroller.style.getPropertyValue(LANDING_ROOM)) || 0);
+    const wanted = Math.min(Math.max(0, top - line), natural);
+    max = keepLandingRoom(scroller, wanted, max);
+    // Always stamped: with no room under it, a shorter conversation can already have clamped the scroll at the end,
+    // and that scroll is the landing's, never the person's.
+    scrollProgrammatically(scroller, Math.min(max, wanted));
+    return { max, top: top - scroller.scrollTop };
+  }
   const clearance = firstTop ?? line;
   const wanted = firstTop === null && newestFirst && keepLanding ? 0 : Math.max(0, top - clearance);
   // The room is kept while the opening still aims too: the letters above stand at their floor

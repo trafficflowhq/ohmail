@@ -158,6 +158,7 @@ import {
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
+  unscreenedStillReading,
   zonedDayNumber,
   NOT_DERIVED_FROM,
   beginDerive,
@@ -1656,7 +1657,8 @@ export interface WorldUnscreened {
 export function liveUnscreened(reader: EntityReader): WorldUnscreened | null {
   const groups = unscreenedGroups(reader);
   const total = unscreenedTotalOf(reader);
-  if (total <= 0 || groups.length === 0) return null;
+  // A read still coming in parts is a floor that grows: no number until it is done.
+  if (total <= 0 || groups.length === 0 || unscreenedStillReading(reader)) return null;
   return { total, ...(unscreenedTotalIsFloor(reader) ? { atLeast: true as const } : {}), senders: groups.map((g) => g.id) };
 }
 

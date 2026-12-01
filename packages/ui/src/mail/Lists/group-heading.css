@@ -7,6 +7,8 @@
     align-items: baseline;
     gap: var(--s2);
     height: var(--group);
+    /* Its own reset: a shared one beside it would win or lose by the order a bundler gives the sheets. */
+    margin: 0;
     padding: var(--oh-groupheading-top) var(--s5) 0 var(--flush);
     font-size: var(--t-group);
     line-height: var(--oh-lh-tight);

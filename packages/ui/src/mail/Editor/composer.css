@@ -60,6 +60,12 @@
     overscroll-behavior-y: contain;
   }
 
+  /* Over a reply's text the wheel scrolls that text while it can, then the conversation it answers: where the
+     pointer stands over the column never traps the scroll. */
+  .oh-composer[data-reply] .oh-composer-scroll {
+    overscroll-behavior-y: auto;
+  }
+
   .oh-composer-editor::after {
     content: "";
     position: absolute;

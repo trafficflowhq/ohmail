@@ -37,7 +37,7 @@ export function GroupHeading(props: GroupHeadingProps) {
   const pressed = expanded !== undefined || opensMenu;
   const heading = (
     <h2
-      className="oh-text oh-display oh-groupheading"
+      className="oh-display oh-groupheading"
       data-tag={tag ? "" : undefined}
       data-flush-end={flushEnd ? "" : undefined}
     >
