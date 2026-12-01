@@ -329,7 +329,7 @@ export function createProjector(): { project(inp: ProjectionInputs): Projected; 
         /* A send's state is read against THIS run's clock, never the kept view's: the view is kept
            for the day, and a send left `sending` turns interrupted ten minutes later. */
         const waiting = inp.waitingSends ?? NO_WAITING;
-        return kept("drafts", [engine, stamp, v, now.getTime(), waiting], () => liveDrafts(raw, { ...v, now }, waiting));
+        return kept("drafts", [engine, stamp, v, now.getTime(), waiting], () => liveDrafts(raw, { ...v, now }, waiting, (id) => engine.draftDeliveryConfirmed(id)));
       },
       get addressBook() {
         return addressBook();

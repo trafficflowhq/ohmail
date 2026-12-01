@@ -8,7 +8,7 @@
  * scratch buffer stays the unsent-text cushion; the row is the record another device opens.
  */
 
-import type { DraftReplyAlternate, EmailAddress, EngineDraft } from "@ohmail/wire";
+import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMutation } from "@ohmail/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localStorageDoor } from "../storage/durable.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
@@ -57,6 +57,24 @@ export interface ReplyRowDoors {
   changed: (lane: string, row: string) => void;
   /** The words of a row changed elsewhere were written as a new draft (`kept`), or are still only on screen. */
   forked: (lane: string, kept: boolean) => void;
+}
+
+/** The same draft fields are kept when the editor updates its row or saves a separate copy. */
+export function saveReplyDraft(
+  f: ReplyDraftForm, draftId: string | null, revision?: string | null,
+): Extract<EngineMutation, { kind: "draft_save" }> {
+  return {
+    kind: "draft_save", draftId,
+    ...(revision ? { ifContentRevision: revision } : {}),
+    ...(f.mailboxId ? { mailboxId: f.mailboxId } : {}),
+    threadId: f.threadId,
+    ...(f.forwardOf
+      ? { forwardOfMessageId: f.forwardOf, ...(f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}) }
+      : { inReplyToMessageId: f.lane }),
+    subject: f.subject, body: f.body, html: f.html || null,
+    to: f.to, cc: f.cc, bcc: f.bcc,
+    ...(f.replyAlternate !== undefined ? { replyAlternate: f.replyAlternate } : {}),
+  };
 }
 
 /** What a row holds, in the fields the editor writes. */
@@ -330,20 +348,7 @@ export function useReplyAutosave(
         claim(lane, key, { sig, binding: on, sends: at, held: false, seq });
       }
       const stated = row !== null ? doorsRef.current.baseOf(lane, row) : null;
-      const result = await engine.mutate({
-        kind: "draft_save", draftId: row,
-        // The version these words were written on: a row moved off it refuses them.
-        ...(stated ? { ifContentRevision: stated } : {}),
-        ...(f.mailboxId ? { mailboxId: f.mailboxId } : {}),
-        threadId: f.threadId,
-        // A forward's row names its original and answers nothing; its kept files only once one was removed.
-        ...(f.forwardOf
-          ? { forwardOfMessageId: f.forwardOf, ...(f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}) }
-          : { inReplyToMessageId: lane }),
-        subject: f.subject, body: f.body, html: f.html ? f.html : null,
-        to: f.to, cc: f.cc, bcc: f.bcc,
-        ...(f.replyAlternate !== undefined ? { replyAlternate: f.replyAlternate } : {}),
-      }, key !== undefined ? { key } : {});
+      const result = await engine.mutate(saveReplyDraft(f, row, stated), key !== undefined ? { key } : {});
       // Read before the claim is let go: a create's claim stands in the lane's meta, and its release can take the meta.
       const unit = laneStands(lane);
       inAir.current.delete(lane);

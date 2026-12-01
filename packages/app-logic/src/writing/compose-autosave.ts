@@ -17,14 +17,15 @@ import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { localStorageDoor } from "../storage/durable.js";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type { KeptAsNewDraft, OhmailEngine } from "@ohmail/client-engine";
-import type { ComposeFields, ComposeRowHolds } from "./compose.js";
+import type { ComposeFields, ComposeRowHolds, ReadSavedDraftBody } from "./compose.js";
 import { forwardSourcesForSave } from "./forward-selection.js";
 import { COMPOSE_SEND_KEY, composeBufferFingerprint, replyLanesOf, sendLockOwed, sendNamesRow, sentCopyNotesKey, writeReplyMeta } from "./mail-send.js";
 import { queuedSendForDraft } from "./queued-send-notices.js";
 import { holdOf, recordForEndedSend, releaseSendLockForRow, sendRecordNames, sendRecordsNaming, type Hold } from "./send-lock.js";
 import {
-  alternateOf, clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, composeBufferMatchesRevision,
-  composeDraftKey, composeOrigin, composeSessionId, composeWordsFingerprint, forwardSourceShape, hasLocalDeletedDraftEdits, holdsSig, markComposeRowHolds, parseRecipients, readComposeCreates, readComposeDraft,
+  alternateOf, clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, clearSupersededComposeCopies,
+  composeBufferMatchesRevision, composeDraftKey, composeOrigin, composeSessionId, composeWordsFingerprint, forwardSourceShape,
+  hasComposeRecoveryDetails, hasLocalDeletedDraftEdits, holdsSig, markComposeRowHolds, parseRecipients, readComposeCreates, readComposeDraft,
   readComposeRow, readComposeRowHolds, readComposeSession, sameRecipientList, storedComposeDraft, whenComposerReady,
   signatureOf, versionsOf, worthSaving, writeComposeCreates, writeComposeRow,
 } from "./compose.js";
@@ -164,8 +165,14 @@ function tombstoned(engine: OhmailEngine, draftId: string): boolean {
 
 /** Reconcile recovery storage with confirmed mirror facts, even when no editor owns the row. */
 export function reconcileComposeRecovery(
-  engine: OhmailEngine, owner: StorageScope, { includeCurrent = false, discarded }: { includeCurrent?: boolean; discarded?: string } = {},
-): void {
+  engine: OhmailEngine, owner: StorageScope,
+  { includeCurrent = false, discarded, recoveredSession, readSavedDraftBody }: {
+    includeCurrent?: boolean;
+    discarded?: string;
+    recoveredSession?: string | null;
+    readSavedDraftBody?: ReadSavedDraftBody;
+  } = {},
+): boolean {
   clearKnownComposeCopies(owner, (id, session) => {
     const row = engine.confirmedDraft?.(id);
     if (row?.status !== "sent") return id === discarded || tombstoned(engine, id) ? {} : undefined;
@@ -174,6 +181,11 @@ export function reconcileComposeRecovery(
       .find((candidate) => candidate?.session === session);
     return { mailboxId: row.mailboxId, fingerprint: press?.bfp };
   }, includeCurrent);
+  const cleared = clearSupersededComposeCopies(owner, (id) => {
+    const row = engine.confirmedDraft?.(id);
+    if (row?.status !== "draft" || sendNamesRow(engine, COMPOSE_SEND_KEY, id)) return undefined;
+    return { ...row, seq: engine.store?.record?.("draft", id)?.seq };
+  }, includeCurrent, recoveredSession, readSavedDraftBody);
   for (const lane of replyLanesOf(owner, "meta")) {
     if (!lane.startsWith("draft:")) continue;
     const id = lane.slice("draft:".length);
@@ -181,6 +193,13 @@ export function reconcileComposeRecovery(
       writeReplyMeta(lane, {}, owner);
     }
   }
+  return cleared;
+}
+
+function confirmedComposeSeq(engine: OhmailEngine, id: string, revision?: string | null): number | undefined {
+  if (!revision || engine.confirmedDraft?.(id)?.contentRevision !== revision) return undefined;
+  const seq = engine.store?.record?.("draft", id)?.seq;
+  return seq !== undefined && seq > 0 ? seq : undefined;
 }
 
 /** Find the confirmed delivery named by this session whose metadata matches the saved copy. */
@@ -655,13 +674,17 @@ export function useComposeAutosave(opts: {
     writeComposeRow(id, owner.current);
     saved.current = signatureOf(f);
     savedHash.current = holdsSig(f);
-    markComposeRowHolds({ row: id, sig: savedHash.current, fromMailboxId: f.fromMailboxId, ...(revision ? { rev: revision } : {}) }, owner.current);
+    const seq = confirmedComposeSeq(engine, id, revision);
+    markComposeRowHolds({
+      row: id, sig: savedHash.current, fromMailboxId: f.fromMailboxId,
+      ...(revision ? { rev: revision } : {}), ...(seq === undefined ? {} : { seq }),
+    }, owner.current);
     savedMailbox.current = f.fromMailboxId;
     // A row taken over is a message this surface holds again — see `abandonedAt`.
     abandonedAt.current = null;
     setElsewhereAt(null);
     setSaveRefused(false);
-  }, [moveBinding]);
+  }, [engine, moveBinding]);
 
   /**
    * THE STANDING ADOPTION'S TEARDOWN, held so {@link release} can end it. The adoption below can
@@ -717,8 +740,10 @@ export function useComposeAutosave(opts: {
     const own = why === "sent" && sendRecordNames(COMPOSE_SEND_KEY, rowId, composeSessionId(owner.current), owner.current);
     /* CHANGED: the row holds the other version now, never this tab's words, so nothing on screen is
        the row's and the buffer stays — unless those words were already kept as a new draft. */
+    const recoveryDetails = hasComposeRecoveryDetails(fieldsRef.current);
     const at = why === "changed" ? kept?.at ?? null
-      : saved.current ?? (own || savedHash.current === holdsSig(fieldsRef.current) ? form : null);
+      : recoveryDetails ? null
+        : saved.current ?? (own || savedHash.current === holdsSig(fieldsRef.current) ? form : null);
     const holds = readComposeRowHolds(owner.current);
     const unsure = why === "deleted" && form !== at && holds !== null && holds.row === rowId
       && holds.pending === holdsSig(fieldsRef.current);
@@ -731,7 +756,7 @@ export function useComposeAutosave(opts: {
     // Nothing new on screen: the buffer is the row's letter, and a reload must not make it a draft.
     if (form === at && why !== "changed") clearComposeDraft(owner.current);
     // Off screen, a letter sent elsewhere is not left in the composer: Compose would open it.
-    if (why === "sent" && !activeRef.current) {
+    if (why === "sent" && !activeRef.current && !recoveryDetails) {
       void putAwayRef.current(rowId, at, null);
       return;
     }
@@ -860,8 +885,10 @@ export function useComposeAutosave(opts: {
         const buffer = readComposeDraft(owner.current);
         const holds = readComposeRowHolds(owner.current);
         const press = restoredPressFor(held, buffer);
-        if (worthSaving(buffer) && press === undefined && !sendRecordNames(COMPOSE_SEND_KEY, held, session, owner.current)
-          && !(holds !== null && holds.row === held && holds.sig === holdsSig(buffer))) {
+        const recoveryDetails = hasComposeRecoveryDetails(buffer);
+        const differsFromSaved = recoveryDetails || holds?.row !== held || holds.sig !== holdsSig(buffer);
+        const ownSend = press !== undefined || sendRecordNames(COMPOSE_SEND_KEY, held, session, owner.current);
+        if (worthSaving(buffer) && (buffer.draftVersions !== undefined || (!ownSend && differsFromSaved))) {
           adopted.current = true;
           moveBinding();
           writeComposeRow(null, owner.current);
@@ -870,7 +897,7 @@ export function useComposeAutosave(opts: {
           // Off screen they go to Drafts from the buffer (the form may not hold them yet).
           if (!activeRef.current) {
             openWrite.current = false;
-            owedAway.current = { rowId: held, from: buffer };
+            if (!recoveryDetails) owedAway.current = { rowId: held, from: buffer };
           }
           setElsewhereAt({ why: "sent", rowId: held, at: null, earlier: true });
           return true;
@@ -930,7 +957,8 @@ export function useComposeAutosave(opts: {
       const buffer = readComposeDraft(owner.current);
       const holds = readComposeRowHolds(owner.current);
       const ours = holds !== null && holds.row === held;
-      if (!worthSaving(buffer) || (!editedDuringCleanup && ours && holds.sig === holdsSig(buffer))) {
+      if (!worthSaving(buffer) || (!editedDuringCleanup && ours && holds.sig === holdsSig(buffer)
+        && !hasComposeRecoveryDetails(buffer))) {
         openWrite.current = false;
         clearComposeDraft(owner.current);
         onEmptiedRef.current?.();
@@ -1336,8 +1364,11 @@ export function useComposeAutosave(opts: {
         if (result.revision) base.current = result.revision;
         const savedRow = row ?? result.entityId;
         if (savedRow && unit) {
+          const savedSeq = result.revision && result.seq !== null && result.seq > 0
+            ? result.seq : confirmedComposeSeq(engine, savedRow, result.revision);
           markComposeRowHolds({
             row: savedRow, sig: savedHash.current, fromMailboxId: f.fromMailboxId, ...(base.current ? { rev: base.current } : {}),
+            ...(savedSeq === undefined ? {} : { seq: savedSeq }),
           }, owner.current);
         }
         if (key !== undefined) unclaim(key);
@@ -1410,6 +1441,8 @@ export function useComposeAutosave(opts: {
       setElsewhereAt(null);
       onEmptiedRef.current?.();
     };
+    // The account can store the displayed body, but the recovery buffer owns its alternate and files.
+    if (hasComposeRecoveryDetails(f)) return;
     if (sig === at || !worthSaving(f)) { emptied(); return; }
     const era = epoch.current;
     // A save already on the wire decides first: it may have kept the words, or its answer may be late.
