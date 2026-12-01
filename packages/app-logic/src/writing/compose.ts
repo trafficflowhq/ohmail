@@ -6,7 +6,7 @@
  * and `canSend` — so the parsing is testable one row at a time and cannot drift into a second copy
  * of the send rule.
  */
-import type { ComposeAttachment, EmailAddress, EngineDraft, EngineMutation } from "@ohmail/wire";
+import type { ComposeAttachment, DraftReplyAlternate, EmailAddress, EngineDraft, EngineMutation } from "@ohmail/wire";
 import type { SignatureState } from "@ohmail/client-engine";
 import { fnv1a, sendFingerprint } from "@ohmail/client-engine/send-fingerprint";
 import { sha256Hex } from "@trafficflow/core/diagnostics";
@@ -16,7 +16,7 @@ import { isDemoOwned, retiredSignOutStorageHeld } from "../storage/storage-owner
 import { scopeSuffix, type StorageScope } from "../storage/scope.js";
 import { forwardSourceOf, forwardSourcesForSave, sourcesFromDraft, type ForwardSource } from "./forward-selection.js";
 import type { DraftVersions } from "./draft-reply-control.js";
-import type { RichValue } from "./rich-text.js";
+import { hasEditedQuotedHistory, isRichEmpty, type RichValue } from "./rich-text.js";
 
 /** The compose form, verbatim as typed. `to` is TEXT; `plan()` is what turns it into addresses. */
 export interface ComposeFields {
@@ -1268,12 +1268,30 @@ export interface ComposeHeld {
  * (`resolveComposeFrom`), and folding the resolution into a signature of the form would make
  * "has the form changed" depend on an argument the form does not hold.
  */
+/** The account stores the active body in the draft itself and keeps only the other version here. */
+export function alternateOf(versions: DraftVersions | undefined): DraftReplyAlternate | null | undefined {
+  if (versions === undefined) return undefined;
+  const other = versions[versions.shown === "draft" ? "yours" : "draft"];
+  return isRichEmpty(other) && !hasEditedQuotedHistory(other.html) ? null
+    : { shown: versions.shown, text: other.text, html: other.html };
+}
+
+/** Rebuild both versions from one saved body and its alternate. */
+export function versionsOf(alternate: DraftReplyAlternate | null | undefined, body: RichValue): DraftVersions | undefined {
+  if (!alternate) return undefined;
+  const { shown, text, html } = alternate;
+  const other = { text, html };
+  return { shown, yours: shown === "yours" ? body : other, draft: shown === "draft" ? body : other };
+}
+
 export function signatureOf(f: ComposeFields): string {
+  const alternate = alternateOf(f.draftVersions);
   return JSON.stringify([
     f.to, f.cc ?? "", f.bcc ?? "", f.subject, f.body, f.html ?? "", f.forwardOf ?? "",
     // The kept files only when there is a list, so every older buffer keeps its signature.
     ...(f.forwardOf && f.forwardParts ? [[...f.forwardParts].sort()] : []),
     ...(f.forwardSources !== undefined ? [forwardSourceShape(f.forwardSources)] : []),
+    ...(alternate ? [alternate] : []),
   ]);
 }
 
@@ -1320,6 +1338,7 @@ function matchesDraftRevision(fields: ComposeFields, mailboxId: string, revision
     to: to.addresses, cc: cc.addresses, bcc: bcc.addresses,
     forwardOfMessageId: fields.forwardOf, forwardParts: fields.forwardParts,
     forwardSources: forwardSourcesForSave(fields.forwardSources),
+    replyAlternate: alternateOf(fields.draftVersions),
   })) === revision;
 }
 

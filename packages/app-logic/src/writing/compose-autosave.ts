@@ -11,7 +11,7 @@
  * typing, so the last saved value is remembered and an identical form writes nothing.
  */
 
-import type { DraftForwardSource, EmailAddress, EngineDraft } from "@ohmail/wire";
+import type { DraftForwardSource, DraftReplyAlternate, EmailAddress, EngineDraft } from "@ohmail/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { localStorageDoor } from "../storage/durable.js";
@@ -23,10 +23,10 @@ import { COMPOSE_SEND_KEY, composeBufferFingerprint, replyLanesOf, sendLockOwed,
 import { queuedSendForDraft } from "./queued-send-notices.js";
 import { holdOf, recordForEndedSend, releaseSendLockForRow, sendRecordNames, sendRecordsNaming, type Hold } from "./send-lock.js";
 import {
-  clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, composeBufferMatchesRevision,
+  alternateOf, clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, composeBufferMatchesRevision,
   composeDraftKey, composeOrigin, composeSessionId, composeWordsFingerprint, forwardSourceShape, hasLocalDeletedDraftEdits, holdsSig, markComposeRowHolds, parseRecipients, readComposeCreates, readComposeDraft,
   readComposeRow, readComposeRowHolds, readComposeSession, sameRecipientList, storedComposeDraft, whenComposerReady,
-  signatureOf, worthSaving, writeComposeCreates, writeComposeRow,
+  signatureOf, versionsOf, worthSaving, writeComposeCreates, writeComposeRow,
 } from "./compose.js";
 import {
   STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, type CreateClaim,
@@ -90,6 +90,8 @@ export function reopenWouldOverwrite(buffer: ComposeFields, seeded: ComposeField
     !== JSON.stringify(forwardSourceShape(seeded.forwardSources) ?? [])) return true;
   if (buffer.subject.trim() !== seeded.subject.trim()) return true;
   if (buffer.body.trim() !== seeded.body.trim()) return true;
+  const alternate = alternateOf(buffer.draftVersions);
+  if (alternate && JSON.stringify(alternate) !== JSON.stringify(alternateOf(seeded.draftVersions))) return true;
   /* The parsed addresses AND what did not parse. A half-typed address lives in `invalid`, and it
      is text somebody typed: dropping it silently is the loss this predicate exists to refuse. */
   const addresses = (s: string): string => {
@@ -126,13 +128,14 @@ export { holdsSig, sigOf } from "./compose.js";
 /** The fields a save writes, as the row holds them: a queued save has landed when the row reads the same. */
 function rowShapeOf(r: {
   subject: string; body: string | null; html?: string | null; to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
-}, parts?: readonly string[] | null, forwardSources?: DraftForwardSource[]): string {
+}, parts?: readonly string[] | null, forwardSources?: DraftForwardSource[], alternate?: DraftReplyAlternate | null): string {
   const who = (xs: EmailAddress[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
   // The kept files, when the save wrote a list: the row holds it only once that save landed.
   return JSON.stringify([
     r.subject, r.body, r.html || null, who(r.to), who(r.cc), who(r.bcc),
     ...(parts === undefined ? [] : [parts === null ? null : [...parts].sort()]),
     ...(forwardSources === undefined ? [] : [forwardSourceShape(forwardSources)]),
+    ...(alternate ? [[alternate.shown, alternate.text, alternate.html]] : []),
   ]);
 }
 
@@ -542,7 +545,7 @@ export function useComposeAutosave(opts: {
    * AN UPDATE THE OUTBOX TOOK (offline) for the bound row, until the row is seen holding it: then
    * it is what the row holds, as if it had been answered `confirmed`.
    */
-  const pendingLand = useRef<{ row: string; signature: string; hash: string; shape: string; parts?: boolean; sources?: boolean } | null>(null);
+  const pendingLand = useRef<{ row: string; signature: string; hash: string; shape: string; parts?: boolean; sources?: boolean; alternate?: boolean } | null>(null);
   /* THE ROW WAS DELETED ELSEWHERE WHILE A SAVE OF THESE WORDS WAITED UNSEEN: they may be the row's,
      so they are shown and not saved again until they change. Marked, so a reload does the same. */
   const keepUnsure = useCallback((rowId: string, f: ComposeFields, holds: ComposeRowHolds) => {
@@ -1156,6 +1159,8 @@ export function useComposeAutosave(opts: {
     if (row === null && !worthCreating(f)) return { kind: "nothing" };
     if (inFlight.current) return { kind: "nothing" };
     const forwardSources = forwardSourcesForSave(f.forwardSources);
+    const alternate = alternateOf(f.draftVersions);
+    if (alternate && draftOverCeiling(alternate.text, alternate.html)) return { kind: "tooLong" };
     // A buffer from before originals were saved on the account needs to read them first.
     if (f.forwardSources !== undefined && forwardSources === undefined) return { kind: "nothing" };
     /* `parked`, NOT "anything but free" — the difference is a compose that can still save. A row
@@ -1224,6 +1229,7 @@ export function useComposeAutosave(opts: {
           // The kept files, only when there is a list: no screen clears another device's choice.
           ...(f.forwardOf && f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}),
           ...(forwardSources !== undefined ? { forwardSources } : {}),
+          ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
           subject: f.subject,
           body: f.body,
           html: f.html ? f.html : null,
@@ -1275,9 +1281,10 @@ export function useComposeAutosave(opts: {
             waitingUpdates.current.set(result.key, { sig: signature, hash, mailbox });
             pendingLand.current = {
               row, signature, hash,
-              shape: rowShapeOf({ subject: f.subject, body: f.body, html: f.html, to, cc, bcc }, f.forwardOf && f.forwardParts ? f.forwardParts : undefined, forwardSources),
+              shape: rowShapeOf({ subject: f.subject, body: f.body, html: f.html, to, cc, bcc }, f.forwardOf && f.forwardParts ? f.forwardParts : undefined, forwardSources, alternate),
               parts: Boolean(f.forwardOf && f.forwardParts),
               sources: forwardSources !== undefined,
+              alternate: alternate !== undefined,
             };
             const prev = readComposeRowHolds(owner.current);
             if (unitStands()) {
@@ -1538,7 +1545,7 @@ export function useComposeAutosave(opts: {
       if (land !== null && land.row === draftId) {
         const r = engine.store?.get?.<EngineDraft>("draft", draftId);
         if (r != null && rowShapeOf(r, land.parts === true ? r.forwardParts ?? null : undefined,
-          land.sources === true ? r.forwardSources : undefined) === land.shape) {
+          land.sources === true ? r.forwardSources : undefined, land.alternate ? r.replyAlternate : undefined) === land.shape) {
           pendingLand.current = null;
           saved.current = land.signature;
           savedHash.current = land.hash;
@@ -1765,6 +1772,7 @@ export function useComposeAutosave(opts: {
     const line = (xs: readonly EmailAddress[] | null | undefined): string => (xs ?? []).map((a) => a.address).join(", ");
     return typeof d?.body === "string" && !reopenWouldOverwrite(f, {
       ...f, attachments: [], forwardSources: d.forwardSources,
+      draftVersions: versionsOf(d.replyAlternate, { text: d.body, html: d.html ?? "" }),
       to: line(d.to), cc: line(d.cc), bcc: line(d.bcc), subject: d.subject ?? "", body: d.body,
     });
   };

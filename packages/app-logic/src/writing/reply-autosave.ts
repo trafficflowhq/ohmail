@@ -8,7 +8,7 @@
  * scratch buffer stays the unsent-text cushion; the row is the record another device opens.
  */
 
-import type { EmailAddress, EngineDraft } from "@ohmail/wire";
+import type { DraftReplyAlternate, EmailAddress, EngineDraft } from "@ohmail/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localStorageDoor } from "../storage/durable.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
@@ -18,7 +18,8 @@ import { AUTOSAVE_DELAY_MS, sigOf } from "./compose-autosave.js";
 import {
   STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, twins, type CreateClaim,
 } from "./draft-creates.js";
-import { hasEditedQuotedHistory } from "./rich-text.js";
+import type { DraftVersions } from "./draft-reply-control.js";
+import { AUTHORED_PARAGRAPH_STYLE, hasEditedQuotedHistory, richToHtml, type RichValue } from "./rich-text.js";
 import { readReplyMeta, replyDraftKey, replyMetaKey, writeReplyMeta } from "./mail-send.js";
 import { readReplyDraftWrite, recordReplyDraftWrite, withReplyDraftWrite } from "./reply-draft-write.js";
 
@@ -36,6 +37,7 @@ export interface ReplyDraftForm {
   to: EmailAddress[];
   cc: EmailAddress[];
   bcc: EmailAddress[];
+  replyAlternate?: DraftReplyAlternate | null;
   /** A forward lane (`fwd:<id>`): the original it forwards. The row answers nothing. */
   forwardOf?: string | null;
   /** A forward's kept files once one was removed; `null`: every file. */
@@ -47,8 +49,8 @@ export interface ReplyRowDoors {
   rowOf: (lane: string) => string | null;
   /** A write this lane may not make now: its send is on the way, or a row it cannot write stands. */
   refuses: (lane: string) => boolean;
-  /** A write answered: the lane holds the row, with its stored stamp; `text` the body written, `confirmed` or queued; `made` by its create. */
-  took: (lane: string, row: string, text: string, confirmed: boolean, made: boolean, revision?: string) => void;
+  /** A write answered: the lane holds the row, with its content marker and stored stamp. */
+  took: (lane: string, row: string, content: string, confirmed: boolean, made: boolean, revision?: string) => void;
   /** The row version the lane's words are based on, or `null` when not known. */
   baseOf: (lane: string, row: string) => string | null;
   /** The row moved elsewhere since that version: the lane lets go of it (or binds the engine's kept row). */
@@ -58,7 +60,7 @@ export interface ReplyRowDoors {
 }
 
 /** What a row holds, in the fields the editor writes. */
-export type ReplyRowFields = Pick<ReplyDraftForm, "mailboxId" | "subject" | "body" | "html" | "to" | "cc" | "bcc" | "forwardOf" | "forwardParts">;
+export type ReplyRowFields = Pick<ReplyDraftForm, "mailboxId" | "subject" | "body" | "html" | "to" | "cc" | "bcc" | "forwardOf" | "forwardParts" | "replyAlternate">;
 
 export interface ReplyAutosave {
   readonly saveRefused: boolean;
@@ -115,8 +117,49 @@ function signatureOf(f: ReplyDraftForm): string {
   const who = (xs: EmailAddress[]) => xs.map((a) => a.address.toLowerCase()).join(",");
   return JSON.stringify([
     f.mailboxId, f.subject, f.body, f.html, who(f.to), who(f.cc), who(f.bcc),
+    f.replyAlternate ? [f.replyAlternate.shown, f.replyAlternate.text, f.replyAlternate.html] : null,
     ...(f.forwardOf ? [f.forwardOf, f.forwardParts ? [...f.forwardParts].sort() : null] : []),
   ]);
+}
+
+function replyMarkup(value: RichValue): string {
+  // The editor and storage serializer write the same paragraphs and breaks with different markup.
+  return richToHtml({ text: value.text.trim(), html: value.html })
+    .replaceAll(`<p style="${AUTHORED_PARAGRAPH_STYLE}">`, "<p>")
+    .replaceAll("<br />", "<br>");
+}
+
+export function sameReplyWords(a: RichValue, b: RichValue): boolean {
+  return a.text.trim() === b.text.trim() && replyMarkup(a) === replyMarkup(b);
+}
+
+/** The row's content, including rich edits and any version outside the editor. */
+export function replyContentMarker(body: RichValue, alternate?: DraftReplyAlternate | null): string {
+  const active = sigOf(replyMarkup(body));
+  if (!alternate) return `body:${active}::`;
+  const other = sigOf(replyMarkup(alternate));
+  return alternate.shown === "draft" ? `body:${other}:${active}:draft` : `body:${active}:${other}:yours`;
+}
+
+export function replyContentMatches(
+  marker: string | undefined, body: RichValue, alternate?: DraftReplyAlternate | null, selection = false,
+): boolean {
+  if (marker === undefined) return false;
+  if (marker.startsWith("body:")) {
+    const current = replyContentMarker(body, alternate);
+    return selection ? marker === current : marker.slice(0, marker.lastIndexOf(":")) === current.slice(0, current.lastIndexOf(":"));
+  }
+  // Older markers only covered plain text. Rich edits and alternates need recovery if the row ends.
+  return !alternate && sameReplyWords(body, { text: body.text, html: "" }) && marker === sigOf(body.text.trim());
+}
+
+/** If one version was edited after the row's last save, surface it as the recovered reply. */
+export function solelyEditedReplyBody(marker: string | undefined, versions: DraftVersions): RichValue | undefined {
+  if (!marker?.startsWith("body:")) return undefined;
+  const [, yours, draft] = marker.split(":");
+  const yoursChanged = yours !== sigOf(replyMarkup(versions.yours));
+  const draftChanged = draft !== sigOf(replyMarkup(versions.draft));
+  return yoursChanged === draftChanged ? undefined : yoursChanged ? versions.yours : versions.draft;
 }
 
 /** Does a stored reply meta hold anything beside the lane's claims (`creates`)? A claim alone is no unit. */
@@ -279,7 +322,7 @@ export function useReplyAutosave(
     seqs.current.set(lane, seq);
     // A create's key is the lane's before it leaves: a door asks `owns` while it is in the air.
     const key = row === null ? crypto.randomUUID() : undefined;
-    const holds = sigOf(f.body.trim());
+    const holds = replyContentMarker({ text: f.body, html: f.html }, f.replyAlternate);
     try {
       if (key !== undefined) {
         await recordReplyDraftWrite(engine.store, lane, owner.current, { kind: "creating", key, holds });
@@ -299,6 +342,7 @@ export function useReplyAutosave(
           : { inReplyToMessageId: lane }),
         subject: f.subject, body: f.body, html: f.html ? f.html : null,
         to: f.to, cc: f.cc, bcc: f.bcc,
+        ...(f.replyAlternate !== undefined ? { replyAlternate: f.replyAlternate } : {}),
       }, key !== undefined ? { key } : {});
       // Read before the claim is let go: a create's claim stands in the lane's meta, and its release can take the meta.
       const unit = laneStands(lane);
@@ -347,9 +391,9 @@ export function useReplyAutosave(
       // A write of a row the lane let go of while it was in the air (the composer took it) binds it no more.
       // Once the composer is gone, the row is written only beside the rest of the lane's unit (`unit`, above).
       if (row === null && result.status === "confirmed" && result.entityId) {
-        if (unit) doorsRef.current.took(lane, result.entityId, f.body, true, true, result.revision);
+        if (unit) doorsRef.current.took(lane, result.entityId, holds, true, true, result.revision);
       } else if (row !== null && current && unit) {
-        doorsRef.current.took(lane, row, f.body, result.status === "confirmed", false, result.revision);
+        doorsRef.current.took(lane, row, holds, result.status === "confirmed", false, result.revision);
       }
       saved.current.set(lane, sig);
       if (result.status === "confirmed") {
@@ -621,8 +665,10 @@ export function useReplyAutosave(
         if (at === "keep") continue;
         if (at === "drop") { dropCopy(engine, lane, made.id, sentRows.current.get(lane) ?? null, owner.current); continue; }
         if (at === "take") {
+          const d = engine.read().get<EngineDraft>("draft", made.id);
+          const content = replyContentMarker({ text: d?.body ?? "", html: d?.html ?? "" }, d?.replyAlternate);
           doorsRef.current.took(
-            lane, made.id, engine.read().get<EngineDraft>("draft", made.id)?.body ?? "", true, true, made.revision ?? undefined,
+            lane, made.id, content, true, true, made.revision ?? undefined,
           );
           if (c.sig !== "") saved.current.set(lane, c.sig);
           reached.current.set(lane, c.seq);

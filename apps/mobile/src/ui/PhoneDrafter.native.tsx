@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { NEW_LETTER, useDraftReply } from "@ohmail/app-logic/writing/draft-reply";
-import type { Run } from "../compose/formatting";
+import type { DraftReplyAlternate } from "@ohmail/wire";
+import { markupOf, runsOf, type Run } from "../compose/formatting";
 import { Copy } from "../copy";
 import { phoneDraftWire } from "../net/consent";
 import { useLiveSession } from "../state/world";
@@ -44,7 +45,7 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
   } | null>(null);
   const [needsText, setNeedsText] = useState(false);
   const [kept, setPair] = useState<{
-    source: string; sourceRuns: Run[] | null; draft: string; messageId: string | null; owner?: string;
+    alternate: DraftReplyAlternate; messageId: string | null; owner?: string;
   } | null>(null);
   const pending = useRef<{
     text: string; runs: Run[] | null; original: string; originalRuns: Run[] | null;
@@ -57,38 +58,63 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+  const keep = (alternate: DraftReplyAlternate) => {
+    const { props: field, session } = active.current;
+    setPair({ alternate, messageId: field.messageId, owner: session?.ownerKey });
+    field.onAlternate?.(alternate);
+  };
+  const currentPurchase = (target: string) => {
+    const started = pending.current;
+    const { props: field, session } = active.current;
+    return alive.current && started !== null && started.session === session && started.messageId === field.messageId
+      && target === (started.messageId ?? NEW_LETTER) && field.allowed !== false
+      && (!started.contextOnly || field.allowed === true) ? started : null;
+  };
   const control = useDraftReply({
     wire, t: translate,
+    canTakeStoredProposal: (target) => currentPurchase(target) !== null && !active.current.props.blocked,
     onDraft: (draft, target) => {
-      const started = pending.current;
+      const started = currentPurchase(target);
+      if (started === null) return false;
       const field = active.current.props;
-      if (!alive.current || started === null || started.session !== active.current.session
-        || started.messageId !== field.messageId || target !== (started.messageId ?? NEW_LETTER)
-        || field.allowed === false || (started.contextOnly && field.allowed !== true)) return false;
       if (started.contextOnly) setReplyOffer(null);
       const fieldRuns = field.bodyRuns ?? null;
       const unchanged = field.body === started.text && fieldRuns === started.runs;
-      setPair({
-        source: unchanged ? started.original : field.body,
-        sourceRuns: unchanged ? started.originalRuns : fieldRuns,
-        draft: draft.text, messageId: started.messageId, owner: started.session?.ownerKey,
-      });
-      /* Placed in the field, the letter's own draft keeps the words: the purchase's row leaves Drafts. */
       if (unchanged && !field.blocked && (!started.contextOnly || started.text.trim() === "")) {
+        keep({ shown: "draft", text: started.original, html: started.originalRuns ? markupOf(started.originalRuns) ?? "" : "" });
         field.onChange(draft.text);
+        /* Placed in the field, the letter's own draft keeps the words: the purchase's row leaves Drafts. */
         return true;
       }
+      keep({ shown: "yours", text: draft.text, html: "" });
       return false;
     },
   });
-  if (control === null) return props.children(null, null, null, false);
-
-  const pair = kept?.messageId === messageId && kept.owner === session?.ownerKey ? kept : null;
-  const untouched = pair !== null && pair.draft === body;
-  const source = untouched ? pair.source : body;
+  const pair = props.alternate === undefined
+    ? kept?.messageId === messageId && kept.owner === session?.ownerKey ? kept.alternate : null
+    : props.alternate;
+  const untouched = pair?.shown === "draft";
   const runs = bodyRuns ?? null;
-  const sourceRuns = untouched ? pair.sourceRuns : runs;
-  const busy = control.phase === "running";
+  const alternateRuns = pair?.html ? runsOf(pair.text, pair.html) : null;
+  const cannotEditAlternate = !!pair?.html && alternateRuns === null;
+  const source = untouched ? pair.text : body;
+  const sourceRuns = untouched ? alternateRuns : runs;
+  const busy = control?.phase === "running";
+  const choose = (shown: DraftReplyAlternate["shown"]) => {
+    if (!pair || pair.shown === shown || cannotEditAlternate) return;
+    keep({ shown, text: body, html: runs ? markupOf(runs) ?? "" : "" });
+    if (shown === "yours" || alternateRuns) props.onChange(pair.text, alternateRuns);
+    else props.onChange(pair.text);
+  };
+  const switcher = pair === null || busy ? null : (
+    <View style={{ alignSelf: "flex-start", flexDirection: "row", gap: 2, backgroundColor: theme.c.tint2, borderRadius: theme.radius.pill }}>
+      <Button label={Copy.draftAiYourText} variant={untouched ? "quiet" : "plain"} disabled={disabled || cannotEditAlternate}
+        onPress={() => choose("yours")} />
+      <Button label={Copy.draftAiGenerated} variant={untouched ? "plain" : "quiet"} disabled={disabled || cannotEditAlternate}
+        onPress={() => choose("draft")} />
+    </View>
+  );
+  if (control === null) return props.children(switcher, null, null, untouched);
   const metered = session?.profile.flavor === "managed";
   const confirming = confirmation?.messageId === messageId && confirmation.owner === session?.ownerKey ? confirmation : null;
   const reply = replyOffer?.messageId === messageId && replyOffer.session === session ? replyOffer : null;
@@ -158,17 +184,5 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
       {requestNotice ? <Txt variant="note" accessibilityLiveRegion="polite">{requestNotice}</Txt> : null}
     </>
   ) : null;
-  const switcher = pair === null || busy ? null : (
-    <View style={{ alignSelf: "flex-start", flexDirection: "row", gap: 2, borderRadius: theme.radius.pill, backgroundColor: theme.c.tint2 }}>
-      <Button label={Copy.draftAiYourText} variant={untouched ? "quiet" : "plain"} disabled={disabled}
-        onPress={() => { if (untouched) props.onChange(pair.source, pair.sourceRuns); }} />
-      <Button label={Copy.draftAiGenerated} variant={untouched ? "plain" : "quiet"} disabled={disabled}
-        onPress={() => {
-          if (untouched) return;
-          if (body !== pair.source || runs !== pair.sourceRuns) setPair({ ...pair, source: body, sourceRuns: runs });
-          props.onChange(pair.draft);
-        }} />
-    </View>
-  );
   return props.children(switcher, tool, notice, untouched, fullTool);
 }

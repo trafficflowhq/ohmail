@@ -13,7 +13,7 @@ import {
 import { schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { ContactsService, MailboxService, ThreadService, type ServiceContext } from "../src/index.js";
+import { ContactsService, DraftsService, MailboxService, ThreadService, type ServiceContext } from "../src/index.js";
 import { NOW, rowsOf, seedFullAccount, type Db } from "./helpers/erasure-fixture.js";
 
 /**
@@ -161,6 +161,187 @@ describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign key
     const tomb = await db.select().from(mailboxes).where(eq(mailboxes.id, seeded.mailboxId));
     expect(tomb).toHaveLength(1);
     expect(tomb[0]!.status).toBe("disabled");
+  });
+
+  it("erases retained mail from before a reconnect and keeps mail outside the confirmed mailbox", async () => {
+    const old = await seedFullAccount(db, "Reconnected mailbox");
+    const other = await seedFullAccount(db, "Other account");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === old.mailboxId)!.address;
+    await svc.delete(ctx, old.mailboxId);
+    expect((await threadSvc.get(ctx, old.threadId)).id).toBe(old.threadId);
+
+    const current = await seedSibling(old.accountId, "current");
+    const keep = await seedSibling(old.accountId, "other-mailbox");
+    await db.update(mailboxes).set({ address: address.toUpperCase() }).where(eq(mailboxes.id, current.mailboxId));
+    await db.update(mailboxes).set({ address }).where(eq(mailboxes.id, other.mailboxId));
+    await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: old.mailboxId,
+      inReplyToMessageId: current.messageId, subject: "Re: Current mail", body: "An earlier draft",
+    });
+    const [reply] = await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: keep.mailboxId,
+      inReplyToMessageId: old.messageId, subject: "Re: Old mail", body: "Still writing",
+    }).returning();
+
+    const removal = await svc.delete(ctx, current.mailboxId, { erase: { confirmAddress: address } });
+    const sweep = (mailboxId: string) => eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: old.accountId, mailboxId, now: () => NOW, maxSteps: 50,
+    });
+    await sweep(current.mailboxId);
+    const retry = () => svc.delete(ctx, current.mailboxId, { erase: { confirmAddress: address } });
+    const pending = await retry();
+    await sweep(old.mailboxId);
+
+    const remaining = await svc.list(ctx);
+    expect(remaining.map((mailbox) => mailbox.id)).toEqual([keep.mailboxId]);
+    await expect(threadSvc.get(ctx, old.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+    await expect(threadSvc.get(ctx, current.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+    expect(pending.erasing).toMatchObject({ messages: 1, done: false });
+    expect(removal.erasing).toMatchObject({ messages: 2, draftsUnanchored: 1, done: false });
+    expect((await threadSvc.get(ctx, keep.threadId)).id).toBe(keep.threadId);
+    expect((await threadSvc.get(ctxFor(other.accountId, other.userId), other.threadId)).id).toBe(other.threadId);
+    const [saved] = await db.select().from(drafts).where(eq(drafts.id, reply!.id));
+    expect(saved).toMatchObject({ body: "Still writing", inReplyToMessageId: null });
+
+    const later = await seedSibling(old.accountId, "later");
+    await db.update(mailboxes).set({ address }).where(eq(mailboxes.id, later.mailboxId));
+    await svc.delete(ctx, later.mailboxId);
+    expect((await retry()).erasing?.done).toBe(true);
+    expect((await sweep(later.mailboxId)).skipped).toBe(true);
+    expect((await threadSvc.get(ctx, later.threadId)).id).toBe(later.threadId);
+  });
+
+  it("erases every retained copy when Erase is confirmed after another tab kept the reconnected mailbox", async () => {
+    const old = await seedFullAccount(db, "Kept in another tab");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === old.mailboxId)!.address;
+    await svc.delete(ctx, old.mailboxId);
+    const current = await seedSibling(old.accountId, "reconnected");
+    await db.update(mailboxes).set({ address }).where(eq(mailboxes.id, current.mailboxId));
+    // The other tab keeps the reconnected mailbox; this tab's open dialog then confirms Erase for it.
+    await svc.delete(ctx, current.mailboxId);
+    const removal = await svc.delete(ctx, current.mailboxId, { erase: { confirmAddress: address } });
+    const sweep = (mailboxId: string) => eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: old.accountId, mailboxId, now: () => NOW, maxSteps: 50,
+    });
+    await sweep(current.mailboxId);
+    await sweep(old.mailboxId);
+
+    expect(removal.erasing).toMatchObject({ messages: 2, done: false });
+    await expect(threadSvc.get(ctx, old.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+    await expect(threadSvc.get(ctx, current.threadId)).rejects.toMatchObject({ httpStatus: 404 });
+  });
+
+  it("an unanchored reply keeps its authored alternate recoverable after edits from the ordinary composer", async () => {
+    const old = await seedFullAccount(db, "Reply with an alternate");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === old.mailboxId)!.address;
+    const keep = await seedSibling(old.accountId, "other-mailbox");
+    await db.update(messageBodies).set({ text: "Original source passage." }).where(eq(messageBodies.messageId, old.messageId));
+    const [reply] = await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: keep.mailboxId, inReplyToMessageId: old.messageId,
+      subject: "Re: Prior mail", body: "Generated version.",
+      replyAlternate: { shown: "draft", text: "Authored version. My edit inside the quote.",
+        html: `<p>Authored version.</p><blockquote data-quoted-history="edited"><p><span data-quoted-source="${old.messageId}">Original source passage.</span></p><p>My edit inside the quote.</p></blockquote>` },
+    }).returning();
+    await eraseViaDoor(ctx, old.mailboxId, { confirmAddress: address });
+    const [saved] = await db.select().from(drafts).where(eq(drafts.id, reply!.id));
+    expect(saved?.inReplyToMessageId).toBeNull();
+    expect(await db.select({ id: messages.id }).from(messages).where(eq(messages.id, old.messageId))).toEqual([]);
+    expect(saved?.body).toBe("Generated version.");
+    expect(saved?.replyAlternate?.text).toContain("Authored version.");
+    expect(saved?.replyAlternate?.html).toContain("My edit inside the quote.");
+    expect(saved?.replyAlternate?.html).not.toContain("Original source passage.");
+    const changes = await db.select().from(changeLog).where(and(
+      eq(changeLog.accountId, old.accountId), eq(changeLog.entityId, reply!.id), eq(changeLog.op, "update"),
+    ));
+    expect(changes).toHaveLength(1);
+
+    await new DraftsService().update(ctx, reply!.id, { body: "Updated proposal." });
+    const [edited] = await db.select().from(drafts).where(eq(drafts.id, reply!.id));
+    expect(edited?.body).toBe("Updated proposal.");
+    expect(edited?.replyAlternate).toEqual(saved?.replyAlternate);
+
+    const { draft: selected } = await new DraftsService().update(ctx, reply!.id, {
+      html: saved!.replyAlternate!.html,
+      replyAlternate: { shown: "yours", text: "Updated proposal.", html: "" },
+    });
+    expect(selected.body).toContain("Authored version.");
+    expect(selected.body).toContain("My edit inside the quote.");
+    expect(selected.replyAlternate).toEqual({ shown: "yours", text: "Updated proposal.", html: "" });
+  });
+
+  it("removes marked source words from a kept draft after the original reply anchor is gone", async () => {
+    const old = await seedFullAccount(db, "Original quote");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === old.mailboxId)!.address;
+    const keep = await seedSibling(old.accountId, "retained-mailbox");
+    const removed = `<span data-quoted-source="${old.messageId}">Original &amp; private.</span>`;
+    const kept = `<span data-quoted-source="${keep.messageId}">A different source.</span>`;
+    const history = `<blockquote data-quoted-history="edited"><blockquote><p>${removed}My own words.</p></blockquote><blockquote><p>${kept}</p></blockquote></blockquote>`;
+    const [draft] = await db.insert(drafts).values({
+      accountId: old.accountId, mailboxId: keep.mailboxId,
+      subject: "Writing", body: "Original & private. My own words. A different source.", html: history,
+      replyAlternate: { shown: "yours", text: "Also authored. Original & private.", html: `<p>Also authored.</p>${history}` },
+    }).returning();
+
+    await eraseViaDoor(ctx, old.mailboxId, { confirmAddress: address });
+    const [saved] = await db.select().from(drafts).where(eq(drafts.id, draft!.id));
+    expect(saved?.html).toContain(kept);
+    expect(saved?.html).toContain("My own words.");
+    expect(saved?.body).not.toContain("Original & private.");
+    expect(saved?.html).not.toContain(removed);
+    expect(saved?.replyAlternate?.html).toContain("Also authored.");
+    expect(saved?.replyAlternate?.html).toContain(kept);
+    expect(saved?.replyAlternate?.html).not.toContain(removed);
+    expect(saved?.replyAlternate?.text).not.toContain("Original & private.");
+
+    const late = await new DraftsService().update(ctx, draft!.id, { html: `<p>New typing.</p>${history}` });
+    expect(late.draft.html).toContain("New typing.");
+    expect(late.draft.html).toContain(kept);
+    expect(late.draft.html).not.toContain(removed);
+  });
+
+  it("preserves a later connection kept while an older Erase dialog is open", async () => {
+    const first = await seedFullAccount(db, "Older erase dialog");
+    const ctx = ctxFor(first.accountId, first.userId);
+    const address = (await svc.list(ctx)).find((mailbox) => mailbox.id === first.mailboxId)!.address;
+    await db.update(mailboxes).set({ createdAt: new Date(NOW.getTime() - 2_000) })
+      .where(eq(mailboxes.id, first.mailboxId));
+    await svc.delete(ctx, first.mailboxId);
+    const later = await seedSibling(first.accountId, "later connection");
+    await db.update(mailboxes).set({ address, createdAt: new Date(NOW.getTime() - 1_000) })
+      .where(eq(mailboxes.id, later.mailboxId));
+    await svc.delete(ctx, later.mailboxId);
+
+    await eraseViaDoor(ctx, first.mailboxId, { confirmAddress: address });
+    await eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: first.accountId, mailboxId: later.mailboxId, now: () => NOW, maxSteps: 50,
+    });
+    expect(await countWhere("drafts", "id", later.draftId)).toBe(1);
+    expect(await countWhere("messages", "id", later.messageId)).toBe(1);
+    expect(await countWhere("messages", "id", first.messageId)).toBe(0);
+  });
+
+  it("keeps a disconnected mailbox that Settings shows as a different address", async () => {
+    const old = await seedFullAccount(db, "Separate mailbox address");
+    const ctx = ctxFor(old.accountId, old.userId);
+    const currentAddress = "iris@example.test";
+    await db.update(mailboxes).set({ address: "\u0130ris@example.test" }).where(eq(mailboxes.id, old.mailboxId));
+    await svc.delete(ctx, old.mailboxId);
+
+    const current = await seedSibling(old.accountId, "current-iris");
+    await db.update(mailboxes).set({ address: currentAddress }).where(eq(mailboxes.id, current.mailboxId));
+    const { res } = await eraseViaDoor(ctx, current.mailboxId, { confirmAddress: currentAddress });
+    await eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: old.accountId, mailboxId: old.mailboxId, now: () => NOW, maxSteps: 50,
+    });
+
+    expect((await threadSvc.get(ctx, old.threadId)).id).toBe(old.threadId);
+    expect((await svc.list(ctx)).map((mailbox) => mailbox.id)).toEqual([old.mailboxId]);
+    expect(res.erasing?.messages).toBe(1);
+    await expect(threadSvc.get(ctx, current.threadId)).rejects.toMatchObject({ httpStatus: 404 });
   });
 
   it("receipts every erased message and draft in change_log as a delete", async () => {

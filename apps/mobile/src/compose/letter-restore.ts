@@ -33,6 +33,7 @@ export interface LetterKeep extends ReplyEdits {
   forwardSubject?: string;
   body: string;
   html?: string | null;
+  replyAlternate?: Letter["replyAlternate"];
   files: number;
   draftId: string | null;
   /** The version of `draftId` the words are based on: a row changed elsewhere since is never written over. */
@@ -256,6 +257,7 @@ export async function restoreLetters(d: RestoreDeps): Promise<LetterRestore> {
         ? { forwardSubject: subjectOf(letter) } : {}),
       body: letter.body,
       ...(letter.html === undefined ? {} : { html: letter.html }),
+      ...(letter.replyAlternate === undefined ? {} : { replyAlternate: letter.replyAlternate }),
       files: letter.files.length,
       draftId: letter.draftId,
       ...(revision ? { revision } : {}),
@@ -321,7 +323,7 @@ export async function restoreLetters(d: RestoreDeps): Promise<LetterRestore> {
       return;
     }
     const worth = l.draftId !== null || l.body.trim() !== "" || (l.mode === "new" && l.subject.trim() !== "")
-      || l.files.length > 0 || hasEnvelopeEdits(l, d.parse);
+      || l.files.length > 0 || l.replyAlternate != null || hasEnvelopeEdits(l, d.parse);
     if (!worth) { d.door.drop(l.id); return; }
     const kept = keptRow(l);
     if (kept !== undefined && kept.row === null) { later.push(l.id); return; }

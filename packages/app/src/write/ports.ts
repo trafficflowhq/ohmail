@@ -194,12 +194,9 @@ export interface WriteOwnText {
   readonly shown: "yours" | "draft";
 }
 
-/** The one-press draft, and a draft that landed over typed words waiting to be placed (today's chrome). */
+/** The one-press draft and its credit state. */
 export interface WriteDraftChrome {
   readonly control: WriteDraftControl;
-  readonly pending: { readonly draft: RichValue; readonly messageId: string } | null;
-  /** `replace` drops what was typed; `append` puts the draft under it. */
-  readonly resolve: (mode: "replace" | "append") => void;
   /** The account's last refusal was an empty balance: no price is said. */
   readonly noCredits?: boolean;
 }
@@ -235,7 +232,10 @@ export interface Writing {
   readonly composeWaitNote: string | null;
   readonly composeCloseRefusal: string | null;
   readonly composeHistoryTarget?: { readonly messageId: string; readonly forward: boolean } | null;
-  readonly loadQuotedHistory?: (messageId: string, forward: boolean) => Promise<readonly string[]>;
+  readonly loadQuotedHistory?: (
+    messageId: string,
+    forward: boolean,
+  ) => ReturnType<QuotedHistoryControl["load"]>;
   readonly composeForwardFiles: WriteForwardFiles | null;
   readonly composeForwardSelection?: {
     readonly pending: readonly ForwardSource[];
@@ -255,7 +255,7 @@ export interface Writing {
   readonly replyMode: "reply" | "forward";
   readonly replyAll: boolean;
   readonly replyBody: RichValue;
-  readonly onReplyBody: (next: RichValue) => void;
+  readonly onReplyBody: (next: RichValue, choice?: WriteOwnText) => void;
   readonly replyEnvelope: WriteEnvelope | null;
   readonly setReplyEnvelope: (next: WriteEnvelope | null) => void;
   readonly replyFromId: string | null;

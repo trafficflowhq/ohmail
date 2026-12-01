@@ -6,6 +6,7 @@
  * After every write the server answered, the pane re-reads its list and tells the mail state and the sync.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { addressKey } from "../../mail-state/address-key.js";
 import { filerKey } from "../../mail-state/mail-state.js";
 import { displayAddress } from "../../text/idn.js";
 import type { GatedRefusal, GatedState } from "../connect/gate.js";
@@ -76,7 +77,7 @@ export interface PaneModel {
   /** A take-over this pane asked for: its press is spent until the row's own role moves. */
   readonly takingOver: ReadonlySet<string>;
   takeover(id: MailboxId): void;
-  /** An erasure the worker still sweeps, and what it answered: said when its row leaves the list. */
+  /** An erasure the worker still sweeps, and what it answered once the mailbox's copies are gone. */
   readonly erasing: { readonly receipt: MailboxErased; readonly address: string } | null;
   /** A sign-in's last call is on its way. */
   readonly finishing: boolean;
@@ -235,11 +236,15 @@ export function usePane(input: PaneInput): PaneModel {
     if (nothingRan) nothing();
   }, [nothing, nothingRan]);
 
-  // The erasure finished when a read no longer lists its row; a read from before it is not absence.
+  // An older connection can still be erasing after the selected row leaves the list.
   const rows = list.rows;
   useEffect(() => {
     if (erasing === null || rows === null) return;
-    if (rows.some((m) => m.id === erasing.receipt.mailboxId)) return;
+    const address = addressKey(erasing.address);
+    if (
+      rows.some((m) => m.id === erasing.receipt.mailboxId || (m.erasure && addressKey(m.address) === address))
+    )
+      return;
     lines.tell(erasedLine(erasing.receipt, erasing.address));
     setErasing(null);
   }, [erasing, lines, rows]);

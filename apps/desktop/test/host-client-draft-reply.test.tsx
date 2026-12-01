@@ -33,6 +33,7 @@ describe("the paired browser's draft reply", () => {
       ["/messages/m1/draft", "POST"], ["/drafts/d1", "GET"],
     ]);
     expect(new Headers(relevant[0]![1]?.headers).get("Idempotency-Key")).toBe("one-press");
+    expect(JSON.parse(String(relevant[0]![1]?.body))).toEqual({ proposalOnly: true });
     expect(relevant.map(([, init]) => new Headers(init?.headers).get("Authorization"))).toEqual([
       "Bearer a1", "Bearer a1",
     ]);

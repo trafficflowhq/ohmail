@@ -3,11 +3,16 @@ import type { EngineMessage } from "@ohmail/wire";
 import { readLetterBody } from "../reader/open-conversation.js";
 import { writtenDateTime } from "../text/format.js";
 
+export interface QuotedMessage {
+  id: string;
+  text: string;
+}
+
 export async function loadQuotedHistory(
   engine: OhmailEngine,
   messageId: string,
   forward: boolean,
-): Promise<string[]> {
+): Promise<QuotedMessage[]> {
   const reader = engine.read();
   const mirrored = reader.get<EngineMessage>("message", messageId);
   const parent = mirrored ?? engine.verbRead().get<EngineMessage>("message", messageId);
@@ -36,8 +41,8 @@ export async function loadQuotedHistory(
   });
 }
 
-function quote(message: EngineMessage, text: string): string {
+function quote(message: EngineMessage, text: string): QuotedMessage {
   const from = message.from.name || message.from.address;
   const date = message.time ?? writtenDateTime(message);
-  return `${from}${date ? ` · ${date}` : ""}\n${text}`;
+  return { id: message.id, text: `${from}${date ? ` · ${date}` : ""}\n${text}` };
 }

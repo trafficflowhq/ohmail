@@ -2,7 +2,7 @@
 // so an edge from here into the hosted half would ship it.
 import { clientIdempotencyKey } from "@trafficflow/db";
 import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/core/drain-policy";
-import { ServiceError, parseReaderZone } from "@trafficflow/services/mail";
+import { ServiceError, parseReaderZone, type DraftFromMessageDeps } from "@trafficflow/services/mail";
 import type { AnswerOf, RequestOf, UntrustedBody } from "@ohmail/wire";
 import { serviceContext } from "../context.js";
 import { answer } from "../responses.js";
@@ -185,7 +185,7 @@ export const messageRoutes: Route[] = [
         );
       }
       const body = await readBody<UntrustedBody<RequestOf<"POST /messages/:id/draft">> | null>(req);
-      const { draftId, seq } = await drafting(deps).draftFromMessage(ctx, params.id!, {
+      const options: DraftFromMessageDeps = {
         drafter: drafter(deps),
         fullConversation: body?.fullConversation === true,
         onPreview: deps.onDraftPreview,
@@ -204,7 +204,13 @@ export const messageRoutes: Route[] = [
               response: (r) => replyDraftReceipt(r.draftId),
             }
           : undefined,
-      });
+      };
+      const service = drafting(deps);
+      if (body?.proposalOnly === true) {
+        const proposal = await service.proposeFromMessage(ctx, params.id!, options);
+        return answer<"POST /messages/:id/draft">()(proposal, { status: 202 });
+      }
+      const { draftId, seq } = await service.draftFromMessage(ctx, params.id!, options);
       return answer<"POST /messages/:id/draft">()(replyDraftReceipt(draftId), { status: 202, seq });
     },
   },

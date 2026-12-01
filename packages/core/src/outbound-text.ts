@@ -18,6 +18,7 @@ export const AUTHORED_CODE_STYLE =
 
 /** A draft-only editor boundary for a quote the sender changed. */
 export const QUOTED_HISTORY_ATTRIBUTE = "data-quoted-history";
+export const QUOTED_SOURCE_ATTRIBUTE = "data-quoted-source";
 
 export const hasEditedQuotedHistory = (html: unknown): boolean =>
   typeof html === "string" && html.includes(`<blockquote ${QUOTED_HISTORY_ATTRIBUTE}="edited">`);
@@ -36,6 +37,7 @@ export function draftRevisionInput(row: {
   forwardOfMessageId?: string | null;
   forwardParts?: readonly string[] | null;
   forwardSources?: readonly DraftForwardSource[] | null;
+  replyAlternate?: { shown: "draft" | "yours"; text: string; html: string } | null;
   subject: string;
   body: string;
   html: string | null;
@@ -54,6 +56,7 @@ export function draftRevisionInput(row: {
     ...(row.forwardOfMessageId ? [["forwardOf", row.forwardOfMessageId]] : []),
     ...(row.forwardOfMessageId && row.forwardParts ? [["forwardParts", [...new Set(row.forwardParts)].sort()]] : []),
     ...(row.forwardSources?.length ? [["forwardSources", draftForwardSourceTuples(row.forwardSources)]] : []),
+    ...(row.replyAlternate ? [["replyAlternate", row.replyAlternate.shown, row.replyAlternate.text, row.replyAlternate.html]] : []),
   ]);
 }
 

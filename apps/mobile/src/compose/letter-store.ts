@@ -8,6 +8,7 @@
  * on disk before the outbox row that mutation writes.
  */
 import { COMPOSE_FILE_TYPE, COMPOSE_LETTER_TYPE } from "@ohmail/client-engine";
+import type { DraftReplyAlternate } from "@ohmail/wire";
 
 /**
  * Files kept with drafts on this phone, all letters together: four times Cloud's inline attach cap,
@@ -56,6 +57,7 @@ export interface Letter {
   subject: string;
   body: string;
   html?: string | null;
+  replyAlternate?: DraftReplyAlternate | null;
   /** A reply's derived recipients and subject, so it can be kept when its original is gone. */
   envelope: { to: LetterAddress[]; cc: LetterAddress[]; subject: string } | null;
   files: LetterFile[];
@@ -103,14 +105,18 @@ export interface LetterDoor {
 }
 
 /** The draft row holds all of this letter: no files, and no forwarded part left out (a row holds no such choice). */
-export function rowHoldsLetter(l: Pick<Letter, "files" | "forwardKept">): boolean {
-  return l.files.length === 0 && (l.forwardKept ?? null) === null;
+export function rowHoldsLetter(l: Pick<Letter, "files" | "forwardKept" | "replyAlternate">): boolean {
+  // Older servers cannot store the alternate. Keep it with this draft on the phone as well.
+  return l.files.length === 0 && (l.forwardKept ?? null) === null && l.replyAlternate == null;
 }
 
 /** The words a draft row holds, compared to tell an edit from what was saved. */
 export function wordsOf(l: Pick<Letter, "to" | "cc" | "bcc" | "subject" | "body" | "html" | "mailboxId"
-  | "replyRecipientsEdited" | "replySubjectEdited">): string {
+  | "replyRecipientsEdited" | "replySubjectEdited" | "replyAlternate">): string {
   const words = [l.to, l.subject, l.body, l.cc, l.bcc];
+  if (l.replyAlternate) {
+    return JSON.stringify([...words, l.html || null, l.mailboxId, !!l.replyRecipientsEdited, !!l.replySubjectEdited, l.replyAlternate]);
+  }
   if (l.replyRecipientsEdited || l.replySubjectEdited) {
     return JSON.stringify([...words, l.html || null, l.mailboxId, !!l.replyRecipientsEdited, !!l.replySubjectEdited]);
   }

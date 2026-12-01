@@ -57,8 +57,7 @@ export interface DraftReplyControl {
   letterId: string;
   /**
    * The person's own text in each reply a draft landed over, and that draft: the reply's two tabs, by the letter's
-   * id. Kept here, in memory only, until a send of that reply settles or the reply is discarded (a reload drops it);
-   * a draft on another letter never touches it.
+   * id. The editor persists the pair until the reply is sent or discarded.
    */
   own: ReadonlyMap<string, OwnText>;
   /** The two texts as they stand now, kept for their letter when the person changes tabs. */

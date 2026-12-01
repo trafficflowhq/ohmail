@@ -988,6 +988,7 @@ export default defineConfig({
          the engine bundle (which has its own resolver) went green beside them. Same reason the
          four entries above exist; listed after them because it is the same kind of seam. */
       { find: "@trafficflow/core/ics", replacement: r("../../packages/core/src/ics.ts") },
+      { find: "@trafficflow/core/mailbox-address", replacement: r("../../packages/core/src/mailbox-address.ts") },
       { find: "@trafficflow/core/url-escapes", replacement: r("../../packages/core/src/url-escapes.ts") },
       { find: "@trafficflow/core/image-dimensions", replacement: r("../../packages/core/src/image-dimensions.ts") },
       { find: "@trafficflow/core/away-scope", replacement: r("../../packages/core/src/away-scope.ts") },

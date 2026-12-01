@@ -142,7 +142,7 @@ describe("the rich editor", () => {
 
   it("edits directly from the collapsed quote and resets without changing untouched output", async () => {
     const history = {
-      load: async () => ["Earlier message"],
+      load: async () => [{ id: "earlier-message", text: "Earlier message" }],
       show: "Show quoted history",
       hide: "Hide quoted history",
       edit: "Edit",
@@ -159,6 +159,8 @@ describe("the rich editor", () => {
     const changed = m.said.at(-1)!;
     expect(changed.html).toContain('data-quoted-history="edited"');
     expect(changed.html).toContain("A shorter quote.");
+    expect(changed.html).toContain('<span data-quoted-source="earlier-message">Earlier message</span>');
+    expect(changed.html).not.toContain('<span data-quoted-source="earlier-message">A shorter quote.');
 
     cleanup();
     const reopened = mount(rich, changed, history);

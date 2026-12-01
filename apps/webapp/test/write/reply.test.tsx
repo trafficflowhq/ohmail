@@ -1,3 +1,4 @@
+import type { EngineDraft } from "@ohmail/wire";
 /** @vitest-environment jsdom */
 /**
  * THE REPLY OVER TODAY'S COMPOSITION: `write`'s reply sheet (the reader's slot, with the plain editor) drawn on the
@@ -14,6 +15,7 @@ import { htmlToPlainText, plainTextToOutboundBody } from "@trafficflow/core/mail
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
+import { writeReplyDraft, writeReplyMeta } from "@ohmail/app-logic/writing/mail-send";
 import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
 import { act, message, replyDraft, stubDom, waitFor } from "../_draft-shell.js";
@@ -405,7 +407,7 @@ async function shareFullConversation(d: ReturnType<typeof drafter>, text?: strin
   await rounds(10);
   expect(purchases()).toBe(before + 1);
   if (text === undefined) expect(d.bought.at(-1)).toMatchObject({ messageId: "m1", fullConversation: true });
-  else expect(d.fromWords.at(-1)?.body).toEqual({ text, inReplyToMessageId: "m1", fullConversation: true });
+  else expect(d.fromWords.at(-1)?.body).toEqual({ text, inReplyToMessageId: "m1", proposalOnly: true, fullConversation: true });
 }
 
 describe("draft reply in one press", () => {
@@ -497,7 +499,7 @@ describe("draft from your text", () => {
       fireEvent.click(draftButton(W.draft.running));
     });
     expect(d.fromWords).toEqual([
-      { body: { text: "noon ok, bring the glaze", inReplyToMessageId: "m1" }, key: d.fromWords[0]!.key },
+      { body: { text: "noon ok, bring the glaze", inReplyToMessageId: "m1", proposalOnly: true }, key: d.fromWords[0]!.key },
     ]);
     expect(d.bought).toEqual([]);
     await act(async () => release());
@@ -524,7 +526,7 @@ describe("draft from your text", () => {
     });
     await rounds(10);
     expect(d.fromWords).toHaveLength(2);
-    expect(d.fromWords[1]!.body).toEqual({ text: "noon ok", inReplyToMessageId: "m1" });
+    expect(d.fromWords[1]!.body).toEqual({ text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true });
     expect(d.fromWords[1]!.key).not.toBe(d.fromWords[0]!.key);
     await shareFullConversation(d, "noon ok");
   });
@@ -689,6 +691,9 @@ describe("the person's own text, one tab away", () => {
       await unmountWritings();
       resetComposerForTest();
     }
+    await unmountWritings();
+    resetComposerForTest();
+    await wordsTypedDuringProposalStayVisible();
   });
 
   it("Draft again keeps the person's own words one tab away where the host has no door for drafting from them", async () => {
@@ -718,6 +723,73 @@ describe("the person's own text, one tab away", () => {
     expect(replyText()).toBe("first draft");
     await press(W.draft.yours, 4);
     expect(replyText()).toBe("noon ok");
+    await unmountWritings();
+    resetComposerForTest();
+    await keepOneCopyOfAuthoredWords();
+  });
+
+  it("a reload keeps the person's own words and their quote edit one tab away, the draft still shown", async () => {
+    const d = serial();
+    const scope = "reply-own-reload";
+    const w = await open("reply", [message("m1", { body: "The original wording." })], ["m1"], { draftWire: d.wire, scope });
+    const box = await screen.findByRole("textbox", { name: W.reply.text }) as HTMLElement & { editor: TiptapEditor };
+    const own = '<p>noon ok</p><blockquote data-quoted-history="edited"><p>My edited quote</p></blockquote>';
+    await act(async () => { box.editor.commands.setContent(own, { emitUpdate: true }); });
+    await rounds(4);
+    await press(W.draft.fromText);
+    expect(replyText()).toBe("first draft");
+    await act(async () => new Promise((r) => setTimeout(r, 2_300)));
+    await rounds(6);
+    await w.unmount();
+    resetComposerForTest();
+
+    const again = await mountWriting({ messages: [message("m1", { body: "The original wording." })], hash: "#/ohbox", sheet: ["m1"], draftWire: d.wire, store: w.store, scope });
+    await act(async () => again.now().openReply("m1"));
+    await rounds(8);
+    expect(replyText()).toBe("first draft");
+    await press(W.draft.yours, 4);
+    expect(replyText()).toContain("noon ok");
+    expect(again.now().replyBody.html).toContain("My edited quote");
+    await press(W.draft.draft, 4);
+    await act(async () => new Promise((r) => setTimeout(r, 2_300)));
+    await rounds(6);
+    await again.unmount();
+    resetComposerForTest();
+
+    // A fresh browser opens the same reply from Drafts with both versions on its single row.
+    const third = await mountWriting({ messages: [message("m1", { body: "The original wording." })], hash: "#/ohbox", sheet: ["m1"], draftWire: d.wire, store: w.store, scope: "reply-in-another-browser" });
+    const rows = third.engine.read().list<{ id: string; inReplyToMessageId?: string | null }>("draft")
+      .filter((r) => r.inReplyToMessageId === "m1");
+    expect(rows).toHaveLength(1);
+    await act(async () => third.now().openDraft(rows[0] as never));
+    await rounds(8);
+    expect(replyText()).toBe("first draft");
+    await press(W.draft.yours, 4);
+    expect(third.now().replyBody.html).toContain("My edited quote");
+
+    // A second saved reply to the same letter starts with its own words and choices.
+    await act(async () => {
+      await third.engine.mutate({
+        kind: "draft_save", draftId: null, mailboxId: "mb1", inReplyToMessageId: "m1",
+        subject: "Re: Subject m1", body: "Words from a different draft", to: [], cc: [], bcc: [],
+      });
+    });
+    const other = third.engine.read().list<EngineDraft>("draft").find((row) => row.id !== rows[0]!.id)!;
+    expect(other).toBeDefined();
+    await act(async () => third.now().openDraft(other));
+    await rounds(8);
+    expect(replyText()).toBe("Words from a different draft");
+    expect(screen.queryByRole("button", { name: W.draft.yours })).toBeNull();
+    await unmountWritings();
+    resetComposerForTest();
+    await unsavedVersionSwitchSurvivesAnotherTab();
+
+    await unmountWritings();
+    resetComposerForTest();
+    await keptReplyReopensAfterErasure();
+    await unmountWritings();
+    resetComposerForTest();
+    await identicalProposalsKeepBothAuthors();
   });
 
   it("three drafts of one reply stay one draft: no purchase leaves a row of its own, and Discard leaves none", async () => {
@@ -762,6 +834,24 @@ describe("the person's own text, one tab away", () => {
     await rounds(8);
     expect(replyText()).toBe("");
     expect(screen.queryByRole("button", { name: W.draft.yours })).toBeNull();
+
+    // Discarding from Drafts clears the same alternate version after the reply is saved.
+    await write(W.reply.text, "Words to discard.");
+    await press(W.draft.fromText);
+    await act(async () => new Promise((r) => setTimeout(r, 2_300)));
+    await rounds(8);
+    const row = w.engine.read().list<EngineDraft>("draft")[0]!;
+    expect(row).toBeDefined();
+    await act(async () => { expect(await w.now().discardDraftRow(row.id, row, true)).toMatchObject({ kind: "applied" }); });
+    await rounds(8);
+    expect(w.engine.read().list("draft")).toHaveLength(0);
+    await act(async () => w.now().openReply("m1"));
+    await rounds(8);
+    expect(replyText()).toBe("");
+    expect(screen.queryByRole("button", { name: W.draft.yours })).toBeNull();
+    await unmountWritings();
+    resetComposerForTest();
+    await keepQuoteEditAfterRemoteDiscard();
   });
 
   it.each([
@@ -783,9 +873,9 @@ describe("the person's own text, one tab away", () => {
       expect(replyText()).toBe("third draft");
       // Every purchase was made of the person's own words, never of a draft.
       expect(d.asked.map((a) => a.body)).toEqual([
-        { text: "noon ok", inReplyToMessageId: "m1" },
-        { text: "noon ok", inReplyToMessageId: "m1" },
-        { text: "noon ok", inReplyToMessageId: "m1" },
+        { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
+        { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
+        { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
       ]);
       if (tab === "yours") await press(W.draft.yours, 4);
       expect(replyText()).toBe(words);
@@ -859,7 +949,7 @@ describe("the person's own text is kept per letter: a draft on another letter be
     expect(sends(w)).toHaveLength(1);
     expect({ pressed: label, purchase: d.asked[2]?.body ?? d.asked[2]?.kind, sent: sends(w)[0]!.body }).toEqual({
       pressed: W.draft.again,
-      purchase: { text: "noon ok", inReplyToMessageId: "m1" },
+      purchase: { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
       sent: "noon ok",
     });
   });
@@ -907,10 +997,10 @@ describe("the person's own text is kept per letter: a draft on another letter be
       expect(replyText()).toBe("fourth draft");
       // Every purchase was made of exactly the words its letter's person typed, or of none.
       expect(d.asked.map((a) => a.body ?? `${a.kind} ${a.messageId}`)).toEqual([
-        { text: "noon ok", inReplyToMessageId: "m1" },
+        { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
         "reply m2",
-        { text: "see you friday", inReplyToMessageId: "m3" },
-        { text: "noon ok", inReplyToMessageId: "m1" },
+        { text: "see you friday", inReplyToMessageId: "m3", proposalOnly: true },
+        { text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true },
       ]);
       for (const id of ["m3", "m1", "m2"]) {
         await reopen(w, id);
@@ -1002,9 +1092,20 @@ describe("the person's own text: a draft over no words, and a discard", () => {
     await rounds(12);
     const shown = screen.queryByRole("textbox", { name: W.reply.text }) === null ? null : replyText();
     expect({ shown, yours: screen.queryByRole("button", { name: W.draft.yours }) !== null }).toEqual({
-      shown: "first draft",
+      shown: null,
       yours: false,
     });
+    expect(w.replyTo()).toBeNull();
+    expect(w.engine.read().list("draft")).toHaveLength(0);
+    await unmountWritings();
+    resetComposerForTest();
+    await lateProposalAfterSavedReplyDiscard("from Drafts");
+    await unmountWritings();
+    resetComposerForTest();
+    await lateProposalAfterSavedReplyDiscard("elsewhere");
+    await unmountWritings();
+    resetComposerForTest();
+    await discardedReplyIgnoresLateRead();
   });
 
   it("Discard, then its Undo: the reply comes back with its draft and Your text one tab away", async () => {
@@ -1057,7 +1158,7 @@ describe("the person's own text: a draft over no words, and a discard", () => {
       yours: true,
       own: "noon ok",
     });
-    expect(d.asked.map((a) => a.body)).toEqual([{ text: "noon ok", inReplyToMessageId: "m1" }]);
+    expect(d.asked.map((a) => a.body)).toEqual([{ text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true }]);
   });
 
   it("an earlier send of the letter settling after another of its drafts was opened lets go none of that draft's words", async () => {
@@ -1098,10 +1199,25 @@ describe("the person's own text: a draft over no words, and a discard", () => {
       own: yours ? replyText() : null,
     }).toEqual({
       sent: ["The first answer"],
-      asked: [{ text: "A second answer", inReplyToMessageId: "m1" }],
+      asked: [{ text: "A second answer", inReplyToMessageId: "m1", proposalOnly: true }],
       yours: true,
       own: "A second answer",
     });
+
+    // This reply's own Send ends an outstanding proposal for it.
+    const pending = Promise.withResolvers<void>();
+    d.state.gate = pending.promise;
+    await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+    await rounds(4);
+    expect(d.asked).toHaveLength(2);
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(180);
+    expect(sends(w).map((s) => s.body)).toEqual(["The first answer", "A second answer"]);
+    expect(w.replyTo()).toBeNull();
+    await act(async () => { pending.resolve(); });
+    await rounds(12);
+    expect(w.replyTo()).toBeNull();
+    expect(screen.queryByRole("textbox", { name: W.reply.text })).toBeNull();
   });
 });
 
@@ -1174,3 +1290,206 @@ describe("the reply's signature, off with its Undo", () => {
     expect((screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement).textContent).toBe("Lena\nMakers Fest");
   });
 });
+
+async function unsavedVersionSwitchSurvivesAnotherTab(): Promise<void> {
+  const scope = "reply-review-shared-version";
+  const row = {
+    ...replyDraft("reply-row", "m1", "Generated version."),
+    contentRevision: "persisted",
+    replyAlternate: { shown: "draft" as const, text: "Authored version.", html: "" },
+  };
+  const world = await mountWriting({ messages: [message("m1")], drafts: [row], hash: "#/ohbox",
+    sheet: ["m1"], scope, draftWire: serial().wire });
+  const yours = { text: "Authored version.", html: "" };
+  const draft = { text: "Generated version.", html: "" };
+  // Shared scratch after a switch in the first tab, before its account save lands.
+  writeReplyDraft("m1", yours, scope);
+  writeReplyMeta("m1", {
+    row: { id: row.id, at: row.updatedAt, rev: row.contentRevision },
+    recovery: { draftVersions: { yours, draft, shown: "yours" } },
+  }, scope);
+  await act(async () => world.now().openReply("m1"));
+  await rounds(8);
+  expect(world.now().replyBody.text).toBe("Authored version.");
+  const tabs = world.now().draftReplyChrome?.control.own.get("m1");
+  expect(tabs && [tabs.shown, tabs.yours.text, tabs.draft.text]).toEqual(["yours", "Authored version.", "Generated version."]);
+}
+
+async function keptReplyReopensAfterErasure(): Promise<void> {
+  const row: EngineDraft = {
+    ...replyDraft("reply-row", "m1", "Generated version."),
+    inReplyToMessageId: null,
+    replyAlternate: { shown: "draft", text: "Authored version.", html: "<p><strong>Authored version.</strong></p>" },
+  };
+  const world = await mountWriting({ drafts: [row], view: true, scope: "kept-draft-fresh-browser", draftWire: serial().wire });
+  await act(async () => world.now().openDraft(row));
+  await rounds(8);
+  expect(world.now().compose.body).toBe("Generated version.");
+  await screen.findByRole("button", { name: W.draft.yours });
+  await press(W.draft.yours);
+  expect(world.now().compose.body).toBe("Authored version.");
+  expect(world.now().compose.html).toContain("<strong>Authored version.</strong>");
+}
+
+async function wordsTypedDuringProposalStayVisible(): Promise<void> {
+  const response = Promise.withResolvers<void>();
+  const run = serial();
+  run.state.gate = response.promise;
+  const world = await mountWriting({
+    messages: [message("m1")], hash: "#/ohbox", sheet: ["m1"], draftWire: run.wire,
+  });
+  await act(async () => world.now().openReply("m1"));
+  await rounds(6);
+  await write(W.reply.text, "Authored version.");
+  await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+  await write(W.reply.text, "Authored version with a new sentence.");
+  await act(async () => response.resolve());
+  await rounds(8);
+  expect(world.now().replyBody.text).toBe("Authored version with a new sentence.");
+  await press(W.draft.draft);
+  expect(world.now().replyBody.text).toBe("first draft");
+  await press(W.draft.yours);
+  expect(world.now().replyBody.text).toBe("Authored version with a new sentence.");
+}
+
+async function lateProposalAfterSavedReplyDiscard(where: "from Drafts" | "elsewhere"): Promise<void> {
+  const response = Promise.withResolvers<void>();
+  const run = serial();
+  run.state.gate = response.promise;
+  const row = replyDraft("reply-row", "m1", "Authored version.");
+  const world = await mountWriting({
+    messages: [message("m1")], drafts: [row], hash: "#/ohbox", sheet: ["m1"], draftWire: run.wire,
+  });
+  await act(async () => world.now().openReply("m1"));
+  await rounds(6);
+  await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+  await act(async () => {
+    if (where === "from Drafts") {
+      expect(await world.now().discardDraftRow(row.id, row, true)).toMatchObject({ kind: "applied" });
+    } else {
+      await world.engine.mutate({ kind: "draft_discard", draftId: row.id });
+    }
+  });
+  await rounds(8);
+  expect(world.replyTo()).toBeNull();
+  await act(async () => response.resolve());
+  await rounds(8);
+  expect(world.replyTo()).toBeNull();
+  expect(world.engine.read().list("draft")).toHaveLength(0);
+}
+
+async function discardedReplyIgnoresLateRead() {
+  const scope = "review-delayed-discard";
+  const known = replyDraft("delayed-discard", "m1", "Proposal on the server.");
+  const withheld: EngineDraft = { ...known, body: null, html: null, bodyOmitted: "over_page_budget" };
+  const world = await mountWriting({ messages: [message("m1")], drafts: [known],
+    hash: "#/ohbox", sheet: ["m1"], scope, draftWire: serial().wire });
+  await act(async () => world.now().openReply("m1"));
+  await rounds(8);
+  expect(world.replyTo()).toBe("m1");
+  const body = Promise.withResolvers<{ body: string; html: string; replyAlternate: NonNullable<EngineDraft["replyAlternate"]> }>();
+  const read = vi.spyOn(world.engine, "readDraftBody").mockImplementation(() => body.promise);
+  await act(async () => world.now().openDraft(withheld));
+  expect(read).toHaveBeenCalledWith(withheld.id);
+  await act(async () => { await world.engine.mutate({ kind: "draft_discard", draftId: withheld.id }); });
+  await rounds(8);
+  expect(world.engine.read().list("draft")).toHaveLength(0);
+  expect(world.replyTo()).toBeNull();
+  await act(async () => body.resolve({
+    body: "Proposal on the server.", html: "",
+    replyAlternate: { shown: "draft", text: "My discarded words.", html: "" },
+  }));
+  await rounds(8);
+  const scratch = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!));
+  expect({ reply: world.replyTo(), composer: world.now().compose.body,
+    hasDiscardedWords: scratch.some((s) => s?.includes("My discarded words.")) })
+    .toEqual({ reply: null, composer: "", hasDiscardedWords: false });
+}
+
+async function identicalProposalsKeepBothAuthors() {
+  const scope = "review-identical-proposals";
+  const row = {
+    ...replyDraft("other-tab-draft", "m1", "I can make it."),
+    replyAlternate: { shown: "draft" as const, text: "The other tab's authored version.", html: "" },
+  };
+  const yours = { text: "The first tab's unsaved authored words.", html: "" };
+  const draft = { text: "I can make it.", html: "" };
+  const world = await mountWriting({ messages: [message("m1")], drafts: [row],
+    hash: "#/ohbox", sheet: ["m1"], scope, draftWire: serial().wire });
+  expect(writeReplyDraft("m1", draft, scope, { shown: "draft", yours, draft })).toBe(true);
+  await act(async () => world.now().openReply("m1"));
+  await rounds(8);
+  expect(world.now().replyBody.text).toBe(draft.text);
+  const savedWords = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!));
+  const activeAlternate = world.now().draftReplyChrome?.control.own.get("m1")?.yours.text;
+  expect([activeAlternate, ...savedWords].some((words) => words?.includes(yours.text))).toBe(true);
+  expect(activeAlternate).toContain("The other tab's authored version.");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 2_300)));
+  const saved = world.engine.read().list<EngineDraft>("draft");
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.replyAlternate?.text).toContain(yours.text);
+  expect(saved[0]?.replyAlternate?.text).toContain("The other tab's authored version.");
+}
+
+async function keepOneCopyOfAuthoredWords(): Promise<void> {
+  const scope = "reply-normalized-paragraph";
+  const words = "Please save one map for the team.";
+  const proposal = { text: "The team will have a map.", html: "" };
+  const row = {
+    ...replyDraft("same-authored-words", "m1", proposal.text),
+    replyAlternate: {
+      shown: "draft" as const, text: words,
+      html: '<p style="margin:0"><strong>' + words + '</strong></p>',
+    },
+  };
+  const world = await mountWriting({
+    messages: [message("m1")], drafts: [row], hash: "#/ohbox", sheet: ["m1"], scope, draftWire: serial().wire,
+  });
+  writeReplyDraft("m1", proposal, scope, {
+    shown: "draft", yours: { text: words, html: '<p><strong>' + words + '</strong></p>' }, draft: proposal,
+  });
+  await act(async () => world.now().openReply("m1"));
+  await rounds(8);
+  const authored = world.now().draftReplyChrome?.control.own.get("m1")?.yours;
+  expect(authored?.text).toBe(words);
+  expect(authored?.html).toContain("<strong>");
+}
+
+async function keepQuoteEditAfterRemoteDiscard(): Promise<void> {
+  const scope = "reply-ended-with-quote-edit";
+  const row = {
+    ...replyDraft("discarded-by-other-tab", "m1", "first draft"),
+    replyAlternate: { shown: "draft" as const, text: "Earlier authored reply.", html: "" },
+  };
+  const world = await mountWriting({
+    messages: [message("m1")], drafts: [row], hash: "#/ohbox", sheet: ["m1"], scope, draftWire: serial().wire,
+  });
+  await act(async () => world.now().openReply("m1"));
+  await rounds(8);
+  expect(world.now().replyBody.text).toBe("first draft");
+  await press(W.draft.yours, 4);
+  const editor = (await screen.findByRole("textbox", { name: W.reply.text }) as HTMLElement & { editor: TiptapEditor }).editor;
+  const edited = "A new note in quoted history.";
+  await act(async () => {
+    editor.commands.setContent('<p>Earlier authored reply.</p><blockquote data-quoted-history="edited"><p>' + edited + '</p></blockquote>', { emitUpdate: true });
+  });
+  await rounds(4);
+  await press(W.draft.draft, 4);
+  expect(world.now().replyBody.text).toBe("first draft");
+  expect(world.now().draftReplyChrome?.control.own.get("m1")?.yours.html).toContain(edited);
+  await act(async () => { await world.engine.mutate({ kind: "draft_discard", draftId: row.id }); });
+  await rounds(8);
+  expect(world.now().replyBody.html).toContain(edited);
+  expect(screen.queryByRole("button", { name: W.draft.yours })).toBeNull();
+  await act(async () => { await world.now().closeReply(); });
+  await rounds(12);
+  const writes = world.sent.flatMap((mutation) => mutation.kind === "draft_save"
+    ? [{ row: mutation.draftId, body: mutation.body, html: mutation.html }] : []);
+  expect(writes).toEqual([{ row: null, body: expect.stringContaining("Earlier authored reply."), html: expect.stringContaining(edited) }]);
+  const drafts = world.engine.read().list<EngineDraft>("draft");
+  expect(drafts).toHaveLength(1);
+  expect(drafts[0]?.body).toContain("Earlier authored reply.");
+  await act(async () => { await world.now().openReply("m1"); });
+  await rounds(8);
+  expect(world.now().replyBody.html).toContain(edited);
+}

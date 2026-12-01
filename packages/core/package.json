@@ -22,6 +22,12 @@
       "node": "./dist/mail.js",
       "default": "./src/mail.ts"
     },
+    "./mailbox-address": {
+      "types": "./src/mailbox-address.ts",
+      "ohmail-source": "./src/mailbox-address.ts",
+      "node": "./dist/mailbox-address.js",
+      "default": "./src/mailbox-address.ts"
+    },
     "./ics": {
       "types": "./src/ics.ts",
       "ohmail-source": "./src/ics.ts",

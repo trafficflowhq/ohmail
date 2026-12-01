@@ -14,6 +14,7 @@ import type { RestingSearchPerson } from "@ohmail/app-logic/search/people";
 import type {
   BodyState,
   ComposeAttachment,
+  DraftReplyAlternate,
   EmailAddress,
   EngineDraft,
   EngineMessage,
@@ -1283,6 +1284,7 @@ export interface WorldDraftEdit {
   /** The subject of record, empty where none — never the list's stand-in. */
   subject: string;
   html?: string;
+  replyAlternate?: DraftReplyAlternate;
   /** The message a forward draft forwards; `null` for every other draft. */
   forwardOf: string | null;
   /** A reply explicitly opened by its draft ID keeps the saved envelope and thread. */
@@ -1353,7 +1355,8 @@ export function keptReplyOf(
     kind: "resume",
     draft: {
       id: row.id, body: row.body ?? "", mailboxId: row.mailboxId, to: typedRecipients(row.to), cc: typedRecipients(row.cc), bcc: "",
-      subject: row.subject, ...(html ? { html } : {}), forwardOf: null, forwardParts: null, revision: row.contentRevision ?? null,
+      subject: row.subject, ...(html ? { html } : {}), ...(row.replyAlternate ? { replyAlternate: row.replyAlternate } : {}),
+      forwardOf: null, forwardParts: null, revision: row.contentRevision ?? null,
     },
   };
 }
@@ -1371,6 +1374,7 @@ export function draftEditOf(d: EngineDraft): WorldDraftEdit | null {
   return {
     mailboxId: d.mailboxId, to: typedRecipients(d.to), cc: typedRecipients(d.cc), bcc: typedRecipients(d.bcc), subject: d.subject, ...(html ? { html } : {}),
     forwardOf: d.forwardOfMessageId ?? null,
+    ...(d.replyAlternate ? { replyAlternate: d.replyAlternate } : {}),
     ...(d.inReplyToMessageId ? { replyTo: d.inReplyToMessageId } : {}),
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     revision: d.contentRevision ?? null,
@@ -3539,6 +3543,7 @@ export interface DraftKeep extends ReplyEdits {
   forwardSubject?: string;
   body: string;
   html?: string | null;
+  replyAlternate?: DraftReplyAlternate | null;
   /** Files kept with the draft on this phone (a draft row holds no bytes). */
   files: number;
   /** Files the close named as past what this phone keeps, discarded with the second close. */
@@ -6193,7 +6198,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const mailboxId = k.mailboxId ?? parent?.mailboxId ?? null;
     if (mailboxId === null || (k.messageId !== null && !parent)) return "refused";
     // The server's 413 judges the same bytes: asked here, nothing goes on the wire.
-    if (draftOverCeiling(k.body, k.html)) return "tooLong";
+    if (draftOverCeiling(k.body, k.html) || (k.replyAlternate && draftOverCeiling(k.replyAlternate.text, k.replyAlternate.html))) return "tooLong";
     const reply = k.mode === "reply" || k.mode === "replyAll";
     const env = reply && parent ? defaultReply(parent, k.mode === "replyAll") : null;
     const editedReply = reply ? k.replyEnvelope : undefined;
@@ -6214,6 +6219,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
         ...(reply && parent ? { inReplyToMessageId: parent.id, threadId: parent.threadId ?? null } : {}),
         ...(k.mode === "forward" && parent ? { forwardOfMessageId: parent.id } : {}),
         ...(k.mode === "forward" && parent && k.forwardParts ? { forwardParts: [...k.forwardParts] } : {}),
+        ...(k.replyAlternate === undefined ? {} : { replyAlternate: k.replyAlternate }),
         subject, body: k.body, ...(k.html === undefined ? {} : { html: k.html }), to,
         cc: reply ? editedReply?.cc ?? env?.cc ?? [] : k.cc ?? [],
         bcc: reply ? editedReply?.bcc ?? [] : k.bcc ?? [],
