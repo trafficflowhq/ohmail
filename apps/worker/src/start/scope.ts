@@ -127,6 +127,8 @@ export interface WorkerScope {
   stopped: boolean;   // changes
   lockLost: boolean;   // changes
   hasAttachedMailbox: boolean;   // changes
+  /** The initial roster/attach pass has handed control to the cycle scheduler. */
+  cycleReady: boolean;   // changes
   lastCycleAt: Date | null;   // changes
   lastRotationEndAt: number | null;   // changes
   lastTurnEndAt: number | null;   // changes

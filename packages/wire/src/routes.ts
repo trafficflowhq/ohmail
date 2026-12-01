@@ -31,7 +31,7 @@ import type {
 } from "./screener-answers.js";
 import type { AddressSearchResult, SearchPlacesResult, SearchResult } from "./search.js";
 import type { AwayResponderBody, AwayResponderRead, AwayResponderSaveAnswer } from "./rest-only.js";
-import type { AttachmentWire, DraftDTO, DraftWrittenAnswer } from "./drafts.js";
+import type { AttachmentWire, DraftDTO, DraftProposalAnswer, DraftWrittenAnswer } from "./drafts.js";
 import type { InvitationAnswerBody, InvitationAnswerResult } from "./invitations.js";
 import type { QueuedAnswer, RuleQueuedAnswer, RuleTravel, WithdrawSendOutcome } from "./act-answers.js";
 import type { UnboundCall } from "./unbound-calls.js";
@@ -210,7 +210,7 @@ export interface Routes {
   "GET /messages/:id": { params: Id; body: never; answer: MessageDTO };
   "GET /messages/:id/body": { params: Id; body: never; answer: MessageBodyDTO };
   /** Drafts a reply under the press's Idempotency-Key. 202 with the written draft's id and X-Sync-Seq. */
-  "POST /messages/:id/draft": { params: Id; body: DraftReplyBody; answer: DraftWrittenAnswer };
+  "POST /messages/:id/draft": { params: Id; body: DraftReplyBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "PATCH /messages": { params: None; body: MarkSeenBody; answer: { items: MessageDTO[] } };
   /** 200: the letter. 202: the folder half became a request for the install that organizes the mailbox. */
   "PATCH /messages/:id": { params: Id; body: MessagePatchBody; answer: Applied | (QueuedAnswer & { dto: MessageDTO }) };
@@ -339,7 +339,7 @@ export interface Routes {
   "DELETE /drafts/:id": { params: Id; body: never; answer: null };
   "DELETE /drafts/:id/conditional": { params: Id; body: never; answer: null };
   /** A draft written from the person's own words, stored and never sent; 202 with the stored row's id. */
-  "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer };
+  "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
   "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; ifContentRevision?: string }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };

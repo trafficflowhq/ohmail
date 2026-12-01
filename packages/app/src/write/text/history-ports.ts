@@ -1,5 +1,7 @@
+export type QuotedMessage = { id: string; text: string };
+
 export interface QuotedHistoryControl {
-  readonly load: () => Promise<readonly string[]>;
+  readonly load: () => Promise<readonly (QuotedMessage | string)[]>;
   readonly show: string;
   readonly hide: string;
   readonly edit: string;

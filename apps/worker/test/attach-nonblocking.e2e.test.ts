@@ -5,6 +5,7 @@ import { mailboxes, mailboxCredentials, messages } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
+import { kickAttachedMailbox } from "../src/start/attach.js";
 import type { WorkerConfig } from "../src/config.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerdb.js";
@@ -108,6 +109,16 @@ describe("attach registers, the cycle drains", () => {
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } } }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  it("names a post-boot attachment on its cycle visit", () => {
+    const kicks: Array<ReadonlyArray<string> | undefined> = [];
+    kickAttachedMailbox({
+      cycleReady: true,
+      noteWake: () => { /* the wake is covered by the worker cases below */ },
+      kickCycle: (options) => { kicks.push(options?.visit === undefined ? undefined : [...options.visit]); },
+    }, "new-mailbox");
+    expect(kicks).toEqual([["new-mailbox"]]);
+  });
 
   it("imports and stamps mail while another provider is still dialing", async () => {
     const db = makeDb(DB);
@@ -295,6 +306,30 @@ describe("attach registers, the cycle drains", () => {
     expect(waited, "the late mailbox waited on the poll interval").toBeLessThan(20_000);
     expect(fleet.nth(late.mailboxId, "lease_organize", 1))
       .toBeLessThan(fleet.nth(late.mailboxId, "ensure_folders", 1));
+  }, 120_000);
+
+  it("keeps a post-attach kick when the current cycle is winding down", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const boot = await seedMailbox(db);
+    const worker = await startWorker(cfgFor(fleet, { rosterIntervalMs: 60_000, syncKickFloorMs: 50 }));
+    closers.push(() => worker.stop());
+    await waitFor(() => fleet.indicesOf(boot.mailboxId, "sync_end").length > 0, 20_000, "the boot mailbox's first cycle");
+
+    let releaseWatch!: () => void;
+    const watchGate = new Promise<void>((resolve) => { releaseWatch = resolve; });
+    const late = await seedMailbox(db);
+    await db.update(mailboxes).set({ syncRequestedAt: new Date() }).where(eq(mailboxes.id, late.mailboxId));
+    fleet.behave(late.mailboxId, { watchGate });
+    await waitFor(() => fleet.indicesOf(late.mailboxId, "connect").length > 0, 20_000, "the late mailbox to connect");
+
+    const before = fleet.indicesOf(boot.mailboxId, "sync_end").length;
+    fleet.signal.get(boot.mailboxId)!();
+    await waitFor(() => fleet.indicesOf(boot.mailboxId, "sync_end").length > before, 20_000, "the current cycle to finish its mail read");
+    releaseWatch();
+
+    await waitFor(() => fleet.indicesOf(late.mailboxId, "sync_end").length > 0, 5_000,
+      "the late mailbox's follow-up cycle");
   }, 120_000);
 });
 

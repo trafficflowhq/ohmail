@@ -12,7 +12,8 @@ const device = vi.hoisted(() => {
     profile: { origin: "https://draft.test", flavor: "managed" },
     fetch: vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
       ? Response.json({ draftId: "proposal" }, { status: 202 })
-      : Response.json({ body: "Drafted words" })),
+      : init?.method === "DELETE" ? new Response(null, { status: 204 })
+        : Response.json({ body: "Drafted words", contentRevision: "a".repeat(64) })),
   });
   return { session, current: session() };
 });
@@ -70,16 +71,70 @@ it("starts exactly one reply draft after the explicit priced press", async () =>
       button(view, pricedReply)!.click();
     });
     expect(device.current.fetch.mock.calls.map(([url]) => new URL(url).pathname))
-      .toEqual(["/messages/current/draft", "/drafts/proposal"]);
+      .toEqual(["/messages/current/draft", "/drafts/proposal", "/drafts/proposal/conditional"]);
     expect(device.current.fetch.mock.calls[0]?.[1]).toMatchObject({
       method: "POST", headers: { "Idempotency-Key": expect.any(String) },
     });
-    expect(device.current.fetch.mock.calls[0]?.[1]?.body).toBeUndefined();
+    expect(JSON.parse(String(device.current.fetch.mock.calls[0]?.[1]?.body))).toEqual({ proposalOnly: true });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith("Drafted words");
   } finally {
     view.unmount();
   }
+});
+
+it("leaves only the working reply when an older server stores the proposal", async () => {
+  const drafts = new Map([["working", "My reply"]]);
+  device.current.fetch.mockImplementation(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (init?.method === "POST") {
+      drafts.set("proposal", "Drafted words");
+      return Response.json({ draftId: "proposal" }, { status: 202 });
+    }
+    if (init?.method === "DELETE") {
+      expect(path).toBe("/drafts/proposal/conditional");
+      expect(new URL(url).searchParams.get("ifContentRevision")).toBe("a".repeat(64));
+      drafts.delete("proposal");
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ body: drafts.get("proposal"), contentRevision: "a".repeat(64) });
+  });
+  const view = mount(tree({ body: "My reply" }));
+  try {
+    await act(async () => { button(view, pricedReply)!.click(); });
+    expect([...drafts.keys()]).toEqual(["working"]);
+    act(() => { button(view, Copy.draftAiGenerated)!.click(); });
+    expect(onChange).toHaveBeenCalledWith("Drafted words");
+    drafts.delete("working"); // The normal Send uses the working reply.
+    expect([...drafts.keys()]).toEqual([]);
+  } finally {
+    view.unmount();
+  }
+});
+
+it.each(["purchase", "read"] as const)("keeps a paid reply when its %s returns after the composer closes", async (step) => {
+  const drafts = new Map([["working", "My reply"]]);
+  const waiting = Promise.withResolvers<Response>();
+  const receipt = Response.json({ draftId: "proposal" }, { status: 202 });
+  const stored = () => Response.json({ body: drafts.get("proposal"), contentRevision: "a".repeat(64) });
+  device.current.fetch.mockImplementation(async (_url, init) => {
+    if (init?.method === "POST") {
+      drafts.set("proposal", "Drafted words");
+      return step === "purchase" ? waiting.promise : receipt;
+    }
+    if (init?.method === "DELETE") {
+      drafts.delete("proposal");
+      return new Response(null, { status: 204 });
+    }
+    return step === "read" ? waiting.promise : stored();
+  });
+  const view = mount(tree({ body: "My reply" }));
+  await act(async () => { button(view, pricedReply)!.click(); });
+  expect(device.current.fetch).toHaveBeenCalledTimes(step === "purchase" ? 1 : 2);
+  view.unmount();
+  await act(async () => { waiting.resolve(step === "purchase" ? receipt : stored()); });
+  expect(drafts.get("proposal")).toBe("Drafted words");
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it("can cancel the offer and still use Draft from text", async () => {
@@ -92,7 +147,7 @@ it("can cancel the offer and still use Draft from text", async () => {
     await act(async () => { button(view, Copy.draftAiConfirm)!.click(); });
     expect(new URL(device.current.fetch.mock.calls[0]![0]).pathname).toBe("/drafts/from-text");
     expect(JSON.parse(String(device.current.fetch.mock.calls[0]![1]?.body))).toEqual({
-      text: "My own notes", inReplyToMessageId: "current",
+      text: "My own notes", inReplyToMessageId: "current", proposalOnly: true,
     });
   } finally {
     view.unmount();
@@ -108,7 +163,7 @@ it("discloses full conversation sharing separately and waits for that explicit p
     await act(async () => { button(view, Copy.draftAiFullConfirm)!.click(); });
     expect(new URL(device.current.fetch.mock.calls[0]![0]).pathname).toBe("/drafts/from-text");
     expect(JSON.parse(String(device.current.fetch.mock.calls[0]![1]?.body))).toEqual({
-      text: "My own notes", inReplyToMessageId: "current", fullConversation: true,
+      text: "My own notes", inReplyToMessageId: "current", proposalOnly: true, fullConversation: true,
     });
   } finally {
     view.unmount();
@@ -116,9 +171,13 @@ it("discloses full conversation sharing separately and waits for that explicit p
 });
 
 it("keeps typed words in the editor while making an explicitly requested draft available", async () => {
+  device.current.fetch.mockResolvedValueOnce(Response.json({
+    proposal: { mailboxId: "mailbox", subject: "Re: A letter", body: "Drafted words", html: null, rationale: "A reply" },
+  }));
   const view = mount(tree({ body: "Keep this reply" }));
   try {
     await act(async () => { button(view, pricedReply)!.click(); });
+    expect(device.current.fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(["/messages/current/draft"]);
     expect(onChange).not.toHaveBeenCalled();
     act(() => { button(view, Copy.draftAiGenerated)!.click(); });
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -173,7 +232,7 @@ it("keeps the admitted request's protection when another action is tapped before
       button(view, Copy.draftAiFromText)!.click();
     });
     expect(device.current.fetch.mock.calls.map(([url]) => new URL(url).pathname))
-      .toEqual(["/messages/current/draft", "/drafts/proposal"]);
+      .toEqual(["/messages/current/draft", "/drafts/proposal", "/drafts/proposal/conditional"]);
     expect(onChange).not.toHaveBeenCalled();
   } finally {
     view.unmount();
@@ -193,6 +252,26 @@ it("restores the authored formatting when switching back from the suggestion", a
     expect(onChange).toHaveBeenLastCalledWith("Formatted reply", bodyRuns);
   } finally {
     view.unmount();
+  }
+});
+
+it("reopens the author's words from the draft after the composer remounts", async () => {
+  const onAlternate = vi.fn();
+  const first = mount(tree({ body: "My own words", onAlternate }));
+  try {
+    await act(async () => { button(first, pricedReply)!.click(); });
+    act(() => { button(first, Copy.draftAiGenerated)!.click(); });
+  } finally {
+    first.unmount();
+  }
+  const alternate = onAlternate.mock.lastCall?.[0];
+  expect(alternate).toEqual({ shown: "draft", text: "My own words", html: "" });
+  const reopened = mount(tree({ body: "Drafted words", alternate, allowed: false }));
+  try {
+    act(() => { button(reopened, Copy.draftAiYourText)!.click(); });
+    expect(onChange).toHaveBeenLastCalledWith("My own words", null);
+  } finally {
+    reopened.unmount();
   }
 });
 

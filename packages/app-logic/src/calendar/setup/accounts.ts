@@ -18,6 +18,25 @@ export interface CalendarAccount {
   readonly calendars: readonly CalendarRecord[];
 }
 
+/**
+ * Words of a temporary failure: the worker retries them quietly with back-off and keeps the last good calendars and
+ * events, so they are no fault a person must act on. A connection that keeps failing reads `failing` and says it is
+ * behind; it never says why in these words.
+ */
+const TEMPORARY: ReadonlySet<string> = new Set<CalendarSyncFault>([
+  "throttled",
+  "unavailable",
+  "timeout",
+  "connection_failed",
+  "no_service",
+  "unknown",
+]);
+
+/** The word a person is shown: none for a temporary failure. */
+function faultToShow(errorCode: CalendarSyncFault | null): CalendarSyncFault | null {
+  return errorCode === null || TEMPORARY.has(errorCode) ? null : errorCode;
+}
+
 /** iCloud is a CalDAV server our server knows by its host. */
 const ICLOUD = /(^|\.)icloud\.com$/i;
 
@@ -29,7 +48,7 @@ export function wayOfConnection(c: CalendarConnectionRecord): CalendarWay {
 function stateOf(c: CalendarConnectionRecord): AccountState {
   if (c.status === "removing") return "removing";
   if (c.status === "reconnect") return "signedOut";
-  return c.status === "failing" || c.errorCode !== null ? "failing" : "inStep";
+  return c.status === "failing" || faultToShow(c.errorCode) !== null ? "failing" : "inStep";
 }
 
 /** Every connection, oldest first, with its own calendars in the order the mirror holds them. */
@@ -43,7 +62,7 @@ export function accountsOf(
       connection,
       way: wayOfConnection(connection),
       state: stateOf(connection),
-      fault: connection.errorCode,
+      fault: faultToShow(connection.errorCode),
       calendars: calendars.filter((k) => k.connectionId === connection.id),
     }));
 }

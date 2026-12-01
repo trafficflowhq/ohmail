@@ -118,9 +118,12 @@ export function useThreadWalk({
         newestFirst,
         bodyChanged,
         line,
+        last: landing !== undefined && !newestFirst && pinned === list.current.length - 1,
       });
       landingTop.current = landing ? position.top : null;
       if (standsDown) {
+        // The reply takes the column's end: no room is kept under it, so nothing resizes while the person scrolls.
+        scroller.style.removeProperty(LANDING_ROOM);
         readingAnchor.current = null;
         anchorPending.current = false;
       } else rememberReadingAnchor(landing ? (pin.current ?? undefined) : reading?.id);

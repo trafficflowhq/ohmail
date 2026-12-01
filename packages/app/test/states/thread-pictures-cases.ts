@@ -1,7 +1,9 @@
 /**
- * THE OPENED LETTER STAYS ON THE READING LINE WHILE THE LETTERS ABOVE IT GET THEIR PICTURES, in a real browser
+ * THE OPENED LETTER STAYS WHERE IT LANDED WHILE THE LETTERS ABOVE IT GET THEIR PICTURES, in a real browser
  * (`thread-pictures-page.tsx`): a long conversation of framed replies, the embedded pictures arriving one part at a
- * time after the open, as the engine delivers them. The gap is read after each frame is painted (a task posted from
+ * time after the open, as the engine delivers them. A newest letter taller than the column stands on the reading
+ * line; a shorter one waits there until it is measured and then rests on the action panel, as a hand scroll to the
+ * end leaves it. The gap is read after each frame is painted (a task posted from
  * the frame's callback runs once that frame is drawn): a plain frame callback reads the layout before the column's
  * own observer has corrected it, which no person ever sees.
  */
@@ -24,7 +26,10 @@ const WIDTHS = [
   { width: 1100, height: 800, device: "desktop" },
   { width: 390, height: 844, device: "phone" },
 ] as const;
-type Painted = { t: number; gap: number };
+/** `gap`: the letter's top under the reading line; `end`: its end above the panel; `ready`: its body is measured. */
+type Painted = { t: number; gap: number; end: number; ready: boolean };
+/** Far enough above the panel for its own clearance, and no room left empty under the letter. */
+const RESTS = { min: 0, max: 64 };
 
 const svg = (w: number, h: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#7a8"/></svg>`;
@@ -56,9 +61,15 @@ async function open(browser: Browser, view: { width: number; height: number }, q
         head && getComputedStyle(head).position === "sticky"
           ? head.getBoundingClientRect().bottom
           : port.getBoundingClientRect().top;
+      const foot = document.querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot')!;
       painted.push({
         t: Math.round(performance.now() - start),
         gap: letter.getBoundingClientRect().top - line,
+        end: foot.getBoundingClientRect().top - letter.getBoundingClientRect().bottom,
+        ready:
+          letter.hasAttribute("data-body-ready") &&
+          (letter.querySelector("iframe") === null || letter.querySelector("[data-own-end]") !== null) &&
+          letter.querySelector("[data-body-pending]") === null,
       });
     };
     const tick = () => {
@@ -91,6 +102,21 @@ const show = (gaps: Painted[]) =>
     .slice(0, 12)
     .map((p) => `${p.t}ms ${Math.round(p.gap)}`)
     .join(", ");
+const showEnds = (gaps: Painted[]) =>
+  gaps
+    .filter((p, i) => i === 0 || Math.abs(p.end - gaps[i - 1]!.end) > 1 || p.ready !== gaps[i - 1]!.ready)
+    .slice(0, 12)
+    .map((p) => `${p.t}ms ${Math.round(p.end)}${p.ready ? "" : " (measuring)"}`)
+    .join(", ");
+/** The frames from the first one that drew the letter measured. */
+const measured = (gaps: Painted[]) =>
+  gaps.slice(
+    Math.max(
+      0,
+      gaps.findIndex((p) => p.ready),
+    ),
+  );
+const worstEnd = (gaps: Painted[], at: number) => Math.max(...gaps.map((p) => Math.abs(p.end - at)));
 
 export function threadPictureCases() {
   describe("the opened letter while the letters above get their pictures", () => {
@@ -118,7 +144,7 @@ export function threadPictureCases() {
             ),
           ),
         )(
-          "stays on the reading line at $width in $face with pictures $consent while batches arrive above",
+          "rests a short newest letter on the panel at $width in $face with pictures $consent while batches arrive above",
           async ({ width, height, device, face, consent }) => {
             const page = await open(
               browser,
@@ -143,7 +169,22 @@ export function threadPictureCases() {
               expect(world.earliest, "the earliest letter is thousands of pixels tall").toBeGreaterThan(3000);
               expect(world.newest, "the newest letter is shorter than the column").toBeLessThan(world.view);
               expect(above.length, "picture batches arrived above the opened letter").toBeGreaterThan(2);
-              expect(worst(gaps, LINE_GAP), `painted gaps: ${show(gaps)}`).toBeLessThanOrEqual(2);
+              const rest = measured(gaps);
+              const at = rest[0]!.end;
+              expect(rest.length, "frames drew the measured letter").toBeGreaterThan(10);
+              expect(
+                at,
+                `the letter's end rests just above the panel: ${showEnds(gaps)}`,
+              ).toBeGreaterThanOrEqual(RESTS.min);
+              expect(at, `no room stands empty under the letter: ${showEnds(gaps)}`).toBeLessThanOrEqual(
+                RESTS.max,
+              );
+              // Batches above never move it: every frame draws it resting on the panel, or, once its own picture
+              // has grown it past the room between the reading line and the panel, on the reading line.
+              const elsewhere = rest.filter(
+                (p) => Math.abs(p.end - at) > 2 && Math.abs(p.gap - LINE_GAP) > 2,
+              );
+              expect(elsewhere, `painted ends: ${showEnds(gaps)}; gaps: ${show(gaps)}`).toEqual([]);
             } finally {
               await page.close();
             }
@@ -178,14 +219,21 @@ export function threadPictureCases() {
         );
 
         it.each(WIDTHS)(
-          "paints a short newest letter on the reading line from its first frame at $width",
+          "holds a short newest letter on the reading line until it is measured, then rests it on the panel for good at $width",
           async ({ width, height, device }) => {
             const page = await open(browser, { width, height }, `device=${device}&lat=0`);
             try {
               await page.waitForTimeout(3_000);
               const gaps = await painted(page);
               expect(gaps.length).toBeGreaterThan(10);
-              expect(worst(gaps, LINE_GAP), `painted gaps: ${show(gaps)}`).toBeLessThanOrEqual(2);
+              const waiting = gaps.filter((p) => !p.ready);
+              if (waiting.length > 0)
+                expect(worst(waiting, LINE_GAP), `painted gaps: ${show(gaps)}`).toBeLessThanOrEqual(2);
+              const rest = measured(gaps);
+              const at = rest.at(-1)!.end;
+              expect(at, `painted ends: ${showEnds(gaps)}`).toBeGreaterThanOrEqual(RESTS.min);
+              expect(at, `painted ends: ${showEnds(gaps)}`).toBeLessThanOrEqual(RESTS.max);
+              expect(worstEnd(rest, at), `painted ends: ${showEnds(gaps)}`).toBeLessThanOrEqual(2);
             } finally {
               await page.close();
             }

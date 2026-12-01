@@ -36,8 +36,13 @@ const { CLOUD_WIRE } = await import("../app/(product)/mailbox/draft-reply-wire")
 const { ApiError } = await import("../app/api-client");
 type Control = NonNullable<ReturnType<typeof useDraftReply>>;
 
-/** Mounted over the wire a host hands: the web's unless a case names another. No wire at all is the last describe's. */
-function mount(wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"> = CLOUD_WIRE) {
+/**
+ * Mounted over the wire a host hands: the web's unless a case names another. No wire at all is the last describe's.
+ * `placed`: what the composer answers for a draft handed to it (true: its words stand in the composer).
+ */
+function mount(
+  wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"> = CLOUD_WIRE, owner?: string, placed?: boolean,
+) {
   host = document.createElement("div");
   document.body.appendChild(host);
   const drafts: Array<{ draft: { text: string; html: string }; messageId: string }> = [];
@@ -45,7 +50,11 @@ function mount(wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"
 
   function Harness() {
     control = useDraftReply({
-      onDraft: (draft, messageId) => drafts.push({ draft, messageId }), wire, t: useTranslations(),
+      onDraft: (draft, messageId) => {
+        drafts.push({ draft, messageId });
+        return placed;
+      },
+      owner, wire, t: useTranslations(),
     })!;
     return <p>{control.phase}{control.preview}</p>;
   }
@@ -147,6 +156,7 @@ describe("one press is one purchase", () => {
       method: "POST",
       headers: { "Idempotency-Key": "key-1-1111-1111-1111-111111111111" },
       onDraftPreview: expect.any(Function),
+      body: { proposalOnly: true },
     });
     // The draft is READ, not waited for on the mirror — the row exists by the time 202 lands.
     expect(fetchMock).toHaveBeenNthCalledWith(2, "/drafts/d1");
@@ -154,6 +164,27 @@ describe("one press is one purchase", () => {
       { draft: { text: "Thursday works.", html: "<p>Thursday works.</p>" }, messageId: "m1" },
     ]);
     expect(h.control.phase).toBe("closed");
+  });
+
+  it("a draft whose words stand in the composer lets go of the row its purchase wrote; one held elsewhere keeps it", async () => {
+    for (const placed of [true, false, undefined]) {
+      fetchMock.mockReset();
+      const h = mount(CLOUD_WIRE, undefined, placed);
+      fetchMock
+        .mockResolvedValueOnce({ draftId: "d1" })
+        .mockResolvedValueOnce({ body: "Thursday works.", html: "" })
+        .mockResolvedValueOnce(undefined);
+      act(() => { h.control.press("m1", typed("thursday?")); });
+      await flush();
+      await flush();
+      const deletes = fetchMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === "DELETE");
+      expect({ placed, handed: h.drafts.length, deletes }).toEqual({
+        placed, handed: 1, deletes: placed === true ? [["/drafts/d1", { method: "DELETE" }]] : [],
+      });
+      act(() => { root?.unmount(); });
+      root = null;
+      host.remove();
+    }
   });
 
   it("REUSES the key when the same press is pressed again after a failure", async () => {
@@ -277,6 +308,49 @@ describe("draft from your text: one press, one purchase", () => {
   const asked = () => fetchMock.mock.calls.filter((c) => String(c[0]) === "/drafts/from-text");
   const keyOf = (c: unknown[]) => (c[1] as { headers: Record<string, string> }).headers["Idempotency-Key"];
 
+  it("opens the generated version of a new letter in the working editor without creating a second draft", async () => {
+    const h = mount();
+    const proposal = { mailboxId: "studio", subject: "Plans", body: "Bring the maps.", html: "<p>Bring the maps.</p>", rationale: "notes" };
+    fetchMock.mockResolvedValueOnce({ proposal });
+    act(() => {
+      if (h.control.letter === "none") throw new Error("Expected a drafter");
+      h.control.letter({ mailboxId: "studio", subject: "Plans", text: "Ask about maps." }, typed("Ask about maps."));
+    });
+    await flush();
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/drafts/from-text"]);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toMatchObject({ proposalOnly: true });
+    expect(h.drafts).toEqual([{
+      draft: { text: proposal.body, html: proposal.html, aiDraft: true }, messageId: h.control.letterId,
+    }]);
+  });
+
+  it("saves the purchased proposal under the original account when the person deliberately leaves the letter", async () => {
+    const { bindApiOwner } = await import("../app/api-client");
+    bindApiOwner("original-owner", "original-family");
+    try {
+      const h = mount(CLOUD_WIRE, "original-owner");
+      const proposal = { mailboxId: "studio", subject: "Plans", body: "Bring the maps.", html: null, rationale: "notes" };
+      let finish!: () => void;
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ proposal }); }));
+      fetchMock.mockResolvedValueOnce({ id: "parked" });
+      act(() => {
+        if (h.control.letter === "none") throw new Error("Expected a drafter");
+        h.control.letter({ mailboxId: "studio", subject: "Plans", text: "Ask about maps." }, typed("Ask about maps."));
+        h.control.moved(h.control.letterId);
+      });
+      await act(async () => finish());
+      expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/drafts/from-text", "/drafts"]);
+      expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+        expectedOwner: "original-owner", expectedFamily: "original-family",
+        body: { mailboxId: "studio", subject: "Plans", body: "Bring the maps.", rationale: "notes" },
+      });
+      expect(h.control.notice).toBe(messages.draftReply.letterLeft);
+      expect(h.drafts).toEqual([]);
+    } finally {
+      bindApiOwner(null);
+    }
+  });
+
   it("sends the person's words with the letter they answer and one key, then reads the draft and hands it over", async () => {
     const h = mount(CLOUD_WIRE);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -288,7 +362,7 @@ describe("draft from your text: one press, one purchase", () => {
     expect(asked()).toHaveLength(1);
     const [, init] = asked()[0]! as [string, { method: string; body: unknown }];
     expect(init.method).toBe("POST");
-    expect(init.body).toEqual({ text: "noon ok, bring the glaze", inReplyToMessageId: "m1" });
+    expect(init.body).toEqual({ text: "noon ok, bring the glaze", inReplyToMessageId: "m1", proposalOnly: true });
     expect(keyOf(asked()[0]!)).toBe("key-1-1111-1111-1111-111111111111");
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(["/drafts/from-text", "/drafts/d1"]);
     expect(h.drafts).toEqual([{ draft: { text: "Noon suits me.", html: "" }, messageId: "m1" }]);
@@ -343,7 +417,7 @@ describe("draft from your text: one press, one purchase", () => {
       "key-2-2222-2222-2222-222222222222",
       "key-3-3333-3333-3333-333333333333",
     ]);
-    expect((asked()[2]![1] as { body: unknown }).body).toEqual({ text: "my words", inReplyToMessageId: "m2" });
+    expect((asked()[2]![1] as { body: unknown }).body).toEqual({ text: "my words", inReplyToMessageId: "m2", proposalOnly: true });
     // Nothing retried by itself: four presses, four purchases asked, one draft read.
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual([
       "/drafts/from-text", "/drafts/from-text", "/drafts/from-text", "/drafts/from-text", "/drafts/d4",

@@ -217,6 +217,7 @@
     "capacityCta": "Put me on the list",
     "rail_verify": "Email",
     "sentContinuing": "Your address is confirmed. Continuing here…",
+    "sentResent": "Sent. The old link no longer works.",
     "verifyResend": "Send a new link",
     "verifyResent": "Sent",
     "verifyRecheck": "I confirmed it",

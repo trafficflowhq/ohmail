@@ -28,12 +28,15 @@ export interface FirstRunInput {
   /** The route's words: a first run, a re-run (`again`) or an add (`add`), and the mailbox it names. */
   readonly how: "run" | "again" | "add";
   readonly word: string | null;
+  readonly list: boolean;
   /** A dialog for the second factor stands here. */
   readonly factor: boolean;
   /** Leave the stage; the route goes back to the app. */
   leave(): void;
   /** Point the run at a mailbox: `replace` for the row an add just made, `push` for one the person chose. */
   name(mailboxId: MailboxId, how: "replace" | "push"): void;
+  /** Open the add-mailbox run while keeping this setup's connected list available on return. */
+  addMailbox(): void;
 }
 
 export interface FirstRun {
@@ -55,6 +58,7 @@ export interface FirstRun {
   readonly acts: StageActions;
   readonly rerun: boolean;
   readonly add: boolean;
+  readonly list: boolean;
   /** Which destructive verb asks in the foot, if one does. */
   readonly confirm: "cancel" | "restart" | null;
   setConfirm(next: "cancel" | "restart" | null): void;
@@ -122,6 +126,7 @@ function useStageEffects(e: {
 export function useFirstRun(input: FirstRunInput): FirstRun {
   const { verbs, door, ground, how } = input;
   const add = how === "add";
+  const list = input.list;
   const rerun = how === "again";
   const rows = ground.rows;
   const found = subjectOf(rows, input.word, add ? "add" : "run");
@@ -225,6 +230,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     acts,
     rerun,
     add,
+    list,
     confirm,
     setConfirm,
     forgetRefused,

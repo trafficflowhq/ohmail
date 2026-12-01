@@ -6,7 +6,9 @@
 import { useRef, type RefObject } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { MOVE_TARGETS, type MoveTarget } from "@ohmail/app-logic/press/actions";
-import { EndDot, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
+import { EndDot, Menu, MenuItem, MenuNote, MenuRule } from "@ohmail/ui/base";
+import { MovePickerFolders } from "@ohmail/ui/mail";
+import { useFolderMovePicker } from "../folder/move-into.js";
 import { useText } from "../text/index.js";
 
 const ICON = {
@@ -38,6 +40,11 @@ export function OhboxMoveAsk({
       ? t("bar.screenTitle", { senders: plan.senders, place: place(panel.dest) })
       : undefined;
   const asked = panel?.kind === "screen" ? t("bar.screenTo") : t("moveLabel");
+  /* Move (not Screening) offers the folders of the picked letters' mailbox too: one act, one Undo. */
+  const folders = useFolderMovePicker(panel?.kind === "move" ? model.pickedIds : [], () => {
+    close();
+    model.clearPicked();
+  });
   return (
     <>
       <Menu
@@ -64,6 +71,12 @@ export function OhboxMoveAsk({
             {panel?.kind === "screen" && to === "screened" ? t("bar.screenOut") : place(to)}
           </MenuItem>
         ))}
+        {folders && panel?.kind === "move" ? (
+          <>
+            <MenuRule />
+            <MovePickerFolders find={folders.find} folders={folders.folders} onMove={folders.choose} />
+          </>
+        ) : null}
       </Menu>
       <Menu
         portal={phone}

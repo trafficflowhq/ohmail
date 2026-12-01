@@ -98,7 +98,7 @@ const NO_DRAFTER: NotOffered = {
   moved: NOTHING,
   restore: NOTHING,
 };
-const NO_DRAFT_CHROME = { control: NO_DRAFTER, pending: null, resolve: NOTHING };
+const NO_DRAFT_CHROME = { control: NO_DRAFTER };
 
 /**
  * SEND + DONE, offered per letter by the engine's one rule, asked of the letters as the Ohbox shows them and never of

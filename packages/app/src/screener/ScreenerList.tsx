@@ -25,16 +25,11 @@ import { useEntered, useFrame, useSelectionBar } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useCursorRowInView } from "../place-list/ListColumn.js";
-import {
-  segmentOf,
-  useScreener,
-  useScreenerAbove,
-  useScreenerBeside,
-  type ScreenerSegment,
-} from "./contract.js";
+import { segmentOf, useScreenerAbove, useScreenerBeside, type ScreenerSegment } from "./contract.js";
 import { BulkDecision } from "./asks/BulkDecision.js";
 import { Unsubscribe } from "./asks/Unsubscribe.js";
 import { Empty } from "./list/Empty.js";
+import { ScreenedFind, ScreenedNone, useScreenedSearch } from "./list/Find.js";
 import { Head } from "./list/Head.js";
 import { Junk } from "./list/Junk.js";
 import { QuarantineMove } from "./list/QuarantineMove.js";
@@ -77,8 +72,7 @@ export function useStanding(place: string, sub: string | null): void {
   useEffect(() => () => standing(null), [standing]);
 }
 
-function useScreenerList({ route, plan, keysHere }: PaneProps) {
-  const model = useScreener();
+function useScreenerList({ route, plan, keysHere }: PaneProps, model: ScreenerState) {
   const beside = useScreenerBeside();
   const above = useScreenerAbove();
   const { commands } = useFrame();
@@ -214,8 +208,9 @@ function OnSheet({ phone, picking, children }: { phone: boolean; picking: boolea
 }
 
 export function ScreenerList(pane: PaneProps) {
+  const found = useScreenedSearch(segmentOf(pane.route.sub) === "screened");
   const { t, segment, go, phoneWindow, listScroller, setShelfPicked, view, junk, junkView, quarantine } =
-    useScreenerList(pane);
+    useScreenerList(pane, found.model);
   const junkOn = junk !== null;
   const [providerOpen, setProviderOpen] = useState(false);
   const providerReady =
@@ -228,12 +223,11 @@ export function ScreenerList(pane: PaneProps) {
   useEffect(() => {
     if (segment !== "spam") setProviderOpen(false);
   }, [segment]);
-  const model = useScreener();
   const selection = useRowSelection(view.rows.map(viewSender), segment);
   const contact = useRowContact();
   const selected = view.rows.filter((row) => selection.ids.includes(viewSender(row).id));
   const verbs =
-    segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(model, segment, selected, t);
+    segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(found.all, segment, selected, t);
   const foot = <SelectionFoot selection={selection} verbs={verbs} />;
   const asks = (
     <>
@@ -317,14 +311,15 @@ export function ScreenerList(pane: PaneProps) {
             ) : (
               <>
                 <Tools view={view} touch={pane.plan.pointer === "coarse"} />
+                <ScreenedFind search={found} />
                 <Rows view={view} scroller={listScroller} selection={selection} contact={contact} />
-                <Empty view={view} />
+                <ScreenedNone search={found} empty={<Empty view={view} />} />
                 {segment === "waiting" ? <Tail /> : null}
               </>
             )}
           </OnSheet>
         </PullScroll>
-        <Applying progress={model.applying} />
+        <Applying progress={found.all.applying} />
       </div>
       {foot}
       {contact.card}

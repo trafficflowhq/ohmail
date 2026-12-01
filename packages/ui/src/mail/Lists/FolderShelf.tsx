@@ -23,7 +23,26 @@ export interface ShelfFolder {
   current?: boolean;
   /** A row is being dragged and this folder takes it; `over` while the pointer is on it. */
   drop?: "ready" | "over";
+  /** What a dragged letter dropped on it is filed into: the folder's id, its mailbox and its path. */
+  target?: FolderTarget;
 }
+
+/** A folder as a dragged letter finds it under the pointer. */
+export interface FolderTarget {
+  id: string;
+  mailbox: string;
+  name: string;
+}
+
+/** The box a dragged letter finds a folder by: it draws nothing. */
+export const folderTargetOf = (target: FolderTarget | undefined) =>
+  target
+    ? {
+        "data-rail-folder": target.id,
+        "data-rail-folder-mailbox": target.mailbox,
+        "data-rail-folder-name": target.name,
+      }
+    : {};
 
 export interface FolderShelfProps {
   /** The line that shuts and opens the group: "Folders". */
@@ -80,10 +99,14 @@ export function FolderShelf(props: FolderShelfProps) {
             return (
               <Fragment key={folder.id}>
                 {folder.menuButton ? (
-                  <div className="oh-foldershelf-row">
+                  <div className="oh-foldershelf-row" {...folderTargetOf(folder.target)}>
                     {entry}
                     {folder.menuButton}
                   </div>
+                ) : folder.target ? (
+                  <span className="oh-foldershelf-target" {...folderTargetOf(folder.target)}>
+                    {entry}
+                  </span>
                 ) : (
                   entry
                 )}

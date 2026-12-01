@@ -423,7 +423,7 @@ describe("the level table — one place, and these are the numbers", () => {
 
   it("pins each level's longest edge and JPEG quality", () => {
     expect(IMAGE_QUALITY_RULES).toEqual({
-      low: { maxEdge: 1600, quality: 0.72 },
+      low: { maxEdge: 1280, quality: 0.72 },
       medium: { maxEdge: 2048, quality: 0.82 },
       high: { maxEdge: 3200, quality: 0.92 },
       original: null,
@@ -438,9 +438,9 @@ describe("the level table — one place, and these are the numbers", () => {
   });
 
   it("fits the longest edge and never enlarges", () => {
-    expect(fitWithin(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
-    expect(fitWithin(3000, 4000, 1600)).toEqual({ width: 1200, height: 1600 });
-    expect(fitWithin(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+      expect(fitWithin(4000, 3000, 1280)).toEqual({ width: 1280, height: 960 });
+      expect(fitWithin(3000, 4000, 1280)).toEqual({ width: 960, height: 1280 });
+      expect(fitWithin(800, 600, 1280)).toEqual({ width: 800, height: 600 });
   });
 });
 
@@ -462,7 +462,7 @@ describe("a JPEG at the default level", () => {
     expect(hasExif(out)).toBe(false);
 
     // Fitted to the level's longest edge, at the level's quality, as a JPEG.
-    expect(jpegDims(out)).toEqual({ width: 1600, height: 1200 });
+    expect(jpegDims(out)).toEqual({ width: 1280, height: 960 });
     expect(encodeCalls).toHaveLength(1);
     expect(encodeCalls[0]!.type).toBe("image/jpeg");
     expect(encodeCalls[0]!.quality).toBe(IMAGE_QUALITY_RULES.low!.quality);
@@ -479,10 +479,18 @@ describe("a JPEG at the default level", () => {
     }
   });
 
+  it("makes Low measurably smaller than Medium for a large photo", async () => {
+    installCodec();
+    const low = await compressImage(photo(), "low");
+    installCodec();
+    const medium = await compressImage(photo(), "medium");
+    expect(low.bytes).toBeLessThan(medium.bytes);
+  });
+
   it("draws at the canvas's own size — no crop, no letterbox", async () => {
     await compressImage(photo(), "low");
-    expect(encodeCalls[0]!.canvas).toEqual({ width: 1600, height: 1200 });
-    expect(encodeCalls[0]!.drawn).toEqual({ width: 1600, height: 1200 });
+    expect(encodeCalls[0]!.canvas).toEqual({ width: 1280, height: 960 });
+    expect(encodeCalls[0]!.drawn).toEqual({ width: 1280, height: 960 });
   });
 });
 
@@ -503,7 +511,7 @@ describe("orientation is baked into the pixels", () => {
 
     const result = await compressImage(file, "low");
     expect(result.compressed).toBe(true);
-    expect(jpegDims(await bytesOf(result.blob))).toEqual({ width: 1200, height: 1600 });
+    expect(jpegDims(await bytesOf(result.blob))).toEqual({ width: 960, height: 1280 });
     // …and the tag that used to carry the rotation is gone, because the pixels carry it now.
     expect(hasExif(await bytesOf(result.blob))).toBe(false);
   });
@@ -521,7 +529,7 @@ describe("PNG stays PNG", () => {
     expect(isPngBytes(out)).toBe(true);
     expect(isJpegBytes(out)).toBe(false);
     expect(result.blob.type).toBe("image/png");
-    expect(pngDims(out)).toEqual({ width: 1600, height: 1200 });
+    expect(pngDims(out)).toEqual({ width: 1280, height: 960 });
   });
 
   it("a small PNG is kept — canvas PNG is lossless, so there is nothing to win", async () => {
@@ -675,9 +683,9 @@ describe("a browser that cannot do it sends the original — never an error", ()
       expect(result.compressed).toBe(true);
       expect(encodeCalls).toHaveLength(1);
       expect(encodeCalls[0]!.path).toBe("element");
-      expect(encodeCalls[0]!.canvas).toEqual({ width: 1600, height: 1200 });
+      expect(encodeCalls[0]!.canvas).toEqual({ width: 1280, height: 960 });
       expect(encodeCalls[0]!.quality).toBe(IMAGE_QUALITY_RULES.low!.quality);
-      expect(jpegDims(await bytesOf(result.blob))).toEqual({ width: 1600, height: 1200 });
+      expect(jpegDims(await bytesOf(result.blob))).toEqual({ width: 1280, height: 960 });
     } finally {
       proto.getContext = realGetContext;
       proto.toBlob = realToBlob;

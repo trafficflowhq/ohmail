@@ -8,6 +8,7 @@ import type { Route } from "../../frame/contract.js";
 export interface RunWords {
   readonly how: "run" | "again" | "add";
   readonly word: string | null;
+  readonly list: boolean;
 }
 
 export function runWordsOf(route: Route): RunWords {
@@ -15,5 +16,6 @@ export function runWordsOf(route: Route): RunWords {
   return {
     how: words.how === "again" ? "again" : words.how === "add" ? "add" : "run",
     word: words.mailbox ?? null,
+    list: words.list === "1",
   };
 }

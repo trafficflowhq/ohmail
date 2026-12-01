@@ -120,6 +120,7 @@
     "themeLight": "Theme: Light",
     "themeDark": "Theme: Dark",
     "themeAuto": "Theme: Auto",
+    "themeAutoNow": "{scheme, select, dark {Theme: Auto, follows the system (dark now)} other {Theme: Auto, follows the system (light now)}}",
     "cycleLayout": "Switch layout (Zero / classic)",
     "resurfaceSel": "Resurface selection",
     "footNavigate": "navigate",

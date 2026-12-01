@@ -1,7 +1,8 @@
 import { and, desc, eq, exists, isNull, ne, not, sql } from "drizzle-orm";
 import {
   autoReplyByUsWhere, mailboxes, messageBodies, messageInstances, messages,
-  draftAttemptKey, draftFromTextAttemptKey, modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent, reverseCharge,
+  claimIdempotencyKey, draftAttemptKey, draftFromTextAttemptKey, modelConsentGate, ModelConsentWithdrawn,
+  readManagedModelConsent, reverseCharge, settleIdempotencyKey,
   type IdempotencyKey, type ReverseChargeFact, type ReverseChargeResult,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -18,9 +19,9 @@ import {
   createLogger, inSentFolderSql, plainTextToOutboundBody, searchBodyOf, ModelDeclinedError, MAX_DRAFT_THREAD_MESSAGES, NO_LETTER,
   type DraftCallOptions, type DraftContext, type DraftInput, type DraftPort, type DraftResult,
 } from "@trafficflow/core/mail";
-import type { DraftFromTextBody, UntrustedBody } from "@ohmail/wire";
+import type { CreateDraftBody, DraftFromTextBody, DraftProposal, DraftProposalAnswer, UntrustedBody } from "@ohmail/wire";
 import { usageLines } from "./ai-usage-lines.js";
-import { bridgeTx, type ServiceContext } from "./context.js";
+import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { refuseAiSpend } from "./ai-refusal.js";
 import { DraftsService, DRAFT_SUBJECT_MAX_CHARS, type DraftCreateIdempotency } from "./drafts-service.js";
@@ -182,13 +183,13 @@ export interface DraftFromMessageDeps {
   idempotency?: DraftCreateIdempotency;
 }
 
-interface DraftWork {
+interface DraftWork<T> {
   window: ReturnType<typeof draftWindow>;
   input: DraftInput;
   mailboxId: string;
   meta: Record<string, string>;
   keyOf: () => string;
-  store: (result: DraftResult, idempotency?: DraftCreateIdempotency) => Promise<{ draft: { id: string }; seq: number }>;
+  store: (result: DraftResult, idempotency?: DraftCreateIdempotency) => Promise<T>;
 }
 
 /**
@@ -223,6 +224,22 @@ export class DraftingService {
     messageId: string,
     deps: DraftFromMessageDeps,
   ): Promise<{ draftId: string; seq: number }> {
+    return this.fromMessage(ctx, messageId, deps, ({ body, html, ...proposal }, context, idempotency) =>
+      this.writeDraft(ctx, { ...proposal, ...context, ...(html ? { html } : { body }) }, idempotency));
+  }
+
+  async proposeFromMessage(ctx: ServiceContext, messageId: string, deps: DraftFromMessageDeps): Promise<DraftProposalAnswer> {
+    return this.fromMessage(ctx, messageId, deps, (proposal, _context, idempotency) =>
+      this.storeProposal(ctx, proposal, idempotency));
+  }
+
+  private async fromMessage<T>(
+    ctx: ServiceContext,
+    messageId: string,
+    deps: DraftFromMessageDeps,
+    store: (proposal: DraftProposal, context: Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">,
+      idempotency?: DraftCreateIdempotency) => Promise<T>,
+  ): Promise<T> {
     // Measured from the TOP with `Date.now()`, not `ctx.now()`: a frozen test clock would switch
     // the window off silently — the screener's `admissionDeadline` rule.
     const window = draftWindow(this.opts.invocationBudgetMs, Date.now(), this.opts.admission);
@@ -264,14 +281,13 @@ export class DraftingService {
       // makes the two parts unable to disagree. An empty promotion stores a plain draft.
       store: (result, idempotency) => {
         const promoted = plainTextToOutboundBody(result.body);
-        return this.drafts.create(ctx, {
+        return store({
           mailboxId: target.mailboxId,
-          threadId: target.threadId ?? null,
-          inReplyToMessageId: target.id,
           subject: result.subject,
-          ...(promoted.html ? { html: promoted.html } : { body: result.body }),
+          body: promoted.html ? promoted.text : result.body,
+          html: promoted.html || null,
           rationale: result.rationale,
-        }, { idempotency });
+        }, { threadId: target.threadId ?? null, inReplyToMessageId: target.id }, idempotency);
       },
     });
   }
@@ -287,6 +303,47 @@ export class DraftingService {
     body: UntrustedBody<DraftFromTextBody>,
     deps: DraftFromMessageDeps,
   ): Promise<{ draftId: string; seq: number }> {
+    return this.fromText(ctx, body, deps, ({ html, body: text, ...draft }, context, idempotency) =>
+      this.writeDraft(ctx, { ...draft, ...context, ...(html ? { html } : { body: text }) }, idempotency));
+  }
+
+  async proposeFromText(
+    ctx: ServiceContext,
+    body: UntrustedBody<DraftFromTextBody>,
+    deps: DraftFromMessageDeps,
+  ): Promise<DraftProposalAnswer> {
+    return this.fromText(ctx, body, deps, (proposal, _context, idempotency) =>
+      this.storeProposal(ctx, proposal, idempotency));
+  }
+
+  private async storeProposal(ctx: ServiceContext, proposal: DraftProposal, idempotency?: DraftCreateIdempotency) {
+    const response = { proposal };
+    // Keep the purchase replayable under the same mailbox erasure fence as a saved draft.
+    return withAccountTx(ctx, async (tx) => {
+      if (idempotency) {
+        const save = idempotency.pending ? settleIdempotencyKey : claimIdempotencyKey;
+        const saved = await save(tx, {
+          accountId: ctx.accountId, key: idempotency.key, requestHash: idempotency.requestHash,
+          responseStatus: idempotency.responseStatus, responseJson: response, seq: null, now: ctx.now(),
+        });
+        if (!saved) throw new IdempotencyRaceLost(ctx.accountId, idempotency.key);
+      }
+      return response;
+    }, { mailboxId: proposal.mailboxId });
+  }
+
+  private async writeDraft(ctx: ServiceContext, body: CreateDraftBody, idempotency?: DraftCreateIdempotency) {
+    const { draft, seq } = await this.drafts.create(ctx, body, { idempotency });
+    return { draftId: draft.id, seq };
+  }
+
+  private async fromText<T>(
+    ctx: ServiceContext,
+    body: UntrustedBody<DraftFromTextBody>,
+    deps: DraftFromMessageDeps,
+    store: (proposal: DraftProposal, context: Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">,
+      idempotency?: DraftCreateIdempotency) => Promise<T>,
+  ): Promise<T> {
     const window = draftWindow(this.opts.invocationBudgetMs, Date.now(), this.opts.admission);
     // 1. The words, and the body's other fields, each its type or a 400.
     const raw = (body ?? {}) as Record<string, unknown>;
@@ -335,13 +392,13 @@ export class DraftingService {
       },
       store: (result, idempotency) => {
         const promoted = plainTextToOutboundBody(result.body);
-        return this.drafts.create(ctx, {
+        return store({
           mailboxId: where,
-          ...(letter !== null ? { inReplyToMessageId: letter.id, threadId: letter.threadId ?? null } : {}),
           subject: subject ?? result.subject,
-          ...(promoted.html ? { html: promoted.html } : { body: result.body }),
+          body: promoted.html ? promoted.text : result.body,
+          html: promoted.html || null,
           rationale: result.rationale,
-        }, { idempotency });
+        }, letter === null ? {} : { inReplyToMessageId: letter.id, threadId: letter.threadId ?? null }, idempotency);
       },
     });
   }
@@ -370,11 +427,11 @@ export class DraftingService {
    * store and the usage release. `keyOf` names the attempt in the ledger (asked only when metered);
    * `meta` rides on every ledger call and log line.
    */
-  private async chargedDraft(
+  private async chargedDraft<T>(
     ctx: ServiceContext,
     deps: DraftFromMessageDeps,
-    o: DraftWork,
-  ): Promise<{ draftId: string; seq: number }> {
+    o: DraftWork<T>,
+  ): Promise<T> {
     // Validate the mailbox and refund store before claiming the key or charging.
     if (deps.credits && !deps.obligations) {
       throw new ServiceError(
@@ -401,9 +458,9 @@ export class DraftingService {
     }
   }
 
-  private async runDraft(
-    ctx: ServiceContext, deps: DraftFromMessageDeps, o: DraftWork, attemptKey: string | null, receipt: DraftReceipt | null,
-  ): Promise<{ draftId: string; seq: number }> {
+  private async runDraft<T>(
+    ctx: ServiceContext, deps: DraftFromMessageDeps, o: DraftWork<T>, attemptKey: string | null, receipt: DraftReceipt | null,
+  ): Promise<T> {
     const { window, input, meta } = o;
     let paid = false;
     /** The attempt THIS request charged, or null. The port's `attempt` is the refund memory. */
@@ -564,7 +621,7 @@ export class DraftingService {
       }
     };
 
-    let stored: { draft: { id: string }; seq: number };
+    let stored: T;
     try {
       stored = await o.store(result, receipt?.idempotency ?? deps.idempotency);
     } catch (err) {
@@ -576,7 +633,7 @@ export class DraftingService {
     // 7. The usage, now that the draft is durable.
     await sendUsage();
 
-    return { draftId: stored.draft.id, seq: stored.seq };
+    return stored;
   }
 
   /**

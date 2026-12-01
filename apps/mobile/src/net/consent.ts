@@ -1,3 +1,4 @@
+import type { DraftProposal } from "@ohmail/wire";
 import { CONSENT_SETTINGS_PATH } from "@ohmail/app-logic/consent/consent-wire";
 import { screenerAcknowledgementsOf, type ScreenerAcknowledgement } from "@ohmail/app-logic/consent/screener-acknowledgements";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
@@ -475,7 +476,7 @@ type DraftSession = Pick<ConnectedSession, "fetch" | "standalone"> & { profile: 
 export function phoneDraftWire(session: DraftSession | null, allowed = true): DraftReplyWire | "none" {
   if (session === null || session.standalone || !allowed) return "none";
   const base = requestBase(session);
-  const read = async (path: string, init?: RequestInit): Promise<Record<string, unknown>> => {
+  const request = async (path: string, init?: RequestInit): Promise<unknown> => {
     const response = await session.fetch(base + path, init);
     const wire: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -484,29 +485,51 @@ export function phoneDraftWire(session: DraftSession | null, allowed = true): Dr
         status: response.status, code: typeof error?.code === "string" ? error.code : "internal",
       });
     }
+    return wire;
+  };
+  const read = async (path: string, init?: RequestInit): Promise<Record<string, unknown>> => {
+    const wire = await request(path, init);
     if (typeof wire !== "object" || wire === null || Array.isArray(wire)) throw new Error();
     return wire as Record<string, unknown>;
   };
+  const draftPath = (id: string) => "/drafts/" + encodeURIComponent(id);
+  const draftBody = (reply: Record<string, unknown>) => ({
+    ...(typeof reply.body === "string" ? { body: reply.body } : {}),
+    ...(typeof reply.html === "string" ? { html: reply.html } : {}),
+  });
   const buy = async (path: string, key: string, body?: object) => {
     const answer = await read(path, {
       method: "POST",
       headers: { ...(body ? { "Content-Type": "application/json" } : {}), "Idempotency-Key": key },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    if (typeof answer.draftId !== "string" || answer.draftId === "") throw new Error();
-    return { draftId: answer.draftId };
+    if (typeof answer.draftId === "string" && answer.draftId !== "") return { draftId: answer.draftId };
+    const proposal = answer.proposal as Partial<DraftProposal> | undefined;
+    if (typeof proposal?.mailboxId !== "string" || typeof proposal.subject !== "string"
+        || typeof proposal.body !== "string" || (proposal.html !== null && typeof proposal.html !== "string")
+        || typeof proposal.rationale !== "string") throw new Error();
+    return { proposal: {
+      mailboxId: proposal.mailboxId, subject: proposal.subject,
+      body: proposal.body, html: proposal.html, rationale: proposal.rationale,
+    } };
   };
   return {
     configured: () => true,
     create: (id, key, _onPreview, fullConversation) => buy("/messages/" + encodeURIComponent(id) + "/draft", key,
-      fullConversation ? { fullConversation: true } : undefined),
+      { proposalOnly: true, ...(fullConversation ? { fullConversation: true } : {}) }),
     fromText: (words, key) => buy("/drafts/from-text", key, words),
-    read: async (id) => {
-      const reply = await read("/drafts/" + encodeURIComponent(id));
-      return {
-        ...(typeof reply.body === "string" ? { body: reply.body } : {}),
-        ...(typeof reply.html === "string" ? { html: reply.html } : {}),
-      };
+    read: async (id) => draftBody(await read(draftPath(id))),
+    takeStoredProposal: async (id, current) => {
+      const path = draftPath(id);
+      const reply = await read(path);
+      if (!current()) return null;
+      if (typeof reply.body !== "string" || typeof reply.contentRevision !== "string"
+        || (typeof reply.createdAt === "string" && reply.createdAt !== reply.updatedAt)) throw new Error();
+      // A proposal someone opened and edited in Drafts belongs to that editor now.
+      const guard = new URLSearchParams({ ifContentRevision: reply.contentRevision });
+      await request(`${path}/conditional?${guard}`, { method: "DELETE" });
+      return draftBody(reply);
     },
+    discard: (id) => session.fetch(base + "/drafts/" + encodeURIComponent(id), { method: "DELETE" }),
   };
 }

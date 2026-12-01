@@ -88,7 +88,7 @@ export { ContactCard, ContactCardHeader, ContactDestinations } from "./Reading/C
 export type { ContactCardProps } from "./Reading/ContactCard.js";
 export { QuickLook } from "./Reading/QuickLook.js";
 export type { QuickLookProps } from "./Reading/QuickLook.js";
-export { MovePicker } from "./Lists/MovePicker.js";
+export { MovePicker, MovePickerFolders } from "./Lists/MovePicker.js";
 export type { MovePickerProps } from "./Lists/MovePicker.js";
 export { FolderFold } from "./Lists/FolderFold.js";
 export type { FolderFoldProps, FoldFolder } from "./Lists/FolderFold.js";

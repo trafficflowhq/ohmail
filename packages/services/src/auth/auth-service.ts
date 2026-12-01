@@ -1140,6 +1140,65 @@ export class AuthService extends SessionLifecycle {
     return { ok: true };
   }
 
+  /**
+   * Public signup resend. It deliberately accepts the same two credentials used to confirm a
+   * public signup, but always answers the same way and never reveals whether an address exists.
+   */
+  async resendVerificationPublic(
+    ctx: ServiceContext,
+    b: { email?: unknown; password?: unknown; locale?: unknown },
+  ): Promise<{ ok: true }> {
+    const mail = this.deps.mail;
+    if (!mail) return { ok: true };
+    const ip = (ctx.ip ?? "").trim();
+    if (ip.length > 0) {
+      const claimed = await reserveIpSlot(asTx(ctx), this.keys, {
+        namespace: "verify:ip",
+        ip,
+        now: ctx.now(),
+        max: this.cfg.maxPublicRegistrationsPerWindow,
+        windowMs: this.cfg.failureWindowMs,
+      });
+      if (!claimed) return { ok: true };
+    }
+    const email = requireEmail(b.email);
+    const password = requireField(b.password, "password");
+    if ([...password].length > PASSWORD_MAX_LENGTH) return { ok: true };
+    const key = isCredentialKey(email) ? email : null;
+    const [user] = await bridgeTx(keyedCredentialDb(ctx, key))
+      .select().from(users).where(eq(users.email, key ?? "")).limit(1);
+    const owner = user ? credentialContext(ctx, user.accountId) : ctx;
+    const db = asTx(owner);
+    const [cred] = await db.select().from(credentials)
+      .where(eq(credentials.userId, user?.id ?? NO_USER)).limit(1);
+    const valid = await this.deps.passwordHasher.verify(
+      password,
+      cred?.passwordHash ?? await decoyHashFor(this.deps.passwordHasher),
+    );
+    if (!user || !cred || !valid || user.emailVerifiedAt !== null) return { ok: true };
+    const liveBefore = await db.select({ id: loginTokens.id }).from(loginTokens).where(and(
+      eq(loginTokens.userId, user.id),
+      eq(loginTokens.purpose, EMAIL_VERIFY_PURPOSE),
+      isNull(loginTokens.consumedAt),
+      gt(loginTokens.expiresAt, ctx.now()),
+    ));
+    const issued = await mail.issueEmailVerification(owner, {
+      userId: user.id,
+      to: user.email,
+      locale: mailLocaleOf(b.locale),
+    });
+    if (issued.status === "sent" && liveBefore.length > 0) {
+      await this.inTransaction(owner, async (txCtx) => {
+        const tx = asTx(txCtx);
+        await tx.update(loginTokens).set({ consumedAt: txCtx.now() }).where(and(
+          inArray(loginTokens.id, liveBefore.map(({ id }) => id)),
+          isNull(loginTokens.consumedAt),
+        ));
+      }, { fence: { accountId: user.accountId, onErased: () => undefined } });
+    }
+    return { ok: true };
+  }
+
   /** The public answer is independent of account existence and mail delivery. */
   async requestPasswordReset(ctx: ServiceContext, b: { email?: unknown; locale?: unknown }): Promise<void> {
     const email = requireEmail(b.email);

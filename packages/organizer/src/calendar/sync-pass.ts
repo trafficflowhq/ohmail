@@ -484,7 +484,8 @@ async function settleConnection(
 ): Promise<CalendarSyncOutcome> {
   const fault = faultWord(reason);
   const registrationRefused = fault === "sign_in_refused" && signIn?.tradeRefusal()?.reason === fault;
-  const timing = registrationRefused ? "unavailable" : fault;
+  // A listing that offers no calendars, like a refused registration, is a passing failure: retried quietly, never failing at once.
+  const timing = registrationRefused || fault === "no_service" ? "unavailable" : fault;
   let act = WORD_PLAN[timing];
   if (act === "calendar_day" || act === "calendar_retry") act = "connection_day";
   const now = deps.clock.now();

@@ -23,10 +23,19 @@ export function useReplyViewport(sheet: RefObject<HTMLElement | null>): void {
     if (!port || !run || typeof ResizeObserver !== "function") return;
 
     let settling = Boolean(port.closest("[data-read-column]"));
+    /* Only what the person writes brings the reply back: a resize while they read the letters above leaves them
+       there. The typing's own resize is observed in the frame that draws it; the mark ends with the next one. */
+    const win = editor.ownerDocument.defaultView;
+    let typed = false;
+    const onInput = (): void => {
+      typed = true;
+      win?.requestAnimationFrame(() => win.requestAnimationFrame(() => (typed = false)));
+    };
+    editor.addEventListener("input", onInput);
     const watch = new ResizeObserver(() => {
       if (port.closest("[data-writing-keyboard]")) return;
       if (settling) scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
-      else if (editor.contains(editor.ownerDocument.activeElement)) {
+      else if (typed && editor.contains(editor.ownerDocument.activeElement)) {
         // The reply grows upwards while typing. Once capped, only its text scrolls.
         scrollIntoViewProgrammatically(editor.querySelector(".oh-composer-editor") ?? editor, {
           block: "nearest",
@@ -49,6 +58,7 @@ export function useReplyViewport(sheet: RefObject<HTMLElement | null>): void {
     return () => {
       release();
       watch.disconnect();
+      editor.removeEventListener("input", onInput);
     };
   }, [sheet]);
 }

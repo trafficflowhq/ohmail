@@ -1404,3 +1404,72 @@ it.each([510, 844])(
   },
   30_000,
 );
+
+it.each([false, true])(
+  "scrolls the conversation above an open reply with the wheel over the reply's text (writing: %s)",
+  async (writing) => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?state=draft&inline=reply`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const port = page.locator("[data-reading-scroll]");
+      const text = page.locator(".rd-reply .oh-composer-scroll");
+      if (writing) {
+        await page.locator(".oh-lettertext[contenteditable=true]").click();
+        await page.keyboard.type("Tuesday works.");
+      }
+      await port.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      const end = await port.evaluate((el) => el.scrollTop);
+      expect(end, "the letter above the reply runs past the column").toBeGreaterThan(300);
+      const box = (await text.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, -300);
+      await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBe(end - 300);
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBe(end);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
+it("leaves the conversation where the person scrolled it when the open reply's writing box resizes", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${ORIGIN}/?state=draft&inline=reply`);
+    await page.locator('html[data-ready="1"]').waitFor();
+    const port = page.locator("[data-reading-scroll]");
+    const editor = page.locator(".oh-lettertext[contenteditable=true]");
+    await editor.click();
+    await editor.press("End");
+    for (let i = 0; i < 30; i++) await page.keyboard.press("Enter");
+    await page.keyboard.type("The last line of a long reply.");
+    await port.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const box = (await port.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 120);
+    await page.mouse.wheel(0, -400);
+    await expect
+      .poll(() => port.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+      .toBe(400);
+    const read = await port.evaluate((el) => el.scrollTop);
+    // The window grows: the writing box, capped by the window's height, grows with it.
+    const before = await page.locator(".rd-reply .oh-composer-editor").evaluate((el) => el.clientHeight);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await expect
+      .poll(() => page.locator(".rd-reply .oh-composer-editor").evaluate((el) => el.clientHeight))
+      .toBeGreaterThan(before);
+    await page.evaluate(
+      () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+    expect(await port.evaluate((el) => el.scrollTop), "the letters stay where the person reads").toBe(read);
+  } finally {
+    await page.close();
+  }
+}, 30_000);

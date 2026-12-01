@@ -24,7 +24,7 @@ import { FRAME_WORDS } from "../support/frame-words.js";
 const dropped: { target: RailDropTarget; ids: readonly string[] }[] = [];
 const ran: string[] = [];
 /** A letter in the Ohbox's folder. */
-const letter = { folder: "INBOX", triage: null, labels: [] } as unknown as EngineMessage;
+const letter = { mailboxId: "mb", folder: "INBOX", triage: null, labels: [] } as unknown as EngineMessage;
 const source: DragSource = {
   ids: ["m1"],
   messages: [letter],
@@ -297,4 +297,28 @@ describe("an engine replaced during a row gesture", () => {
       expect(ghostAfterReplacement).toBeNull();
     },
   );
+
+  it("a release over one of the person's folders runs the list's verb with that folder; a folder of another mailbox takes nothing", async () => {
+    mount();
+    const box = (id: string, mailbox: string, name: string) => {
+      const el = document.createElement("span");
+      Object.assign(el.dataset, { railFolder: id, railFolderMailbox: mailbox, railFolderName: name });
+      const inner = document.createElement("button");
+      el.append(inner);
+      document.body.append(el);
+      return inner;
+    };
+    const clients = box("f1", "mb", "Clients");
+    const elsewhere = box("f2", "mb2", "Clients");
+    await dragOver(elsewhere);
+    await pointer("pointerup", window, 60, 60);
+    expect(dropped).toEqual([]);
+    await dragOver(clients);
+    await pointer("pointerup", window, 60, 60);
+    expect(dropped).toEqual([
+      { target: { kind: "folder", folderId: "f1", mailboxId: "mb", name: "Clients" }, ids: ["m1"] },
+    ]);
+    clients.parentElement!.remove();
+    elsewhere.parentElement!.remove();
+  });
 });

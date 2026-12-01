@@ -33,7 +33,7 @@ import {
   type DeleteIntent, type HeldVerb,
 } from "./delete-intents.js";
 import { onLocalStorageChanged } from "../storage/durable.js";
-import { UNDO_MS } from "./undo-window.js";
+import { LATE_ANSWER_MS, UNDO_MS } from "./undo-window.js";
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
 
 export { UNDO_MS };
@@ -287,6 +287,8 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
        thing to be told. A refusal outranks it when a selection has both outcomes. */
     let waiting = 0;
     let moved = 0;
+    /* The success said only while it is the moment the press was done: a late one would pop up out of nowhere. */
+    const sentAt = clock();
     const settled = () => {
       outstanding -= 1;
       if (outstanding > 0) return;
@@ -294,7 +296,9 @@ export function createDeleteUndo(deps: DeleteUndoDeps): DeleteUndo {
       if (refused > 0 && trashless === refused && deps.copy.noTrash) { deps.toast(deps.copy.noTrash); return; }
       if (refused > 0) { deps.toast(say(deps.copy.failed, deps.copy.failedMany, refused)); return; }
       if (waiting > 0 && deps.copy.queued) { deps.toast(say(deps.copy.queued, deps.copy.queuedMany, waiting)); return; }
-      if (deps.copy.pending !== undefined && moved > 0) deps.toast(say(deps.copy.deleted, deps.copy.deletedMany, moved));
+      if (deps.copy.pending !== undefined && moved > 0 && clock() - sentAt <= LATE_ANSWER_MS) {
+        deps.toast(say(deps.copy.deleted, deps.copy.deletedMany, moved));
+      }
     };
     for (const messageId of ids) {
       const answered = () => { if (answering.delete(messageId)) publish(); };

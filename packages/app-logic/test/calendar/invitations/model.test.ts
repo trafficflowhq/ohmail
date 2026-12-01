@@ -90,6 +90,17 @@ describe("the invitations' groups", () => {
     expect(groups).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
   });
 
+  it("does not ask for answers on shared calendars, even for an outside organizer", () => {
+    const g = groupsOf([invitation("shared", "20261118")], [calendarOf({ access: "writer" })]);
+    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
+  });
+
+  it("uses a provider-reported answer on every invitation surface", () => {
+    const g = groupsOf([invitation("answered-elsewhere", "20261118", { mailAnswer: "accepted" })]);
+    expect(g.toAnswer).toEqual([]);
+    expect(g.answered[0]?.answer).toBe("accepted");
+  });
+
   it("lists a repeating invitation once, at its first occurrence from today, in date order", () => {
     const g = groupsOf([
       invitation("later", "20261125", { title: "Later" }),
@@ -125,20 +136,13 @@ describe("the invitations' groups", () => {
     expect(moved?.recordId).toBe("weekly-moved");
   });
 
-  it("says who invites, where the answer waits, and whether its calendar can only be looked at", () => {
+  it("leaves a read-only shared calendar as a notice, without an answer", () => {
     const g = groupsOf(
       [invitation("a", "20261118", { title: "A", place: "Hall 2" })],
       [calendarOf({ access: "reader" })],
       () => ({ waiting: "device" }),
     );
-    expect(g.toAnswer[0]).toMatchObject({
-      organizer: "Marco",
-      waiting: "device",
-      viewOnly: true,
-      connectionStopped: false,
-      place: "Hall 2",
-      when: { first: "2026-11-18", allDay: false, startMinute: 540, endMinute: 570 },
-    });
+    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
     const stopped = groupsOf(
       [invitation("b", "20261118")],
       undefined,

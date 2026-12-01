@@ -66,6 +66,7 @@ export type UnboundCall =
   | "POST /auth/step-up/webauthn/verify"
   | "POST /auth/verify-email"
   | "POST /auth/verify-email/resend"
+  | "POST /auth/verify-email/resend-public"
   // apps/webapp/app/(product)/mailbox/calendar-oauth.ts
   | "POST /calendar/oauth/google/complete"
   | "POST /calendar/oauth/google/start"

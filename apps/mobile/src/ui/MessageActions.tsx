@@ -8,7 +8,7 @@
  * envelope, Forward always (a `no_forward` message asks once), the read slot holds one of its
  * three faces. The composer offers drafting through its paired server when the account allows it.
  */
-import type { StayedWhy, RuleEntity as WorldRule } from "@ohmail/wire";
+import type { DraftReplyAlternate, StayedWhy, RuleEntity as WorldRule } from "@ohmail/wire";
 import { SCREENER_ACKNOWLEDGEMENTS } from "@ohmail/app-logic/consent/screener-acknowledgements";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ThreadRead } from "./reader-seen";
@@ -1479,6 +1479,11 @@ export function ComposeSheet({
   const [tools, setTools] = useState<"attachment" | "emoji" | "format" | "more" | null>(null);
   const [formatOpen, setFormatOpen] = useState(false);
   const selection = useRef<{ start: number; end: number } | null>(null);
+  const [replyAlternate, setReplyAlternate] = useState<DraftReplyAlternate | null>(() => {
+    if (!draft) return null;
+    const held = letterSession()?.door.letterOf(draft.id);
+    return draft.replyAlternate ?? (held?.revision === draft.revision ? held?.replyAlternate ?? null : null);
+  });
   const [{ body, runs }, setWords] = useState<{ body: string; runs: Run[] | null }>(() => {
     const seed = draft?.body ?? prefill?.body ?? "";
     return { body: seed, runs: draft?.html ? runsOf(seed, draft.html) : null };
@@ -1493,6 +1498,7 @@ export function ComposeSheet({
   };
   const html = runs === null ? undefined : markupOf(runs) ?? null;
   const rich = html === undefined ? {} : { html };
+  const alternate = replyAlternate === null ? {} : { replyAlternate };
   const formatting = (mark: Mark) => {
     if (phase !== "idle") return;
     const range = selection.current;
@@ -1630,7 +1636,7 @@ export function ComposeSheet({
   const rebase = (r: { draftId: string | null; revision?: string; key?: string | null }): void => { base.current = baseAfter(base.current, r); };
   /** What the bound row last held from this sheet — the seed until the first save. */
   const saved = useRef<string | null>(draft ? wordsOf({
-    ...draft, ...storedRecipients, subject: storedSubject, replyRecipientsEdited, replySubjectEdited,
+    ...draft, ...alternate, ...storedRecipients, subject: storedSubject, replyRecipientsEdited, replySubjectEdited,
   }) : null);
   /** The last press was refused, and which sentence it earned — said in the sheet, see `send-failed.ts`. */
   const [failNote, setFailNote] = useState<FailedSendCopy | null>(null);
@@ -1654,7 +1660,7 @@ export function ComposeSheet({
   const sendSurface = w.actions.sendSurface();
   const attachCap = phoneAttachCap(w.mailboxes.rows, sendFrom ?? "", sendSurface);
   const letterWords = {
-    mode, messageId: m?.id ?? null, mailboxId, fromEdited, ...storedRecipients, subject: storedSubject, body, ...rich,
+    mode, messageId: m?.id ?? null, mailboxId, fromEdited, ...storedRecipients, subject: storedSubject, body, ...rich, replyAlternate,
     replyRecipientsEdited: replyRecipientsEdited || undefined, replySubjectEdited: replySubjectEdited || undefined,
   };
   /* THE LETTER ON THE PHONE'S DISK as it is written (`compose/letter-keeper.ts`): half a second after
@@ -1702,7 +1708,7 @@ export function ComposeSheet({
     keeper?.edit({ ...letterWords, envelope: replyDefaults ?? keeper.current().envelope });
     // The words are the change; the keeper reads the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to, subject, body, copies.cc, copies.bcc, mailboxId, fromEdited, replyRecipientsEdited, replySubjectEdited, replyTo, replyCc, replyTitle, html]);
+  }, [to, subject, body, copies.cc, copies.bcc, mailboxId, fromEdited, replyRecipientsEdited, replySubjectEdited, replyTo, replyCc, replyTitle, html, replyAlternate]);
   const { pictureQuality } = usePrefs();
   /* AN ATTACHED FILE OPENS from its bytes in hand: a picture or a PDF in the reader's own preview, over
      this sheet; anything else in another app, as the reader's tiles do. */
@@ -1784,6 +1790,7 @@ export function ComposeSheet({
   const onScreen = wordsOf(letterWords);
   /* PAST THE DRAFT LIMIT no save can land (the server's 413): said while typing, never autosaved. */
   const tooLong = draftOverCeiling(body, html);
+  const alternateTooLong = replyAlternate !== null && draftOverCeiling(replyAlternate.text, replyAlternate.html);
   /* By presence, not identity: the route builds the seed per render, and a new object must not reset the timer. */
   const bound = draft !== undefined;
   /** The snapshot a quiet save is carrying — one in flight per snapshot. */
@@ -1804,7 +1811,7 @@ export function ComposeSheet({
     const saving = autosaveKeep(saved, onScreen, () => w.actions.draftKeep({
       mode: m !== null ? mode : "new", messageId: m?.id ?? null,
       mailboxId, to: addressed ? keptRecipients(to) : [], ...(addressed ? copiesToKeep(copies) : {}),
-      subject, body, ...rich, files: 0, draftId, quiet: true, ...keptOnRow, ...forwardEnvelope, ...keptReplyEdits,
+      subject, body, ...rich, ...alternate, files: 0, draftId, quiet: true, ...keptOnRow, ...forwardEnvelope, ...keptReplyEdits,
       revision: baseFor(base.current, draftId), waited: waitedFor(base.current, draftId), forked: () => setForked(true),
       rebind: setDraftId, row: (r) => { if (r.draftId !== null) { row = r.draftId; latestDraft.current = row; } rebase(r); },
     })).then(() => { if (saved.current === snapshot) keeper?.saved(row, snapshot, baseFor(base.current, row)); }).catch(() => undefined).finally(() => {
@@ -2024,7 +2031,7 @@ export function ComposeSheet({
     keeper?.markKeep(target);
     return {
       mode, messageId: m?.id ?? null, mailboxId, to: addressed ? keptRecipients(to) : [],
-      ...(addressed ? copiesToKeep(copies) : {}), subject, body, ...rich, files, dropped, draftId: target,
+      ...(addressed ? copiesToKeep(copies) : {}), subject, body, ...rich, ...alternate, files, dropped, draftId: target,
       quiet: target !== null, ...keptOnRow, ...forwardEnvelope, ...keptReplyEdits,
       revision: baseFor(base.current, target), waited: waitedFor(base.current, target),
       row: (r) => {
@@ -2080,11 +2087,12 @@ export function ComposeSheet({
          are kept too, except standalone, whose engine already wrote them into a row. */
       const target = latestDraft.current;
       const worth = target !== null ? saved.current !== onScreen
-        : worthKeeping({ fresh, subject, body, files }) || hasEnvelopeEdits(letterWords, keptRecipients);
+        : replyAlternate !== null || worthKeeping({ fresh, subject, body, files }) || hasEnvelopeEdits(letterWords, keptRecipients);
       const cancelOwed = cancelUnreachable && !alreadySent && !w.standalone;
       const over = dropped > 0 ? [] : keeper?.overKeepLimit() ?? [];
       const act = keepAct({
-        phase, worth, filesOver: over.length, armed: keepNote === "files" && dropped === 0, tooLong, cancelOwed,
+        phase, worth, filesOver: over.length, armed: keepNote === "files" && dropped === 0,
+        tooLong: tooLong || alternateTooLong, cancelOwed,
       });
       if (act === "close") {
         // Nothing worth a row, or discarded: the letter goes; a bound draft's or a send's stays.
@@ -2172,8 +2180,8 @@ export function ComposeSheet({
       const files = keeper?.current().files.length ?? 0;
       const target = latestDraft.current;
       const worth = target !== null ? saved.current !== onScreen
-        : worthKeeping({ fresh, subject, body, files }) || hasEnvelopeEdits(letterWords, keptRecipients);
-      if (unmountKeep({ phase, worth, keeping: keeping.current, tooLong }) === "keep") {
+        : replyAlternate !== null || worthKeeping({ fresh, subject, body, files }) || hasEnvelopeEdits(letterWords, keptRecipients);
+      if (unmountKeep({ phase, worth, keeping: keeping.current, tooLong: tooLong || alternateTooLong }) === "keep") {
         void w.actions.draftKeep({ ...keepRequest(files, 0), quiet: true }).then((kept) => {
           if (kept !== "kept") keeper?.keepAnswered(null);
         });
@@ -2331,7 +2339,7 @@ export function ComposeSheet({
             : bound && draftId !== null ? Copy.composeKeepTooLongBound(draftLimitLabel())
               : Copy.composeKeepTooLong(draftLimitLabel())}
       </Txt>
-    ) : tooLong ? (
+    ) : tooLong || alternateTooLong ? (
       /* Past the limit, while typing — the web's `compose.bodyTooLong`. */
       <Txt key="tooLong" variant="caption" tone="ink2" accessibilityRole="alert">
         {Copy.composeTooLong(draftLimitLabel())}
@@ -2751,6 +2759,7 @@ export function ComposeSheet({
           <PhoneDrafter body={body} bodyRuns={runs} subject={subject} mailboxId={sendFrom} messageId={m?.id ?? null}
             allowed={paperEditor && !forward && !laterInline && w.draftReplies === true}
             offerDraftReply={offerDraftReply}
+            alternate={replyAlternate} onAlternate={setReplyAlternate}
             blocked={phase !== "idle" || discardPending || later !== null} onChange={setDrafterBody}>
             {(draftSwitch, draftTool, draftNotice, draftSelected, fullDraftTool) => <>
           {/* The short-window form yields to the dock while its active input stays editable. */}

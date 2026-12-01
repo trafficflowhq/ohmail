@@ -54,6 +54,8 @@ export interface UnscreenedGroupDTO {
   total: number;
   /** False when `total` is a floor (the server's walk stopped at its bound); carried like `total`. */
   complete?: boolean;
+  /** True while more parts of this read are still to come, so `total` is still growing. */
+  reading?: boolean;
 }
 
 export type ScreenerWaitingDTO = ScreenerWaitingPageDTO | ScreenerWaitingSenderDTO;

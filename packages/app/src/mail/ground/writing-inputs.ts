@@ -147,18 +147,21 @@ function useWays(): Ways {
     setReplyTo(spot === `${MAIL_HOME}/` ? carried : null);
   }, [spot]);
 
-  const go = useStableCallback((to: ComposerPlace, how?: { readonly open: null }): void => {
-    if (windows?.current?.kind === "compose" && to !== "compose") {
-      windows.close();
-      return;
-    }
-    const place = PLACE_OF[to];
-    const at = routeNow.current;
-    /* Already there: the address is not written again (Back would then take two presses to leave). */
-    if (at.place === place && at.stage === null) return;
-    /* `open: null` named: the list is arrived at with no letter open, also where the place kept one. */
-    commands.go(how === undefined ? { place } : { place, open: null });
-  });
+  const go = useStableCallback(
+    (to: ComposerPlace, how?: { readonly open?: null; readonly replace?: true }): void => {
+      if (windows?.current?.kind === "compose" && to !== "compose") {
+        windows.close();
+        return;
+      }
+      const place = PLACE_OF[to];
+      const at = routeNow.current;
+      /* Already there: the address is not written again (Back would then take two presses to leave). */
+      if (at.place === place && at.stage === null) return;
+      /* `open: null` named: the list is arrived at with no letter open, also where the place kept one. */
+      const destination = how === undefined ? { place } : { place, open: null };
+      commands.go(destination, how?.replace === true ? { replace: true } : undefined);
+    },
+  );
   const showLetter = useStableCallback((letter: string): void => {
     /* One column: the reading column is the open letter, so a reply under a letter that is not open would stand
          unseen. Only a place that draws the reader can show it. At two columns the reply stands where the person is. */
@@ -167,6 +170,11 @@ function useWays(): Ways {
   });
   const openWithReply = useStableCallback((letter: EngineMessage): void => {
     const at = routeNow.current;
+    /* Drafts draws the letter of the reply it has open in its own reading column: the reply opens there. */
+    if (at.place === "drafts") {
+      setReplyTo(letter.id);
+      return;
+    }
     if (readerHere() || at.place === MAIL_HOME) {
       /* It stays on this place: nothing will close the reply, so it opens now, with its letter. */
       setReplyTo(letter.id);
@@ -175,13 +183,7 @@ function useWays(): Ways {
     }
     /* It walks to where a letter is read: the reply rides the walk, past the change of place that closes it. */
     rides.current = letter.id;
-    commands.go({
-      place: MAIL_HOME,
-      open: letter.id,
-      ...(at.place === "drafts" && columnsNow.current === 1
-        ? { words: { draftReturnLetter: letter.id } }
-        : {}),
-    });
+    commands.go({ place: MAIL_HOME, open: letter.id });
   });
   return { replyTo, setReplyTo, go, showLetter, openWithReply, atWrite: route.place === "write" };
 }

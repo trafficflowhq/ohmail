@@ -9,6 +9,7 @@
  */
 
 import { usePersistedChoice } from "../storage/persisted-ui.js";
+import { screenerIntentsArmed } from "../screener/screener-intents.js";
 import type { StorageScope } from "../storage/scope.js";
 import type { MailboxFacts } from "../mail-state/mail-state.js";
 import type { UnscreenedPileWire } from "@ohmail/wire";
@@ -26,11 +27,31 @@ export interface PileNoteOffer {
 /** The currently shown pile's offer, supplied by the account-scoped mail ground. */
 export const PileNoteContext = createContext<PileNoteOffer | null>(null);
 
-/** The engine's two pile calls. */
+/** The engine's two pile calls, and what tells a pile that decisions changed. */
 export interface PileNoteDoor {
   pileUnscreened(pile: UnscreenedPileWire): Promise<{ total: number; atLeast: boolean } | null>;
   screenPileUnscreened(pile: UnscreenedPileWire): Promise<number>;
+  subscribe?(listener: () => void): () => void;
+  read?(): { list<T>(type: string): readonly T[] };
+  waitingOnOrganizer?(): ReadonlyArray<{ state: string }>;
 }
+
+/** The rules as this device holds them, as one word that changes when a decision lands. */
+function rulesWord(door: PileNoteDoor): string {
+  const rules = door.read?.().list<{ id: string; updatedAt?: string }>("rule") ?? [];
+  let newest = "";
+  for (const r of rules) if ((r.updatedAt ?? "") > newest) newest = r.updatedAt ?? "";
+  return `${rules.length}:${newest}`;
+}
+
+/** A decision taken on this device that the server has not carried out yet: its count is about to change. */
+function decisionsOnTheirWay(door: PileNoteDoor, scope: StorageScope): boolean {
+  return (scope !== null && screenerIntentsArmed(scope))
+    || (door.waitingOnOrganizer?.() ?? []).some((w) => w.state !== "refused");
+}
+
+/** How long a pile waits after the rules change before it asks again. */
+const PILE_REASK_MS = 1000;
 
 /** What a press says afterwards: the count the server screened, none, or a failure. */
 export type PileNoteSaid = { kind: "moved"; count: number } | { kind: "none" } | { kind: "failed" };
@@ -89,6 +110,34 @@ export function usePileNote(
     return () => { reading.current += 1; };
   }, [shown, ask]);
 
+  /* A DECISION CHANGES THE COUNT. While one taken here is on its way the note says nothing (its press
+     would send the fresh decision back to the Screener), and once its rule lands the pile asks again. */
+  const [held, setHeld] = useState(() => decisionsOnTheirWay(door, scope));
+  useEffect(() => {
+    if (!shown || !door.subscribe) return;
+    let word = rulesWord(door);
+    let waits = decisionsOnTheirWay(door, scope);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const look = () => {
+      const now = rulesWord(door);
+      const still = decisionsOnTheirWay(door, scope);
+      setHeld(still);
+      if (now === word && (still || !waits)) { waits = still; return; }
+      // The count read while a decision was on its way is not this one's: nothing until the new answer.
+      if (waits && !still) setAnswer(null);
+      word = now;
+      waits = still;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; void ask(); }, PILE_REASK_MS);
+    };
+    look();
+    const stop = door.subscribe(look);
+    return () => {
+      stop();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [shown, door, scope, ask]);
+
   const screen = (): void => {
     if (!alive.current || !visible.current || pressing.current) return;
     pressing.current = true;
@@ -111,7 +160,7 @@ export function usePileNote(
   };
 
   const dismiss = usePileNoteDismissal(answer?.total, dismissedCount, setDismissedCount);
-  if (answer === null || dismiss === null) return null;
+  if (answer === null || dismiss === null || held) return null;
   return {
     count: answer.total,
     atLeast: answer.atLeast,

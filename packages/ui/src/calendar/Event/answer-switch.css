@@ -63,7 +63,8 @@
     background: var(--oh-ans-key-on);
     color: var(--on-pick);
   }
-  .oh-ans > .oh-ans-propose {
+  /* Named with its size: the button's own size and kind rules weigh the same, and the web may load its sheet later. */
+  .oh-ans > .oh-ans-propose[data-size] {
     --oh-ans-propose-gap: 6px;
     --oh-button-pad: 0 var(--s2);
     gap: var(--oh-ans-propose-gap);

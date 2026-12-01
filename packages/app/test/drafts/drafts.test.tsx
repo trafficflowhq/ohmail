@@ -4,7 +4,7 @@ import words from "../../messages/drafts.en.json" with { type: "json" };
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PressVerdict } from "@ohmail/client-engine";
-import { useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
+import { draftsOwed, useDraftsList, type DraftsDoor } from "@ohmail/app-logic/drafts";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import type { UndoToastOptions } from "@ohmail/app-logic/press/undo-door";
 import { PullContext } from "@ohmail/app-logic/session/pull-new-mail";
@@ -50,13 +50,15 @@ function Drafts(props: {
   door?: Partial<DraftsDoor>;
   open?: string | null;
   settled?: boolean;
+  /** What the mail facts say of the account, as the seat reads them. */
+  mail?: { owed: boolean; key: string };
   phone?: boolean;
 }) {
   const model = useDraftsList({
     drafts: props.drafts,
     scheduled: props.scheduled ?? [],
     settled: props.settled ?? true,
-    owed: false,
+    owed: props.mail ? draftsOwed(props.mail) : false,
     door: door(props.seen, props.door),
     report: (message, options) => props.seen.said.push({ message, options }),
     words: {
@@ -214,6 +216,16 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
     expect(
       screen.getAllByRole("paragraph").filter((paragraph) => paragraph.textContent === "No drafts"),
     ).toHaveLength(1);
+  });
+
+  it("says at once that it is empty while a mailbox import is still running, and loads only for its own first read", () => {
+    const seen = fresh();
+    const view = draw(<Drafts seen={seen} drafts={[]} mail={{ owed: true, key: "importing" }} />);
+    expect(document.body.textContent).not.toContain("Loading your drafts");
+    expect(document.body.textContent).toContain("No drafts");
+    view.unmount();
+    draw(<Drafts seen={seen} drafts={[]} mail={{ owed: true, key: "syncing" }} />);
+    expect(document.body.textContent).toContain("Loading your drafts");
   });
 
   it("speaks German", () => {

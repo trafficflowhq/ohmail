@@ -121,8 +121,10 @@ for (const size of SIZES) {
     }, 60_000);
 
     // The folder map and consent share the step, so Agree is its forward control.
+
     it("with the mouse: a click on Continue moves the step", async () => {
       const page = await setup(size.width, size.height);
+      expect(await page.getByText(t.windowLater, { exact: true }).count()).toBe(1);
       await button(page, t.agree).click({ timeout: 5000 });
       await expect.poll(() => stepOn(page), { message: "Agree moved no step", timeout: 5000 }).toBe(AI);
       await page.context().close();

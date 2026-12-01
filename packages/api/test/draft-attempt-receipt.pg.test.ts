@@ -109,6 +109,39 @@ describe.skipIf(!pgUp)("paid draft receipts", () => {
     expect(credits.spends.map(({ outcome }) => outcome.verdict)).toEqual(["ok", "ok"]);
   });
 
+  it("replays a paid proposal without buying it again or adding a draft to the account", async () => {
+    let finish!: () => void;
+    const writing = new Promise<void>((resolve) => { finish = resolve; });
+    const { db, session, mailboxId, credits, metered } = await setup({
+      async draft(_input, options) {
+        options?.onPreview?.("Bring the maps.");
+        await writing;
+        return { body: "Bring the maps.", subject: "Plans", rationale: "" };
+      },
+    }, false);
+    const buy = (accept: string) => app.handle(req("POST", "/drafts/from-text", {
+      bearer: session.token, headers: { Accept: accept, "Idempotency-Key": "paid-proposal" },
+      body: JSON.stringify({ mailboxId, text: "Ask about maps.", proposalOnly: true }),
+    }), { ...metered, session: null, idempotency: null });
+
+    const first = await buy("application/x-ndjson");
+    try {
+      const concurrent = await buy("application/json");
+      expect(concurrent.status).toBe(409);
+      expect((await concurrent.json()).error.code).toBe("idempotency_in_progress");
+    } finally {
+      finish();
+    }
+    const frames = (await first.text()).trim().split("\n").map((line) => JSON.parse(line));
+    const replay = await buy("application/json");
+    expect(replay.status).toBe(202);
+    const answer = await replay.json();
+    expect(answer).toMatchObject({ proposal: { mailboxId, body: "Bring the maps." } });
+    expect(frames[1]).toMatchObject({ type: "result", status: 202, body: answer });
+    expect(credits.spends).toHaveLength(1);
+    expect(await db.select({ id: drafts.id }).from(drafts).where(eq(drafts.accountId, session.accountId))).toEqual([]);
+  });
+
   it("recovers an expired pending receipt after a failed save without charging again", async () => {
     let calls = 0;
     const { db, clock, session, id, credits, metered } = await setup({

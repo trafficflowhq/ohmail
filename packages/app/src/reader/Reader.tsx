@@ -59,7 +59,7 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
     );
   /* The way back names where it goes, where the place has a word of its own. */
   const from =
-    route.words.draftReturnLetter === route.open
+    route.place === "drafts"
       ? drafts("title")
       : route.place === "search"
         ? search("title")
@@ -141,7 +141,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
-  const back = phone ? readerBack(from, text("reader")("back"), commands, route) : undefined;
+  const back = phone ? readerBack(from, text("reader")("back"), commands) : undefined;
   const calendarAction = useCalendarAction(opened, host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
   if (opened === null && state === "gone") return <GoneLetter back={back} />;
@@ -249,12 +249,8 @@ function threadSquares(
   return <Squares messages={messages} walk={walk} place={place} column={column} />;
 }
 
-function readerBack(from: string, fallback: string, commands: FrameCommands, route: Route): ReadingBack {
-  const onPress = () => {
-    if (route.words.draftReturnLetter === route.open) commands.go({ place: "drafts", open: null });
-    else commands.open(null);
-  };
-  return { word: from || undefined, label: from || fallback, onPress };
+function readerBack(from: string, fallback: string, commands: FrameCommands): ReadingBack {
+  return { word: from || undefined, label: from || fallback, onPress: () => commands.open(null) };
 }
 
 function useCalendarAction(letter: EngineMessage | null, enabled: boolean) {

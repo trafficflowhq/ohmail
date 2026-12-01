@@ -9,7 +9,7 @@
  * both versions in its local recovery buffer.
  * Nothing is asked of a server before the press.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ariaShortcut, useModGlyph, useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { DRAFT_REPLY_KEY } from "../keys.js";
 import { isRichEmpty, type RichValue } from "@ohmail/app-logic/writing/rich-text";
@@ -70,7 +70,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
   const w = useWriting();
   const beside = useWriteBeside();
   const [sharing, setSharing] = useState(false);
-  const { control, pending, resolve, noCredits } = w.draftReplyChrome;
+  const { control, noCredits } = w.draftReplyChrome;
   const here = control.messageId === messageId;
   const drafting = here && control.phase === "running";
   /* A draft for another letter is being written: this one waits, and says so. */
@@ -78,11 +78,6 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
   const waitingWord = control.messageId === control.letterId ? t("draft.waitingLetter") : t("draft.waiting");
   /* The person's own text and the draft beside it, as the composition keeps them for this reply. */
   const texts = control.own.get(messageId) ?? null;
-  /* A draft that landed over typed words takes their place; the press handed them, and the composition keeps them. */
-  const landed = pending !== null && pending.messageId === messageId ? pending : null;
-  useEffect(() => {
-    if (landed !== null) resolve("replace");
-  }, [landed, resolve]);
   const priced = beside.metered && noCredits !== true;
   const cost = priced ? t("draft.cost", { cost: control.cost }) : undefined;
   /* A draft on screen as it landed is drafted again from what it was made of; an edited one is the person's text. */
@@ -176,10 +171,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
     ),
     notice:
       here && control.notice !== null ? control.notice : noCredits === true ? t("draft.noCredits") : null,
-    tabs: ownTabs(t, texts, w.replyBody, (next, versions) => {
-      control.keep(versions);
-      w.onReplyBody(next);
-    }),
+    tabs: ownTabs(t, texts, w.replyBody, w.onReplyBody),
     drafting,
     preview: drafting ? control.preview : undefined,
   };

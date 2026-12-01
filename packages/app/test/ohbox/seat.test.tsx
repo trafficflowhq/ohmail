@@ -580,6 +580,34 @@ describe("the Ohbox's own seat, over the mail ground", () => {
     ]);
   });
 
+  it("Move on picked rows offers the mailbox's folders after the places, and a folder takes every picked letter with one Undo", async () => {
+    const folder = (id: string, name: string) => ({
+      id,
+      name,
+      mailboxId: "mb-1",
+      mailbox: "owner@example.invalid",
+    });
+    const { mail } = seat({
+      ownAddress: "owner@example.invalid",
+      more: { "folder:f1": folder("f1", "Clients"), "folder:f2": folder("f2", "Receipts 2026") },
+    });
+    await act(async () => undefined);
+    press("j");
+    press("x");
+    press("j");
+    press("x");
+    press("m");
+    const move = within(screen.getByRole("dialog", { name: "Move" }));
+    expect(move.getByRole("menuitem", { name: /News/ })).toBeTruthy();
+    fireEvent.click(move.getByRole("menuitem", { name: /Clients/ }));
+    await settle();
+    expect(sent(mail).sort()).toEqual(["move b Clients", "move c Clients"]);
+    await settle();
+    /* One sentence, one Undo for both letters. */
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /selected/ })).toBeNull();
+  });
+
   it("a Move that is not taken back sends the sender's rule when its window closes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const { mail } = seat({ room: "phone" });

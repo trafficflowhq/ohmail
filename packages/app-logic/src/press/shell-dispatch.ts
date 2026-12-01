@@ -36,6 +36,7 @@ import { useRoutingUndo } from "./routing-undo.js";
 import { usePressWatch, type PressWatch } from "./press-watch.js";
 import { useStableCallback } from "./stable-callback.js";
 import { createUndoDoor, type UndoClaim, type UndoToastFn } from "./undo-door.js";
+import { sayIfLate } from "./undo-window.js";
 import type { ScreenerReleaseWindow } from "./release-window.js";
 import type { StorageScope } from "../storage/scope.js";
 
@@ -604,7 +605,10 @@ export function useShellDispatch({
       const inverses = okSentence !== null ? inverseMutations(engine.verbRead(), mutation) : [];
       // The undo is armed at the press: a `z` before the answer is kept for its offer (`undo-door.ts`).
       const claim = inverses.length > 0 ? door.expect() : undefined;
-      const answered = dispatchPress(mutation, owner);
+      // An answer that is slow to come is said to be on its way, so its sentence never arrives unannounced.
+      const answered = okSentence === null
+        ? dispatchPress(mutation, owner)
+        : sayIfLate(dispatchPress(mutation, owner), () => toast(t("ohbox.pressStillRunning")));
       const parkShown = claim !== undefined && okSentence !== null && (owner === undefined || owner === engine)
         && showsPark(mutation, engine.verbRead()) && showParkUndo(okSentence, inverses, claim, answered.then(stands));
       return answered.then((out) => {

@@ -18,6 +18,7 @@ import type {
   CalendarSuggestionRecord,
 } from "@ohmail/wire";
 import { noticeClockOf, startMsOf } from "./ahead.js";
+import { shownAnswerOf } from "../invitations/model.js";
 
 export interface CalendarSampleInput {
   /** The presented calendar: each event with this device's waiting writes laid over (`port.events()`). */
@@ -45,18 +46,25 @@ function startOf(record: CalendarEventRecord, zone: string, zones: ZoneSource): 
 /** The calendar's part of a notice sample, with `before` the sample the caller compared last (or `null`). */
 export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSample | null): CalendarSample {
   const own = new Set(input.ownAddresses.map(addressOf));
-  const shown = new Set(input.calendars.filter((c) => c.shown === true).map((c) => c.id));
+  const shown = new Map(input.calendars.filter((c) => c.shown === true).map((c) => [c.id, c] as const));
   const invitations = new Set<string>();
   const standing = new Map<string, CalendarStanding>();
   const answers = new Map<string, readonly [number, number, number]>();
   for (const { record, waiting } of input.events) {
     // An invitation not shown yet, and anything on a calendar that is not shown, is in none of the four.
-    if (record.heldBack !== false || !shown.has(record.calendarId)) continue;
+    const calendar = shown.get(record.calendarId);
+    if (record.heldBack !== false || calendar === undefined) continue;
     const mine = waiting !== null || record.writes.length > 0;
     const organizer = record.organizer === null ? null : addressOf(record.organizer.address);
-    if (record.myAnswer !== null && organizer !== null && !own.has(organizer)) {
+    if (
+      record.sharedWithoutOrganizer !== true &&
+      record.myAnswer !== null &&
+      organizer !== null &&
+      !record.ownOrganizer &&
+      !own.has(organizer)
+    ) {
       // Somebody else's event the person is in.
-      const waits = record.myAnswer === "none" && record.status !== "cancelled";
+      const waits = shownAnswerOf(record) === "none" && record.status !== "cancelled";
       if (mine ? (before === null ? waits : before.invitations.has(record.id)) : waits)
         invitations.add(record.id);
       if (mine) continue;

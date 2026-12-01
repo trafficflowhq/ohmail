@@ -18,6 +18,7 @@
     "busy": "Belegt",
     "toAnswer": "Zu beantworten",
     "more": "+{count}",
-    "coming": "Demnächst mit {name}"
+    "coming": "Demnächst mit {name}",
+    "edit": { "answerReset": "Dieser Termin wurde nach deiner Antwort geändert – antworte erneut" }
   }
 }

@@ -139,3 +139,32 @@ for (const width of [360, 520]) {
     }
   }, 30_000);
 }
+
+/* In the Screener the name gives way to the whole address, but never down to nothing: it keeps the same few letters
+   every row's name keeps, so the person sees whom they decide on and can press it. */
+const noah = ["noah.baumann5070", "strangers.example.com"].join("@");
+for (const width of [360, 420]) {
+  it(`keeps a few letters of the sender's name beside the whole address in the Screener, ${width}px wide`, async () => {
+    const row = renderToStaticMarkup(
+      <Row
+        {...options}
+        who="Noah Baumann"
+        address={noah}
+        people={[{ name: "Noah Baumann", address: noah }]}
+        subject="Intro: copper lantern"
+        when="20:08"
+        listing={{ name: "Intro: copper lantern", selected: false }}
+      />,
+    );
+    const page = await drawnRow(row, width, "desktop");
+    try {
+      const read = await page.locator(".oh-row-who").evaluate((who) => ({
+        width: who.getBoundingClientRect().width,
+        em: parseFloat(getComputedStyle(who).fontSize),
+      }));
+      expect(read.width, "the name is squeezed to nothing").toBeGreaterThanOrEqual(read.em * 3 - 1);
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
+}

@@ -5,6 +5,7 @@ export {
   invitationsInWindow,
   invitationsOf,
   invitedByOthers,
+  shownAnswerOf,
   type InvitationGroups,
   type InvitationsInput,
 } from "./model.js";

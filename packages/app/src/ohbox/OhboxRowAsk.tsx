@@ -7,7 +7,9 @@
 import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
 import type { RowAsk } from "@ohmail/app-logic/ohbox";
 import { MOVE_TARGETS } from "@ohmail/app-logic/press/actions";
-import { EndDot, Menu, MenuItem } from "@ohmail/ui/base";
+import { EndDot, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
+import { MovePickerFolders } from "@ohmail/ui/mail";
+import { useConversationMovePicker } from "../folder/move-into.js";
 import { useText } from "../text/index.js";
 
 const ICON = {
@@ -32,6 +34,8 @@ export function OhboxRowAsk({
   const { remember } = useScreenerAcknowledgements();
   const places = useText("place");
   const anchor = ask === null ? undefined : (row(ask.letter.id) ?? undefined);
+  /* A folder of the letter's mailbox takes the row's whole conversation, as a place does. */
+  const folders = useConversationMovePicker(ask?.kind === "move" ? ask.letter.id : null, onClose);
   const answer = (run: () => void) => () => {
     onClose();
     run();
@@ -52,6 +56,12 @@ export function OhboxRowAsk({
             {places(to)}
           </MenuItem>
         ))}
+        {folders ? (
+          <>
+            <MenuRule />
+            <MovePickerFolders find={folders.find} folders={folders.folders} onMove={folders.choose} />
+          </>
+        ) : null}
       </Menu>
       <Menu
         open={ask?.kind === "delete"}

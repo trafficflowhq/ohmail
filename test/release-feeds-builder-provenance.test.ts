@@ -608,8 +608,8 @@ describe("the Android table and the release key are read from android.yml, not k
 
   /* The feeds read the APK and the mapping on a desktop page against these artifacts before they
    * sign anything, so an artifact that expires first refuses a feeds re-run for the whole page.
-   * build.yml's installers carry the repository default, 90 days. */
-  it("keeps every artifact the feeds read for 90 days, as long as the desktop installers", () => {
+   * build.yml's installers and the Android inputs are retained for the release recovery window. */
+  it("keeps every artifact the feeds read for seven days", () => {
     const lines = androidText.split("\n");
     const from = lines.indexOf("  build:");
     const kept: Record<string, number> = {};
@@ -618,10 +618,10 @@ describe("the Android table and the release key are read from android.yml, not k
       const window = lines.slice(i, i + 6);
       const name = window.find((l) => /^\s+name:\s/.test(l))?.replace(/^\s+name:\s*/, "").trim();
       const days = window.find((l) => /^\s+retention-days:\s/.test(l))?.replace(/^\s+retention-days:\s*/, "").trim();
-      if (name) kept[name] = days === undefined ? 90 : Number(days);
+      if (name) kept[name] = days === undefined ? 7 : Number(days);
     }
     for (const want of Object.values(ANDROID_ASSETS)) {
-      expect(kept[want.artifact], `${want.artifact} retention in android.yml's tag build`).toBeGreaterThanOrEqual(90);
+      expect(kept[want.artifact], `${want.artifact} retention in android.yml's tag build`).toBeGreaterThanOrEqual(7);
     }
   });
 

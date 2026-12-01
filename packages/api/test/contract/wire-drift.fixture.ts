@@ -114,9 +114,9 @@ export const table: Route[] = [
 // @ts-expect-error not a bound route
 export const noSuchRoute: RouteName = "GET /nowhere";
 
-/* A drafted reply has a bodyless request and stores a receipt with only the row id. */
+/* The stored form of a drafted reply still returns only the row id. */
 type ReplyDraft = "POST /messages/:id/draft";
-declare const replyDraft: AnswerOf<ReplyDraft>;
+declare const replyDraft: Extract<AnswerOf<ReplyDraft>, { draftId: string }>;
 export const draftReceipt = answer<ReplyDraft>()({ draftId: replyDraft.draftId });
 // @ts-expect-error a handler renaming the draft id breaks the reply editor's follow-up read
 export const wrongDraftReceipt = answer<ReplyDraft>()({ id: replyDraft.draftId });

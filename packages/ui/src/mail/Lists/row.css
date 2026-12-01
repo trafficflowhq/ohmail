@@ -497,11 +497,12 @@
   }
 
   /* The address as identity evidence: the name gives way to it, so far sooner that the address gives not a fraction
-     of a pixel while the name has any, down to nothing; only then is its local part cut, and its domain is never cut
-     or broken while the line can hold it. */
+     of a pixel while the name has more than the few letters every name keeps (never nothing: it is whom the person
+     decides on, and it is pressed); only then is its local part cut, and its domain is never cut or broken while the
+     line can hold it. */
   :is(.oh-row-first, .oh-row-sender):has(> .oh-row-address[data-domain]) > .oh-row-who {
     flex: 0 1000000 auto;
-    min-width: 0;
+    min-width: 3em;
   }
 
   :is(.oh-row-first, .oh-row-sender) > .oh-row-address[data-domain] {

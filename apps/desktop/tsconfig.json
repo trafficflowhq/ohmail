@@ -159,6 +159,7 @@
          published mirror it is the only thing that can resolve it, because there `ics.ts` is a
          lone file with no package.json beside it. */
       "@trafficflow/core/ics": ["../../packages/core/src/ics.ts"],
+      "@trafficflow/core/mailbox-address": ["../../packages/core/src/mailbox-address.ts"],
       "@trafficflow/core/url-escapes": ["../../packages/core/src/url-escapes.ts"],
       "@trafficflow/core/image-dimensions": ["../../packages/core/src/image-dimensions.ts"],
       "@trafficflow/core/away-scope": ["../../packages/core/src/away-scope.ts"],

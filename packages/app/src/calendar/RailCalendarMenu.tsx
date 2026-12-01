@@ -7,6 +7,7 @@ import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { CalendarMenu, RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
+import { checkNeedsWord } from "./check.js";
 
 const CALENDAR_COLOURS = [
   ["rose", "#b8452e"],
@@ -19,6 +20,10 @@ const CALENDAR_COLOURS = [
   ["plum", "#b82e73"],
   ["grey", "#737373"],
 ] as const;
+
+function reportCheck(refusal: unknown, report: ReturnType<typeof useReport>, message: string) {
+  if (checkNeedsWord(refusal)) report(message);
+}
 
 type Props = {
   calendar: CalendarRecord;
@@ -57,6 +62,7 @@ export function RailCalendarMenu({
     closeMenu();
     act();
   };
+  const reportRefusal = (refusal: unknown) => reportCheck(refusal, report, ts("notChecked"));
   if (unsubscribe && remove)
     return (
       <RemoveCalendarAccountQuestion
@@ -132,9 +138,7 @@ export function RailCalendarMenu({
       {check !== NONE && (
         <MenuItem
           icon="pull"
-          onPress={run(
-            () => void check(calendar.connectionId, calendar.id).catch(() => report(ts("notChecked"))),
-          )}
+          onPress={run(() => void check(calendar.connectionId, calendar.id).catch(reportRefusal))}
         >
           {ts("accounts.checkNow")}
         </MenuItem>

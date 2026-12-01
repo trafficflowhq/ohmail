@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { CalendarSquare } from "@ohmail/ui/calendar";
-import { Empty } from "@ohmail/ui/base";
+import { Button, Empty } from "@ohmail/ui/base";
 import {
   AccountRow,
   ActionPanel,
@@ -259,31 +259,51 @@ function useCalendarSwitch(settings: ReturnType<typeof useCalendarSettings>) {
   const enabled = said?.enabledAt !== null;
   const [savingEnabled, setSavingEnabled] = useState(false);
   const canSwitch = host.features.places.settings !== NONE && save !== NONE && said !== null;
+  const change = (on: boolean) => {
+    if (savingEnabled || save === NONE) return;
+    setSavingEnabled(true);
+    const address = host.device.address.read();
+    void save({ enabled: on }).then((done) => {
+      setSavingEnabled(false);
+      if (!done) report(t("notSaved"));
+      else if (
+        !on &&
+        host.capabilities.products === "both" &&
+        route.place === "calsettings" &&
+        host.device.address.read() === address
+      ) {
+        commands.go({ place: "settings", sub: "calaccounts" }, { replace: true });
+      }
+    });
+  };
+  /* Off and never set up, the switch still offers ohcal: who does not want it hides it here. Saying ohcal is off
+     sets it up as off, and the switch leaves; Use ohcal brings it back. */
+  const hideSwitch =
+    !enabled && said?.unconfigured === true && host.capabilities.products === "both"
+      ? { label: t("accounts.switchLabel"), hint: t("accounts.switchHint"), hide: t("accounts.switchHide") }
+      : null;
   return canSwitch
-    ? calendarToggle(t("accounts.useCalendar"), enabled, savingEnabled, (on) => {
-        if (savingEnabled) return;
-        setSavingEnabled(true);
-        const address = host.device.address.read();
-        void save({ enabled: on }).then((done) => {
-          setSavingEnabled(false);
-          if (!done) report(t("notSaved"));
-          else if (
-            !on &&
-            host.capabilities.products === "both" &&
-            route.place === "calsettings" &&
-            host.device.address.read() === address
-          ) {
-            commands.go({ place: "settings", sub: "calaccounts" }, { replace: true });
-          }
-        });
-      })
+    ? calendarToggle(t("accounts.useCalendar"), enabled, savingEnabled, change, hideSwitch)
     : null;
 }
 
-function calendarToggle(label: string, enabled: boolean, saving: boolean, onChange: (on: boolean) => void) {
+function calendarToggle(
+  label: string,
+  enabled: boolean,
+  saving: boolean,
+  onChange: (on: boolean) => void,
+  hideSwitch: { label: string; hint: string; hide: string } | null,
+) {
   return (
     <SettingsSheet>
       <SettingLine label={label} off={saving} toggle={{ on: enabled, onChange }} />
+      {hideSwitch ? (
+        <SettingLine label={hideSwitch.label} description={hideSwitch.hint} off={saving}>
+          <Button kind="quiet" size="s" disabled={saving} onPress={() => onChange(false)}>
+            {hideSwitch.hide}
+          </Button>
+        </SettingLine>
+      ) : null}
     </SettingsSheet>
   );
 }

@@ -1736,6 +1736,73 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     },
 
     async endSeries(c, cal, target, req, signal) {
+      if (req.deleteFollowing) {
+        if (!target.recurringSeries || target.occurrence === null || req.then !== null)
+          return refused("repeat_unsupported");
+        const id = segment(target.id);
+        const calendar = segment(cal.id);
+        if (id === null || calendar === null) return refused("not_found");
+        const signedIn = await bearerOf(c, signal);
+        if (!signedIn.ok) return signedIn;
+        const { token } = signedIn;
+        const master = await readMaster(token, id, target, signal, true);
+        if ("ok" in master) return master;
+        const last = splitDate(master, target);
+        const recurrence = recurrenceOf(master.raw);
+        if (last === null || recurrence === null || typeof recurrence.range.startDate !== "string")
+          return refused("repeat_unsupported");
+        if (last < recurrence.range.startDate) {
+          if (req.late) return refused("version_stale");
+          return this.remove(c, cal, { ...target, occurrence: null }, signal);
+        }
+        if (!splitCanReplace(master, target) || !exceptionAudience(master.raw, target.audience))
+          return refused("version_stale");
+        if (holdsEnd(master.raw, last))
+          return req.mayBeDone ? answered([master.item]) : refused("version_stale");
+        if (req.late) return refused("version_stale");
+        const first = master.item.event.start;
+        const rule = master.item.event.rules[0]?.rule;
+        const pattern =
+          first !== null &&
+          rule &&
+          recurrenceFor({ ...rule, count: null, until: null }, first, deps.zones)?.pattern;
+        if (!pattern) return refused("repeat_unsupported");
+        const reviewed = target.exception ? await readException(token, target, master, signal, true) : null;
+        if (reviewed !== null && "ok" in reviewed) return reviewed;
+        const recurrenceTimeZone = filled(recurrence.range.recurrenceTimeZone);
+        const range = {
+          type: "endDate",
+          startDate: recurrence.range.startDate,
+          endDate: last,
+          ...(recurrenceTimeZone !== undefined && { recurrenceTimeZone }),
+        };
+        const res = await send(
+          token,
+          "PATCH",
+          eventUrl(id),
+          { recurrence: { pattern, range } },
+          signal,
+          master.pre,
+        );
+        if ("ok" in res) return res;
+        if (res.status === 412) return refused("version_stale");
+        if (res.status !== 200) return refusalOf(res, "event_gone");
+        const saved = itemOf(res);
+        if (saved?.item?.kind !== "upsert" || saved.item.id !== target.id || !holdsEnd(saved.raw, last))
+          return refused("unavailable");
+        if (reviewed === null) return wrote([saved.item]);
+        const child = segment(reviewed.item.id);
+        if (child === null) return refused("version_stale");
+        const removed = await send(token, "DELETE", eventUrl(child), null, signal, reviewed.pre);
+        if ("ok" in removed) return removed;
+        if (
+          removed.status === 404 ||
+          removed.status === 410 ||
+          (removed.status >= 200 && removed.status < 300)
+        )
+          return wrote([saved.item, { kind: "gone", id: reviewed.item.id }]);
+        return removed.status === 412 ? refused("version_stale") : refusalOf(removed, "event_gone");
+      }
       if (!target.recurringSeries || req.then === null || target.occurrence === null)
         return refused("repeat_unsupported");
       const id = segment(target.id);

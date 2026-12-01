@@ -211,24 +211,14 @@ export function passiveFolderExclusion(
 }
 
 /**
- * How many of the customer's own folders one mailbox may have read — two numbers, because the
- * cost is not the folder count. Each scanned folder is a SELECT per cycle on a worker serial
- * across the shard; with RFC 5819 LIST-STATUS the steady state is one LIST plus a SELECT per
- * changed folder (`ImapAdapter.unchangedPassive`), so that ceiling sits far higher than on a
- * server asked folder by folder. The lower number is not the safe default: past a ceiling mail is
- * invisible, cut alphabetically. Overflow is reported by `passiveFolderReport()` and read by
- * nothing — a bounded, nameable gap. The order is deterministic, by path, so the overflow set
- * does not oscillate.
+ * Historical passive-folder ceilings. They remain exported for compatibility with adapter clients
+ * and old diagnostics, while the adapter now scans every admitted customer folder. Correctness
+ * takes precedence over an alphabetic cut that could hide mail, and the per-pass message, byte,
+ * and cycle budgets bound the work instead.
  */
 export const DEFAULT_PASSIVE_FOLDERS_MAX = 256;
 
-/**
- * …and the ceiling for a server that cannot answer LIST-STATUS, where every folder in the scan is a
- * SELECT on every cycle.
- *
- * 32 at ~2 round trips each is a few seconds of IMAP per cycle — inside the
- * {@link WORKER_NET_TIMEOUTS} socket ceiling and far inside the 15-minute `sync_lag` alert.
- */
+/** Historical no-LIST-STATUS ceiling retained for compatibility. It is no longer applied. */
 export const PASSIVE_FOLDERS_MAX_NO_STATUS = 32;
 
 // The TLS floor on the ohmail-to-provider leg. `ImapConfig.secure` is a caller-supplied boolean

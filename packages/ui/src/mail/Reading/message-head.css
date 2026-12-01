@@ -626,7 +626,9 @@
   }
 }
 
-/* On a phone a News card gives the sender its own lines and keeps delivery with the time and shield. */
+/* On a phone a News card gives the sender its own lines and keeps delivery with the time and shield. The circle and
+   the sender's lines are the head's first row, under a finger and under a pointer alike (a desktop window a phone
+   wide): an address whose domain takes a second line puts who it went to under it. */
 @container stream-card (inline-size < 600px) {
   [data-stream-phone-list] [data-stream-window]:not([data-receipts]) {
     .oh-messagehead-sender,
@@ -635,11 +637,28 @@
       grid-template-columns: subgrid;
     }
 
+    .oh-messagehead-sender {
+      grid-template-rows: subgrid;
+    }
+
+    .oh-messagehead-line {
+      grid-row: 1;
+      align-self: start;
+      display: grid;
+      align-items: center;
+    }
+
     .oh-messagehead-who {
       display: grid;
       grid-column: 2 / -1;
       grid-template-columns: subgrid;
       justify-items: start;
+      line-height: var(--oh-messagehead-lh-touch);
+    }
+
+    .oh-messagehead-name,
+    .oh-messagehead-address {
+      max-width: 100%;
     }
 
     .oh-messagehead-address {

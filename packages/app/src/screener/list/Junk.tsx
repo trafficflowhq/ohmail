@@ -11,10 +11,11 @@ import { MailRow } from "../../place-list/MailRowMenu.js";
 import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import { junkKey, junkLabelOf, type JunkView } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Empty, Field } from "@ohmail/ui/base";
+import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListLine, Rows } from "@ohmail/ui/mail";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import type { ScreenerJunk, ScreenerJunkItem } from "../ports.js";
+import { Find } from "./Find.js";
 
 /** Who wrote it: the name, else the address as a person reads it. */
 export const junkWho = (i: ScreenerJunkItem): string => i.from.name?.trim() || displayAddress(i.from.address);
@@ -118,8 +119,7 @@ export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<Screen
   const row = (i: ScreenerJunkItem) => <JunkRow key={junkKey(i)} item={i} view={view} t={t} stamp={stamp} />;
   return (
     <>
-      <Field
-        type="search"
+      <Find
         label={t("junkSearchLabel")}
         placeholder={t("junkSearchPlaceholder")}
         value={search.query}

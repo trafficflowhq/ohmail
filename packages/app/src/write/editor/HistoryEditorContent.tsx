@@ -2,12 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from "react-dom";
 import { EditorContent, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { closeHistory } from "@tiptap/pm/history";
 import { Selection } from "@tiptap/pm/state";
 import { useAfterComposerTextTarget } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
 import type { QuotedHistoryControl } from "../text/history-ports.js";
-import { appendHistory, historyIn, originalHistory } from "./quoted-history.js";
+import { appendHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
 import "./history-style.css";
 
 function AfterComposerText({ children }: { children: ReactNode }) {
@@ -94,13 +93,7 @@ export function HistoryEditorContent({
     const node = await loadOriginal();
     if (owner.current !== started || !editor || node === null || editor.isDestroyed || !editor.isEditable)
       return;
-    const { state, view } = editor;
-    const history = historyIn(state.doc);
-    if (history?.node.eq(node)) return;
-    const pos = history?.pos ?? state.doc.content.size;
-    const tr = closeHistory(state.tr.replaceWith(pos, pos + (history?.node.nodeSize ?? 0), node));
-    view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))));
-    editor.commands.focus(null, { scrollIntoView: false });
+    resetHistory(editor, node);
   }
 
   return (
@@ -135,16 +128,30 @@ export function HistoryEditorContent({
   );
 }
 
-/** A paste can wrap the draft action onto another row after the editor first reveals the caret. */
+/**
+ * A paste can wrap the draft action onto another row after the editor first reveals the caret. Only a resize that
+ * follows an edit brings the caret back: one while the person reads the letters above leaves them there.
+ */
 function useVisibleCaret(editor: Editor | null) {
   useEffect(() => {
     if (!editor || typeof ResizeObserver !== "function") return;
     const port = editor.view.dom.closest(".oh-composer-scroll");
     if (!port) return;
+    const win = port.ownerDocument.defaultView;
+    let edited = false;
+    /* The edit's own resize is observed in the frame that draws it; the mark ends with the next one. */
+    const onUpdate = (): void => {
+      edited = true;
+      win?.requestAnimationFrame(() => win.requestAnimationFrame(() => (edited = false)));
+    };
+    editor.on("update", onUpdate);
     const watch = new ResizeObserver(() => {
-      if (editor.isFocused && editor.state.selection.empty) editor.commands.scrollIntoView();
+      if (edited && editor.isFocused && editor.state.selection.empty) editor.commands.scrollIntoView();
     });
     watch.observe(port);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      editor.off("update", onUpdate);
+    };
   }, [editor]);
 }

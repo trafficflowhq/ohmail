@@ -8,6 +8,18 @@ type CalendarCheck = { busy: boolean; run: () => void };
 
 const Check = createContext<CalendarCheck | null>(null);
 
+/**
+ * A refused Check now is said only when the person must act on it. A temporary refusal (asked a moment
+ * ago, the provider's wait, a dropped request) leaves the scheduled check to retry quietly.
+ */
+export function checkNeedsWord(refusal: unknown): boolean {
+  return (
+    typeof refusal === "object" &&
+    refusal !== null &&
+    (refusal as { retryable?: unknown }).retryable === false
+  );
+}
+
 export function useCalendarCheck() {
   return useContext(Check);
 }
@@ -32,7 +44,8 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
             void Promise.allSettled(connections.map(({ id }) => check(id))).then((results) => {
               pending.current = false;
               setBusy(false);
-              if (results.some((result) => result.status === "rejected")) report(t("notChecked"));
+              if (results.some((result) => result.status === "rejected" && checkNeedsWord(result.reason)))
+                report(t("notChecked"));
             });
           },
         }

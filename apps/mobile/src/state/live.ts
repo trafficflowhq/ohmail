@@ -14,6 +14,7 @@ import type { RestingSearchPerson } from "@ohmail/app-logic/search/people";
 import type {
   BodyState,
   ComposeAttachment,
+  DraftReplyAlternate,
   EmailAddress,
   EngineDraft,
   EngineMessage,
@@ -158,6 +159,7 @@ import {
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
+  unscreenedStillReading,
   zonedDayNumber,
   NOT_DERIVED_FROM,
   beginDerive,
@@ -1282,6 +1284,7 @@ export interface WorldDraftEdit {
   /** The subject of record, empty where none — never the list's stand-in. */
   subject: string;
   html?: string;
+  replyAlternate?: DraftReplyAlternate;
   /** The message a forward draft forwards; `null` for every other draft. */
   forwardOf: string | null;
   /** A reply explicitly opened by its draft ID keeps the saved envelope and thread. */
@@ -1329,9 +1332,11 @@ const addressSet = (list: readonly EmailAddress[]): string =>
 export function keptReplyOf(
   reader: EntityReader, parent: EngineMessage, waiting: readonly WaitingSend[], envelopes: readonly KeptEnvelope[], now: Date,
   mailboxes?: WorldView["mailboxes"],
+  /** A row whose send the server confirmed is not kept while sync catches up (`draftDeliveryConfirmed`). */
+  delivered: (id: string) => boolean = () => false,
 ): KeptReply {
   const named = new Set(waiting.flatMap((w) => [w.draftId, w.paintId]).filter((id): id is string => id !== null));
-  const rows = draftsList(reader, now).filter((d) => d.inReplyToMessageId === parent.id);
+  const rows = draftsList(reader, now).filter((d) => d.inReplyToMessageId === parent.id && !delivered(d.id));
   const sends = waiting.some((w) => w.mutation.inReplyTo === parent.id);
   if (rows.length === 0 && !sends) return { kind: "none" };
   const subject = replySubject(parent.subject).trim();
@@ -1352,7 +1357,8 @@ export function keptReplyOf(
     kind: "resume",
     draft: {
       id: row.id, body: row.body ?? "", mailboxId: row.mailboxId, to: typedRecipients(row.to), cc: typedRecipients(row.cc), bcc: "",
-      subject: row.subject, ...(html ? { html } : {}), forwardOf: null, forwardParts: null, revision: row.contentRevision ?? null,
+      subject: row.subject, ...(html ? { html } : {}), ...(row.replyAlternate ? { replyAlternate: row.replyAlternate } : {}),
+      forwardOf: null, forwardParts: null, revision: row.contentRevision ?? null,
     },
   };
 }
@@ -1370,6 +1376,7 @@ export function draftEditOf(d: EngineDraft): WorldDraftEdit | null {
   return {
     mailboxId: d.mailboxId, to: typedRecipients(d.to), cc: typedRecipients(d.cc), bcc: typedRecipients(d.bcc), subject: d.subject, ...(html ? { html } : {}),
     forwardOf: d.forwardOfMessageId ?? null,
+    ...(d.replyAlternate ? { replyAlternate: d.replyAlternate } : {}),
     ...(d.inReplyToMessageId ? { replyTo: d.inReplyToMessageId } : {}),
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     revision: d.contentRevision ?? null,
@@ -1386,7 +1393,11 @@ export function draftEditOf(d: EngineDraft): WorldDraftEdit | null {
  * on Scheduled, which absorbs it ({@link liveScheduled}'s own note). Both sentences are true, and
  * suppressing it on either would hide it from whoever came looking on that one.
  */
-export function liveDrafts(reader: EntityReader, v: WorldView, waiting: readonly WaitingSend[] = NO_WAITING): WorldDraft[] {
+export function liveDrafts(
+  reader: EntityReader, v: WorldView, waiting: readonly WaitingSend[] = NO_WAITING,
+  /** A row whose send the server confirmed is not listed while sync catches up (`draftDeliveryConfirmed`). */
+  delivered: (id: string) => boolean = () => false,
+): WorldDraft[] {
   const staleBefore = v.now.getTime() - SENDING_STALE_AFTER_MS;
   const whenOf = (date: string) => messageDisplayTime({ date }, v.now, v.zone, v.locale ?? "en");
   /* A WAITING SEND IS LISTED AS ONE, newest press first, from its own words (its paint carries the
@@ -1418,7 +1429,7 @@ export function liveDrafts(reader: EntityReader, v: WorldView, waiting: readonly
       waiting: { key: w.key, wire: w.wire, rowless: w.draftId === null },
     };
   });
-  return [...sends, ...draftsList(reader, v.now).filter((d) => !named.has(d.id)).map((d): WorldDraft => {
+  return [...sends, ...draftsList(reader, v.now).filter((d) => !named.has(d.id) && !delivered(d.id)).map((d): WorldDraft => {
     const parent = d.inReplyToMessageId;
     /* THE ROW'S OWN READING OF "can this device open what it answers" — the webapp asks its shell
        the same question (`repliesHere`) and for the same reason: the answer changes what the row
@@ -1656,7 +1667,8 @@ export interface WorldUnscreened {
 export function liveUnscreened(reader: EntityReader): WorldUnscreened | null {
   const groups = unscreenedGroups(reader);
   const total = unscreenedTotalOf(reader);
-  if (total <= 0 || groups.length === 0) return null;
+  // A read still coming in parts is a floor that grows: no number until it is done.
+  if (total <= 0 || groups.length === 0 || unscreenedStillReading(reader)) return null;
   return { total, ...(unscreenedTotalIsFloor(reader) ? { atLeast: true as const } : {}), senders: groups.map((g) => g.id) };
 }
 
@@ -3537,6 +3549,7 @@ export interface DraftKeep extends ReplyEdits {
   forwardSubject?: string;
   body: string;
   html?: string | null;
+  replyAlternate?: DraftReplyAlternate | null;
   /** Files kept with the draft on this phone (a draft row holds no bytes). */
   files: number;
   /** Files the close named as past what this phone keeps, discarded with the second close. */
@@ -6161,7 +6174,8 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const parent = messageOf(messageId);
     if (!parent) return { kind: "none" };
     const envelopes = [keepEnvelope("reply", messageId), keepEnvelope("replyAll", messageId)].filter((e): e is KeptEnvelope => e !== null);
-    return keptReplyOf(engine.read(), parent, engine.waitingSends(), envelopes, now(), deps.mailboxes?.());
+    return keptReplyOf(engine.read(), parent, engine.waitingSends(), envelopes, now(), deps.mailboxes?.(),
+      (id) => engine.draftDeliveryConfirmed(id));
   };
 
   /** The newest row the engine kept a refused waiting edit of `from` in, as a new draft: one of this composer's own (`waited`). */
@@ -6191,7 +6205,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const mailboxId = k.mailboxId ?? parent?.mailboxId ?? null;
     if (mailboxId === null || (k.messageId !== null && !parent)) return "refused";
     // The server's 413 judges the same bytes: asked here, nothing goes on the wire.
-    if (draftOverCeiling(k.body, k.html)) return "tooLong";
+    if (draftOverCeiling(k.body, k.html) || (k.replyAlternate && draftOverCeiling(k.replyAlternate.text, k.replyAlternate.html))) return "tooLong";
     const reply = k.mode === "reply" || k.mode === "replyAll";
     const env = reply && parent ? defaultReply(parent, k.mode === "replyAll") : null;
     const editedReply = reply ? k.replyEnvelope : undefined;
@@ -6212,6 +6226,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
         ...(reply && parent ? { inReplyToMessageId: parent.id, threadId: parent.threadId ?? null } : {}),
         ...(k.mode === "forward" && parent ? { forwardOfMessageId: parent.id } : {}),
         ...(k.mode === "forward" && parent && k.forwardParts ? { forwardParts: [...k.forwardParts] } : {}),
+        ...(k.replyAlternate === undefined ? {} : { replyAlternate: k.replyAlternate }),
         subject, body: k.body, ...(k.html === undefined ? {} : { html: k.html }), to,
         cc: reply ? editedReply?.cc ?? env?.cc ?? [] : k.cc ?? [],
         bcc: reply ? editedReply?.bcc ?? [] : k.bcc ?? [],

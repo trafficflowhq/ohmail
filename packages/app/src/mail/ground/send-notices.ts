@@ -251,6 +251,11 @@ export function useSendingNotices(): readonly FrameNotice[] {
       for (const item of items) if (item.state === "ended") line.dismissLine(item.id);
       return;
     }
+    if (one.key === COMPOSE_SEND_KEY && one.state === "ended" && one.ended?.phase === "unverified") {
+      commands.go({ place: "drafts" });
+      line.dismissLine(one.id);
+      return;
+    }
     if (openNotSent(one.key, one.left, one.m, one.state !== "ended") && one.state === "ended")
       line.dismissLine(one.id);
   };

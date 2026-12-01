@@ -1247,16 +1247,17 @@ export abstract class EngineBodies extends EngineWindowed {
     this.unscreenedAsk.ohboxDue = false;
     this.unscreenedAsk.askedAt = this.now().getTime();
     let wire = await ask.call(this.adapter);
-    await this.storeUnscreened(wire);
+    await this.storeUnscreened(wire, UNSCREENED_PARTS_MAX > 1);
     for (let part = 1; wire.next !== undefined && part < UNSCREENED_PARTS_MAX; part++) {
       wire = unscreenedParts(wire, await ask.call(this.adapter, undefined, wire.next));
-      await this.storeUnscreened(wire);
+      await this.storeUnscreened(wire, part + 1 < UNSCREENED_PARTS_MAX);
     }
   }
 
-  /** The offer as far as it is read, into the mirror: with more to come it is a floor. */
-  private async storeUnscreened(wire: UnscreenedWire): Promise<void> {
+  /** The offer as far as it is read, into the mirror: with more to come it is a floor, still `reading`. */
+  private async storeUnscreened(wire: UnscreenedWire, more: boolean): Promise<void> {
     const complete = wire.complete !== false && wire.next === undefined;
+    const reading = more && wire.next !== undefined;
     const before = this.read().list<UnscreenedGroupDTO>(UNSCREENED_TYPE);
     const keep = new Set(wire.groups.map((g) => g.address));
     const puts = wire.groups.map((g) => ({
@@ -1264,6 +1265,7 @@ export abstract class EngineBodies extends EngineWindowed {
       id: g.address,
       entity: {
         id: g.address, count: g.count, newestAt: g.newestAt, total: wire.total, complete,
+        ...(reading ? { reading } : {}),
       } satisfies UnscreenedGroupDTO,
     }));
     const gone = before.filter((g) => !keep.has(g.id)).map((g) => ({ type: UNSCREENED_TYPE, id: g.id }));

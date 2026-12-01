@@ -2,7 +2,7 @@
  * THE ACTS THAT WRITE AND SEND A LETTER: members of `EngineMutation` (`acts.ts`).
  */
 import type { EmailAddress, ISODateTime } from "./base.js";
-import type { ComposeAttachment, DraftForwardSource } from "./drafts.js";
+import type { ComposeAttachment, DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
 
 export type SendAct =
   /**
@@ -166,6 +166,7 @@ export type DraftAct =
       /** The original's files the person kept, beside a forward. Absent leaves the row's list. */
       forwardParts?: string[] | null;
       forwardSources?: DraftForwardSource[];
+      replyAlternate?: DraftReplyAlternate | null;
       subject: string;
       /**
        * The plain rendering, always. It is what the Drafts list shows and what decides there is

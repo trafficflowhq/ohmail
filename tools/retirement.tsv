@@ -130,7 +130,6 @@ apps/mobile/test/doors-answer-under-its-option.test.ts	source-text	reads source 
 apps/mobile/test/doors.test.ts	source-text	reads source as text (js, mjs, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/drafts-card.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/drafts-live.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
-apps/mobile/test/drafts-sent-leaves-at-once.test.ts	behaviour	a confirmed send leaves the phone's Drafts before sync (held back from this release)	none	removals	gone:packages/client-engine/src/engine/outbox-record.ts#export function outboxDraftDelivery(
 apps/mobile/test/duo-pane-search-once.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/empty-state-shape.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
 apps/mobile/test/engine-bundle-loads.test.ts	source-text	reads source as text (js, ts)	layer 2	phone-shell	
@@ -642,7 +641,6 @@ apps/webapp/test/compose-and-held-polish.test.tsx	source-text	reads source as te
 apps/webapp/test/compose-attach-surface.test.tsx	data	reads data files (json): Write's catalogue, en and de	none	write	
 apps/webapp/test/compose-autosave.test.tsx	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/compose-cancel.test.tsx	source-text	reads source as text (ts, tsx)	layer 2	write	
-apps/webapp/test/compose-closed-tab-words-outlive-the-row.test.tsx	behaviour	a closed tab's words outlive a draft another tab sent or discarded (held back from this release)	none	removals	gone:packages/app-logic/src/writing/compose.ts#export function clearSupersededComposeCopies(
 apps/webapp/test/compose-error-timing.test.ts	source-text	reads source as text (tsx)	layer 2	write	
 apps/webapp/test/compose-forward.test.ts	source-text	reads source as text (css, ts, tsx)	layer 2	write	
 apps/webapp/test/compose-from-select.test.ts	source-text	reads source as text (css)	layer 2: red with the From chooser's pick not reaching the send	write	held:apps/webapp/test/write/letter.test.tsx#one address is said as words; with two, the one picked is the one the send goes from
@@ -684,7 +682,6 @@ apps/webapp/test/fold-band-ladder-polish.test.tsx	source-text	reads source as te
 apps/webapp/test/folder-shell-wiring.test.ts	source-text	reads Folder registration, consent, and session-bound source	layer 2	places	
 apps/webapp/test/folders-rail.test.tsx	source-text	reads source as text (ts)	layer 2	removals	
 apps/webapp/test/forward-always-offered.test.tsx	source-text	reads source as text (ts, tsx)	layer 2	removals	
-apps/webapp/test/forward-discard-undo-keeps-the-forward.test.tsx	behaviour	Undo after discarding a forward brings back its recipients and files (held back from this release)	none	removals	gone:packages/app-logic/src/writing/compose.ts#export function hasComposeRecoveryDetails(
 apps/webapp/test/frame/first-run-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the web shell in the frame at its first run, run in Chromium	layer 2	frame	
 apps/webapp/test/frame/seam-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium	layer 2	frame	
 apps/webapp/test/frame/todays-inputs.test.ts	behaviour	the old frame adapter translates the host answers into its removed inputs	none	frame	gone:apps/webapp/app/shell/todays-inputs.ts
@@ -751,6 +748,7 @@ apps/webapp/test/mounted-stream-paint.test.ts	source-text	reads the reader style
 apps/webapp/test/mounted-switch-readiness.test.ts	source-text	the registered places and their readiness timing calls	layer 2	removals	
 apps/webapp/test/narrow-title-names-trash.test.tsx	behaviour	the narrow top bar's title and back chip name Trash	none	frame	gone:apps/webapp/app/shell/AppShell.tsx#className="topbar
 apps/webapp/test/news-card-recipients.test.tsx	source-text	reads the live message head and stream component sources	layer 2	streams	
+apps/webapp/test/news-reader-layout.test.tsx	source-text	reads source as text (mjs)	layer 2	reader	
 apps/webapp/test/newsletter-corpus.test.tsx	data	reads data files (html)	none	removals	
 apps/webapp/test/notice-emitter.test.ts	source-text	reads source as text (tsx): the shell's mount, which counts the Devices list as read only in its pane, in a window looked at	layer 2	notices	
 apps/webapp/test/notifications-gate-census.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	doors	
@@ -867,7 +865,6 @@ apps/webapp/test/send-draft-unsaved-copy.test.tsx	data	reads the writing catalog
 apps/webapp/test/send-ending-clears-the-composer.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
 apps/webapp/test/send-hold-census.test.ts	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/send-hold-follows-the-outbox.test.tsx	source-text	reads source as text (ts)	layer 2	write	
-apps/webapp/test/send-leaves-drafts-before-sync.test.tsx	behaviour	a sent letter leaves Drafts before sync (held back from this release)	none	removals	gone:packages/client-engine/src/engine/outbox-record.ts#export function outboxDraftDelivery(
 apps/webapp/test/send-lock-durable.test.tsx	data	through apps/webapp/test/_write-1-send-text.ts: reads data files (json): the app's English catalogues, merged as the mail ground reads them	none	write	
 apps/webapp/test/send-lock-settled-key-is-spent.test.ts	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/send-past-a-day-goes-once.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
@@ -921,6 +918,7 @@ apps/webapp/test/stream-action-panel.test.tsx	source-text	reads the two stream r
 apps/webapp/test/stream-bar.test.tsx	behaviour	keeps the opened letter's single action panel and clears its own close	layer 2	streams	held:packages/app/test/streams/addressed-actions.test.tsx#%s (%s) retargets and closes only the earlier expanded card (%#)
 apps/webapp/test/stream-edge-paint.test.ts	source-text	reads the stream CSS and mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-keyboard-parity.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
+apps/webapp/test/stream-list-follows-reader.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-mount-window.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/stream-scroll-ownership.test.ts	source-text	reads the mounted stream and kit scroll source and styles	layer 2	streams	
 apps/webapp/test/stream-scroll.test.ts	source-text	reads source as text (css, mjs, tsx)	layer 2	removals	
@@ -1139,6 +1137,7 @@ packages/app/test/frame/rooms-in-a-browser.test.tsx	source-text	through test/sup
 packages/app/test/frame/seam.test.ts	artifact	reads generated files (css): the seam sheets against what their script writes	layer 5	frame	
 packages/app/test/frame/short-window-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/touch-key-hints-in-a-browser.test.ts	source-text	reads source as text (css): the frame's entry bundled by esbuild, its sheets laid out in Chromium	layer 2	frame	
+packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts and the views' own sheets: laid out in Chromium	layer 2	cal-views	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
@@ -1152,7 +1151,6 @@ packages/app/test/states/streams-read-in-a-browser.test.ts	artifact	builds the s
 packages/app/test/states/touch-in-a-browser.test.ts	artifact	builds the touch layer's page (the feature bundled, the tokens' sheets) and reads its list under a finger in a real browser	none	phone-touch	
 packages/app/test/states/write-discard-in-a-browser.test.ts	artifact	builds Write with its styles and checks Discard's explanation and button in a narrow browser column	none	write	
 packages/app/test/week/time-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium	layer 2	cal-views	
-packages/app/test/write/composer-over-the-shared-engine.test.tsx	behaviour	the composer over the shared engine waits for a finished drain (held back from this release)	none	removals	gone:packages/client-engine/src/engine/lifecycle.ts#if (this.draftDeliveryInMirror(receipt)) void this.dropOutbox(e.id);
 packages/cal-core/test/calendar.test.ts	data	reads files it wrote itself	none	cal-core	
 packages/cal-core/test/pure.test.ts	artifact	reads what was built: the bundle of its own source; and its manifest	layer 5	cal-core	
 packages/cal-providers/test/bundle.test.ts	artifact	reads what was built: the bundle of its own source, its source folder's list and its manifest	layer 5	cal-read	
@@ -1410,6 +1408,7 @@ packages/ui/test/base/choice-tiles-columns.test.ts	source-text	reads source as t
 packages/ui/test/base/drawn-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the parts in Chromium	layer 5	kit	
 packages/ui/test/base/forms-in-a-browser.test.tsx	artifact	through the bundler: reads what the bundler builds from its page of the kit's parts, and drives forms of the kit's fields, buttons and tiles in Chromium with real keys	layer 5	kit	
 packages/ui/test/base/scheme-under-the-stamp.test.ts	artifact	through the comparison's harness and the bundler: reads what the bundler builds from the kit's and today's stylesheets, and reads the colour scheme in Chromium with and without the frame's stamp	layer 5	kit	
+packages/ui/test/base/shapes-whatever-the-order.test.tsx	artifact	through the comparison's harness: the kit's stylesheets as the bundler builds them, and the kit's first sheet read once more after the parts, as a bundle may order it; draws the parts in Chromium	layer 5	kit	
 packages/ui/test/base/suggestions-in-a-browser.test.tsx	artifact	through the comparison's harness and the bundler: reads what the bundler builds from its page of the kit's parts and from the kit's stylesheets, and the typefaces, and drives a field that suggests in Chromium with real keys and a real pointer	layer 5	kit	
 packages/ui/test/base/under-text-size.test.tsx	artifact	through the comparison's harness and the bundler: reads what the bundler builds from its page of the kit's parts and from the kit's stylesheets, and the typefaces, and drives the parts in Chromium under the web door's Text size	layer 5	kit	
 packages/ui/test/base/under-todays-sheets.test.ts	artifact	through the comparison's harness: reads what the bundler builds from the kit's and today's stylesheets, and draws every state in Chromium beside them	layer 5	kit	
@@ -1417,6 +1416,7 @@ packages/ui/test/bulk-strip.test.tsx	source-text	reads source as text (css)	styl
 packages/ui/test/date-picker.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/doorbell-stack.test.ts	source-text	reads source as text (css, mjs)	layer 2	kit	
 packages/ui/test/interactions.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
+packages/ui/test/mail/group-heading-inset-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts, drawn in Chromium	none	kit	
 packages/ui/test/mail/letters.test.tsx	source-text	reads source as text (css): the kit's quote sheet, loaded into the page it draws in	layer 2	kit	
 packages/ui/test/mail/rail-foot-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts and Chromium comparison data	none	frame	
 packages/ui/test/mail/screener-row-address.test.tsx	artifact	loads the built mail styles and measures the visible sender domain in a narrow row	none	screener	
@@ -1507,6 +1507,7 @@ test/journeys/journeys/compose.hostile.journeys.test.ts	data	through test/journe
 test/journeys/journeys/compose.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/compose.windows.journeys.test.ts	data	through test/journeys/bench/web.ts: reads the built application and message catalogue	none	journeys	
 test/journeys/journeys/drafts.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
+test/journeys/journeys/drafts.replies.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/erase.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/first-run.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/gate.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	

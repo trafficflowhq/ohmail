@@ -383,13 +383,17 @@ describe("the invite code and the account", () => {
 });
 
 describe("the address", () => {
-  it("sent: names the address the mail went to; the address can be mended, or the person signs in", () => {
+  it("sent: names the address the mail went to and can ask for another link", () => {
     const { acts } = draw({ at: "sent", continuing: false }, { start: { email: " mila@example.org " } });
     expect(heading()).toContain(J.openLink.split("<a>")[0]!.trim());
     expect(heading()).toBe(J.openLink.replace("<a>{email}</a>.", "mila@example.org"));
     expect(document.body.textContent).not.toContain(J.sentContinuing);
     fireEvent.click(button(J.changeAddress));
     expect(acts.changeAddress).toHaveBeenCalledTimes(1);
+    cleanup();
+    const resent = draw({ at: "sent", continuing: false }, { start: { email: "mila@example.org" } });
+    fireEvent.click(button(J.verifyResend));
+    expect(resent.acts.resend).toHaveBeenCalledTimes(1);
     expect(link(J.signIn).getAttribute("href")).toBe("/login");
   });
 

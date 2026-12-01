@@ -1,6 +1,14 @@
 import type { FolderEntity } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
-import { RECENT_SIZE, SHELF_SIZE, shelfKeyOf, shelfOf, treeOrder, usedNow } from "../../src/folder/shelf.js";
+import {
+  RECENT_SIZE,
+  SHELF_SIZE,
+  shelfInPlace,
+  shelfKeyOf,
+  shelfOf,
+  treeOrder,
+  usedNow,
+} from "../../src/folder/shelf.js";
 
 /** THE RAIL'S FOLDER SHELF: pinned, the open one, the ones used last, then the tree's first; seven at most. */
 
@@ -104,5 +112,30 @@ describe("the folder shelf", () => {
     expect(usedNow(twelve, "mb|Pinned", ["mb|Pinned"])).toEqual(twelve);
     expect(usedNow(twelve, "mb|Kept 7", ["mb|Kept 7"])).toEqual(twelve);
     expect(usedNow(twelve, "mb|Kept 4", [])[0]).toBe("mb|Kept 4");
+  });
+
+  it("draws the pinned ones first as pinned and every other folder in the tree's order: one opened or used keeps its place", () => {
+    const facts = { pinned: ["mb|Zines", "mb2|Projects"], open: null, recent: [] };
+    const before = shelfInPlace(TREE, facts);
+    expect(names(before)).toEqual([
+      "mb|Zines",
+      "mb2|Projects",
+      "mb|Archive",
+      "mb|Clients",
+      "mb|Receipts 2026",
+      "mb|Steuern 2009",
+      "mb|Steuern 2010",
+    ]);
+    const opened = shelfInPlace(TREE, { ...facts, open: "mb|Steuern 2009", recent: ["mb|Steuern 2009"] });
+    expect(names(opened)).toEqual(names(before));
+    /* A folder that was not on the shelf comes in at its place in the tree, never at the top. */
+    const deeper = shelfInPlace(TREE, { ...facts, open: "mb|Clients/Gartenlokal Rosa" });
+    expect(names(deeper).slice(0, 5)).toEqual([
+      "mb|Zines",
+      "mb2|Projects",
+      "mb|Archive",
+      "mb|Clients",
+      "mb|Clients/Gartenlokal Rosa",
+    ]);
   });
 });

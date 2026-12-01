@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import { AUTHORED_CODE_STYLE, AUTHORED_PARAGRAPH_STYLE, hasEditedQuotedHistory, QUOTED_HISTORY_ATTRIBUTE } from "@trafficflow/core/outbound-text";
+import { AUTHORED_CODE_STYLE, AUTHORED_PARAGRAPH_STYLE, hasEditedQuotedHistory, QUOTED_HISTORY_ATTRIBUTE, QUOTED_SOURCE_ATTRIBUTE } from "@trafficflow/core/outbound-text";
 import { DRAFT_BODY_MAX_BYTES, htmlToPlainText } from "@trafficflow/core/mail";
 
 /**
@@ -137,11 +137,17 @@ const POLICY: sanitizeHtml.IOptions = {
 export function sanitizeOutboundHtml(html: string, keepQuotedHistory = false): string {
   return sanitizeHtml(html, {
     ...POLICY,
+    allowedTags: keepQuotedHistory ? [...ALLOWED_TAGS, "span"] : [...ALLOWED_TAGS],
     allowedAttributes: keepQuotedHistory
-      ? { ...POLICY.allowedAttributes, blockquote: [QUOTED_HISTORY_ATTRIBUTE] }
+      ? { ...POLICY.allowedAttributes, blockquote: [QUOTED_HISTORY_ATTRIBUTE], span: [QUOTED_SOURCE_ATTRIBUTE] }
       : POLICY.allowedAttributes,
     transformTags: {
       ...POLICY.transformTags,
+      ...(keepQuotedHistory ? { span: (tagName: string, attrs: Record<string, string>): sanitizeHtml.Tag => {
+        const id = attrs[QUOTED_SOURCE_ATTRIBUTE];
+        return typeof id === "string" && /^[\w-]{1,64}$/.test(id)
+          ? { tagName, attribs: { [QUOTED_SOURCE_ATTRIBUTE]: id } } : { tagName: "div", attribs: {} };
+      } } : {}),
       blockquote: (tagName, attrs): sanitizeHtml.Tag => {
         if (attrs[QUOTED_HISTORY_ATTRIBUTE] !== "edited") return { tagName, attribs: {} };
         if (keepQuotedHistory) return { tagName, attribs: { [QUOTED_HISTORY_ATTRIBUTE]: "edited" } };

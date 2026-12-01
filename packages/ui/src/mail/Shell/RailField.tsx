@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { tagDot } from "../../base/Primitives/hue.js";
+import { Icon, type IconName } from "../../icons/Icon.js";
 import "./rail-entry.css";
 
 export interface RailFieldProps {
@@ -8,7 +9,11 @@ export interface RailFieldProps {
   /** What it asks for while it is empty: "Name a new tag…". */
   placeholder?: string;
   /** The dot before it: the hue the named tag will wear, on the ring, in degrees. */
-  hue: number;
+  hue?: number;
+  /** Its sign in place of a dot, where what is named is no tag (a folder). */
+  icon?: IconName;
+  /** The name it starts from, chosen whole (a rename). */
+  value?: string;
   /** Enter on a name: the name, without the space around it. What holds the field takes it away, or refuses. */
   onCommit: (name: string) => void;
   problem?: (name: string) => string | undefined;
@@ -25,16 +30,21 @@ export function RailField({
   label,
   placeholder,
   hue,
+  icon,
+  value = "",
   onCommit,
   onCancel,
   problem,
   maxLength,
 }: RailFieldProps) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(value);
   const reason = problem?.(draft.trim());
   const hint = useId();
   const field = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => field.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    field.current?.focus({ preventScroll: true });
+    field.current?.select();
+  }, []);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     /* Enter that ends a word being composed is the input method's. */
     if (event.nativeEvent.isComposing) return;
@@ -50,11 +60,17 @@ export function RailField({
       onCancel();
     }
   };
-  const style = { "--oh-railentry-dot": tagDot(hue) } as CSSProperties;
+  const style = hue === undefined ? undefined : ({ "--oh-railentry-dot": tagDot(hue) } as CSSProperties);
   return (
     <>
       <span className="oh-railfield" style={style}>
-        <i className="oh-railentry-dot" />
+        {icon ? (
+          <span className="oh-railentry-sign">
+            <Icon name={icon} size={16} />
+          </span>
+        ) : (
+          <i className="oh-railentry-dot" />
+        )}
         <input
           ref={field}
           type="text"
@@ -63,6 +79,7 @@ export function RailField({
           placeholder={placeholder}
           autoComplete="off"
           maxLength={maxLength}
+          defaultValue={value}
           aria-invalid={reason ? true : undefined}
           aria-describedby={reason ? hint : undefined}
           onChange={(event) => setDraft(event.currentTarget.value)}

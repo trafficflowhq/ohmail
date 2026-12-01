@@ -186,6 +186,35 @@ it.each(["google", "microsoft"])(
   },
 );
 
+it.each(["google", "microsoft"])(
+  "dispatches a confirmed %s following deletion to its cloud writer",
+  (place) => {
+    const event = {
+      ...series(false),
+      original: series(false).original?.replace("FREQ=DAILY;COUNT=4", "FREQ=WEEKLY;BYDAY=MO;COUNT=4") ?? null,
+      repeatRule: "FREQ=WEEKLY;BYDAY=MO;COUNT=4",
+      organizer,
+      deleteGuests: [
+        { address: organizer, name: null },
+        { address: guest, name: null },
+      ],
+    };
+    const confirmed = { organizer, guests: [guest] };
+    const call = remove(
+      event,
+      { kind: "following", at: String(Date.UTC(2026, 10, 23)) },
+      confirmed,
+      event.versionTag,
+      place,
+    );
+    expect(call).toMatchObject({
+      kind: "end",
+      deleteFollowing: true,
+      target: { recurringSeries: true, audience: confirmed },
+    });
+  },
+);
+
 it("keeps a queued cancellation on its original version when an earlier edit lands", async () => {
   const db = await makeTestDb();
   const [account] = await db.insert(accounts).values({ name: "Studio" }).returning({ id: accounts.id });
