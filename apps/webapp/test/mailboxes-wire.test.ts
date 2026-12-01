@@ -8,6 +8,10 @@ import { NONE } from "@ohmail/app/host";
 import type { MailboxDTO } from "../app/api-client";
 import { fakeDoor } from "../../../packages/app/test/mailboxes/connect/support.js";
 import { drawPane, M } from "../../../packages/app/test/mailboxes/pane/support.js";
+import sharedDe from "../../../packages/app/messages/mailboxes.de.json" with { type: "json" };
+import sharedEn from "../../../packages/app/messages/mailboxes.en.json" with { type: "json" };
+import webDe from "../messages/de.json" with { type: "json" };
+import webEn from "../messages/en.json" with { type: "json" };
 
 /**
  * THE WEB'S MAILBOXES WIRE over the server client: the pane's own calls. It never rejects; what the server refused is
@@ -117,7 +121,36 @@ describe("toMailboxRow narrows a row at the seam", () => {
   });
 });
 
+describe("the web app ships every word the mailboxes pane says", () => {
+  it.each([
+    ["English", webEn.mailboxes, sharedEn.mailboxes],
+    ["German", webDe.mailboxes, sharedDe.mailboxes],
+  ])("%s", (_name, shipped, said) => {
+    expect(Object.keys(said).filter((key) => !(key in shipped))).toEqual([]);
+    expect((shipped as Record<string, unknown>).syncCheckRequested).toBe(said.syncCheckRequested);
+  });
+});
+
 describe("each verb reaches the route the shipped pane called, with its body", () => {
+  it("shows a settled receipt for a read-only check in Settings", async () => {
+    const { wire, toMailboxRow } = await web();
+    const reader = toMailboxRow({ ...DTO, organizerRole: "reader" })!;
+    const view = drawPane({ ...wire, list: async () => ({ ok: true, value: [reader] }) }, {
+      opened: ID,
+    });
+    await act(async () => {});
+
+    mockAnswer = { status: "queued", readOnlyCheck: true };
+    fireEvent.click(screen.getByRole("button", { name: M.syncNow }));
+    await act(async () => {});
+
+    expect(screen.queryAllByRole("status").map((status) => status.textContent))
+      .toContain("Mailbox check requested.");
+    expect(screen.getByRole("button", { name: M.syncNow }).hasAttribute("disabled")).toBe(false);
+    expect(view.drained).toContain("refresh");
+    expect(mockSent.filter((call) => call.route === "resync")).toEqual([{ route: "resync", args: [ID] }]);
+  });
+
   it("the list asks for counts only when asked, and drops a row whose id is none", async () => {
     mockAnswer = { items: [DTO, { ...DTO, id: "../x" }] };
     const { wire } = await web();

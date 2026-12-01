@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Dot, Menu, MenuItem, RefusalLine, Slot } from "@ohmail/ui/base";
 import { CalendarSquare, InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
+import { useDoors } from "@ohmail/app-logic/reader/doors";
+import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import type {
   CalendarTime,
   EngineMessage,
@@ -30,9 +32,14 @@ export interface InvitationLetterProps {
   end: CalendarTime | null;
   repeat: string | null;
   copyable: boolean;
+  detailsFrom?: (events: readonly DistinctCalendarEvent[]) => InvitationDetails | null;
   chosenCalendarId?: string;
   reply: (body: InvitationAnswerBody, key: string) => Promise<InvitationAnswerResult>;
 }
+type InvitationDetails = Pick<
+  InvitationLetterProps,
+  "title" | "when" | "place" | "from" | "start" | "end" | "repeat" | "copyable"
+>;
 export function InvitationLetterCard(props: InvitationLetterProps) {
   const { host } = useFrame();
   return <LetterCard {...props} port={host.wires.calendar} />;
@@ -338,13 +345,19 @@ export function PendingInvitationControls({
   const { host, commands } = useFrame();
   const t = useText("calendar");
   const text = useText("readerInvitation");
-  const props = { ...invitation, port: host.wires.calendar };
+  const { files } = useDoors();
+  const { detailsFrom, message } = invitation;
+  const hold = files?.hold;
+  // The preview can outlive the reader that began loading the calendar attachment.
+  useEffect(() => detailsFrom && hold?.(message.id), [detailsFrom, hold, message.id]);
+  const details = detailsFrom?.(files?.eventsOf(message.id) ?? []);
+  const props = { ...invitation, ...details, port: host.wires.calendar };
   const view = useLetterView(props);
   const actions = useLetterActions(props, view);
   const rows: EventCardRow[] = [];
   if (view.target)
     rows.push({ label: text("destination"), children: <InvitationCalendarSlot view={view} /> });
-  if (invitation.from) rows.push({ label: t("edit.from"), text: invitation.from });
+  if (props.from) rows.push({ label: t("edit.from"), text: props.from });
   rows.push({
     label: t("actions.openLetter"),
     children: (

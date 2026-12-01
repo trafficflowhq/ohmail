@@ -2300,11 +2300,11 @@ export const mailboxes = {
   list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
     api<{ items: MailboxDTO[] }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
   /**
-   * Ask the worker to re-scan this mailbox from scratch. 202 — it clears each folder's
-   * CONDSTORE cursor and the worker picks it up on its next cycle, so nothing is synced by
-   * the time this returns. The UI must say "queued", never "synced".
+   * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
+   * can request an ordinary check.
    */
-  resync: (id: string) => api<{ status: string }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
+  resync: (id: string) =>
+    api<{ status: string; readOnlyCheck?: true }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
   /**
    * Dismiss the forwarding-detection notice for this mailbox (mail 0078). Stamps
    * `inboundQuietDismissedAt` and answers the fresh DTO so the pane settles at once; the notice

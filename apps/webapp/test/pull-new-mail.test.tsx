@@ -116,6 +116,7 @@ function facts(lastSyncAt: string | null): MailboxFacts[] {
 }
 
 let posts: string[];
+let requestedMailboxes: { id: string; requestedAt: string }[];
 /** The ring's word on fetching: `undefined` leaves the key off, as an older server does. */
 let ringFetching: { behind: boolean; since: string | null } | null | undefined;
 /** What the probe answers next (a queue; the LAST entry repeats). */
@@ -137,9 +138,9 @@ function wire(url: string, init?: RequestInit): Response {
   if (method === "POST" && url === "/api/sync/pull") {
     posts.push(url);
     return json(202, {
-      requested: 1,
+      requested: requestedMailboxes.length,
       requestedAt: BASELINE,
-      mailboxes: [{ id: "mb-1", requestedAt: BASELINE }],
+      mailboxes: requestedMailboxes,
       ...(ringFetching === undefined ? {} : { fetching: ringFetching }),
     });
   }
@@ -170,6 +171,7 @@ const roots: Root[] = [];
 beforeEach(() => {
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
   posts = [];
+  requestedMailboxes = [{ id: "mb-1", requestedAt: BASELINE }];
   ringFetching = undefined;
   probeAnswers = [facts(STAMP_BEFORE)];
   probeAsks = 0;
@@ -369,6 +371,86 @@ describe("the press, end to end", () => {
     await advance(2_000);
     expect(busy(railButton(container))).toBe("false");
     expectInline(container, "Open Mailboxes");
+  });
+
+  it.each(["connect", "auth"])("offers to open a mailbox excluded from the check because of a %s failure", async (errorCode) => {
+    const [checked] = facts(STAMP_AFTER);
+    probeAnswers = [[checked!, { ...checked!, id: "mb-offline", status: "error", errorCode, lastSyncAt: STAMP_BEFORE }]];
+    const openMailbox = vi.fn();
+    const { container } = await mount(undefined, openMailbox);
+    await press(container);
+    await advance(2_000);
+
+    expectInline(container, "Open Mailboxes");
+    expect(container.textContent).not.toContain("Up to date");
+    await press(container);
+    expect(openMailbox).toHaveBeenCalledWith("mb-offline");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("shows new mail from a healthy mailbox before reporting that another could not be checked", async () => {
+    const offline = { ...facts(STAMP_BEFORE)[0]!, id: "mb-offline", status: "error", errorCode: "connect" };
+    probeAnswers = [[...facts(STAMP_BEFORE), offline], [...facts(STAMP_AFTER), offline]];
+    const openMailbox = vi.fn();
+    const { container, engine } = await mount(undefined, openMailbox);
+
+    await press(container);
+    await advance(2_000);
+    expect(busy(railButton(container))).toBe("true");
+    expect(busy(topbarButton(container))).toBe("true");
+
+    deliverArrival = true;
+    await advance(2_000);
+    await advance(0);
+    expect(engine.read().get("message", "fresh-1")).toBeTruthy();
+    expect(busy(railButton(container))).toBe("false");
+    expectInline(container, "Open Mailboxes");
+    await press(container);
+    expect(openMailbox).toHaveBeenCalledWith("mb-offline");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("finishes the healthy mailbox when another requested mailbox goes offline during the check", async () => {
+    requestedMailboxes = [
+      { id: "mb-1", requestedAt: BASELINE },
+      { id: "mb-offline", requestedAt: BASELINE },
+    ];
+    const offline = { ...facts(STAMP_BEFORE)[0]!, id: "mb-offline", status: "error", errorCode: "connect" };
+    probeAnswers = [[...facts(STAMP_BEFORE), offline], [...facts(STAMP_AFTER), offline]];
+    const openMailbox = vi.fn();
+    const { container, engine } = await mount(undefined, openMailbox);
+
+    await press(container);
+    await advance(2_000);
+    expect(busy(railButton(container)), "the check ended while the healthy mailbox was still scanning").toBe("true");
+
+    deliverArrival = true;
+    await advance(2_000);
+    await advance(0);
+    expect(engine.read().get("message", "fresh-1")).toBeTruthy();
+    expect(busy(railButton(container))).toBe("false");
+    expectInline(container, "Open Mailboxes");
+    await press(container);
+    expect(openMailbox).toHaveBeenCalledWith("mb-offline");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("offers to open the failed mailbox when the server could not check any mailbox", async () => {
+    requestedMailboxes = [];
+    probeAnswers = [facts(STAMP_BEFORE).map((m) => ({ ...m, status: "error", errorCode: "connect" }))];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expectInline(container, "Open Mailboxes");
+  });
+
+  it("does not report a failure for a mailbox the user disconnected", async () => {
+    const [checked] = facts(STAMP_AFTER);
+    probeAnswers = [[checked!, { ...checked!, id: "mb-disconnected", status: "disabled", unreachableSince: STAMP_BEFORE }]];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expectInline(container, "Up to date");
   });
 
   it("a HALF-OPEN post-scan /sync cannot hold the gesture: busy clears at the judge cap, and nothing is claimed", async () => {
