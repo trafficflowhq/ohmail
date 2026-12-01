@@ -113,11 +113,15 @@ export function faceOf(
     new Set((own ?? []).map((address) => address.trim().toLowerCase())),
     o.calendar,
   );
+  // A personal copy filed from a mailed answer has no organizer and no provider answer, so it is no invitation;
+  // the answer mailed for it is still the account's own, and its card says it.
+  const mailed = invited ? undefined : o.record.mailAnswer;
   const answer = invited
     ? checkingReply || replyUnconfirmed
       ? o.record.myAnswer
       : shownAnswerOf(o.record)
-    : null;
+    : (mailed ?? null);
+  const answered = invited || mailed !== undefined;
   // A local or provider-pending create has no refusal yet. Keep it movable while the
   // provider settles, and reserve the recovery card for an actual create refusal.
   const pendingShape =
@@ -141,7 +145,7 @@ export function faceOf(
   return {
     ...time,
     title: o.record.title,
-    state: stateOf(o, answer, invited),
+    state: stateOf(o, answer, answered),
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
@@ -152,7 +156,7 @@ export function faceOf(
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
         (proposals && canProposeRecord(o.record, own))),
     waits: invited && answer === "none",
-    ...(invited ? saidOf(o, answer) : {}),
+    ...(answered ? saidOf(o, answer) : {}),
     status,
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
