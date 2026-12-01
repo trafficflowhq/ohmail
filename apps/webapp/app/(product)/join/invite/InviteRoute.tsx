@@ -34,7 +34,7 @@ export function InviteRoute() {
     pending,
   };
   return (
-    <WebDoor>
+    <WebDoor language>
       <InvitePage door={door} />
     </WebDoor>
   );

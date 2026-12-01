@@ -78,7 +78,13 @@ export interface DeviceNotifications {
  */
 export interface HostLanguage {
   readonly locale: AppLocale;
+  /** The explicit choice on this surface, where the host can change it. */
+  readonly setLocale?: (next: AppLocale) => Promise<void>;
   readonly adoptLocale: (next: AppLocale) => Promise<void>;
+  /** A write is in flight. */
+  readonly busy?: boolean;
+  readonly languageAria?: string;
+  readonly languageFailed?: string;
 }
 
 export type Pointer = "fine" | "coarse";
