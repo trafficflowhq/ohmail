@@ -420,6 +420,16 @@ const filedInvitation = { ...asks, answer: "accepted", answeredAt: ISO } as cons
 const filedEvent = event(asks.calendarEventId, "20261027", {
   title: "Quarterly planning", start: time("13"), end: time("14"), mailAnswer: "accepted",
 });
+
+it("shows a newer answer from the invitation before the saved calendar copy", async () => {
+  const result = await reader({
+    selfhost: true,
+    invitation: { ...filedInvitation, answer: "tentative", answeredAt: "2026-10-28T09:00:00.000Z" },
+    copy: filedEvent,
+  });
+  expect(result.card.getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.card.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("false");
+});
 const move: CalendarEventAct = {
   kind: "calendar_event_update", eventId: filedEvent.id, base: filedEvent.updatedAt,
   scope: { kind: "record" }, change: { start: time("15"), end: time("16") },
