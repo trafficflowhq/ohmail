@@ -2,7 +2,7 @@ import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   carryBinding, claimIdempotencyKey, drafts, mailboxes, messages, outboundSends, recordChange, recordChanges, settleIdempotencyKey,
-  threads, type LedgerTx, type Tx,
+  threads, unavailableDraftQuoteSources, withoutErasedDraftHistory, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
@@ -11,7 +11,7 @@ import {
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { materializeDraft } from "./dto/materialize.js";
-import type { CreateDraftBody, DraftDTO, DraftForwardSource, EmailAddress, PatchDraftBody, SendResolution } from "@ohmail/wire";
+import type { CreateDraftBody, DraftDTO, DraftForwardSource, DraftReplyAlternate, EmailAddress, PatchDraftBody, SendResolution } from "@ohmail/wire";
 import { readDraftForwardSources } from "./forward-draft-sources.js";
 import { draftContentRevision } from "./draft-revision.js";
 import { DRAFT_HTML_CAP_BYTES, htmlByteLength, serializeDraftBody } from "./outbound-html.js";
@@ -205,11 +205,26 @@ export class DraftsService {
     const forwardParts = body.forwardParts == null ? null : readForwardParts(body.forwardParts, forwardOf)!.sort();
     const forwardSources = readDraftForwardSources(body.forwardSources) ?? null;
     this.refuseThreadedSources(body.inReplyToMessageId ?? null, forwardOf, forwardSources);
+    const replyAlternate = this.validReplyAlternate(body.replyAlternate) ?? null;
     return {
+      replyAlternate,
       mailboxId, threadId: body.threadId ?? null, inReplyToMessageId: body.inReplyToMessageId ?? null,
       forwardOfMessageId: forwardOf, forwardParts, forwardSources, subject, body: text, html, to, cc, bcc,
       rationale: body.rationale ?? null,
     };
+  }
+
+  private validReplyAlternate(value: unknown): DraftReplyAlternate | null | undefined {
+    if (value === undefined || value === null) return value;
+    const alternate = value as Partial<DraftReplyAlternate>;
+    if ((alternate.shown !== "draft" && alternate.shown !== "yours")
+        || typeof alternate.text !== "string" || typeof alternate.html !== "string") {
+      throw new ServiceError("validation_failed", 400, "invalid reply alternate");
+    }
+    if (!alternate.html) return { shown: alternate.shown, text: this.validBody(alternate.text), html: "" };
+    this.requireRichBodySize(alternate.html);
+    const rich = serializeDraftBody(alternate.html);
+    return { shown: alternate.shown, text: this.validBody(rich.text), html: rich.html };
   }
 
   private refuseThreadedSources(reply: string | null, forward: string | null, sources: DraftForwardSource[] | null): void {
@@ -265,8 +280,11 @@ export class DraftsService {
        recipients come back under a mailbox the person removed. */
     const { id, seq, stored } = await withAccountTx(ctx, async (tx) => {
       await this.requireOwnedTargets(tx, ctx, v);
+      const { rich, alternate } = await this.removeUnavailableHistory(tx, ctx.accountId,
+        { text: v.body, html: v.html }, v.replyAlternate);
       const [row] = await tx.insert(drafts).values({
         accountId: ctx.accountId, ...v,
+        body: rich?.text ?? v.body, html: rich ? rich.html : v.html, replyAlternate: alternate ?? null,
         status: "draft",
         createdAt: now, updatedAt: now,
       }).returning({ id: drafts.id });
@@ -365,9 +383,9 @@ export class DraftsService {
       }
     }
     if (patch.subject !== undefined) set.subject = this.validSubject(patch.subject);
-    const rich = this.richBody(patch.html, patch.body);
+    const incomingRich = this.richBody(patch.html, patch.body);
     let plainOverRich = false;
-    if (!rich) {
+    if (!incomingRich) {
       if (patch.html === null) set.html = null;
       if (patch.body !== undefined) {
         set.body = this.validBody(patch.body);
@@ -391,6 +409,7 @@ export class DraftsService {
     this.refuseReplyAndForward(patch.inReplyToMessageId ?? null, patch.forwardOfMessageId ?? null);
     const keptPatch = patch.forwardParts === undefined ? undefined
       : patch.forwardParts === null ? null : forwardPartsList(patch.forwardParts).sort();
+    const incomingAlternate = this.validReplyAlternate(patch.replyAlternate);
     const sources = readDraftForwardSources(patch.forwardSources);
     if (sources !== undefined) set.forwardSources = sources;
 
@@ -410,6 +429,7 @@ export class DraftsService {
       }
       await this.requireOwnedReplyTarget(tx, ctx, patch.inReplyToMessageId ?? null);
       await this.requireOwnedReplyTarget(tx, ctx, patch.forwardOfMessageId ?? null, "forwarded message not found");
+      const { rich, alternate } = await this.removeUnavailableHistory(tx, ctx.accountId, incomingRich, incomingAlternate);
       /**
        * An attempt still on record FREEZES the words, for the reason it blocks the discard:
        * somebody may already hold a copy of exactly these words, and editing them would leave the
@@ -422,15 +442,15 @@ export class DraftsService {
       const [locked] = await dialect(ctx.db).forUpdate(tx.select({
         id: drafts.id, inReplyToMessageId: drafts.inReplyToMessageId,
         forwardOfMessageId: drafts.forwardOfMessageId, forwardParts: drafts.forwardParts,
-        forwardSources: drafts.forwardSources,
+        forwardSources: drafts.forwardSources, replyAlternate: drafts.replyAlternate,
         sendAt: drafts.sendAt, mailboxId: drafts.mailboxId, status: drafts.status, sendKey: drafts.sendKey,
         subject: drafts.subject, body: drafts.body, html: drafts.html, to: drafts.to, cc: drafts.cc, bcc: drafts.bcc,
       }).from(drafts)
         .where(and(eq(drafts.id, id), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
       // A metadata save can echo the old body, including when Send saves the envelope first.
-      if (rich && locked?.html !== patch.html) {
-        this.requireRichBodySize(rich.html);
+      if (rich && (locked?.html !== patch.html || rich !== incomingRich)) {
+        if (rich.html !== null) this.requireRichBodySize(rich.html);
         set.html = rich.html;
         set.body = rich.text;
       }
@@ -444,6 +464,9 @@ export class DraftsService {
         if (keptPatch !== undefined) set.forwardParts = keptPatch;
         else if (forward !== locked.forwardOfMessageId) set.forwardParts = null;
       }
+      // The version pair belongs to the draft, including after its source mailbox is erased.
+      // Older editors save the active body alone. Only an explicit patch replaces the other version.
+      if (alternate !== undefined) set.replyAlternate = alternate;
       /* THE VERSION THIS EDIT WAS MADE ON. A draft moved off it (another window or device saved
          since) refuses the edit, writing nothing, so neither side's words are lost; one already
          holding exactly these words answers as written. Absent is unconditional, as before. */
@@ -665,6 +688,7 @@ export class DraftsService {
       const freed = await tx.update(drafts)
         .set({
           status: named,
+          ...(named === "sent" ? { replyAlternate: null } : {}),
           // An appointment's failure sentence does not survive a resolution: it was about a
           // scheduled send that is now definitively over, and leaving it would put a stale
           // explanation on a row that has just become an ordinary draft.
@@ -857,6 +881,24 @@ export class DraftsService {
     }
   }
 
+  private async removeUnavailableHistory(
+    tx: Tx, accountId: string, rich: { html: string | null; text: string } | null,
+    alternate: DraftReplyAlternate | null | undefined,
+  ) {
+    const unavailable = await unavailableDraftQuoteSources(tx, accountId, [rich?.html, alternate?.html]);
+    if (unavailable.length === 0) return { rich, alternate };
+    const clean = (body: { html: string | null; text: string }) => {
+      const result = withoutErasedDraftHistory(body, unavailable);
+      return result === body || !result.html ? result : serializeDraftBody(result.html);
+    };
+    const other = alternate ? clean(alternate) : null;
+    return {
+      rich: rich ? clean(rich) : rich,
+      alternate: alternate && other && other !== alternate
+        ? { ...other, html: other.html ?? "", shown: alternate.shown } : alternate,
+    };
+  }
+
   /**
    * Refuse a plain-only edit of a draft that currently holds html.
    *
@@ -881,7 +923,8 @@ export class DraftsService {
     if (!messageId) return;
     const m = await dialect(ctx.db).forUpdate(
       tx.select({ id: messages.id }).from(messages)
-        .where(and(eq(messages.id, messageId), eq(messages.accountId, ctx.accountId))),
+        .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, ctx.accountId)))
+        .where(and(eq(messages.id, messageId), eq(messages.accountId, ctx.accountId), isNull(mailboxes.erasedAt))),
       { mode: "key share" });
     if (m.length === 0) throw new ServiceError("not_found", 404, missing);
   }

@@ -218,7 +218,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ID_CHUNK = 500;
 
 export async function eraseIdempotentResponses(
-  tx: Tx, accountId: string, now: Date, scope?: { mailboxId: string },
+  tx: Tx, accountId: string, now: Date, scope?: { mailboxId: string; updatedDraftIds?: readonly string[] },
 ): Promise<number> {
   const blank = (only?: SQL) => tx
     .update(idempotencyKeys)
@@ -237,13 +237,15 @@ export async function eraseIdempotentResponses(
     .where(and(eq(idempotencyKeys.accountId, accountId), isNull(idempotencyKeys.erasedAt)));
   if (rows.length === 0) return 0;
   const erased = scope.mailboxId.toLowerCase();
+  const updatedDrafts = new Set(scope.updatedDraftIds);
   const others = new Set((await tx.select({ id: mailboxes.id }).from(mailboxes).where(and(
     eq(mailboxes.accountId, accountId), ne(mailboxes.id, scope.mailboxId), isNull(mailboxes.erasedAt),
   ))).map((m) => m.id.toLowerCase()));
   const named = rows.map((r) => ({
     key: r.key, ids: new Set((JSON.stringify(r.json ?? null).match(UUID) ?? []).map((u) => u.toLowerCase())),
   }));
-  const candidates = named.filter((r) => !r.ids.has(erased) && [...r.ids].some((u) => others.has(u)));
+  const candidates = named.filter((r) => !r.ids.has(erased) && [...r.ids].some((u) => others.has(u))
+    && ![...r.ids].some((u) => updatedDrafts.has(u)));
   const held = await heldByMailbox(tx, accountId, scope.mailboxId,
     [...new Set(candidates.flatMap((r) => [...r.ids].filter((u) => !others.has(u))))]);
   const spared = new Set(candidates.filter((r) => ![...r.ids].some((u) => held.has(u))).map((r) => r.key));

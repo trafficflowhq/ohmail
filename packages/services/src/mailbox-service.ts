@@ -22,7 +22,7 @@ import { ServiceError } from "./errors.js";
 import { ACCOUNT_MAILBOXES_MAX_READ, accountMailboxesProbe, refuseOverAccountMailboxes } from "./read-bounds.js";
 import { fenceErasedAccount, fenceErasedMailboxOnly } from "./erasure-fence.js";
 import { fenceSignedOutMailbox, signedOutTransportMeta, type CredentialOrigin } from "./signed-out-fence.js";
-import { erasureRemaining, stampMailboxErasure, type MailboxErasureStamp } from "./mailbox-erasure.js";
+import { erasureRemaining, lockRetainedMailboxCopies, stampMailboxErasure, type MailboxErasureStamp } from "./mailbox-erasure.js";
 /* The DEFAULT policy is registered rather than imported, so the paid gate is not an import edge
  * out of a module the desktop engine bundles — this one is mounted by the local API too. The
  * full `@trafficflow/services` barrel, which only a hosted process imports, registers the gate
@@ -2115,6 +2115,15 @@ export class MailboxService {
             "confirm the erasure by repeating this mailbox's address");
         }
       }
+      // Settings groups connections by address. Lock retained rows before writing any changes.
+      // A retry of an erase may report an ongoing sweep, but cannot erase a later removal. A first
+      // erase of a row another tab kept meanwhile still covers connections older than that row.
+      const earlier = opts.erase
+        ? await lockRetainedMailboxCopies(tx, dialect(ctx.db), {
+          accountId: ctx.accountId, mailboxId: id, address: row.address,
+          pendingOnly: row.status === "disabled" && row.erasedAt !== null,
+        })
+        : [];
       await tx.update(mailboxes).set({
         status: "disabled",
         // And the lease columns go with it (mail 0027). `disabled_reason` is WHY the ORGANIZER
@@ -2179,20 +2188,27 @@ export class MailboxService {
       // them: no credentials, a live appointment). THROWS: a half-happened removal is worse than
       // one that can be retried. ITS SEQ IS THE ANSWER: dropping it left a bare 204 with no
       // `X-Sync-Seq` to wait for — every write advances the sequence it echoes.
-      const closed = await closeRemovedMailboxAppointments(tx, {
-        accountId: ctx.accountId, mailboxId: id, now: ctx.now(),
-      });
+      const now = ctx.now();
+      const closed = await closeRemovedMailboxAppointments(tx, { accountId: ctx.accountId, mailboxId: id, now });
       // The highest seq this transaction wrote: the close's, else the belt's last rule delta.
       const seq = closed.seq ?? left.lastSeq;
+      const erasingMailboxIds = earlier.length > 0 ? [id, ...earlier.map((mailbox) => mailbox.id)] : undefined;
+      const stampArgs = { accountId: ctx.accountId, now, erasingMailboxIds };
       if (!opts.erase) return { seq };
       /* THE STAMP, LAST and inside this transaction, with the tombstone and the credentials: from
        * its commit every writer is fenced off the mailbox. The sweep itself is the worker's
        * `mailbox_erasure` pass — one transaction over a large mailbox measured past the request's
        * own ceiling — resumed from this stamp alone. */
-      const erasing = await stampMailboxErasure(tx, {
-        accountId: ctx.accountId, mailboxId: id, now: ctx.now(),
-      });
-      return { seq, erasing };
+      const erasing = await stampMailboxErasure(tx, { ...stampArgs, mailboxId: id });
+      for (const mailbox of earlier) {
+        const stamp = await stampMailboxErasure(tx, { ...stampArgs, mailboxId: mailbox.id });
+        erasing.messages += stamp.messages;
+        erasing.drafts += stamp.drafts;
+        erasing.draftsUnanchored += stamp.draftsUnanchored;
+        erasing.done &&= stamp.done;
+        erasing.seq = stamp.seq ?? erasing.seq;
+      }
+      return { seq: erasing.seq ?? seq, erasing };
     });
   }
 

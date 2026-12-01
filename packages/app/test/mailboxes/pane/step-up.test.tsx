@@ -146,6 +146,41 @@ describe("remove, behind the one dialog", () => {
 });
 
 describe("erase, behind the same dialog", () => {
+  it("confirms erasure only once both mailbox connections have finished", async () => {
+    const current = row("mbx-a", A);
+    const previous = row("previous", A.toUpperCase(), { status: "disabled" });
+    const erasing = { status: "disabled", erasure: { remaining: 1 } } as const;
+    const { pane } = await removing({
+      list: [
+        ok([previous, current]),
+        ok([
+          { ...previous, ...erasing },
+          { ...current, ...erasing },
+        ]),
+        ok([{ ...previous, ...erasing }]),
+        ok([]),
+      ],
+      erase: [ok({ erasing: true, mailboxId: current.id, messages: 2, drafts: 0, draftsUnanchored: 0 })],
+    });
+    fireEvent.click(screen.getByRole("radio", { name: M.removeEraseChoice }));
+    fireEvent.change(screen.getByLabelText(M.removeEraseTypeLabel), { target: { value: A } });
+    press(M.removeEraseConfirm);
+    await settle();
+    expect(pane.of("erase").map((call) => call.args)).toEqual([[current.id, A]]);
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByText(/Erasing ohmail's copy/)).toBeTruthy();
+    const completion = /is removed, and ohmail's copy of its mail is erased/;
+    expect(screen.queryByText(completion)).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByText(completion)).toBeTruthy();
+  });
+
   it("warns about erasing the copy only while Erase is selected", async () => {
     const { pane } = await removing({});
     expect(screen.getByText(M.removeCopyStays)).toBeTruthy();

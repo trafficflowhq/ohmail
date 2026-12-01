@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   MAIL_SCHEMA_MARKERS,
+  MAIL_SCHEMA_MARKER_JOURNAL_TAG,
   SCHEMA_INDEX_MARKERS,
   SCHEMA_CHECK_MARKERS,
   MAIL_CHECK_DEFINITION_MARKERS,
@@ -34,6 +36,12 @@ describe("mail /health markers, derived from the mail journal", () => {
     const tag = objects.colToTag.get(`${table}.${column}`);
     if (tag) markedFacets.add(`${tag}|${table}`);
   }
+
+  it("reports the last mail migration in its readiness diagnostics", () => {
+    const path = new URL("../../db-mail/drizzle/meta/_journal.json", import.meta.url);
+    const journal = JSON.parse(readFileSync(path, "utf8")) as { entries: { tag: string }[] };
+    expect(MAIL_SCHEMA_MARKER_JOURNAL_TAG).toBe(journal.entries.at(-1)?.tag);
+  });
 
   it("(a) every column-facet a migration creates is probed, or grandfathered with a reason", () => {
     // A facet = one migration's columns on one table. The design probes ONE per migration table

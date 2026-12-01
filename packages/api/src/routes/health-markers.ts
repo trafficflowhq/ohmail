@@ -922,6 +922,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["cal_events", "provider_modified_at"],
   // Draft reads select the full row, including the messages to forward.
   ["drafts", "forward_sources"],
+  // Reply reads include the version the person did not keep open.
+  ["drafts", "reply_alternate"],
 ] as const;
 
 /**
@@ -1363,7 +1365,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0234_draft_forward_sources";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0235_draft_reply_alternate";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

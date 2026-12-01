@@ -885,7 +885,7 @@ describe("draft from your text, on a new letter", () => {
     });
     await act(async () => release());
     await rounds(10);
-    expect(d.asked.map((a) => a.body)).toEqual([{ text: "noon ok", mailboxId: "mb1", subject: "Friday" }]);
+    expect(d.asked.map((a) => a.body)).toEqual([{ text: "noon ok", mailboxId: "mb1", subject: "Friday", proposalOnly: true }]);
     expect(letterText()).toBe("first draft");
     expect(readComposeDraft("acc-1").aiDraft).toBe(true);
     /* The person's words one tab away; the send carries the text on screen, once. */
@@ -922,8 +922,8 @@ describe("draft from your text, on a new letter", () => {
     });
     await rounds(10);
     expect(d.asked.map((a) => a.body)).toEqual([
-      { text: "noon ok", mailboxId: "mb1", subject: "Friday" },
-      { text: "noon ok", mailboxId: "mb1", subject: "Friday" },
+      { text: "noon ok", mailboxId: "mb1", subject: "Friday", proposalOnly: true },
+      { text: "noon ok", mailboxId: "mb1", subject: "Friday", proposalOnly: true },
     ]);
     expect(new Set(d.asked.map((a) => a.key)).size).toBe(2);
     expect(letterText()).toBe("second draft");
@@ -1086,11 +1086,41 @@ describe("draft from your text, on a new letter", () => {
       tabs: screen.queryByRole("button", { name: W.draft.yours }) !== null,
     }).toEqual({
       opened: { text: "B's own words stay.", subject: "Budget" },
-      asked: [{ text: "noon ok", mailboxId: "mb1", subject: "Friday" }],
+      asked: [{ text: "noon ok", mailboxId: "mb1", subject: "Friday", proposalOnly: true }],
       after: "B's own words stay.",
       buffer: "B's own words stay.",
       tabs: false,
     });
+
+    // A proposal that finishes after Send belongs to the letter that already went.
+    await w.unmount();
+    const answer = Promise.withResolvers<void>();
+    const park = vi.fn(async () => undefined);
+    const sent = await mountWriting({
+      view: true, scope: "proposal-after-send",
+      draftWire: {
+        ...d.wire,
+        fromText: async () => {
+          await answer.promise;
+          return {
+            proposal: { mailboxId: "mb1", subject: "Friday", body: "Late draft", html: null, rationale: "From notes" },
+            park,
+          };
+        },
+      },
+    });
+    await typeLetter("lena@example.invalid", "Send the working text.");
+    await act(async () => { fireEvent.click(control(W.draft.fromText)); });
+    await rounds(4);
+    expect(control(W.draft.running)).toBeTruthy();
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(180);
+    expect(sends(sent)).toBe(1);
+    expect(sent.now().compose.body).toBe("");
+    await act(async () => { answer.resolve(); });
+    await rounds(12);
+    expect(park).not.toHaveBeenCalled();
+    expect(sent.now().compose.body).toBe("");
   });
 
   it("a draft that landed over one letter offers no tabs over another letter opened into the composer", async () => {

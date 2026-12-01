@@ -144,6 +144,7 @@ export default defineConfig({
          whose `export *` lines convey the whole AI runtime and, through the workflow runner, the
          hosted database half. */
       { find: "@trafficflow/core/organizer-install", replacement: r("./packages/core/src/organizer-install.ts") },
+      { find: "@trafficflow/core/mailbox-address", replacement: r("./packages/core/src/mailbox-address.ts") },
       { find: "@trafficflow/core", replacement: r("./packages/core/src/index.ts") },
       { find: "@trafficflow/services/mail", replacement: r("./packages/services/src/mail.ts") },
       // The session-lifecycle + pairing entry (Phase 3). Above the bare package name for the

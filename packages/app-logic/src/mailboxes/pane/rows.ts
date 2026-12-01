@@ -125,12 +125,8 @@ export interface AddressGroup<T> {
  */
 
 /**
- * Collapse the list to one entry per address. THE SHOWN ROW IS THE LIVE ONE when there is a live one, and the FIRST
- * otherwise. `list` returns the whole account ordered by `id` and the index guarantees at most one non-disabled row
- * per address, so "the live one" is unambiguous whenever it exists. A group of disabled rows with no live sibling is
- * NOT collapsed to a footnote — it keeps a real row. An account whose only mailbox was stood down must still see it,
- * with its reason; that is the state the one-row rule was written for, and hiding it would be the same defect from
- * the other side.
+ * Collapse the list to one entry per address key. Prefer the first active connection when present.
+ * When the group contains only disabled connections, show the first one with its reason.
  */
 export function groupByAddress<T extends { readonly address: string; readonly status: string }>(
   items: readonly T[],

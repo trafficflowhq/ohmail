@@ -269,6 +269,9 @@ describe.skipIf(!PG_UP)("a held send can be resolved, and a finished one stops h
   it("`arrived` marks the send delivered and takes the row out of Drafts, keeping the ledger", async () => {
     const w = await seeded("unverified");
 
+    await dbA.update(drafts).set({ replyAlternate: { shown: "yours", text: "Unused proposal", html: "" } })
+      .where(eq(drafts.id, w.draftId));
+
     const { draft } = await draftsSvc.resolve(w.ctx, w.draftId, "arrived");
 
     expect(draft.status, "a message the person confirmed arrived is not recorded as sent").toBe("sent");
@@ -281,6 +284,7 @@ describe.skipIf(!PG_UP)("a held send can be resolved, and a finished one stops h
       "the draft row was deleted rather than marked sent — the Sent copy is the mail, but this row "
       + "is the account's record of it and `arrived` is not a discard",
     ).toBeDefined();
+    expect((await draftRow(w))?.replyAlternate).toBeNull();
   });
 
   it("resolving twice is the asked-for state, not an error and not a second write", async () => {

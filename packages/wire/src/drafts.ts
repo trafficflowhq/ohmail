@@ -15,6 +15,13 @@ export interface DraftForwardSource {
   sha256: string;
 }
 
+/** The inactive version of a reply. The active version is the draft's own body and markup. */
+export interface DraftReplyAlternate {
+  shown: "yours" | "draft";
+  text: string;
+  html: string;
+}
+
 export interface DraftDTO {
   id: string;
   mailboxId: string;
@@ -63,6 +70,7 @@ export interface DraftDTO {
    * the delivered message and the Sent copy carry no Bcc header (see `SendService`).
    */
   bcc: EmailAddress[];
+  replyAlternate?: DraftReplyAlternate | null;
   rationale: string | null;
   status: DraftStatus;
   /**
@@ -151,6 +159,7 @@ export interface EngineDraft {
   cc: EmailAddress[];
   /** Blind-carbon recipients. Delivered on the envelope only; never a header on the sent mail. */
   bcc: EmailAddress[];
+  replyAlternate?: DraftReplyAlternate | null;
   rationale: string | null;
   status: "draft" | "scheduled" | "sending" | "sent" | "unverified";
   /**
@@ -212,6 +221,19 @@ export interface AttachmentWire {
 /** A draft the server wrote and stored: the id of its row, which `/sync` then carries. */
 export interface DraftWrittenAnswer {
   draftId: string;
+}
+
+/** The generated version of the letter already open in the composer. */
+export interface DraftProposal {
+  mailboxId: string;
+  subject: string;
+  body: string;
+  html: string | null;
+  rationale: string;
+}
+
+export interface DraftProposalAnswer {
+  proposal: DraftProposal;
 }
 
 /** Optional streaming representation of a draft purchase. The result carries the normal API answer. */

@@ -21,7 +21,7 @@ export function openLetterSession(s: LetterSession | null): void { session = s; 
 export const letterSession = (): LetterSession | null => session;
 
 export type LetterWords = Pick<Letter, "mode" | "messageId" | "mailboxId" | "fromEdited" | "to" | "cc" | "bcc" | "subject" | "body" | "html" | "envelope"
-  | "replyRecipientsEdited" | "replySubjectEdited">;
+  | "replyRecipientsEdited" | "replySubjectEdited" | "replyAlternate">;
 type EnvelopeMark = Pick<LetterMark, "mailboxId" | "draftId" | "forwardParts">;
 
 /** What a keep answered: the row it made or updated, or the key a queued save waits under. */

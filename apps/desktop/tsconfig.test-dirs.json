@@ -25,6 +25,7 @@
       "@trafficflow/core/adapters/dkim": ["../../packages/core/src/adapters/dkim.ts"],
       "@trafficflow/core/mail": ["../../packages/core/src/mail.ts"],
       "@trafficflow/core/ics": ["../../packages/core/src/ics.ts"],
+      "@trafficflow/core/mailbox-address": ["../../packages/core/src/mailbox-address.ts"],
       "@trafficflow/core/url-escapes": ["../../packages/core/src/url-escapes.ts"],
       "@trafficflow/core/image-dimensions": ["../../packages/core/src/image-dimensions.ts"],
       "@trafficflow/core/folder-name": ["../../packages/core/src/folder-name.ts"],

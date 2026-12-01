@@ -115,6 +115,27 @@ describe("removing one mailbox WITH erase, on either store", () => {
       .where(eq(mailboxFolders.mailboxId, mailboxId))).toHaveLength(0);
   });
 
+  it("erases the retained Unicode address that Settings groups with its reconnect", async () => {
+    const db = await makeTestDb();
+    const old = await seed(db);
+    const ctx = ctxFor(db, old.accountId);
+    const address = "\u00e9lan@example.test";
+    await db.update(mailboxes).set({ address: "\u00c9lan@example.test" }).where(eq(mailboxes.id, old.mailboxId));
+    await svc.delete(ctx, old.mailboxId);
+
+    const [current] = await db.insert(mailboxes).values({
+      accountId: old.accountId, provider: "imap", address,
+    }).returning();
+    const res = await svc.delete(ctx, current!.id, { erase: { confirmAddress: address } });
+    for (const mailboxId of [current!.id, old.mailboxId]) {
+      await eraseOwedMailbox(db, dialect(db), { accountId: old.accountId, mailboxId, now: () => NOW, maxSteps: 10 });
+    }
+
+    expect(await db.select().from(messages).where(eq(messages.id, old.messageId))).toHaveLength(0);
+    expect(await svc.list(ctx)).toEqual([]);
+    expect(res.erasing?.messages).toBe(1);
+  });
+
   /* The receipt says nothing is retained for the mailbox, so its signature goes with the mail. */
   it("the finished erasure leaves no signature on the tombstone and none on the wire", async () => {
     const db = await makeTestDb();
