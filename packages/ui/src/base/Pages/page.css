@@ -368,4 +368,53 @@
   :root[data-device="phone"] .oh-page [data-page-form-back] .oh-button {
     box-shadow: var(--oh-page-back-ring);
   }
+
+  /*
+   * A long list to choose from (`listBelow`): the sentence, its line and the buttons stand at the top, in the window
+   * whatever the list holds; the list under them scrolls in its own box. Never folded, never stacked under the buttons.
+   */
+  .oh-page[data-list-below] {
+    --oh-page-lead: var(--s6);
+    --oh-page-list: 720px;
+  }
+  :root[data-device] .oh-page[data-list-below] > .oh-page-body {
+    --oh-page-body-pad: 0 var(--oh-page-pad);
+    --oh-page-rows: minmax(var(--oh-page-lead), auto) auto auto auto minmax(0, 1fr);
+    --oh-page-areas: "trail" "say" "line" "acts" "mat";
+    grid-template-columns: minmax(0, var(--oh-page-list));
+    overflow: hidden;
+  }
+  .oh-page[data-list-below] .oh-page-material {
+    --oh-page-material-pad: var(--ringw) var(--ringw) var(--s7);
+    --oh-page-list-out: var(--s5) calc(var(--ringw) * -1) 0;
+    min-height: 0;
+    margin: var(--oh-page-list-out);
+    padding: var(--oh-page-material-pad);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .oh-page[data-list-below] .oh-page-line,
+  .oh-page[data-list-below] .oh-page-acts {
+    margin-top: var(--s4);
+  }
+  /* ohmarchy's window of its own measure stands in the middle of the window, as its other pages do. */
+  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page[data-list-below] {
+    margin-inline: auto;
+  }
+  :root[data-device="phone"] .oh-page[data-list-below] {
+    --oh-page-lead: 0px;
+  }
+  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-acts {
+    position: static;
+    margin: var(--s4) 0 0;
+    padding: 0;
+    background: none;
+  }
+  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-acts::before {
+    content: none;
+  }
+  :root[data-device="phone"] .oh-page[data-list-below] .oh-page-material {
+    --oh-page-material-pad: var(--ringw) var(--ringw) var(--s5);
+    --oh-page-list-out: var(--s4) calc(var(--ringw) * -1) 0;
+  }
 }

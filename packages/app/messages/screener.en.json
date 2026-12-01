@@ -451,7 +451,6 @@
   "seed": {
     "title": "{count, plural, one {1 person you wrote to} other {# people you wrote to}}",
     "titleMore": "{count, plural, one {1 more person you wrote to} other {# more people you wrote to}}",
-    "moreLine": "Found in sent mail that arrived after your last answer.",
     "filterPlaceholder": "Find",
     "selectShown": "All",
     "deselectShown": "None",
@@ -463,7 +462,7 @@
       "machine-sent": "found in an automatic reply you sent",
       "own-address": "one of your own addresses"
     },
-    "confirm": "Let {count} in",
+    "confirm": "Let {count} into Ohbox",
     "confirming": "Saving…",
     "later": "Not now",
     "nothingToDecide": "Nobody in your sent mail is waiting for a decision.",
@@ -476,7 +475,15 @@
     "reopenBody": "Look again at the people you have written to and decide who gets through. Anyone you have already decided about stays as they are; this only adds people you have not answered for yet — which is what a newly connected mailbox brings.",
     "reopenAction": "Review them",
     "recentSent": "Scanned only the last {count, number} sent messages",
-    "reopenConsequence": "This adds a rule for each selected person. Their mail waiting in the Screener moves to your Ohbox. The rest of your mail stays where your mail server has it."
+    "reopenConsequence": "This adds a rule for each selected person. Their mail waiting in the Screener moves to your Ohbox. The rest of your mail stays where your mail server has it.",
+    "summary": "You wrote to these people. Their mail goes straight to your Ohbox instead of the Screener.",
+    "laterLine": "Not now: they stay in the Screener for now.",
+    "listWords": "{count, plural, one {person} other {people}}",
+    "listLabel": "People you wrote to",
+    "filterLabel": "Find someone by name, address or domain",
+    "noticeTitle": "{count, plural, one {1 person you wrote to} other {# people you wrote to}}",
+    "noticeLine": "Their mail can go straight to your Ohbox instead of the Screener.",
+    "noticeReview": "Review"
   },
   "screening": {
     "auditPlaceWhen": "{place} · {when}",

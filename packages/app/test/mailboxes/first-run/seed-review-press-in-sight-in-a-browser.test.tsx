@@ -2,8 +2,9 @@
 /**
  * THE SENT-MAIL REVIEW'S PRESS STAYS IN SIGHT. A person who wrote to hundreds of people gets a list of hundreds of
  * rows. The press that lets them in, and "Not now" beside it, stand in the window as the review opens, in a desktop
- * window as on a phone: the list scrolls in its own box beside the sentence, and its last row can be reached. The
- * review once drew the list as one column with its presses under the last row, a whole list's height below the window.
+ * window as on a phone: they stand ABOVE the list (owner, 1 Dec 2026: "the CTA should be above the fold and the list
+ * filterable below"), the list scrolls in its own box under them, and its last row can be reached. The review once
+ * drew its presses under the last row, a whole list's height below the window.
  * Drawn in jsdom over a wire double, laid out in Chromium under every sheet the product page loads and the first run's.
  */
 import { act, cleanup, render } from "@testing-library/react";
@@ -91,11 +92,12 @@ async function placed(face: "paper" | "ohmarchy", room: Room) {
         return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
       };
       const buttons = [...document.querySelectorAll("button")];
-      const press = buttons.find((b) => /^Let \d+ in$/.test(b.textContent ?? ""))!;
+      const press = buttons.find((b) => /^Let \d+ into Ohbox$/.test(b.textContent ?? ""))!;
       const later = buttons.find((b) => b.textContent === "Not now")!;
-      const rows = document.querySelectorAll(".mbx-run-list > li");
+      const rows = document.querySelectorAll('[role="checkbox"]');
       const last = rows[rows.length - 1]!;
-      const before = { press: inSight(press), later: inSight(later), last: inSight(last) };
+      const above = press.getBoundingClientRect().bottom <= rows[0]!.getBoundingClientRect().top;
+      const before = { press: inSight(press), later: inSight(later), last: inSight(last), above };
       /* To the list's end, in whichever box scrolls it; the last row then stands in the window, clear of the presses. */
       for (let box = last.parentElement; box; box = box.parentElement) box.scrollTop = box.scrollHeight;
       const clear = (a: DOMRect, b: DOMRect) =>
@@ -120,15 +122,15 @@ describe("the sent-mail review of three hundred people", () => {
     async (face) => {
       const at = await placed(face, DESKTOP);
       expect(at.rows).toBe(PEOPLE);
-      expect(at.before).toEqual({ press: true, later: true, last: false });
+      expect(at.before).toEqual({ press: true, later: true, last: false, above: true });
       expect(at.after).toEqual({ press: true, later: true, last: true });
     },
     60_000,
   );
 
-  it("on a phone keeps its presses at the foot, as before", async () => {
+  it("on a phone keeps its presses at the top, over the list", async () => {
     const at = await placed("paper", { device: "phone", width: 390, height: 844 });
-    expect(at.before).toEqual({ press: true, later: true, last: false });
+    expect(at.before).toEqual({ press: true, later: true, last: false, above: true });
     expect(at.after).toEqual({ press: true, later: true, last: true });
   }, 60_000);
 });
