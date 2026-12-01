@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import { acquireLeasePermit, readMailboxLease } from "../src/lease.js";
+import { makeLeaseIo } from "@trafficflow/core/adapters/organizer-lease";
+import { resetMetaMemos } from "../../core/src/adapters/meta-memo.js";
+import { memoryImapServer } from "../../core/test/adapters/_metaworld.js";
 import { FakeMetaFolder } from "./_fakeadapter.js";
 import { PermitClock } from "./_permit-clock.js";
 
@@ -89,5 +92,58 @@ describe("the permit's age: one reading, two clocks", () => {
     const permit = await acquireLeasePermit({ adapter: adapterOf(new FakeMetaFolder()), self: selfOf(), ...REQUIRED });
     expect(permit.reads).toBe(1);
     expect(permit.standing()).toBe("held");
+  });
+});
+
+/**
+ * A GATE HOLDS A YOUNG CLAIM INSTEAD OF RENEWING IT, so the look's instant is no longer the claim's
+ * heartbeat: the receipt adds how long the claim had stood. Over the product's own io on an
+ * in-process server. Mutation watched red: `standing()` without the claim's age.
+ */
+describe("the permit's age counts the claim a gate held", () => {
+  const META = "INBOX.ohmail._meta";
+
+  async function organizing() {
+    resetMetaMemos();
+    const server = memoryImapServer({ prefix: "INBOX.", folders: ["INBOX.ohmail", META] });
+    const adapter = {
+      leaseIo: (id: { installId: string; mailboxId: string }) => makeLeaseIo(server, (c: string) => c.replace(/\//g, "."), id),
+    } as unknown as MailboxAdapter;
+    const clock = new PermitClock(Date.parse("2026-12-01T10:00:00.000Z"));
+    const permit = await acquireLeasePermit({ adapter, self: selfOf(), ...REQUIRED, ...clock.pair, ttlMs: 60_000 });
+    const appends = (): number => server.log.filter((l) => l === `append ${META}`).length;
+    return { clock, permit, appends, claims: (): number => server.tree.get(META)!.messages.length };
+  }
+
+  it("a claim 61 s old is held at the next look: read, not written", async () => {
+    const { clock, permit, appends, claims } = await organizing();
+    clock.advance(61_000);
+    await permit.check();
+    expect(appends(), "the tenure's first renewal").toBe(2);
+    clock.advance(61_000);
+    await permit.check();
+    expect(permit.reads).toBe(3);
+    expect(appends(), "the look renewed a claim a minute old").toBe(2);
+    expect(claims()).toBe(1);
+  });
+
+  it("the write door closes 450 s after the claim was written, not after the look that held it", async () => {
+    const { clock, permit } = await organizing();
+    clock.advance(61_000);
+    await permit.check();
+    clock.advance(61_000);
+    await permit.check();
+    clock.advance(388_000);
+    expect(permit.standing(), "449 s since the claim was written").toBe("held");
+    clock.advance(1_000);
+    expect(permit.standing(), "450 s since the claim was written, 389 s since the look").toBe("stale");
+  });
+
+  it("ten minutes of looks a minute apart write five claims and leave one", async () => {
+    const { clock, permit, appends, claims } = await organizing();
+    for (let i = 0; i < 10; i++) { clock.advance(61_000); await permit.check(); }
+    expect(permit.reads).toBe(11);
+    expect(appends()).toBe(5);
+    expect(claims()).toBe(1);
   });
 });

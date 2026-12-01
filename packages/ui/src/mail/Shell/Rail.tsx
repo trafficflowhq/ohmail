@@ -80,7 +80,14 @@ export function Rail({ label, switcher, write, groups, foot, drawer, focused, cl
           </Button>
         </div>
       ) : null}
-      <div ref={scroll} className="oh-rail-scroll" data-clip={clip} inert={label === undefined || undefined}>
+      {/* Its faded edges are a mask, which cuts a menu drawn inside: the menus of its places stand over the window. */}
+      <div
+        ref={scroll}
+        className="oh-rail-scroll"
+        data-clip={clip}
+        data-menus-leave=""
+        inert={label === undefined || undefined}
+      >
         {groups.map((group, index) => (
           <div key={index} className="oh-rail-group">
             {group}

@@ -958,6 +958,12 @@ export interface ApiDeps {
    * Microsoft replaces during that dial is written there, in a flight that names what the dial names.
    */
   oauth?: OAuthTokenProvider<ContextDb>;
+  /**
+   * Ends a removed mailbox's Google grant at Google (`DELETE /mailboxes/:id`), after the removal has
+   * committed. The managed host wires it where its Google client is configured; absent, nothing is
+   * revoked. It logs its own failure by outcome only, never the token.
+   */
+  revokeGoogleGrant?: (refreshToken: string) => Promise<void>;
   /** Set by `withIdempotency`; consumed by the handler's service. */
   idempotency?: IdempotencyContext | null;
   /** Set by `withPressAge`; threaded onto the service context as `pressFloor`. */

@@ -234,6 +234,9 @@ const OWNER_FREE_EXACT = [
   // The web's sign-out door: its retry after a refused press must still leave a blocked client.
   SIGN_OUT_PATH,
   "/auth/verify-email",
+  // "Send a new link" on the open sign-up, before any session: it names its own address and proves it with the
+  // password in its body. Never `/auth/verify-email/resend`, which mails the session's address (see above).
+  "/auth/verify-email/resend-public",
   "/auth/password/reset",
   "/auth/password/reset/complete",
   // The sign-in ceremony's second factor. VERIFY only — enrolment and generation are account
@@ -2300,11 +2303,11 @@ export const mailboxes = {
   list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
     api<{ items: MailboxDTO[] }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
   /**
-   * Ask the worker to re-scan this mailbox from scratch. 202 — it clears each folder's
-   * CONDSTORE cursor and the worker picks it up on its next cycle, so nothing is synced by
-   * the time this returns. The UI must say "queued", never "synced".
+   * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
+   * can request an ordinary check.
    */
-  resync: (id: string) => api<{ status: string }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
+  resync: (id: string) =>
+    api<{ status: string; readOnlyCheck?: true }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
   /**
    * Dismiss the forwarding-detection notice for this mailbox (mail 0078). Stamps
    * `inboundQuietDismissedAt` and answers the fresh DTO so the pane settles at once; the notice
@@ -2566,6 +2569,15 @@ export const mailboxes = {
   oauthComplete: (b: { state: string; code: string }) =>
     api<{ mailbox: MailboxDTO; created: boolean; returnTo: string | null }>(
       "/mailboxes/oauth/microsoft/complete", { method: "POST", body: b },
+    ),
+
+  /** Gmail by "Sign in with Google": the same three steps as Microsoft's, at Google's door. Only `available` crosses. */
+  googleAvailability: () => api<{ available: boolean }>("/mail/oauth/google/availability"),
+  googleStart: (b: { mailboxId?: string; returnTo?: string } = {}) =>
+    api<{ authorizeUrl: string; state: string }>("/mail/oauth/google/start", { method: "POST", body: b }),
+  googleComplete: (b: { state: string; code: string }) =>
+    api<{ mailbox: MailboxDTO; created: boolean; returnTo: string | null }>(
+      "/mail/oauth/google/complete", { method: "POST", body: b },
     ),
 };
 
@@ -3022,6 +3034,8 @@ export interface SeedReviewWire {
   excluded: Array<{ address: string; reason: "robot-recipient" | "machine-sent" | "own-address" }>;
   scannedMessages: number;
   truncated: boolean;
+  /** When the server read this list; a confirm hands it back. Absent from a server that does not say. */
+  readAt?: string;
 }
 
 /**
@@ -3272,12 +3286,17 @@ export const consent = {
    * (409), so an `Idempotency-Key` is what separates "the user clicked twice" from "the
    * first response never arrived".
    */
-  confirmSeed: (addresses: string[], opts: { idempotencyKey?: string } = {}, expectedOwner?: string) =>
+  confirmSeed: (
+    addresses: string[],
+    opts: { idempotencyKey?: string; reviewedAt?: string } = {},
+    expectedOwner?: string,
+  ) =>
     api<{ rulesCreated: number; contactsCreated: number; declined: number; skipped: number }>(
       "/consent/seed",
       {
         method: "POST",
-        body: { addresses },
+        /* The answer covers the list that was shown: its own read instant goes back with it. */
+        body: { addresses, ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}) },
         expectedOwner,
         ...(opts.idempotencyKey ? { headers: { "Idempotency-Key": opts.idempotencyKey } } : {}),
       },

@@ -278,6 +278,18 @@ describe("the phone's snapshot", () => {
     ).toBe(false);
   });
 
+  it("does not count an event on a shared calendar the account writes as waiting for an answer", () => {
+    const record = invitation("on-shared", "20261116");
+    const of = (access: "owner" | "writer") =>
+      snapshotOf([record], { calendars: [calendarOf({ access })], summaryOn: true, summaryAt: 18 * 60 });
+    expect(of("owner").toAnswer).toBe(1);
+    const shared = of("writer");
+    expect(shared.toAnswer).toBe(0);
+    expect(shared.days.flatMap((day) => day.events).find((e) => e.eventId === record.id)?.toAnswer).toBe(
+      false,
+    );
+  });
+
   it("twenty events in a day: twelve listed, all day first, the rest counted", () => {
     const records = [
       ...Array.from({ length: 19 }, (_, i) =>

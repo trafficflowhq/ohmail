@@ -36,6 +36,7 @@ export const NOTICE_RANK = {
   payment: 70,
   grace: 71,
   trial: 72,
+  sentPeople: 79, // *
   update: 80,
   settingsFound: 81,
   away: 82,

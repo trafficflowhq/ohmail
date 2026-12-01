@@ -130,7 +130,7 @@ export {
  *    bootstrap and one precedence rule.
  */
 export {
-  createOAuthCeremony, consumeOAuthCeremony, pruneOAuthCeremonies,
+  createOAuthCeremony, consumeOAuthCeremony, oauthCeremonySpentBy, pruneOAuthCeremonies,
   OAUTH_CEREMONY_TTL_MS, OAUTH_CEREMONY_RETENTION_MS,
   type OAuthCeremonyRow, type CreateOAuthCeremonyInput,
   type ConsumeOAuthCeremonyInput, type ConsumeOAuthCeremonyOutcome,

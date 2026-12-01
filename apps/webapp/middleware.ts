@@ -298,7 +298,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (pathname === APP_ROUTE || pathname === RESUME_ROUTE) {
     const home = request.nextUrl.clone();
     home.pathname = "/";
-    return NextResponse.redirect(home, 308);
+    const response = NextResponse.redirect(home, 308);
+    // The resume splash comes back to `/` this way after a cross-site arrival, and a provider's sign-in leaves a
+    // single-use code in that query: a redirect that names it is never stored, and names it to nothing it loads.
+    if (home.searchParams.has("oauth")) {
+      response.headers.set("Cache-Control", "private, no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+    }
+    return response;
   }
 
   // The landing zone answers its paths only with a listed zone AND a bypass, the bypass read per

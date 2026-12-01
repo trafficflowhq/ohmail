@@ -202,8 +202,29 @@ export function noteMetaShrinkRan(id: MetaIdentity, nowMs: number): void {
   shrinkClock.set(keyOf(id), { nearCeiling: false, lastRanMs: nowMs });
 }
 
+/**
+ * WHEN THIS PROCESS APPENDED THE CLAIM IT STANDS ON, on its monotonic clock, by the claim's nonce.
+ * Not a position, so not under a generation: the gate reads it to tell how long its own claim has
+ * stood without a renewal. Losing it costs one renewal, never a record.
+ */
+const claimWrites = new Map<string, { nonce: string; monoMs: number }>();
+
+/** This process appended the claim bearing `nonce` at `monoMs`. */
+export function noteClaimWritten(id: MetaIdentity, nonce: string, monoMs: number): void {
+  assertMetaIdentity("the meta memory", id);
+  claimWrites.set(keyOf(id), { nonce, monoMs });
+}
+
+/** The monotonic instant this process appended the claim bearing `nonce`, or `null`: it did not. */
+export function claimWrittenMonoMs(id: MetaIdentity, nonce: string): number | null {
+  assertMetaIdentity("the meta memory", id);
+  const held = claimWrites.get(keyOf(id));
+  return held !== undefined && held.nonce === nonce ? held.monoMs : null;
+}
+
 /** Test seam: drop everything. Never called by product code. */
 export function resetMetaMemos(): void {
   store.clear();
   shrinkClock.clear();
+  claimWrites.clear();
 }

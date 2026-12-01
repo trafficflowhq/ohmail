@@ -1024,6 +1024,11 @@
     --oh-row-in: 0 var(--oh-row-end) 0 var(--s2);
   }
 
+  /* A row to tick keeps the room for its tick in ohmarchy too: its amount stands beside the tick, never under it. */
+  :root[data-face="ohmarchy"][data-device="desktop"] .oh-row[data-tick] {
+    --oh-row-in: 0 calc(var(--oh-row-end) + var(--oh-row-tick) + var(--s3)) 0 var(--s2);
+  }
+
   :root[data-face="ohmarchy"] .oh-row:is(:hover, :where(.oh-row-slot:hover) > *),
   :root[data-face="ohmarchy"] .oh-row[data-cursor] {
     --oh-row-second: var(--ink2);

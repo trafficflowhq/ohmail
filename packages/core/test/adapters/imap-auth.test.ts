@@ -44,7 +44,7 @@ describe("buildImapAuth", () => {
 
   it("THROWS on oauth2 with an unknown provider — a refresh token is never dialled speculatively", () => {
     expect(() => buildImapAuth(
-      { user: "u", authType: "oauth2", provider: "google" }, "secret", () => async () => "t",
+      { user: "u", authType: "oauth2", provider: "yahoo" }, "secret", () => async () => "t",
     )).toThrow(UnsupportedAuthTypeError);
   });
 

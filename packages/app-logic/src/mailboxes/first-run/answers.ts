@@ -52,6 +52,11 @@ export interface SeedCandidate {
   readonly messages: number;
   /** A rule stands for them already: shown, never written again. */
   readonly alreadyDecided: boolean;
+  /**
+   * Not asked about yet: only sent mail that arrived after the review's last answer names them. A server that does
+   * not say (an older one) names nobody new.
+   */
+  readonly fresh: boolean;
 }
 
 export interface SeedReviewRead {
@@ -60,6 +65,8 @@ export interface SeedReviewRead {
   readonly scannedMessages: number;
   /** The scan stopped at its bound. */
   readonly truncated: boolean;
+  /** When the server read the list, as it said it; `null` from a server that does not say. */
+  readonly readAt: string | null;
 }
 
 function candidateOf(v: unknown): SeedCandidate | null {
@@ -71,6 +78,7 @@ function candidateOf(v: unknown): SeedCandidate | null {
     name: typeof c.name === "string" && c.name.trim() !== "" ? c.name : null,
     messages,
     alreadyDecided: c.alreadyDecided === true,
+    fresh: c.fresh === true,
   };
 }
 
@@ -91,5 +99,6 @@ export function seedReviewOf(answer: unknown): SeedReviewRead | null {
     excluded,
     scannedMessages: count(a.scannedMessages) ?? 0,
     truncated: a.truncated === true,
+    readAt: typeof a.readAt === "string" && a.readAt !== "" ? a.readAt : null,
   };
 }

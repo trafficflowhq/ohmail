@@ -1,6 +1,6 @@
 import {
   CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, deriveRequestKey,
-  DEFAULT_STALE_AFTER_MS, LeaseUnavailableError, META_FOLDER, clockSkewBoundMs,
+  DEFAULT_STALE_AFTER_MS, LeaseUnavailableError, META_FOLDER, claimRenewAfterMs, clockSkewBoundMs,
   ClaimReleaseError,
   isMalformed, parseClaim, peekLease, runLeaseGate, sameMetaStamp, withMinted,
   type ClaimRecord, type LeaseIo, type LeaseOp, type LeaseSelf, type LeaseVerdict, type MetaBaselineReading,
@@ -174,6 +174,8 @@ export type MailboxLeaseOutcome =
     claimServerAt?: Date | null;
     /** The gate continued a claim this process still held in the folder (`LeaseGateResult.continued`). */
     continued?: true;
+    /** How old the standing claim was at this gate, when it held it instead of renewing (`LeaseGateResult.claimAgeMs`). */
+    claimAgeMs?: number;
   }
   | {
     organize: false;
@@ -267,6 +269,9 @@ export async function readMailboxLease(input: MailboxLeaseInput): Promise<Mailbo
     ...(input.staleAfterMs !== undefined ? { staleAfterMs: input.staleAfterMs } : {}),
     onNonceMinted: input.onNonceMinted,
     ...(input.residue !== undefined ? { residue: input.residue } : {}),
+    /* ONE CADENCE ON EVERY HOST: a claim is renewed once it has stood a quarter of the window,
+       never at every gate. Each renewal is a new message in every other mail app's list. */
+    renewAfterMs: claimRenewAfterMs(input.staleAfterMs ?? DEFAULT_STALE_AFTER_MS),
     ...(leaseLog !== undefined ? { log: leaseLog } : {}),
   });
 
@@ -282,6 +287,7 @@ export async function readMailboxLease(input: MailboxLeaseInput): Promise<Mailbo
       stamp: result.stamp.catch((): MetaBaselineReading => ({ custody: "unproven" })),
       claimServerAt: result.claimServerAt ?? null,
       ...(result.continued ? { continued: true as const } : {}),
+      ...(result.claimAgeMs !== undefined ? { claimAgeMs: result.claimAgeMs } : {}),
     };
   }
   return {
@@ -822,6 +828,8 @@ export async function acquireLeasePermit(input: LeasePermitInput): Promise<Lease
   /** `mono()` at the same look as `verifiedAt` — the second source {@link permitAge} reads. */
   let monoAt: number;
   let issuedAt: Date;
+  /** How old the claim already was at the look `verifiedAt` dates: a gate may hold a young claim. */
+  let claimAgeAtRead = 0;
   let uidValidity: number | bigint | null = null;
   let reads = 0;
   let probes = 0;
@@ -951,6 +959,7 @@ export async function acquireLeasePermit(input: LeasePermitInput): Promise<Lease
     lastNonce = outcome.nonce;
     verifiedAt = at;
     monoAt = monoRead;
+    claimAgeAtRead = outcome.claimAgeMs ?? 0;
     writesSinceRead = 0;
     // THE ROW FOLLOWS THE CLAIM: the caller's record of this becoming is issued between the
     // verified claim and the probe, with nothing awaited in front of it. See
@@ -969,6 +978,7 @@ export async function acquireLeasePermit(input: LeasePermitInput): Promise<Lease
     uidValidity = input.adopt.outcome.uidValidity;
     lastNonce = input.adopt.outcome.nonce;
     verifiedAt = input.adopt.at;
+    claimAgeAtRead = input.adopt.outcome.claimAgeMs ?? 0;
     // The adopted look is older than this call by the wall delta, never by less than nothing.
     monoAt = mono() - Math.max(0, clock().getTime() - input.adopt.at.getTime());
     reads = 1;
@@ -1010,8 +1020,8 @@ export async function acquireLeasePermit(input: LeasePermitInput): Promise<Lease
     get revoked(): boolean { return revoked; },
     standing(): "held" | "stale" | "revoked" {
       if (revoked) return "revoked";
-      // `verifiedAt` IS the heartbeat: every read that admitted renewed the claim at that instant.
-      return permitAge() >= heldForMs ? "stale" : "held";
+      // The claim's own age: the look's, plus how long the claim had stood when the look held it.
+      return permitAge() + claimAgeAtRead >= heldForMs ? "stale" : "held";
     },
     async check(): Promise<void> {
       if (revoked) {
