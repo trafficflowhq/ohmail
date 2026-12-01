@@ -66,21 +66,25 @@
   max-width: none;
 }
 
-/* A designed letter is its own paper from edge to edge of the sheet, as the kit draws one. */
+/* A designed letter is its own paper on the sheet: almost as wide as the sheet, a small gap from each edge, and
+   rounded to match the sheet's corners. A letter that paints its own full-width ground (a coloured body, a
+   newsletter's backdrop) then stands as a rounded panel on the card. It never cuts the card into strips with
+   square edges, and the card's rounded edge and shadow run unbroken around it. The frame keeps the sheet's text
+   line: its own inset is the sheet's padding less the gap (`--ohmail-paper-pad`, read by `MessageBody`). */
 .mb:is([data-look="sheet"], [data-look="reader"]) .mb-sheet {
-  margin: 0 calc(var(--sheet-pad) * -1);
-  border-radius: 0;
+  --mb-paper-gap: var(--s2, 8px);
+  --ohmail-paper-pad: calc(var(--sheet-pad) - var(--mb-paper-gap));
+
+  margin: 0 calc(var(--mb-paper-gap) - var(--sheet-pad));
+  border-radius: max(0px, calc(var(--r-sheet) - var(--mb-paper-gap)));
   outline: 0;
   box-shadow: none;
   max-width: none;
 }
 
+/* On an unread sheet the paper keeps clear of the hot bar at the sheet's left edge. */
 .oh-message[data-unread] .mb:is([data-look="sheet"], [data-look="reader"]) .mb-sheet {
-  --ohmail-unread-paper-inset: calc(var(--sheet-pad) - var(--new-bar));
-  margin-left: calc(var(--new-bar) - var(--sheet-pad));
-}
+  --ohmail-paper-pad: calc(var(--sheet-pad) - var(--new-bar) - var(--mb-paper-gap));
 
-/* The last thing on the sheet closes it: the paper takes the sheet's lower corners. */
-.mb:is([data-look="sheet"], [data-look="reader"]):last-child .mb-sheet:last-child {
-  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+  margin-left: calc(var(--new-bar) + var(--mb-paper-gap) - var(--sheet-pad));
 }

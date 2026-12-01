@@ -11,7 +11,7 @@ import { echoes, reveal, type Secret } from "@ohmail/app-logic/mailboxes/connect
 import { mailboxIdOfAnswer } from "@ohmail/app-logic/mailboxes/connect/subject";
 import type { Answered, MailboxId, Refusal } from "@ohmail/app-logic/mailboxes/connect/types";
 import type {
-  ConnectAllowance, MailboxErased, MailboxRow, OrganizerPeek,
+  ConnectAllowance, MailboxErased, MailboxRow, OrganizerPeek, ResyncReceipt,
 } from "@ohmail/app-logic/mailboxes/pane-contract";
 import { NONE, type MailboxesWire } from "@ohmail/app/host";
 import { account, auth, mailboxes as mailboxApi, messageOf, type MailboxDTO } from "../../api-client";
@@ -90,7 +90,10 @@ export function webMailboxesWire(): MailboxesWire {
   return {
     list: ({ counts }) => answered(async () => rowsOf((await mailboxApi.list(counts ? { counts: true } : {})).items)),
     allowance: () => answered(allowance),
-    resync: (id) => byId(id, async () => (await mailboxApi.resync(id), null)),
+    resync: (id) => byId(id, async (): Promise<ResyncReceipt> => {
+      const receipt = await mailboxApi.resync(id);
+      return receipt?.readOnlyCheck === true ? { readOnlyCheck: true } : null;
+    }),
     remove: (id) => byId(id, async () => (await mailboxApi.remove(id), null)),
     erase: (id, typed) => byId(id, async () => erasedOf(id, await mailboxApi.erase(id, typed))),
     organizer: (id) =>

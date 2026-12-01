@@ -78,6 +78,37 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.18" date="2026-12-01">
+      <description>
+        <ul>
+          <li>Every event on a shared calendar you can write is yours to edit</li>
+          <li>Repeating events on a shared calendar can be edited like single ones</li>
+          <li>Invitations show your latest answer</li>
+          <li>Designed letters sit on their card as a rounded panel</li>
+          <li>Folders with a slash in their name are read</li>
+          <li>Folders in the sidebar</li>
+          <li>Connect Gmail with "Sign in with Google"</li>
+          <li>Sign in with Google comes back and connects the mailbox, also in Firefox</li>
+          <li>Calendar preview keeps loading invitation details</li>
+          <li>Accepted repeating invitations reach the calendar</li>
+          <li>Mailboxes in one account can sync provider data together</li>
+          <li>Manual mail checks stay in view and report connection failures</li>
+          <li>A menu's choice keeps its whole word beside a long note</li>
+          <li>The bookkeeping folder gets a new organizer note every few minutes, not at every sync</li>
+          <li>A meeting moved in Outlook leaves its old place</li>
+          <li>A conversation you answered last opens the other person's Screener choices</li>
+          <li>Provider Junk mail appears in Spam</li>
+          <li>A first sync, a busy office and a returning sign-in no longer meet request limits</li>
+          <li>Move menus call the place Screened out</li>
+          <li>Spam stays in the Screener bar</li>
+          <li>Sent drafts stay hidden after an offline reload</li>
+          <li>The review of the people you wrote to keeps its buttons in sight</li>
+          <li>Setup takes all your mailboxes, and the people you wrote to from each</li>
+          <li>"Send a new link" works while signing up</li>
+          <li>The people you wrote to: a quiet notice, never a full-screen stop</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.15" date="2026-12-01">
       <description>
         <ul>
@@ -598,16 +629,6 @@
       <description>
         <ul>
           <li>Calendar date picking and event drag previews</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.10" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Steadier calendar refresh and clearer keyboard hints</li>
-          <li>Mailbox erasure and credit refunds resume reliably</li>
-          <li>Keep unsent drafts and restore mail to its original folder</li>
-          <li>Phone mail follows the mobile web layout</li>
         </ul>
       </description>
     </release>

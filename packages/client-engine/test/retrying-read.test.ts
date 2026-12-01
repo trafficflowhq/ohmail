@@ -82,23 +82,53 @@ describe("retryingRead", () => {
     expect(rec.waits).toEqual([]);
   });
 
-  it("does not retry a NON-503 that names an interval either", async () => {
+  it("waits out a 429 that names a short interval, then has its answer", async () => {
+    const rec = recorder();
+    const answers = [new Response("{}", { status: 429, headers: { "retry-after": "5" } }), ok()];
+    let asked = 0;
+    const read = retryingRead(async () => { asked++; return answers.shift()!; }, { waitFor: rec.waitFor });
+
+    const res = await read("/sync");
+
+    /* THE LISTENER'S OWN REFUSAL (`rate_limited`, Retry-After to the end of its window). One read
+       over the budget is asked again after the wait the server named, in place: the caller sees
+       the answer, not a refusal it would draw as a broken screen. */
+    expect(res.status).toBe(200);
+    expect(asked).toBe(2);
+    expect(rec.waits).toEqual([5_000]);
+  });
+
+  it("does not retry a 429 that names a long interval or none", async () => {
+    for (const named of ["3600", null]) {
+      const rec = recorder();
+      let asked = 0;
+      const read = retryingRead(
+        async () => {
+          asked++;
+          return new Response("{}", { status: 429, ...(named === null ? {} : { headers: { "retry-after": named } }) });
+        },
+        { waitFor: rec.waitFor },
+      );
+
+      const res = await read("/mailboxes");
+
+      /* An hourly rule of a service (letters loaded from a mail server, a lookup budget) is its
+         caller's to say; a read held for an hour says nothing. A bare 429 names no wait to keep. */
+      expect(res.status).toBe(429);
+      expect(asked).toBe(1);
+      expect(rec.waits).toEqual([]);
+    }
+  });
+
+  it("does not retry a 500 that names an interval", async () => {
     const rec = recorder();
     let asked = 0;
     const read = retryingRead(
-      async () => { asked++; return new Response("{}", { status: 429, headers: { "retry-after": "5" } }); },
+      async () => { asked++; return new Response("{}", { status: 500, headers: { "retry-after": "5" } }); },
       { waitFor: rec.waitFor },
     );
 
-    const res = await read("/mailboxes");
-
-    /* THE DISCRIMINATOR between the status test and the header test. A 429 carrying an interval
-       is a real shape and it is not this rule's: the answer being retried is a pool declining
-       work it has not started (`503 db_busy`), and a client that read every `Retry-After` as an
-       invitation would re-ask a rate limiter it has just been told to back off from. Written
-       because the 500 case below stays green when the status test is removed — the absent header
-       covers for it, so that pair measures neither half on its own. */
-    expect(res.status).toBe(429);
+    expect((await read("/mailboxes")).status).toBe(500);
     expect(asked).toBe(1);
     expect(rec.waits).toEqual([]);
   });
@@ -150,6 +180,27 @@ describe("HttpAdapter reads ride the wrapper and writes do not", () => {
     expect(page.cursor).toBe("1");
     expect(asked).toBe(2);
     expect(waits).toEqual([5_000]);
+  });
+
+  it("waits out the listener's request limit on a sync page and has the page", async () => {
+    const waits: number[] = [];
+    const limited = new Response(JSON.stringify({ error: { code: "rate_limited", message: "request limit reached" } }), {
+      status: 429, headers: { "content-type": "application/json", "retry-after": "12" },
+    });
+    const answers = [limited, new Response(JSON.stringify({
+      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      cursor: "7", hasMore: false, serverTime: "2026-12-01T00:00:00.000Z",
+    }), { status: 200 })];
+    const adapter = new HttpAdapter({
+      baseUrl: "",
+      fetch: async () => answers.shift()!,
+      readWaitFor: async (ms) => { waits.push(ms); },
+    });
+
+    const page = await adapter.sync({ since: "0" });
+
+    expect(page.cursor).toBe("7");
+    expect(waits).toEqual([12_000]);
   });
 
   it("asks a mutation exactly once, whatever the server names", async () => {

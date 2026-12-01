@@ -120,9 +120,14 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
     /* The run's mailbox is written into its address: a REPLACE for the row an add just made (Back must not walk into
        a form for a mailbox that now exists), a step of history for one the person chose. */
     name: (id: MailboxId, mode: "replace" | "push") => {
+      /* Continue on the list: setup goes on about that mailbox. While the account's first setup is open that is the
+         first run itself; once setup was left a first run stays closed, so the add goes on as the add it is, at the
+         new mailbox's own Agree. */
       const words: Record<string, string> =
         list && mode === "push"
-          ? { mailbox: String(id) }
+          ? ground.account.onboardingCompletedAt
+            ? { how: "add", mailbox: String(id) }
+            : { mailbox: String(id) }
           : how === "add" && mode === "replace"
             ? { how, mailbox: word ?? id, list: "1" }
             : { ...(how === "run" ? {} : { how }), mailbox: id };

@@ -2,10 +2,9 @@ import { describe, it, expect } from "vitest";
 import { ImapAdapter } from "../../src/adapters/imap.js";
 
 /**
- * JUNK IS NEVER IMPORTED. A mailbox's own folders are read as passive presence, and the spam
- * folder is not one of them: whether the server flags it `\Junk` (SPECIAL-USE) or names it only
- * (`Spam`, no SPECIAL-USE), a first scan reads the person's own folder and nothing from the spam
- * folder, and the folder report says why it was left out.
+ * PROVIDER JUNK IS MIRRORED INTO SPAM. A mailbox's own folders are read as passive presence, while
+ * the provider's Junk folder is read by the normal sync and stamped for the Spam place: whether the
+ * server flags it `\Junk` (SPECIAL-USE) or names it only (`Spam`, no SPECIAL-USE).
  */
 
 interface FakeFolder { uidValidity: bigint; uids: number[]; flags?: string[] }
@@ -69,8 +68,17 @@ async function firstScan(folders: Record<string, FakeFolder>, specialUse: boolea
   return { batch, report: adapter.passiveFolderReport() };
 }
 
-describe("a mailbox's spam folder is never imported", () => {
-  it("a folder the server flags \\Junk is left out; the person's own folder is read", async () => {
+describe("a mailbox's spam folder is mirrored by normal sync", () => {
+  it("provider Junk is mirrored into the Spam place", async () => {
+    const { batch } = await firstScan({
+      INBOX: { uidValidity: 1n, uids: [] },
+      Junk: { uidValidity: 2n, uids: [1], flags: ["\\Junk"] },
+    }, true);
+    const junk = batch.creates.find((c) => c.locator.folder === "Junk");
+    expect(junk?.junk).toBe(true);
+  });
+
+  it("a folder the server flags \\Junk is scanned beside the person's own folder", async () => {
     const { batch, report } = await firstScan({
       INBOX: { uidValidity: 1n, uids: [] },
       Junk: { uidValidity: 2n, uids: [1], flags: ["\\Junk"] },
@@ -79,11 +87,11 @@ describe("a mailbox's spam folder is never imported", () => {
     const fromProjects = batch.creates.filter((c) => c.locator.folder === "Projects");
     expect(fromProjects).toHaveLength(1);
     expect(fromProjects[0]!.passive).toBe(true);
-    expect(batch.creates.filter((c) => c.locator.folder === "Junk")).toEqual([]);
+    expect(batch.creates.filter((c) => c.locator.folder === "Junk")).toHaveLength(1);
     expect(report.excluded.has("Junk")).toBe(true);
   });
 
-  it("a flagged spam folder under a name that says nothing is left out by its flag", async () => {
+  it("a flagged spam folder under a name that says nothing is scanned by its flag", async () => {
     const { batch, report } = await firstScan({
       INBOX: { uidValidity: 1n, uids: [] },
       Filtered: { uidValidity: 2n, uids: [1], flags: ["\\Junk"] },
@@ -92,11 +100,11 @@ describe("a mailbox's spam folder is never imported", () => {
     const fromProjects = batch.creates.filter((c) => c.locator.folder === "Projects");
     expect(fromProjects).toHaveLength(1);
     expect(fromProjects[0]!.passive).toBe(true);
-    expect(batch.creates.filter((c) => c.locator.folder === "Filtered")).toEqual([]);
+    expect(batch.creates.filter((c) => c.locator.folder === "Filtered")).toHaveLength(1);
     expect(report.excluded.has("Filtered")).toBe(true);
   });
 
-  it("on a server with no SPECIAL-USE, a folder named Spam is left out by its name", async () => {
+  it("on a server with no SPECIAL-USE, a folder named Spam is scanned by its name", async () => {
     const { batch, report } = await firstScan({
       INBOX: { uidValidity: 1n, uids: [] },
       Spam: { uidValidity: 2n, uids: [1] },
@@ -105,7 +113,7 @@ describe("a mailbox's spam folder is never imported", () => {
     const fromProjects = batch.creates.filter((c) => c.locator.folder === "Projects");
     expect(fromProjects).toHaveLength(1);
     expect(fromProjects[0]!.passive).toBe(true);
-    expect(batch.creates.filter((c) => c.locator.folder === "Spam")).toEqual([]);
+    expect(batch.creates.filter((c) => c.locator.folder === "Spam")).toHaveLength(1);
     expect(report.excluded.has("Spam")).toBe(true);
   });
 });

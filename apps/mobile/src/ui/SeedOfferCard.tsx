@@ -45,8 +45,10 @@ export function SeedOfferCard() {
   if (offer.kind !== "offer" || owner === null) return null;
   return (
     <Panel style={{ marginHorizontal: 16, marginTop: top, padding: 14, gap: 8 }}>
-      <Txt variant="body" accessibilityRole="summary">{Copy.seedTitle(offer.review.candidates.length)}</Txt>
-      <Txt variant="note" tone="ink2">{Copy.seedLede}</Txt>
+      <Txt variant="body" accessibilityRole="summary">
+        {(offer.fresh ? Copy.seedTitleMore : Copy.seedTitle)(offer.review.candidates.length)}
+      </Txt>
+      <Txt variant="note" tone="ink2">{offer.fresh ? Copy.seedLedeMore : Copy.seedLede}</Txt>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Button label={Copy.seedReopenAction} variant="solid" onPress={() => router.push("/seed-review")} />
         <Button label={Copy.seedLater} variant="quiet" onPress={() => { void seedLater(owner); }} />

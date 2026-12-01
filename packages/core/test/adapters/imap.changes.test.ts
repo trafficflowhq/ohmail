@@ -23,6 +23,20 @@ describe("ImapAdapter.changesSince — fallback path (GreenMail, condstore force
   let adapter: ImapAdapter | undefined;
   afterEach(async () => { await adapter?.close(); adapter = undefined; });
 
+  it("reads a provider Junk folder into the mirrored Spam place", async () => {
+    const cfg = greenmailConfig();
+    const c = await raw(cfg);
+    await c.mailboxCreate("Junk");
+    await c.append("Junk", eml({ from: "junk@x.example", subject: "provider junk", messageId: "junk@x" }));
+    await c.logout();
+
+    adapter = new ImapAdapter(cfg, { capabilityOverrides: { condstore: false } });
+    await adapter.connect();
+    const batch = await adapter.changesSince(emptyCursor());
+    const junk = batch.creates.find((change) => change.locator.folder === "Junk");
+    expect(junk?.junk).toBe(true);
+  });
+
   it("initial scan yields creates; an external move is reported as a MOVE (not delete+create)", async () => {
     const cfg = greenmailConfig();
     adapter = new ImapAdapter(cfg, { capabilityOverrides: { condstore: false } });

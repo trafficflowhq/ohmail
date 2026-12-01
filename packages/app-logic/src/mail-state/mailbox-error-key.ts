@@ -24,6 +24,8 @@ const DETAIL_KEYS: ReadonlyMap<string, string> = new Map([
   ["MAILBOX_PORT_REFUSED", "err_port_refused"],
   ["MAILBOX_CREDENTIAL_UNREADABLE", "err_credential_unreadable"],
   ["MAILBOX_CREDENTIAL_FOREIGN_HOST", "err_credential_foreign_host"],
+  // The provider ended the sign-in (revoked, expired, or taken back): only signing in again mends it.
+  ["OAUTH_INVALID_GRANT", "err_oauth_sign_in_again"],
 ]);
 
 /** A catalogue key and the values it interpolates. */

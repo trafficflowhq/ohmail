@@ -210,6 +210,28 @@ describe.each([
   { route: "reads", region: "News stream", letter: issue },
   { route: "receipts", region: "Receipts stream", letter: receipt },
 ])("$region's first phone frame", ({ route, region, letter }) => {
+  it("a repeated tap on Pull new mail leaves the stream open", async () => {
+    const onPull = vi.fn();
+    const home = `#/${route}`;
+    const { address } = seat({ at: home, phone: true, letters: [letter("first", 10)], onPull });
+    const read = within(screen.getByRole("region", { name: region })).getByRole("button", {
+      name: "Read in full",
+    });
+    const point = { clientX: 150, clientY: 120 };
+
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pull new mail" }), { ...point, detail: 1 });
+    expect(screen.queryByRole("menu", { name: "List" })).toBeNull();
+    // The menu has gone, so the second tap is delivered to the reader control underneath.
+    fireEvent.click(read, { ...point, detail: 1 });
+    expect(onPull).toHaveBeenCalledTimes(1);
+    expect(address.read()).toBe(home);
+
+    fireEvent.click(read, { ...point, clientY: 200, detail: 1 });
+    expect(address.read()).toBe(`${home}/m/first`);
+    await settle();
+  });
+
   it("pulls new mail from the stream's own scroller", async () => {
     const onPull = vi.fn();
     seat({ at: `#/${route}`, phone: true, letters: [letter("first", 10)], onPull });

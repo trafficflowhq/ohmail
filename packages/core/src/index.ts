@@ -45,6 +45,7 @@ export * from "./migrate-hey.js";
 export * from "./crypto.js";
 export * from "./oauth/microsoft.js";
 export * from "./oauth/microsoft-device.js";
+export * from "./oauth/google.js";
 export * from "./log.js";
 export { startProcessWatchdog } from "./process-watchdog.js";
 export * from "./statement-fault.js";

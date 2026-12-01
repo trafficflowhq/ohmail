@@ -19,7 +19,7 @@ export type PartStat = "NEEDS-ACTION" | "ACCEPTED" | "DECLINED" | "TENTATIVE" | 
 export interface Person {
   /** The CN parameter. Sender text: whoever draws it escapes it. */
   readonly name: string | null;
-  /** The `mailto:` address in lower case, or `null` for any other kind of address. */
+  /** The `mailto:` address in lower case, or `null` for any other kind of address (an organizer's may come from its EMAIL parameter). */
   readonly email: string | null;
   /** The calendar address as written. */
   readonly uri: string;
@@ -133,6 +133,18 @@ function personOf(p: Property): Person {
   return { name: paramOf(p, "CN"), email: mailAddressOf(p.value), uri: p.value.trim(), sentBy: sentBy === null ? null : mailAddressOf(sentBy), property: p };
 }
 
+/**
+ * The organizer. Where its line names no mail address but a principal's path or a urn, as iCloud writes its own
+ * users, the mail address its EMAIL parameter carries is taken for it. An invitee's line is read by its value alone.
+ */
+function organizerOf(p: Property): Person {
+  const person = personOf(p);
+  if (person.email !== null || /^mailto:/i.test(person.uri)) return person;
+  const carried = paramOf(p, "EMAIL")?.trim() ?? "";
+  const email = carried === "" ? null : mailAddressOf(/^mailto:/i.test(carried) ? carried : `mailto:${carried}`);
+  return email === null ? person : { ...person, email };
+}
+
 function answerNoteOf(p: Property): AnswerNote | null {
   const sequence = paramOf(p, ANSWER_SEQUENCE_PARAM)?.trim() ?? "";
   if (!/^\d{1,10}$/.test(sequence) || Number(sequence) > SEQUENCE_MAX) return null;
@@ -236,7 +248,7 @@ export function eventOf(component: Component): CalEvent {
     status: status === "TENTATIVE" || status === "CONFIRMED" || status === "CANCELLED" ? status : null,
     transparency: transparency === "OPAQUE" || transparency === "TRANSPARENT" ? transparency : null,
     classification: word(prop("CLASS")),
-    organizer: organizer === null ? null : personOf(organizer),
+    organizer: organizer === null ? null : organizerOf(organizer),
     attendees: all("ATTENDEE").map(attendeeOf),
     rules: all("RRULE").map((p) => ({ text: p.value, rule: parseRRule(p.value) })),
     added: all("RDATE").flatMap(addedOf),

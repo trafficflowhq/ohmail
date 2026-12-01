@@ -37,7 +37,9 @@ import { PairingDevicesSection } from "./DevicesSection";
 import { useServerWords } from "../../server-words";
 import { useUserInvites } from "./use-user-invites";
 import { useManageOffer } from "./use-manage-offer";
-import { beginOAuthReturn, noJoinLanding, oauthLandsInJoin, subscribeOAuthOutcome } from "./oauth-return";
+import {
+  beginOAuthReturn, keepOAuthReturnOffTheAddress, noJoinLanding, oauthLandsInJoin, subscribeOAuthOutcome,
+} from "./oauth-return";
 import { completeCalendarOAuth, readCalendarOAuthReturn } from "./calendar-oauth";
 import { useCloudFirstRun } from "./useCloudFirstRun";
 import { useFirstPaintGate } from "./useFirstPaintGate";
@@ -157,6 +159,8 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   }, [resolvedDemo]);
   /** A Microsoft sign-in started in `/join` finishes here behind the gate, then goes back there. */
   const joinWait = useSyncExternalStore(subscribeOAuthOutcome, oauthLandsInJoin, noJoinLanding);
+  /** A sign-in's single-use values leave the address again once the router has written its own. */
+  useEffect(() => keepOAuthReturnOffTheAddress(), []);
   /** Another tab of this browser signed out: the shell goes in the same task and the tab leaves. */
   const { gone: signedOutHere, signingOut, accountChanged, confirmed: listenFor } = useSignedOutElsewhere(resolvedDemo, resolveOwnerOutcome);
   /** This tab's session was revoked from another device: the mail goes, no scrim, and the copy with it. */

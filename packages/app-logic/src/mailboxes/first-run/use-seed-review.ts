@@ -11,7 +11,7 @@ import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers
 
 export interface SeedReviewWireLike {
   read(): Promise<unknown>;
-  confirm(addresses: string[], opts?: { idempotencyKey?: string }): Promise<unknown>;
+  confirm(addresses: string[], opts?: { idempotencyKey?: string; reviewedAt?: string }): Promise<unknown>;
 }
 
 export interface SeedReviewInput {
@@ -24,6 +24,17 @@ export interface SeedReviewInput {
   onDone(): void;
   /** Found nobody to decide about. Given: the review draws nothing and hands back; absent, it says so. */
   readonly onNothingToDecide?: () => void;
+  /**
+   * The review came back after its answer (`SeedOffer.fresh`): it is about the people not asked about yet and nobody
+   * else. Whoever was shown before, decided or left unticked, is not in it, so a press can only send the new people.
+   */
+  readonly freshOnly?: boolean;
+  /**
+   * When the account's sent mail was last complete (`historyThroughOf`). A change is sent mail that arrived: the
+   * list is read again, so a review offered while a mailbox was still importing shows that mailbox's people too.
+   * Whoever the person had unticked stays unticked.
+   */
+  readonly asOf?: string | null;
 }
 
 /** A refusal's sentence: the server's own, or `null` for the review's general one. */
@@ -68,29 +79,58 @@ export interface SeedReview {
 
 const LOADING: SeedPhase = { at: "loading" };
 
-export function useSeedReview({ wire, onDone, onNothingToDecide }: SeedReviewInput): SeedReview {
+/** The review narrowed to the people not asked about yet; what the robot filter left out was said the first time. */
+function freshOf(review: SeedReviewRead): SeedReviewRead {
+  return {
+    ...review,
+    candidates: review.candidates.filter((c) => c.fresh && !c.alreadyDecided),
+    excluded: [],
+  };
+}
+
+export function useSeedReview({
+  wire,
+  onDone,
+  onNothingToDecide,
+  freshOnly = false,
+  asOf = null,
+}: SeedReviewInput): SeedReview {
   const [phase, setPhase] = useState<SeedPhase>(LOADING);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const [filter, setFilter] = useState("");
+  /* Who the last read of this wire offered: a read made again keeps the ticks the person took off. */
+  const offered = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
     if (wire === null) {
       setPhase(LOADING);
       setChecked((s) => (s.size === 0 ? s : new Set()));
       setFilter("");
+      offered.current = null;
       return;
     }
     let live = true;
     wire.read().then(
       (answer) => {
         if (!live) return;
-        const review = seedReviewOf(answer);
-        if (review === null) {
+        const read = seedReviewOf(answer);
+        if (read === null) {
           setPhase({ at: "unavailable", said: null });
           return;
         }
+        const review = freshOnly ? freshOf(read) : read;
         setPhase({ at: "ready", review });
-        /* EVERYONE STARTS TICKED but whoever is decided already: they are shown, never written again. */
-        setChecked(new Set(review.candidates.filter((c) => !c.alreadyDecided).map((c) => c.address)));
+        /* EVERYONE STARTS TICKED but whoever is decided already: they are shown, never written again. On a read
+           made again, whoever was offered before and unticked stays unticked. */
+        const before = offered.current;
+        offered.current = new Set(review.candidates.map((c) => c.address));
+        setChecked(
+          (was) =>
+            new Set(
+              review.candidates
+                .filter((c) => !c.alreadyDecided && !(before?.has(c.address) === true && !was.has(c.address)))
+                .map((c) => c.address),
+            ),
+        );
       },
       (thrown: unknown) => {
         if (live) setPhase({ at: "unavailable", said: saidOf(thrown) });
@@ -99,7 +139,7 @@ export function useSeedReview({ wire, onDone, onNothingToDecide }: SeedReviewInp
     return () => {
       live = false;
     };
-  }, [wire]);
+  }, [wire, freshOnly, asOf]);
   const review = phase.at === "ready" || phase.at === "confirming" ? phase.review : null;
   const nothing = phase.at === "ready" && phase.review.candidates.every((c) => c.alreadyDecided);
   const handBack = useRef(onNothingToDecide);
@@ -117,7 +157,12 @@ export function useSeedReview({ wire, onDone, onNothingToDecide }: SeedReviewInp
   const confirm = useCallback(() => {
     if (wire === null || review === null || phase.at !== "ready") return;
     setPhase({ at: "confirming", review });
-    wire.confirm([...checked], { idempotencyKey: newKey() }).then(onDone, (thrown: unknown) => {
+    /* The answer covers the list that was shown: its own read instant goes back with the press. */
+    const opts = {
+      idempotencyKey: newKey(),
+      ...(review.readAt === null ? {} : { reviewedAt: review.readAt }),
+    };
+    wire.confirm([...checked], opts).then(onDone, (thrown: unknown) => {
       /* THE REVIEW AND THE TICKS SURVIVE: the retry sends the same curated list the refused press did. */
       setPhase({ at: "ready", review, error: saidOf(thrown) });
     });

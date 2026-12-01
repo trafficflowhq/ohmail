@@ -534,13 +534,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     target: WriteTarget,
     change: EventChange,
   ): Promise<WriteAnswer> {
-    if (
-      !ordinarySharedChange(change) ||
-      target.occurrence ||
-      target.recurringSeries ||
-      target.exception ||
-      (target.text !== null && storedObjectFacts(target.text, null).organizer === "")
-    )
+    if (!ordinarySharedChange(change) || target.occurrence || target.recurringSeries || target.exception)
       return refused("read_only");
     const version = strongTag(target.version);
     if (!version) return refused("version_unknown");
@@ -565,15 +559,15 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       event.recurrenceId ||
       event.rules.length ||
       event.added.length ||
-      organizer === "" ||
       (target.text === null && (organizer !== null || event.attendees.length))
     )
       return refused("read_only");
-    // A scheduling object needs an organizer (RFC 6638 §3.1). Where one is
-    // present, use a PUT only on a server advertising CalDAV without auto-scheduling.
+    // The calendar's write access decides, whoever the object names as its organizer and however
+    // it names them. Its people lines are written back as they stood; a server that schedules
+    // (RFC 6638) tells its invitees itself, and refuses what the calendar's owner may not change.
     if (organizer !== null) {
       const scheduling = await sendsInvitations(s, place.collection, true);
-      if (scheduling !== false) return scheduling === true ? refused("read_only") : scheduling;
+      if (typeof scheduling !== "boolean") return scheduling;
     }
     const text = changedObjectText(current.text, change, deps.clock.now(), deps.zones);
     if (!text.ok) return refused(text.reason === "not_found" ? "event_gone" : text.reason);

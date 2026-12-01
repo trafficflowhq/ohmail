@@ -464,6 +464,13 @@ export interface WorkerConfig {
    */
   msOAuth?: { clientId: string; clientSecret: string; tenant: string; redirectUri?: string };
   /**
+   * The Google client a Gmail mailbox signed in with Google renews its token through:
+   * `OHCAL_GOOGLE_CLIENT_ID` / `OHCAL_GOOGLE_CLIENT_SECRET`, the API's names, read whether or not the
+   * calendar is on (a calendar switch must not stop mail). `null` where the pair is not set: such a
+   * mailbox then refuses by name at its first token, as a Microsoft one without its secret does.
+   */
+  googleMail?: { clientId: string; clientSecret: string } | null;
+  /**
    * The public client — `MS_DEVICE_CLIENT_ID`, and why this worker needs it. A mailbox connected
    * through the device-code flow holds a refresh token issued by the PUBLIC application registration,
    * and a refresh token is only renewable by the client that obtained it — and this process is the
@@ -781,6 +788,13 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
     microsoft: microsoftOn ? { graphBase: graphBase === "" ? null : graphBase } : null,
     noticeOrigin: noticeOriginFrom(env.OHCAL_NOTICE_ORIGIN),
   };
+}
+
+/** The Google client for Gmail mailboxes: both halves of the pair, or `null`. */
+export function googleMailClientFrom(env: NodeJS.ProcessEnv): { clientId: string; clientSecret: string } | null {
+  const clientId = (env.OHCAL_GOOGLE_CLIENT_ID ?? "").trim();
+  const clientSecret = (env.OHCAL_GOOGLE_CLIENT_SECRET ?? "").trim();
+  return clientId !== "" && clientSecret !== "" ? { clientId, clientSecret } : null;
 }
 
 /** `OHCAL_NOTICE_ORIGIN` as a bare https origin with a public name; unset is `null`. */
@@ -1386,6 +1400,7 @@ export function loadConfig(
     // `MICROSOFT_CLIENT_SECRET` is split-brain through spelling). All default to empty; the token
     // client names the one missing only when an oauth mailbox needs it. NOT validated here — an unset
     // value is legitimate on a password-only deployment.
+    googleMail: googleMailClientFrom(env),
     msOAuth: {
       ...msOAuthEnv(env as Record<string, string | undefined>),
       tenant: msOAuthEnv(env as Record<string, string | undefined>).tenant || "common",

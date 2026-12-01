@@ -45,8 +45,11 @@ export type RowState =
   | { readonly kind: "calm"; readonly text: string; readonly title?: string }
   | { readonly kind: "ok"; readonly text: string; readonly title: string };
 
-/** Signs in with a Google App Password: its stored preset, else its address. */
-export function signsInWithAppPassword(m: Pick<MailboxRow, "provider" | "address">): boolean {
+/** Signs in with a Google App Password: its stored preset, else its address. A mailbox signed in with Google has none. */
+export function signsInWithAppPassword(
+  m: Pick<MailboxRow, "provider" | "address"> & { readonly authKind?: string | undefined },
+): boolean {
+  if (m.authKind === "oauth") return false;
   return providerById(m.provider).authHints === true || appPasswordPresetFor(m.address)?.authHints === true;
 }
 

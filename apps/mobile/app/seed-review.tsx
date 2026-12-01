@@ -13,7 +13,7 @@ import { Copy } from "../src/copy";
 import { useLocale } from "../src/i18n/LocaleProvider";
 import { useConnection } from "../src/net/connection";
 import { readSeedReview, type SeedCandidate } from "../src/net/consent";
-import { seedAnswered, seedHandBack, seedLater, seedReviewHeld } from "../src/state/seed-offer";
+import { seedAnswered, seedHandBack, seedLater, seedReviewFresh, seedReviewHeld } from "../src/state/seed-offer";
 import { Button, Panel, Screen, Tap, Txt } from "../src/ui/base";
 import { DetailBar } from "../src/ui/chrome";
 import { Field } from "../src/ui/Field";
@@ -46,6 +46,8 @@ function SeedReviewBody() {
   const [filter, setFilter] = useState("");
   const [showExcluded, setShowExcluded] = useState(false);
   const owner = session?.ownerKey ?? null;
+  /* Asked again after its answer: the held review is the people not asked about yet, and the words say so. */
+  const fresh = !fromSettings && owner !== null && seedReviewFresh(owner);
 
   useEffect(() => {
     if (session === null) return;
@@ -122,12 +124,24 @@ function SeedReviewBody() {
   const busy = phase.state === "confirming";
   const failure = phase.state === "ready" && "error" in phase ? confirmFailureSaid(phase.error) : null;
 
-  const head = (
-    <View style={{ gap: 10, paddingBottom: 8 }}>
-      <Txt variant="h1">{Copy.seedTitle(review.candidates.length)}</Txt>
-      <Txt variant="note" tone="ink2">{Copy.seedLede}</Txt>
+  /* THE ANSWERS STAND AT THE TOP and stay there: the sentence, what letting in means, Let N into Ohbox and Not now;
+     under them the field and all or none, and the list scrolls alone. */
+  const top = (
+    <View style={{ gap: 10, paddingHorizontal: 16, paddingBottom: 12 }}>
+      <Txt variant="h1">{(fresh ? Copy.seedTitleMore : Copy.seedTitle)(review.candidates.length)}</Txt>
+      <Txt variant="note" tone="ink2">{fresh ? Copy.seedLedeMore : Copy.seedLede}</Txt>
       {review.truncated ? <Txt variant="note" tone="ink2">{Copy.seedTruncated(review.scannedMessages)}</Txt> : null}
       {failure !== null ? <Txt variant="note" tone="ink2" accessibilityRole="alert">{failure}</Txt> : null}
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Button
+          label={busy ? Copy.seedConfirming : Copy.seedConfirm(ticks.size)}
+          variant="solid"
+          disabled={busy || ticks.size === 0}
+          onPress={confirm}
+        />
+        <Button label={Copy.seedLater} variant="quiet" disabled={busy} onPress={later} />
+      </View>
+      <Txt variant="caption" tone="ink3">{Copy.seedLaterLine}</Txt>
       <Field value={filter} onChange={setFilter} label={Copy.seedFilterPlaceholder} input={{ autoCapitalize: "none", autoCorrect: false }} />
       {bulkOffered(review) ? (
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -164,20 +178,16 @@ function SeedReviewBody() {
         </Panel>
       ) : null}
       <Txt variant="note" tone="ink2">{Copy.seedWillDo(ticks.size)}</Txt>
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <Button label={busy ? Copy.seedConfirming : Copy.seedConfirm(ticks.size)} variant="solid" disabled={busy} onPress={confirm} />
-        <Button label={Copy.seedLater} variant="quiet" disabled={busy} onPress={later} />
-      </View>
     </View>
   );
 
   return (
     <Screen>
       <DetailBar />
+      {top}
       <FlatList
         data={shown}
         keyExtractor={(c) => c.address}
-        ListHeaderComponent={head}
         ListFooterComponent={foot}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"

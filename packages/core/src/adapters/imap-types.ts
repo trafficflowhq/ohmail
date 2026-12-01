@@ -73,8 +73,8 @@ export const WATCHED_FOLDERS_ARE_THE_DESTINATIONS: boolean =
  * Passive presence — the customer's own folders, read and never reorganized: enumerated,
  * ingested, searchable, threaded. Held three ways: {@link isOrganizedFolder} answers false,
  * `pipeline.ts#planChange` returns early for a passive arrival, and the row is `last_set_by =
- * 'external'` while moving passes require `'us'`. `\Junk`/`\Trash`/`\Drafts` are never read —
- * none holds mail the customer filed. Three user-commanded writes only: a spam verdict to native
+ * 'external'` while moving passes require `'us'`. `\Trash`/`\Drafts` are never read as passive
+ * folders. The provider's `\Junk` folder is read by normal sync and mirrored into Spam. Three user-commanded writes only: a spam verdict to native
  * `\Junk`, a not-junk rescue back to INBOX, a delete to native `\Trash` (never an expunge);
  * destinations discovered, never created (`no_junk_folder`/`no_trash_folder`). `\All`/`\Flagged`
  * are virtual; `\Sent` has its own watermark; the `ohmail` namespace is excluded whole.
@@ -142,6 +142,9 @@ export interface SpecialFolders {
 
 /** The `ohmail` namespace, in canonical (`/`-delimited) form, at any depth. */
 const OHMAIL_SEGMENT = /(?:^|\/)ohmail(?:\/|$)/i;
+
+/** Is this canonical path in ohmail's own tree (`ohmail/…`, at the root or under a personal namespace)? */
+export const inOhmailNamespace = (path: string): boolean => OHMAIL_SEGMENT.test(path);
 
 /** One folder as the server described it, reduced to what the passive decision reads. */
 export interface ListedFolder {
@@ -493,8 +496,8 @@ export interface ImapPasswordAuth { user: string; pass: string }
 export interface ImapOAuthAuth {
   user: string;
   fetchAccessToken: () => Promise<string>;
-  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself. */
-  provider?: "microsoft";
+  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself; Gmail says so by capability. */
+  provider?: "microsoft" | "google";
 }
 /** The auth a stored config may carry. The union defaults to the password path byte-for-byte. */
 export type ImapAuth = ImapPasswordAuth | ImapOAuthAuth;

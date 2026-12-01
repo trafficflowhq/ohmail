@@ -391,6 +391,7 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
       const owners = new Set([...attendeeAddresses, ...schedulingAddresses]);
       const exception = payload.exception === undefined ? undefined : await reviewedExceptionOf(
         tx, key.accountId, head.calendarId, payload, event, owners, head.calendarAccess, head.attempts === 0 && !payload.exception.masterReceipt,
+        input.provider.reader.provider,
       );
       let ownInvitee: string | null = null;
       if (event !== undefined && payload.act.kind === "calendar_event_answer") {
@@ -551,7 +552,7 @@ async function storedEventOf(
 /** The named exception is from the same account, calendar and series. Provider writes still use its recorded tag. */
 async function reviewedExceptionOf(
   tx: Tx, accountId: string, calendarId: string, payload: CalendarWritePayload,
-  master: StoredEvent | undefined, owners: ReadonlySet<string>, access: string, first: boolean,
+  master: StoredEvent | undefined, owners: ReadonlySet<string>, access: string, first: boolean, provider: string,
 ): Promise<NonNullable<WriteTarget["exception"]> | "stale"> {
   const { act, exception } = payload;
   if (!exception || !master || (act.kind !== "calendar_event_update" && act.kind !== "calendar_event_answer") || writeRowOf(master) !== "series") return "stale";
@@ -565,8 +566,8 @@ async function reviewedExceptionOf(
     selected.providerId !== exception.providerId || selected.partial || selected.thisAndFuture ||
     selected.status === "cancelled" ||
     (act.kind === "calendar_event_answer"
-      ? !isAttendeeCopy(selected, owners, access) || selected.organizer !== master.organizer || selected.myAnswer === null
-      : isAttendeeCopy(selected, owners, access)))) return "stale";
+      ? !isAttendeeCopy(selected, owners, access, provider) || selected.organizer !== master.organizer || selected.myAnswer === null
+      : isAttendeeCopy(selected, owners, access, provider)))) return "stale";
   if (first && (selected?.updatedAt?.getTime() !== Date.parse(paired?.[0] ?? act.base) ||
     selected?.versionTag !== exception.version ||
     (paired && master.updatedAt?.getTime() !== Date.parse(paired[1])))) return "stale";
@@ -763,7 +764,7 @@ async function carryTransfer(
   if (!transfer.progress && (!claim.event || payload.act.kind !== "calendar_event_move" || payload.act.eventId !== write.eventId ||
       claim.event.versionTag !== write.baseVersionTag ||
       claim.event.partial || claim.event.providerId !== transfer.source ||
-      (sharedCopyNeedsProtection(claim.event, claim.owners, write.calendarAccess) && claim.event.organizer !== null) || isAttendeeCopy(claim.event, claim.owners, write.calendarAccess))) {
+      (sharedCopyNeedsProtection(claim.event, claim.owners, write.calendarAccess) && claim.event.organizer !== null) || isAttendeeCopy(claim.event, claim.owners, write.calendarAccess, input.provider.reader.provider))) {
     return { ok: false, reason: "version_stale", retryAfterMs: null };
   }
   const destination = await input.moveDestination?.(write.toCalendarId, transfer.progress === undefined) ?? null;

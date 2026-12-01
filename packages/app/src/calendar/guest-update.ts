@@ -53,18 +53,35 @@ export function guestUpdate(
   };
 }
 
+/**
+ * Who a removal names. A shared copy whose organizer no line names by a mail address is removed as it stands:
+ * its server tells whom it names, and there is no audience to confirm.
+ */
+export function removalGuestUpdate(
+  current: Pick<EditableEvent, "sharedCopy">,
+  record: CalendarEventRecord,
+): GuestUpdate {
+  const update = guestUpdate(record, {});
+  return current.sharedCopy && update.audience.organizer === null && update.audience.guests.length > 0
+    ? { ...update, names: [], audience: { organizer: null, guests: [] } }
+    : update;
+}
+
 export function editGuestUpdate(
   { record, exception, connection, sharedCopy }: EditableEvent,
   change: Partial<CalendarEventFields>,
   scope?: CalendarChangeScope | CalendarRemoveScope,
 ): GuestUpdate {
-  if (sharedCopy)
+  if (sharedCopy) {
+    // Someone else's event on a shared calendar: nobody to ask. A series names the audience it was read with.
+    const scoped = scope && record.deleteMembers && deleteAudienceOf(record.deleteMembers, scope);
     return {
       names: [],
-      audience: { organizer: null, guests: [] },
+      audience: scoped ? scoped.audience : { organizer: null, guests: [] },
       invited: [],
       proposal: JSON.stringify(change),
     };
+  }
   if (
     exception &&
     scope?.kind === "occurrence" &&

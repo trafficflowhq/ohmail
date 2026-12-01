@@ -67,6 +67,8 @@ export interface PanelNote {
   note: string;
   /** It never folds: what it says is the thing to read. */
   keep?: boolean;
+  /** It gives way before any verb folds: the verbs matter more than what it adds. */
+  yield?: boolean;
 }
 
 export interface ActionPanelProps {
@@ -134,6 +136,7 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
                 className="oh-actionpanel-note"
                 data-note=""
                 data-keep={item.keep ? "" : undefined}
+                data-yield={item.yield ? "" : undefined}
               >
                 {item.note}
               </span>

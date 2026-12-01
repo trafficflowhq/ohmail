@@ -88,6 +88,9 @@ export type UnboundCall =
   // apps/webapp/app/api-client.ts
   | "GET /health"
   | "GET /img"
+  | "GET /mail/oauth/google/availability"
+  | "POST /mail/oauth/google/complete"
+  | "POST /mail/oauth/google/start"
   | "GET /mailboxes"
   | "POST /mailboxes"
   | "DELETE /mailboxes/:id"

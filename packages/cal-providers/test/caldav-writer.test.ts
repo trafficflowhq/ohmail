@@ -1421,7 +1421,7 @@ describe("CalDAV's writer", () => {
   );
 
   it.each([false, true])(
-    "checks an organizer object's scheduling before editing it after OPTIONS is refused (%s)",
+    "edits a shared copy with an organizer after OPTIONS is refused, whether or not the server schedules (%s)",
     async (autoSchedule) => {
       const b = await bench({ autoSchedule, optionsStatus: 403 });
       const organizer = ["organizer", "example.test"].join("@");
@@ -1446,10 +1446,92 @@ describe("CalDAV's writer", () => {
         { summary: "New title" },
         never,
       );
-      expect(word(result)).toBe(autoSchedule ? "read_only" : "ok");
-      expect(b.writes()).toHaveLength(autoSchedule ? 0 : 1);
+      expect(word(result)).toBe("ok");
+      const [put, ...others] = b.writes();
+      expect(others).toEqual([]);
+      expect(put?.headers["if-match"]).toBe('"reviewed"');
+      expect(put?.body).toContain(`ORGANIZER:mailto:${organizer}`);
+      expect(put?.body).toContain("SUMMARY:New title");
     },
   );
+
+  it.each([
+    ["a mail address", (organizer: string) => `ORGANIZER;CN=Sharer:mailto:${organizer}`],
+    [
+      "a principal's path",
+      (organizer: string) => `ORGANIZER;CN=Sharer;EMAIL=${organizer}:/1234567/principal/`,
+    ],
+  ] as const)(
+    "changes a shared copy that names its organizer by %s and the account as an invitee, on a server that schedules, with its people lines as they were",
+    async (_form, organizerLine) => {
+      const b = await bench({ autoSchedule: true });
+      const people = [
+        organizerLine(["sharer", "example.test"].join("@")),
+        `ATTENDEE;CN=Me;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${["me", "example.test"].join("@")}`,
+      ];
+      const text = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "BEGIN:VEVENT",
+        "UID:family-event",
+        "DTSTAMP:20261101T000000Z",
+        "DTSTART:20261118T090000Z",
+        "DTEND:20261118T100000Z",
+        "SUMMARY:Appointment",
+        ...people,
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n");
+      b.dav.put("studio", "family.ics", text, '"reviewed"');
+      const target = {
+        id: b.member("family.ics"),
+        version: '"reviewed"',
+        text,
+        occurrence: null,
+        sharedCopy: true as const,
+      };
+      const times = { start: instant(Date.UTC(2026, 10, 18, 10)), end: instant(Date.UTC(2026, 10, 18, 11)) };
+      expect(word(await b.writer.change(b.connection, b.cal, target, times, never))).toBe("ok");
+      const [put, ...others] = b.writes();
+      expect(others).toEqual([]);
+      expect(put?.headers["if-match"]).toBe('"reviewed"');
+      expect(put?.body.split("\r\n").filter((line) => /^(ORGANIZER|ATTENDEE)/.test(line))).toEqual(people);
+      expect(put?.body).toContain("DTSTART:20261118T100000Z");
+      expect(b.dav.seen.some(({ method }) => method === "POST")).toBe(false);
+    },
+  );
+
+  it("leaves a shared copy as it was and says read only where the server refuses the change", async () => {
+    const b = await bench({ autoSchedule: true });
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:family-event",
+      "DTSTAMP:20261101T000000Z",
+      "DTSTART:20261118T090000Z",
+      "DTEND:20261118T100000Z",
+      `ORGANIZER:mailto:${["sharer", "example.test"].join("@")}`,
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${["me", "example.test"].join("@")}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    b.dav.put("studio", "family.ics", text, '"reviewed"');
+    b.dav.refuseNextWriteOf("family.ics", 403);
+    const target = {
+      id: b.member("family.ics"),
+      version: '"reviewed"',
+      text,
+      occurrence: null,
+      sharedCopy: true as const,
+    };
+    const change = { summary: "New title" };
+    expect(word(await b.writer.change(b.connection, b.cal, target, change, never))).toBe("read_only");
+    // The member still stands at the reviewed version: the same change is taken once the server allows it.
+    expect(word(await b.writer.change(b.connection, b.cal, target, change, never))).toBe("ok");
+  });
 
   it("reports the failed invitation write and can store the event without its guest", async () => {
     const b = await bench({ autoSchedule: true });
