@@ -450,6 +450,8 @@
   },
   "seed": {
     "title": "{count, plural, one {1 Person, der du geschrieben hast} other {# Personen, denen du geschrieben hast}}",
+    "titleMore": "{count, plural, one {1 weitere Person, der du geschrieben hast} other {# weitere Personen, denen du geschrieben hast}}",
+    "moreLine": "Gefunden in gesendeten Mails, die nach deiner letzten Antwort dazugekommen sind.",
     "filterPlaceholder": "Suchen",
     "selectShown": "Alle",
     "deselectShown": "Keine",

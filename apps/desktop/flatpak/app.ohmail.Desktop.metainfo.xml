@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.16" date="2026-12-01">
+      <description>
+        <ul>
+          <li>Invitations show your latest answer</li>
+          <li>Calendar preview keeps loading invitation details</li>
+          <li>Accepted repeating invitations reach the calendar</li>
+          <li>Mailboxes in one account can sync provider data together</li>
+          <li>Manual mail checks stay in view and report connection failures</li>
+          <li>Spam stays in the Screener bar</li>
+          <li>Setup takes all your mailboxes, and the people you wrote to from each</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.15" date="2026-12-01">
       <description>
         <ul>
@@ -598,16 +611,6 @@
       <description>
         <ul>
           <li>Calendar date picking and event drag previews</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.10" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Steadier calendar refresh and clearer keyboard hints</li>
-          <li>Mailbox erasure and credit refunds resume reliably</li>
-          <li>Keep unsent drafts and restore mail to its original folder</li>
-          <li>Phone mail follows the mobile web layout</li>
         </ul>
       </description>
     </release>

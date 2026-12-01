@@ -1487,6 +1487,7 @@ test/erase-doors-census.test.ts	source-text	reads source as text (ts)	layer 5	un
 test/every-dial-is-guarded.test.ts	source-text	an import census: reads source as text (ts)	bundle contents	tools	
 test/every-pass-has-a-producer.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/factor-routes-never-refresh.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
+test/first-run-web-catalogue.test.ts	data	reads data files (json): the catalogues of the app package and of the web app	none	unassigned	
 test/fixtures-name-their-clock-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/flatpak-manifest.test.ts	source-text	reads source as text (mjs, rs)	layer 5	unassigned	
 test/flatpak-metainfo.test.ts	source-text	reads source as text (mjs)	layer 5	unassigned	

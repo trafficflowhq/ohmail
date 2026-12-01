@@ -2300,11 +2300,11 @@ export const mailboxes = {
   list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
     api<{ items: MailboxDTO[] }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
   /**
-   * Ask the worker to re-scan this mailbox from scratch. 202 — it clears each folder's
-   * CONDSTORE cursor and the worker picks it up on its next cycle, so nothing is synced by
-   * the time this returns. The UI must say "queued", never "synced".
+   * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
+   * can request an ordinary check.
    */
-  resync: (id: string) => api<{ status: string }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
+  resync: (id: string) =>
+    api<{ status: string; readOnlyCheck?: true }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
   /**
    * Dismiss the forwarding-detection notice for this mailbox (mail 0078). Stamps
    * `inboundQuietDismissedAt` and answers the fresh DTO so the pane settles at once; the notice
@@ -3022,6 +3022,8 @@ export interface SeedReviewWire {
   excluded: Array<{ address: string; reason: "robot-recipient" | "machine-sent" | "own-address" }>;
   scannedMessages: number;
   truncated: boolean;
+  /** When the server read this list; a confirm hands it back. Absent from a server that does not say. */
+  readAt?: string;
 }
 
 /**
@@ -3272,12 +3274,17 @@ export const consent = {
    * (409), so an `Idempotency-Key` is what separates "the user clicked twice" from "the
    * first response never arrived".
    */
-  confirmSeed: (addresses: string[], opts: { idempotencyKey?: string } = {}, expectedOwner?: string) =>
+  confirmSeed: (
+    addresses: string[],
+    opts: { idempotencyKey?: string; reviewedAt?: string } = {},
+    expectedOwner?: string,
+  ) =>
     api<{ rulesCreated: number; contactsCreated: number; declined: number; skipped: number }>(
       "/consent/seed",
       {
         method: "POST",
-        body: { addresses },
+        /* The answer covers the list that was shown: its own read instant goes back with it. */
+        body: { addresses, ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}) },
         expectedOwner,
         ...(opts.idempotencyKey ? { headers: { "Idempotency-Key": opts.idempotencyKey } } : {}),
       },

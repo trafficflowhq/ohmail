@@ -850,6 +850,23 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), "different-time", wrongStart))).toBe("409 calendar_read_only");
   });
 
+  it("adds an accepted repeating invitation to a calendar that keeps the editor's repeats", async () => {
+    const w = await world({ provider: "caldav" });
+    const mailbox = await mailboxAt(db, w.accountId);
+    const messageId = await invitationLetter(db, w.accountId, mailbox);
+    const [invitation] = await db.select().from(messageInvitations).where(eq(messageInvitations.messageId, messageId));
+    const eventId = invitationCalendarId(invitation!);
+    await db.update(messageInvitations).set({ answer: "accepted" }).where(eq(messageInvitations.messageId, messageId));
+    const body = { kind: "calendar_event_create", eventId, calendarId: w.calendarId, invitationMessageId: messageId,
+      event: { ...FIELDS, start: { kind: "instant", value: "20261201T100000Z" },
+        end: { kind: "instant", value: "20261201T110000Z" }, alarms: [], repeat: "FREQ=WEEKLY;COUNT=3" } };
+    const saved = await recordCalendarWrite(ctx(w.accountId), "save-series", body);
+    expect(saved.answer.write?.state).toBe("pending");
+    expect(await rowsOf(w.accountId)).toMatchObject([{ op: "create", eventId, payload: { act: { event: { repeat: "FREQ=WEEKLY;COUNT=3" } } } }]);
+    const hourly = { ...body, event: { ...body.event, repeat: "FREQ=HOURLY;COUNT=3" } };
+    await expect(recordCalendarWrite(ctx(w.accountId), "save-hourly", hourly)).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
+  });
+
   it.each(["accepted", "tentative", "declined"] as const)(
     "stores the mailed %s answer on the self-hosted calendar copy and never resends while filing",
     async (answer) => {

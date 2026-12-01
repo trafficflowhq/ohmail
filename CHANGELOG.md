@@ -21,6 +21,40 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.0.16] — 2026-12-01
+
+### Invitations show your latest answer
+
+Calendar invitations now show the latest answer after a reply.
+
+### Calendar preview keeps loading invitation details
+
+Opening an invitation in Calendar before its details have arrived now keeps loading them, so the preview shows the right time and Yes can save the event.
+
+### Accepted repeating invitations reach the calendar
+
+Saying Yes or Maybe to a repeating invitation now saves the whole series to your calendar when its repeat is one ohmail can write, as it does for a single event.
+
+### Mailboxes in one account can sync provider data together
+
+Mailboxes belonging to the same account can wait on their providers at the same time while their database updates remain ordered. A slow mailbox no longer holds the account's other mailboxes in line.
+
+### Manual mail checks stay in view and report connection failures
+
+A quick second tap on Pull new mail leaves the current list open.
+
+When a mailbox could not be checked, the result offers to open that mailbox in Settings.
+
+### Spam stays in the Screener bar
+
+Where the Screener bar is short of room, the "unsubscribe if offered" note now gives way before Spam moves behind the More menu. The sender card still says it.
+
+### Setup takes all your mailboxes, and the people you wrote to from each
+
+On the web, "My mailboxes." in setup now offers Add a mailbox, so every mailbox can be connected before organizing starts; the same button in the app's own setup had no label and now has one, and after the first mailbox is connected setup rests on the list. After each "Agree and start organizing" setup goes on to the next connected mailbox nobody decided about, so none is left connected and unorganized. A mailbox added from Settings after setup is asked about again too.
+
+The review of the people you wrote to now covers every connected mailbox without holding setup up. It reads the list again when a mailbox's sent mail has arrived, and it comes back by itself when a mailbox is added later or a Sent folder finishes importing after you answered, showing only the people that mail revealed; whoever you already decided about, or left unticked, is not asked twice. Letting them in moves their mail out of the Screener. On the web, the desktop app and the phone.
+
 ## [2.0.15] — 2026-12-01
 
 ### Search within a person's mail
@@ -22014,7 +22048,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.15...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.16...HEAD
+[2.0.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.16
 [2.0.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.15
 [2.0.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.14
 [2.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.12

@@ -14,7 +14,7 @@ import {
   type ContinuedField,
 } from "@trafficflow/db/calendar";
 import { personalSeriesOf, confirmedDeleteAudience, unscheduledSeriesOf } from "@ohmail/cal-providers/series";
-import { draftRepeatSupported, seriesEditShape } from "@ohmail/cal-providers/repeat-shapes";
+import { draftRepeatSupported, invitedRepeatSupported, seriesEditShape } from "@ohmail/cal-providers/repeat-shapes";
 import { timeOfKey } from "./map.js";
 
 type Act = CalendarWritePayload["act"];
@@ -265,8 +265,9 @@ export function writeCallOf(o: {
   if (act.kind === "calendar_event_create") {
     const draft = draftOf(act.event, o.organizer);
     if (draft === null) return { kind: "refuse", reason: "content_refused" };
-    const unsupported = act.repeatSelected && draft.rule !== null && o.continuation === undefined
-      ? !draftRepeatSupported(o.place, draft.rule, draft.start, o.zones, o.now)
+    // An accepted invitation's series is held to the shapes the editor writes, like a rule a person selected.
+    const unsupported = (act.repeatSelected || act.invitationMessageId !== undefined) && draft.rule !== null && o.continuation === undefined
+      ? !(act.repeatSelected ? draftRepeatSupported : invitedRepeatSupported)(o.place, draft.rule, draft.start, o.zones, o.now)
       : unproven(draft.rule, draft.start);
     if (unsupported) return { kind: "refuse", reason: "repeat_unsupported" };
     if (o.continuation === undefined) {

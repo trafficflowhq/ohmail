@@ -39,6 +39,23 @@ export interface WorkerBinding {
   forgetAccounts(): void;
 }
 
+type Transaction = (fn: unknown, config?: unknown) => Promise<unknown>;
+
+/** Keep an account's database transactions ordered while its mailbox I/O runs in parallel. */
+function serializeAccountTransactions(db: object, tail: { current: Promise<unknown> }): void {
+  const original = (db as { transaction?: Transaction }).transaction;
+  if (typeof original !== "function") return;
+  const run = original.bind(db);
+  Object.defineProperty(db, "transaction", {
+    configurable: true,
+    value(fn: unknown, config?: unknown): Promise<unknown> {
+      const turn = tail.current.then(() => run(fn, config));
+      tail.current = turn.catch(() => undefined);
+      return turn;
+    },
+  });
+}
+
 /**
  * The two views over `pool`. An account's pair is kept under the id it was bound for and handed
  * out again only while its handle still names that id; a pair is never found under another id.
@@ -46,12 +63,16 @@ export interface WorkerBinding {
 export function bindWorker(pool: Pool): WorkerBinding {
   const roster = bindDb(pool, { account: null });
   const kept = new Map<string, AccountHandles>();
+  const transactionTails = new Map<string, { current: Promise<unknown> }>();
   return {
     roster,
     forAccount(accountId) {
       const held = kept.get(accountId);
       if (held !== undefined && bindingOf(held.db)?.account === accountId) return held;
       const db = bindDb(pool, { account: accountId });
+      const tail = transactionTails.get(accountId) ?? { current: Promise.resolve() };
+      transactionTails.set(accountId, tail);
+      serializeAccountTransactions(db, tail);
       // Every database call of the sync names its origin (`db-fault.ts`), on each account's repository alike.
       const made: AccountHandles = { db, repo: markDatabaseFaults(makeDrizzleRepo(db), "repo") };
       kept.set(accountId, made);

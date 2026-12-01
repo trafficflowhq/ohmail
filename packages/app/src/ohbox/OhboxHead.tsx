@@ -9,7 +9,7 @@ import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
 import type { FrameNotice, LayoutPlan } from "../frame/contract.js";
-import { useNotice } from "../frame/index.js";
+import { useFrame, useNotice } from "../frame/index.js";
 import { useLastMailCheckLabel } from "../place-list/ListMenu.js";
 import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { NONE } from "../host/index.js";
@@ -33,6 +33,8 @@ export function OhboxHead({
   onMarkAllRead: ((ids: string[]) => void) | null;
 }) {
   const t = useText("ohbox");
+  const ts = useText("sync");
+  const { commands } = useFrame();
   const locale = useLocale();
   const all = useText("markAll");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -44,6 +46,7 @@ export function OhboxHead({
      dot is a claim about the mailbox and waits until the Ohbox may say it. */
   const unread = model.unreadIds.length;
   const pull = beside.pull;
+  const failedMailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
   return (
@@ -92,12 +95,15 @@ export function OhboxHead({
           <MenuItem
             icon="pull"
             disabled={pull.busy}
-            onPress={() => {
+            onPress={(event) => {
+              guardRepeatPress(event);
               setMenuOpen(false);
-              pull.run();
+              if (failedMailbox)
+                commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: failedMailbox } });
+              else pull.run();
             }}
           >
-            {t("list.pull")}
+            {failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
           </MenuItem>
         ) : null}
         {onMarkAllRead !== null ? (

@@ -37,6 +37,7 @@ const REVIEW = {
 const offer = (over: Partial<SeedOffer> = {}): SeedOffer => ({
   owed: true,
   reopened: false,
+  fresh: false,
   reopen: vi.fn(),
   later: vi.fn(),
   nothingToDecide: vi.fn(),
@@ -44,10 +45,12 @@ const offer = (over: Partial<SeedOffer> = {}): SeedOffer => ({
   ...over,
 });
 /* The review read as the mail ground reads it (`first-run-owed.ts`), drawn by the stage's step. */
-function Review(p: { wire: SeedReviewWireLike; offer: SeedOffer }) {
+function Review(p: { wire: SeedReviewWireLike; offer: SeedOffer; asOf?: string | null }) {
   const review = useSeedReview({
     wire: p.wire,
     onDone: p.offer.done,
+    freshOnly: p.offer.fresh,
+    asOf: p.asOf ?? null,
     ...(p.offer.reopened ? {} : { onNothingToDecide: p.offer.nothingToDecide }),
   });
   return <SeedReview review={review} offer={p.offer} say={sayOf(useTextLookup())} />;
@@ -146,6 +149,127 @@ describe("the review", () => {
     draw({ read: async () => decided, confirm: vi.fn() }, offer({ reopened: true }));
     await settle();
     expect(screen.getAllByText(S.nothingToDecide).length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * OFFERED AGAIN AFTER ITS ANSWER, for sent mail that arrived since (a mailbox connected later): the review is about the
+ * people that mail revealed and nobody else. Whoever was shown before is not in it, so the press cannot send them.
+ */
+describe("the review, offered again for a mailbox's sent mail that arrived later", () => {
+  const LATER = {
+    ...REVIEW,
+    candidates: [
+      { ...REVIEW.candidates[0]!, fresh: false },
+      { ...REVIEW.candidates[1]!, fresh: false },
+      { ...REVIEW.candidates[2]!, fresh: true },
+      {
+        address: "dee@second.example",
+        name: "Dee",
+        messages: 3,
+        lastWrittenAt: null,
+        alreadyDecided: false,
+        fresh: true,
+      },
+      {
+        address: "eli@second.example",
+        name: null,
+        messages: 1,
+        lastWrittenAt: null,
+        alreadyDecided: true,
+        fresh: true,
+      },
+    ],
+  };
+
+  it("shows only the people not asked about yet, says so, and a press sends them alone", async () => {
+    const confirm = vi.fn(async () => ({}));
+    const o = offer({ fresh: true });
+    draw({ read: async () => LATER, confirm }, o);
+    await settle();
+    expect(ticks()).toEqual([true, true]);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("2 more people you wrote to");
+    expect(screen.getByText(S.moreLine)).toBeTruthy();
+    expect(screen.queryByText("Ada")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
+    await settle();
+    expect(confirm.mock.calls).toEqual([
+      [["cy@lichtgrat.example", "dee@second.example"], { idempotencyKey: expect.any(String) }],
+    ]);
+  });
+
+  it("with nobody new it hands the stage back and draws nothing", async () => {
+    const o = offer({ fresh: true });
+    const nobodyNew = { ...LATER, candidates: LATER.candidates.map((c) => ({ ...c, fresh: false })) };
+    const { container } = draw({ read: async () => nobodyNew, confirm: vi.fn() }, o);
+    await settle();
+    expect(o.nothingToDecide).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("input[type=checkbox]")).toBeNull();
+  });
+
+  it("an answer that does not say who is new (an older server) shows nobody", async () => {
+    const o = offer({ fresh: true });
+    draw({ read: async () => REVIEW, confirm: vi.fn() }, o);
+    await settle();
+    expect(o.nothingToDecide).toHaveBeenCalledTimes(1);
+  });
+
+  it("opened from Settings it shows everybody", async () => {
+    draw({ read: async () => LATER, confirm: vi.fn() }, offer({ reopened: true }));
+    await settle();
+    expect(ticks()).toEqual([true, false, true, true, false]);
+  });
+});
+
+/**
+ * THE ANSWER IS ABOUT THE LIST THAT WAS SHOWN. The press hands back when that list was read, so sent mail that arrives
+ * afterwards is asked about again; and sent mail that arrives while the review stands is read in, with every tick the
+ * person took off left off.
+ */
+describe("the review and sent mail that arrives while it stands", () => {
+  const READ_AT = "2026-09-25T09:00:00.000Z";
+
+  it("the press hands back when its list was read", async () => {
+    const confirm = vi.fn(async () => ({}));
+    draw({ read: async () => ({ ...REVIEW, readAt: READ_AT }), confirm }, offer());
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
+    await settle();
+    expect(confirm.mock.calls).toEqual([
+      [
+        ["ada@lichtgrat.example", "cy@lichtgrat.example"],
+        { idempotencyKey: expect.any(String), reviewedAt: READ_AT },
+      ],
+    ]);
+  });
+
+  it("a mailbox whose sent mail arrives is read in, and a tick taken off stays off", async () => {
+    const dee = {
+      address: "dee@second.example",
+      name: "Dee",
+      messages: 3,
+      lastWrittenAt: null,
+      alreadyDecided: false,
+    };
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(REVIEW)
+      .mockResolvedValueOnce({ ...REVIEW, candidates: [...REVIEW.candidates, dee] });
+    const wire = { read, confirm: vi.fn(async () => ({})) };
+    const o = offer();
+    const words = (asOf: string | null) => (
+      <TextProvider locale="en" messages={screener as never} timeZone="UTC">
+        <Review wire={wire} offer={o} asOf={asOf} />
+      </TextProvider>
+    );
+    const view = render(words(null));
+    await settle();
+    fireEvent.click(screen.getAllByRole("checkbox")[2]!);
+    expect(ticks()).toEqual([true, false, false]);
+    view.rerender(words("2026-09-27T10:00:00.000Z"));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(ticks(), "the list was not read again, or a tick came back").toEqual([true, false, false, true]);
   });
 });
 

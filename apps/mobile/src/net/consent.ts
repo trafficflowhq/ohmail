@@ -373,6 +373,8 @@ export interface SeedCandidate {
   messages: number;
   lastWrittenAt: string | null;
   alreadyDecided: boolean;
+  /** Not asked about yet: only sent mail that arrived after the review's last answer names them. Absent: not said. */
+  fresh?: boolean;
 }
 
 export type SeedExclusion = "robot-recipient" | "machine-sent" | "own-address";
@@ -383,6 +385,8 @@ export interface SeedReview {
   excluded: Array<{ address: string; reason: SeedExclusion }>;
   scannedMessages: number;
   truncated: boolean;
+  /** When the door read the list; the confirm hands it back. Absent from a door that does not say. */
+  readAt?: string;
 }
 
 const EXCLUSIONS: ReadonlySet<string> = new Set(["robot-recipient", "machine-sent", "own-address"]);
@@ -398,6 +402,7 @@ function candidateOf(raw: unknown): SeedCandidate | null {
     messages: c.messages,
     lastWrittenAt: typeof c.lastWrittenAt === "string" ? c.lastWrittenAt : null,
     alreadyDecided: c.alreadyDecided,
+    ...(c.fresh === true ? { fresh: true } : {}),
   };
 }
 
@@ -417,6 +422,7 @@ export function seedReviewOf(raw: unknown): SeedReview | null {
     excluded,
     scannedMessages: typeof b.scannedMessages === "number" ? b.scannedMessages : 0,
     truncated: b.truncated === true,
+    ...(typeof b.readAt === "string" && b.readAt !== "" ? { readAt: b.readAt } : {}),
   };
 }
 
@@ -443,14 +449,15 @@ export class SeedRefused extends Error {
  * throws {@link SeedRefused} on anything but 200.
  */
 export async function confirmSeed(
-  session: SeedSession, addresses: readonly string[], key: string,
+  session: SeedSession, addresses: readonly string[], key: string, reviewedAt?: string,
 ): Promise<{ rulesCreated: number; contactsCreated: number }> {
   let res: Response;
   try {
     res = await session.fetch(`${requestBase(session)}/consent/seed`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ addresses }),
+      /* The answer covers the list that was shown: its own read instant goes back with it. */
+      body: JSON.stringify({ addresses, ...(reviewedAt ? { reviewedAt } : {}) }),
     });
   } catch {
     throw new SeedRefused(null, null);

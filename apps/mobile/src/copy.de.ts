@@ -2731,6 +2731,8 @@ export const DE: Deck = {
     "Das Speichern ersetzt die Einstellungen im Postfach innerhalb weniger Minuten durch die dieses ohmail. Solange dieses ohmail keine eigenen hat, behält das Postfach sie.",
   pfiReplacedTitle: "Die Einstellungen dieses ohmail gehen innerhalb weniger Minuten ins Postfach.",
   seedTitle: (n: number) => `Du hast ${n === 1 ? "1 Person" : `${n} Leuten`} geschrieben.`,
+  seedTitleMore: (n: number) => `Du hast ${n === 1 ? "1 weiteren Person" : `${n} weiteren Leuten`} geschrieben.`,
+  seedLedeMore: "Gefunden in gesendeten Mails, die nach deiner letzten Antwort dazugekommen sind.",
   seedLede:
     "Jemandem zu schreiben ist das deutlichste Zeichen, dass du eine Antwort willst. Alle unten angehakten kommen von jetzt an in deine Ohbox. Nimm den Haken weg bei allen, die du lieber screenen willst.",
   seedTruncated: (scanned: number) =>

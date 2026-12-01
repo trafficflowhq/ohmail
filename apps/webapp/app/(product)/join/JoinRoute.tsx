@@ -210,6 +210,7 @@ export function JoinRoute(props: JoinProps) {
     accountPage: c.manageUrl === null ? null : { href: c.manageUrl },
     later: { href: "/" },
     open: { href: "/#/first-run" },
+    addMailbox: { href: "/#/first-run/add" },
     retry: () => { c.setUnreachable(false); c.setResolving(true); void c.bootstrap(); },
     leave: { href: LATER },
     signInAgain: { href: c.fatalAction === "freshSignIn" ? JOIN_FRESH_SIGN_IN : "/login?next=join" },

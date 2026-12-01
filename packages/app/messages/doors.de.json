@@ -255,6 +255,7 @@
     "codesSaved": "Ich habe sie gespeichert",
     "planTrial": "{part, select, chosen {Starte 14 Tage mit <plan></plan>.} payment {Keine Karte} signupPayment {Keine Karte nötig} other {Starte deine 14-tägige Testphase.}}",
     "myMailboxes": "Meine Postfächer.",
+    "addMailbox": "Postfach hinzufügen",
     "connected": "Verbunden",
     "changeAddress": "E-Mail-Adresse ändern",
     "planYearly": "Jährliche Abrechnung",

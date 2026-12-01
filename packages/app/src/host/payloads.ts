@@ -92,4 +92,5 @@ export type {
   OrganizeAnswer,
   OrganizerPeek,
   ReleaseAnswer,
+  ResyncReceipt,
 } from "@ohmail/app-logic/mailboxes/pane-contract";

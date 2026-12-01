@@ -52,6 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  window.localStorage.removeItem("ohmail.ui.calendar.newEventDraft.acct-1");
   vi.useRealTimers();
 });
 
@@ -755,6 +756,20 @@ it("recovers the words and the chosen calendar after closing a new draft", async
   expect(restored.getByDisplayValue("Studio visit")).toBeTruthy();
   expect(restored.getByRole("button", { name: "Calendar" }).textContent).toBe("Studio");
   expect(press).not.toHaveBeenCalled();
+});
+
+it("recovers an unfinished new event after the page is remounted", async () => {
+  const w = world();
+  const first = mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), {
+    target: { value: "Model recovery" },
+  });
+  first.unmount();
+
+  mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const restored = within(await screen.findByRole("dialog", { name: "New event" }));
+  expect(restored.getByDisplayValue("Model recovery")).toBeTruthy();
 });
 
 it("shows the overnight end date, opens its picker and refuses equal times", async () => {

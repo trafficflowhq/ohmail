@@ -29,6 +29,23 @@ const folded = (address: string | undefined | null) => address?.trim().toLowerCa
 export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
   !!a && !!b && a.kind === b.kind && a.value === b.value && a.zone === b.zone;
 
+export function mailAnswerOf(
+  invitationAnswer: InvitationAnswer | null,
+  savedAnswer: InvitationAnswer | null | undefined,
+) {
+  return invitationAnswer !== null ? invitationAnswer : (savedAnswer ?? null);
+}
+
+function invitationAnswerOf(
+  providerAnswer: string | null | undefined,
+  invitationAnswer: InvitationAnswer | null,
+  savedAnswer: InvitationAnswer | null | undefined,
+) {
+  return providerAnswer && isAnswer(providerAnswer)
+    ? providerAnswer
+    : mailAnswerOf(invitationAnswer, savedAnswer);
+}
+
 function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationLetterProps["invitation"]) {
   return (
     !!invitation.organizer &&
@@ -228,8 +245,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const previous =
     previousText && previousText !== eventWhen({ start }, zone, zones, locale) ? previousText : null;
   const providerAnswer = !personal && current ? received?.myAnswer : null;
-  const answer =
-    providerAnswer && isAnswer(providerAnswer) ? providerAnswer : (copy?.mailAnswer ?? invitation.answer);
+  const answer = invitationAnswerOf(providerAnswer, invitation.answer, copy?.mailAnswer);
   const mailAnswer =
     senderCheckFact(props.message)?.reason !== "failed" &&
     !!invitation.organizer &&
