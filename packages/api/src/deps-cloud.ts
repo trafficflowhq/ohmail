@@ -94,6 +94,16 @@ declare module "./deps.js" {
      */
     msDevice?: MicrosoftDeviceClient;
     /**
+     * Google's mailbox sign-in, on the managed host alone: the Google client (the calendar's
+     * registration, the same `OHCAL_GOOGLE_CLIENT_*` pair) and the exact callback registered for it.
+     * `onboarding` is the switch that offers the sign-in (`OHMAIL_GOOGLE_MAIL=1`); without it the
+     * availability read says no and the start answers 503, while a connected mailbox's sign-in still
+     * completes and its removal still ends the grant. ABSENT ⇒ none of it. The secret is never logged.
+     */
+    googleMail?: {
+      readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string; readonly onboarding: boolean;
+    };
+    /**
      * The BROWSER ORIGIN this deployment's app is served from, for the one route that has to build
      * an absolute redirect the browser will follow (the OAuth bounce). Absent ⇒ it falls back to
      * `defaultOrigin(authConfig)`, which is the same value and is already validated at boot; the

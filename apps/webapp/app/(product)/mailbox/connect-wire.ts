@@ -41,7 +41,17 @@ export const RETURN_TO: Readonly<Record<OAuthLanding, string>> = Object.freeze({
 /** The one origin a start may leave for, per provider: the provider's own. */
 export const PROVIDER_ORIGIN: Readonly<Record<SignInProvider, string>> = Object.freeze({
   microsoft: "https://login.microsoftonline.com",
+  google: "https://accounts.google.com",
 });
+
+/** Is Google's mailbox sign-in armed here? Fails closed, as the Microsoft door: only an explicit yes opens it. */
+async function readGoogleDoor(): Promise<boolean> {
+  try {
+    return (await mailboxApi.googleAvailability()).available === true;
+  } catch {
+    return false;
+  }
+}
 
 const NO_ANSWER: Refusal = Object.freeze({ status: 0, code: null, message: "", details: NO_DETAILS });
 const WORD = /^[a-z0-9_]{1,48}$/;
@@ -121,16 +131,18 @@ function ofPage(outcome: OAuthOutcome | null): SignInReturn | null {
   if (outcome === null) return null;
   if (outcome.kind === "running") return { kind: "running" };
   if (outcome.kind === "connected") return { kind: "connected", created: outcome.created, address: outcome.address };
-  if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason) };
-  return { kind: "failed", reason: null, message: outcome.message.slice(0, SENTENCE_MAX) };
+  const google = outcome.provider === "google" ? { provider: "google" as const } : {};
+  if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason), ...google };
+  return { kind: "failed", reason: null, message: outcome.message.slice(0, SENTENCE_MAX), ...google };
 }
 
 /** What the join was handed back: its kind and reason, never an address. A join's sign-in connects a first mailbox. */
 function ofJoin(outcome: JoinOAuthOutcome | null): SignInReturn | null {
   if (outcome === null) return null;
   if (outcome.kind === "connected") return { kind: "connected", created: true, address: null };
-  if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason) };
-  return { kind: "failed", reason: failureReason(outcome.reason), message: outcome.message?.slice(0, SENTENCE_MAX) ?? null };
+  const google = outcome.provider === "google" ? { provider: "google" as const } : {};
+  if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason), ...google };
+  return { kind: "failed", reason: failureReason(outcome.reason), message: outcome.message?.slice(0, SENTENCE_MAX) ?? null, ...google };
 }
 
 /**
@@ -165,8 +177,11 @@ function signInOf(o: WebConnectWire): ProviderSignInWire {
   return {
     /* Fails closed: an unread or unreadable answer is a shut door, and only an explicit yes opens one. */
     ways: async () => {
-      const door = await readMicrosoftDoor();
-      return { microsoft: { redirect: door.available === true, device: door.device === true } };
+      const [door, google] = await Promise.all([readMicrosoftDoor(), readGoogleDoor()]);
+      return {
+        microsoft: { redirect: door.available === true, device: door.device === true },
+        google: { redirect: google, device: false },
+      };
     },
     /**
      * One call, then a top-level navigation. Before leaving, whose ceremony this is and where it lands are written
@@ -176,8 +191,8 @@ function signInOf(o: WebConnectWire): ProviderSignInWire {
     start: ({ provider, purpose, mailboxId, stillWanted }) =>
       answered(async () => {
         const landing = LANDING_OF[purpose];
-        const { authorizeUrl, state } = await mailboxApi
-          .oauthStart({ ...(mailboxId ? { mailboxId } : {}), returnTo: RETURN_TO[landing] })
+        const begin = provider === "google" ? mailboxApi.googleStart : mailboxApi.oauthStart;
+        const { authorizeUrl, state } = await begin({ ...(mailboxId ? { mailboxId } : {}), returnTo: RETURN_TO[landing] })
           .catch((thrown: unknown) => {
             // The start carries no password: the server's refusal is handed on as it was read.
             told(() => o.heard?.refused(thrown instanceof ApiError ? thrown : null, { resent: false }));

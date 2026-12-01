@@ -25,19 +25,23 @@ import { resolveOwnerOutcome } from "../session-outcome";
  * where the cookie IS sent) or `oauth=error&reason=<closed-set code>`.
  */
 export type OAuthReturn =
-  | { kind: "pending"; state: string; code: string }
-  | { kind: "error"; reason: string }
+  | { kind: "pending"; state: string; code: string; provider: OAuthProvider }
+  | { kind: "error"; reason: string; provider: OAuthProvider }
   | null;
+
+/** Whose sign-in came back. The bounce names Google; one that names nothing is Microsoft's, as every older link. */
+export type OAuthProvider = "microsoft" | "google";
 
 export function readOAuthReturn(search: string): OAuthReturn {
   const q = new URLSearchParams(search);
   const oauth = q.get("oauth");
+  const provider: OAuthProvider = q.get("provider") === "google" ? "google" : "microsoft";
   if (oauth === "pending") {
     const state = q.get("state");
     const code = q.get("code");
-    return state && code ? { kind: "pending", state, code } : { kind: "error", reason: "state_invalid" };
+    return state && code ? { kind: "pending", state, code, provider } : { kind: "error", reason: "state_invalid", provider };
   }
-  if (oauth === "error") return { kind: "error", reason: q.get("reason") ?? "consent_failed" };
+  if (oauth === "error") return { kind: "error", reason: q.get("reason") ?? "consent_failed", provider };
   return null;
 }
 
@@ -65,8 +69,8 @@ export const OAUTH_REASONS = new Set([
 export type OAuthOutcome =
   | { kind: "running" }
   | { kind: "connected"; address: string; created: boolean }
-  | { kind: "refused"; reason: string }
-  | { kind: "failed"; message: string };
+  | { kind: "refused"; reason: string; provider: OAuthProvider }
+  | { kind: "failed"; message: string; provider: OAuthProvider };
 
 let outcome: OAuthOutcome | null = null;
 let started = false;
@@ -152,8 +156,8 @@ export function noJoinLanding(): boolean {
  */
 export type JoinOAuthOutcome =
   | { kind: "connected" }
-  | { kind: "refused"; reason: string }
-  | { kind: "failed"; reason: string | null; message?: string };
+  | { kind: "refused"; reason: string; provider?: OAuthProvider }
+  | { kind: "failed"; reason: string | null; message?: string; provider?: OAuthProvider };
 const JOIN_OUTCOME_KEY = "ohmail.oauth.join";
 
 /**
@@ -195,13 +199,15 @@ export function takeJoinOAuthOutcome(): JoinOAuthOutcome | null {
     const raw = sessionStorage.getItem(JOIN_OUTCOME_KEY);
     if (raw === null) return null;
     if (durableSessionRemove(JOIN_OUTCOME_KEY, "oauth.join") === "lost") return null;
-    const rec = JSON.parse(raw) as { kind?: unknown; reason?: unknown; message?: unknown };
+    const rec = JSON.parse(raw) as { kind?: unknown; reason?: unknown; message?: unknown; provider?: unknown };
+    const google = rec.provider === "google" ? { provider: "google" as const } : {};
     if (rec.kind === "connected") return { kind: "connected" };
-    if (rec.kind === "refused" && typeof rec.reason === "string") return { kind: "refused", reason: rec.reason };
+    if (rec.kind === "refused" && typeof rec.reason === "string") return { kind: "refused", reason: rec.reason, ...google };
     if (rec.kind !== "failed") return null;
     return {
       kind: "failed", reason: typeof rec.reason === "string" ? rec.reason : null,
       ...(typeof rec.message === "string" ? { message: rec.message } : {}),
+      ...google,
     };
   } catch {
     return null;
@@ -209,7 +215,7 @@ export function takeJoinOAuthOutcome(): JoinOAuthOutcome | null {
 }
 
 /** The values a return carries that must leave the address bar before the POST. */
-const ONE_TIME = ["oauth", "state", "code", "reason"];
+const ONE_TIME = ["oauth", "state", "code", "reason", "provider"];
 
 /**
  * Put the browser where the answer will be, and take the single-use values out of the URL. One `replaceState`
@@ -311,9 +317,10 @@ export function beginOAuthReturn(): OAuthOutcome | null {
   if (where === "join") waitForJoin();
   else landOn(where);
 
+  const google = back.provider === "google" ? { provider: "google" as const } : {};
   if (back.kind === "error") {
-    publish({ kind: "refused", reason: back.reason });
-    if (join) handBackToJoin({ kind: "refused", reason: OAUTH_REASONS.has(back.reason) ? back.reason : "consent_failed" });
+    publish({ kind: "refused", reason: back.reason, provider: back.provider });
+    if (join) handBackToJoin({ kind: "refused", reason: OAUTH_REASONS.has(back.reason) ? back.reason : "consent_failed", ...google });
     return outcome;
   }
 
@@ -331,14 +338,15 @@ export function beginOAuthReturn(): OAuthOutcome | null {
       /* A session born in the sign-up wizard can reach here with no `tf_owner` in the jar, and the
          account gate refuses a pending client that cannot read one. The session read writes it back. */
       if (join && readOwnerMarker().kind === "absent") await resolveOwnerOutcome().catch(() => null);
-      const out = await mailboxApi.oauthComplete({ state: back.state, code: back.code });
+      const body = { state: back.state, code: back.code };
+      const out = back.provider === "google" ? await mailboxApi.googleComplete(body) : await mailboxApi.oauthComplete(body);
       // `created` distinguishes a first connect from a reconnect, and the two are different things to
       // somebody who came here to fix a mailbox that had stopped.
       publish({ kind: "connected", address: out.mailbox.address, created: out.created });
       handed = { kind: "connected" };
     } catch (err) {
-      publish({ kind: "failed", message: messageOf(err) });
-      handed = joinFailureOf(err);
+      publish({ kind: "failed", message: messageOf(err), provider: back.provider });
+      handed = { ...joinFailureOf(err), ...google };
     }
     if (join) handBackToJoin(handed);
   })();

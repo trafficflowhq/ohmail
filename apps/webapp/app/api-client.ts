@@ -2570,6 +2570,15 @@ export const mailboxes = {
     api<{ mailbox: MailboxDTO; created: boolean; returnTo: string | null }>(
       "/mailboxes/oauth/microsoft/complete", { method: "POST", body: b },
     ),
+
+  /** Gmail by "Sign in with Google": the same three steps as Microsoft's, at Google's door. Only `available` crosses. */
+  googleAvailability: () => api<{ available: boolean }>("/mail/oauth/google/availability"),
+  googleStart: (b: { mailboxId?: string; returnTo?: string } = {}) =>
+    api<{ authorizeUrl: string; state: string }>("/mail/oauth/google/start", { method: "POST", body: b }),
+  googleComplete: (b: { state: string; code: string }) =>
+    api<{ mailbox: MailboxDTO; created: boolean; returnTo: string | null }>(
+      "/mail/oauth/google/complete", { method: "POST", body: b },
+    ),
 };
 
 /** One organizer holding a claim, as `GET /mailboxes/:id/organizer` reports it. */

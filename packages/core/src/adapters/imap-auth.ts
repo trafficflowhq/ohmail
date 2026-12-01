@@ -17,7 +17,7 @@ export interface CredMetaAuth {
   user?: string;
   /** Absent or `"password"` ⇒ the historical path. `"oauth2"` ⇒ {@link ImapOAuthAuth}. */
   authType?: string;
-  /** For `oauth2`: which token endpoint family. Today only `"microsoft"`. */
+  /** For `oauth2`: which token endpoint family: `"microsoft"` or `"google"`. */
   provider?: string;
   /** For `oauth2`: the Azure AD tenant segment of the token endpoint (validated in the token client). */
   tenant?: string;
@@ -105,6 +105,27 @@ export interface OAuthTokenProvider<Dial = void> {
   forMailbox: (mailboxId: string, dial: Dial) => AccessTokenFetcherFactory;
 }
 
+/** The token providers this build speaks. Another one is a diff here, in {@link buildImapAuth}. */
+export const OAUTH_TOKEN_PROVIDERS = ["microsoft", "google"] as const;
+export type OAuthTokenProviderName = (typeof OAUTH_TOKEN_PROVIDERS)[number];
+
+/**
+ * ONE token source over several providers: the stored credential's `meta.provider` picks the one that
+ * issued its refresh token. A provider this host was not given throws, never a password fallback.
+ */
+export function oauthTokenProviders<Dial = void>(
+  by: Partial<Record<OAuthTokenProviderName, OAuthTokenProvider<Dial>>>,
+): OAuthTokenProvider<Dial> {
+  return {
+    forMailbox: (mailboxId, dial) => (input) => {
+      const source = (OAUTH_TOKEN_PROVIDERS as readonly string[]).includes(input.provider)
+        ? by[input.provider as OAuthTokenProviderName] : undefined;
+      if (!source) throw new UnsupportedAuthTypeError(`oauth2:${input.provider}`);
+      return source.forMailbox(mailboxId, dial)(input);
+    },
+  };
+}
+
 /**
  * An `authType` (or provider) this build cannot connect. NAMED and thrown — see the module header.
  *
@@ -124,7 +145,7 @@ export class UnsupportedAuthTypeError extends Error {
  * `(meta, secret) → ImapConfig.auth`. The ONLY reader of `meta.authType`.
  *
  *  · absent / `"password"` → `{ user, pass: secret }`, exactly as every site wrote by hand before.
- *  · `"oauth2"` + `provider:"microsoft"` + a wired `makeFetcher` → `{ user, fetchAccessToken }`,
+ *  · `"oauth2"` + `provider:"microsoft"|"google"` + a wired `makeFetcher` → `{ user, fetchAccessToken }`,
  *    where `secret` is the REFRESH TOKEN and never leaves as a password.
  *  · anything else — an unknown `authType`, an oauth2 row at a site with no token source, a
  *    provider we do not speak — THROWS {@link UnsupportedAuthTypeError}.
@@ -139,8 +160,9 @@ export function buildImapAuth(
     return { user: meta.user ?? "", pass: secret };
   }
   if (authType === "oauth2") {
-    if (meta.provider !== "microsoft") {
-      throw new UnsupportedAuthTypeError(`oauth2:${meta.provider ?? "unknown-provider"}`);
+    const provider = meta.provider;
+    if (provider !== "microsoft" && provider !== "google") {
+      throw new UnsupportedAuthTypeError(`oauth2:${provider ?? "unknown-provider"}`);
     }
     if (!makeFetcher) {
       // An oauth2 row reached a site that has no token source wired. Refusing is the whole point:
@@ -149,11 +171,11 @@ export function buildImapAuth(
     }
     return {
       user: meta.user ?? "",
-      provider: "microsoft",
+      provider,
       fetchAccessToken: makeFetcher({
         refreshToken: secret,
         tenant: meta.tenant ?? "",
-        provider: meta.provider,
+        provider,
         // Passed through UNINTERPRETED. This module does not know what the kinds mean — it only
         // knows the provenance belongs to the credential, so the factory that resolves a
         // registration is the thing that gets to see it. Dropping it here would make every

@@ -351,9 +351,14 @@ export function saidOfReturn(
   back: Extract<SignInReturn, { kind: "refused" | "failed" }>,
   purpose: ConnectPurposeKind,
 ): { readonly said: Said; readonly calm: boolean } {
+  const google = back.provider === "google";
   if (back.kind === "refused")
-    return { said: mailboxes(`oauth_${back.reason}`), calm: back.reason === "consent_declined" };
+    return {
+      said: mailboxes(google ? `oauth_google_${back.reason}` : `oauth_${back.reason}`),
+      calm: back.reason === "consent_declined",
+    };
   if (
+    !google &&
     purpose === "join" &&
     back.reason !== null &&
     (SIGN_IN_FAILURES as readonly string[]).includes(back.reason)
@@ -363,7 +368,7 @@ export function saidOfReturn(
     said:
       back.message !== null && back.message !== ""
         ? { server: back.message }
-        : mailboxes("oauth_consent_failed"),
+        : mailboxes(google ? "oauth_google_consent_failed" : "oauth_consent_failed"),
     calm: false,
   };
 }
