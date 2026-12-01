@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL }
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, carryBinding, onServerPool, readFlightOf,
-  mailboxes, mailboxCredentials, mailboxFolders, folderState, messages, accountSettings, messageFailures,
+  mailboxes, mailboxCredentials, mailboxFolders, calConnections, folderState, messages, accountSettings, messageFailures,
   isMailboxDisabledReason, isMailboxSyncBlockReason,
   isOrganizerRole, isOrganizerKind, isOrganizerState,
   hasCapability, CAPABILITY_REQUESTS,
@@ -86,6 +86,14 @@ export interface ListMailboxesOptions {
  */
 export interface MailboxDeleteOptions {
   erase?: { confirmAddress: string | null };
+  /**
+   * Ends a Google grant at Google once the removal has committed: the managed host passes it. Asked
+   * only for a Google OAuth credential, with its refresh token, AFTER the transaction; its failure is
+   * the host's to log and never undoes the removal. Not asked where this account still holds a Google
+   * calendar connection that may ride the same grant: Google ends every token of an account for one
+   * client at once, and the calendar shares the client.
+   */
+  revokeGoogle?: (refreshToken: string) => Promise<void>;
 }
 
 /**
@@ -2075,7 +2083,9 @@ export class MailboxService {
     //
     // @returns the `change_log` seq this removal emitted, or null when it closed no appointment.
     //   The route echoes it as `X-Sync-Seq` — see the close below.
-    return asTx(ctx).transaction(async (tx) => {
+    /* The Google grant to end once this commits: read inside the transaction, before its row goes. */
+    let googleGrant: { secretEnc: string; keyVersion: number } | null = null;
+    const out = await asTx(ctx).transaction(async (tx) => {
       /* ── THE ERASURE FENCE, FIRST IN THE TRANSACTION ────────────────────────────────────
        *
        * This transaction writes `mailboxes` — a table the account sweep empties and that has no
@@ -2176,6 +2186,7 @@ export class MailboxService {
         profileImportAskOutcome: null, profileImportAskReason: null,
       })
         .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+      if (opts.revokeGoogle) googleGrant = await this.googleGrantOn(tx, ctx, id, row.address);
       await tx.delete(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, id));
       // The presses its rule legs held back are asked of the belt, before the counter below.
       const left = await settlePressesLeavingMailbox(bridgeTx(tx), { accountId: ctx.accountId, mailboxId: id });
@@ -2210,6 +2221,41 @@ export class MailboxService {
       }
       return { seq: erasing.seq ?? seq, erasing };
     });
+    if (googleGrant !== null && opts.revokeGoogle) {
+      // After the commit, once, best effort: the removal stands whatever Google answers.
+      const grant: { secretEnc: string; keyVersion: number } = googleGrant;
+      try {
+        await opts.revokeGoogle(await decryptCredential(this.requireKeyProvider(), grant));
+      } catch {
+        /* the host's port logs its own failure, by class only */
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The sealed refresh token of this mailbox's Google OAuth credential, or `null`: not Google OAuth,
+   * or the account holds a Google calendar connection that may ride the same grant (its addresses
+   * name this one, or are not known).
+   */
+  private async googleGrantOn(
+    tx: unknown, ctx: ServiceContext, mailboxId: string, address: string,
+  ): Promise<{ secretEnc: string; keyVersion: number } | null> {
+    const t = tx as Tx;
+    const [cred] = await t.select({
+      secretEnc: mailboxCredentials.secretEnc, keyVersion: mailboxCredentials.keyVersion, meta: mailboxCredentials.meta,
+    }).from(mailboxCredentials)
+      .where(and(eq(mailboxCredentials.mailboxId, mailboxId), eq(mailboxCredentials.transport, "imap")))
+      .limit(1);
+    const meta = (cred?.meta ?? {}) as { authType?: unknown; provider?: unknown };
+    if (!cred || meta.authType !== "oauth2" || meta.provider !== "google") return null;
+    const calendars = await t.select({ addresses: calConnections.organizerAddresses }).from(calConnections)
+      .where(and(eq(calConnections.accountId, ctx.accountId), eq(calConnections.provider, "google")));
+    const mine = address.trim().toLowerCase();
+    const shared = calendars.some(({ addresses }) =>
+      !Array.isArray(addresses) || addresses.length === 0
+      || addresses.some((a) => typeof a === "string" && a.trim().toLowerCase() === mine));
+    return shared ? null : { secretEnc: cred.secretEnc, keyVersion: cred.keyVersion };
   }
 
   /** Returns whether the request queued an ordinary check for a read-only mailbox. */

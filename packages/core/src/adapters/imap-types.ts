@@ -496,8 +496,8 @@ export interface ImapPasswordAuth { user: string; pass: string }
 export interface ImapOAuthAuth {
   user: string;
   fetchAccessToken: () => Promise<string>;
-  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself. */
-  provider?: "microsoft";
+  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself; Gmail says so by capability. */
+  provider?: "microsoft" | "google";
 }
 /** The auth a stored config may carry. The union defaults to the password path byte-for-byte. */
 export type ImapAuth = ImapPasswordAuth | ImapOAuthAuth;

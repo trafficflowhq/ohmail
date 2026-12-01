@@ -632,8 +632,9 @@ export const mailboxRoutes: Route[] = [
         const typed = typeof body.confirm === "string" ? body.confirm : (query.get("confirm") ?? "");
         erase = { confirmAddress: typed.slice(0, RECIPIENT_ADDRESS_MAX_CHARS) };
       }
+      const revokeGoogle = deps.revokeGoogleGrant;
       const { seq, erasing } = await mailbox(deps)
-        .delete(serviceContext(deps, req), params.id!, { erase });
+        .delete(serviceContext(deps, req), params.id!, { erase, ...(revokeGoogle ? { revokeGoogle } : {}) });
       /* An erasure answers 202 with what it WILL erase: the request stamps and the worker's
        * `mailbox_erasure` pass sweeps, and `GET /mailboxes` carries `erasure.remaining` until it
        * has. `erasing: false` is a repeat on an erasure already finished. Counts and a verdict
