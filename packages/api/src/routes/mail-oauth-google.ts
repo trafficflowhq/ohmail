@@ -4,7 +4,7 @@ import {
   grantsGoogleMail, oauthState, pkcePair, GMAIL_OAUTH_PRESET, OAuthConfigError, OAuthExchangeFailedError,
   OAuthProviderUnavailableError, silentLogger, type FetchLike,
 } from "@trafficflow/core";
-import { consumeOAuthCeremony, createOAuthCeremony, pruneOAuthCeremonies } from "@trafficflow/db/cloud";
+import { consumeOAuthCeremony, createOAuthCeremony, oauthCeremonySpentBy, pruneOAuthCeremonies } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { ServiceError, withAccountTx } from "@trafficflow/services/mail";
 import { noteConnectAttempt } from "../connect-attempt-note.js";
@@ -41,6 +41,17 @@ const unconfigured = (): ServiceError => new ServiceError(
 
 const invalidState = (): ServiceError => new ServiceError(
   "oauth_state_invalid", 400, "That Google sign-in link is no longer valid. Start again from Settings.", { reason: "state_invalid" },
+);
+
+/**
+ * The session's own account presents a state it already spent: a reloaded page or a restored tab, after a sign-in
+ * that was finished. Said as that, calmly, under the same code and status as an unknown state: nothing is wrong
+ * with the mailbox, and nothing is to be done but look at the list.
+ */
+const spentState = (): ServiceError => new ServiceError(
+  "oauth_state_invalid", 400,
+  "That Google sign-in was already used. If the mailbox is in your list, it is connected. If it is not, start again from Settings.",
+  { reason: "state_spent" },
 );
 
 export const googleMailOAuthRoutes: Route[] = [
@@ -142,9 +153,14 @@ export const googleMailOAuthRoutes: Route[] = [
           throw new ServiceError("validation_failed", 400, "state and code are required", { reason: "state_invalid" });
         }
 
-        // (1) Single use, first. An unknown and a spent state are one answer.
+        // (1) Single use, first. An unknown and a spent state are one answer, but for the account that spent it.
         const spent = await consumeOAuthCeremony(deps.db, { state, now: deps.now() });
-        if (spent.outcome === "unknown") throw invalidState();
+        if (spent.outcome === "unknown") {
+          // A read that fails is the answer it refines: the invalid link.
+          const own = await oauthCeremonySpentBy(deps.db, { state, accountId: ctx.accountId, provider: GOOGLE_MAIL_PROVIDER })
+            .catch(() => false);
+          throw own ? spentState() : invalidState();
+        }
         if (spent.outcome === "expired") {
           throw new ServiceError("oauth_state_expired", 400, "That took too long to complete. Start again from Settings.", { reason: "state_expired" });
         }

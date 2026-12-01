@@ -133,7 +133,10 @@ function ofPage(outcome: OAuthOutcome | null): SignInReturn | null {
   if (outcome.kind === "connected") return { kind: "connected", created: outcome.created, address: outcome.address };
   const google = outcome.provider === "google" ? { provider: "google" as const } : {};
   if (outcome.kind === "refused") return { kind: "refused", reason: refusalReason(outcome.reason), ...google };
-  return { kind: "failed", reason: null, message: outcome.message.slice(0, SENTENCE_MAX), ...google };
+  return {
+    kind: "failed", reason: null, message: outcome.message.slice(0, SENTENCE_MAX), ...google,
+    ...(outcome.calm === true ? { calm: true as const } : {}),
+  };
 }
 
 /** What the join was handed back: its kind and reason, never an address. A join's sign-in connects a first mailbox. */

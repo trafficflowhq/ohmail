@@ -7,7 +7,8 @@
  * cookie's Path is forbidden). It reads the refresh door's ANSWER, never its absence: a mint reloads; the
  * door's three refusals go to `/login` with the sentence that names which; a fault — a busy database, a
  * 429, no response — retries here with the jar untouched and ends on "could not be reached", never on
- * a sign-in. It RELOADS rather than navigating: `location.replace("/" + hash)` is a fragment change.
+ * a sign-in. It RELOADS rather than navigating: `location.replace("/" + hash)` is a fragment change. One
+ * arrival cannot reload: the one whose cookies were withheld, which goes {@link backToTheEdge} by its own navigation.
  * Its card paints from the first frame, server-rendered: the wait for the door is never a blank page.
  * It never finishes a sign-out: see {@link signOutPending}.
  */
@@ -24,6 +25,7 @@ import { storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { durableSessionRemove, durableSessionSet } from "@ohmail/app-logic/storage/durable";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
 import { useLoadingGrace } from "@ohmail/app-logic/session/loading-grace";
+import { RESUME_ROUTE } from "../../session-gate";
 import {
   isSignedOutReason, leaveSignedOutNote, shareSignedOutNote, takeSharedSignedOutNote, type SignedOutReason,
 } from "./signed-out-note";
@@ -133,6 +135,24 @@ function countPass(): number {
 }
 
 /**
+ * BACK TO THE EDGE, WITH THE JAR. The edge chose this splash for a request that carried no session, and is asked
+ * again once the jar may hold one. Where it was SENT the jar's marker, a reload asks it. Where it was sent none
+ * and the jar holds one, the cookies were withheld: `tf_session` and `tf_owner` are `SameSite=Strict`, and the
+ * browser arrived from another site (a provider's sign-in coming back, a link in a web mailer). A reload repeats
+ * the navigation it reloads, and Firefox repeats it as that same cross-site one, the cookies withheld again:
+ * measured on ohmail.app, a Google sign-in for a mailbox came back, the session was renewed, four reloads met
+ * this splash again and the page ended on "could not be reached", the sign-in's code never spent. So such a
+ * page navigates ITSELF: `/resume` is the edge's own redirect to `/` with the query kept, and the browser
+ * carries the fragment across it. A navigation a page starts is same-site in every engine. Not
+ * `location.replace(location.href)`: with a fragment in the address that is a fragment change, and loads nothing.
+ */
+function backToTheEdge(initialOwner: string | null): void {
+  const withheld = initialOwner === null && readOwnerCookie() !== null;
+  if (!withheld) { window.location.reload(); return; }
+  window.location.replace(`${RESUME_ROUTE}${window.location.search}${window.location.hash}`);
+}
+
+/**
  * A SIGN-OUT THIS BROWSER ASKED FOR AND THE SERVER NEVER CONFIRMED, read off the jar itself. The edge
  * sends such a browser to `/login`, which finishes it; but `tf_owner` is `SameSite=Strict`, so a
  * navigation from another site reaches the edge without it and lands here. Such a jar is never
@@ -180,7 +200,7 @@ export function useResumeDoor({ initialOwner = null, staleJar }: { initialOwner?
       window.location.replace("/login");
       return;
     }
-    window.location.reload();
+    backToTheEdge(initialOwner);
   }, [initialOwner]);
 
   /**
@@ -219,9 +239,9 @@ export function useResumeDoor({ initialOwner = null, staleJar }: { initialOwner?
     if (!ok && !refusedHere && !stillMine()) { leave(); return; }
     const answer = sameAsOtherTabs(answerOf(ok, report));
     if (answer === "minted") {
-      // Stamped BEFORE the reload: the next pass reads it to tell the gate refusing a live jar.
+      // Stamped BEFORE the edge is asked again: the next pass reads it to tell the gate refusing a live jar.
       writeStamp("minted");
-      window.location.reload();
+      backToTheEdge(initialOwner);
       return;
     }
     if (answer !== "unavailable") {
@@ -257,12 +277,12 @@ export function useResumeDoor({ initialOwner = null, staleJar }: { initialOwner?
       const reloads = prev.reloads + 1;
       timer.current = setTimeout(() => {
         writeStamp("minted", reloads);
-        window.location.reload();
+        backToTheEdge(initialOwner);
       }, nextConfirmDelay(reloads, null));
       return;
     }
     void attempt(1);
-  }, [attempt, leave]);
+  }, [attempt, initialOwner, leave]);
 
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 

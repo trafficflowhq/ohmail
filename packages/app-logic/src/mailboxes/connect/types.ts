@@ -166,6 +166,8 @@ export type SignInReturn =
       readonly reason: SignInFailureReason | null;
       readonly message: string | null;
       readonly provider?: SignInProvider;
+      /** No fault: a sign-in already finished was presented again. Said as a notice, in the server's sentence. */
+      readonly calm?: true;
     };
 
 /** A sign-in by code as a view may draw it. The shell holds the ceremony; a view holds nothing of it. */
