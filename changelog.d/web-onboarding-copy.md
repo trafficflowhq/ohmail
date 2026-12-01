@@ -1,1 +1,3 @@
-Shorten first-run explanations and center the manual mail server port fields.
+### A shorter first run
+
+Shorter first-run explanations, and the manual mail server port fields are centred.
