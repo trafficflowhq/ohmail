@@ -548,20 +548,46 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     raw: unknown,
     target: WriteTarget,
     series: SeriesClock,
+    masterEvent: Master["item"]["event"],
     alreadySent: boolean,
   ): Occurrence | Refusal | null {
     const day = occurrenceOf(raw, target, series);
     if (!day || "ok" in day) return day;
     if (day.raw.isOrganizer !== false) return refused("version_stale");
+    // Graph may materialize an exception only to hold an RSVP. It is still the generated day when
+    // its schedule is unchanged. A moved exception needs the reviewed copy, so it remains stale.
+    if (!target.exception && day.isException && !exceptionKeepsSchedule(day, masterEvent))
+      return refused("version_stale");
     if (alreadySent) return day;
     const reviewed = target.exception;
     const matches = reviewed
       ? day.isException &&
         day.item.id === reviewed.id &&
         (day.item.version === reviewed.version || day.raw.changeKey === reviewed.version)
-      : !day.isException;
+      : !day.isException || exceptionKeepsSchedule(day, masterEvent);
     // RSVP uses Graph's action endpoint, which takes no conditional tag.
     return matches ? day : refused("version_stale");
+  }
+
+  function exceptionKeepsSchedule(day: Occurrence, masterEvent: Master["item"]["event"]): boolean {
+    const [series] = seriesOf([masterEvent], deps.zones);
+    const start = day.item.event.start;
+    const end = day.item.event.end;
+    if (series === undefined || start === null || end === null) return false;
+    const originalStart = day.item.event.recurrenceId;
+    if (originalStart === null) return false;
+    const at = momentOrUtc(originalStart, deps.zones);
+    const found = expandSeries(series, { startMs: at - 1, endMs: at + 1, viewerZone: "Etc/UTC" }, deps.zones);
+    const key = keyOf(originalStart);
+    return (
+      !found.capped &&
+      found.occurrences.some(
+        (expected) =>
+          recurrenceKeyString(expected.key) === key &&
+          sameTime(expected.start, start) &&
+          sameTime(expected.end, end),
+      )
+    );
   }
 
   async function uniqueMatch<T extends object>(
@@ -714,7 +740,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     }
     if (after.status !== 200) return observe ? refusalOf(after, "event_gone") : awaitingAnswer;
     const item = master
-      ? answerableInstanceOf(jsonOf(after.body), target, master.series, true)
+      ? answerableInstanceOf(jsonOf(after.body), target, master.series, master.item.event, true)
       : itemOf(after);
     const found = item && !("ok" in item) ? item.item : null;
     if (
@@ -761,7 +787,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     const point = await read(token, id, signal);
     if ("ok" in point) return observe ? point : awaitingAnswer;
     if (point.status !== 200) return observe ? refusalOf(point, "event_gone") : awaitingAnswer;
-    const exact = answerableInstanceOf(jsonOf(point.body), target, master.series, true);
+    const exact = answerableInstanceOf(jsonOf(point.body), target, master.series, master.item.event, true);
     if (
       !exact ||
       "ok" in exact ||
@@ -789,7 +815,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       return confirmAnswer(token, target, req.dispatch, master, req.reply, signal, req.observeReply);
     const instance = (alreadySent: boolean) =>
       findInstance(token, id, target, signal, (raw) =>
-        answerableInstanceOf(raw, target, master.series, alreadySent),
+        answerableInstanceOf(raw, target, master.series, master.item.event, alreadySent),
       );
     if (req.observeReply) {
       const day = await instance(true);
