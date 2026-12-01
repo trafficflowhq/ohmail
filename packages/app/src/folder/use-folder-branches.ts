@@ -1,27 +1,29 @@
-import { useState } from "react";
-import { isFolderDescendant } from "@ohmail/app-logic/lists/folders";
+import { useEffect, useRef } from "react";
+import { folderParentOf } from "@ohmail/app-logic/lists/folders";
 import { foldersOpenedKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 
-/** An arrival reveals its ancestors for this visit. An explicit collapse can hide them again. */
+/** All folders' own fold, kept with the branches: no folder's key (`mailboxId|path`) is this. */
+export const ALL_FOLDERS_KEY = "all";
+
+/**
+ * The branches a person opened, and All folders, kept on this device per account. A folder a person goes to opens
+ * the way to it, once, as they arrive: a branch they shut stays shut, also across a reload with that folder open.
+ */
 export function useFolderBranches(scope: StorageScope, open: string | null, visitId: string | null) {
   const opened = usePersistedIdSet(scope === null ? null : foldersOpenedKey(scope));
-  const [visit, setVisit] = useState<{ id: string | null; folded: readonly string[] }>({
-    id: visitId,
-    folded: [],
-  });
-  if (visit.id !== visitId) setVisit({ id: visitId, folded: [] });
-  const ancestor = (key: string) => open !== null && isFolderDescendant(open, key);
-  const has = (key: string) => opened.has(key) || (ancestor(key) && !visit.folded.includes(key));
-  const toggle = (key: string) => {
-    const next = !has(key);
-    if (ancestor(key)) {
-      setVisit((was) => ({
-        id: visitId,
-        folded: next ? was.folded.filter((id) => id !== key) : [...was.folded, key],
-      }));
-    }
-    opened.set(key, next);
-  };
-  return { has, toggle };
+  /* The folder the page opened with needs no way opened: what the person left open or shut stands. */
+  const revealed = useRef(visitId);
+  const { set } = opened;
+  useEffect(() => {
+    if (open === null || revealed.current === visitId) return;
+    revealed.current = visitId;
+    const at = open.indexOf("|");
+    const mailbox = open.slice(0, at);
+    for (let parent = folderParentOf(open.slice(at + 1)); parent !== null; parent = folderParentOf(parent))
+      set(`${mailbox}|${parent}`, true);
+  }, [open, visitId, set]);
+  const has = opened.has;
+  const toggle = (key: string) => set(key, !has(key));
+  return { has, toggle, set };
 }

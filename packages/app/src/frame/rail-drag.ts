@@ -33,7 +33,8 @@ export interface Dragging {
 /** The spring-back's travel time: the row-settle register (`SETTLE_MS` is 280). */
 const SPRING_MS = 220;
 
-const keyOf = (t: RailDropTarget): string => (t.kind === "tag" ? `tag:${t.tagId}` : t.action);
+const keyOf = (t: RailDropTarget): string =>
+  t.kind === "tag" ? `tag:${t.tagId}` : t.kind === "folder" ? `folder:${t.folderId}` : t.action;
 
 /**
  * How an entry that takes a drop draws while a letter is dragged: `ready` where dropping there would change
@@ -48,10 +49,13 @@ export function useRailDropState(target: RailDropTarget | null): "ready" | "over
 
 /** The drop target an element stands in, read off the boxes the rail's entries stand in. */
 function targetOf(el: Element): RailDropTarget | null {
-  const hit = el.closest<HTMLElement>("[data-rail-drop],[data-rail-tag-id]");
+  const hit = el.closest<HTMLElement>("[data-rail-drop],[data-rail-tag-id],[data-rail-folder]");
   if (!hit) return null;
   const tagId = hit.dataset.railTagId;
   if (tagId) return { kind: "tag", tagId };
+  const { railFolder, railFolderMailbox, railFolderName } = hit.dataset;
+  if (railFolder && railFolderMailbox && railFolderName !== undefined)
+    return { kind: "folder", folderId: railFolder, mailboxId: railFolderMailbox, name: railFolderName };
   const action = hit.dataset.railDrop;
   return action ? { kind: "pile", action: action as PileDropAction } : null;
 }

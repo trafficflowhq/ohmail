@@ -85,6 +85,17 @@ describe("the account's calendar switch", () => {
     expect(await stampOf(w.db, w.accountId)).toEqual(stamp);
   });
 
+  it("an account that never chose, saying its calendar is off, keeps that choice: it is no longer unconfigured", async () => {
+    const w = await world();
+    const off = await setCalendarSettings(w.ctx, { enabled: false });
+    expect(off.seq).not.toBeNull();
+    expect(off.settings.unconfigured).toBeUndefined();
+    expect(off.settings.enabledAt).toBeNull();
+    expect((await calendarSettings(w.ctx)).unconfigured).toBeUndefined();
+    expect(await settingsChanges(w.db, w.accountId)).toHaveLength(1);
+    expect((await setCalendarSettings(w.ctx, { enabled: false })).seq).toBeNull();
+  });
+
   it("switching off clears the instant, and on again takes a new one", async () => {
     const w = await world();
     await setCalendarSettings(w.ctx, { enabled: true });

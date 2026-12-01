@@ -120,6 +120,7 @@
     "themeLight": "Erscheinungsbild: Hell",
     "themeDark": "Erscheinungsbild: Dunkel",
     "themeAuto": "Erscheinungsbild: Automatisch",
+    "themeAutoNow": "{scheme, select, dark {Erscheinungsbild: Automatisch, folgt dem System (gerade dunkel)} other {Erscheinungsbild: Automatisch, folgt dem System (gerade hell)}}",
     "cycleLayout": "Anordnung wechseln (Zero / klassisch)",
     "resurfaceSel": "Auswahl wieder auftauchen lassen",
     "footNavigate": "bewegen",

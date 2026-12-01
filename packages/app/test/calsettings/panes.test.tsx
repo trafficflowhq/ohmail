@@ -264,6 +264,21 @@ describe("Calendar accounts", () => {
     expect(screen.getByText("Studio account")).toBeTruthy();
   });
 
+  it("lets a person who never set up ohcal hide the switch to it, by saying ohcal is off; once off, no such line stands", async () => {
+    const w = mirror({ ...SAID, enabledAt: null, unconfigured: true });
+    const saveSettings = vi.fn(async () => ({ ...SAID, enabledAt: null }));
+    const port = setupPort(async () => ["ics"], { saveSettings });
+    mountFrame("#/cal/calendars", w, port, {
+      entry: { places: { ...emptyPlaces(), calsettings: paneAt(calendarAccountsPane.Body) } },
+      places: { settings: settingsPlace(null, () => ({ go: () => {}, startAt: null })) },
+    });
+    await act(async () => undefined);
+    expect(screen.getByText("The switch to ohcal")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hide" })));
+    expect(saveSettings).toHaveBeenCalledWith({ enabled: false });
+    expect(screen.queryByText("The switch to ohcal")).toBeNull();
+  });
+
   it("explains the saved off setting before any calendar account has been added", async () => {
     const w = mirror({ ...SAID, enabledAt: null, newEventsCalendarId: null });
     mountPane("accounts", NONE, w);

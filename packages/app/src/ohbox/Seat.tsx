@@ -33,6 +33,7 @@ import {
 } from "../frame/commands.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { useRailDrag } from "../frame/rail-drag.js";
+import { useFolderDrop } from "../folder/move-into.js";
 import { useOwnAddresses, usePress } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
@@ -224,7 +225,8 @@ function useOhboxListFocus(
   useSelectionBar(model.pickedRowCount > 0);
   useRowFocusFollow(model.selected?.id ?? null, page.read);
   useListKeepsKeyboard(page.read);
-  useRailDrag({ ...model.drag, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });
+  const onDrop = useFolderDrop(model.drag.onDrop, model.clearPicked);
+  useRailDrag({ ...model.drag, onDrop, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });
 }
 
 type TagAsk = { ids: string[]; anchor: HTMLElement | null; point?: Parameters<OhboxLiveOwn["pickTags"]>[2] };

@@ -65,11 +65,11 @@
     gap: var(--oh-folderfold-gap);
   }
 
+  /* Where it scrolls inside its own region, a wheel at its end goes on to the rail: never a trap. */
   .oh-folderfold-scroll {
     position: relative;
     min-height: 0;
     overflow: hidden auto;
-    overscroll-behavior: contain;
     scrollbar-width: none;
   }
 

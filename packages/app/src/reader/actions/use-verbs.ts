@@ -106,6 +106,8 @@ export interface Verbs {
    * The places the letter may be moved to. A move writes the sender's routing through the list's visit or Move handler.
    */
   readonly moves: readonly MoveTarget[];
+  /** The letter a Move takes, where a Move is offered: a folder of its mailbox may take it too. */
+  readonly moving: string | null;
   /** More than one person besides the sender has the letter: Reply all is a verb of its own. */
   readonly replyAll: boolean;
   /** Draft reply on the letter, behind More; null where no drafter stands. */
@@ -228,6 +230,7 @@ export function useVerbs(
     idle: visit === null && press === null,
     ...tagVerbs,
     moves,
+    moving: moves.length > 0 ? (moveTarget?.id ?? null) : null,
     replyAll,
     draft: drafter !== null && replyTo !== null ? () => drafter(replyTo.id) : null,
     filed,
