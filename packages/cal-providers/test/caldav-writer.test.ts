@@ -1643,6 +1643,63 @@ describe("CalDAV's writer", () => {
     },
   );
 
+  it("keeps an occurrence answer beside a later whole-series answer after rereading the member", async () => {
+    const b = await bench({ autoSchedule: true });
+    const invitation = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//x//EN",
+      "BEGIN:VEVENT",
+      "UID:invite-series@x.test",
+      "DTSTAMP:20261101T000000Z",
+      "DTSTART:20261117T090000Z",
+      "DTEND:20261117T100000Z",
+      "RRULE:FREQ=DAILY;COUNT=3",
+      "SUMMARY:Series answer",
+      "ORGANIZER:mailto:anna@example.test",
+      "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:mila@example.test",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    const id = b.member("invite-series.ics");
+    b.dav.put("studio", "invite-series.ics", invitation);
+    const occurrence = instant(Date.UTC(2026, 10, 18, 9));
+    const first = await b.writer.answer(
+      b.connection,
+      b.cal,
+      { id, version: '"studio-invite-series.ics-1"', text: invitation, occurrence, recurringSeries: true },
+      { as: "mila@example.test", reply: "ACCEPTED" },
+      never,
+    );
+    expect(word(first)).toBe("ok");
+    if (!first.ok || first.items[0]?.kind !== "upsert") throw new Error("occurrence answer did not reread");
+    const afterOccurrence = readCalendar(first.items[0].text, DEFAULT_LIMITS);
+    expect(
+      afterOccurrence.ok &&
+        afterOccurrence.calendar.events.map((event) => [event.recurrenceId, event.attendees[0]?.partstat]),
+    ).toContainEqual([occurrence, "ACCEPTED"]);
+
+    const latest = first.items[0];
+    const second = await b.writer.answer(
+      b.connection,
+      b.cal,
+      { id, version: latest.version, text: latest.text, occurrence: null, recurringSeries: true },
+      { as: "mila@example.test", reply: "TENTATIVE" },
+      never,
+    );
+    expect(word(second)).toBe("ok");
+    if (!second.ok || second.items[0]?.kind !== "upsert") throw new Error("series answer did not reread");
+    const afterSeries = readCalendar(second.items[0].text, DEFAULT_LIMITS);
+    expect(
+      afterSeries.ok &&
+        afterSeries.calendar.events.map((event) => [event.recurrenceId, event.attendees[0]?.partstat]),
+    ).toEqual([
+      [null, "TENTATIVE"],
+      [occurrence, "ACCEPTED"],
+    ]);
+  });
+
   it("asks nothing for an address outside the collection, and says view only where the server refuses the write", async () => {
     const b = await bench();
     for (const id of [

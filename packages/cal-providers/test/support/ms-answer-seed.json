@@ -1,0 +1,42 @@
+{
+  "note": "Invented. Reserved-domain data for the Microsoft answer regression.",
+  "user": { "name": "Mila Brunner", "address": "mila@lichtgrat.example" },
+  "calendars": [
+    {
+      "id": "cal-calendar",
+      "name": "Calendar",
+      "color": "auto",
+      "isDefaultCalendar": true,
+      "canEdit": true,
+      "canShare": true,
+      "canViewPrivateItems": true
+    }
+  ],
+  "events": [
+    {
+      "id": "evt-every-eight",
+      "calendarId": "cal-calendar",
+      "subject": "Every eighth Tuesday",
+      "start": { "dateTime": "2026-12-08T12:00:00", "timeZone": "Europe/Budapest" },
+      "end": { "dateTime": "2026-12-08T13:30:00", "timeZone": "Europe/Budapest" },
+      "recurrence": {
+        "pattern": { "type": "weekly", "interval": 8, "daysOfWeek": ["tuesday"], "firstDayOfWeek": "monday" },
+        "range": {
+          "type": "numbered",
+          "startDate": "2026-12-08",
+          "numberOfOccurrences": 3,
+          "recurrenceTimeZone": "Europe/Budapest"
+        }
+      },
+      "isOrganizer": false,
+      "organizer": { "emailAddress": { "name": "Nik Hari", "address": "nik@lichtgrat.example" } },
+      "attendees": [
+        {
+          "type": "required",
+          "status": { "response": "tentativelyAccepted", "time": "2026-11-26T23:03:04Z" },
+          "emailAddress": { "name": "Mila Brunner", "address": "mila@lichtgrat.example" }
+        }
+      ]
+    }
+  ]
+}

@@ -1673,6 +1673,68 @@ describe("Google's writer", () => {
       [`${BASE}/meeting-tomorrow?sendUpdates=all`, instance.etag],
     ]);
   });
+  it("keeps an every-eight-weeks occurrence answer when the series is answered later", async () => {
+    const g = google();
+    const host = "host" + "@example.test";
+    const self = "guest" + "@example.test";
+    const people = [
+      { email: host, organizer: true, responseStatus: "accepted" },
+      { email: self, self: true, responseStatus: "tentative" },
+    ];
+    const master = g.plant("every-eight", {
+      organizer: { email: host },
+      attendees: people,
+      recurrence: ["RRULE:FREQ=WEEKLY;INTERVAL=8;BYDAY=TU"],
+      start: { dateTime: "2026-12-08T12:00:00+01:00", timeZone: "Europe/Budapest" },
+      end: { dateTime: "2026-12-08T13:30:00+01:00", timeZone: "Europe/Budapest" },
+    });
+    const instance = {
+      ...g.records.get(master.id)!,
+      id: "every-eight-2026-12-08",
+      etag: '"day-version"',
+      recurrence: undefined,
+      recurringEventId: master.id,
+      originalStartTime: { dateTime: "2026-12-08T12:00:00+01:00" },
+      start: { dateTime: "2026-12-08T12:00:00+01:00", timeZone: "Europe/Budapest" },
+      end: { dateTime: "2026-12-08T13:30:00+01:00", timeZone: "Europe/Budapest" },
+    };
+    g.generated.set(master.id, instance);
+    const occurrence = instant(Date.UTC(2026, 11, 8, 11));
+    const first = await g.writer.answer(
+      connection,
+      calendar,
+      { ...target(master), recurringSeries: true, occurrence },
+      { as: self, reply: "ACCEPTED" },
+      never,
+    );
+    expect(word(first)).toBe("ok");
+    expect(g.records.get(instance.id)?.attendees).toEqual([
+      people[0],
+      { ...people[1], responseStatus: "accepted" },
+    ]);
+    const second = await g.writer.answer(
+      connection,
+      calendar,
+      { ...target(master), recurringSeries: true, occurrence: null },
+      { as: self, reply: "TENTATIVE" },
+      never,
+    );
+    expect(word(second)).toBe("ok");
+    expect(g.records.get(master.id)?.attendees).toEqual([
+      people[0],
+      { ...people[1], responseStatus: "tentative" },
+    ]);
+    expect(g.records.get(instance.id)?.attendees).toEqual([
+      people[0],
+      { ...people[1], responseStatus: "accepted" },
+    ]);
+    expect(
+      g.sent.filter(({ method }) => method === "PATCH").map(({ url, ifMatch }) => [url, ifMatch]),
+    ).toEqual([
+      [`${BASE}/every-eight-2026-12-08?sendUpdates=all`, instance.etag],
+      [`${BASE}/every-eight?sendUpdates=all`, master.version],
+    ]);
+  });
   it.each([false, true])(
     "refuses a verified attendee that disagrees with Google's self row (reversed: %s)",
     async (reverse) => {

@@ -258,6 +258,14 @@ class Mailbox {
     return instance ? { master, instance } : {};
   }
 
+  /** Turn a generated day into an exception when Graph accepts an answer for that day. */
+  materialize(id) {
+    const found = this.find(id);
+    if (found.stored) return found.stored;
+    if (!found.instance) return undefined;
+    return this.#storeException(found.master, found.instance.id.slice(found.instance.id.lastIndexOf(".") + 1), {});
+  }
+
   render(i, zoneName) {
     const e = i.event;
     const zone = zoneName ? ianaOf(zoneName) : undefined;
@@ -518,8 +526,8 @@ function handler(box, token, hosts, log) {
         return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/events('${id}')/instances`, value: days.map((i) => box.render(i, zoneName)) }), route);
       }
       if (action && req.method === "POST") {
-        if (!found.stored) return done(fail(501, "DoubleDoesNotImplement", "The double does not answer for one occurrence that was never changed."), route);
-        const e = found.stored;
+        const e = box.materialize(id);
+        if (!e) return notFound(route);
         if (e.isOrganizer) return done(fail(400, "ErrorInvalidRequest", "Your request can't be completed. You can't respond to this meeting because you're the meeting organizer."), route);
         if (body.proposedNewTime && action === "accept") return done(fail(400, "ErrorInvalidRequest", "A new time can be proposed only with a tentative answer or a decline."), route);
         if (body.proposedNewTime && body.sendResponse === false) return done(fail(400, "ErrorInvalidRequest", "A new time proposal requires the response to be sent."), route);
