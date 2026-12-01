@@ -119,6 +119,8 @@ export interface JoinDoor {
   readonly later: DoorWay;
   /** Into ohmail, at the first run. */
   readonly open: DoorWay;
+  /** Into ohmail, at the first run's form for a further mailbox; absent where the host has no such way. */
+  readonly addMailbox?: DoorWay;
   retry(): void;
   /** Back to ohmail from any step. */
   readonly leave: DoorWay;

@@ -450,6 +450,8 @@
   },
   "seed": {
     "title": "{count, plural, one {1 person you wrote to} other {# people you wrote to}}",
+    "titleMore": "{count, plural, one {1 more person you wrote to} other {# more people you wrote to}}",
+    "moreLine": "Found in sent mail that arrived after your last answer.",
     "filterPlaceholder": "Find",
     "selectShown": "All",
     "deselectShown": "None",

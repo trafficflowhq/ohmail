@@ -196,7 +196,8 @@ export interface AutoFiledWire {
 /** The review of who you write to. No input today. */
 export interface SeedReviewWire {
   read(): Promise<SeedReview>;
-  confirm(addresses: string[], opts?: { idempotencyKey?: string }): Promise<SeedConfirmed>;
+  /** `reviewedAt`: the read list's own instant, handed back so the answer covers what was shown. */
+  confirm(addresses: string[], opts?: { idempotencyKey?: string; reviewedAt?: string }): Promise<SeedConfirmed>;
 }
 
 /** The count a folder's deletion is confirmed with. No input today. */

@@ -1,0 +1,5 @@
+### Setup takes all your mailboxes, and the people you wrote to from each
+
+On the web, "My mailboxes." in setup now offers Add a mailbox, so every mailbox can be connected before organizing starts; the same button in the app's own setup had no label and now has one, and after the first mailbox is connected setup rests on the list. After each "Agree and start organizing" setup goes on to the next connected mailbox nobody decided about, so none is left connected and unorganized. A mailbox added from Settings after setup is asked about again too.
+
+The review of the people you wrote to now covers every connected mailbox without holding setup up. It reads the list again when a mailbox's sent mail has arrived, and it comes back by itself when a mailbox is added later or a Sent folder finishes importing after you answered, showing only the people that mail revealed; whoever you already decided about, or left unticked, is not asked twice. Letting them in moves their mail out of the Screener. On the web, the desktop app and the phone.

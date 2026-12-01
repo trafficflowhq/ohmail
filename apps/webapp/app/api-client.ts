@@ -3022,6 +3022,8 @@ export interface SeedReviewWire {
   excluded: Array<{ address: string; reason: "robot-recipient" | "machine-sent" | "own-address" }>;
   scannedMessages: number;
   truncated: boolean;
+  /** When the server read this list; a confirm hands it back. Absent from a server that does not say. */
+  readAt?: string;
 }
 
 /**
@@ -3272,12 +3274,17 @@ export const consent = {
    * (409), so an `Idempotency-Key` is what separates "the user clicked twice" from "the
    * first response never arrived".
    */
-  confirmSeed: (addresses: string[], opts: { idempotencyKey?: string } = {}, expectedOwner?: string) =>
+  confirmSeed: (
+    addresses: string[],
+    opts: { idempotencyKey?: string; reviewedAt?: string } = {},
+    expectedOwner?: string,
+  ) =>
     api<{ rulesCreated: number; contactsCreated: number; declined: number; skipped: number }>(
       "/consent/seed",
       {
         method: "POST",
-        body: { addresses },
+        /* The answer covers the list that was shown: its own read instant goes back with it. */
+        body: { addresses, ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}) },
         expectedOwner,
         ...(opts.idempotencyKey ? { headers: { "Idempotency-Key": opts.idempotencyKey } } : {}),
       },

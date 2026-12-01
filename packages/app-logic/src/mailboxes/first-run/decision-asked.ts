@@ -16,7 +16,25 @@ export function decisionAsked(scope: string): boolean {
   return asked.has(scope);
 }
 
+/**
+ * The mailboxes this launch's first run has agreed to organize. The rows are read again after an Agree and may still
+ * say "undecided" for a moment; the run that goes on to the next mailbox nobody decided about does not go back to one
+ * it has just asked.
+ */
+const agreed = new Set<string>();
+
+/** An Agree was stored for this mailbox in this launch. */
+export function markAgreedHere(mailboxId: string): void {
+  agreed.add(mailboxId);
+}
+
+/** Has this launch stored an Agree for this mailbox. */
+export function agreedHere(mailboxId: string): boolean {
+  return agreed.has(mailboxId);
+}
+
 /** For a test: the next case is a fresh launch. */
 export function resetDecisionAskedForTests(): void {
   asked.clear();
+  agreed.clear();
 }

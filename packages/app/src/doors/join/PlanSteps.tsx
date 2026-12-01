@@ -152,9 +152,17 @@ export function DoneStep({ door, state, join, progress }: StepProps<"done">): Re
         )
       }
       acts={
-        <WayButton way={door.open} size="l">
-          {join(ahead ? "continue" : "openOhmail")}
-        </WayButton>
+        <>
+          {/* Every mailbox before the one Agree: the next one is a press away, and setup goes on from the list. */}
+          {ahead && state.mailbox !== null && door.addMailbox !== undefined ? (
+            <WayButton way={door.addMailbox} kind="two" size="l">
+              {join("addMailbox")}
+            </WayButton>
+          ) : null}
+          <WayButton way={door.open} size="l">
+            {join(ahead ? "continue" : "openOhmail")}
+          </WayButton>
+        </>
       }
     >
       <Said

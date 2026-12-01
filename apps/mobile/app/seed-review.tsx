@@ -13,7 +13,7 @@ import { Copy } from "../src/copy";
 import { useLocale } from "../src/i18n/LocaleProvider";
 import { useConnection } from "../src/net/connection";
 import { readSeedReview, type SeedCandidate } from "../src/net/consent";
-import { seedAnswered, seedHandBack, seedLater, seedReviewHeld } from "../src/state/seed-offer";
+import { seedAnswered, seedHandBack, seedLater, seedReviewFresh, seedReviewHeld } from "../src/state/seed-offer";
 import { Button, Panel, Screen, Tap, Txt } from "../src/ui/base";
 import { DetailBar } from "../src/ui/chrome";
 import { Field } from "../src/ui/Field";
@@ -46,6 +46,8 @@ function SeedReviewBody() {
   const [filter, setFilter] = useState("");
   const [showExcluded, setShowExcluded] = useState(false);
   const owner = session?.ownerKey ?? null;
+  /* Asked again after its answer: the held review is the people not asked about yet, and the words say so. */
+  const fresh = !fromSettings && owner !== null && seedReviewFresh(owner);
 
   useEffect(() => {
     if (session === null) return;
@@ -124,8 +126,8 @@ function SeedReviewBody() {
 
   const head = (
     <View style={{ gap: 10, paddingBottom: 8 }}>
-      <Txt variant="h1">{Copy.seedTitle(review.candidates.length)}</Txt>
-      <Txt variant="note" tone="ink2">{Copy.seedLede}</Txt>
+      <Txt variant="h1">{(fresh ? Copy.seedTitleMore : Copy.seedTitle)(review.candidates.length)}</Txt>
+      <Txt variant="note" tone="ink2">{fresh ? Copy.seedLedeMore : Copy.seedLede}</Txt>
       {review.truncated ? <Txt variant="note" tone="ink2">{Copy.seedTruncated(review.scannedMessages)}</Txt> : null}
       {failure !== null ? <Txt variant="note" tone="ink2" accessibilityRole="alert">{failure}</Txt> : null}
       <Field value={filter} onChange={setFilter} label={Copy.seedFilterPlaceholder} input={{ autoCapitalize: "none", autoCorrect: false }} />
