@@ -21,13 +21,13 @@ import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calWr
 import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
   CALENDAR_WRITE_LIMITS, CONTINUED_FIELDS, CalendarConnectionGone, asCalendarWriteFault, calendarActFingerprint, changedDaysOf, exceptionBaseOf, holdCalendarConnection, isWriteKey, isWriteUuid, oauthIdentityAmbiguous, ownOrganizerAddresses,
-  calendarOriginalOf, parseCalendarAct, parseWritePayload, isAttendeeCopy, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writePayloadOf, writeRowOf, type CalendarWriteException, type CalendarWritePayload, type ContinuedField,
+  calendarOriginalOf, parseCalendarAct, parseWritePayload, isAttendeeCopy, sharedCalDavCalendar, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writePayloadOf, writeRowOf, type CalendarWriteException, type CalendarWritePayload, type ContinuedField,
 } from "@trafficflow/db/calendar";
 import { dialect } from "@trafficflow/db/dialect";
 import { formatRRule, parseRRule } from "@ohmail/cal-core/recur/rrule";
 import { intlZones } from "@ohmail/cal-core/time/zones";
 import { draftRepeatSupported, invitedRepeatSupported, PROVEN_REPEATS, proofPlaceOf, seriesEditShape, seriesProven, type ProofPlace, type ProvenRepeats } from "@ohmail/cal-providers/repeat-shapes";
-import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, storedObjectFacts, unscheduledSeriesOf } from "@ohmail/cal-providers/series";
+import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, wholeSingleEvent } from "@ohmail/cal-providers/series";
 import type {
   CalendarEventAct, CalendarEventFields, CalendarEventRecord, CalendarTime, CalendarWriteAnswer, CalendarWriteFault,
   CalendarWriteReceipt, InvitationAnswer,
@@ -808,7 +808,7 @@ async function recordOnEvent(
   let exception: CalendarWriteException | undefined;
   if (exceptionEdit || exceptionAnswer) {
     const unavailable = selected.partial || selected.status === "cancelled" || selected.heldBack;
-    const invited = isAttendeeCopy(selected, own, cal.access);
+    const invited = isAttendeeCopy(selected, own, cal.access, cal.provider);
     if (unavailable || (exceptionAnswer ? !invited || selected.myAnswer === null : invited)) throw readOnly("this occurrence is view only");
     if (selected.thisAndFuture || !selected.versionTag || act.after !== undefined ||
       (act.scope.kind !== "record" && act.scope.at !== selected.recurrenceId) ||
@@ -850,8 +850,8 @@ async function recordOnEvent(
       throw readOnly("this invitation is no longer the reviewed attendee copy");
   }
   const unscheduled = seriesEdit && cal.provider === "caldav" && cal.access === "writer" &&
-    unscheduledSeriesOf(event.original, ZONES);
-  const why = writeActRefusal(event, act, days, own, cal.access, exception !== undefined, unscheduled);
+    sharedSeriesOf(event.original, ZONES);
+  const why = writeActRefusal(event, act, days, own, cal.access, exception !== undefined, unscheduled, cal.provider);
   if (why !== null) throw why.word === "read_only" ? readOnly(why.why) : invalid(why.why);
   if (act.kind === "calendar_event_update" && cal.access === "writer") {
     if (event.partial || !event.versionTag) throw readOnly("this shared copy is incomplete");
@@ -967,7 +967,9 @@ async function recordOnEvent(
     }
     if (!event.versionTag || Date.parse(act.base) !== ms(event.updatedAt) ||
       !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests, unchangedSeries: days === 0 }, rule !== null,
-        act.kind === "calendar_event_delete" ? act.scope : { kind: "record" }, act.audience, ZONES))) {
+        act.kind === "calendar_event_delete" ? act.scope : { kind: "record" }, act.audience, ZONES) ||
+        (act.kind === "calendar_event_delete" && act.audience === undefined &&
+          sharedCalDavCalendar(cal.access, cal.provider) && wholeSingleEvent(event.original)))) {
       refusal = "version_stale";
     }
   }

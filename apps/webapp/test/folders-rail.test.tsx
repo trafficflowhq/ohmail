@@ -84,8 +84,7 @@ async function expectTouchMenuInMore(window: ReturnType<typeof fakeWindow>) {
     await within(places).findByRole("button", { name: "Projects" });
     await pressMenu(places);
 
-    await click(within(places).getByRole("button", { name: "All folders" }));
-    const tree = within(places).getByRole("tree", { name: "All folders" });
+    const tree = await everyFolder(places);
     expect(within(tree).queryByRole("button", { name: "Bids" })).toBeNull();
     await pressMenu(tree);
     const expand = within(tree).getByRole("button", { name: "Expand Projects" });
@@ -101,9 +100,7 @@ async function expectTouchMenuInMore(window: ReturnType<typeof fakeWindow>) {
 
 async function mount(folders: FolderEntity[], { writable = false }: { writable?: boolean } = {}) {
   mountRegisteredRail(folders, writable ? async () => null : NONE);
-  const opener = await screen.findByRole("button", { name: "All folders" });
-  await click(opener);
-  return { el: screen.getByRole("tree", { name: "All folders" }) };
+  return { el: await everyFolder() };
 }
 
 const rowLabels = (el: HTMLElement): string[] =>
@@ -114,13 +111,27 @@ const click = async (n: Element | null) => {
   await act(() => (n as HTMLElement).click());
 };
 
+/**
+ * Every folder as its tree: a few folders stand so in the rail ("Folders"); past ten at the first level the shelf
+ * stands, and its line shows them all ("All folders").
+ */
+async function everyFolder(root: HTMLElement = document.body): Promise<HTMLElement> {
+  const at = within(root);
+  await waitFor(() =>
+    expect(at.queryByRole("tree") ?? at.queryByRole("button", { name: /^Show all \d+ folders/ })).not.toBeNull(),
+  );
+  const line = at.queryByRole("button", { name: /^Show all \d+ folders/ });
+  if (line) await click(line);
+  return at.getByRole("tree", { name: /^(All folders|Folders)$/ });
+}
+
 describe("the many-folders treatment", () => {
   const many = Array.from({ length: FOLDER_FILTER_AT + 3 }, (_, i) =>
     folder(`Mandat ${String(i + 1).padStart(2, "0")}`));
 
   it("above 12 roots: type-to-filter + the first 12 + a Show-all expander; expanded scrolls bounded", async () => {
     mountRegisteredRail(many, NONE);
-    const expander = await screen.findByRole("button", { name: "All folders" });
+    const expander = await screen.findByRole("button", { name: `Show all ${many.length} folders` });
     const shelf = expander.closest<HTMLElement>(".oh-foldershelf")!;
     expect(expander.getAttribute("aria-expanded")).toBe("false");
     expect(within(shelf).queryByRole("tree")).toBeNull();
@@ -132,6 +143,7 @@ describe("the many-folders treatment", () => {
     expect(rowLabels(tree)).toEqual(many.map((row) => row.name));
     expect(tree.querySelector(".oh-folderfold-scroll")).not.toBeNull();
     expect(expander.getAttribute("aria-expanded")).toBe("true");
+    expect(expander.textContent).toBe("Show fewer folders");
     await click(expander);
     expect(within(shelf).queryByRole("tree")).toBeNull();
   });
@@ -177,8 +189,7 @@ describe("mailbox sections", () => {
           errorCode: null, disabledReason: null, syncBlockedReason: null, syncBlockedSince: null, lastSyncAt: null },
       ],
     });
-    fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-    const tree = within(screen.getByRole("tree", { name: "All folders" }));
+    const tree = within(await everyFolder());
     await waitFor(() => expect(tree.getAllByRole("paragraph").map((label) => label.textContent)).toEqual([project.mailbox]));
   });
 });
@@ -486,8 +497,7 @@ function enterFolderName(input: HTMLInputElement): void {
 
 describe("stage 2 — create", () => {
   async function openNewFolder() {
-    fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-    const tree = within(screen.getByRole("tree", { name: "All folders" }));
+    const tree = within(await everyFolder());
     fireEvent.click(await tree.findByRole("button", { name: "New folder" }));
     return { tree, input: tree.getByRole<HTMLInputElement>("textbox", { name: "Folder name" }) };
   }
@@ -505,8 +515,7 @@ describe("stage 2 — create", () => {
 
   it("a mailbox with ZERO folders still offers the create — the account list makes the section", async () => {
     mountRegisteredRail([], async () => null, { id: "mb9", address: "empty" + "@" + "example.test" });
-    fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-    const tree = screen.getByRole("tree", { name: "All folders" });
+    const tree = await everyFolder();
     expect(await within(tree).findByRole("button", { name: "New folder" })).not.toBeNull();
   });
 
@@ -561,7 +570,7 @@ describe("stage 2 — the … menu", () => {
     await act(() => selected.focus());
     fireEvent.contextMenu(selected);
     fireEvent.click(screen.getByRole("menuitem", { name: "New subfolder" }));
-    const tree = within(screen.getByRole("tree", { name: "All folders" }));
+    const tree = within(screen.getByRole("tree", { name: "Folders" }));
     const input = tree.getByRole<HTMLInputElement>("textbox", { name: "Folder name" });
     const parent = tree.getByRole("button", { name: "Projects" });
     expect(parent.closest(".oh-folderfold-row")?.nextElementSibling?.contains(input)).toBe(true);
@@ -579,8 +588,7 @@ describe("stage 2 — the … menu", () => {
   it("Rename swaps the row for an input seeded with the LEAF and dispatches the new full path", async () => {
     const folders = [folder("Projects"), folder("Projects/Acme")];
     const mail = mountRegisteredRail(folders, async () => null);
-    fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-    const tree = within(screen.getByRole("tree", { name: "All folders" }));
+    const tree = within(await everyFolder());
     fireEvent.click(tree.getByRole("button", { name: "Expand Projects" }));
     const child = tree.getByRole("button", { name: "Acme" });
     await act(() => child.focus());
@@ -679,9 +687,7 @@ describe("stage 2 — the honest middle: pending and failed rows", () => {
 
       expect(await screen.findByRole("button", { name: failed.name })).toBeTruthy();
       const places = screen.getByRole("navigation", { name: "Places" });
-      if (inTree) await click(within(places).getByRole("button", { name: "All folders" }));
-      else expect(within(places).queryByRole("tree", { name: "All folders" })).toBeNull();
-      const surface = inTree ? within(places).getByRole("tree", { name: "All folders" }) : places;
+      const surface = inTree ? await everyFolder(places) : places;
       const ok = within(surface).getByRole("button", { name: messages.rail.folderDismiss });
       const problem = within(surface).getAllByRole("status").find((line) => within(line).queryByRole("button", {
         name: messages.rail.folderDismiss,
@@ -725,8 +731,7 @@ describe("a refused folder delete says what happened", () => {
 
     cleanup();
     const mail = mountRegisteredRail([failed], async () => null);
-    fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-    const tree = within(screen.getByRole("tree", { name: "All folders" }));
+    const tree = within(await everyFolder());
     expect(tree.getByRole("button", { name: "Proj" })).toBeTruthy();
     const refusal = await tree.findByRole("status");
     expect(refusal.textContent).toContain(messages.rail.folderErrGotMail);

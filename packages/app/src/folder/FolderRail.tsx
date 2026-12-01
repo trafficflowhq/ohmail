@@ -1,17 +1,18 @@
 /**
- * THE RAIL'S FOLDERS: the shelf (the pinned ones, the open one, the ones used last, then the tree's first; seven at
- * most) and under it the fold All folders, which opens every folder in place in the rail: never a place. A folder's
- * own menu pins it to the shelf or takes the pin off; while a row is dragged, each folder that takes it says so, and
+ * THE RAIL'S FOLDERS. Up to `LISTED_WHOLE` folders at the first level the rail lists every folder as its tree, and
+ * nothing else. With more, the shelf (the pinned ones, the open one, the ones used last, then the tree's first; seven
+ * at most) stands with one line under it, "Show all N folders", which opens every folder as its tree in the shelf's
+ * place and is then "Show fewer folders": never a place, never a folder listed twice. A folder's own menu pins it to
+ * the shelf or takes the pin off; while a row is dragged, each folder that takes it says so, and
  * the one under the pointer most. The frame mounts it as the Folders group's body; the device's record of the pins
  * and the recent ones is the seat's, handed in.
  */
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
-  folderCommandProblem,
-  folderCommands,
   foldOf,
   hasManyFolderRoots,
+  listsEveryFolder,
   shelfInPlace,
   shelfKeyOf,
 } from "@ohmail/app-logic/folder";
@@ -26,15 +27,15 @@ import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { FolderFold, FolderShelf } from "@ohmail/ui/mail";
 import {
   FolderRailPrompts,
-  folderNameForm,
   folderRowCommands,
   type FolderCommands,
   type FolderMenu,
 } from "./FolderRailPrompts.js";
-import type { FolderSummaryWire } from "../host/index.js";
-import { useText, type Text } from "../text/index.js";
-
+import { useText } from "../text/index.js";
 import { ALL_FOLDERS_KEY, useFolderBranches } from "./use-folder-branches.js";
+import { useFolderEdits } from "./use-folder-edits.js";
+
+export type { FolderRailEdits, NameEdit } from "./use-folder-edits.js";
 
 export interface FolderRailShelf {
   /** The pinned folders by their key (`mailboxId|path`), as they were pinned. */
@@ -67,112 +68,6 @@ export interface FolderRailProps {
   readonly drag: { readonly over: string | null; readonly takes: (folder: FolderEntity) => boolean } | null;
 }
 
-export type NameEdit = {
-  mailbox: string;
-  parent: string | null;
-  folder?: FolderEntity;
-  value: string;
-};
-
-type DeleteAsk = {
-  folder: FolderEntity;
-  request: object;
-  counts?: Awaited<ReturnType<FolderSummaryWire>>;
-};
-
-function useFolderEdits({
-  folders,
-  writable,
-  branches,
-  rail,
-  fromShelf,
-  setFind,
-  setAll,
-  setMenu,
-}: {
-  folders: readonly FolderEntity[];
-  writable?: FolderCommands;
-  branches: { has: (key: string) => boolean; toggle: (key: string) => void };
-  rail: Text;
-  fromShelf?: true;
-  setFind: (value: string) => void;
-  setAll: (value: boolean) => void;
-  setMenu: (menu: null) => void;
-}) {
-  const [nameEdit, setNameEdit] = useState<NameEdit | null>(null);
-  const countRequest = useRef<object | null>(null);
-  const [asking, setAsking] = useState<DeleteAsk | null>(null);
-  const closeAsk = () => {
-    countRequest.current = null;
-    setAsking(null);
-  };
-  const mayEdit = (id: string) => writable?.mailboxes.some((mailbox) => mailbox.id === id) === true;
-  const beginName = (next: NameEdit) => {
-    if (fromShelf) setFind("");
-    setNameEdit(next);
-    setAll(true);
-    setMenu(null);
-  };
-  const pathOf = (edit: NameEdit, leaf: string) => (edit.parent === null ? leaf : `${edit.parent}/${leaf}`);
-  /* What stands against a name, said under the line as it is typed: nothing for an unchanged rename. */
-  const problemOf = (edit: NameEdit, name: string): string | undefined => {
-    const path = pathOf(edit, name.trim());
-    if (name.trim().length === 0 || edit.folder?.name === path) return undefined;
-    const problem = folderCommandProblem(folders, edit.mailbox, path);
-    return problem === null ? undefined : rail(problem);
-  };
-  const commitName = (edit: NameEdit) => {
-    if (!writable || !mayEdit(edit.mailbox)) return;
-    const leaf = edit.value.trim();
-    const path = pathOf(edit, leaf);
-    if (leaf.length === 0 || edit.folder?.name === path) {
-      setNameEdit(null);
-      return;
-    }
-    if (problemOf(edit, leaf) !== undefined) return;
-    setNameEdit(null);
-    if (edit.folder) writable.run(folderCommands.rename(edit.folder.id, path), edit.folder);
-    else {
-      if (edit.parent !== null && !branches.has(`${edit.mailbox}|${edit.parent}`))
-        branches.toggle(`${edit.mailbox}|${edit.parent}`);
-      writable.run(folderCommands.create(edit.mailbox, path));
-    }
-  };
-  const askDelete = (folder: FolderEntity) => {
-    if (!writable || !mayEdit(folder.mailboxId) || folder.op !== undefined) return;
-    setMenu(null);
-    const request = {};
-    countRequest.current = request;
-    setAsking({ folder, request });
-    void Promise.resolve()
-      .then(() => writable.summary(folder.id))
-      .catch(() => null)
-      .then((counts) => {
-        if (countRequest.current === request) setAsking({ folder, request, counts });
-      });
-  };
-  const form = (edit: NameEdit) =>
-    folderNameForm({
-      edit,
-      rail,
-      problem: (name) => problemOf(edit, name),
-      commit: (value) => commitName({ ...edit, value }),
-      close: () => setNameEdit(null),
-    });
-  return {
-    nameEdit,
-    form,
-    mayEdit,
-    beginName,
-    askDelete,
-    closeAsk,
-    asking,
-    isCurrent: ({ request }: DeleteAsk) => countRequest.current === request,
-  };
-}
-
-export type FolderRailEdits = ReturnType<typeof useFolderEdits>;
-
 function useFolderRail(props: FolderRailProps) {
   const { folders, messages, shelf, open, visitId = open, go, drag, scope = null, writable } = props;
   const t = useText("folder");
@@ -180,8 +75,12 @@ function useFolderRail(props: FolderRailProps) {
   /* Whether the group and All folders stand open is the person's, kept on this device across reloads. */
   const [shown, setShown] = usePersistedFlag(UI_KEYS.foldersOpen, true);
   const branches = useFolderBranches(scope, open, visitId);
-  const all = branches.has(ALL_FOLDERS_KEY);
-  const setAll = (next: boolean) => branches.set(ALL_FOLDERS_KEY, next);
+  /* Few folders: every one stands as its tree, with no shelf and no line to show the rest. */
+  const whole = useMemo(() => listsEveryFolder(folders), [folders]);
+  const all = whole || branches.has(ALL_FOLDERS_KEY);
+  const setAll = (next: boolean) => {
+    if (!whole) branches.set(ALL_FOLDERS_KEY, next);
+  };
   const [find, setFind] = useState("");
   const [menu, setMenu] = useState<FolderMenu | null>(null);
   const edits = useFolderEdits({
@@ -228,17 +127,21 @@ function useFolderRail(props: FolderRailProps) {
   const target = menu === null ? undefined : byKey.get(menu.key);
   const openMenu = (key: string, at: { x: number; y: number }, fromShelf?: true, opener?: HTMLElement) =>
     setMenu({ key, at, fromShelf, opener });
-  /* The fold's own line: its name with the unread mail it hides while it is shut. */
-  const allLine =
-    hidden.length > 0 || writable !== undefined
-      ? {
-          name: t("rail.all"),
-          label: all || hiddenUnread === 0 ? t("rail.all") : t("rail.allUnread", { count: hiddenUnread }),
-          count: !all && hiddenUnread > 0 ? String(hiddenUnread) : undefined,
-          expanded: all,
-          onToggle: () => setAll(!all),
-        }
-      : undefined;
+  /* The line under the folders: every folder, with the unread mail the shelf leaves out, then fewer again. */
+  const showAll = t("rail.showAll", { count: folders.length });
+  const allLine = whole
+    ? undefined
+    : {
+        name: all ? t("rail.showFewer") : showAll,
+        label: all
+          ? t("rail.showFewer")
+          : hiddenUnread === 0
+            ? showAll
+            : t("rail.showAllUnread", { count: folders.length, unread: hiddenUnread }),
+        count: !all && hiddenUnread > 0 ? String(hiddenUnread) : undefined,
+        expanded: all,
+        onToggle: () => setAll(!all),
+      };
   const rowCommand = folderRowCommands({
     tapMenus: props.tapMenus,
     menu,
@@ -251,6 +154,7 @@ function useFolderRail(props: FolderRailProps) {
   return {
     t,
     rail,
+    whole,
     shown,
     setShown,
     all,
@@ -281,11 +185,27 @@ function useFolderRail(props: FolderRailProps) {
   };
 }
 
+/**
+ * What tells a shelf's folder from another of the same name on it ("test" and "Travel › test"): the folders above
+ * it, else its mailbox where the other is another mailbox's; nothing for a name the shelf holds once.
+ */
+function shelfHintOf(folder: FolderEntity, shelf: readonly FolderEntity[]): string | undefined {
+  const leaf = folderLeafOf(folder.name);
+  const twins = shelf.filter((f) => f !== folder && folderLeafOf(f.name) === leaf);
+  if (twins.length === 0) return undefined;
+  const parent = folderParentOf(folder.name);
+  if (parent !== null) return parent.split("/").join(" › ");
+  return twins.some((f) => f.mailboxId !== folder.mailboxId && f.name === folder.name)
+    ? folder.mailbox
+    : undefined;
+}
+
 export function FolderRail(props: FolderRailProps) {
   const { shelf, open, writable } = props;
   const {
     t,
     rail,
+    whole,
     shown,
     setShown,
     all,
@@ -318,15 +238,21 @@ export function FolderRail(props: FolderRailProps) {
         label={t("rail.label")}
         expanded={shown}
         onToggle={() => setShown(!shown)}
-        /* Open, All folders lists every folder in its place: the shelf steps aside, so none is listed twice. */
-        folders={(all ? [] : shelfed).map((f) => ({
-          id: shelfKeyOf(f),
-          ...rowCommand(f, true),
-          ...said(f, unread(f, false)),
-          current: shelfKeyOf(f) === open,
-          drop: dropOf(f),
-          target: targetOf(f),
-        }))}
+        /* Every folder as its tree stands in the shelf's place: none is listed twice. */
+        folders={(all ? [] : shelfed).map((f) => {
+          const words = said(f, unread(f, false));
+          const hint = shelfHintOf(f, shelfed);
+          return {
+            id: shelfKeyOf(f),
+            ...rowCommand(f, true),
+            ...words,
+            hint,
+            label: hint && words.label ? `${words.label}, ${hint}` : words.label,
+            current: shelfKeyOf(f) === open,
+            drop: dropOf(f),
+            target: targetOf(f),
+          };
+        })}
         onOpen={goTo}
         onMenu={(key, at, opener) => openMenu(key, at, true, opener)}
         all={allLine}
@@ -334,7 +260,7 @@ export function FolderRail(props: FolderRailProps) {
         {all ? (
           <FolderFold
             narrow={props.narrow}
-            label={t("rail.all")}
+            label={whole ? t("rail.label") : t("rail.all")}
             find={canFind ? { label: t("rail.find"), value: find, onChange: setFind } : undefined}
             none={query === "" ? undefined : t("rail.none")}
             groups={groups.map((g) => ({

@@ -9,7 +9,7 @@ import {
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
-import { canEditRecord, canProposeRecord } from "./editable-event.js";
+import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
 
 /** An event as every view takes it: the time grid's face, and the words Search finds it by. */
@@ -154,7 +154,7 @@ export function faceOf(
       !failedCreate &&
       o.record.end !== null &&
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
-        (proposals && canProposeRecord(o.record, own))),
+        (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection)))),
     waits: invited && answer === "none",
     ...(answered ? saidOf(o, answer) : {}),
     status,
