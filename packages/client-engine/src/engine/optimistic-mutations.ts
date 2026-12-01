@@ -769,6 +769,17 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       delete p.retire;
       return true;
     } catch {
+      if (p.draftDelivery !== undefined) {
+        const { draftDelivery: _rejectedReceipt, ...fallback } = entry;
+        try {
+          await this.store.commitLocal(
+            [{ type: OUTBOX_TYPE, id: p.id, entity: { ...fallback, delivery: p.draftDelivery } }],
+            (p.retire ?? []).map((id) => ({ type: OUTBOX_TYPE, id })),
+          );
+          delete p.retire;
+          return true;
+        } catch { /* storage refused both receipt forms */ }
+      }
       return false; // storage refused — what that costs depends on the verb; see `mutate`.
     }
   }
@@ -2056,6 +2067,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       if (!echoPending && this.settleConfirmed(p.id, p.mutation, shadow)) {
         this.sayEnded(p, "confirmed");
         if (!p.draftDelivery || this.draftDeliveryInMirror(p.draftDelivery)) await this.dropOutbox(p.id);
+        else await this.putOutbox(p);
       } else if (p.mutation.kind === "mail_send") {
         // KEPT for its echo: the send is confirmed and its intent handed over on THIS result.
         p.confirmed = true;
