@@ -3,7 +3,7 @@ import { DEFAULT_DORMANCY_DAYS, LEGACY_NEWS_FOLDER, SCREENING_AUTH_VERDICTS, typ
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import {
-  activeSenderExpr, anyOf, cutlineArms, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, perMailboxSql,
+  activeSenderExpr, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, perMailboxSql,
   notGoneSql, readGoneMailboxIds, resolveCutline, ruleMatchKeySql, senderHasHeldClaimSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet,
   type ResolvedCutline,
 } from "@trafficflow/db";
@@ -158,7 +158,10 @@ export async function cutlineCounts(
   // `anyOf`, the ACTIVE test and the INSTANT come from `@trafficflow/db#screener-cutline`, which
   // owns the rule for all three readers. They were closures here while this was the only one.
   const at = cutlineInstant({ date: sql`m.date`, arrivedAt: sql`m.created_at` });
-  const inWindow = (c: ResolvedCutline): SQL => sql`m.unread and ${at} is not null and ${at} >= ${d.ts(c.cutoff)}`;
+  // A letter in Spam makes nobody active (`CUTLINE_ACTIVITY_FOLDERS`): the three activity terms
+  // read every other presented folder, while the row still counts its sender as decided or not.
+  const counts = sql`fs.desired_folder <> ${CUTLINE_SPAM_FOLDER}`;
+  const inWindow = (c: ResolvedCutline): SQL => sql`${counts} and m.unread and ${at} is not null and ${at} >= ${d.ts(c.cutoff)}`;
   const anyUnreadInWindow = perMailbox === null ? anyOf(inWindow(resolved))
     : anyOf(perMailboxSql(d, perMailbox, sql`m.mailbox_id`, inWindow));
   const activeOf = (c: ResolvedCutline): SQL => activeSenderExpr(d, c, {
@@ -189,7 +192,7 @@ export async function cutlineCounts(
     ),
     inbound as (
       select lower(m.from_address) addr,${perMailbox === null ? sql`` : sql` m.mailbox_id mbx,`}
-             ${anyOf(sql`m.unread`)} any_unread,
+             ${anyOf(sql`${counts} and m.unread`)} any_unread,
              -- The BASELINED unread term: unread AND inside the window, weighed by cutlineInstant
              -- -- the Date header, else the arrival -- so a message the sender left undated is
              -- dated by the moment the mailbox recorded it and not read as pre-cutline. The null
@@ -198,9 +201,9 @@ export async function cutlineCounts(
              -- compiling, with the error pointing at a line some distance away.)
              ${anyUnreadInWindow}
                as any_unread_in_window,
-             max(${at}) newest,
+             max(case when ${counts} then ${at} end) newest,
              -- Does this sender have ANY mail still sitting where no decision has been made?
-             -- Activity is measured over all six presented folders (above); membership in the
+             -- Activity is measured over the presented folders but Spam (above); membership in the
              -- undecided counts is not. See UNDECIDED_RESIDENCES.
              -- A letter in the INBOX whose place somebody decided (decided_at: a person's move, or
              -- the gate admitting an answer to their writing) sits where a decision put it: the
