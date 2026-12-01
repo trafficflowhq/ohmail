@@ -853,35 +853,36 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
 });
 
 /**
- * SEVERAL MAILBOXES CONNECTED BEFORE AGREEING ARE EACH ASKED IN THE ONE SITTING. After an Agree the first run goes on
- * to the next connected mailbox nobody decided about, at its own Agree; each press writes onto its own mailbox. One
- * with its answer, with another organizer or only read here keeps its own question, and a re-run asks about one.
+ * SEVERAL MAILBOXES CONNECTED BEFORE AGREEING ARE NAMED ON ONE SCREEN. One Agree writes each mailbox's own consent,
+ * while a mailbox added later or a re-run keeps its own agreement.
  */
 describe("a first run over several connected mailboxes", () => {
   const SECOND: FirstRunRow = { ...MAILBOX, id: id("mbx-2"), address: "post@berghof.example" };
+  const THIRD: FirstRunRow = { ...MAILBOX, id: id("mbx-3"), address: "third@atelier.example" };
   const organizing = (): boolean => heading().includes(O.organizeLast.split("<window>")[0]!.trim());
   beforeEach(resetDecisionAskedForTests);
 
-  it("asks about each in turn, and every press organizes its own mailbox", async () => {
+  it("one Agree organizes every connected mailbox with its own call", async () => {
     const v = verbs();
     const s = stage({
       verbs: v,
-      ground: ground({ rows: [MAILBOX, SECOND] }),
+      ground: ground({ rows: [MAILBOX, SECOND, THIRD] }),
       at: "#/first-run?mailbox=mbx-2",
     });
     await settle();
     expect(document.body.textContent).toContain(SECOND.address);
-    press(words(O.agree));
-    await settle();
-    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-2"]);
-    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-1");
-    expect(organizing(), "the next mailbox was not asked").toBe(true);
     expect(document.body.textContent).toContain(MAILBOX.address);
-    /* The rows still say the first one is undecided: the run does not go back to a mailbox it has just asked. */
+    expect(document.body.textContent).toContain(THIRD.address);
     press(words(O.agree));
     await settle();
-    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-2", "mbx-1"]);
-    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-1");
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1", "mbx-2", "mbx-3"]);
+    expect(v.organize.mock.calls.map(([, body]) => body)).toEqual([
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+    ]);
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
+    expect(heading()).toContain(O.aiSay.split("<on>")[0]!.trim());
   });
 
   it("a mailbox with its answer, or one another organizer holds, is not asked by the run", async () => {
@@ -916,7 +917,8 @@ describe("a first run over several connected mailboxes", () => {
     await settle();
     press(words(O.agree));
     await settle();
-    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1", "mbx-2"]);
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-1");
   });
 
   it("a re-run asks about its own mailbox and no other", async () => {

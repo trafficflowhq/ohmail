@@ -647,6 +647,7 @@
     "elsewhereSayStopped": "{name} organisiert dieses Postfach nicht mehr.",
     "organizeLast": "Organisiere deine Mails <window></window> rückwirkend.",
     "organizeAll": "Sortiere <window></window>.",
+    "organizeConnectedNote": "ohmail organisiert die hier aufgeführten Postfächer.",
     "nothingMoves": "Bis du zustimmst, wird nichts verschoben.",
     "countMessage": "Nachricht",
     "countMessages": "Nachrichten",

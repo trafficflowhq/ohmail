@@ -34,7 +34,7 @@ export interface StageFacts {
 }
 
 export function useStageFacts({ read, mailboxId, rereadQueue }: StageFactsInput): StageFacts {
-  const [consented, setConsented] = useState<{ mailboxId: MailboxId; at: string } | null>(null);
+  const [consented, setConsented] = useState<ReadonlyMap<MailboxId, string>>(() => new Map());
   const [sweepHold, setSweepHold] = useState<{ mailboxId: MailboxId; at: number; done: boolean } | null>(
     null,
   );
@@ -43,13 +43,14 @@ export function useStageFacts({ read, mailboxId, rereadQueue }: StageFactsInput)
   const facts = useMemo(() => {
     const mb = read.mailbox;
     if (!mb) return read;
-    const agreed = consented !== null && !mb.organizeConsentedAt && consented.mailboxId === mailboxId;
+    const consentedAt = mailboxId === null ? undefined : consented.get(mailboxId);
+    const agreed = consentedAt !== undefined && !mb.organizeConsentedAt;
     if (!agreed && !sweepHolding) return read;
     return {
       ...read,
       mailbox: {
         ...mb,
-        ...(agreed ? { organizeConsentedAt: consented.at } : {}),
+        ...(agreed ? { organizeConsentedAt: consentedAt } : {}),
         ...(sweepHolding ? { importOver: firstRunImportOver(mb.importOver, true) } : {}),
       },
     };
@@ -84,7 +85,12 @@ export function useStageFacts({ read, mailboxId, rereadQueue }: StageFactsInput)
     facts,
     importReallyOver: read.mailbox !== null && importOverOf(read.mailbox),
     sweepHolding,
-    agreed: (id) => setConsented({ mailboxId: id, at: new Date().toISOString() }),
+    agreed: (id) =>
+      setConsented((previous) => {
+        const next = new Map(previous);
+        next.set(id, new Date().toISOString());
+        return next;
+      }),
     sweep: (id) => setSweepHold({ mailboxId: id, at: Date.now(), done: false }),
   };
 }
