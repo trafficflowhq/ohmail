@@ -74,22 +74,19 @@ export function useInvites(door: InvitesDoor): InvitesModel {
       setState(next.state);
 
       if (next.then === "copy" && next.state.made !== null) {
-        // Re-read before copying. Another tab may have revoked the invite since this pane
-        // opened, and the link must not be handed out after that server-side change.
+        // Clipboard writes must happen in the original press on WebKit. Check the invite
+        // immediately afterwards so a revocation in another tab is reported without losing
+        // the user's copy gesture.
         const made = next.state.made;
-        void door.read().then(
-          (answer) => {
-            step({ kind: "read", answer });
-            if (!answer.ok) return;
-            const stillOpen = made.id === undefined || answer.value.some((invite) => invite.id === made.id);
-            if (!stillOpen) return;
-            void door.copy(made.link).then(
-              (took) => step({ kind: "copied", took }),
-              () => step({ kind: "copied", took: false }),
-            );
+        void door.copy(made.link).then(
+          (took) => {
+            if (held.current.made?.id === made.id) step({ kind: "copied", took });
           },
-          () => step({ kind: "read", answer: UNANSWERED }),
+          () => {
+            if (held.current.made?.id === made.id) step({ kind: "copied", took: false });
+          },
         );
+        void read(send);
       }
       if (next.run === null) return;
       const { act } = next.run;

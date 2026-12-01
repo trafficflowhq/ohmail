@@ -416,6 +416,7 @@ jobs:
         with:
           name: suite-durations-${{ matrix.shard }}
           path: build/ci-suite-${{ matrix.shard }}.json
+          retention-days: 1
           if-no-files-found: warn
 
   alone:
@@ -599,6 +600,7 @@ jobs:
         with:
           name: sqlite-durations-${{ matrix.shard }}
           path: build/ci-sqlite-${{ matrix.shard }}.json
+          retention-days: 1
           if-no-files-found: warn
 
   proxy-e2e:

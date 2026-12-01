@@ -96,7 +96,9 @@ export function eventTags(event: CalendarEventFace, t: Text) {
       : []),
     ...(event.state === "off" ? [{ text: t("edit.cancelled"), hot: true }] : []),
     ...(event.state === "maybe" && !event.said ? [{ text: t("edit.maybe") }] : []),
-    ...(event.conflict ? [{ text: t("edit.changedElsewhere"), hot: true }] : []),
+    ...(event.conflict
+      ? [{ text: t(event.waits ? "edit.answerReset" : "edit.changedElsewhere"), hot: true }]
+      : []),
   ];
 }
 

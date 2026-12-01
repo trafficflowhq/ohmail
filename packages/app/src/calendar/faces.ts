@@ -2,7 +2,13 @@
  * AN OCCURRENCE'S FACE: what a view draws of it, made from its record, its calendar, its connection and what waits
  * for it. Pure; the words come in from the `event` namespace, so the face says them in the reader's language.
  */
-import { viewOnlyOf, type CalendarConnectionRecord, type ShownOccurrence } from "@ohmail/app-logic/calendar";
+import {
+  invitedByOthers,
+  shownAnswerOf,
+  viewOnlyOf,
+  type CalendarConnectionRecord,
+  type ShownOccurrence,
+} from "@ohmail/app-logic/calendar";
 import { canEditRecord, canProposeRecord } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
 
@@ -34,11 +40,11 @@ export interface FaceWords {
 function stateOf(
   o: ShownOccurrence,
   answer: ShownOccurrence["record"]["myAnswer"],
+  invited: boolean,
 ): CalendarEventView["state"] {
   if (o.record.status === "cancelled") return "off";
-  if (o.record.myAnswer === "none") return "to-answer";
-  if (o.record.status === "tentative" || o.record.myAnswer === "tentative" || answer === "tentative")
-    return "maybe";
+  if (invited && answer === "none") return "to-answer";
+  if (o.record.status === "tentative" || (invited && answer === "tentative")) return "maybe";
   return "plain";
 }
 
@@ -50,7 +56,7 @@ function saidOf(
   return {
     said: {
       answer,
-      apart: o.series !== null && o.key !== null && (o.series.mailAnswer ?? o.series.myAnswer) !== answer,
+      apart: o.series !== null && o.key !== null && shownAnswerOf(o.series) !== answer,
     },
   };
 }
@@ -102,8 +108,16 @@ export function faceOf(
   const conflict = refusal === "version_stale";
   const replyUnconfirmed = refusal === "answer_unconfirmed";
   const checkingReply = o.writes.replyUnconfirmed === true;
-  const answer =
-    checkingReply || replyUnconfirmed ? o.record.myAnswer : (o.record.mailAnswer ?? o.record.myAnswer);
+  const invited = invitedByOthers(
+    o.record,
+    new Set((own ?? []).map((address) => address.trim().toLowerCase())),
+    o.calendar,
+  );
+  const answer = invited
+    ? checkingReply || replyUnconfirmed
+      ? o.record.myAnswer
+      : shownAnswerOf(o.record)
+    : null;
   // A local or provider-pending create has no refusal yet. Keep it movable while the
   // provider settles, and reserve the recovery card for an actual create refusal.
   const pendingShape =
@@ -127,7 +141,7 @@ export function faceOf(
   return {
     ...time,
     title: o.record.title,
-    state: stateOf(o, answer),
+    state: stateOf(o, answer, invited),
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
@@ -137,8 +151,8 @@ export function faceOf(
       o.record.end !== null &&
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
         (proposals && canProposeRecord(o.record, own))),
-    waits: o.record.myAnswer === "none",
-    ...saidOf(o, answer),
+    waits: invited && answer === "none",
+    ...(invited ? saidOf(o, answer) : {}),
     status,
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),

@@ -166,6 +166,7 @@
       "maybe": "maybe",
       "overlaps": "overlaps {title}",
       "changedElsewhere": "changed elsewhere",
+      "answerReset": "this meeting changed after you answered — answer again",
       "mine": "Mine",
       "theirs": "Theirs"
     },

@@ -369,16 +369,13 @@ describe("the invitations' panel", () => {
     expect(m.pressed).toEqual([]);
   });
 
-  it("offers no press on a calendar that can only be looked at, and says why", async () => {
+  it("leaves a shared calendar event out of invitations", async () => {
     const m = mirror(() => ({ kind: "taken", write: null }));
     m.put("calendar", studio.id, { ...studio, access: "reader" });
     m.put("calendar_event", "a", invitation("a", "Tech check", "20261118"));
     mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
-    /* No answer buttons that do nothing: a view-only row draws none. */
-    for (const name of ["Yes", "Maybe", "No"])
-      expect(within(rowOf("Tech check")).queryByRole("button", { name })).toBeNull();
+    expect(within(panel()).queryByText("Tech check")).toBeNull();
     expect(m.pressed).toEqual([]);
-    expect(within(panel()).getByText(/This calendar can be looked at, not changed/)).toBeTruthy();
   });
 
   it.each(["google", "microsoft"] as const)(

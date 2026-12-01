@@ -391,8 +391,16 @@ export interface CalendarWriter {
    * version than the target's and `mayBeDone`, it is answered as done; otherwise `version_stale`.
    */
   endSeries(
-    c: Connection, cal: CalendarRef, target: WriteTarget,
-    req: { readonly then: SeriesContinuation | null; readonly mayBeDone: boolean; readonly late?: boolean },
+    c: Connection,
+    cal: CalendarRef,
+    target: WriteTarget,
+    req: {
+      readonly then: SeriesContinuation | null;
+      readonly mayBeDone: boolean;
+      readonly late?: boolean;
+      /** The selected day and every later day are being deleted, so no continuation is created. */
+      readonly deleteFollowing?: true;
+    },
     signal: AbortSignal,
   ): Promise<WriteAnswer>;
   /**

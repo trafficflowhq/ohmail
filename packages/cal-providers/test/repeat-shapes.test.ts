@@ -26,6 +26,7 @@ import {
   recurrenceFor,
   repeatShapeAt,
   repeatShapeOf,
+  repeatDeleteScopes,
   seriesProven,
 } from "../src/repeat-shapes.js";
 import {
@@ -179,6 +180,31 @@ describe("a series' shape as it is written, from its start", () => {
     expect(
       seriesProven(BENCH_CALDAV_PLACE, parseRRule("FREQ=DAILY")!, nine(2026, 11, 23), ZONES, TODAY),
     ).toBe(true);
+  });
+
+  it("offers every deletion scope supported by each calendar writer", () => {
+    const first = zoned(wall(2026, 11, 23, 9), "Europe/Zurich");
+    const rule = parseRRule("FREQ=WEEKLY;BYDAY=MO;COUNT=6")!;
+    expect(repeatDeleteScopes("google", rule, first, ZONES, TODAY)).toEqual([
+      "record",
+      "occurrence",
+      "following",
+    ]);
+    expect(repeatDeleteScopes("microsoft", rule, first, ZONES, TODAY)).toEqual([
+      "record",
+      "occurrence",
+      "following",
+    ]);
+    expect(repeatDeleteScopes(BENCH_CALDAV_PLACE, rule, first, ZONES, TODAY)).toEqual([
+      "record",
+      "occurrence",
+      "following",
+    ]);
+    expect(repeatDeleteScopes("caldav:caldav.icloud.com", rule, first, ZONES, TODAY)).toEqual([
+      "record",
+      "occurrence",
+      "following",
+    ]);
   });
 
   it("is no shape only where one of the series' own days falls at a clock time its zone skips, from today to its end, or ten years on with no end", () => {

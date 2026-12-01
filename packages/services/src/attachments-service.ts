@@ -2,9 +2,9 @@ import type { EmailAddress, Page } from "@ohmail/wire";
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, gte, inArray, isNull } from "drizzle-orm";
-import { attachments, messages } from "@trafficflow/db";
+import { attachments, messageBodies, messages } from "@trafficflow/db";
 import {
-  CALENDAR_FALLBACK_FILENAME, candidateSections, createLogger, decodedSectionBytes, enumerateSections, isCalendarMime, isMessageGone,
+  CALENDAR_FALLBACK_FILENAME, candidateSections, createLogger, decodedSectionBytes, enumerateSections, isCalendarMime, isMessageGone, referencesCid,
   locateSections, sectionHoldsFile, transferDecoded,
   type Logger, type MimeStructure, type NativeLocator,
 } from "@trafficflow/core/mail";
@@ -510,7 +510,14 @@ export class AttachmentsService {
     const rows = await ctx.db.select().from(attachments)
       .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)))
       .orderBy(asc(attachments.id));
-    return rows.map(toDTO);
+    const [body] = await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
+      .where(eq(messageBodies.messageId, messageId)).limit(1);
+    return rows.map((row) => toDTO({
+      ...row,
+      // Older rows may predate the inline-cid backfill. A body reference is authoritative
+      // for this read, so those pictures are withheld from the attachment strip at once.
+      inline: row.inline || referencesCid(body?.html ?? null, row.contentId),
+    }));
   }
 
   /** GET /attachments/:id/meta — one attachment (404 cross-account via the messages join). */

@@ -1543,20 +1543,21 @@ it.each(["owner", "writer", "reader"] as const)(
   },
 );
 
-it("keeps the answer controls on an invitation on a writable shared calendar", async () => {
+it("keeps answer controls off an invitation on a writable shared calendar", async () => {
   const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
   const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
   await act(async () => world.put("calendar", "cal-1", calendarRecord({ access: "writer" })));
   const card = within(await screen.findByRole("dialog", { name: record.title }));
-  expect(screen.getByRole("button", { name: "Yes" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "No" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "No" })).toBeNull();
+  expect(screen.queryByText("To answer")).toBeNull();
   expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
 });
 
 it("answers a confirmed invitation from the calendar-only event card", async () => {
   const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
   const world = eventWorld(record);
-  world.put("calendar", "cal-1", calendarRecord({ access: "writer" }));
+  world.put("calendar", "cal-1", calendarRecord({ access: "owner" }));
   const press = vi.fn(async () => ({ key: "answer" }));
   world.port.press = press;
   mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { calendarOnly: true, words: invitationsEn });
@@ -3654,11 +3655,11 @@ describe("an invitation already answered", () => {
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("to answer")).toBeTruthy();
     expect((await screen.findByRole("button", { name: "Yes" })).getAttribute("aria-pressed")).toBe("false");
-    expect(card.getByText("changed elsewhere")).toBeTruthy();
+    expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
     cleanup();
     openDay(daily({ myAnswer: "none" }), dayAnswer("refused"), at + 86_400_000);
     const other = within(await screen.findByRole("dialog", { name: "Kiln check" }));
-    expect(other.queryByText("changed elsewhere")).toBeNull();
+    expect(other.queryByText("this meeting changed after you answered — answer again")).toBeNull();
   });
 });
 
