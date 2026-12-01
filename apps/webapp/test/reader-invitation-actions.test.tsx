@@ -28,8 +28,8 @@ const nativeEvent = {
 Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
 afterEach(closeMailPage);
 
-async function reader({ invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title }:
-  { invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string } = {}) {
+async function reader({ invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
+  { invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
   const id = "calendar-letter";
   const parts = (metadataOnly ? [] : selfhost ? GOOGLE.parts.slice(0, 1) : GOOGLE.parts).map((part) => ({
     ...part,
@@ -90,7 +90,10 @@ async function reader({ invitation = asks, native = false, nativeSequence, nativ
     ...Object.fromEntries(parts.map((part) => [`GET /api/attachments/${part.id}`, () => {
       const bytes = new Response(part.bytes, { headers: { "content-type": "application/octet-stream", "X-Ohmail-Account": ACCOUNT } });
       // Node's Blob reads the bytes like the browser does. jsdom's Blob lacks text().
-      Object.defineProperty(bytes, "blob", { value: async () => new Blob([part.bytes], { type: "application/octet-stream" }) });
+      Object.defineProperty(bytes, "blob", { value: async () => {
+        await calendarBytesReady;
+        return new Blob([part.bytes], { type: "application/octet-stream" });
+      } });
       return bytes;
     }])),
     [`POST /api/messages/${id}/invitation/answer`]: () => {
@@ -198,6 +201,22 @@ it("opens a pending invitation on its day and shows an overlapping event", async
   const pending = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
   expect(pending.getByText("Goes to")).toBeTruthy();
   expect(pending.getByRole("button", { name: "Maybe" })).toBeTruthy();
+});
+
+it("can add the invitation from its Calendar preview when the letter's details arrive after opening", async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const result = await reader({ selfhost: true, calendarBytesReady: promise });
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+
+  resolve();
+  await tick(1_000);
+  const preview = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
+  fireEvent.click(preview.getByRole("button", { name: "Yes" }));
+  await tick(1_200);
+  expect(result.replies).toEqual([{ answer: "accepted", basis: null }]);
+  expect(result.writes).toMatchObject([{ kind: "calendar_event_create", calendarId: studio.id }]);
 });
 
 it("opens the provider event and answers it through the provider calendar", async () => {
@@ -419,6 +438,16 @@ it("retries a refused change to free time after reopening the reader, without re
 const filedInvitation = { ...asks, answer: "accepted", answeredAt: ISO } as const;
 const filedEvent = event(asks.calendarEventId, "20261027", {
   title: "Quarterly planning", start: time("13"), end: time("14"), mailAnswer: "accepted",
+});
+
+it("shows a newer answer from the invitation before the saved calendar copy", async () => {
+  const result = await reader({
+    selfhost: true,
+    invitation: { ...filedInvitation, answer: "tentative", answeredAt: "2026-10-28T09:00:00.000Z" },
+    copy: filedEvent,
+  });
+  expect(result.card.getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.card.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("false");
 });
 const move: CalendarEventAct = {
   kind: "calendar_event_update", eventId: filedEvent.id, base: filedEvent.updatedAt,

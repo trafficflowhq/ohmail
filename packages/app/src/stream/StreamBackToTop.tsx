@@ -35,5 +35,5 @@ export function StreamBackToTop({
   useOptionalKeyBindings(
     keysHere && scroller ? [{ chord: "g g", group: "navigate", label, run: onPress }] : [],
   );
-  return <JumpBack label={label} to="top" shown={far} lifted={lifted} onPress={onPress} />;
+  return <JumpBack label={label} to="top" shown={far && !lifted} lifted={lifted} onPress={onPress} />;
 }

@@ -1,0 +1,56 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { durableRemove, durableSet, localStorageDoor } from "@ohmail/app-logic/storage/durable";
+import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
+import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
+import { startDraft } from "./event-draft.js";
+import type { NewEventDraft } from "./DraftFields.js";
+import type { Props } from "./NewEvent.js";
+
+const storage = localStorageDoor("calendar.new-event-draft");
+
+export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
+  const { route, host } = useFrame();
+  const seed = useCalendarDraftSeed();
+  const storageKey = `ohmail.ui.calendar.newEventDraft.${host.session.scope ?? "local"}`;
+  const hydrated = useRef(false);
+  const [written, setDraft] = useState<NewEventDraft>(() => {
+    const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
+    const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
+    return {
+      ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
+      title: seed.current?.title ?? initialTitle ?? "",
+    };
+  });
+  const [chosen, choose] = useState<string | null>(null);
+  const [recovered, recover] = useState<DraftWriteFailure | undefined>();
+  useLayoutEffect(() => {
+    try {
+      const raw = storage.get(storageKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as { draft?: NewEventDraft; calendar?: string | null };
+        if (saved.draft?.day && saved.draft.from && saved.draft.to) {
+          setDraft(saved.draft);
+          choose(saved.calendar ?? null);
+        }
+      }
+    } catch {
+      // A blocked or malformed local draft does not prevent opening a new event.
+    }
+    hydrated.current = true;
+  }, [storageKey]);
+  useEffect(() => {
+    if (!hydrated.current) return;
+    durableSet(storageKey, JSON.stringify({ draft: written, calendar: chosen }), "calendar.draft");
+  }, [chosen, storageKey, written]);
+  useDraftRestore("new", port, ({ draft, calendar, failure }) => {
+    setDraft(draft);
+    choose(calendar);
+    recover(failure);
+  });
+  return { seed, written, setDraft, chosen, choose, recovered };
+}
+
+export function clearNewEventDraft(scope: string | null): void {
+  durableRemove(`ohmail.ui.calendar.newEventDraft.${scope ?? "local"}`, "calendar.draft");
+}

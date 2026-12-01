@@ -302,15 +302,11 @@ export function cycleSection(scope: WorkerScope): void {
       // roster service); the walk pulls up to `cycleLanes` at a time under three admission rules, each
       // a load-bearing invariant with a mutation in `roster-serialization.pg.test.ts`. 1. ONE CYCLE PER
       // MAILBOX (structural: `servedIds` bounds a turn per pass, the queue one `cycle()` at a time).
-      // 2. ONE CYCLE PER ACCOUNT (the concurrency key): `recordChange` → `allocateSeq` takes the
-      // account's `account_sync_state` ROW LOCK to commit, so two mailboxes of one account would stall
-      // 30 s or `55P03` on `lock_timeout` — keyed on the account, the contention is gone by
-      // construction. 3. A LANE reserved for mailboxes that OWE NOTHING (`heavyLanes`), or three cold
+      // 2. ACCOUNT TRANSACTIONS ARE SERIAL: the account binding's transaction mutex keeps every
+      // check-then-write ordered while mailbox I/O overlaps. 3. A LANE reserved for mailboxes that OWE NOTHING (`heavyLanes`), or three cold
       // backfills fill every lane. The fence is unaffected (per-mailbox `FOR UPDATE`); the pool is the ceiling.
       /** Lanes in flight: mailboxId → the promise that settles when its visit is over. */
       const inFlight = new Map<string, Promise<void>>();
-      /** Accounts with a lane in flight — rule 2. */
-      const busyAccounts = new Set<string>();
       /** Lanes in flight holding a mailbox that owes a backlog — rule 3. */
       let heavyInFlight = 0;
       /** Lanes in flight holding a mailbox whose turns run long (`longTurns`). */
@@ -341,7 +337,6 @@ export function cycleSection(scope: WorkerScope): void {
 
       /** Whether this runtime may start a lane right now. */
       function admissible(rt: MailboxRuntime): boolean {
-        if (busyAccounts.has(rt.accountId)) return false;
         if (rt.owesBacklog && heavyInFlight >= scope.heavyLanes) return false;
         return true;
       }
@@ -1089,7 +1084,6 @@ export function cycleSection(scope: WorkerScope): void {
           }
           rt.wokenAt = null;
           const heavy = rt.owesBacklog;
-          busyAccounts.add(rt.accountId);
           scope.laneBusy.add(rt.mailboxId);
           const overCap = overCapAdmitted.delete(rt.mailboxId);
           if (overCap) overCapLanes.add(rt.mailboxId);
@@ -1124,7 +1118,6 @@ export function cycleSection(scope: WorkerScope): void {
               }
               rt.lastVisitEndedAt = Date.now();
               inFlight.delete(rt.mailboxId);
-              busyAccounts.delete(rt.accountId);
               scope.laneBusy.delete(rt.mailboxId);
               overCapLanes.delete(rt.mailboxId);
               dueLanes.delete(rt.mailboxId);

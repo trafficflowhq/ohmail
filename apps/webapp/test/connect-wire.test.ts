@@ -16,6 +16,7 @@ let mockSent: Sent[] = [];
 let mockThrow: unknown = null;
 let mockAnswer: unknown = null;
 let mockAvailability: unknown = { available: true, device: true };
+let mockGoogle: unknown = { available: false };
 
 vi.mock("../app/api-client", async () => {
   const actual = await vi.importActual<typeof import("../app/api-client")>("../app/api-client");
@@ -36,6 +37,10 @@ vi.mock("../app/api-client", async () => {
       oauthAvailability: async () => {
         if (mockThrow !== null) throw mockThrow;
         return mockAvailability;
+      },
+      googleAvailability: async () => {
+        if (mockThrow !== null) throw mockThrow;
+        return mockGoogle;
       },
     },
   };
@@ -64,6 +69,7 @@ beforeEach(() => {
   mockThrow = null;
   mockAnswer = null;
   mockAvailability = { available: true, device: true };
+  mockGoogle = { available: false };
 });
 
 describe("each call reaches its route with the body the shipped forms sent", () => {
@@ -226,17 +232,20 @@ describe("a mailbox id never reaches a path unless it is one", () => {
 describe("which sign-in this server runs", () => {
   it("is what the server said, and only an explicit yes opens a door", async () => {
     const { signIn } = await wire();
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true } });
+    const SHUT = { redirect: false, device: false };
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true }, google: SHUT });
     mockAvailability = { available: "yes", device: 1 };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false } });
+    mockGoogle = { available: "yes" };
+    expect(await signIn.ways()).toEqual({ microsoft: SHUT, google: SHUT });
     mockAvailability = { available: true };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false } });
+    mockGoogle = { available: true };
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false }, google: { redirect: true, device: false } });
   });
 
   it("unread or unreadable is shut", async () => {
     const { signIn } = await wire();
     mockThrow = new TypeError("no network");
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false } });
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false }, google: { redirect: false, device: false } });
   });
 
   it("runs no sign-in by code from this wire yet: the Mailboxes pane holds that ceremony until it is replaced", async () => {

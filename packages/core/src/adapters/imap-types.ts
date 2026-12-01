@@ -143,6 +143,9 @@ export interface SpecialFolders {
 /** The `ohmail` namespace, in canonical (`/`-delimited) form, at any depth. */
 const OHMAIL_SEGMENT = /(?:^|\/)ohmail(?:\/|$)/i;
 
+/** Is this canonical path in ohmail's own tree (`ohmail/…`, at the root or under a personal namespace)? */
+export const inOhmailNamespace = (path: string): boolean => OHMAIL_SEGMENT.test(path);
+
 /** One folder as the server described it, reduced to what the passive decision reads. */
 export interface ListedFolder {
   /** CANONICAL path — `/`-delimited, `ImapAdapter.toCanonical` applied. */
@@ -493,8 +496,8 @@ export interface ImapPasswordAuth { user: string; pass: string }
 export interface ImapOAuthAuth {
   user: string;
   fetchAccessToken: () => Promise<string>;
-  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself. */
-  provider?: "microsoft";
+  /** Whose token this is. Microsoft files every SMTP submission into Sent Items itself; Gmail says so by capability. */
+  provider?: "microsoft" | "google";
 }
 /** The auth a stored config may carry. The union defaults to the password path byte-for-byte. */
 export type ImapAuth = ImapPasswordAuth | ImapOAuthAuth;

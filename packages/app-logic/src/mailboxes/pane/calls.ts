@@ -12,6 +12,7 @@ import type {
   OrganizeAnswer,
   OrganizerPeek,
   ReleaseAnswer,
+  ResyncReceipt,
 } from "./types.js";
 
 export type None = "none";
@@ -31,7 +32,7 @@ export interface FilingCalls {
 export interface PaneCalls {
   list(o: { counts: boolean }): Promise<Answered<readonly MailboxRow[]>>;
   readonly allowance: (() => Promise<Answered<ConnectAllowance>>) | None;
-  resync(mailboxId: MailboxId): Promise<Answered<null>>;
+  resync(mailboxId: MailboxId): Promise<Answered<ResyncReceipt>>;
   readonly remove: ((mailboxId: MailboxId) => Promise<Answered<null>>) | None;
   readonly erase: ((mailboxId: MailboxId, typed: string) => Promise<Answered<MailboxErased>>) | None;
   readonly organizer: ((mailboxId: MailboxId) => Promise<Answered<OrganizerPeek>>) | None;

@@ -464,11 +464,21 @@ export function sharedCopyNeedsProtection(
   return access === "writer" && !verifiedOrganizer(row.organizer, own);
 }
 
-/** An invitation on an owned calendar can name the account by an attendee address we do not know. */
+/** A shared CalDAV calendar the account writes: its write access decides, never whom an event names. */
+export const sharedCalDavCalendar = (access: string, provider: string | undefined): boolean =>
+  access === "writer" && provider === "caldav";
+
+/**
+ * An invitation is someone else's event on the account's own calendar; it can name the account by an
+ * attendee address we do not know. A shared CalDAV calendar the account writes holds no invitation:
+ * its events are the calendar's to change, whoever organized them and whichever line names the
+ * account. `provider`: the connection's provider word.
+ */
 export function isAttendeeCopy(
   row: Pick<CalendarWriteRowFacts, "organizer" | "myAnswer">, own: ReadonlySet<string>, access: string,
+  provider?: string,
 ): boolean {
-  if (verifiedOrganizer(row.organizer, own)) return false;
+  if (sharedCalDavCalendar(access, provider) || verifiedOrganizer(row.organizer, own)) return false;
   if (access === "owner") return row.organizer !== null || row.myAnswer !== null;
   return row.myAnswer !== null;
 }
@@ -489,8 +499,11 @@ export interface CalendarWriteActRefusal {
  * door and the drain: a row the door recorded before a check is not sent either. `changedDays`:
  * {@link changedDaysOf}; `own`: the account's own addresses, lower case.
  *
- * - An attendee copy takes only the account's answer. Other events can be changed when the
- *   calendar grants write access, even when someone else organized the event.
+ * - An attendee copy (someone else's event on the account's own calendar) takes only the account's
+ *   answer. On a shared CalDAV calendar the account writes, the calendar's access decides: every
+ *   event can be changed in its own details and removed, whoever organized it; a line that names
+ *   the account still takes its answer. Google and Microsoft keep an event with guests on a shared
+ *   calendar from such a change.
  * - A series' listed days, or a series of more than one rule, are written by no act.
  * - One day of a series is named through its series (scope `occurrence` on the series' own row),
  *   never as a record of its own: a record's act on it would reach the series it stands in.
@@ -500,21 +513,25 @@ export interface CalendarWriteActRefusal {
  */
 export function writeActRefusal(
   row: CalendarWriteRowFacts, act: Exclude<CalendarEventAct, { kind: "calendar_event_create" }>, changedDays: number, own: ReadonlySet<string>,
-  access: string, reviewedException = false, unscheduledSeries = false,
+  access: string, reviewedException = false, sharedSeries = false, provider?: string,
 ): CalendarWriteActRefusal | null {
   const readOnly = (why: string): CalendarWriteActRefusal => ({ word: "read_only", why });
   const shape = (why: string): CalendarWriteActRefusal => ({ word: "repeat_unsupported", why });
-  if (isAttendeeCopy(row, own, access)) {
+  if (isAttendeeCopy(row, own, access, provider)) {
     if (act.kind !== "calendar_event_answer") return readOnly("this event is someone else's invitation: it takes an answer and nothing else");
     if (row.myAnswer === null) return readOnly("the account is not invited to this event");
-  } else if (act.kind === "calendar_event_answer") return readOnly("the account is not invited to this event");
+  } else if (act.kind === "calendar_event_answer" &&
+      // A line that names the account on a shared CalDAV calendar still carries its answer, beside every other change.
+      !(sharedCalDavCalendar(access, provider) && row.myAnswer !== null && !verifiedOrganizer(row.organizer, own))) {
+    return readOnly("the account is not invited to this event");
+  }
   const kind = writeRowOf(row);
   if (sharedCopyNeedsProtection(row, own, access)) {
     if (act.kind === "calendar_event_update") {
-      const reviewedSeries = kind === "series" && unscheduledSeries &&
-        act.audience?.organizer === null && act.audience.guests.length === 0;
+      // A series on a shared calendar is changed with the audience it was reviewed with; door and drain confirm it on the stored text.
+      const reviewedSeries = kind === "series" && sharedSeries && act.audience !== undefined;
       const single = kind === "single" && !reviewedException && act.scope.kind === "record";
-      if (row.organizer === "" || (!single && !reviewedSeries) ||
+      if ((row.organizer === "" && !sharedCalDavCalendar(access, provider)) || (!single && !reviewedSeries) ||
           Object.keys(act.change).some((key) => !["title", "start", "end", "place", "notes"].includes(key))) {
         return readOnly("this shared copy only takes changes to its own event details");
       }

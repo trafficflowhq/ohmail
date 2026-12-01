@@ -3711,8 +3711,11 @@ const TABLE = {
   pfiReplacedTitle: "This ohmail's settings go to the mailbox within a few minutes.",
   /* THE SENT-MAIL SEED — the web's "seed" words, the review and the offer that opens it. */
   seedTitle: (n: number) => `You've written to ${n === 1 ? "1 person" : `${n} people`}.`,
+  seedTitleMore: (n: number) => `You've written to ${n === 1 ? "1 more person" : `${n} more people`}.`,
+  seedLedeMore: "Found in sent mail that arrived after your last answer. Their mail can go straight to your Ohbox instead of the Screener.",
   seedLede:
-    "Writing to someone is the clearest sign you want to hear back from them. Everyone ticked below gets through to your Ohbox from now on. Untick anyone you'd rather screen.",
+    "You wrote to these people. Their mail goes straight to your Ohbox instead of the Screener. Untick anyone you'd rather screen.",
+  seedLaterLine: "Not now: they stay in the Screener for now.",
   seedTruncated: (scanned: number) =>
     `Read from your ${scanned} most recent sent messages. Anyone you wrote to before that will still reach the Screener if they write again.`,
   seedFilterPlaceholder: "Find someone…",
@@ -3726,7 +3729,7 @@ const TABLE = {
   seedExcludedOwn: "one of your own addresses",
   seedWillDo: (n: number) =>
     `This adds a rule for the ${n === 1 ? "1 person" : `${n} people`} ticked. Anything of theirs waiting in the Screener moves to your Ohbox; the rest of your mail stays where your mail server has it.`,
-  seedConfirm: (n: number) => `Let ${n === 1 ? "1 person" : `${n} people`} through`,
+  seedConfirm: (n: number) => `Let ${n} into Ohbox`,
   seedConfirming: "Saving…",
   seedLater: "Not now",
   seedNothingToDecide: "Nobody in your sent mail is waiting for a decision.",

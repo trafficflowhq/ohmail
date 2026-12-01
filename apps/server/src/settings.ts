@@ -190,6 +190,13 @@ export interface Settings {
    * endpoint or its own. Null means the server offers no map suggestions.
    */
   places: { address: ServiceAddress; token: string | null } | null;
+  /**
+   * Gmail by "Sign in with Google": the Google client (`OHCAL_GOOGLE_CLIENT_ID` and
+   * `OHCAL_GOOGLE_CLIENT_SECRET`, the calendar's registration, read whether or not the calendar is on)
+   * and the switch that offers the sign-in (`OHMAIL_GOOGLE_MAIL`, exactly `1`). Only the managed
+   * service arms it; `null` where the pair is not set.
+   */
+  googleMail: { clientId: string; clientSecret: string; onboarding: boolean } | null;
   /** Who this deployment is to a mailbox it organizes (`resolveCloudInstallId`). */
   installId: string;
 }
@@ -629,8 +636,19 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
     clocks: loadClocks(env, door, alerts, database),
     calendar: loadCalendar(env, dials),
     places: loadPlaces(env),
+    googleMail: loadGoogleMail(env),
     installId: resolveCloudInstallId(env),
   };
+}
+
+/** The Google client for mailboxes, and its switch. Both halves of the pair, or none. */
+function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
+  const clientId = trimmed(env, "OHCAL_GOOGLE_CLIENT_ID");
+  const clientSecret = trimmed(env, "OHCAL_GOOGLE_CLIENT_SECRET");
+  if (!clientId || !clientSecret) return null;
+  const word = env.OHMAIL_GOOGLE_MAIL ?? "";
+  if (word !== "" && word !== "0" && word !== "1") throw new Error("OHMAIL_GOOGLE_MAIL must be 1 (the sign-in offered) or unset");
+  return { clientId, clientSecret, onboarding: word === "1" };
 }
 
 /**

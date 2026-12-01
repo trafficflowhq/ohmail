@@ -1,6 +1,8 @@
 import type { FolderEntity } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import {
+  LISTED_WHOLE,
+  listsEveryFolder,
   RECENT_SIZE,
   SHELF_SIZE,
   shelfInPlace,
@@ -137,5 +139,23 @@ describe("the folder shelf", () => {
       "mb|Clients",
       "mb|Clients/Gartenlokal Rosa",
     ]);
+  });
+});
+
+describe("whether the rail lists every folder as it stands", () => {
+  it("does up to ten folders at the first level, however many lie under them", () => {
+    const six = ["Archive", "Family", "Newsletters", "Projects", "Receipts", "Travel", "Travel/test", "test"];
+    expect(listsEveryFolder(six.map((n) => folder(n)))).toBe(true);
+    const ten = Array.from({ length: LISTED_WHOLE }, (_, i) => folder(`Root ${i}`));
+    const under = Array.from({ length: 30 }, (_, i) => folder(`Root 0/Sub ${i}`));
+    expect(listsEveryFolder([...ten, ...under])).toBe(true);
+    expect(listsEveryFolder([...ten, folder("One more")])).toBe(false);
+  });
+
+  it("counts the first level of every mailbox together, and none is no folder to pick among", () => {
+    const a = Array.from({ length: 6 }, (_, i) => folder(`A ${i}`));
+    const b = Array.from({ length: 5 }, (_, i) => folder(`B ${i}`, "mb2"));
+    expect(listsEveryFolder([...a, ...b])).toBe(false);
+    expect(listsEveryFolder([])).toBe(true);
   });
 });

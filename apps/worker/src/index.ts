@@ -40,7 +40,7 @@ import {
 import {
   createLogger, silentLogger, startProcessWatchdog, resolveOhboxPolicy, resolveScreeningCutoff, DEFAULT_OHBOX_POLICY, type Logger,
   providerAuthservIds,
-  MicrosoftTokenProvider, type OAuthTokenProvider, type UpdateSecretPort, type FetchLike,
+  GoogleTokenProvider, MicrosoftTokenProvider, type OAuthTokenProvider, type UpdateSecretPort, type FetchLike,
   type MicrosoftClientCredentials, type MicrosoftClientKind,
   type ClassifierPort,
 } from "@trafficflow/core";
@@ -49,7 +49,7 @@ import { makeSignatureCheck } from "@trafficflow/core/adapters/dkim";
 import { makeDnsDkimKeys } from "@trafficflow/core/adapters/dkim-keys";
 import {
   ImapAdapter, ImapConnectionClosedError, WORKER_NET_TIMEOUTS, WriteDeclinedError, learnSmtpMaxSize,
-  isImapBoundExceeded,
+  isImapBoundExceeded, oauthTokenProviders,
   type MailboxAdapter,
 } from "@trafficflow/core/adapters/imap";
 import {
@@ -772,7 +772,7 @@ export async function startWorkerWithLock(
         kind: "confidential",
       };
     };
-    const oauthTokenProvider: OAuthTokenProvider = new MicrosoftTokenProvider({
+    const microsoftTokens = new MicrosoftTokenProvider({
       clientId: config.msOAuth?.clientId ?? "",
       clientSecret: config.msOAuth?.clientSecret ?? "",
       defaultTenant: config.msOAuth?.tenant ?? "common",
@@ -783,6 +783,17 @@ export async function startWorkerWithLock(
       // Node's global fetch. Cast because `FetchLike` is the narrow slice this client uses; the
       // shapes are structurally compatible (Response carries ok/status/json/text).
       fetch: globalThis.fetch as unknown as FetchLike,
+    });
+    /* A Gmail mailbox signed in with Google renews through Google's client; the stored provider picks the source. */
+    const googleClient = config.googleMail ?? null;
+    const oauthTokenProvider: OAuthTokenProvider = oauthTokenProviders({
+      microsoft: microsoftTokens,
+      google: new GoogleTokenProvider({
+        resolveClient: () => ({ clientId: googleClient?.clientId ?? "", clientSecret: googleClient?.clientSecret ?? "" }),
+        keyProvider,
+        updateSecret,
+        fetch: globalThis.fetch as unknown as FetchLike,
+      }),
     });
 
     // One-shot bootstrap: seed the legacy single env mailbox's DB creds exactly once.

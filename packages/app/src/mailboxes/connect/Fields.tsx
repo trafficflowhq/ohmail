@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Button, EndDot, Field, FieldStack, Icon, Menu, MenuItem, StepDots } from "@ohmail/ui/base";
-import { SettingNote } from "@ohmail/ui/mail";
+import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
@@ -8,7 +8,7 @@ import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { PasswordField } from "./PasswordField.js";
 import { helpFacts } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
-import { ProviderNote } from "./ProviderNote.js";
+import { ProviderHelp, ProviderNote } from "./ProviderNote.js";
 import { ProviderTiles } from "./ProviderTiles.js";
 import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
@@ -187,7 +187,7 @@ export function Head({
   const { typed } = form.state;
   const instead =
     form.way !== null
-      ? text("mailboxes")("microsoftOauthNote")
+      ? text("mailboxes")(form.way.provider === "google" ? "googleOauthNote" : "microsoftOauthNote")
       : form.codeElsewhere && words.codeElsewhere
         ? say(words.codeElsewhere)
         : null;
@@ -284,21 +284,44 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
 export function Credentials({ d }: { d: Drawn }): ReactNode {
   const { form, subject, words, say, text } = d;
   const mailboxes = text("mailboxes");
-  if (form.way !== null)
+  if (form.way !== null) {
+    const google = form.way.provider === "google";
     return (
       <SignInWay
         form={form}
         words={mailboxes}
-        press={mailboxes(subject !== null ? "oauthReconnect" : "oauthContinue")}
+        press={mailboxes(
+          google
+            ? subject !== null
+              ? "googleReconnect"
+              : "googleContinue"
+            : subject !== null
+              ? "oauthReconnect"
+              : "oauthContinue",
+        )}
         working={say(words.signInWorking)}
         secondWay={subject === null}
+        secondHelp={
+          google && form.preset ? (
+            <ProviderHelp preset={form.preset} picker={text("providerPicker")} />
+          ) : undefined
+        }
       />
     );
+  }
   if (subject === null && form.preset === null) return null;
   return (
     <FieldStack>
       {subject !== null ? <EditFields d={d} /> : <NewFields d={d} />}
       <Consents lines={form.lines} tick={form.tick} words={mailboxes} />
+      {/* Gmail's two ways stand side by side: the App Password was chosen, and Google's own sign-in stays one press away. */}
+      {subject === null && form.insteadProvider === "google" ? (
+        <SettingActs>
+          <Button kind="quiet" disabled={form.busy !== null || form.state.leaving} onPress={form.signIn}>
+            {mailboxes("googleContinueInstead")}
+          </Button>
+        </SettingActs>
+      ) : null}
     </FieldStack>
   );
 }

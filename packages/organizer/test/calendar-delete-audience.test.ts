@@ -88,6 +88,59 @@ function remove(
   });
 }
 
+describe("dispatching an accepted repeating invitation", () => {
+  const invited = (repeat: string, place: string, invitationMessageId?: string) =>
+    writeCallOf({
+      place,
+      organizer: null,
+      owners: new Set([guest]),
+      access: "owner",
+      to: null,
+      zones,
+      now: Date.UTC(2026, 10, 15),
+      event: null,
+      base: null,
+      act: {
+        kind: "calendar_event_create",
+        eventId: "00000000-0000-4000-8000-000000000001",
+        calendarId: "00000000-0000-4000-8000-000000000002",
+        ...(invitationMessageId && { invitationMessageId }),
+        event: {
+          title: "Weekly reed count",
+          start: { kind: "instant", value: "20261201T100000Z" },
+          end: { kind: "instant", value: "20261201T110000Z" },
+          notes: null,
+          place: null,
+          callLink: null,
+          busy: true,
+          private: false,
+          repeat,
+          invitees: [],
+          alarms: [],
+        },
+      },
+    });
+  const letter = "00000000-0000-4000-8000-000000000003";
+
+  it("sends a weekly series to a calendar server that keeps the editor's repeats", () => {
+    expect(invited("FREQ=WEEKLY;COUNT=3", "caldav:annex.example.invalid", letter)).toMatchObject({
+      kind: "create",
+      draft: { rule: { freq: "WEEKLY", count: 3 } },
+    });
+  });
+
+  it("still refuses a repeat no writer keeps, and an unproven series that is no invitation", () => {
+    expect(invited("FREQ=HOURLY;COUNT=3", "caldav:annex.example.invalid", letter)).toEqual({
+      kind: "refuse",
+      reason: "repeat_unsupported",
+    });
+    expect(invited("FREQ=WEEKLY;COUNT=3", "caldav:annex.example.invalid")).toEqual({
+      kind: "refuse",
+      reason: "repeat_unsupported",
+    });
+  });
+});
+
 describe("dispatching a stored recurring deletion", () => {
   it.each<CalendarRemoveScope>([{ kind: "record" }, { kind: "occurrence", at }, { kind: "following", at }])(
     "requires the confirmed guest for $kind",

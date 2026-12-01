@@ -933,7 +933,8 @@ describe("adding a further mailbox to a standalone install", () => {
     expect(addresses).toEqual(["second@example.org"]);
     /* AND THE ROUTE LEARNS WHICH ROW. Without it every later screen — consent, the window, the
        pull, the summary — would be about whichever mailbox `GET /mailboxes` returns first. */
-    expect(writes()).toEqual([{ next: "#/first-run/add?mailbox=mbx-second", how: "replace" }]);
+    /* It also names the list of mailboxes the run rests on after a connect, the next mailbox a press away. */
+    expect(writes()).toEqual([{ next: "#/first-run/add?mailbox=mbx-second&list=1", how: "replace" }]);
   });
 });
 

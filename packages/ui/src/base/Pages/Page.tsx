@@ -51,6 +51,12 @@ export interface PageProps {
   smaller?: boolean;
   /** Inset the Ohmarchy page on an unfolded phone. */
   foldInset?: boolean;
+  /**
+   * A long list to choose from: the sentence, its line and the buttons stand at the top and stay in the window; the
+   * material, the list, stands under them and scrolls in its own box. One column on every device. It comes after
+   * the answers in the page's order too: the keys meet the answers before the list.
+   */
+  listBelow?: boolean;
 }
 
 /**
@@ -77,6 +83,7 @@ export function Page(props: PageProps) {
     stack,
     smaller,
     foldInset,
+    listBelow,
   } = props;
   const page = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -145,6 +152,7 @@ export function Page(props: PageProps) {
       data-stack={stack ? "" : undefined}
       data-smaller={smaller ? "" : undefined}
       data-fold-inset={foldInset ? "" : undefined}
+      data-list-below={listBelow ? "" : undefined}
     >
       <header className="oh-page-top">
         <span className="oh-page-back">{back}</span>
@@ -161,7 +169,7 @@ export function Page(props: PageProps) {
             </p>
           ))}
         </div>
-        {material ? <div className="oh-page-material">{material}</div> : null}
+        {material && !listBelow ? <div className="oh-page-material">{material}</div> : null}
         {holdsLine ? (
           <div className="oh-page-line">
             {typeof line === "string" ? <span className="oh-page-heavy">{line}</span> : line?.map(linePart)}
@@ -170,6 +178,7 @@ export function Page(props: PageProps) {
           </div>
         ) : null}
         <div className="oh-page-acts">{acts}</div>
+        {material && listBelow ? <div className="oh-page-material">{material}</div> : null}
       </div>
     </main>
   );
