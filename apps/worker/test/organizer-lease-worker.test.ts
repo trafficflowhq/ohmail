@@ -825,7 +825,8 @@ describe("the worker's organizer lease: the states two healthy workers never rea
     expect(await waitFor(async () => fleet.syncs > 0)).toBe(true);
     const before = oursIn(server);
     server.startLyingAboutDeletes();
-    expect(await waitFor(async () => (await rowOf(db, mb.mailboxId)).syncBlockedReason === "meta_undeletable"),
+    // The first refusal waits for the standing claim's next renewal: a quarter of the 60 s window.
+    expect(await waitFor(async () => (await rowOf(db, mb.mailboxId)).syncBlockedReason === "meta_undeletable", 30_000),
       "a folder that takes no delete was never named").toBe(true);
     const syncs = fleet.syncs;
     const claims = oursIn(server);
