@@ -347,6 +347,26 @@ describe("the cutline decides who is still owed a decision", () => {
     expect(seg.waiting[0]!.held.map((h) => h.id).sort()).toEqual(["new1", "old1", "old2"]);
   });
 
+  it("A LETTER IN SPAM BRINGS NOBODY BACK — the server's activity folders, and News as the control", async () => {
+    // Held at the gate since the first import, read, years old: History. Then the provider's Junk
+    // folder is read into Spam and holds a recent unread letter naming the same address.
+    const backlog = [
+      msg({ id: "held1", from: "shop@example.com", folder: "ohmail/Screener", date: OLD }),
+      msg({ id: "old1", from: "shop@example.com", folder: "INBOX", date: OLD }),
+    ];
+    const junk = msg({ id: "junk1", from: "shop@example.com", folder: "ohmail/Quarantine", date: RECENT, unread: true });
+    expect(senderActivity([...backlog, junk], opts).get("shop@example.com")).toBe("dormant");
+    const mirror = await mirrorOf([...backlog, junk]);
+    const p = consentPartition(mirror, opts);
+    expect(p.history.map((m) => m.id).sort()).toEqual(["held1", "old1"]);
+    expect(p.counts.activeUndecidedSenders).toBe(0);
+    expect(screenerSegments(presentationReader(mirror, p), NOW).waiting).toEqual([]);
+
+    // The same letter in News is the sender writing: the whole sender waits again.
+    const news = { ...junk, id: "news1", folder: "ohmail/News" as Folder };
+    expect(senderActivity([...backlog, news], opts).get("shop@example.com")).toBe("active");
+  });
+
   it("the window is a dial, not a constant", async () => {
     const store = await mirrorOf([msg({ id: "x", from: "s@example.com", folder: "INBOX", date: "2026-06-01T09:00:00.000Z" })]);
     // 64 days before NOW: dormant at the default, active at a wider setting.
