@@ -136,6 +136,8 @@ export function SeedReview({
     <Page
       {...(failure === null ? {} : { refusal: [say("seed.errorTitle"), failure] as const })}
       onKeyDown={busy ? undefined : dismissOnEscape}
+      /* The list beside the sentence, scrolling in its own box: the presses stay in the window however long it is. */
+      columns={2}
       line={
         offer.fresh
           ? say("seed.moreLine")
