@@ -10,7 +10,11 @@ import type { MoveTarget } from "../press/actions.js";
  */
 export type PileDropAction = "later" | "aside" | "resurface" | `move:${MoveTarget}`;
 
-export type RailDropTarget = { kind: "pile"; action: PileDropAction } | { kind: "tag"; tagId: string };
+export type RailDropTarget =
+  | { kind: "pile"; action: PileDropAction }
+  | { kind: "tag"; tagId: string }
+  /** One of the person's folders: its id, its mailbox and its path, as the rail's folder rows carry them. */
+  | { kind: "folder"; folderId: string; mailboxId: string; name: string };
 
 /** What travels with a drag: the messages it stands for, and what the ghost says. */
 export interface DragSource {
@@ -41,11 +45,15 @@ const TRIAGE_STATE_OF_ACTION: Record<"later" | "aside" | "resurface", string> = 
  */
 export function dropLegal(
   target: RailDropTarget,
-  messages: ReadonlyArray<Pick<EngineMessage, "folder" | "triage" | "labels">>,
+  messages: ReadonlyArray<Pick<EngineMessage, "folder" | "triage" | "labels"> & { mailboxId?: string }>,
 ): boolean {
   if (messages.length === 0) return false;
   if (target.kind === "tag") {
     return messages.some((m) => !m.labels.includes(target.tagId));
+  }
+  /* A folder takes the letters of its own mailbox that stand elsewhere. */
+  if (target.kind === "folder") {
+    return messages.some((m) => m.mailboxId === target.mailboxId && m.folder !== target.name);
   }
   const action = target.action;
   if (action.startsWith("move:")) {

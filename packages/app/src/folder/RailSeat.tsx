@@ -4,8 +4,10 @@
  * folder opens its place, and is then the shelf's newest used one.
  *
  * THE PINS AND THE FOLDERS USED LAST are kept here for the frame's life only: the device's record of them (two
- * stored keys per account, with sign-out's and the erasure's sweeps) is not built yet, and no row is dragged onto
- * the shelf (the rail takes no drop yet). Both are named in the seat's handover.
+ * stored keys per account, with sign-out's and the erasure's sweeps) is not built yet.
+ *
+ * A LETTER DRAGGED FROM A LIST onto a folder is filed there by the list (the frame's gesture finds the folder's box);
+ * here each folder only says whether it would take it.
  */
 import { useState } from "react";
 import type { FolderAct, FolderEntity } from "@ohmail/wire";
@@ -16,7 +18,9 @@ import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { mailboxAddressCount } from "@ohmail/app-logic/reader";
 import { useMailState } from "@ohmail/app-logic/mail-state";
-import { useFrame } from "../frame/commands.js";
+import { dropLegal } from "@ohmail/app-logic/lists/drag-source";
+import { useDragFeed, useFrame } from "../frame/commands.js";
+import { useSignal } from "../frame/feeds.js";
 import { usePressWhereOn } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
@@ -29,6 +33,8 @@ export function FolderRailSeat() {
   const consent = useConsent();
   const press = usePressWhereOn();
   const rail = useText("rail");
+  /* A letter dragged from a list: each folder that would take it says so, the one under the pointer most. */
+  const dragging = useSignal(useDragFeed());
   const [pinned, setPinned] = useState<readonly string[]>([]);
   const [recent, setRecent] = useState<readonly string[]>([]);
   const summary = host.wires.folderSummary;
@@ -98,7 +104,19 @@ export function FolderRailSeat() {
       open={opened === undefined ? null : shelfKeyOf(opened)}
       visitId={visitId}
       go={go}
-      drag={null}
+      drag={
+        dragging === null
+          ? null
+          : {
+              over:
+                dragging.over?.kind === "folder" ? `${dragging.over.mailboxId}|${dragging.over.name}` : null,
+              takes: (f) =>
+                dropLegal(
+                  { kind: "folder", folderId: f.id, mailboxId: f.mailboxId, name: f.name },
+                  dragging.messages,
+                ),
+            }
+      }
     >
       {!live.ready && live.folders.length === 0 ? (
         <p className="rsub-empty" role="status" aria-busy="true" aria-label={rail("folderLoading")}>

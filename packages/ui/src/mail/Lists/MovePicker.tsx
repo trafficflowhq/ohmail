@@ -35,9 +35,13 @@ export interface MovePickerProps {
   onMove?: (id: string) => void;
 }
 
-/** The Move menu once a person has folders: the app's places first, then the folders of the letter's own mailbox. */
-export function MovePicker(props: MovePickerProps) {
-  const { open, onClose, anchor, label, title, places, find, mailbox, folders, onMove } = props;
+/** The folder half of a Move menu: a line to find a folder, the mailbox where it has to be said, the folders. */
+export function MovePickerFolders({
+  find,
+  mailbox,
+  folders,
+  onMove,
+}: Pick<MovePickerProps, "find" | "mailbox" | "folders" | "onMove">) {
   const enter = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
@@ -45,22 +49,7 @@ export function MovePicker(props: MovePickerProps) {
     if (first) onMove?.(first.id);
   };
   return (
-    <Menu
-      open={open}
-      onClose={onClose}
-      anchor={anchor}
-      avoidReport={props.avoidReport}
-      up={props.up}
-      right={props.right}
-      label={label}
-      title={title}
-    >
-      {places.map((place) => (
-        <MenuItem key={place.id} onPress={() => onMove?.(place.id)}>
-          {place.label}
-        </MenuItem>
-      ))}
-      {find || folders.length ? <MenuRule /> : null}
+    <>
       {find ? (
         <label className="oh-movepicker-find">
           <input
@@ -94,6 +83,31 @@ export function MovePicker(props: MovePickerProps) {
         ))}
       </div>
       {find?.none && !folders.length ? <MenuNote>{find.none}</MenuNote> : null}
+    </>
+  );
+}
+
+/** The Move menu once a person has folders: the app's places first, then the folders of the letter's own mailbox. */
+export function MovePicker(props: MovePickerProps) {
+  const { open, onClose, anchor, label, title, places, find, mailbox, folders, onMove } = props;
+  return (
+    <Menu
+      open={open}
+      onClose={onClose}
+      anchor={anchor}
+      avoidReport={props.avoidReport}
+      up={props.up}
+      right={props.right}
+      label={label}
+      title={title}
+    >
+      {places.map((place) => (
+        <MenuItem key={place.id} onPress={() => onMove?.(place.id)}>
+          {place.label}
+        </MenuItem>
+      ))}
+      {find || folders.length ? <MenuRule /> : null}
+      <MovePickerFolders find={find} mailbox={mailbox} folders={folders} onMove={onMove} />
     </Menu>
   );
 }

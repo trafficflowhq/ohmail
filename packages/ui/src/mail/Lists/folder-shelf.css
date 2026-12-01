@@ -15,6 +15,11 @@
     flex: 0 1 auto;
   }
 
+  /* The box a dragged letter finds a folder by draws nothing of its own. */
+  .oh-foldershelf-target {
+    display: contents;
+  }
+
   .oh-foldershelf-row {
     display: flex;
     align-items: center;

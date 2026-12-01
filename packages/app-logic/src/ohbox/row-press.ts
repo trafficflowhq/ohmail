@@ -53,6 +53,8 @@ export function ohboxDrag(
   };
 
   const onRailDrop = (target: RailDropTarget, source: DragSource): void => {
+    /* A folder drop is the folder's own move (the seat's): it reaches no pile verb. */
+    if (target.kind === "folder") return;
     if (target.kind === "tag") {
       onDropTag?.(source.ids, target.tagId);
       if (source.selection) clearPicked();

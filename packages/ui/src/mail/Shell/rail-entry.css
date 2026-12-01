@@ -269,12 +269,20 @@
     white-space: nowrap;
   }
 
-  /* The note starts where a smaller entry's name starts. */
-  .oh-railnote {
+  /* The note starts where a smaller entry's name starts, whichever sheet came first (a text's own reset is plain). */
+  .oh-railnote,
+  .oh-text.oh-railnote {
     --oh-railnote-lead: calc(var(--s3) + var(--oh-railentry-sign) + var(--oh-railentry-gap));
 
     padding: 0 var(--s3) 0 var(--oh-railnote-lead);
     overflow: hidden;
+  }
+
+  /* What a typed name meets is said whole, on a second line where it needs one. */
+  .oh-railfield + .oh-railnote {
+    height: auto;
+    min-height: var(--h-s);
+    white-space: normal;
   }
 
   .oh-railfield {

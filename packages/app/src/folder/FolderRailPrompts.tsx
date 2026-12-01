@@ -4,7 +4,7 @@ import type { FolderAct, FolderEntity } from "@ohmail/wire";
 import { folderCommands } from "@ohmail/app-logic/folder";
 import { folderLeafOf, folderParentOf } from "@ohmail/app-logic/lists/folders";
 import { Button, cssRect, Dialog, Menu, MenuItem, MenuRule, RefusalLine } from "@ohmail/ui/base";
-import { TextField } from "@ohmail/ui/text-field";
+import { RailField } from "@ohmail/ui/mail";
 import type { FolderSummaryWire } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
 import type { FolderRailShelf, FolderRailEdits, NameEdit } from "./FolderRail.js";
@@ -148,46 +148,32 @@ export function FolderRailPrompts({
   );
 }
 
+/** The rail's line a folder's name is typed into: where New folder stood, with the folder's sign before it. */
 export function folderNameForm({
   edit,
   rail,
-  nameProblem,
+  problem,
   commit,
-  change,
   close,
 }: {
   edit: NameEdit;
   rail: Text;
-  nameProblem: string | null;
-  commit: () => void;
-  change: (value: string) => void;
+  problem: (name: string) => string | undefined;
+  commit: (name: string) => void;
   close: () => void;
 }) {
+  const words = rail(edit.folder ? "folderRenamePlaceholder" : "folderNamePlaceholder");
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        commit();
-      }}
-    >
-      <TextField
-        shape="line"
-        autoFocus
-        aria-label={rail(edit.folder ? "folderRenamePlaceholder" : "folderNamePlaceholder")}
-        value={edit.value}
-        onChange={(event) => {
-          change(event.target.value);
-        }}
-        onFocusLeft={close}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }}
-      />
-      {nameProblem ? <RefusalLine alert>{nameProblem}</RefusalLine> : null}
-    </form>
+    <RailField
+      key={edit.folder?.id ?? `${edit.mailbox}|${edit.parent ?? ""}`}
+      label={words}
+      placeholder={words}
+      icon="folder"
+      value={edit.value}
+      problem={problem}
+      onCommit={commit}
+      onCancel={close}
+    />
   );
 }
 

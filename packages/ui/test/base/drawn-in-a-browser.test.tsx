@@ -46,6 +46,7 @@ import {
   Doorbell,
   FigureLine,
   FigureTable,
+  FolderFold,
   FolderShelf,
   GroupHeading,
   ListHead,
@@ -56,7 +57,9 @@ import {
   MessageHead,
   MonthRail,
   MovePicker,
+  Rail,
   RailEntry,
+  RailField,
   ReadingHead,
   ReadingLine,
   ReadSquares,
@@ -5436,6 +5439,140 @@ describe("the parts a screen stands side by side, under a finger", () => {
       expect(stood.walked).toBeGreaterThanOrEqual(6);
       expect(stood.outside).toEqual([]);
       expect(stood.taken).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("the rail's folders, many of them", () => {
+  const tree = Array.from({ length: 14 }, (_, i) => ({
+    id: `f${i}`,
+    name: `Folder ${i}`,
+    depth: i % 3 === 2 ? 1 : 0,
+  }));
+  const rail = (
+    <div style={{ height: 520, display: "flex", flexDirection: "column", width: 248 }}>
+      <Rail
+        label="Places"
+        groups={[
+          <RailEntry key="o" kind="place" icon="ohbox">
+            Ohbox
+          </RailEntry>,
+          <FolderShelf
+            key="f"
+            label="Folders"
+            expanded
+            folders={[]}
+            all={{ name: "All folders", label: "All folders", expanded: true }}
+          >
+            <FolderFold label="All folders" groups={[{ folders: tree, add: { label: "New folder" } }]} />
+          </FolderShelf>,
+          <RailEntry key="h" kind="place" icon="history">
+            History
+          </RailEntry>,
+          <RailEntry key="s" kind="place" icon="settings">
+            Settings
+          </RailEntry>,
+        ]}
+      />
+    </div>
+  );
+
+  it.each(["paper", "ohmarchy"] as const)(
+    "in %s: the rail scrolls up and down with the wheel while the pointer stands over the open tree, at any point",
+    async (face) => {
+      const got = await opened(rail, { entry: "mail", face }, async (tab) => {
+        const at = () => tab.evaluate(() => Math.round(document.querySelector(".oh-rail-scroll")!.scrollTop));
+        const box = (await tab.locator(".oh-folderfold-scroll").boundingBox())!;
+        await tab.mouse.move(box.x + 60, box.y + 40);
+        const start = await at();
+        await tab.mouse.wheel(0, 40);
+        await tab.waitForTimeout(100);
+        const down = await at();
+        await tab.mouse.wheel(0, 4000);
+        await tab.waitForTimeout(100);
+        const bottom = await at();
+        const end = await tab.evaluate(() => {
+          const el = document.querySelector(".oh-rail-scroll")!;
+          return el.scrollHeight - el.clientHeight;
+        });
+        const tree2 = (await tab.locator(".oh-folderfold-scroll").boundingBox())!;
+        await tab.mouse.move(tree2.x + 60, Math.max(tree2.y + 10, 200));
+        await tab.mouse.wheel(0, -60);
+        await tab.waitForTimeout(100);
+        const up = await at();
+        return { start, down, bottom, end, up };
+      });
+      expect(got.down).toBeGreaterThan(got.start);
+      expect(Math.abs(got.bottom - got.end)).toBeLessThanOrEqual(1);
+      expect(got.up).toBeLessThan(got.bottom);
+    },
+    60_000,
+  );
+
+  it.each(["paper", "ohmarchy"] as const)(
+    "in %s: a new folder's name is typed into a line of the rail, its folder sign where a folder's stands, in line with the folders",
+    async (face) => {
+      const got = await drawn(
+        <div className="oh-rail" style={{ width: 248 }}>
+          <FolderFold
+            label="All folders"
+            groups={[
+              {
+                folders: tree.slice(0, 2),
+                form: (
+                  <RailField
+                    label="Folder name"
+                    placeholder="Folder name"
+                    icon="folder"
+                    value="Folder 1"
+                    problem={() => "A folder with that name already exists."}
+                    onCommit={() => {}}
+                    onCancel={() => {}}
+                  />
+                ),
+              },
+            ]}
+          />
+        </div>,
+        () => {
+          const row = document.querySelector(".oh-folderfold-row .oh-railentry")!;
+          const field = document.querySelector(".oh-railfield")!;
+          const sign = (el: Element) => el.querySelector(".oh-railentry-sign")!.getBoundingClientRect();
+          const input = field.querySelector("input")!;
+          return {
+            high:
+              Math.round(field.getBoundingClientRect().height) ===
+              Math.round(row.getBoundingClientRect().height),
+            signInLine: Math.abs(sign(field).left - sign(row).left) <= 1,
+            wide: field.getBoundingClientRect().width >= row.getBoundingClientRect().width - 1,
+            placeholder: input.placeholder,
+            inside: input.getBoundingClientRect().right <= field.getBoundingClientRect().right + 0.5,
+            /* What the name meets is said whole, starting where the name starts. */
+            noteWhole: (() => {
+              const note = document.querySelector<HTMLElement>(".oh-railnote")!;
+              return (
+                note.scrollWidth <= note.clientWidth + 0.5 && note.scrollHeight <= note.clientHeight + 0.5
+              );
+            })(),
+            noteLead: (() => {
+              const range = document.createRange();
+              range.selectNodeContents(document.querySelector(".oh-railnote")!);
+              return range.getBoundingClientRect().left > field.getBoundingClientRect().left + 8;
+            })(),
+          };
+        },
+        { entry: "mail", face },
+      );
+      expect(got).toEqual({
+        high: true,
+        signInLine: true,
+        wide: true,
+        placeholder: "Folder name",
+        inside: true,
+        noteWhole: true,
+        noteLead: true,
+      });
     },
     60_000,
   );

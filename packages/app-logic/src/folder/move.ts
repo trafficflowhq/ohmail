@@ -150,3 +150,47 @@ export async function moveIntoFolder(
   seam.toastWithUndo(words.moved(folderLeafOf(folder.name)), inverses);
   return true;
 }
+
+/**
+ * Moves several letters into `folder` as one act a person made (a selection dropped on a folder, a Move of the
+ * selection): the letters of the folder's own mailbox that stand elsewhere each get the move every place sends, and
+ * one sentence says where they went, with one Undo for all of them. A refusal is said once; letters a refusal or a
+ * wait for the organizer held back offer no Undo.
+ */
+export async function moveLettersIntoFolder(
+  seam: MovePressSeam,
+  reader: EntityReader,
+  toast: (sentence: string) => void,
+  ids: readonly string[],
+  folder: Pick<FolderEntity, "mailboxId" | "name">,
+  words: FolderMoveWords,
+): Promise<boolean> {
+  const letters = ids.flatMap((id) => {
+    const m = reader.get<EngineMessage>("message", id);
+    return m !== undefined && m.mailboxId === folder.mailboxId && m.folder !== folder.name ? [m] : [];
+  });
+  if (letters.length === 0) return false;
+  if (letters.length === 1) return moveIntoFolder(seam, reader, toast, letters[0]!, folder, words);
+  const mutations: EngineMutation[] = letters.map((m) => ({
+    kind: "move",
+    messageId: m.id,
+    folder: folder.name,
+  }));
+  /* Read before the presses: the way back names the places these presses are about to leave. */
+  const inverses = mutations.flatMap((mutation) => inverseMutations(reader, mutation));
+  const outs = await seam.fileAndRefresh(
+    Promise.all(mutations.map((mutation) => seam.dispatchPress(mutation))),
+  );
+  const refused = outs.find((out) => out.kind === "refused");
+  if (refused?.kind === "refused") {
+    toast(folderMoveRefusal(refused.refusal, folder.name, words));
+    return false;
+  }
+  const waiting = outs.find((out) => out.kind === "queued" && out.wait === "organizer");
+  if (waiting?.kind === "queued") {
+    toast(words.queued(waiting.holder));
+    return false;
+  }
+  seam.toastWithUndo(words.moved(folderLeafOf(folder.name)), inverses);
+  return true;
+}

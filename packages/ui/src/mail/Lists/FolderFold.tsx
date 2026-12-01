@@ -2,7 +2,7 @@ import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from
 import { Icon } from "../../icons/Icon.js";
 import { RailEntry } from "../Shell/RailEntry.js";
 import "./folder-fold.css";
-import { hintedName } from "./FolderShelf.js";
+import { folderTargetOf, hintedName, type FolderTarget } from "./FolderShelf.js";
 
 export interface FoldFolder {
   id: string;
@@ -28,6 +28,8 @@ export interface FoldFolder {
   drop?: "ready" | "over";
   /** It has folders in it: whether they stand, and the name of the control that opens and shuts them. */
   branch?: { expanded: boolean; label: string };
+  /** What a dragged letter dropped on it is filed into. */
+  target?: FolderTarget;
 }
 
 export interface FolderFoldProps {
@@ -92,6 +94,7 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
               <Fragment key={folder.id}>
                 <div
                   className="oh-folderfold-row"
+                  {...folderTargetOf(folder.target)}
                   style={
                     folder.depth
                       ? ({ "--oh-folderfold-depth": Math.min(folder.depth, 5) } as CSSProperties)

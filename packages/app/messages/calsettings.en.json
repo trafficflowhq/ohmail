@@ -25,6 +25,9 @@
         "failed": "Couldn’t check"
       },
       "useCalendar": "Use ohcal",
+      "switchLabel": "The switch to ohcal",
+      "switchHint": "It stands at the top of the sidebar until ohcal is set up. Use ohcal brings it back.",
+      "switchHide": "Hide",
       "add": "Add a calendar account",
       "addAccount": "Add account",
       "none": "No calendar account",

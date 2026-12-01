@@ -25,6 +25,9 @@
         "failed": "Prüfung fehlgeschlagen"
       },
       "useCalendar": "ohcal verwenden",
+      "switchLabel": "Der Wechsel zu ohcal",
+      "switchHint": "Er steht oben in der Seitenleiste, bis ohcal eingerichtet ist. „ohcal verwenden“ bringt ihn zurück.",
+      "switchHide": "Ausblenden",
       "add": "Kalender-Account hinzufügen",
       "addAccount": "Account hinzufügen",
       "none": "Kein Kalender-Account",

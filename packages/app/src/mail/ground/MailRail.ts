@@ -54,21 +54,28 @@ function useAccountLine(): RailFootModel["account"] {
   }, [mailboxes, settings, t, commands, host]);
 }
 
-/** The scheme's one-press switch, where the host stands a theme: to the other of light and dark. */
+/**
+ * The scheme's one-press switch, where the host stands a theme: Light, then Dark, then Auto, which follows the system.
+ * Its sign is the choice that stands (the screen's sign for Auto), and its name says what Auto shows right now.
+ */
 function useSchemeTool(): NonNullable<RailFootModel["tools"]>[number] | null {
-  const t = useText("settings");
+  const t = useText("palette");
   const theme = useOptionalTheme();
   const resolved = theme?.resolved;
+  const preference = theme?.preference;
   const setTheme = theme?.setTheme;
   return useMemo(() => {
-    if (resolved === undefined || setTheme === undefined) return null;
-    const dark = resolved === "dark";
+    if (resolved === undefined || preference === undefined || setTheme === undefined) return null;
+    const next = preference === "light" ? "dark" : preference === "dark" ? "system" : "light";
     return {
-      icon: dark ? "sun" : "moon",
-      label: t(dark ? "themeLight" : "themeDark"),
-      onPress: () => setTheme(dark ? "light" : "dark"),
+      icon: preference === "system" ? "desktop" : preference === "dark" ? "moon" : "sun",
+      label:
+        preference === "system"
+          ? t("themeAutoNow", { scheme: resolved })
+          : t(preference === "dark" ? "themeDark" : "themeLight"),
+      onPress: () => setTheme(next),
     };
-  }, [resolved, setTheme, t]);
+  }, [resolved, preference, setTheme, t]);
 }
 
 /** Where no binding stands above (a foot fed alone): nothing to pull. */
