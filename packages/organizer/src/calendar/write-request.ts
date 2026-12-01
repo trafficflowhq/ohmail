@@ -67,7 +67,7 @@ export type WriteCall =
   | { readonly kind: "remove"; readonly target: WriteTarget }
   | { readonly kind: "answer"; readonly target: WriteTarget; readonly as: string; readonly reply: WriteReply }
   | { readonly kind: "move"; readonly target: WriteTarget; readonly to: string }
-  | { readonly kind: "end"; readonly target: WriteTarget }
+  | { readonly kind: "end"; readonly target: WriteTarget; readonly deleteFollowing?: true }
   /** The days of the series `from` names from its day `from.occurrence` on, made from that series' own component. */
   | {
       readonly kind: "continue"; readonly from: WriteTarget; readonly start: EventTime; readonly end: EventTime; readonly rule: RRule;
@@ -353,9 +353,24 @@ export function writeCallOf(o: {
     return { kind: "refuse", reason: "version_stale" };
   }
   const target: WriteTarget = {
-    ...whole, occurrence: day, ...(o.exception && { exception: o.exception }), ...(personal && { personalSeries: true }),
-    ...(stored !== null && updateAudience && { recurringSeries: true, audience: updateAudience,
-      text: o.event.versionTag === o.base ? whole.text : null }),
+    ...whole,
+    occurrence: day,
+    ...(o.exception && { exception: o.exception }),
+    ...(personal && { personalSeries: true }),
+    ...(deleteAudience && { audience: deleteAudience }),
+    ...(o.seriesCancellation && { seriesCancellation: o.seriesCancellation }),
+    ...(stored !== null &&
+      act.kind === "calendar_event_delete" &&
+      act.scope.kind !== "record" && {
+        recurringSeries: true,
+        text: o.event.versionTag === o.base ? whole.text : null,
+      }),
+    ...(stored !== null &&
+      updateAudience && {
+        recurringSeries: true,
+        audience: updateAudience,
+        text: o.event.versionTag === o.base ? whole.text : null,
+      }),
     ...(checkCancellation && { caldavReadOnly: true, text: null }),
   };
   // A day and the days after it: the series ends before that day. Changed, those days are the second part of the press, a new series.
@@ -364,8 +379,18 @@ export function writeCallOf(o: {
   // takes it as done only where it ends exactly as this press ends it.
   if ("scope" in act && act.scope.kind === "following") {
     const at = /^\d{1,16}$/.test(act.scope.at) ? Number(act.scope.at) : Number.NaN;
-    const ended = stored === null || first === null || !Number.isSafeInteger(at) ? null : endedRule(stored, first, at, o.zones);
-    if (ended === null || unproven(ended, first)) return { kind: "refuse", reason: "repeat_unsupported" };
+    const ended =
+      stored === null || first === null || !Number.isSafeInteger(at)
+        ? null
+        : endedRule(stored, first, at, o.zones);
+    const endedUnproven =
+      ended !== null &&
+      first !== null &&
+      (o.place === "google" || o.place === "microsoft"
+        ? !seriesEditShape(o.place, ended, first, o.zones, o.now)
+        : unproven(ended, first));
+    if (ended === null || first === null || endedUnproven)
+      return { kind: "refuse", reason: "repeat_unsupported" };
     // The days from that day on at a new time: their end moves with the time, which an end in the stretch the zone skips cannot
     // (`untilSkipped`, the door's own reckoning through `continuedSeries`): nothing of the press is sent.
     const cut = first === null ? null : clockOf(first, at, o.zones);
@@ -373,7 +398,11 @@ export function writeCallOf(o: {
     if (series !== null && cut !== null && moved !== null && !sameTime(cut, moved) && untilSkipped(series, o.zones)) {
       return { kind: "refuse", reason: "repeat_unsupported" };
     }
-    return { kind: "end", target: o.event.versionTag === o.base ? target : { ...target, text: null } };
+    return {
+      kind: "end",
+      target: o.event.versionTag === o.base ? target : { ...target, text: null },
+      ...(act.kind === "calendar_event_delete" && { deleteFollowing: true }),
+    };
   }
   switch (act.kind) {
     case "calendar_event_update": {

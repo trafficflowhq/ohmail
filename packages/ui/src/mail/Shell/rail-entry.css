@@ -182,7 +182,8 @@
     display: none;
   }
 
-  .oh-railentry[aria-current="page"] .oh-key {
+  /* Over Ohmarchy's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
+  :root .oh-railentry[aria-current="page"] .oh-key {
     --oh-railentry-on-ink: color-mix(in srgb, var(--on-solid) 22%, transparent);
 
     background: var(--oh-railentry-on-ink);

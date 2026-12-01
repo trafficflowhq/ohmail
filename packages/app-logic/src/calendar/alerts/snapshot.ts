@@ -40,6 +40,7 @@ import type { CalendarEventRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { dayNumberOf, daySpanOf } from "../spans/days.js";
 import { occurrencesIn } from "../window.js";
+import { shownAnswerOf } from "../invitations/model.js";
 import { hueOf } from "../offers.js";
 import { verifiedCallLink } from "../call-link.js";
 import { alertsAhead, noticeClockOf, startMsOf, type AheadInput } from "./ahead.js";
@@ -79,7 +80,12 @@ interface PresentationEvent {
 function waitsForAnswer(record: CalendarEventRecord, own: ReadonlySet<string>): boolean {
   const organizer = record.organizer?.address.trim().toLowerCase() ?? null;
   return (
-    record.myAnswer === "none" && record.status !== "cancelled" && organizer !== null && !own.has(organizer)
+    record.sharedWithoutOrganizer !== true &&
+    record.ownOrganizer !== true &&
+    shownAnswerOf(record) === "none" &&
+    record.status !== "cancelled" &&
+    organizer !== null &&
+    !own.has(organizer)
   );
 }
 

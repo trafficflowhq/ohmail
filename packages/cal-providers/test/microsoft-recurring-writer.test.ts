@@ -611,6 +611,28 @@ describe("Microsoft recurring event edits", () => {
     });
   });
 
+  it("shortens the master when deleting this and following events", async () => {
+    const fixture = graph((method, path) =>
+      method === "PATCH" ? ended : path.endsWith("/master") ? master : occurrence,
+    );
+    const result = await fixture.writer.endSeries(
+      connection,
+      cal,
+      target,
+      { then: null, deleteFollowing: true, mayBeDone: false },
+      signal,
+    );
+    expect(result.ok && result.items.map((item) => item.id)).toEqual([target.id]);
+    expect(fixture.writes()).toEqual([
+      {
+        method: "PATCH",
+        path: "/me/events/master",
+        tag: 'W/"master-1"',
+        body: { recurrence: { pattern, range: { ...range, type: "endDate", endDate: "2026-10-25" } } },
+      },
+    ]);
+  });
+
   it.each([false, true])(
     "only removes a surviving source exception if its exact version still holds (%s)",
     async (changed) => {

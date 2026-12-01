@@ -156,6 +156,22 @@ describe("what the sample holds of the calendar", () => {
     expect([...s.answers]).toEqual([["mine", [1, 1, 0]]]);
     expect([...s.found]).toEqual(["s-1"]);
   });
+
+  it("does not keep a provider-answered invitation in the waiting sample", () => {
+    const record = invitation("answered-elsewhere", "20261118", { mailAnswer: "accepted" });
+    const sample = calendarSampleOf(
+      {
+        events: [held(record)],
+        calendars: [calendarOf()],
+        suggestions: [],
+        ownAddresses: [OWN],
+        zone: ZURICH,
+        zones,
+      },
+      null,
+    );
+    expect(sample.invitations).toEqual(new Set());
+  });
 });
 
 describe("the gate over sync turns: never the person's own change", () => {

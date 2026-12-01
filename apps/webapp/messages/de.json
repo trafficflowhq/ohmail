@@ -7209,6 +7209,7 @@
       "maybe": "vielleicht",
       "overlaps": "überschneidet sich mit {title}",
       "changedElsewhere": "anderswo geändert",
+      "answerReset": "Dieser Termin wurde nach deiner Antwort geändert – antworte erneut",
       "mine": "Meine Fassung",
       "theirs": "Andere Fassung"
     },

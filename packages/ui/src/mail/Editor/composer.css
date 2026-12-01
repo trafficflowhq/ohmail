@@ -317,7 +317,8 @@
     display: inline-flex;
   }
 
-  .oh-composer-format > .oh-button {
+  /* Named with its size: the button's own size and kind rules weigh the same, and the web may load its sheet later. */
+  .oh-composer-format > .oh-button[data-size] {
     --oh-button-pad: 0 var(--s2);
 
     min-width: var(--h-s);

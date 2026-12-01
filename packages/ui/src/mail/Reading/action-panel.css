@@ -124,7 +124,8 @@
     background: var(--hover-ground);
   }
 
-  .oh-actionpanel-verb[data-kind="ink"] > .oh-key {
+  /* Over Ohmarchy's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
+  :root .oh-actionpanel-verb[data-kind="ink"] > .oh-key {
     background: var(--oh-actionpanel-key);
     color: var(--on-solid);
   }

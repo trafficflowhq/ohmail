@@ -269,6 +269,15 @@ describe("the phone's snapshot", () => {
     expect(after.summary?.toAnswer).toBe(0);
   });
 
+  it("does not count a provider-reported answer as waiting", () => {
+    const record = invitation("answered-elsewhere", "20261116", { mailAnswer: "accepted" });
+    const snapshot = snapshotOf([record], { summaryOn: true, summaryAt: 18 * 60 });
+    expect(snapshot.toAnswer).toBe(0);
+    expect(
+      snapshot.days.flatMap((day) => day.events).find((event) => event.eventId === record.id)?.toAnswer,
+    ).toBe(false);
+  });
+
   it("twenty events in a day: twelve listed, all day first, the rest counted", () => {
     const records = [
       ...Array.from({ length: 19 }, (_, i) =>

@@ -195,17 +195,18 @@ describe("an open invite", () => {
     expect(result.current.made).toBeNull();
   });
 
-  it("does not copy a link that another tab revoked", async () => {
+  it("copies in the press, then says when another tab revoked the invite", async () => {
     const door = fakeInvitesDoor({
-      reads: [ok([FOR_RAHEL]), ok([])],
+      reads: [ok([FOR_RAHEL]), ok([FOR_RAHEL]), ok([])],
       makes: [ok({ ...made(), id: FOR_RAHEL.id })],
       copies: [true],
     });
     const { result } = await opened(door);
     await settled(() => result.current.make());
     await settled(() => result.current.copy());
-    expect(door.copied()).toEqual([]);
+    expect(door.copied()).toEqual([LINK]);
     expect(result.current.made).toBeNull();
+    expect(result.current.told).toEqual({ kind: "revoked" });
   });
 });
 

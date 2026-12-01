@@ -217,6 +217,24 @@ describe("editing a Google series", () => {
     },
   );
 
+  it("shortens the master when deleting this and following events", async () => {
+    const g = google();
+    const { occurrence } = carry(false);
+    const from = { ...plantSeries(g), occurrence, audience, recurringSeries: true as const };
+    const result = await g.writer.endSeries(
+      connection,
+      calendar,
+      from,
+      { then: null, deleteFollowing: true, mayBeDone: false },
+      never,
+    );
+    expect(result.ok && result.items.map((item) => item.id)).toEqual([from.id]);
+    expect(mutations(g).map((s) => [s.method, s.url, s.ifMatch])).toEqual([
+      ["PATCH", `${BASE}/${from.id}?sendUpdates=all`, from.version],
+    ]);
+    expect(g.records.get(from.id)?.recurrence).toEqual(["RRULE:FREQ=WEEKLY;UNTIL=20261125T085959Z"]);
+  });
+
   it("rolls back only the returned version of the continuation when Google refuses the end", async () => {
     const g = google({ refuse: (s) => (s.method === "PATCH" ? { status: 412 } : null) });
     const { occurrence, next } = carry(false);

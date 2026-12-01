@@ -131,10 +131,12 @@ const stays = (state: InvitesState): InvitesStepped => ({ state, run: null, then
 function listRead(state: InvitesState, answer: Answer<readonly OpenInvite[]>): InvitesState {
   if (answer.ok) {
     const made = state.made;
+    const disappeared = made?.id !== undefined && !answer.value.some((invite) => invite.id === made.id);
     return {
       ...state,
       invites: answer.value,
-      made: made?.id !== undefined && !answer.value.some((invite) => invite.id === made.id) ? null : made,
+      made: disappeared ? null : made,
+      told: disappeared ? { kind: "revoked" } : state.told,
     };
   }
   const why: GatedRefusal = "said" in answer ? { word: "said", said: answer.said } : { word: "sign_in" };

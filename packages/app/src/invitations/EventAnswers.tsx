@@ -37,15 +37,17 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
   const invitation = (recordId: string) => {
     if (port === NONE || (own === null && !calendarOnly)) return null;
     const record = port.events().find((item) => item.record.id === recordId)?.record;
+    const calendar = record
+      ? host.engine.store.get<CalendarRecord>("calendar", record.calendarId)
+      : undefined;
     if (
       !record ||
       record.heldBack ||
       record.status === "cancelled" ||
-      !invitedByOthers(record, own ?? NO_OWN_ADDRESSES)
+      !calendar?.shown ||
+      !invitedByOthers(record, own ?? NO_OWN_ADDRESSES, calendar)
     )
       return null;
-    const calendar = host.engine.store.get<CalendarRecord>("calendar", record.calendarId);
-    if (!calendar?.shown) return null;
     const connection = host.engine.store.get<CalendarConnectionRecord>(
       "calendar_connection",
       calendar.connectionId,

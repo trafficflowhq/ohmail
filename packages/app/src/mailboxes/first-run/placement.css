@@ -9,6 +9,14 @@
   min-width: 0;
 }
 
+/* Ohmarchy's page is a window of its own measure (the kit's Page sets it); the stage holds it in the middle, as the
+   doors' stage does. */
+:root[data-face="ohmarchy"][data-device="desktop"] .mbx-run {
+  min-height: 100%;
+  align-content: center;
+  justify-items: center;
+}
+
 /* A row of presses, the foot's verbs, and a ticked line with its words: a row that wraps. */
 .mbx-run-acts,
 .mbx-run-row {

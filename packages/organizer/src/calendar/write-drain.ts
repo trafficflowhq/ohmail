@@ -727,7 +727,19 @@ async function carryOut(
         }),
       }, input.signal);
       case "move": return writer.moveEvent === null ? refused("unsupported") : await writer.moveEvent(input.connection, cal, { id: call.to }, { ...call.target, ...(claim.write.attempts > 1 && { retryMove: true }) }, input.signal);
-      case "end": return await writer.endSeries(input.connection, cal, call.target, { then, mayBeDone: claim.mayBeDone, late: claim.late }, input.signal);
+      case "end":
+        return await writer.endSeries(
+          input.connection,
+          cal,
+          call.target,
+          {
+            then,
+            mayBeDone: claim.mayBeDone,
+            late: claim.late,
+            deleteFollowing: call.deleteFollowing,
+          },
+          input.signal,
+        );
       case "continue": return await writer.continueSeries(input.connection, cal, {
         key: { hex: claim.write.id.replaceAll("-", "") }, from: call.from, start: call.start, end: call.end, rule: call.rule,
         change: call.change, event: call.event, requireExisting: call.requireExisting,

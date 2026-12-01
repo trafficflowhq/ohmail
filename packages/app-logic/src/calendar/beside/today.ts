@@ -5,6 +5,7 @@
  */
 import { daySpanOf, type DaySpan } from "../spans/days.js";
 import { hueOf } from "../offers.js";
+import { shownAnswerOf } from "../invitations/model.js";
 import type { ShownOccurrence } from "../window.js";
 import type { ReaderNow, TodayRow } from "./contract.js";
 
@@ -46,7 +47,12 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
     startMinute,
     allDay: span.allDay,
     now: begun && !ended(p, now),
-    toAnswer: o.calendar.access !== "busy" && o.record.myAnswer === "none",
+    toAnswer:
+      o.calendar.access !== "busy" &&
+      o.record.sharedWithoutOrganizer !== true &&
+      o.record.ownOrganizer !== true &&
+      o.record.organizer !== null &&
+      shownAnswerOf(o.record) === "none",
   };
 }
 

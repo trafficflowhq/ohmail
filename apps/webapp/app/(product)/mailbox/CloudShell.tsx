@@ -39,7 +39,6 @@ import { useUserInvites } from "./use-user-invites";
 import { useManageOffer } from "./use-manage-offer";
 import { beginOAuthReturn, noJoinLanding, oauthLandsInJoin, subscribeOAuthOutcome } from "./oauth-return";
 import { completeCalendarOAuth, readCalendarOAuthReturn } from "./calendar-oauth";
-import { CALENDAR_LANDING, shouldRedirectCalendarEntry } from "./calendar-entry";
 import { useCloudFirstRun } from "./useCloudFirstRun";
 import { useFirstPaintGate } from "./useFirstPaintGate";
 import { useSignedOutElsewhere } from "./useSignedOutElsewhere";
@@ -153,19 +152,6 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * is what stops the hydration mismatch `useDemoMode` exists to prevent.
    */
   const resolvedDemo = useResolvedDemoModeFrom(demo);
-  /** Anonymous managed-cloud calendar links belong on the public ohcal page. The fragment is
-   * browser-only, so this check runs beside the existing session classifier after hydration. */
-  useEffect(() => {
-    if (resolvedDemo || SELF_HOST_BUILD || !apiConfigured() || !isCalendarFragment(window.location.hash)) return;
-    let live = true;
-    void resolveOwnerOutcome().then((outcome) => {
-      const owner = outcome.kind === "owner" ? outcome.accountId : outcome.kind === "none" ? null : undefined;
-      if (live && owner !== undefined && shouldRedirectCalendarEntry({
-        managedCloud: !SELF_HOST_BUILD && apiConfigured(), fragment: window.location.hash, owner,
-      })) window.location.assign(CALENDAR_LANDING);
-    });
-    return () => { live = false; };
-  }, [resolvedDemo]);
   useEffect(() => {
     if (!resolvedDemo) discardLegacyDeviceSignIn();
   }, [resolvedDemo]);

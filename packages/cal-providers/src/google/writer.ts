@@ -1393,6 +1393,73 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     },
 
     async endSeries(c, cal, target, req, signal) {
+      if (req.deleteFollowing) {
+        if (!target.recurringSeries || target.occurrence === null || req.then !== null)
+          return refused("repeat_unsupported");
+        const events = eventsOf(cal);
+        const masterId = segment(target.id);
+        if (events === null || masterId === null) return refused("not_found");
+        const signedIn = await bearerOf(c, signal);
+        if (!signedIn.ok) return signedIn;
+        const { token } = signedIn;
+        const master = await readEvent(token, events, target.id, signal);
+        if ("ok" in master) return master;
+        if (!seriesHead(master, target)) return refused("version_stale");
+        const split = splitBoundary(master, target);
+        if (split === null) {
+          if (req.late) return refused("version_stale");
+          const first = master.item.event.start;
+          const cut = first === null ? null : scheduledDay(target.occurrence, first);
+          if (
+            first === null ||
+            cut === null ||
+            momentOrUtc(cut, deps.zones) !== momentOrUtc(first, deps.zones)
+          )
+            return refused("repeat_unsupported");
+          return this.remove(c, cal, { ...target, occurrence: null }, signal);
+        }
+        if (split.trimmed) return req.mayBeDone ? answered([master.item]) : refused("version_stale");
+        if (req.late) return refused("version_stale");
+        if (!split.hasDay) return refused("version_stale");
+        if (!sendableTag(master.item.version)) return refused("version_unknown");
+        const reviewed = target.exception
+          ? await readReviewedException(token, events, master, target, signal)
+          : null;
+        if (reviewed !== null && "ok" in reviewed) return reviewed;
+        const res = await send(
+          token,
+          "PATCH",
+          `${events}/${masterId}?${NOTIFY}`,
+          { recurrence: [`RRULE:${formatRRule(split.ended)}`] },
+          signal,
+          { kind: "unchanged", tag: master.item.version },
+        );
+        if ("ok" in res) return res;
+        if (res.status === 412) return refused("version_stale");
+        if (res.status !== 200) return refusalOf(res, "event_gone");
+        const ended = itemOf(res);
+        if (
+          ended?.item?.kind !== "upsert" ||
+          ended.item.id !== target.id ||
+          !splitBoundary(ended as HeldEvent, target)?.trimmed
+        )
+          return refused("unavailable");
+        if (reviewed === null) return wrote([ended.item]);
+        const child = segment(reviewed.item.id);
+        if (child === null) return refused("version_stale");
+        const removed = await send(token, "DELETE", `${events}/${child}?${NOTIFY}`, null, signal, {
+          kind: "unchanged",
+          tag: reviewed.item.version,
+        });
+        if ("ok" in removed) return removed;
+        if (
+          removed.status === 404 ||
+          removed.status === 410 ||
+          (removed.status >= 200 && removed.status < 300)
+        )
+          return wrote([ended.item, { kind: "gone", id: reviewed.item.id }]);
+        return removed.status === 412 ? refused("version_stale") : refusalOf(removed, "event_gone");
+      }
       if (!target.recurringSeries || target.occurrence === null || req.then === null)
         return refused("repeat_unsupported");
       const events = eventsOf(cal);
