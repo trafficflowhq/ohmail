@@ -3883,6 +3883,7 @@
     "elsewhereSayStopped": "{name} stopped organizing this one.",
     "organizeLast": "Organize the last <window></window>.",
     "organizeAll": "Organize <window></window>.",
+    "organizeConnectedNote": "ohmail will organize the mailboxes listed here.",
     "nothingMoves": "Nothing moves until you agree.",
     "countMessage": "message",
     "countMessages": "messages",

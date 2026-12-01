@@ -1,19 +1,107 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Counters, Menu, MenuItem, Page, Slot, Tag } from "@ohmail/ui/base";
-import { SettingNote } from "@ohmail/ui/mail";
+import { SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { decisionCountSentence, type WindowChoice } from "@ohmail/app-logic/mailboxes/first-run/rules";
+import type { FirstRunDecisionCount } from "@ohmail/app-logic/doors/first-run-host";
+import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
 import { SaidWith } from "../../text/Said.js";
 import { useLocale, useText } from "../../text/index.js";
+import { DoorSheet } from "../../doors/stage/DoorSheet.js";
 import { FolderMap, HolderWait } from "./Consent.js";
 import { Next, StepForm, refusalOf, stepTop, type StepProps } from "./parts.js";
 import { RUNGS } from "./words.js";
+
+function BulkMailboxes({
+  rows,
+  ids,
+  counts,
+  say,
+  number,
+}: {
+  rows: StepProps["run"]["rows"];
+  ids: readonly MailboxId[];
+  counts: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>;
+  say: StepProps["say"];
+  number: Intl.NumberFormat;
+}): ReactNode {
+  return (
+    <DoorSheet kind="facts">
+      <SettingLine.Table>
+        {(rows ?? [])
+          .filter((row) => ids.includes(row.id))
+          .map((row) => (
+            <SettingLine
+              key={row.id}
+              dense
+              label={row.address}
+              value={
+                counts.get(row.id) === null || counts.get(row.id) === undefined
+                  ? "—"
+                  : `${number.format(counts.get(row.id)!.letters)} ${say(
+                      counts.get(row.id)!.letters === 1
+                        ? "onboarding.countMessage"
+                        : "onboarding.countMessages",
+                    )}`
+              }
+            />
+          ))}
+      </SettingLine.Table>
+    </DoorSheet>
+  );
+}
+
+function WindowCounts({
+  bulkCount,
+  exact,
+  count,
+  history,
+  number,
+  say,
+}: {
+  bulkCount: boolean;
+  exact: boolean;
+  count: FirstRunDecisionCount | null;
+  history: number | null;
+  number: Intl.NumberFormat;
+  say: StepProps["say"];
+}): ReactNode {
+  return (
+    <div role="status" aria-atomic="true">
+      {!bulkCount && exact ? (
+        <Counters
+          rows={[
+            {
+              figure: number.format(count!.letters),
+              words: say(count!.letters === 1 ? "onboarding.countMessage" : "onboarding.countMessages"),
+              end: "none",
+            },
+            {
+              figure: number.format(count!.senders),
+              words: say(count!.senders === 1 ? "onboarding.countSender" : "onboarding.countSenders"),
+              end: "none",
+            },
+            {
+              figure: history === null ? "—" : number.format(history),
+              words: say("onboarding.countHistory"),
+              end: "none",
+            },
+          ]}
+        />
+      ) : bulkCount || count === null ? null : (
+        <p className="mbx-run-status">
+          {decisionCountSentence((key, values) => say(`onboarding.${key}`, values), count)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function Window({ run, say }: StepProps): ReactNode {
   const { agree, wait, writes } = run;
   const onboarding = useText("onboarding");
   const locale = useLocale();
   const number = new Intl.NumberFormat(locale);
-  const count = agree.count;
+  const count = run.bulk && (run.rows?.length ?? 0) > 1 ? null : agree.count;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const title = say("onboarding.windowTitle");
@@ -26,12 +114,13 @@ export function Window({ run, say }: StepProps): ReactNode {
           ? "onboarding.win90"
           : "onboarding.win180";
   const name = say(word);
+  const bulkCount = run.bulk && (run.rows?.length ?? 0) > 1;
   const exact = count !== null && count.complete && count.mirrored && count.total === count.letters;
-  const blocked = wait.awaiting || writes.busy;
+  const blocked = wait.awaiting || writes.busy || (run.bulk && !agree.countsReady);
   const { historyCount } = run.about;
   const [preview, setPreview] = useState<{ window: WindowChoice; count: number | null } | null>(null);
   useEffect(() => {
-    if (!exact || historyCount === undefined) return;
+    if (bulkCount || !exact || historyCount === undefined) return;
     let current = true;
     void historyCount(agree.win).then((count) => {
       if (current) setPreview({ window: agree.win, count });
@@ -39,17 +128,32 @@ export function Window({ run, say }: StepProps): ReactNode {
     return () => {
       current = false;
     };
-  }, [exact, historyCount, agree.win]);
+  }, [bulkCount, exact, historyCount, agree.win]);
   const history = preview?.window === agree.win ? preview.count : null;
   return (
     <StepForm run={run} submit={run.acts.agree}>
       <Page
         {...stepTop(run, say, { back: true })}
         columns={2}
-        trail={run.mailbox === null ? undefined : <Tag wrap>{run.mailbox.address}</Tag>}
+        trail={run.bulk || run.mailbox === null ? undefined : <Tag wrap>{run.mailbox.address}</Tag>}
         line={run.facts.mailbox?.organizeConsentedAt ? undefined : [{ note: say("onboarding.nothingMoves") }]}
         refusal={refusalOf(run, say)}
-        material={<FolderMap say={say} history={agree.win !== "all"} />}
+        material={
+          run.bulk ? (
+            <div className="mbx-run-material">
+              <BulkMailboxes
+                rows={run.rows}
+                ids={run.agreementMailboxIds}
+                counts={agree.mailboxCounts}
+                say={say}
+                number={number}
+              />
+              <FolderMap say={say} history={agree.win !== "all"} />
+            </div>
+          ) : (
+            <FolderMap say={say} history={agree.win !== "all"} />
+          )
+        }
         acts={
           <Next label={say(writes.busy ? "onboarding.agreeing" : "onboarding.agree")} disabled={blocked} />
         }
@@ -70,6 +174,7 @@ export function Window({ run, say }: StepProps): ReactNode {
             ),
           })}
         />
+        {run.bulk ? <SettingNote>{say("onboarding.organizeConnectedNote")}</SettingNote> : null}
         <Menu anchor={anchor} open={open} label={title} onClose={() => setOpen(false)}>
           {RUNGS.map(({ value, label }) => (
             <MenuItem
@@ -85,33 +190,14 @@ export function Window({ run, say }: StepProps): ReactNode {
             </MenuItem>
           ))}
         </Menu>
-        <div role="status" aria-atomic="true">
-          {exact ? (
-            <Counters
-              rows={[
-                {
-                  figure: number.format(count.letters),
-                  words: say(count.letters === 1 ? "onboarding.countMessage" : "onboarding.countMessages"),
-                  end: "none",
-                },
-                {
-                  figure: number.format(count.senders),
-                  words: say(count.senders === 1 ? "onboarding.countSender" : "onboarding.countSenders"),
-                  end: "none",
-                },
-                {
-                  figure: history === null ? "—" : number.format(history),
-                  words: say("onboarding.countHistory"),
-                  end: "none",
-                },
-              ]}
-            />
-          ) : count === null ? null : (
-            <p className="mbx-run-status">
-              {decisionCountSentence((key, values) => say(`onboarding.${key}`, values), count)}
-            </p>
-          )}
-        </div>
+        <WindowCounts
+          bulkCount={bulkCount}
+          exact={exact}
+          count={count}
+          history={history}
+          number={number}
+          say={say}
+        />
         <SettingNote>{say("onboarding.windowLater")}</SettingNote>
         {run.pull.reconnecting ? <Tag>{say("onboarding.pullReconnecting")}</Tag> : null}
         {wait.awaiting ? <HolderWait run={run} say={say} /> : null}

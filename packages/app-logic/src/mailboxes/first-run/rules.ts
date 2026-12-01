@@ -179,31 +179,39 @@ export function holderName(facts: OnboardingFacts): string | null {
   return by.name && by.name.trim() ? by.name : null;
 }
 
+/** What a row says of the organize decision, as far as these rules read it. */
+interface DecisionRow<Id extends string> {
+  readonly id: Id;
+  readonly status?: string | null;
+  readonly organizeConsentedAt?: string | null;
+  readonly organizedBy?: unknown;
+  readonly organizerChecked?: boolean;
+}
+
 /**
- * THE NEXT MAILBOX A FIRST RUN ASKS ABOUT, after an Agree: the first connected mailbox nobody decided about, or `null`
- * when every one has its answer. A person who connected several before agreeing is asked about each in one sitting,
- * each with its own count and its own press, so none is left connected and unorganized when setup closes. It only
- * says where the run goes next: nothing is written for that mailbox until its own Agree, and its own run asks what
- * its facts call for. Never one with its answer (`skip` names the ones this launch just stored), one whose read named
- * a holder or did not say who holds it, or one the lease has not been read for: those keep their own question.
+ * A CONNECTED MAILBOX NOBODY DECIDED ABOUT: no answer stored, a read that said nobody holds it, and the lease read.
+ * The one predicate for the mailboxes a first run's shared Agree names and for the one the run asks about next: one
+ * with its answer, one whose read named a holder or did not say who holds it, or one the lease has not been read for
+ * keeps its own question.
+ */
+export function undecided(r: DecisionRow<string>): boolean {
+  return (
+    r.status !== "disabled" &&
+    !r.organizeConsentedAt &&
+    r.organizedBy === null &&
+    r.organizerChecked !== false
+  );
+}
+
+/**
+ * THE NEXT MAILBOX A FIRST RUN ASKS ABOUT, after an Agree: the first connected mailbox nobody decided about
+ * ({@link undecided}), or `null` when every one has its answer, so none is left connected and unorganized when setup
+ * closes. It only says where the run goes next: nothing is written for that mailbox until its own Agree, and its own
+ * run asks what its facts call for. `skip` names the ones this launch just stored.
  */
 export function nextUndecided<Id extends string>(
-  rows: readonly {
-    readonly id: Id;
-    readonly status?: string | null;
-    readonly organizeConsentedAt?: string | null;
-    readonly organizedBy?: unknown;
-    readonly organizerChecked?: boolean;
-  }[],
+  rows: readonly DecisionRow<Id>[],
   skip: (id: Id) => boolean,
 ): Id | null {
-  const next = rows.find(
-    (r) =>
-      !skip(r.id) &&
-      r.status !== "disabled" &&
-      !r.organizeConsentedAt &&
-      r.organizedBy === null &&
-      r.organizerChecked !== false,
-  );
-  return next?.id ?? null;
+  return rows.find((r) => !skip(r.id) && undecided(r))?.id ?? null;
 }
