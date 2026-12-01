@@ -345,6 +345,8 @@ export interface NewPlan {
   sensitivity: SensitivityResult;
   arrivalLocator: NativeLocator;
   desired: string;
+  /** The provider folder that already satisfies a Spam placement without an ohmail move. */
+  satisfiedBy?: string;
   snippet: string;
   /**
    * The honest arrival — `Change.internalDate`, the IMAP server's own receive time, `null` where
@@ -1304,7 +1306,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
      * may NOT do is force `INBOX`: that is a MOVE. `seen` is the SERVER's flag: a reader claiming
      * mail unread would mark somebody's archive unread in every other client.
      */
-    if (deps.readerMode === true) {
+    if (deps.readerMode === true && !change.junk) {
       return {
         outcome: "new",
         new: {
@@ -1325,7 +1327,8 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       };
     }
 
-    if (change.passive) {
+    if (change.junk || change.passive) {
+      const desired = change.junk ? "ohmail/Quarantine" : arrivalLocator.folder;
       return {
         outcome: "new",
         new: {
@@ -1333,7 +1336,8 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           dedupKey: key,
           sensitivity,
           arrivalLocator,
-          desired: arrivalLocator.folder,
+          desired,
+          ...(change.junk ? { satisfiedBy: arrivalLocator.folder } : {}),
           snippet: bodySnippet(normalized),
           arrivedAt: change.internalDate ?? null,
           seen: change.seen ?? false,
@@ -1889,6 +1893,7 @@ export async function newFolderStateOf(p: NewPlan, deps: Pick<CommitDeps, "repo"
     // The `?? "external"` is the branch `change.passive` and the import hold take, and it is
     // pinned by a control of its own rather than left to this operator.
     lastSetBy: p.passive ? (p.adoption ?? "external") : "us",
+    ...(p.satisfiedBy === undefined ? {} : { satisfiedBy: p.satisfiedBy }),
     // AN ANSWER THE GATE ADMITTED IS DECIDED FOR THIS LETTER: a later letter from the address waits
     // at the gate without pulling it back, and no decision about the sender moves it. So is a letter
     // filed on arrival: a client neither forecasts a rule's walk moving it nor counts it as ohmail's filing.
@@ -1899,7 +1904,7 @@ export async function newFolderStateOf(p: NewPlan, deps: Pick<CommitDeps, "repo"
 
 /** The optimistic `move` delta a NEW plan owes, or null when it stays where it arrived. */
 export function newMoveDeltaOf(p: NewPlan, accountId: string, messageId: string): RepoChangeInput | null {
-  return p.desired === p.arrivalLocator.folder ? null : {
+  return p.satisfiedBy !== undefined || p.desired === p.arrivalLocator.folder ? null : {
     accountId, entityType: "message", entityId: messageId, op: "move",
     meta: { from: p.arrivalLocator.folder, to: p.desired },
   };
@@ -2172,7 +2177,8 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     await repo.recordChanges(deltas, deps.mailboxMustBeLive);
 
     const action: ReconcileAction =
-      p.desired === p.arrivalLocator.folder ? { type: "none" } : { type: "move", to: p.desired };
+      p.satisfiedBy !== undefined || p.desired === p.arrivalLocator.folder
+        ? { type: "none" } : { type: "move", to: p.desired };
     return { outcome: "new", messageId: stored.id, action };
   }
 
