@@ -159,7 +159,27 @@ export function draftRepeatSupported(
   zones: ZoneSource,
   nowMs: number,
 ): boolean {
-  const shape = draftRepeatShape(rule, start, zones, nowMs);
+  return draftShapeSupported(place, rule, start, zones, draftRepeatShape(rule, start, zones, nowMs));
+}
+
+/** An invited series in a shape the editor writes. An invitation may also give its start in UTC. */
+export function invitedRepeatSupported(
+  place: ProofPlace | null,
+  rule: RRule,
+  start: EventTime,
+  zones: ZoneSource,
+  nowMs: number,
+): boolean {
+  return draftShapeSupported(place, rule, start, zones, draftRepeatShape(rule, start, zones, nowMs, true));
+}
+
+function draftShapeSupported(
+  place: ProofPlace | null,
+  rule: RRule,
+  start: EventTime,
+  zones: ZoneSource,
+  shape: DraftRepeatShape | null,
+): boolean {
   return (
     shape !== null &&
     repeatShapesForDraft(place).includes(shape) &&

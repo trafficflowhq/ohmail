@@ -127,6 +127,7 @@
     "syncRunning": "Syncing now",
     "syncFirstPending": "No mail yet — added {when}",
     "syncQueued": "Sync queued",
+    "syncCheckRequested": "Mailbox check requested.",
     "syncError": "Sync failed",
     "syncNow": "Sync now",
     "err_auth": "Sync failed — the mailbox rejected the password.",

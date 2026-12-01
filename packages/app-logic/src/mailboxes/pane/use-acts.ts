@@ -56,7 +56,7 @@ export function useActs(input: ActsInput): Acts {
   const [releasing, setReleasing] = useState<ReadonlySet<string>>(() => new Set());
   const [releaseFor, setReleaseFor] = useState<MailboxId | null>(null);
 
-  /** Ask the worker to re-scan: nothing is synced when this answers, so the row says so until it is. */
+  /** Ask the worker to sync and acknowledge a queued reader check. */
   const resync = useCallback(
     (id: MailboxId): void => {
       lines.clear();
@@ -64,6 +64,9 @@ export function useActs(input: ActsInput): Acts {
       const mine = list.wins();
       void wire.resync(id).then(async (answer) => {
         if (answer.ok) {
+          if (answer.value?.readOnlyCheck && mine.publish()) {
+            lines.tell({ said: { key: "syncCheckRequested" } });
+          }
           await list.refresh();
           refreshMailState();
           if (list.alive.current) setQueued(leaving(id));

@@ -2212,10 +2212,18 @@ export class MailboxService {
     });
   }
 
-  async requestResync(ctx: ServiceContext, id: string): Promise<void> {
+  /** Returns whether the request queued an ordinary check for a read-only mailbox. */
+  async requestResync(ctx: ServiceContext, id: string, opts: { pullForReader?: boolean } = {}): Promise<boolean> {
+    const row = await this.ownedRow(ctx, id);
+    if (opts.pullForReader && row.organizerRole === "reader") {
+      const queued = await this.queuePull(ctx, id);
+      if (queued.length === 0) {
+        throw new ServiceError("conflict", 409, "This mailbox cannot be checked right now.");
+      }
+      return true;
+    }
     // Force a reconcile pass. Clearing each folder's CONDSTORE cursor + delta_token
     // makes the worker re-scan from scratch on its next cycle (durable marker).
-    await this.ownedRow(ctx, id); // 404 if not owned
     /**
      * A reader does not re-sync a mailbox it does not organize (mail 0083). This nulls every
      * folder's `highestmodseq` and delta token, making the next cycle walk the mailbox from
@@ -2229,6 +2237,7 @@ export class MailboxService {
     await asTx(ctx).update(mailboxFolders)
       .set({ highestmodseq: null, deltaToken: null, updatedAt: ctx.now() })
       .where(eq(mailboxFolders.mailboxId, id));
+    return false;
   }
 
   /** Settings → Mailboxes' waiting filings — `mailbox-filings.ts`. */
@@ -2398,16 +2407,34 @@ export class MailboxService {
      */
     fetching: FetchingDTO | null;
   }> {
-    // Ring the worker's doorbell for every connected mailbox — the "Pull new mail" server half
-    // (mail 0049). NOT {@link requestResync}: a resync clears every CONDSTORE cursor and re-walks
-    // the mailbox — the heaviest thing a POST can ask; this stamps one nullable column and the kick
-    // scan serves one ORDINARY bounded batch out of turn. The rate limit lives in the UPDATE's
+    const rows = await this.queuePull(ctx);
+    const newest = rows.reduce<string | null>(
+      (acc, r) => (acc === null || r.requestedAt > acc ? r.requestedAt : acc), null,
+    );
+    // The rows' own rule, over all of the account's rows: a mailbox in error is fetched and is not
+    // rung above, and an account with nothing to fetch is told nothing.
+    const standing = await this.standingFor(ctx);
+    const all = standing
+      ? await ctx.db.select({ status: mailboxes.status, syncBlockedReason: mailboxes.syncBlockedReason })
+        .from(mailboxes).where(eq(mailboxes.accountId, ctx.accountId))
+      : [];
+    return {
+      requested: rows.length,
+      requestedAt: newest ?? ctx.now().toISOString(),
+      mailboxes: rows,
+      fetching: fetchingFor(standing, all),
+    };
+  }
+
+  /** Queue a bounded check for all connected mailboxes or one Settings row. */
+  private async queuePull(ctx: ServiceContext, mailboxId?: string): Promise<Array<{ id: string; requestedAt: string }>> {
+    // The kick scan serves one ordinary bounded batch out of turn. The rate limit lives in the UPDATE's
     // predicate: a stamp younger than {@link MailboxService.PULL_MIN_GAP_MS} is left standing — the
     // column IS the state. One transaction, row locks first, DB clock throughout: PER MAILBOX (a
     // young stamp keeps its own bar); ATOMIC against the kick's compare-and-clear; the DATABASE's
     // clock on both sides, so no host or client wall clock enters the comparison.
     const gapSeconds = MailboxService.PULL_MIN_GAP_MS / 1000;
-    const rows = await asTx(ctx).transaction(async (tx) => {
+    return asTx(ctx).transaction(async (tx) => {
       // Lock the account's connected rows so the kick pass's compare-and-clear serializes with
       // this stamp — the set is single digits and the clear is one row-keyed UPDATE, so the hold
       // is microseconds. The wire form is fixed ISO-8601 UTC, made HERE from the instant itself:
@@ -2426,11 +2453,22 @@ export class MailboxService {
        * it for a re-derived predicate would stamp a mailbox connected mid-statement without
        * reporting it. IN ID ORDER: a Screener press takes the account's rows so, and in this
        * scan's order the two met crosswise (40P01). */
+      // A Settings retry may queue a failed connection without releasing its backoff.
+      const eligible = mailboxId === undefined
+        ? eq(mailboxes.status, "connected")
+        : and(eq(mailboxes.id, mailboxId), or(
+            eq(mailboxes.status, "connected"),
+            and(eq(mailboxes.status, "error"), or(
+              eq(mailboxes.errorCode, "connect"),
+              eq(mailboxes.errorCode, "timeout"),
+              eq(mailboxes.errorCode, "sync"),
+            )),
+          ));
       const mine = await dialect(ctx.db).forUpdate(tx.select({
         id: mailboxes.id,
         standing: mailboxes.syncRequestedAt,
       }).from(mailboxes)
-        .where(and(eq(mailboxes.accountId, ctx.accountId), eq(mailboxes.status, "connected")))
+        .where(and(eq(mailboxes.accountId, ctx.accountId), eligible))
         .orderBy(asc(mailboxes.id))
         .limit(accountMailboxesProbe()));
       refuseOverAccountMailboxes(mine, "this account");
@@ -2456,26 +2494,10 @@ export class MailboxService {
         requestedAt: freshly.get(m.id) ?? wireInstant(m.standing),
       })).filter((m): m is { id: string; requestedAt: string } => m.requestedAt !== null);
     });
-    const newest = rows.reduce<string | null>(
-      (acc, r) => (acc === null || r.requestedAt > acc ? r.requestedAt : acc), null,
-    );
-    // The rows' own rule, over all of the account's rows: a mailbox in error is fetched and is not
-    // rung above, and an account with nothing to fetch is told nothing.
-    const standing = await this.standingFor(ctx);
-    const all = standing
-      ? await ctx.db.select({ status: mailboxes.status, syncBlockedReason: mailboxes.syncBlockedReason })
-        .from(mailboxes).where(eq(mailboxes.accountId, ctx.accountId))
-      : [];
-    return {
-      requested: rows.length,
-      requestedAt: newest ?? ctx.now().toISOString(),
-      mailboxes: rows,
-      fetching: fetchingFor(standing, all),
-    };
   }
 
   /**
-   * The youngest a standing `sync_requested_at` may be before {@link requestPull} re-stamps it.
+   * The youngest a standing `sync_requested_at` may be before {@link queuePull} re-stamps it.
    * 5 s: comfortably past the worker's ~3 s kick scan, so a stamp older than this is one the
    * scan has plausibly missed (or a worker that is down), and re-stamping is signal rather than
    * hammering.

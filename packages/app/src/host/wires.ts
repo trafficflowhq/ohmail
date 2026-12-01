@@ -27,7 +27,7 @@ import type {
   DraftReplyRead, FirstRunCount, FirstRunOrganizeIntent, FirstRunOrganized,
   FirstRunStepUp, FolderSummary, JunkFound, JunkPage, JunkRescued, JunkSweep, MailboxErased, MailboxRow,
   OrganizeAnswer, OrganizerPeek, OwnModelAutoSuggest,
-  ReleaseAnswer, ScreenerPage, ScreenerSuggested, ScreeningChange, ScreeningPreference,
+  ReleaseAnswer, ResyncReceipt, ScreenerPage, ScreenerSuggested, ScreeningChange, ScreeningPreference,
   SeedConfirmed, SeedReview, TrashPage, TravelledChange,
 } from "./payloads.js";
 import type { Signal } from "./signals.js";
@@ -273,7 +273,7 @@ export interface ConnectWire {
 export interface MailboxesWire {
   list(o: { counts: boolean }): Promise<Answered<readonly MailboxRow[]>>;
   allowance: (() => Promise<Answered<ConnectAllowance>>) | None;
-  resync(mailboxId: MailboxId): Promise<Answered<null>>;
+  resync(mailboxId: MailboxId): Promise<Answered<ResyncReceipt>>;
   remove: ((mailboxId: MailboxId) => Promise<Answered<null>>) | None;
   /** `typed`: the address as the person typed it; never filled in for them. */
   erase: ((mailboxId: MailboxId, typed: string) => Promise<Answered<MailboxErased>>) | None;

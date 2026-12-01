@@ -241,8 +241,12 @@ export const mailboxRoutes: Route[] = [
     cost: "work",
     replay: "state",
     handler: async (req, deps, params) => {
-      await mailbox(deps).requestResync(serviceContext(deps, req), params.id!);
-      return jsonResponse({ status: "queued" }, { status: 202 });
+      // Hosted mailboxes use the worker's pull queue. The desktop has its own retry path.
+      const flavor = deps.hello?.flavor;
+      const readOnlyCheck = await mailbox(deps).requestResync(serviceContext(deps, req), params.id!, {
+        pullForReader: flavor === "managed" || flavor === "selfhost",
+      });
+      return jsonResponse(readOnlyCheck ? { status: "queued", readOnlyCheck } : { status: "queued" }, { status: 202 });
     },
   },
   {

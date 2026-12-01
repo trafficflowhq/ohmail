@@ -127,6 +127,7 @@
     "syncRunning": "Wird jetzt synchronisiert",
     "syncFirstPending": "Noch keine Mails, hinzugefügt {when}",
     "syncQueued": "Synchronisierung vorgemerkt",
+    "syncCheckRequested": "Postfachprüfung angefordert.",
     "syncError": "Synchronisierung fehlgeschlagen",
     "syncNow": "Jetzt synchronisieren",
     "err_auth": "Synchronisierung fehlgeschlagen — das Postfach hat das Passwort abgelehnt.",
