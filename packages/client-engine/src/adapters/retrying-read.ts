@@ -32,9 +32,27 @@ export function retryAfterMsOf(res: Response): number | null {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
- * Wrap a read transport so a 503 naming a `Retry-After` is asked again. The
- * decision is status plus header — the API's `db_busy` shape
- * (`middleware.ts#dbBusyResponse`); a 503 naming no interval is handed back.
+ * THE LONGEST A 429 MAY ASK A READ TO WAIT AND STILL BE WAITED OUT IN PLACE: the server's request
+ * window (its listener counts per minute at most). A longer one is a service's hourly rule, which
+ * its caller says; a read is never held for it.
+ */
+export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
+
+/** The wait this answer asks for before the same read, or null when it is handed back as it is. */
+function waitAsked(res: Response): number | null {
+  if (res.status !== 503 && res.status !== 429) return null;
+  const named = retryAfterMsOf(res);
+  if (named === null) return null;
+  if (res.status === 429) return named <= RATE_LIMIT_WAIT_MAX_MS ? named : null;
+  return Math.min(named, OUTBOX_BACKOFF_CAP_MS);
+}
+
+/**
+ * Wrap a read transport so a 503 naming a `Retry-After` is asked again, and a 429
+ * naming one within {@link RATE_LIMIT_WAIT_MAX_MS} (a request budget spent for this
+ * window). The decision is status plus header — the API's `db_busy` shape
+ * (`middleware.ts#dbBusyResponse`) and its listener's `rate_limited`; an answer
+ * naming no interval is handed back.
  * The body is never read — that would consume the stream of the response a
  * give-up must return intact. The wait is `min(header, cap)`. Only GET
  * passes: an automatic second attempt is safe only for reads, so anything
@@ -56,10 +74,9 @@ export function retryingRead<I>(
     }
     let res = await inner(url, init);
     for (let attempt = 1; attempt < attempts; attempt++) {
-      if (res.status !== 503) return res;
-      const named = retryAfterMsOf(res);
-      if (named === null) return res;
-      await waitFor(Math.min(named, OUTBOX_BACKOFF_CAP_MS));
+      const wait = waitAsked(res);
+      if (wait === null) return res;
+      await waitFor(wait);
       res = await inner(url, init);
     }
     return res;
