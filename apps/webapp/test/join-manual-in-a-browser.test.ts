@@ -76,6 +76,7 @@ it("lets me read the private mail warning and tap Connect with Host and ports st
     await password.fill("fixture-password");
     await page.getByLabel(en.join.imapHost, { exact: true }).fill("mail.home.arpa");
     await page.getByLabel(en.join.smtpHost, { exact: true }).fill("smtp.home.arpa");
+    expect(await page.locator(".oh-fieldpair").first().evaluate((el) => getComputedStyle(el).alignItems)).toBe("center");
     const connect = page.getByRole("button", { name: en.join.manualConnect, exact: true });
     await connect.tap({ timeout: 5000 });
     await page.getByRole("switch", { name: en.mailboxes.insecureConsentLabel, exact: true }).tap({ timeout: 5000 });

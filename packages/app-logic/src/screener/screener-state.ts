@@ -34,6 +34,7 @@ import {
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
+  unscreenedStillReading,
   screenerSegments,
   screenerRowsOfStore,
   screenerWaitingNames,
@@ -340,9 +341,8 @@ export interface ScreenerState {
   suggestedSenders: string[];
   /**
    * How far a bulk is through its own queue — `null` unless one is running.
-   * `applyAll`/`markAllSpam` dispatch each row on its own `BULK_STEP_MS` timer, so a
-   * forty-sender press is ten seconds of work, and the summary toast does not arrive until the
-   * last row — a person could not tell a stagger from a stall. `done` counts rows whose
+   * `applyAll`/`markAllSpam` decide a few rows per `BULK_STEP_MS` step, and the summary toast
+   * does not arrive until the last step — a person could not tell a stagger from a stall. `done` counts rows whose
    * `decide` actually ran, not scheduled timers (scheduling would report 40/40 in the first
    * frame); `total` is the set the press acted on, read from the same array `bulk` filters, so
    * the denominator never names rows the run will not touch. Cleared on the timer that raises
@@ -496,6 +496,10 @@ const COMMIT_GRACE_MS = 400;
  */
 export const COMMIT_MS = UNDO_MS + COMMIT_GRACE_MS;
 const BULK_STEP_MS = 240;
+/** The most steps a bulk decides in, one render each. */
+const BULK_STEPS = 12;
+/** Decisions a bulk commits in one step. */
+const BULK_CHUNK = 20;
 /** `PATCH /messages` takes at most 200 ids (413 above it) — `routes/messages.ts:52`. */
 const MARK_SEEN_MAX = 200;
 
@@ -1968,36 +1972,50 @@ export function useScreenerState(
     bump();
     const snaps: Array<{ id: string; dest: DecisionDestination; claim: UnsubscribeClaim }> = [];
     const sendsNow = items.some((item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length);
-    items.forEach((item, i) => {
-      const apply = () => {
-        const snapshot = confirmed?.get(senderKey(item.from.address));
-        const dest = snapshot?.dest ?? destOf(item);
-        const decisionScope = snapshot?.scope ?? scopeOf(item);
-        decide(item, dest, { read: false, scope: decisionScope, quiet: true,
-          ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
-        });
-        snaps.push({ id: item.id, dest, claim: snapshot?.unsubscribeIds.length ? "may_send" : "none" });
+    const apply = (item: ScreenerSenderDTO) => {
+      const snapshot = confirmed?.get(senderKey(item.from.address));
+      const dest = snapshot?.dest ?? destOf(item);
+      const decisionScope = snapshot?.scope ?? scopeOf(item);
+      decide(item, dest, { read: false, scope: decisionScope, quiet: true,
+        ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
+      });
+      // THE BULK COMMITS AS ONE: its own timer below, not one per row. Each commit is a write
+      // to the mirror, and every write re-derives the whole window; a row's own clock spread
+      // two hundred of them over a minute and the app stuttered the whole time.
+      const entry = s.pending.get(item.id);
+      if (entry) clearTimeout(entry.commitTimer);
+      snaps.push({ id: item.id, dest, claim: snapshot?.unsubscribeIds.length ? "may_send" : "none" });
+    };
+    // AT MOST `BULK_STEPS` STEPS, one render each: a short queue still leaves a row at a time, a
+    // long one leaves in a dozen steps rather than one row every quarter second for a minute.
+    const per = Math.max(1, Math.ceil(items.length / BULK_STEPS));
+    const steps = sendsNow ? 1 : Math.ceil(items.length / per);
+    for (let k = 0; k < steps; k++) {
+      const chunk = sendsNow ? items : items.slice(k * per, (k + 1) * per);
+      const step = () => {
+        for (const item of chunk) apply(item);
         s.applying = { done: snaps.length, total };
         bump();
       };
-      if (sendsNow) apply();
-      else setTimeout(apply, i * BULK_STEP_MS);
-    });
+      if (sendsNow) step();
+      else setTimeout(step, k * BULK_STEP_MS);
+    }
+    // Committed in the same steps, so no one task carries the whole bulk's writes.
+    const commitAll = (from = 0) => {
+      for (const { id } of snaps.slice(from, from + BULK_CHUNK)) if (s.pending.has(id)) commit(id);
+      if (from + BULK_CHUNK < snaps.length) setTimeout(() => commitAll(from + BULK_CHUNK), BULK_STEP_MS);
+    };
     setTimeout(() => {
       s.bulkBusy = false;
       // Cleared on the same timer that raises the summary — the toast is what states the
       // finished numbers, and a bar still on screen beside it would claim work is in flight.
       s.applying = null;
       bump();
-      // The bulk summary appears only after the last row's `decide`, and every row runs its own
-      // `COMMIT_MS` clock from its own start — so over a long bulk the earliest rows can commit
-      // while this capsule is still up, and this Undo is genuinely PARTIAL. That is stated
-      // rather than papered over: `undo()` counts what it actually restored and `toastUndone`
-      // reports that number, so a partial press says how many came back and a fully expired one
-      // takes the `toastUndoExpired` arm. Shortening the capsule to cover the FIRST row instead
-      // would leave a forty-row bulk with no undo on screen at all, which is worse.
+      // One clock for the whole bulk, started with its summary, so the Undo on that capsule
+      // covers every row it names for the whole window.
       const ids = snaps.filter((x) => s.pending.has(x.id)).map((x) => x.id);
       if (!ids.length && sendsNow) { toast(summary(snaps)); return; }
+      setTimeout(() => commitAll(), COMMIT_MS);
       const offer = { ids, ends: new AbortController() };
       for (const id of ids) s.pending.get(id)!.offer = offer;
       toast(summary(snaps), {
@@ -2007,7 +2025,7 @@ export function useScreenerState(
         onAction: () => undo(ids),
         signal: offer.ends.signal,
       });
-    }, sendsNow ? 0 : items.length * BULK_STEP_MS + 160);
+    }, sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160);
   };
 
   /**
@@ -2532,6 +2550,7 @@ export function useScreenerState(
   const unscreenedRows = useMemo(() => unscreenedGroups(engine.read()), [engine, version]);
   const unscreenedTotal = useMemo(() => unscreenedTotalOf(engine.read()), [engine, version]);
   const unscreenedAtLeast = useMemo(() => unscreenedTotalIsFloor(engine.read()), [engine, version]);
+  const unscreenedReading = unscreenedStillReading(engine.read());
 
   /* NOT `useCallback`, for the press handler above's measured reason — see it for the render-scope
      census and the idle-hour renderer that made it a rule. */
@@ -2552,8 +2571,13 @@ export function useScreenerState(
   /* NO ROW WITHOUT MAIL TO SCREEN — and a reader never sees one either, because the server answers
      no groups for a mailbox this install does not organize. The `blocked` check is the belt: a
      mode that renders an inert press is its own small lie (the bulk strip's argument). */
+  /* ONE TRUE NUMBER, OR NONE, WHILE WORK RUNS. Decisions taken here and not yet carried out move
+     the server's count with every answer (it read 12, 24, 10 while a bulk applied), and a read
+     still coming in parts is a floor that grows; the row waits until both are done. */
+  const decisionsRunning = s.applying !== null || s.pending.size > 0 || pendingDecisions.length > 0;
   const unscreened: UnscreenedOffer | null =
     unscreenedTotal > 0 && unscreenedRows.length > 0 && role.mode !== "blocked"
+      && !decisionsRunning && !unscreenedReading
       ? { total: unscreenedTotal, atLeast: unscreenedAtLeast, groups: unscreenedRows, screening, screen: pressUnscreened }
       : null;
 

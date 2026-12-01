@@ -259,6 +259,58 @@ describe("the rich editor", () => {
     expect(destination.said.at(-1)?.html).not.toContain("data-quoted-history");
   });
 
+  it("keeps an open history marker when a complete reply is pasted back into itself", async () => {
+    const history = {
+      load: async () => ["Original"],
+      show: "Show history",
+      hide: "Hide history",
+      edit: "Edit",
+      restore: "Restore original",
+      unavailable: "Unavailable",
+    };
+    const html =
+      '<p>Visible note</p><blockquote data-quoted-history="edited"><p>Edited history</p></blockquote>';
+    mount(rich, { text: "Visible note\nEdited history", html }, history);
+    fireEvent.click(mark(history.show));
+    await screen.findByText("Edited history");
+    fireEvent.click(mark(history.edit));
+    const editor = (surface() as HTMLElement & { editor: TiptapEditor }).editor;
+    act(() => {
+      editor.commands.focus();
+      editor.commands.selectAll();
+    });
+
+    const copied = new Map<string, string>();
+    fireEvent(
+      surface(),
+      Object.assign(new Event("copy", { bubbles: true, cancelable: true }), {
+        clipboardData: {
+          clearData: () => copied.clear(),
+          setData: (kind: string, value: string) => copied.set(kind, value),
+        },
+      }),
+    );
+    const copiedHtml = copied.get("text/html");
+    expect(copiedHtml).toContain('data-quoted-history="edited"');
+
+    act(() => {
+      editor.commands.focus();
+      editor.commands.selectAll();
+    });
+    fireEvent(
+      surface(),
+      Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+        clipboardData: {
+          types: ["text/html"],
+          getData: (kind: string) => (kind === "text/html" ? (copiedHtml ?? "") : ""),
+        },
+      }),
+    );
+    const result = editor.getHTML();
+    expect(result).toContain('data-quoted-history="edited"');
+    expect((result.match(/data-quoted-history=/g) ?? []).length).toBe(1);
+  });
+
   it("places the history controls between the body and signature", async () => {
     const history = {
       load: async () => ["Original"],

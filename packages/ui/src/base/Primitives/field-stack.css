@@ -12,7 +12,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--oh-fieldpair-short);
     gap: var(--s3);
-    align-items: start;
+    align-items: center;
   }
   /* A switch with its name takes the stack's whole line: the name at its start, the switch at its end. */
   .oh-fieldstack > .oh-switch-line {

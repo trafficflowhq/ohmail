@@ -5,7 +5,7 @@ import { act, createElement as h, useEffect, useState, type ReactElement } from 
 import { render, within, type RenderResult } from "@testing-library/react";
 import { MemoryMirrorStore, OhmailEngine, mutationEffects, type SyncChange } from "@ohmail/client-engine";
 import type { SuggestionOverlay } from "@ohmail/app-logic/screener/suggestion-overlay";
-import { useScreenerState, type ScreenerState } from "@ohmail/app-logic/screener/screener-state";
+import { COMMIT_MS, useScreenerState, type ScreenerState } from "@ohmail/app-logic/screener/screener-state";
 import { ThemeProvider } from "@ohmail/ui";
 import { Frame } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
@@ -223,3 +223,21 @@ it("sends from the single-sender confirmation for the displayed IDs only", async
     kind: "screener_decide", dest: "spam", unsubscribeIds: ["shown"],
   })]);
 });
+
+it("applies a long queue in a few steps and files it on one clock after its Undo", async () => {
+  const senders = Array.from({ length: 45 }, (_, i) => `list${i}` + "@" + `sender${i}.example`);
+  const { latest } = await mount(
+    senders.map((from, i) => msg(`advised-${i}`, from, 9)),
+    new Map(senders.map((from) => [from, { dest: "reads" as const, confidence: 0.9, rationale: "A newsletter" }])),
+  );
+  await click(within(host!).getByRole("button", { name: /Apply 45/ }));
+  // A dozen steps at most: the whole queue is decided in under three seconds, not one row every
+  // quarter second for eleven.
+  await wait(3000);
+  expect(latest().applying).toBeNull();
+  expect(sent.filter((m) => m.kind === "screener_decide")).toEqual([]);
+  // Every decision waits out the Undo that names it, then goes.
+  await wait(COMMIT_MS + 1000);
+  await flush();
+  expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(45);
+}, 20_000);

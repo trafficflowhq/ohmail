@@ -15,6 +15,7 @@
     "accounts": {
       "noticeSignIn": "{name}: Sign in again",
       "noticeConnection": "{name}: Calendars can’t connect",
+      "behindSince": "Calendars are behind since {when}. ohmail will try again.",
       "noticeOverdue": "{name}: Calendar check overdue",
       "overdueDetail": "The scheduled calendar check is overdue",
       "scheduledCheck": "Scheduled check",

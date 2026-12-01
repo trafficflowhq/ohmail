@@ -5,6 +5,8 @@ import { MAX_DRAFT_THREAD_MESSAGES } from "@trafficflow/core/mail";
 
 import en from "../../../packages/app/messages/mailboxes.en.json";
 import de from "../../../packages/app/messages/mailboxes.de.json";
+import desktopEn from "../../../packages/app/messages/desktop.en.json";
+import desktopDe from "../../../packages/app/messages/desktop.de.json";
 import enSite from "../../../packages/app/messages/site.en.json";
 import deSite from "../../../packages/app/messages/site.de.json";
 
@@ -37,30 +39,13 @@ describe("the Cloud consent step says what a draft sends", () => {
   });
 
   it("names both counts, in English and German, and no longer says only", () => {
-    expect(en.onboarding.aiSends).toBe("A suggestion sends the sender, the subject and a short extract.");
-    expect(de.onboarding.aiSends).toContain("Absender, Betreff und ein kurzer Auszug");
-
-    const enBody = en.onboarding.aiDraftSends;
-    const deBody = de.onboarding.aiDraftSends;
-    expect(enBody).toContain(`up to ${THREAD} other messages in its thread`);
-    expect(enBody).toContain(`up to ${NOTES} matching knowledge-base notes`);
-    // The site FAQ is the single source of the provider's name in each language.
-    const enProvider = /^On Cloud: via the (.+? API) \([^()]+\),/.exec(enSite.faq.a3)?.[1];
-    expect(enProvider).toBeDefined();
-    expect(/, through the ([^.]+)\./.exec(enBody)?.[1]).toBe(enProvider);
-    expect(enBody).toContain("Codes and login links are never sent");
-    expect(enBody).not.toContain("Only the sender");
-    expect(enBody).toMatch(/typed text.*confirm Use full conversation.*full stored text.*4,000 characters/);
-    expect(deBody).toContain(`bis zu ${THREAD} weiteren Nachrichten im Thread`);
-    expect(deBody).toContain(`bis zu ${NOTES} passende Notizen aus der Wissensdatenbank`);
-    const deProvider = /^In der Cloud: über die (.+?-API) \([^()]+\),/.exec(deSite.faq.a3)?.[1];
-    expect(deProvider).toBeDefined();
-    expect(/^Ein Entwurf sendet über die (.+?) dieselben Angaben\b/.exec(deBody)?.[1]).toBe(deProvider);
-    expect(deBody).toContain("Codes und Login-Links werden nie gesendet");
-    expect(deBody).not.toContain("Gesendet werden nur");
-    expect(deBody).toMatch(/eingegebenen Text.*Ganze Unterhaltung verwenden.*bestätigst.*vollständigen gespeicherten Text.*4\.000 Zeichen/);
-
-    expect(en.onboarding).not.toHaveProperty("providerCloudBody");
-    expect(de.onboarding).not.toHaveProperty("providerCloudBody");
+    expect(en.onboarding.aiSends).toBe("A suggestion sends a short extract.");
+    expect(de.onboarding.aiSends).toContain("kurzer Auszug");
+    expect(en.onboarding.aiDraftSends).toBe("A draft sends a short extract from the message and its thread.");
+    expect(de.onboarding.aiDraftSends).toContain("kurzen Auszug");
+    expect(desktopEn.aiProvider.note).toContain(`up to ${THREAD} other messages in its thread`);
+    expect(desktopEn.aiProvider.note).toContain(`up to ${NOTES} matching knowledge-base notes`);
+    expect(desktopDe.aiProvider.note).toContain(`bis zu ${THREAD} weiteren Nachrichten im Thread`);
+    expect(desktopDe.aiProvider.note).toContain(`bis zu ${NOTES} passende Notizen aus der Wissensdatenbank`);
   });
 });

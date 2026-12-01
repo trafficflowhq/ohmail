@@ -793,6 +793,32 @@ describe("the calendar frame", () => {
     expect(host.device.address.read()).toBe("#/cal/week/2026-11-16");
   });
 
+  it("stays quiet when a calendar's Check now meets a temporary refusal", async () => {
+    const { engine, port, put } = mirror();
+    put("calendar_connection", connection.id, connection);
+    put("calendar", studio.id, studio);
+    const setup = port.setup;
+    if (!setup || setup.check === "none") throw new Error("Calendar setup is required");
+    const temporary = Object.assign(new Error("rate limited"), {
+      status: 429,
+      code: "rate_limited",
+      retryable: true,
+    });
+    const check = vi.fn<typeof setup.check>(async () => {
+      throw temporary;
+    });
+    mount(engine, { ...port, setup: { ...setup, check } }, "#/cal/week/2026-11-16");
+
+    const rail = within(screen.getByRole("navigation", { name: "Calendar places" }));
+    fireEvent.click(rail.getByRole("button", { name: "Calendars" }));
+    fireEvent.click(screen.getByRole("button", { name: "Studio", exact: true }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Check now" })));
+    await act(async () => undefined);
+
+    expect(check).toHaveBeenCalledWith(connection.id, studio.id);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("opens Calendar accounts and saves Calendar preferences from the rail", async () => {
     const { engine, port } = mirror();
     const { host } = mount(engine, port, "#/cal/week/2026-11-16");

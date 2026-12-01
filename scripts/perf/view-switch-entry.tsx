@@ -6,7 +6,8 @@
  *
  * Query: ?n=Ohbox rows &nr=News rows &nc=Receipts rows &heavy=1 (50 KB newsletters) &bodyMs=body
  * latency &demo=0 &store=full|windowed &ns=screened-out senders &nsh=letters each &np=spam senders
- * &nph=letters each (without ns/np the demo world's few)
+ * &nph=letters each (without ns/np the demo world's few) &nw=waiting senders, each with a suggestion
+ * &nwh=letters each (the Screener's Apply over a large queue) &mutMs=latency of each change's answer
  */
 import type { MessageBodyWire } from "@ohmail/wire";
 import "../../apps/webapp/app/app.css";
@@ -40,6 +41,9 @@ const NS = Number(params.get("ns") ?? "0");
 const NSH = Number(params.get("nsh") ?? "40");
 const NP = Number(params.get("np") ?? "0");
 const NPH = Number(params.get("nph") ?? "40");
+const NW = Number(params.get("nw") ?? "0");
+const NWH = Number(params.get("nwh") ?? "4");
+const MUT_MS = Number(params.get("mutMs") ?? "0");
 
 function mulberry32(a: number) {
   return function () {
@@ -130,6 +134,10 @@ class BodyAdapter extends FixturesAdapter {
       stats: { hits: 0, lastHitAt: null, demotions: 0 }, createdAt: at, updatedAt: at,
     }));
   }
+  override async mutate(...a: Parameters<FixturesAdapter["mutate"]>): ReturnType<FixturesAdapter["mutate"]> {
+    if (MUT_MS > 0) await new Promise((r) => setTimeout(r, MUT_MS));
+    return super.mutate(...a);
+  }
   override async fetchBody(messageId: string): Promise<MessageBodyWire | null> {
     const html = HTML.get(messageId);
     if (html === undefined) return null;
@@ -156,6 +164,20 @@ function held(senders: number, each: number, kind: "so" | "sp"): Array<{ address
   }));
 }
 
+/** `senders` waiting senders with `each` letters apiece, every one carrying a suggestion (Apply's whole queue). */
+function waiting(senders: number, each: number): Fixtures["screener"]["waiting"] {
+  const dests = ["ohbox", "reads", "receipts", "screened", "spam"] as const;
+  return held(senders, each, "so").map(({ address, held: h }, s) => ({
+    id: `wt-${s}`,
+    from: { name: `Sender ${s}`, address: address.replace(/^so-/, "wt-") },
+    initial: "S",
+    time: `d${s}`,
+    scope: "sender" as const,
+    ai: { dest: dests[s % dests.length]!, confidence: 0.9, rationale: "bulk" },
+    held: h.map((x) => ({ ...x, id: x.id.replace(/^so-/, "wt-") })),
+  }));
+}
+
 function world(): Fixtures {
   const base = getFixtures();
   const reads = gen(NR, "reads", 42);
@@ -169,7 +191,7 @@ function world(): Fixtures {
     : base.screener.spam;
   return {
     ...base,
-    screener: { ...base.screener, screenedOut, spam },
+    screener: { ...base.screener, screenedOut, spam, ...(NW > 0 ? { waiting: waiting(NW, NWH) } : {}) },
     ohbox: [...base.ohbox, ...gen(NO, "ohbox", 7)],
     reads,
     readsWaterline: { ...base.readsWaterline, newestSeenId: reads[Math.min(10, reads.length - 1)]!.id },

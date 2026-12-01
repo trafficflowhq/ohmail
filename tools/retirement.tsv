@@ -922,6 +922,7 @@ apps/webapp/test/stream-action-panel.test.tsx	source-text	reads the two stream r
 apps/webapp/test/stream-bar.test.tsx	behaviour	keeps the opened letter's single action panel and clears its own close	layer 2	streams	held:packages/app/test/streams/addressed-actions.test.tsx#%s (%s) retargets and closes only the earlier expanded card (%#)
 apps/webapp/test/stream-edge-paint.test.ts	source-text	reads the stream CSS and mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-keyboard-parity.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
+apps/webapp/test/stream-list-follows-reader.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-mount-window.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/stream-scroll-ownership.test.ts	source-text	reads the mounted stream and kit scroll source and styles	layer 2	streams	
 apps/webapp/test/stream-scroll.test.ts	source-text	reads source as text (css, mjs, tsx)	layer 2	removals	
@@ -1418,6 +1419,7 @@ packages/ui/test/bulk-strip.test.tsx	source-text	reads source as text (css)	styl
 packages/ui/test/date-picker.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/doorbell-stack.test.ts	source-text	reads source as text (css, mjs)	layer 2	kit	
 packages/ui/test/interactions.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
+packages/ui/test/mail/group-heading-inset-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts, drawn in Chromium	none	kit	
 packages/ui/test/mail/letters.test.tsx	source-text	reads source as text (css): the kit's quote sheet, loaded into the page it draws in	layer 2	kit	
 packages/ui/test/mail/rail-foot-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts and Chromium comparison data	none	frame	
 packages/ui/test/mail/screener-row-address.test.tsx	artifact	loads the built mail styles and measures the visible sender domain in a narrow row	none	screener	

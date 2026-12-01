@@ -1437,6 +1437,37 @@ describe("SUGGEST-CHUNK — a large purchase is chunked, priced by the sum, and 
     // And the loop stopped: no third chunk was ever requested.
     expect(pending.filter(isBuy)).toHaveLength(0);
   });
+
+  it("prices the chunks at once, not one after the other — the same sum, a fraction of the wait", async () => {
+    interface Pend { path: string; body: { senders?: string[]; dryRun?: boolean } | null; resolve: (r: Response) => void; }
+    const pending: Pend[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : String(input);
+      const path = url.replace(/^\/api/, "");
+      const raw = typeof init?.body === "string" ? (JSON.parse(init.body) as Pend["body"]) : null;
+      return await new Promise<Response>((resolve) => pending.push({ path, body: raw, resolve }));
+    }) as typeof fetch;
+    const isDry = (p: Pend) => p.path.startsWith("/screener/suggest") && p.body?.dryRun === true;
+    const p = await mountProbe();
+    const list = pending.findIndex((x) => x.path === "/screener" || x.path.startsWith("/screener?"));
+    pending.splice(list, 1)[0]!.resolve(json({ items: [], nextCursor: null, suggestable: { senders: [], credits: 0, maxPerRequest: 5 } }));
+    await flush();
+
+    await act(async () => { p.control().open(); });
+    await flush();
+    // All three dry runs are in the air together; before, the second waited for the first.
+    expect(pending.filter(isDry).map((x) => x.body?.senders?.length)).toEqual([5, 5, 2]);
+    expect(p.control().phase).toBe("pricing");
+    // Answered out of order, the price is still the sum of the three.
+    for (const at of [2, 0, 0]) {
+      const dry = pending.filter(isDry)[at]!;
+      pending.splice(pending.indexOf(dry), 1);
+      const n = dry.body?.senders?.length ?? 0;
+      dry.resolve(json(withQuotedPairs({ dryRun: true, requested: n, quoted: n, quotedCredits: n, charged: 0, suggestions: [], skipped: [] }, dry.body?.senders ?? [])));
+      await flush();
+    }
+    expect(p.control().quote).toEqual({ senders: 12, credits: 12 });
+  });
 });
 
 /**

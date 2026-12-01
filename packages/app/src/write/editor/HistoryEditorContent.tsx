@@ -135,16 +135,30 @@ export function HistoryEditorContent({
   );
 }
 
-/** A paste can wrap the draft action onto another row after the editor first reveals the caret. */
+/**
+ * A paste can wrap the draft action onto another row after the editor first reveals the caret. Only a resize that
+ * follows an edit brings the caret back: one while the person reads the letters above leaves them there.
+ */
 function useVisibleCaret(editor: Editor | null) {
   useEffect(() => {
     if (!editor || typeof ResizeObserver !== "function") return;
     const port = editor.view.dom.closest(".oh-composer-scroll");
     if (!port) return;
+    const win = port.ownerDocument.defaultView;
+    let edited = false;
+    /* The edit's own resize is observed in the frame that draws it; the mark ends with the next one. */
+    const onUpdate = (): void => {
+      edited = true;
+      win?.requestAnimationFrame(() => win.requestAnimationFrame(() => (edited = false)));
+    };
+    editor.on("update", onUpdate);
     const watch = new ResizeObserver(() => {
-      if (editor.isFocused && editor.state.selection.empty) editor.commands.scrollIntoView();
+      if (edited && editor.isFocused && editor.state.selection.empty) editor.commands.scrollIntoView();
     });
     watch.observe(port);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      editor.off("update", onUpdate);
+    };
   }, [editor]);
 }

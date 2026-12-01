@@ -9,6 +9,11 @@ import type { EntityReader } from "../store.js";
 import { LAST_DRAIN_AT_META } from "./options.js";
 import { EngineState } from "./state.js";
 
+/** Changes in flight above which notifies are gathered. */
+const BURST_AT = 4;
+/** How often a burst repaints. */
+const BURST_NOTIFY_MS = 1000;
+
 export abstract class EngineReads extends EngineState {
   // ── reads ────────────────────────────────────────────────────────────────
 
@@ -170,7 +175,42 @@ export abstract class EngineReads extends EngineState {
     return this.store.record(type, id)?.entity === null;
   }
 
+  /** Changes between their paint and their answer: more than {@link BURST_AT} starts a burst. */
+  protected changesInFlight = 0;
+  private bursting = false;
+  private gathered: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * A BURST REPAINTS IN STEPS. With more than a few changes in flight (two hundred Screener
+   * decisions through the one outbox), a notify per paint and per answer re-derived the whole
+   * window hundreds of times and the app stuttered. Until the last of them is answered, the
+   * notifies are gathered to one per {@link BURST_NOTIFY_MS}; the burst's end tells at once
+   * ({@link changeSettled}).
+   */
   protected notify(): void {
+    if (this.changesInFlight > BURST_AT) this.bursting = true;
+    if (this.bursting) {
+      this.gathered ??= setTimeout(() => {
+        this.gathered = null;
+        this.notifyNow();
+      }, BURST_NOTIFY_MS);
+      return;
+    }
+    this.notifyNow();
+  }
+
+  /** A change left the air: the burst ends with the last one, and a gathered notify is told now. */
+  protected changeSettled(): void {
+    this.changesInFlight--;
+    if (this.changesInFlight > 0 || !this.bursting) return;
+    this.bursting = false;
+    if (this.gathered === null) return;
+    clearTimeout(this.gathered);
+    this.gathered = null;
+    this.notifyNow();
+  }
+
+  private notifyNow(): void {
     /* COUNTED. Every one of these makes the shell re-derive over the whole mirror, and the
        incident's eager pass produced two thousand in one session — the `ui_vitals` line reports
        how many arrived in the last five minutes beside what the derivation cost. */

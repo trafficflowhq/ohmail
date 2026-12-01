@@ -48,6 +48,13 @@ describe("the ask well's state", () => {
     expect(confirm().disabled).toBe(true);
   });
 
+  it("while the whole queue is priced, the confirm names the senders waiting here, never 0", () => {
+    mount({ phase: "pricing", available: 37, pool: 0, sizes: [], size: 0 });
+    expect(dialog().getByRole("status", { busy: true }).textContent).toBe(S.pricing);
+    expect(confirm().textContent).toBe("Suggest for all 37 senders");
+    expect(confirm().disabled).toBe(true);
+  });
+
   it("working while the purchase runs — progress replaces the confirm and says so", () => {
     const { control } = mount({
       phase: "running", size: 50, quote: { senders: 40, credits: 40 },
