@@ -158,7 +158,10 @@ function useFolderMove(args: PlaceLiveArgs, words: FolderMoveWords): FolderMove 
     const to = into(current).find(
       (offer) => offer.folder.id === folder.id && offer.folder.name === folder.name,
     );
-    if (to !== undefined && !to.disabled) void moveIntoFolder(press, read, report, current, to.folder, words);
+    if (to !== undefined && !to.disabled)
+      void moveIntoFolder(press, read, report, current, to.folder, words, (changed) =>
+        engine.subscribe(changed),
+      );
   });
   return useMemo(() => ({ into, send }), [into, send]);
 }

@@ -1543,7 +1543,7 @@ it.each(["owner", "writer", "reader"] as const)(
   },
 );
 
-it("keeps answer controls off an invitation on a writable shared calendar", async () => {
+it("keeps answer controls off an event with an own invitee on a writable shared calendar, and lets it be edited", async () => {
   const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
   const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
   await act(async () => world.put("calendar", "cal-1", calendarRecord({ access: "writer" })));
@@ -1551,7 +1551,97 @@ it("keeps answer controls off an invitation on a writable shared calendar", asyn
   expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
   expect(screen.queryByRole("button", { name: "No" })).toBeNull();
   expect(screen.queryByText("To answer")).toBeNull();
+  expect(card.getByRole("button", { name: "Edit" })).toBeTruthy();
+});
+
+const sharer = { address: ["sharer", "example.test"].join("@"), name: "Other member" };
+it.each([
+  ["an own invitee and an organizer under an address the account does not hold", { organizer: sharer }],
+  ["an own invitee and an organizer line that names no mail address", { ownOrganizer: false }],
+  ["an own invitee who already answered", { organizer: sharer, myAnswer: "accepted" }],
+  ["guests, an unreadable organizer and no own invitee", { ownOrganizer: false, myAnswer: null }],
+] as const)("edits and deletes an event on a writable shared calendar with %s", async (_shape, over) => {
+  const record = meeting({ organizer: null, invitees: [guest], myAnswer: "none", ...over });
+  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+  await act(async () => world.put("calendar", "cal-1", calendarRecord({ access: "writer" })));
+  const press = vi.fn(async () => ({ key: "edit" }));
+  world.port.press = press;
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  expect(screen.queryByRole("button", { name: /^(Yes|Maybe|No)$/ })).toBeNull();
+  expect(screen.queryByText("To answer")).toBeNull();
+  expect(card.queryByText("View only")).toBeNull();
+  expect(screen.getByRole("button", { name: /^(Delete|Cancel event)$/ })).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "Edit" }));
+  const form = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  fireEvent.change(form.getByRole("textbox", { name: "Event title" }), { target: { value: "Moved" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  await act(async () => {});
+  expect(press).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "calendar_event_update",
+      eventId: record.id,
+      change: { title: "Moved" },
+    }),
+  );
+});
+
+it.each([
+  ["This event", (at: string) => ({ kind: "occurrence", at })],
+  ["All events", () => ({ kind: "record" })],
+] as const)(
+  "edits %s of a weekly series another member organized on a writable shared calendar",
+  async (choice, scopeOf) => {
+    const at = String(Date.UTC(2026, 10, 23, 8));
+    const record = meeting({
+      organizer: sharer,
+      invitees: [guest],
+      myAnswer: "none",
+      repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] },
+      deleteMembers: [
+        {
+          at: null,
+          range: false,
+          organizer: sharer.address,
+          guests: [{ address: guest.address, name: guest.name }],
+        },
+      ],
+    });
+    const world = openWithMailboxes(
+      record,
+      async () => [mailbox(guest.address)],
+      `#/cal/week/2026-11-23/e/firing@${at}`,
+    );
+    await act(async () => world.put("calendar", "cal-1", calendarRecord({ access: "writer" })));
+    const press = vi.fn(async () => ({ key: "change" }));
+    world.port.press = press;
+    const card = within(await screen.findByRole("dialog", { name: record.title }));
+    expect(screen.queryByRole("button", { name: /^(Yes|Maybe|No)$/ })).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Edit" }));
+    const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+    fireEvent.change(editor.getByRole("textbox", { name: "Event title" }), { target: { value: "Moved" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(choice) }));
+    await act(async () => {});
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_update",
+        eventId: record.id,
+        scope: scopeOf(at),
+        change: { title: "Moved" },
+        audience: { organizer: sharer.address, guests: [guest.address] },
+      }),
+    );
+  },
+);
+
+it("keeps an invitation from someone else on the account's own calendar to answer, not to edit", async () => {
+  const record = meeting({ organizer: sharer, invitees: [guest], myAnswer: "none" });
+  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+  await act(async () => world.put("calendar", "cal-1", calendarRecord({ access: "owner" })));
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  expect(await screen.findByRole("button", { name: "Yes" })).toBeTruthy();
   expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^(Delete|Cancel event)$/ })).toBeNull();
 });
 
 it("answers a confirmed invitation from the calendar-only event card", async () => {

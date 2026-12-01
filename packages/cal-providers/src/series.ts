@@ -594,12 +594,12 @@ export function seriesDeleteMembers(
   return result;
 }
 
-/** Require a complete CalDAV series with no scheduling participants in any member. */
-export function unscheduledSeriesOf(text: string | null, zones: ZoneSource): boolean {
-  const members = seriesDeleteMembers(text, zones);
-  return (
-    members !== null && members.every(({ organizer, guests }) => organizer === null && guests.length === 0)
-  );
+/**
+ * Is this stored CalDAV series one a shared calendar's write access may change by its days: read whole,
+ * its people told by mail addresses, so the change names the audience it was reviewed with?
+ */
+export function sharedSeriesOf(text: string | null, zones: ZoneSource): boolean {
+  return seriesDeleteMembers(text, zones) !== null;
 }
 
 /** Resolve the same version's audience for both the queue and the writer. */
@@ -624,6 +624,19 @@ export function confirmedDeleteAudience(
   const confirmed =
     expected === undefined ? actual.guests.length === 0 : sameDeleteAudience(actual, expected);
   return confirmed ? actual : null;
+}
+
+/**
+ * Is this stored CalDAV object one event alone, read whole, with no repeat? On a shared calendar the
+ * account writes, such an event is removed on the calendar's write access, whoever its lines name
+ * and however they name them: its server tells them.
+ */
+export function wholeSingleEvent(text: string | null): boolean {
+  if (text === null) return false;
+  const read = readCalendar(text, DEFAULT_LIMITS);
+  if (!read.ok || read.dropped.length > 0 || read.calendar.events.length !== 1) return false;
+  const event = read.calendar.events[0]!;
+  return event.recurrenceId === null && event.rules.length === 0 && event.added.length === 0;
 }
 
 export function cloudDeleteMembers(

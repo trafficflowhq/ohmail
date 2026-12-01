@@ -153,7 +153,7 @@ export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | nul
         startMs,
         endMs: endMs !== null && endMs >= startMs ? endMs : null,
         allDay: span.allDay,
-        toAnswer: !busyOnly && waitsForAnswer(record, own),
+        toAnswer: !busyOnly && o.calendar.access !== "writer" && waitsForAnswer(record, own),
         ...(widget ? { widget } : {}),
       },
     });

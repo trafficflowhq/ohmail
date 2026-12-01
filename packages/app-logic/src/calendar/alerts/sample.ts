@@ -63,9 +63,10 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
       !record.ownOrganizer &&
       !own.has(organizer)
     ) {
-      // Somebody else's event the person is in.
-      const waits = shownAnswerOf(record) === "none" && record.status !== "cancelled";
-      if (mine ? (before === null ? waits : before.invitations.has(record.id)) : waits)
+      // Somebody else's event the person is in. On a shared calendar the account writes it asks for no answer.
+      const asked = calendar.access !== "writer";
+      const waits = asked && shownAnswerOf(record) === "none" && record.status !== "cancelled";
+      if (asked && (mine ? (before === null ? waits : before.invitations.has(record.id)) : waits))
         invitations.add(record.id);
       if (mine) continue;
       const startMs = startOf(record, input.zone, input.zones);
