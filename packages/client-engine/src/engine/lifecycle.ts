@@ -24,7 +24,7 @@ import {
   SNAPSHOT_REFUSAL_HOLD_CAP_MS, STORE_POLICY_GENERATION, STORE_POLICY_GENERATION_META,
 } from "./options.js";
 import {
-  andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, pastCreateDedupe, type PersistedOutboxEntry,
+  andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, outboxDraftDelivery, pastCreateDedupe, type PersistedOutboxEntry,
   persistedWired,
 } from "./outbox-record.js";
 import { EngineTrash } from "./trash.js";
@@ -471,6 +471,11 @@ export abstract class EngineLifecycle extends EngineTrash {
    */
   protected restoreEntry(e: PersistedOutboxEntry): boolean {
     this.outboxSeq = Math.max(this.outboxSeq, e.n + 1);
+    const receipt = outboxDraftDelivery(e);
+    if (receipt && (e.released === true || andDoneOf(e).andDone === undefined)) {
+      if (this.draftDeliveryInMirror(receipt)) void this.dropOutbox(e.id);
+      return false;
+    }
     /**
      * A WITHDRAWN ROW IS NEVER REPLAYED. Cancel marked it before the composer closed, the mark
      * is what survives the restart, and this boot drops the row rather than queueing it — the
@@ -539,6 +544,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       // A released intent stays on the row as a record and never rides a replay's confirmation.
       ...(e.released === true ? { released: true as const } : andDoneOf(e)),
       ...(e.confirmed === true ? { confirmed: true as const } : {}),
+      ...(receipt ? { draftDelivery: receipt } : {}),
       ...(persistedWired(e) ? { wired: true as const } : {}),
       /**
        * A `v: 2` RECORD WITH A WAIT AND NO FLAG IS READ AS SERVER-NAMED. `waitIsServerNamed` was added to the `v:
@@ -1046,6 +1052,11 @@ export abstract class EngineLifecycle extends EngineTrash {
         void this.dropOutbox(overlayId);
       }
       swept = had || swept;
+    }
+    for (const { id, entity } of this.store.entries(OUTBOX_TYPE)) {
+      if (!isPersistedOutboxEntry(entity) || (entity.released !== true && andDoneOf(entity).andDone !== undefined)) continue;
+      const receipt = outboxDraftDelivery(entity);
+      if (receipt && this.draftDeliveryInMirror(receipt)) void this.dropOutbox(id);
     }
     swept = this.sweepShadows(epoch) || swept;
     swept = this.sweepKept() || swept;

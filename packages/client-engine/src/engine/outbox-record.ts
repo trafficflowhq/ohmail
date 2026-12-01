@@ -148,6 +148,7 @@ interface PersistedOutboxEntry {
    * a new reply to the same message must not join its key and be answered "already sent".
    */
   confirmed?: boolean;
+  draftDelivery?: DraftDeliveryReceipt;
   /**
    * THIS DISK MAY HAVE PUT THE SEND ON THE WIRE: the owning engine's claim writes it unless the browser said
    * it was offline (and an offline claim sends nothing); otherwise the dispatch writes it before the
@@ -162,6 +163,15 @@ interface PersistedOutboxEntry {
    * never dropped unanswered. In place on `v: 3`.
    */
   withdrawOwed?: boolean;
+}
+
+export type DraftDeliveryReceipt = { id: string; seq: number };
+
+export function outboxDraftDelivery(entry: unknown): DraftDeliveryReceipt | undefined {
+  if (!isPersistedOutboxEntry(entry) || entry.mutation.kind !== "mail_send" || entry.confirmed !== true) return undefined;
+  const receipt = entry.draftDelivery;
+  return typeof receipt?.id === "string" && receipt.id.length > 0 && Number.isSafeInteger(receipt.seq) && receipt.seq > 0
+    ? receipt : undefined;
 }
 
 /**
@@ -290,6 +300,7 @@ function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
     ...andDoneOf(p),
     ...(p.released === true ? { released: true } : {}),
     ...(p.confirmed === true ? { confirmed: true } : {}),
+    ...(p.draftDelivery !== undefined ? { draftDelivery: p.draftDelivery } : {}),
     ...(p.mutation.kind === "mail_send" ? { wired: p.wired === true } : {}),
     ...(p.withdrawOwed === true ? { withdrawn: true, withdrawOwed: true } : {}),
   };
