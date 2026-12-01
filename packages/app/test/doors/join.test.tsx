@@ -36,6 +36,7 @@ const WAYS = {
   signIn: { href: "/login" },
   later: { href: "/" },
   open: { href: "/#/first-run" },
+  addMailbox: { href: "/#/first-run/add" },
   leave: { href: "/" },
   signInAgain: { href: "/login?next=join" },
   waitlist: { href: "/#pricing" },
@@ -123,6 +124,7 @@ function Harness({ state, acts, o }: { state: JoinState; acts: Acts; o: Over }) 
     accountPage: { href: ACCOUNT_PAGE },
     later: WAYS.later,
     open: WAYS.open,
+    addMailbox: WAYS.addMailbox,
     retry: acts.retry,
     leave: WAYS.leave,
     signInAgain: WAYS.signInAgain,
@@ -172,6 +174,7 @@ function doorWith(state: JoinState): JoinDoor {
     accountPage: { href: ACCOUNT_PAGE },
     later: WAYS.later,
     open: WAYS.open,
+    addMailbox: WAYS.addMailbox,
     retry: nothing,
     leave: WAYS.leave,
     signInAgain: WAYS.signInAgain,
@@ -595,6 +598,16 @@ describe("the plan, the mailbox and set up", () => {
     expect(document.body.textContent).toContain(J.connected);
     expect(document.body.textContent).toContain("mila@example.org");
     expect(link(J.continue).getAttribute("href")).toBe("/#/first-run");
+  });
+
+  it("set up, the organize decision ahead: Add a mailbox opens the form for a further one, before Continue", () => {
+    draw({ at: "done", mailbox: "mila@example.org", decisionAhead: true });
+    expect(link(J.addMailbox).getAttribute("href")).toBe("/#/first-run/add");
+    const order = screen.getAllByRole("link").map((a) => a.textContent);
+    expect(order.indexOf(J.addMailbox)).toBeLessThan(order.indexOf(J.continue));
+    cleanup();
+    draw({ at: "done", mailbox: "mila@example.org", decisionAhead: false });
+    expect(screen.queryByRole("link", { name: J.addMailbox }), "agreed already: setup is over").toBeNull();
   });
 
   it("set up, agreed: You're set up, and Open ohmail", () => {

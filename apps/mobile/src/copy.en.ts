@@ -3711,6 +3711,8 @@ const TABLE = {
   pfiReplacedTitle: "This ohmail's settings go to the mailbox within a few minutes.",
   /* THE SENT-MAIL SEED — the web's "seed" words, the review and the offer that opens it. */
   seedTitle: (n: number) => `You've written to ${n === 1 ? "1 person" : `${n} people`}.`,
+  seedTitleMore: (n: number) => `You've written to ${n === 1 ? "1 more person" : `${n} more people`}.`,
+  seedLedeMore: "Found in sent mail that arrived after your last answer.",
   seedLede:
     "Writing to someone is the clearest sign you want to hear back from them. Everyone ticked below gets through to your Ohbox from now on. Untick anyone you'd rather screen.",
   seedTruncated: (scanned: number) =>

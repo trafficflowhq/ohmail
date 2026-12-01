@@ -136,7 +136,13 @@ export function SeedReview({
     <Page
       {...(failure === null ? {} : { refusal: [say("seed.errorTitle"), failure] as const })}
       onKeyDown={busy ? undefined : dismissOnEscape}
-      line={truncated ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }] : undefined}
+      line={
+        offer.fresh
+          ? say("seed.moreLine")
+          : truncated
+            ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }]
+            : undefined
+      }
       material={
         <div className="mbx-run-material">
           {/* THE REFUSAL SITS ABOVE THE LIST, NOT INSTEAD OF IT: every tick is still on screen and one press tries again. */}
@@ -170,7 +176,7 @@ export function SeedReview({
       }
     >
       <Sentence size="xl" level={1} end="hot">
-        {say("seed.title", { count: candidates.length })}
+        {say(offer.fresh ? "seed.titleMore" : "seed.title", { count: candidates.length })}
       </Sentence>
     </Page>
   );
