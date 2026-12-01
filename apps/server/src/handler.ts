@@ -1,5 +1,5 @@
 import type { ClockProgress } from "./clock-health.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   clientIp, createApp, bodyCeilingFor, readBodyWithin, BodyOverCeilingError, isDbBusy, dbBusyResponse,
   API_PREFIX, MalformedPathError, normalizeEscapes, normalizePathname,
@@ -167,10 +167,17 @@ export function refusalBeforeRouter(err: unknown, requestId: string): Response |
   return null;
 }
 
-type IngressClass = Exclude<keyof IngressPolicy, "id" | "windowSeconds">;
+type IngressClass = "signIn" | "session" | "oauthReturn" | "ordinary" | "expensive" | "health";
+
+/** A session's upkeep: one renewal, read or sign-out per page or tab, never a guess at a credential. */
+const SESSION_PATHS = new Set(["/auth/refresh", "/auth/refresh/logout", "/auth/session", "/auth/logout"]);
+/** The return from a provider's sign-in, once per connection made: it never waits behind a busy sync. */
+const OAUTH_RETURN = /^\/(?:mail|mailboxes)\/oauth\/[a-z]+\/(?:callback|complete)$/;
 
 function ingressClass(path: string): IngressClass {
   if (path === "/health") return "health";
+  if (SESSION_PATHS.has(path)) return "session";
+  if (OAUTH_RETURN.test(path)) return "oauthReturn";
   if (path.startsWith("/auth/")) return "signIn";
   if (path === "/search" || path === "/img" || path === "/events" ||
       path === "/sync" || path === "/sync/snapshot" || path === "/calendar/sync/snapshot" ||
@@ -178,26 +185,57 @@ function ingressClass(path: string): IngressClass {
   return "ordinary";
 }
 
-/** Ingress admission runs before request body buffering and before building request dependencies. */
-function ingressAdmission(policy: IngressPolicy): (identity: string, path: string) => number | null {
+const SESSION_COOKIE = /(?:^|;)\s*(?:__Host-)?tf_session=([^;]*)/;
+
+/**
+ * The credential a request presents, as a digest, or null. Read, never checked: a made-up one only
+ * buys a budget inside its address's, which bounds it.
+ */
+function presentedCredential(req: Request): string | null {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
+  const value = bearer ?? SESSION_COOKIE.exec(req.headers.get("cookie") ?? "")?.[1]?.trim();
+  return value ? createHash("sha256").update(value).digest("base64url").slice(0, 22) : null;
+}
+
+/** How many distinct identities one window keeps per budget. */
+const ADDRESS_TABLE_MAX = 4096;
+const CREDENTIAL_TABLE_MAX = 16_384;
+
+/**
+ * Ingress admission runs before request body buffering and before building request dependencies. Two
+ * layers: the class budget per client address bounds abuse from one address (an office shares one),
+ * and inside it the ordinary and expensive budgets of one credential keep one person's runaway client
+ * from spending everybody's. A request the address refuses spends nothing of its credential's.
+ */
+function ingressAdmission(policy: IngressPolicy): (identity: string, path: string, credential: string | null) => number | null {
   const windowMs = policy.windowSeconds * 1000;
-  const requests = {
-    signIn: new Map<string, number>(), ordinary: new Map<string, number>(),
-    expensive: new Map<string, number>(), health: new Map<string, number>(),
+  const requests: Record<IngressClass, Map<string, number>> = {
+    signIn: new Map(), session: new Map(), oauthReturn: new Map(),
+    ordinary: new Map(), expensive: new Map(), health: new Map(),
   };
+  const credentials = { ordinary: new Map<string, number>(), expensive: new Map<string, number>() };
   let window = -1;
-  return (identity, path) => {
+  return (identity, path, credential) => {
     const now = Date.now();
     const current = Math.floor(now / windowMs);
     if (current !== window) {
       window = current;
       for (const budget of Object.values(requests)) budget.clear();
+      credentials.ordinary.clear();
+      credentials.expensive.clear();
     }
+    const retry = Math.max(1, Math.ceil(((current + 1) * windowMs - now) / 1000));
     const kind = ingressClass(path);
     const budget = requests[kind];
     const count = budget.get(identity) ?? 0;
-    if (count >= policy[kind] || (count === 0 && budget.size >= 4096)) {
-      return Math.max(1, Math.ceil(((current + 1) * windowMs - now) / 1000));
+    if (count >= policy[kind] || (count === 0 && budget.size >= ADDRESS_TABLE_MAX)) return retry;
+    if (credential !== null && (kind === "ordinary" || kind === "expensive")) {
+      const own = credentials[kind];
+      const spent = own.get(credential);
+      const limit = kind === "ordinary" ? policy.credentialOrdinary : policy.credentialExpensive;
+      if (spent !== undefined && spent >= limit) return retry;
+      // A full table keeps the address's budget alone rather than refusing a newcomer.
+      if (spent !== undefined || own.size < CREDENTIAL_TABLE_MAX) own.set(credential, (spent ?? 0) + 1);
     }
     budget.set(identity, count + 1);
     return null;
@@ -216,7 +254,8 @@ export function makeDispatch(p: Pipeline): (req: Request, socketClientIp?: strin
     let normalized: Request;
     try {
       const path = ingress || p.rotationProof ? normalizePathname(new URL(req.url).pathname) : undefined;
-      const retry = path === undefined ? null : ingress?.(socketClientIp ?? clientIp(req), path) ?? null;
+      const retry = path === undefined ? null
+        : ingress?.(socketClientIp ?? clientIp(req), path, presentedCredential(req)) ?? null;
       if (retry !== null) {
         const refused = json(429, { error: { code: "rate_limited", message: "request limit reached" } }, requestId);
         refused.headers.set("Retry-After", String(retry));
