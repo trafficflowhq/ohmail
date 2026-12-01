@@ -234,6 +234,9 @@ const OWNER_FREE_EXACT = [
   // The web's sign-out door: its retry after a refused press must still leave a blocked client.
   SIGN_OUT_PATH,
   "/auth/verify-email",
+  // "Send a new link" on the open sign-up, before any session: it names its own address and proves it with the
+  // password in its body. Never `/auth/verify-email/resend`, which mails the session's address (see above).
+  "/auth/verify-email/resend-public",
   "/auth/password/reset",
   "/auth/password/reset/complete",
   // The sign-in ceremony's second factor. VERIFY only — enrolment and generation are account
