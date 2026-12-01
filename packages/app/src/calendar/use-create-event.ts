@@ -21,13 +21,18 @@ import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
 import { eventWhen, guestNames } from "./event-words.js";
 import { calendarViewWords } from "./use-agenda-panel.js";
 import { repeatRefusal } from "./repeat.js";
+import { clearNewEventDraft } from "./new-event-draft.js";
 
-export function useCreateEvent(port: CalendarPort, card: RefObject<HTMLDivElement | null>) {
+export function useCreateEvent(
+  port: CalendarPort,
+  card: RefObject<HTMLDivElement | null>,
+  clearStored?: () => void,
+) {
   const { host, commands, route } = useFrame();
   const e = useText("event");
   const t = useText("calendar");
   const zone = useTimeZone();
-  const finish = useFinishCreatedEvent(port, card, zone);
+  const finish = useFinishCreatedEvent(port, card, zone, () => clearNewEventDraft(host.session.scope));
   const request = useRef<symbol | null>(null);
   const committed = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -97,7 +102,10 @@ export function useCreateEvent(port: CalendarPort, card: RefObject<HTMLDivElemen
     }
   };
   const close = () => {
-    if (!request.current) commands.go(draftHome(route), { history: "dismiss-dialog" });
+    if (!request.current) {
+      clearNewEventDraft(host.session.scope);
+      commands.go(draftHome(route), { history: "dismiss-dialog" });
+    }
   };
   return { create, close, request, committed, busy, failure, setFailure };
 }
@@ -106,7 +114,12 @@ function draftHome({ place, sub, words }: Route) {
   return { place, sub, words: calendarViewWords(words) };
 }
 
-function useFinishCreatedEvent(port: CalendarPort, card: RefObject<HTMLDivElement | null>, zone: string) {
+function useFinishCreatedEvent(
+  port: CalendarPort,
+  card: RefObject<HTMLDivElement | null>,
+  zone: string,
+  clearStored?: () => void,
+) {
   const { commands, route } = useFrame();
   const { setPhoneDay } = useMonthDraftRange();
   const recover = useRefusedDraft(port);
@@ -123,6 +136,7 @@ function useFinishCreatedEvent(port: CalendarPort, card: RefObject<HTMLDivElemen
   ) => {
     const finish = () => {
       commit();
+      clearStored?.();
       closeEventDraft(card.current, act.eventId);
       setPhoneDay?.(draft.day);
       commands.go(draftHome(route), { replace: true });

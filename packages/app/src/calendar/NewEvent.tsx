@@ -2,7 +2,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type RefObject,
   type Dispatch,
@@ -10,10 +9,7 @@ import {
 } from "react";
 import {
   calendarInviteeSuggestions,
-  dayOfIso,
   isoOfDay,
-  nowIn,
-  readerZones,
   type CalendarConnectionRecord,
   type CalendarPort,
   type CalendarRecord,
@@ -35,9 +31,10 @@ import { useWindowHost } from "../frame/windows.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { fragmentOf, routeOf } from "../frame/route.js";
 import { useText, useTimeZone, type Text } from "../text/index.js";
-import { useDiscardReport, useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
+import { useDiscardReport, type DraftWriteFailure } from "./draft-undo.js";
 import { letterEventSeed } from "./use-new-event.js";
 import { useCreateEvent } from "./use-create-event.js";
+import { useNewDraft } from "./new-event-draft.js";
 import { repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { DraftFields, readDraftEntry, type NewEventDraft } from "./DraftFields.js";
@@ -49,14 +46,13 @@ import {
   draftDropTimes,
   fieldsOfDraft,
   previewOfDraft,
-  startDraft,
   type EventDraft,
 } from "./event-draft.js";
 
 import type { CalendarTones } from "./tones.js";
 import type { CalendarEventFace } from "./faces.js";
 
-interface Props {
+export interface Props {
   readonly onPreview: (event: DraftPreview | null) => void;
   readonly port: CalendarPort;
   readonly now: { readonly day: PlainDate; readonly minutes: number };
@@ -216,27 +212,6 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
       {confirmation}
     </>
   );
-}
-
-function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
-  const { route } = useFrame();
-  const seed = useCalendarDraftSeed();
-  const [written, setDraft] = useState<NewEventDraft>(() => {
-    const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
-    const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
-    return {
-      ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
-      title: seed.current?.title ?? initialTitle ?? "",
-    };
-  });
-  const [chosen, choose] = useState<string | null>(null);
-  const [recovered, recover] = useState<DraftWriteFailure | undefined>();
-  useDraftRestore("new", port, ({ draft, calendar, failure }) => {
-    setDraft(draft);
-    choose(calendar);
-    recover(failure);
-  });
-  return { seed, written, setDraft, chosen, choose, recovered };
 }
 
 const QUICK_FIELDS = new Set(["day", "endDay", "from", "to", "allDay", "place", "zone", "alarms"]);
