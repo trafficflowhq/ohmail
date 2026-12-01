@@ -159,7 +159,9 @@ async function submit(form: Element | null): Promise<void> {
 async function fillEdit(el: HTMLElement, f: {
   pass: string; host?: string; port?: string; user?: string;
   smtpHost?: string; smtpPort?: string;
+  name?: string;
 }): Promise<void> {
+  if (f.name !== undefined) await typeInto(el.querySelector("#mb-edit-name"), f.name);
   await typeInto(el.querySelector("#mb-edit-pass"), f.pass);
   if (f.host !== undefined) await typeInto(el.querySelector("#mb-edit-host"), f.host);
   if (f.port !== undefined) await typeInto(el.querySelector("#mb-edit-port"), f.port);
@@ -196,6 +198,24 @@ describe("MAILBOX-IMAP-EDIT — the edit form", () => {
     expect(el.querySelector("#mb-edit-pass"), "Edit did not open the form").toBeTruthy();
     expect(el.textContent ?? "", "the form does not say whose mailbox it is editing")
       .toContain("person@example.test");
+  });
+
+  it("lets a person set the name carried by mail from this mailbox", async () => {
+    const el = await mount(dto());
+    await click(byText(el, copy.edit!)!);
+    await typeInto(el.querySelector("#mb-edit-name"), "Anna Muster");
+    await finishCeremony(el);
+
+    expect(mockUpdateCalls[0]!.body).toEqual({ displayName: "Anna Muster" });
+  });
+
+  it("clearing the name restores the bare-address From fallback", async () => {
+    const el = await mount(dto({ displayName: "Old name" }));
+    await click(byText(el, copy.edit!)!);
+    await typeInto(el.querySelector("#mb-edit-name"), "");
+    await finishCeremony(el);
+
+    expect(mockUpdateCalls[0]!.body).toEqual({ displayName: null });
   });
 
   it("a mailbox in error offers Edit too — that is the row whose credentials need re-entering", async () => {

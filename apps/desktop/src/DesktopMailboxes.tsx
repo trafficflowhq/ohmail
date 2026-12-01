@@ -55,6 +55,7 @@ import {
 import { LocalWireError, localPlaintextOffer } from "./local-first-run.js";
 import { LOCAL_SERVER_CALL_DEADLINE_MS } from "./local-server-deadline.js";
 import { Consents } from "@ohmail/app/mailboxes/connect";
+import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import {
   certificateOfferOf, certificateConsentLines, plaintextClaims, plaintextConsentLines, trustClaims, type TrustOffer,
 } from "@ohmail/app-logic/mailboxes/connect/consents";
@@ -1005,6 +1006,11 @@ export function DesktopMailboxes(
   const signInHeld = signInBusy || (signingIn !== null && signInsInFlight.has(signingIn.id));
   /** The mailbox this pane just re-sealed — the sentence saying the press landed. */
   const [signedIn, setSignedIn] = useState<string | null>(null);
+  /** The standalone mailbox whose sender name is being edited. */
+  const [naming, setNaming] = useState<MailboxFacts | null>(null);
+  const [nameValue, setNameValue] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
   /**
    * THE ASK-ONCE FORM'S FIELDS, for the one mailbox whose incoming server the engine could not
    * name (an earlier version's sign-out kept none) and no provider fact places — `null` otherwise.
@@ -1073,6 +1079,37 @@ export function DesktopMailboxes(
           next.delete(id);
           return next;
         });
+      }
+    })();
+  };
+
+  /** Save the name this standalone mailbox carries on outgoing mail. */
+  const saveMailboxName = (m: MailboxFacts): void => {
+    const next = senderNameOf(nameValue);
+    if (nameBusy) return;
+    if (next === undefined) {
+      setNameProblem(t("senderNameInvalid"));
+      return;
+    }
+    setNameBusy(true);
+    setProblem(null);
+    void (async () => {
+      try {
+        const res = await bridgeFetch(`/local/mailboxes/${encodeURIComponent(m.id)}/name`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ displayName: next }),
+          deadlineMs: LOCAL_SERVER_CALL_DEADLINE_MS,
+        });
+        if (!res.ok) throw new Error(await reasonOf(res));
+        setNaming(null);
+        setNameValue("");
+        setNameProblem(null);
+        refresh();
+      } catch (err) {
+        setProblem(err instanceof Error ? err.message : String(err));
+      } finally {
+        setNameBusy(false);
       }
     })();
   };
@@ -2377,6 +2414,49 @@ export function DesktopMailboxes(
                 </>
               )}
           </SettingLine>
+          {!cloud && !isRemovedMailbox(shown) ? (
+            naming?.id === shown.id ? (
+              <SettingsSheet title={t("editTitle", { address: shown.address })}>
+                <form onSubmit={(event) => { event.preventDefault(); saveMailboxName(shown); }}>
+                  <Field
+                    label={t("senderNameLabel")}
+                    value={nameValue}
+                    placeholder={t("senderNamePlaceholder")}
+                    autoComplete="name"
+                    refusal={nameProblem ?? undefined}
+                    onChange={(value) => { setNameValue(value); setNameProblem(null); }}
+                  />
+                  <SettingNote>{t("senderNameNote")}</SettingNote>
+                  <SettingActs>
+                    <Button kind="ink" type="submit" disabled={nameBusy || nameValue === (shown.displayName ?? "")}>
+                      {nameBusy ? t("senderNameSaving") : t("save")}
+                    </Button>
+                    <Button
+                      kind="quiet"
+                      type="button"
+                      disabled={nameBusy}
+                      onPress={() => { setNaming(null); setNameValue(""); setNameProblem(null); }}
+                    >
+                      {t("cancel")}
+                    </Button>
+                  </SettingActs>
+                </form>
+              </SettingsSheet>
+            ) : (
+              <SettingLine
+                label={t("senderNameLabel")}
+                description={shown.displayName ?? t("senderNameUnset")}
+              >
+                <Button
+                  kind="quiet"
+                  size="s"
+                  onPress={() => { setNaming(shown); setNameValue(shown.displayName ?? ""); setNameProblem(null); }}
+                >
+                  {t("edit")}
+                </Button>
+              </SettingLine>
+            )
+          ) : null}
           {/* ── SENDING, WHEN IT IS NOT SET UP ───────────────────────────────────────────────
               Its own line rather than folded into the state value, because the state value is
               about RECEIVING and this mailbox is receiving perfectly. `set-note-inline` is the

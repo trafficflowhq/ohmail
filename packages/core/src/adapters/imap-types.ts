@@ -73,8 +73,8 @@ export const WATCHED_FOLDERS_ARE_THE_DESTINATIONS: boolean =
  * Passive presence — the customer's own folders, read and never reorganized: enumerated,
  * ingested, searchable, threaded. Held three ways: {@link isOrganizedFolder} answers false,
  * `pipeline.ts#planChange` returns early for a passive arrival, and the row is `last_set_by =
- * 'external'` while moving passes require `'us'`. `\Junk`/`\Trash`/`\Drafts` are never read —
- * none holds mail the customer filed. Three user-commanded writes only: a spam verdict to native
+ * 'external'` while moving passes require `'us'`. `\Trash`/`\Drafts` are never read as passive
+ * folders. The provider's `\Junk` folder is read by normal sync and mirrored into Spam. Three user-commanded writes only: a spam verdict to native
  * `\Junk`, a not-junk rescue back to INBOX, a delete to native `\Trash` (never an expunge);
  * destinations discovered, never created (`no_junk_folder`/`no_trash_folder`). `\All`/`\Flagged`
  * are virtual; `\Sent` has its own watermark; the `ohmail` namespace is excluded whole.

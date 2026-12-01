@@ -1600,6 +1600,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * folder is watched from the next cycle.
    */
   private scanSentFolder: string | null = null;
+  /** The provider's Junk path used by the normal mirror sync, resolved from the same LIST roles. */
+  private scanJunkFolder: string | null = null;
   /**
    * {@link fetchByUid}'s OWN memo of the resolved Sent path — and unlike {@link scanSentFolder}
    * it holds a NEGATIVE answer too, behind a clock. The scan deliberately re-asks a null every
@@ -3252,6 +3254,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (this.legacyNewsAt === null) this.legacyFoldParked = null;
     else if (this.legacyFoldParked === "empty" && legacyHolds !== 0) this.legacyFoldParked = null;
     const sent = this.sentFolder ?? this.scanSentFolder;
+    this.scanJunkFolder = this.roleOf("junk", list).path;
     const admitted: string[] = [];
     const excluded = new Map<string, string>();
     // The folder a NAME or the stored answer gave a role is not read, as imapflow's winner was not.
@@ -4162,8 +4165,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   /**
-   * The folders one `changesSince` pass reads: the frozen six, the mailbox's own Sent folder, and
-   * the customer's own folders LAST. `sent` is null on a server with no Sent folder, and dropped
+   * The folders one `changesSince` pass reads: the frozen six, the mailbox's own Sent folder, the
+   * provider's own Junk folder, and the customer's own folders LAST. `sent` is null on a server with
+   * no Sent folder, and dropped
    * when it collides with a watched folder — a Sent path resolving to `INBOX` must be read once
    * and must not tag INBOX creates own-authored. Passive folders last is the cost answer: one
    * budget spent in this order, so fifteen years of archives cannot delay this cycle's inbound
@@ -4174,6 +4178,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private async foldersToScan(): Promise<{
     folders: string[];
     sent: string | null;
+    junk: string | null;
     passive: ReadonlySet<string>;
     /** Canonical path → the STATUS the server volunteered this pass. Empty without LIST-STATUS. */
     status: ReadonlyMap<string, FolderStatus>;
@@ -4183,6 +4188,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const resolved = await this.findSentForScan();
     const watched = new Set<string>(WATCHED_FOLDERS);
     const sent = resolved && !watched.has(resolved) ? resolved : null;
+    const junk = this.scanJunkFolder && !watched.has(this.scanJunkFolder) && this.scanJunkFolder !== sent
+      ? this.scanJunkFolder : null;
     // The LIST is per-cycle when the server can answer it in one command. With RFC 5819
     // LIST-STATUS the server returns every folder's UIDNEXT/MESSAGES/HIGHESTMODSEQ inside the
     // LIST, so asking every cycle costs one command and buys the `unchangedPassive` skip — what
@@ -4233,11 +4240,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       }
     }
     const passive = (this.passiveFolders ?? []).filter(
-      (f) => !watched.has(f) && f !== sent && f !== resolved,
+      (f) => !watched.has(f) && f !== sent && f !== resolved && f !== junk,
     );
     return {
-      folders: [...WATCHED_FOLDERS, ...(sent ? [sent] : []), ...passive],
+      folders: [...WATCHED_FOLDERS, ...(sent ? [sent] : []), ...(junk ? [junk] : []), ...passive],
       sent,
+      junk,
       passive: new Set(passive),
       status: this.passiveStatus,
       listed: refreshFailed ? null : this.listedPaths,
@@ -4377,7 +4385,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       else unreadableCursors.push(name);
     }
     const {
-      folders: scanFolders, sent: sentFolder, passive: passiveFolders, status: listStatus,
+      folders: scanFolders, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
       listed: listedPaths,
     } = await this.foldersToScan();
     const sentHistory = this.opts.sentHistoryMessages ?? DEFAULT_SENT_HISTORY_MESSAGES;
@@ -5206,6 +5214,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // we already hold, and `adopt_external` already answers that — it follows their hand and
         // writes `last_set_by = 'external'` itself.
         ...(passiveFolders.has(c.folder) ? { passive: true } : {}),
+        ...(junkFolder !== null && c.folder === junkFolder ? { junk: true } : {}),
         ...(c.oversizeBytes !== undefined ? { oversizeBytes: c.oversizeBytes } : {}),
         ...(c.structure !== undefined ? { structure: c.structure } : {}),
       })),
