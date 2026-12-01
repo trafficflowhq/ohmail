@@ -333,6 +333,131 @@ describe("POST /messages/:id/draft — a credential split across two fields", ()
 describe("POST /drafts/from-text — a draft from the person's own words", () => {
   const post = (body: unknown, token: string): Request => req("POST", "/drafts/from-text", { bearer: token, body: JSON.stringify(body) });
 
+  it("keeps only the working letter in Drafts if the composer reloads before the proposal returns", async () => {
+    const drafter = mockDrafter();
+    const { db, deps } = await makeDeps(FIXED_NOW, {}, { drafter });
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const original = { mailboxId, subject: "Plans", body: "Bring the plans." };
+    const created = await H(req("POST", "/drafts", { bearer: s.token, body: JSON.stringify(original) }), deps);
+    expect(created.status).toBe(201);
+    const working = await created.json();
+    const buy = () => H(req("POST", "/drafts/from-text", {
+      bearer: s.token,
+      headers: { "Idempotency-Key": "working-letter-proposal" },
+      body: JSON.stringify({ text: original.body, mailboxId, subject: original.subject, proposalOnly: true }),
+    }), deps);
+    // A reloaded composer can abandon the answer without adopting the proposal.
+    const response = await buy();
+    expect(response.status).toBe(202);
+    const sync = await H(req("GET", "/sync?since=0", { bearer: s.token }), deps);
+    const { changes } = await sync.json();
+    expect(changes.creates.filter((row: { type: string }) => row.type === "draft").map((row: { id: string }) => row.id))
+      .toEqual([working.id]);
+    const draft = await H(req("GET", `/drafts/${working.id}`, { bearer: s.token }), deps);
+    expect(await draft.json()).toMatchObject(original);
+    const proposal = await response.json();
+    expect(proposal).toEqual({ proposal: {
+      mailboxId, subject: "Plans", body: "AI-drafted reply.", html: "<p>AI-drafted reply.</p>", rationale: "grounded in KB + thread",
+    } });
+    expect(await (await buy()).json()).toEqual(proposal);
+    expect(drafter.calls).toBe(1);
+  });
+
+  it.each(["Bring the plans.", "AI-drafted reply."])("leaves no unsent copy after sending the selected version (%s)", async (body) => {
+    const delivered: string[] = [];
+    const { db, deps } = await makeDeps(FIXED_NOW, {}, {
+      drafter: mockDrafter(),
+      sendAdapter: async () => ({
+        async send(message) {
+          delivered.push(message.text);
+          return { providerMessageId: message.messageId! };
+        },
+        async messageInSent() { return false; },
+        async close() {},
+      }),
+    });
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const created = await H(req("POST", "/drafts", { bearer: s.token, body: JSON.stringify({
+      mailboxId, subject: "Plans", body: "Bring the plans.", to: [{ name: null, address: "reader@example.invalid" }],
+    }) }), deps);
+    expect(created.status).toBe(201);
+    const working = await created.json();
+    const purchase = await H(post({ text: "Bring the plans.", mailboxId, subject: "Plans", proposalOnly: true }, s.token), deps);
+    expect(purchase.status).toBe(202);
+    const selected = await H(req("PUT", `/drafts/${working.id}`, { bearer: s.token, body: JSON.stringify({ body }) }), deps);
+    expect(selected.status).toBe(200);
+    const sent = await H(req("POST", `/drafts/${working.id}/send`, {
+      bearer: s.token, headers: { "Idempotency-Key": "send-working-letter" },
+    }), deps);
+    expect(sent.status).toBe(200);
+    expect(delivered).toEqual([body]);
+    expect(await db.select({ status: drafts.status }).from(drafts)).toEqual([{ status: "sent" }]);
+  });
+
+  it.each(["Bring the plans.", "AI-drafted reply."])("keeps a single reply draft when sending the selected version (%s)", async (body) => {
+    const delivered: string[] = [];
+    const { db, deps } = await makeDeps(FIXED_NOW, {}, {
+      drafter: mockDrafter(),
+      sendAdapter: async () => ({
+        async send(message) {
+          delivered.push(message.text);
+          return { providerMessageId: message.messageId! };
+        },
+        async messageInSent() { return false; },
+        async close() {},
+      }),
+    });
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const { id: parent } = await seedMessage(db, { accountId: s.accountId, mailboxId });
+    const created = await H(req("POST", "/drafts", { bearer: s.token, body: JSON.stringify({
+      mailboxId, inReplyToMessageId: parent, subject: "Plans", body: "Bring the plans.", to: [{ name: null, address: "reader@example.invalid" }],
+    }) }), deps);
+    expect(created.status).toBe(201);
+    const working = await created.json();
+    const purchase = await H(post({ text: "Bring the plans.", inReplyToMessageId: parent, proposalOnly: true }, s.token), deps);
+    expect(purchase.status).toBe(202);
+    expect(await purchase.json()).toHaveProperty("proposal");
+    const replyAlternate = body === "Bring the plans."
+      ? { shown: "yours", text: "AI-drafted reply.", html: "" }
+      : { shown: "draft", text: "Bring the plans.", html: "" };
+    const selected = await H(req("PUT", `/drafts/${working.id}`, {
+      bearer: s.token, body: JSON.stringify({ body, replyAlternate }),
+    }), deps);
+    expect(selected.status).toBe(200);
+    const saved = await H(req("GET", `/drafts/${working.id}`, { bearer: s.token }), deps);
+    expect(await saved.json()).toMatchObject({ body, replyAlternate });
+    const sent = await H(req("POST", `/drafts/${working.id}/send`, {
+      bearer: s.token, headers: { "Idempotency-Key": "send-working-letter" },
+    }), deps);
+    expect(sent.status).toBe(200);
+    expect(delivered).toEqual([body]);
+    expect(await db.select({ status: drafts.status, alternate: drafts.replyAlternate }).from(drafts))
+      .toEqual([{ status: "sent", alternate: null }]);
+  });
+
+  it("returns a reply based on message context without putting a draft in the mailbox", async () => {
+    const drafter = mockDrafter();
+    const { db, deps } = await makeDeps(FIXED_NOW, {}, { drafter });
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const { id: parent } = await seedMessage(db, { accountId: s.accountId, mailboxId });
+    const buy = () => H(req("POST", `/messages/${parent}/draft`, {
+      bearer: s.token,
+      headers: { "Idempotency-Key": "context-reply-proposal" },
+      body: JSON.stringify({ proposalOnly: true }),
+    }), deps);
+    const response = await buy();
+    expect(response.status).toBe(202);
+    const proposal = await response.json();
+    expect(proposal).toMatchObject({ proposal: { mailboxId, body: "AI-drafted reply." } });
+    expect(await (await buy()).json()).toEqual(proposal);
+    expect(drafter.calls).toBe(1);
+    expect(await db.select({ id: drafts.id }).from(drafts)).toEqual([]);
+  });
+
   it("202 { draftId } with X-Sync-Seq: the words reach the drafter, the draft is stored in the mailbox named, never sent", async () => {
     const drafter = mockDrafter();
     const { db, deps } = await makeDeps(FIXED_NOW, {}, { drafter });

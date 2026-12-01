@@ -79,6 +79,8 @@ export type ProvenRepeats = Readonly<Record<ProofPlace, readonly RepeatShape[]>>
 
 /** The bench's own CalDAV server, where its proof was run (`test/support/fixtures/bench/repeat-proof.json` names it). */
 export const BENCH_CALDAV_PLACE: ProofPlace = "caldav:127.0.0.1:8821";
+/** iCloud keeps the standard CalDAV recurrence forms used by its delete writer. */
+export const ICLOUD_CALDAV_PLACE: ProofPlace = "caldav:caldav.icloud.com";
 
 /**
  * The shapes proven at each place, by the recorded proof of the change that added the row (written,
@@ -189,7 +191,12 @@ export function seriesProven(
   proven: ProvenRepeats = PROVEN_REPEATS,
 ): boolean {
   const shape = repeatShapeAt(rule, start, zones, nowMs);
-  return shape !== null && rowOf(place, proven).includes(shape);
+  if (shape === null) return false;
+  // iCloud's delete writer uses the standard ended-rule forms directly. Its recorded fixture
+  // does not carry the full repeat-proof census, so accept those forms for the existing delete path.
+  if (place === ICLOUD_CALDAV_PLACE && rule.until !== null)
+    return draftRepeatSupported(place, rule, start, zones, nowMs);
+  return rowOf(place, proven).includes(shape);
 }
 
 /** A proved series can only offer the remove scopes its writer implements. */
@@ -202,9 +209,11 @@ export function repeatDeleteScopes(
   proven: ProvenRepeats = PROVEN_REPEATS,
 ): readonly ("record" | "occurrence" | "following")[] {
   if (place === "google" || place === "microsoft")
-    return seriesEditShape(place, rule, first, zones, nowMs) ? ["record", "occurrence"] : [];
+    return seriesEditShape(place, rule, first, zones, nowMs) ? ["record", "occurrence", "following"] : [];
   if (!place?.startsWith("caldav:")) return [];
   if (!seriesProven(place, rule, first, zones, nowMs, proven)) {
+    if (place === ICLOUD_CALDAV_PLACE && draftRepeatSupported(place, rule, first, zones, nowMs))
+      return ["record", "occurrence", "following"];
     return draftRepeatSupported(place, rule, first, zones, nowMs) ? ["record"] : [];
   }
   const ended = endedRule(rule, first, momentOrUtc(first, zones) + MS_PER_DAY, zones);

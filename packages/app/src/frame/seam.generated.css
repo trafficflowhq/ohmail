@@ -94,6 +94,7 @@
 
 :root .oh-root {
   --rule: color-mix(in srgb,var(--ink2) 34%,var(--sheet));
+  --cal-rule-ground: color-mix(in srgb, var(--ink) 13%, var(--ground));
 }
 
 :root[data-product="cal"] .oh-root {

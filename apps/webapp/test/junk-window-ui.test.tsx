@@ -223,6 +223,10 @@ describe("the preview and the rescue", () => {
     await mount(junk);
     expect(host.textContent).not.toContain("a first-time sender waits in the Screener");
     await click(button("Not junk"));
+    // The row leaves the list at the press; the command is sent once its Undo is gone.
+    expect(rows().map((row) => row.textContent?.includes("junk 5"))).toEqual([false]);
+    expect(junk.rescue).not.toHaveBeenCalled();
+    await tick(8_400);
     expect(junk.rescue.mock.calls).toEqual([["mb1", 5, "7", {}]]);
   });
 });
@@ -235,8 +239,12 @@ describe("the second verb — Not junk, always allow", () => {
     await mount(junk);
     expect(host.textContent).not.toContain("their spam rule is switched off");
     await click(button("Not junk, always allow"));
+    await tick(8_400);
     expect(junk.rescue.mock.calls).toEqual([["mb1", 5, "7", { allow: { sender: "s5@example.invalid" } }]]);
+    // The refused command brings its row back, where it is opened and pressed again.
+    await click(rows().find((row) => row.textContent?.includes("junk 5")) ?? null);
     await click(button("Not junk"));
+    await tick(8_400);
     expect(junk.rescue.mock.calls).toEqual([
       ["mb1", 5, "7", { allow: { sender: "s5@example.invalid" } }],
       ["mb1", 5, "7", {}],

@@ -9,6 +9,7 @@ import type {
   AutoFiledItemWire,
   AutoFiledUndoWire,
   AutoFiledWire,
+  DraftReplyAlternate,
   EngineMutation,
   FetchingDTO as FetchingStanding,
   HeldReleaseGroupWire,
@@ -108,6 +109,7 @@ export interface PullRing {
 
 /** Body read by id when a bounded sync page omits it. */
 export interface DraftBodyRead {
+  replyAlternate?: DraftReplyAlternate;
   body: string;
   html: string | null;
   /** The generated draft's rationale. Absent when the fetch did not report it. */

@@ -887,5 +887,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"drafts\" ADD COLUMN \"forward_sources\" TEXT;"
     ]
+  },
+  {
+    "name": "0235_draft_reply_alternate.sql",
+    "statements": [
+      "ALTER TABLE \"drafts\" ADD COLUMN \"reply_alternate\" TEXT;"
+    ]
   }
 ] as const;

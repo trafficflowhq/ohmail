@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { DraftReplyAlternate } from "@ohmail/wire";
 import type { Run } from "../compose/formatting";
 
 export interface PhoneDrafterProps {
@@ -10,6 +11,8 @@ export interface PhoneDrafterProps {
   allowed?: boolean;
   blocked: boolean;
   offerDraftReply?: true;
+  alternate?: DraftReplyAlternate | null;
+  onAlternate?: (alternate: DraftReplyAlternate) => void;
   onChange: (text: string, runs?: Run[] | null) => void;
   children: (switcher: ReactNode, tool: ReactNode, notice: ReactNode, draftSelected: boolean, fullTool?: ReactNode) => ReactNode;
 }

@@ -18,6 +18,7 @@
     "busy": "Busy",
     "toAnswer": "To answer",
     "more": "+{count}",
-    "coming": "Coming up with {name}"
+    "coming": "Coming up with {name}",
+    "edit": { "answerReset": "this meeting changed after you answered — answer again" }
   }
 }

@@ -1,5 +1,5 @@
-import { and, eq, exists, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL } from "drizzle-orm";
-import type { Dialect } from "./dialect/index.js";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { dialect, type Dialect } from "./dialect/index.js";
 import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
   approvals, attachments, auditLog, awayReplies, drafts, flagState, folderOps,
@@ -17,6 +17,7 @@ import { readAccountErasedAt } from "./erasure-fence.js";
 import { rowsAffected as n } from "./rows-affected.js";
 import { sweepMailboxCalendarStep } from "./calendar/erasure.js";
 import { lockAccountStorage, recomputeAccountStorage, releaseBodyBytes } from "./storage.js";
+import { draftQuoteSources, withoutErasedDraftHistory, type ErasedQuoteSource } from "./erased-draft-history.js";
 
 /**
  * ERASING OHMAIL'S COPY OF ONE MAILBOX'S MAIL, IN BOUNDED STEPS.
@@ -38,6 +39,7 @@ export interface MailboxErasureStamp {
   drafts: number;
   /** Drafts in OTHER mailboxes whose reply anchor pointed here, cleared by the stamp. */
   draftsUnanchored: number;
+  seq: bigint | null;
   /** An erasure already finished: nothing was stamped anew and nothing is owed. */
   done: boolean;
 }
@@ -66,7 +68,7 @@ const countOf = () => sql<number>`count(*)`.mapWith(Number);
  * can count them; the sweep clears any written later before it deletes their message.
  */
 export async function stampMailboxErasure(
-  tx: Tx, args: { accountId: string; mailboxId: string; now: Date },
+  tx: Tx, args: { accountId: string; mailboxId: string; now: Date; erasingMailboxIds?: string[] },
 ): Promise<MailboxErasureStamp> {
   const { accountId, mailboxId, now } = args;
   await tx.update(mailboxes).set({
@@ -85,23 +87,17 @@ export async function stampMailboxErasure(
   await forgetSettingsHashes(tx, accountId, mailboxId);
   const [row] = await tx.select({ done: mailboxes.erasureDoneAt }).from(mailboxes)
     .where(eq(mailboxes.id, mailboxId)).limit(1);
-  if (row?.done) return { messages: 0, drafts: 0, draftsUnanchored: 0, done: true };
+  if (row?.done) return { messages: 0, drafts: 0, draftsUnanchored: 0, seq: null, done: true };
 
-  const draftsUnanchored = n(await tx.update(drafts)
-    .set({ inReplyToMessageId: null })
-    .where(and(
-      eq(drafts.accountId, accountId),
-      ne(drafts.mailboxId, mailboxId),
-      isNotNull(drafts.inReplyToMessageId),
-      exists(tx.select({ one: sql`1` }).from(messages).where(and(
-        eq(messages.id, drafts.inReplyToMessageId), eq(messages.mailboxId, mailboxId),
-      ))),
-    ))) + n(await tx.update(drafts)
-    // …and a forward drafted there of a message here: its note stays, its original goes.
+  // The sweep clears links in drafts that are themselves going to be erased.
+  const retainedDraft = notInArray(drafts.mailboxId, args.erasingMailboxIds ?? [mailboxId]);
+  const replies = await eraseReplyHistory(tx, accountId, mailboxId, retainedDraft);
+  const forwards = n(await tx.update(drafts)
+    // A forward drafted there of a message here: its note stays, its original goes.
     .set({ forwardOfMessageId: null, forwardParts: null })
     .where(and(
       eq(drafts.accountId, accountId),
-      ne(drafts.mailboxId, mailboxId),
+      retainedDraft,
       isNotNull(drafts.forwardOfMessageId),
       exists(tx.select({ one: sql`1` }).from(messages).where(and(
         eq(messages.id, drafts.forwardOfMessageId), eq(messages.mailboxId, mailboxId),
@@ -110,12 +106,67 @@ export async function stampMailboxErasure(
   // THE RESPONSE CACHE, AT THE STAMP: a stored DTO is a second copy of a draft, and a retry
   // served it for as long as the sweep ran. From this commit a replay of THIS mailbox answers 410;
   // a response that names only another mailbox keeps replaying.
-  await eraseIdempotentResponses(tx, accountId, now, { mailboxId });
+  await eraseIdempotentResponses(tx, accountId, now, { mailboxId, updatedDraftIds: replies.changed.map(({ id }) => id) });
   const [m] = await tx.select({ c: countOf() }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.mailboxId, mailboxId)));
   const [d] = await tx.select({ c: countOf() }).from(drafts)
     .where(and(eq(drafts.accountId, accountId), eq(drafts.mailboxId, mailboxId)));
-  return { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored, done: false };
+  const seq = await publishUnanchoredReplies(tx as LedgerTx, accountId, replies.changed);
+  return { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored: replies.detached + forwards, seq, done: false };
+}
+
+/** Remove source words from both versions while the source messages still exist. */
+async function eraseReplyHistory(tx: Tx, accountId: string, mailboxId: string, retained: SQL, ids?: string[]) {
+  const inMailbox = and(eq(messages.accountId, accountId), eq(messages.mailboxId, mailboxId),
+    ids === undefined ? undefined : inArray(messages.id, ids));
+  const sourceIds = tx.select({ id: messages.id }).from(messages).where(inMailbox);
+  const sourceThreads = tx.select({ id: messages.threadId }).from(messages).where(and(inMailbox, isNotNull(messages.threadId)));
+  const parents = tx.select({ id: messages.id }).from(messages).where(and(eq(messages.accountId, accountId),
+    or(inArray(messages.id, sourceIds), inArray(messages.threadId, sourceThreads))));
+  const quoteMarkup = "%data-quoted-source%";
+  const replies = await dialect(tx).forUpdate(tx.select({
+    id: drafts.id, parent: drafts.inReplyToMessageId, body: drafts.body, html: drafts.html, alternate: drafts.replyAlternate,
+  }).from(drafts).where(and(eq(drafts.accountId, accountId), retained, or(inArray(drafts.inReplyToMessageId, parents),
+    sql`${drafts.html} like ${quoteMarkup}`, sql`cast(${drafts.replyAlternate} as text) like ${quoteMarkup}`)))
+    .orderBy(drafts.id));
+  const changed: Array<{ id: string }> = [];
+  let detached = 0;
+  for (const row of replies) {
+    const [parent] = row.parent === null ? [] : await tx.select({ mailbox: messages.mailboxId, thread: messages.threadId })
+      .from(messages).where(and(eq(messages.accountId, accountId), eq(messages.id, row.parent)));
+    const detach = row.parent !== null && parent?.mailbox === mailboxId && (ids === undefined || ids.includes(row.parent));
+    const active = { text: row.body, html: row.html };
+    const tracked = [...new Set([...draftQuoteSources(active.html), ...draftQuoteSources(row.alternate?.html)])]
+      .filter((id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id));
+    const hasHistory = active.html?.includes('data-quoted-history="edited"')
+      || row.alternate?.html.includes('data-quoted-history="edited"');
+    let sources: ErasedQuoteSource[] = [];
+    if (hasHistory || tracked.length > 0) {
+      const rows = await tx.select({ id: messages.id, name: messages.fromName, address: messages.fromAddress, text: messageBodies.text })
+        .from(messages).leftJoin(messageBodies, and(eq(messageBodies.accountId, accountId), eq(messageBodies.messageId, messages.id)))
+        .where(and(inMailbox, or(inArray(messages.id, tracked), parent?.thread ? eq(messages.threadId, parent.thread)
+          : row.parent ? eq(messages.id, row.parent) : undefined)));
+      sources = rows.map(({ id, name, address, text }) => ({ id, sender: name || address, text: text ?? "" }));
+    }
+    const body = withoutErasedDraftHistory(active, sources);
+    const alternate = row.alternate ? withoutErasedDraftHistory(row.alternate, sources) : null;
+    if (!detach && body === active && alternate === row.alternate) continue;
+    if (detach) detached += 1;
+    await tx.update(drafts).set({
+      ...(detach ? { inReplyToMessageId: null } : {}),
+      body: body.text, html: body.html,
+      replyAlternate: alternate && row.alternate ? { ...alternate, html: alternate.html ?? "", shown: row.alternate.shown } : null,
+    }).where(and(eq(drafts.accountId, accountId), eq(drafts.id, row.id)));
+    changed.push({ id: row.id });
+  }
+  return { changed, detached };
+}
+
+async function publishUnanchoredReplies(tx: LedgerTx, accountId: string, rows: Array<{ id: string }>): Promise<bigint | null> {
+  const seqs = await recordChanges(tx, rows.map(({ id }) => ({
+    accountId, entityType: "draft", entityId: id, op: "update", meta: null,
+  })));
+  return seqs.at(-1) ?? null;
 }
 
 /**
@@ -251,19 +302,16 @@ async function eraseMessages(
 ): Promise<Pick<MailboxSweepStep, "messagesErased" | "draftsUnanchored" | "seq">> {
   const ids = page.map((r) => r.id);
   await lockAccountStorage(tx, d, accountId);
-  const seqs = await recordChanges(tx, ids.map((id) => ({
-    accountId, entityType: "message" as const, entityId: id, op: "delete" as const, meta: null,
-  })));
   // A reply or a forward drafted in a SIBLING mailbox after the stamp: it keeps its text, loses its anchor.
-  const draftsUnanchored = n(await tx.update(drafts).set({ inReplyToMessageId: null })
-    .where(and(
-      eq(drafts.accountId, accountId), ne(drafts.mailboxId, mailboxId),
-      inArray(drafts.inReplyToMessageId, ids),
-    ))) + n(await tx.update(drafts).set({ forwardOfMessageId: null, forwardParts: null })
+  const replies = await eraseReplyHistory(tx, accountId, mailboxId, ne(drafts.mailboxId, mailboxId), ids);
+  const forwards = n(await tx.update(drafts).set({ forwardOfMessageId: null, forwardParts: null })
     .where(and(
       eq(drafts.accountId, accountId), ne(drafts.mailboxId, mailboxId),
       inArray(drafts.forwardOfMessageId, ids),
     )));
+  const seqs = await recordChanges(tx, ids.map((id) => ({
+    accountId, entityType: "message" as const, entityId: id, op: "delete" as const, meta: null,
+  })));
   const decisions = tx.select({ id: routingDecisions.id }).from(routingDecisions).where(and(
     eq(routingDecisions.accountId, accountId), inArray(routingDecisions.messageId, ids)));
   await drop("approvals", tx.delete(approvals).where(and(
@@ -325,7 +373,9 @@ async function eraseMessages(
 
   // scoped-by: ids — a page of this mailbox's messages read by the step
   await drop("messages", tx.delete(messages).where(inArray(messages.id, ids)));
-  return { messagesErased: ids.length, draftsUnanchored, seq: threadSeq ?? seqs[seqs.length - 1] ?? null };
+  const replySeq = await publishUnanchoredReplies(tx, accountId, replies.changed);
+  return { messagesErased: ids.length, draftsUnanchored: replies.detached + forwards,
+    seq: replySeq ?? threadSeq ?? seqs.at(-1) ?? null };
 }
 
 /**
@@ -381,7 +431,7 @@ export async function sweepMailboxData(
 ): Promise<MailboxSweepResult> {
   const stamp = await stampMailboxErasure(tx, args);
   const total: MailboxSweepResult = {
-    deleted: {}, messagesErased: 0, draftsErased: 0, draftsUnanchored: stamp.draftsUnanchored, seq: null,
+    deleted: {}, messagesErased: 0, draftsErased: 0, draftsUnanchored: stamp.draftsUnanchored, seq: stamp.seq,
   };
   if (stamp.done) return total;
   for (;;) {

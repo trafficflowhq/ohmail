@@ -69,6 +69,17 @@ export function shelfOf(folders: readonly FolderEntity[], facts: ShelfFacts): Fo
 }
 
 /**
+ * The shelf as the rail draws it: the pinned ones first, as they were pinned, then every other folder of
+ * {@link shelfOf} in the tree's order. A folder keeps its place when it is opened or used: it never jumps to the top.
+ */
+export function shelfInPlace(folders: readonly FolderEntity[], facts: ShelfFacts): FolderEntity[] {
+  const shelf = shelfOf(folders, facts);
+  const pinned = facts.pinned.flatMap((key) => shelf.filter((f) => shelfKeyOf(f) === key));
+  const rest = new Set(shelf.filter((f) => !pinned.includes(f)));
+  return [...pinned, ...treeOrder(folders).filter((f) => rest.has(f))];
+}
+
+/**
  * The recent folders after one was used: it comes first, once, and the list keeps {@link RECENT_SIZE}; a pinned folder,
  * or one already among the first four, leaves the list as it stands (a row that stands does not jump). Taking a pin
  * off is the seat's store's: the folder then goes first of the recent ones.

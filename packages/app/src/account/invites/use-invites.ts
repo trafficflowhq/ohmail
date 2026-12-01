@@ -28,7 +28,7 @@ async function sent(door: InvitesDoor, act: InvitesAct, step: Step): Promise<Gat
   }
   const gone = await door.revoke(act.id);
   if (!gone.ok) return gone;
-  step({ kind: "revoked" });
+  step({ kind: "revoked", id: act.id });
   return TAKEN;
 }
 
@@ -74,10 +74,19 @@ export function useInvites(door: InvitesDoor): InvitesModel {
       setState(next.state);
 
       if (next.then === "copy" && next.state.made !== null) {
-        void door.copy(next.state.made.link).then(
-          (took) => step({ kind: "copied", took }),
-          () => step({ kind: "copied", took: false }),
+        // Clipboard writes must happen in the original press on WebKit. Check the invite
+        // immediately afterwards so a revocation in another tab is reported without losing
+        // the user's copy gesture.
+        const made = next.state.made;
+        void door.copy(made.link).then(
+          (took) => {
+            if (held.current.made?.id === made.id) step({ kind: "copied", took });
+          },
+          () => {
+            if (held.current.made?.id === made.id) step({ kind: "copied", took: false });
+          },
         );
+        void read(send);
       }
       if (next.run === null) return;
       const { act } = next.run;

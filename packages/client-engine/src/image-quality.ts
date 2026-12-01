@@ -22,7 +22,7 @@ export interface ImageQualityRule {
 
 /** The one table. `original` ships the file exactly as it was picked. */
 export const IMAGE_QUALITY_RULES: Readonly<Record<ImageQualityLevel, ImageQualityRule | null>> = {
-  low: { maxEdge: 1600, quality: 0.72 },
+  low: { maxEdge: 1280, quality: 0.72 },
   medium: { maxEdge: 2048, quality: 0.82 },
   high: { maxEdge: 3200, quality: 0.92 },
   original: null,

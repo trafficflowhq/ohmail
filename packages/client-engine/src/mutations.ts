@@ -990,6 +990,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           forwardOfMessageId: m.forwardOfMessageId ?? null,
           ...(m.forwardOfMessageId && m.forwardParts ? { forwardParts: m.forwardParts } : {}),
           ...(m.forwardSources !== undefined ? { forwardSources: m.forwardSources } : {}),
+          ...(m.replyAlternate !== undefined ? { replyAlternate: m.replyAlternate } : {}),
           subject: m.subject,
           body: m.body,
           to: m.to,
@@ -1025,6 +1026,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           ...(m.forwardOfMessageId !== undefined ? { forwardOfMessageId: m.forwardOfMessageId } : {}),
           ...(m.forwardParts !== undefined ? { forwardParts: m.forwardParts } : {}),
           ...(m.forwardSources !== undefined ? { forwardSources: m.forwardSources } : {}),
+          ...(m.replyAlternate !== undefined ? { replyAlternate: m.replyAlternate } : {}),
           // The markup the save states, so the next save reads it while this one is in flight.
           ...(m.html !== undefined ? { html: m.html } : {}),
           updatedAt: iso,

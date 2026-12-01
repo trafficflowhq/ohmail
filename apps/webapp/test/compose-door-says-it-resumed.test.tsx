@@ -313,15 +313,21 @@ describe("recovering and ending a draft", () => {
     await navigate("#/drafts");
     const drafts = await screen.findByRole("listbox", { name: messages.drafts.title });
     await pressInShell(within(drafts).getByRole("option", { name: new RegExp(subject) }), "reopen the saved draft");
-    expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(latest);
+    const reopenedBody = (await form()).getByRole("textbox", { name: messages.write.text });
+    expect(reopenedBody.textContent).toContain(latest);
 
+    // Only a correction that missed autosave needs Restore on the next tab.
+    const correction = latest + " The front entrance is locked.";
+    await act(async () => { typeInto(reopenedBody, correction); });
     await act(async () => { handOffComposer(); });
+    expect(server.rows.get(id)?.body).toBe(latest);
     await unmountAll();
     tab("another-fresh-tab");
     await mountWithDraftServer("#/drafts", [], [], { server });
     const restore = await screen.findByRole("button", { name: messages.compose.restoreDraft });
     await pressInShell(restore, "restore the draft in another fresh tab");
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(latest);
+    expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(correction);
   }, 30_000);
 
   it("Send uses the first save's row when the recipient was entered while that save was answering", async () => {
@@ -445,7 +451,9 @@ describe("recovering and ending a draft", () => {
     composeSessionId(owner);
     writeComposeDraft(fields, owner);
     writeComposeRow(draftId, owner);
-    markComposeRowHolds({ row: draftId, sig: holdsSig(fields), rev: server.rows.get(draftId)!.contentRevision }, owner);
+    // The mirror cannot order this older-format handoff against a different revision. The
+    // authoritative deletion below can still retire a copy that holds exactly its saved words.
+    markComposeRowHolds({ row: draftId, sig: holdsSig(fields), rev: "closed-tab-saved-revision" }, owner);
     handOffComposer();
     expect(hasRecovery()).toBe(true);
 

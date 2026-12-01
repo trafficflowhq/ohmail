@@ -65,14 +65,15 @@ export function draftReplyVia(
     create: async (messageId, idempotencyKey, _onPreview, fullConversation) => answerOf<Awaited<ReturnType<DraftReplyWire["create"]>>>(
       await fetchImpl(`/messages/${encodeURIComponent(messageId)}/draft`, {
         method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey, ...(fullConversation ? { "Content-Type": "application/json" } : {}) },
-        ...(fullConversation ? { body: JSON.stringify({ fullConversation: true }) } : {}),
+        headers: { "Idempotency-Key": idempotencyKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ proposalOnly: true, ...(fullConversation ? { fullConversation: true } : {}) }),
       }),
     ),
     read: async (draftId) => answerOf<DraftReplyRead>(
       await fetchImpl(`/drafts/${encodeURIComponent(draftId)}`),
     ),
     fromText: "none",
+    discard: async (draftId) => fetchImpl(`/drafts/${encodeURIComponent(draftId)}`, { method: "DELETE" }),
     ...(noModel !== undefined ? { noModel } : {}),
   };
 }

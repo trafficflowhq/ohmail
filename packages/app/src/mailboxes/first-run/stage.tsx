@@ -94,15 +94,15 @@ interface RunProps {
 function Run(p: RunProps): ReactNode {
   const ground = p.slots.ground();
   if (ground.rows === null) return null;
-  const { how, word } = runWordsOf(p.route);
+  const { how, word, list } = runWordsOf(p.route);
   /* A run about another mailbox is a new run: nothing chosen, asked or parked for one stands for another. */
-  return <Walk key={how + "|" + (word ?? "")} {...p} ground={ground} />;
+  return <Walk key={how + "|" + (word ?? "") + "|" + list} {...p} ground={ground} />;
 }
 
 function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
   const { route, slots, verbs, door, say, ground } = p;
   const { host, commands } = useFrame();
-  const { how, word } = runWordsOf(route);
+  const { how, word, list } = runWordsOf(route);
   const wire = host.wires.connect;
   const code = wire === NONE || wire.signIn === NONE ? NONE : wire.signIn.code;
   const mailboxes = { place: "settings", sub: "mailboxes" } as const;
@@ -113,21 +113,33 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
     ground,
     how,
     word,
+    list,
     factor: slots.factor !== NONE,
     /* Leaving hands the route back to the app behind the stage. */
     leave: () => commands.go(handoff && word === null ? mailboxes : { place: route.place }),
     /* The run's mailbox is written into its address: a REPLACE for the row an add just made (Back must not walk into
        a form for a mailbox that now exists), a step of history for one the person chose. */
     name: (id: MailboxId, mode: "replace" | "push") => {
-      const stage = { id: "firstRun" as const, words: { ...(how === "run" ? {} : { how }), mailbox: id } };
+      const words: Record<string, string> =
+        list && mode === "push"
+          ? { mailbox: String(id) }
+          : how === "add" && mode === "replace"
+            ? { how, mailbox: word ?? id, list: "1" }
+            : { ...(how === "run" ? {} : { how }), mailbox: id };
+      const stage = { id: "firstRun" as const, words };
       if (mode === "push") commands.go({ place: route.place, stage });
       else host.device.address.write(fragmentOf({ ...route, open: null, stage }), "replace");
     },
+    addMailbox: () =>
+      commands.go({
+        place: route.place,
+        stage: { id: "firstRun", words: { how: "add", ...(word === null ? {} : { mailbox: word }) } },
+      }),
   });
   /* THE STAGE KEEPS FOCUS: it takes the modal gate, so no binding of the app behind it runs. */
   useModalGate(true);
   const root = useRef<HTMLDivElement | null>(null);
-  const step = run.cursor.step;
+  const step = list ? "mailbox" : run.cursor.step;
   const ask = run.gated.ask;
   /* The keys stand in what was asked last: a step as it opens (`focus.ts`); a question is the kit's dialog, which
      takes them and gives them back (`parts.tsx`); the second factor's dialog keeps its own. */

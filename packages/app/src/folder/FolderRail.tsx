@@ -12,9 +12,10 @@ import {
   folderCommands,
   foldOf,
   hasManyFolderRoots,
+  shelfInPlace,
   shelfKeyOf,
-  shelfOf,
 } from "@ohmail/app-logic/folder";
+import { UI_KEYS, usePersistedFlag } from "@ohmail/app-logic/storage/persisted-ui";
 import {
   folderLeafOf,
   folderParentOf,
@@ -33,7 +34,7 @@ import {
 import type { FolderSummaryWire } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
 
-import { useFolderBranches } from "./use-folder-branches.js";
+import { ALL_FOLDERS_KEY, useFolderBranches } from "./use-folder-branches.js";
 
 export interface FolderRailShelf {
   /** The pinned folders by their key (`mailboxId|path`), as they were pinned. */
@@ -99,7 +100,6 @@ function useFolderEdits({
   setMenu: (menu: null) => void;
 }) {
   const [nameEdit, setNameEdit] = useState<NameEdit | null>(null);
-  const [nameProblem, setNameProblem] = useState<string | null>(null);
   const countRequest = useRef<object | null>(null);
   const [asking, setAsking] = useState<DeleteAsk | null>(null);
   const closeAsk = () => {
@@ -109,24 +109,27 @@ function useFolderEdits({
   const mayEdit = (id: string) => writable?.mailboxes.some((mailbox) => mailbox.id === id) === true;
   const beginName = (next: NameEdit) => {
     if (fromShelf) setFind("");
-    setNameProblem(null);
     setNameEdit(next);
     setAll(true);
     setMenu(null);
   };
+  const pathOf = (edit: NameEdit, leaf: string) => (edit.parent === null ? leaf : `${edit.parent}/${leaf}`);
+  /* What stands against a name, said under the line as it is typed: nothing for an unchanged rename. */
+  const problemOf = (edit: NameEdit, name: string): string | undefined => {
+    const path = pathOf(edit, name.trim());
+    if (name.trim().length === 0 || edit.folder?.name === path) return undefined;
+    const problem = folderCommandProblem(folders, edit.mailbox, path);
+    return problem === null ? undefined : rail(problem);
+  };
   const commitName = (edit: NameEdit) => {
     if (!writable || !mayEdit(edit.mailbox)) return;
     const leaf = edit.value.trim();
-    const path = edit.parent === null ? leaf : `${edit.parent}/${leaf}`;
+    const path = pathOf(edit, leaf);
     if (leaf.length === 0 || edit.folder?.name === path) {
       setNameEdit(null);
       return;
     }
-    const problem = folderCommandProblem(folders, edit.mailbox, path);
-    if (problem !== null) {
-      setNameProblem(rail(problem));
-      return;
-    }
+    if (problemOf(edit, leaf) !== undefined) return;
     setNameEdit(null);
     if (edit.folder) writable.run(folderCommands.rename(edit.folder.id, path), edit.folder);
     else {
@@ -152,12 +155,8 @@ function useFolderEdits({
     folderNameForm({
       edit,
       rail,
-      nameProblem,
-      commit: () => commitName(edit),
-      change: (value) => {
-        setNameProblem(null);
-        setNameEdit({ ...edit, value });
-      },
+      problem: (name) => problemOf(edit, name),
+      commit: (value) => commitName({ ...edit, value }),
       close: () => setNameEdit(null),
     });
   return {
@@ -178,9 +177,11 @@ function useFolderRail(props: FolderRailProps) {
   const { folders, messages, shelf, open, visitId = open, go, drag, scope = null, writable } = props;
   const t = useText("folder");
   const rail = useText("rail");
-  const [shown, setShown] = useState(true);
-  const [all, setAll] = useState(false);
+  /* Whether the group and All folders stand open is the person's, kept on this device across reloads. */
+  const [shown, setShown] = usePersistedFlag(UI_KEYS.foldersOpen, true);
   const branches = useFolderBranches(scope, open, visitId);
+  const all = branches.has(ALL_FOLDERS_KEY);
+  const setAll = (next: boolean) => branches.set(ALL_FOLDERS_KEY, next);
   const [find, setFind] = useState("");
   const [menu, setMenu] = useState<FolderMenu | null>(null);
   const edits = useFolderEdits({
@@ -196,7 +197,7 @@ function useFolderRail(props: FolderRailProps) {
   const { mayEdit } = edits;
   const counts = useMemo(() => folderUnreadCounts(messages), [messages]);
   const byKey = useMemo(() => new Map(folders.map((f) => [shelfKeyOf(f), f] as const)), [folders]);
-  const shelfed = shelfOf(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
+  const shelfed = shelfInPlace(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
   const canFind = useMemo(() => hasManyFolderRoots(folders), [folders]);
   const query = canFind ? find.trim() : "";
   const groups = all ? foldOf(folders, branches, query) : [];
@@ -214,6 +215,7 @@ function useFolderRail(props: FolderRailProps) {
     const name = folderLeafOf(f.name);
     return n > 0 ? { count: String(n), label: t("rail.unread", { name, count: n }) } : {};
   };
+  const targetOf = (f: FolderEntity) => ({ id: f.id, mailbox: f.mailboxId, name: f.name });
   const dropOf = (f: FolderEntity): "ready" | "over" | undefined =>
     drag === null || !drag.takes(f) ? undefined : drag.over === shelfKeyOf(f) ? "over" : "ready";
   const goTo = (key: string): void => {
@@ -226,6 +228,17 @@ function useFolderRail(props: FolderRailProps) {
   const target = menu === null ? undefined : byKey.get(menu.key);
   const openMenu = (key: string, at: { x: number; y: number }, fromShelf?: true, opener?: HTMLElement) =>
     setMenu({ key, at, fromShelf, opener });
+  /* The fold's own line: its name with the unread mail it hides while it is shut. */
+  const allLine =
+    hidden.length > 0 || writable !== undefined
+      ? {
+          name: t("rail.all"),
+          label: all || hiddenUnread === 0 ? t("rail.all") : t("rail.allUnread", { count: hiddenUnread }),
+          count: !all && hiddenUnread > 0 ? String(hiddenUnread) : undefined,
+          expanded: all,
+          onToggle: () => setAll(!all),
+        }
+      : undefined;
   const rowCommand = folderRowCommands({
     tapMenus: props.tapMenus,
     menu,
@@ -255,6 +268,7 @@ function useFolderRail(props: FolderRailProps) {
     unread,
     said,
     dropOf,
+    targetOf,
     goTo,
     hidden,
     hiddenUnread,
@@ -263,6 +277,7 @@ function useFolderRail(props: FolderRailProps) {
     branches,
     openMenu,
     rowCommand,
+    allLine,
   };
 }
 
@@ -274,7 +289,6 @@ export function FolderRail(props: FolderRailProps) {
     shown,
     setShown,
     all,
-    setAll,
     find,
     setFind,
     menu,
@@ -288,14 +302,14 @@ export function FolderRail(props: FolderRailProps) {
     unread,
     said,
     dropOf,
+    targetOf,
     goTo,
-    hidden,
-    hiddenUnread,
     pinned,
     target,
     branches,
     openMenu,
     rowCommand,
+    allLine,
   } = useFolderRail(props);
   const { beginName, mayEdit, nameEdit, form } = edits;
   return (
@@ -303,28 +317,19 @@ export function FolderRail(props: FolderRailProps) {
       <FolderShelf
         label={t("rail.label")}
         expanded={shown}
-        onToggle={() => setShown((was) => !was)}
-        folders={shelfed.map((f) => ({
+        onToggle={() => setShown(!shown)}
+        /* Open, All folders lists every folder in its place: the shelf steps aside, so none is listed twice. */
+        folders={(all ? [] : shelfed).map((f) => ({
           id: shelfKeyOf(f),
           ...rowCommand(f, true),
           ...said(f, unread(f, false)),
           current: shelfKeyOf(f) === open,
           drop: dropOf(f),
+          target: targetOf(f),
         }))}
         onOpen={goTo}
         onMenu={(key, at, opener) => openMenu(key, at, true, opener)}
-        all={
-          hidden.length > 0 || writable !== undefined
-            ? {
-                name: t("rail.all"),
-                label:
-                  all || hiddenUnread === 0 ? t("rail.all") : t("rail.allUnread", { count: hiddenUnread }),
-                count: !all && hiddenUnread > 0 ? String(hiddenUnread) : undefined,
-                expanded: all,
-                onToggle: () => setAll((was) => !was),
-              }
-            : undefined
-        }
+        all={allLine}
       >
         {all ? (
           <FolderFold
@@ -358,6 +363,7 @@ export function FolderRail(props: FolderRailProps) {
                   label: hint && unreadWords.label ? `${unreadWords.label}, ${hint}` : unreadWords.label,
                   current: key === open,
                   drop: dropOf(row.folder),
+                  target: targetOf(row.folder),
                   branch: row.branch
                     ? { expanded: isOpen, label: t(isOpen ? "rail.collapse" : "rail.expand", { name }) }
                     : undefined,

@@ -101,7 +101,7 @@ export type InvitesEvent =
   | { readonly kind: "read"; readonly answer: Answer<readonly OpenInvite[]> }
   /** The door made the link: it is shown before anything else is asked. */
   | { readonly kind: "made"; readonly invite: MadeInvite }
-  | { readonly kind: "revoked" }
+  | { readonly kind: "revoked"; readonly id: string }
   /** The clipboard answered the copy of the link. */
   | { readonly kind: "copied"; readonly took: boolean }
   /** The act on its way is over: taken, or refused with a word. */
@@ -129,7 +129,16 @@ const stays = (state: InvitesState): InvitesStepped => ({ state, run: null, then
 
 /** A read's answer, applied. A read is never parked: a door that asks the factor for it is refused. */
 function listRead(state: InvitesState, answer: Answer<readonly OpenInvite[]>): InvitesState {
-  if (answer.ok) return { ...state, invites: answer.value };
+  if (answer.ok) {
+    const made = state.made;
+    const disappeared = made?.id !== undefined && !answer.value.some((invite) => invite.id === made.id);
+    return {
+      ...state,
+      invites: answer.value,
+      made: disappeared ? null : made,
+      told: disappeared ? { kind: "revoked" } : state.told,
+    };
+  }
   const why: GatedRefusal = "said" in answer ? { word: "said", said: answer.said } : { word: "sign_in" };
   // A read that failed is never an empty list: what was read before stays, and with nothing read nothing is listed.
   return { ...state, problem: { with: "read", why } };
@@ -191,8 +200,13 @@ export function invitesStep(state: InvitesState, event: InvitesEvent): InvitesSt
     case "made":
       return stays({ ...state, made: event.invite, name: "" });
     case "revoked":
-      // The link on show stays up when its invite is revoked from the list, as the shipped pane leaves it.
-      return stays({ ...state, told: { kind: "revoked" } });
+      // A revoked link must never remain copyable. This also closes the same-tab race between
+      // the revoke response and a second press on Copy.
+      return stays({
+        ...state,
+        made: state.made?.id === event.id ? null : state.made,
+        told: { kind: "revoked" },
+      });
     case "copied":
       // "Copied" only once the clipboard took it.
       return event.took

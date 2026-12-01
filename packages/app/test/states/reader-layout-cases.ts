@@ -91,16 +91,23 @@ export function readerLayoutCases() {
               await expect.poll(() => inFlight(photo(opened))).toBe(true);
               await expect.poll(() => inFlight(photo(older))).toBe(true);
               await page.evaluate(() => document.fonts.ready);
-              const start = await opened.evaluate((letter) => {
+              /* A letter shorter than the column rests on the panel: its end is what stays put. */
+              const resting = picture === "short";
+              const start = await opened.evaluate((letter, resting) => {
                 const port = letter.closest("[data-reading-scroll]")!;
                 const head = port.querySelector(".oh-readinghead");
                 const sticky = head !== null && getComputedStyle(head).position === "sticky";
+                const foot = document.querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot')!;
                 const gaps: number[] = [];
                 const record = () => {
                   const line = sticky
                     ? head.getBoundingClientRect().bottom
                     : port.getBoundingClientRect().top;
-                  gaps.push(letter.getBoundingClientRect().top - line);
+                  gaps.push(
+                    resting
+                      ? foot.getBoundingClientRect().top - letter.getBoundingClientRect().bottom
+                      : letter.getBoundingClientRect().top - line,
+                  );
                   if (letter.isConnected) requestAnimationFrame(record);
                 };
                 Object.assign(window, { readerGaps: gaps });
@@ -121,7 +128,21 @@ export function readerLayoutCases() {
                   text: frame.getBoundingClientRect().left + text.left,
                   plain: plainText.left - plainAvatar.left,
                 };
-              });
+              }, resting);
+              const position = (letter: Element, rests: boolean) =>
+                rests
+                  ? document
+                      .querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot')!
+                      .getBoundingClientRect().top - letter.getBoundingClientRect().bottom
+                  : (() => {
+                      const port = letter.closest("[data-reading-scroll]")!;
+                      const head = port.querySelector(".oh-readinghead");
+                      const top =
+                        head && getComputedStyle(head).position === "sticky"
+                          ? head.getBoundingClientRect().bottom
+                          : port.getBoundingClientRect().top;
+                      return letter.getBoundingClientRect().top - top;
+                    })();
               const waiting = await photo(opened).evaluate((el) => el.getBoundingClientRect().height);
               const captures = picture === "tall" ? process.env.OHMAIL_READER_CAPTURES : undefined;
               if (captures) {
@@ -138,12 +159,12 @@ export function readerLayoutCases() {
                 await page.keyboard.press("Shift");
                 expect
                   .soft(
-                    Math.abs((await opened.evaluate(readingGap)) - (picture === "short" ? start.gap : 14)),
+                    Math.abs((await opened.evaluate(position, resting)) - (resting ? start.gap : 14)),
                     "a modifier key preserves the position",
                   )
                   .toBeLessThanOrEqual(2);
               }
-              const beforeAbove = await opened.evaluate(readingGap);
+              const beforeAbove = await opened.evaluate(position, resting);
               above.resolve();
               await expect
                 .poll(() => photo(older).evaluate((el: HTMLImageElement) => el.naturalHeight))
@@ -154,16 +175,14 @@ export function readerLayoutCases() {
 
               expect
                 .soft(
-                  Math.abs((await opened.evaluate(readingGap)) - beforeAbove),
+                  Math.abs((await opened.evaluate(position, resting)) - beforeAbove),
                   "the visible letter stays put when the older picture arrives",
                 )
                 .toBeLessThanOrEqual(2);
               const gaps = await page.evaluate(
                 () => (window as Window & { readerGaps?: number[] }).readerGaps!,
               );
-              const movement = Math.max(
-                ...gaps.map((gap) => Math.abs(gap - (picture === "short" ? start.gap : 14))),
-              );
+              const movement = Math.max(...gaps.map((gap) => Math.abs(gap - (resting ? start.gap : 14))));
               if (process.env.OHMAIL_READER_CAPTURES) {
                 console.info("reader drift", browserName, width, picture, movement);
               }

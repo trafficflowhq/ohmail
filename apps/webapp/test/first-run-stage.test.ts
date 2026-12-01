@@ -132,6 +132,7 @@ describe("the hosted facts and frame contract", () => {
     expect(model("use-first-run.ts")).toContain('const add = how === "add"');
     expect(screen("MailboxStep.tsx")).toContain('kind: run.add ? "add" : "firstRun"');
   });
+
 });
 
 describe("where the stage opens, and what a cursor may and may not do", () => {

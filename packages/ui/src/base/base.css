@@ -72,29 +72,78 @@
     color: var(--on-hot);
   }
 
-  /* A control starts from nothing: the part's own class draws it. */
-  .oh-control {
-    appearance: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
-    text-align: inherit;
-    text-decoration: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+  /* WHERE A PART STARTS: a control and a line of text from nothing, an icon at its size, and the few words a part
+     may lean on. They stand in a layer of their own under the parts, so a part's own rule draws over them whatever
+     order a bundle puts the sheets in: the web's mailbox loads the parts' sheets before this one. */
+  @layer start {
+    /* A control starts from nothing: the part's own class draws it. */
+    .oh-control {
+      appearance: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      text-align: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* The key's ring takes a row's corner on a control that draws none of its own; a part's own corner keeps it. */
+    .oh-control:focus-visible {
+      border-radius: var(--r-row);
+    }
+
+    /* An icon keeps its size beside whatever it stands with. */
+    .oh-icon {
+      display: block;
+      flex: none;
+    }
+
+    /* A line of text starts from nothing too: no margin, the size and weight of what it stands in. */
+    .oh-text {
+      margin: 0;
+      padding: 0;
+      font-size: inherit;
+      font-weight: inherit;
+    }
+
+    /* Said to a screen reader, drawn for nobody. */
+    .oh-vh {
+      position: absolute;
+      width: var(--oh-hair);
+      height: var(--oh-hair);
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    /* The display face: a title, a sentence, a letter in a circle. */
+    .oh-display {
+      font-family: var(--f-display);
+      font-weight: var(--w-display);
+      letter-spacing: var(--track);
+      font-variation-settings: var(--opsz);
+    }
+
+    .oh-muted {
+      color: var(--ink2);
+    }
+
+    .oh-nowrap {
+      white-space: nowrap;
+    }
   }
+
   .oh-control:focus {
     outline: none;
   }
   .oh-control:focus-visible {
     outline: var(--oh-focus) solid var(--focus);
     outline-offset: var(--oh-focus);
-    border-radius: var(--r-row);
   }
   :root[data-face="ohmarchy"] .oh-control:focus-visible {
     outline-offset: 0;
@@ -108,46 +157,6 @@
   .oh-control:disabled,
   .oh-control[aria-disabled="true"] {
     cursor: default;
-  }
-
-  /* An icon keeps its size beside whatever it stands with. */
-  .oh-icon {
-    display: block;
-    flex: none;
-  }
-
-  /* A line of text starts from nothing too: no margin, the size and weight of what it stands in. */
-  .oh-text {
-    margin: 0;
-    padding: 0;
-    font-size: inherit;
-    font-weight: inherit;
-  }
-
-  /* Said to a screen reader, drawn for nobody. */
-  .oh-vh {
-    position: absolute;
-    width: var(--oh-hair);
-    height: var(--oh-hair);
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-
-  /* The display face: a title, a sentence, a letter in a circle. */
-  .oh-display {
-    font-family: var(--f-display);
-    font-weight: var(--w-display);
-    letter-spacing: var(--track);
-    font-variation-settings: var(--opsz);
-  }
-
-  .oh-muted {
-    color: var(--ink2);
-  }
-
-  .oh-nowrap {
-    white-space: nowrap;
   }
 
   /* A ring: what rings knocks, and a ring leaves it once. Written here once; a part that rings plays both by name. */

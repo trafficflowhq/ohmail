@@ -192,8 +192,10 @@ function SuggestMenuContent({
       content.focus({ preventScroll: true });
     }
   }, [again, open, c.phase, emptyAgain, contentRef]);
-  const n = c.quote?.senders ?? c.size;
-  const all = c.size === c.pool;
+  // While the whole queue is still being read for its price, the set is the queue waiting here.
+  const unread = c.quote === null && c.size === 0 && c.available > 0;
+  const n = c.quote?.senders ?? (unread ? c.available : c.size);
+  const all = unread || c.size === c.pool;
   const count = n > 1 && all ? "all" : n > 1 && n === c.size ? "first" : "count";
   const showSizes = c.sizes.length > 1 && (!emptyAgain || c.size < c.pool);
   const price =
@@ -211,13 +213,13 @@ function SuggestMenuContent({
   return (
     <div className="sc-suggest-content" ref={contentRef} tabIndex={again ? (noControls ? 0 : -1) : undefined}>
       {c.phase === "pricing" ? (
-        <p className="oh-text" role="status" aria-busy="true">
+        <p className="oh-text sc-suggest-copy" role="status" aria-busy="true">
           {t("suggest.pricing")}
         </p>
       ) : null}
       {c.phase === "running" ? (
         c.progress === null ? (
-          <p className="oh-text" role="status" aria-busy="true">
+          <p className="oh-text sc-suggest-copy" role="status" aria-busy="true">
             {t("suggest.running")}
           </p>
         ) : (
@@ -257,7 +259,7 @@ function SuggestMenuContent({
             ) : null}
           </div>
           {notice ? (
-            <p className={again ? "oh-text sc-suggest-copy" : "oh-text"} role="status">
+            <p className="oh-text sc-suggest-copy" role="status">
               {notice}
             </p>
           ) : null}

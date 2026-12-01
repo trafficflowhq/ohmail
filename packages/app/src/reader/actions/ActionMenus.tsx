@@ -9,6 +9,7 @@ import type { useResurfaceTime } from "../../frame/room.js";
 import { TagPicker } from "../../tags/TagPicker.js";
 import { useShortcutsMenu } from "../../keys/ShortcutsMenuItem.js";
 import { useText } from "../../text/index.js";
+import { movePickerFolders, useConversationMovePicker } from "../../folder/move-into.js";
 import { CARD_DELETE_KEY, isCardDeleteKey, type PanelMenu } from "../keys.js";
 import { ResurfaceMenu } from "./ResurfaceMenu.js";
 import type { ActionWords, OpenPanel, PanelRoom, Placed } from "./panel-verbs.js";
@@ -135,6 +136,7 @@ export function ActionMenus({
   const shortcuts = useShortcutsMenu(close);
   const more = menu === "more" || menu === "cardDelete";
   const draft = separate ? null : verbs.draft;
+  const folders = useConversationMovePicker(menu === "move" ? verbs.moving : null, close);
   const beforeRead = behind.filter((verb) => verb.id !== "read");
   const read = behind.filter((verb) => verb.id === "read");
   return (
@@ -176,11 +178,10 @@ export function ActionMenus({
         label={words.move}
         title={words.move}
         places={verbs.moves.map((id) => ({ id, label: tp(id) }))}
-        folders={[]}
-        onMove={(id) => {
+        {...movePickerFolders(folders, (id) => {
           close();
           verbs.act(`move:${id as (typeof verbs.moves)[number]}`);
-        }}
+        })}
       />
       <Menu
         open={more}

@@ -319,6 +319,11 @@ export function cycleSection(scope: WorkerScope): void {
        * attached, since one cycle per account keeps that one out of every lane for the whole turn.
        */
       function turnTargetMs(rt: MailboxRuntime): number {
+        // A first import must keep making visible progress. Its first bounded turn can set
+        // `owesBacklog` while the runtime is still sharing an account with other mailboxes. Use
+        // the full backlog target until that import is drained, then return to the shared-account
+        // fairness target for ordinary steady-state visits.
+        if (rt.lastSuccessAt === null || rt.owesBacklog) return scope.heavyTurnMs;
         for (const other of scope.runtimes.values()) {
           if (other !== rt && other.accountId === rt.accountId) return scope.sharedAccountTurnMs;
         }

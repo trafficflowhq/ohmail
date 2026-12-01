@@ -242,6 +242,7 @@ export const LinkMark = Link.extend({
 export const CodeMark = Code.extend({
   keepOnSplit: false,
   exitable: false,
+  excludes: "bold italic strike underline link",
 });
 
 /**

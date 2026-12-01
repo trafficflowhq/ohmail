@@ -949,6 +949,7 @@ export async function startWorkerWithLock(
     scope.stopped = false;
     scope.lockLost = false;
     scope.hasAttachedMailbox = false;
+    scope.cycleReady = false;
     scope.lastCycleAt = null as Date | null;
     /** When a rotation and a mailbox's turn last ended, and when each turn still running began (`cycleProgressAt`). */
     scope.lastRotationEndAt = null as number | null;
@@ -1840,6 +1841,9 @@ export async function startWorkerWithLock(
     hooks.onInitialRoster?.(running);
     const { fault } = await initialAttaches;
     if (fault !== null) throw fault;
+    // Initial attaches already join the first cycle through their wake. Named visits are for
+    // mailboxes adopted after boot, when a queued cycle could otherwise wait for the roster poll.
+    scope.cycleReady = true;
     return running;
   } catch (err) {
     hooks.onStartupDatabaseFault?.(err);

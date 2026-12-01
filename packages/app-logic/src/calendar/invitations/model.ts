@@ -4,7 +4,7 @@
  * of the account's addresses. Held-back records and hidden calendars are already left out of the occurrences.
  */
 import { momentOrUtc, type ZoneSource } from "@ohmail/cal-core";
-import type { CalendarConnectionRecord, CalendarEventRecord } from "@ohmail/wire";
+import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
 import { addDays, daySpanOf } from "../spans/days.js";
@@ -34,9 +34,21 @@ export interface InvitationGroups {
 
 const ANSWERED = new Set(["accepted", "tentative", "declined"]);
 
-export function invitedByOthers(record: CalendarEventRecord, own: ReadonlySet<string>): boolean {
+/** The answer the provider has reported, including a mailed answer on a personal copy. */
+export function shownAnswerOf(record: CalendarEventRecord): CalendarEventRecord["myAnswer"] {
+  if (record.myAnswer !== null && record.myAnswer !== "none") return record.myAnswer;
+  return record.mailAnswer ?? record.myAnswer;
+}
+
+export function invitedByOthers(
+  record: CalendarEventRecord,
+  own: ReadonlySet<string>,
+  calendar: Pick<CalendarRecord, "access">,
+): boolean {
   const { myAnswer, organizer } = record;
   return (
+    calendar.access === "owner" &&
+    record.sharedWithoutOrganizer !== true &&
     !record.ownOrganizer &&
     myAnswer !== null &&
     organizer !== null &&
@@ -60,7 +72,7 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
     day: o.day,
     organizer: record.organizer?.name || record.organizer?.address || "",
     calendarId: calendar.id,
-    answer: record.myAnswer ?? "none",
+    answer: shownAnswerOf(record) ?? "none",
     cancelled: record.status === "cancelled",
     waiting: writes.waiting,
     ...(writes.replyUnconfirmed && { replyUnconfirmed: true }),
@@ -78,7 +90,8 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
   const at = (o: ShownOccurrence) => momentOrUtc(o.occurrence.start, input.zones);
   const first = new Map<string, ShownOccurrence>();
   for (const o of input.occurrences) {
-    if (o.day < input.todayKey || o.calendar.access === "busy" || !invitedByOthers(o.record, own)) continue;
+    if (o.day < input.todayKey || o.calendar.access === "busy" || !invitedByOthers(o.record, own, o.calendar))
+      continue;
     const before = first.get(o.record.id);
     if (before === undefined || o.day < before.day || (o.day === before.day && at(o) < at(before)))
       first.set(o.record.id, o);

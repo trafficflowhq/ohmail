@@ -22,12 +22,14 @@ function startsInHistory(state: EditorState): boolean {
   return state.selection.from >= history.pos && state.selection.from < history.pos + history.node.nodeSize;
 }
 
-function transferable(slice: Slice, folded: boolean): Slice {
+function transferable(slice: Slice, folded: boolean, keepHistory: boolean): Slice {
   function convert(content: Fragment): Fragment {
     const nodes: Node[] = [];
     content.forEach((node) => {
       if (node.type.name === "quotedHistory") {
-        if (!folded) {
+        if (keepHistory && !folded) {
+          nodes.push(node.copy(convert(node.content)));
+        } else if (!folded) {
           const children = convert(node.content);
           const ordinary = node.type.schema.nodes.blockquote!.createAndFill(null, children);
           if (ordinary) nodes.push(ordinary);
@@ -77,9 +79,23 @@ export const HistorySelection = Extension.create<{ visible: () => boolean }>({
           },
           transformCopied: (slice, view) => {
             if (folded() && startsInHistory(view.state)) return Slice.empty;
-            return transferable(slice, folded());
+            return transferable(slice, folded(), true);
           },
-          transformPasted: (slice) => transferable(slice, false),
+          transformPasted: (slice, view) => {
+            const history = historyIn(view.state.doc);
+            let includesMatchingHistory = false;
+            slice.content.forEach((node) => {
+              if (node.type.name === "quotedHistory" && history !== undefined && node.eq(history.node)) {
+                includesMatchingHistory = true;
+              }
+            });
+            const replacesHistory =
+              history !== undefined &&
+              view.state.selection.from <= history.pos &&
+              view.state.selection.to >= history.pos + history.node.nodeSize &&
+              includesMatchingHistory;
+            return transferable(slice, false, replacesHistory);
+          },
           handleDOMEvents: {
             cut: (view, event) => {
               if (!folded()) return false;

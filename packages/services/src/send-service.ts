@@ -4121,7 +4121,7 @@ export class SendService {
         ))
         .returning({ id: outboundSends.id });
       if (won.length === 0) return null;
-      await tx.update(drafts).set({ status: "sent", sendAt: null, sendKey: null, updatedAt: now })
+      await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "unverified"),
         ));
@@ -4247,7 +4247,7 @@ export class SendService {
       // different terminal path returned to `draft`, must not be dragged back out of the state
       // it is in by a finalize that arrives afterwards. Winning the reservation says what became
       // of the SEND; this says the composer is still waiting to be told.
-      await tx.update(drafts).set({ status: "sent", sendAt: null, sendKey: null, updatedAt: now })
+      await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending"),
         ));

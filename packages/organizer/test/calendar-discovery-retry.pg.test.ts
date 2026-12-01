@@ -340,7 +340,8 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
         .soft(await t.turn())
         .toMatchObject({ kind: "backed_off", word: "no_service", untilMs: t.clock.now() + 60_000 });
       expect(await t.calendars()).toEqual(before);
-      expect.soft(await t.connection()).toMatchObject({ status: "failing", errorCode: "no_service" });
+      // No service is a temporary answer: the word is kept and retried, and the connection does not read failing at once.
+      expect.soft(await t.connection()).toMatchObject({ status: "active", errorCode: "no_service" });
       const edit = await t.queueEdit();
       expect(await t.writeState(edit.id)).toBe("pending");
       t.answer.mode = "good";
@@ -789,7 +790,11 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
     if (header !== null) t.answer.retryAfter = header;
     t.advance(LIST_EVERY_MS);
     expect(await t.turn()).toMatchObject({ kind: "backed_off", word: mode, untilMs: t.clock.now() + delay });
-    expect(await t.connection()).toMatchObject({ status: "failing", errorCode: mode });
+    // Forbidden fails the connection at once; no service is retried without reading failing.
+    expect(await t.connection()).toMatchObject({
+      status: mode === "forbidden" ? "failing" : "active",
+      errorCode: mode,
+    });
     const edit = await t.queueEdit();
     expect(await t.writeState(edit.id)).toBe("pending");
   });

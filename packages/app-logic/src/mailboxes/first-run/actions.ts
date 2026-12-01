@@ -74,6 +74,7 @@ export interface StageActions {
   decide(to: DecideTo, markRead: boolean): void;
   /** The connect form connected a mailbox: an add's route names the new row; the facts are read again. */
   connected(mailboxId: MailboxId): void;
+  addMailbox(): void;
   choose(mailboxId: MailboxId): void;
 }
 
@@ -164,6 +165,10 @@ export function useStageActions(a: StageActionsInput): StageActions {
     cursor.setAt(next);
   };
   const forward = (): void => {
+    if (a.input.list && a.input.word !== null) {
+      a.input.name(a.input.word as MailboxId, "push");
+      return;
+    }
     if (cursor.next) goTo(cursor.next);
   };
   const close = (): void => {
@@ -243,6 +248,7 @@ export function useStageActions(a: StageActionsInput): StageActions {
         if (input.how === "add") input.name(id, "replace");
       });
     },
+    addMailbox: () => a.input.addMailbox(),
     choose: (id) => input.name(id, "push"),
   };
 }

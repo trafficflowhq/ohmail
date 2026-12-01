@@ -1,18 +1,70 @@
-import { Node, getHTMLFromFragment, getTextBetween, type Editor } from "@tiptap/react";
+import { Mark, Node, getHTMLFromFragment, getTextBetween, type Editor } from "@tiptap/react";
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import { Fragment, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
+import { Plugin, Selection } from "@tiptap/pm/state";
+import { Mapping } from "@tiptap/pm/transform";
 import {
   escapeAsParagraphs,
   QUOTED_HISTORY_ATTRIBUTE,
+  QUOTED_SOURCE_ATTRIBUTE,
   type RichValue,
 } from "@ohmail/app-logic/writing/rich-text";
+import type { QuotedMessage } from "../text/history-ports.js";
 
 const NAME = "quotedHistory";
+const RESTORE_QUOTED_SOURCE = "restoreQuotedSource";
+
+/** Only text loaded from a message carries its id. Inserted text remains the author's. */
+const QuotedSource = Mark.create({
+  name: "quotedSource",
+  inclusive: false,
+  addAttributes: () => ({
+    message: {
+      parseHTML: (el: HTMLElement) => el.getAttribute(QUOTED_SOURCE_ATTRIBUTE),
+      renderHTML: ({ message }) => ({ [QUOTED_SOURCE_ATTRIBUTE]: message }),
+    },
+  }),
+  parseHTML: () => [{ tag: `span[${QUOTED_SOURCE_ATTRIBUTE}]` }],
+  renderHTML: ({ HTMLAttributes }) => ["span", HTMLAttributes, 0],
+  addProseMirrorPlugins() {
+    const type = this.type;
+    return [
+      new Plugin({
+        appendTransaction(transactions, _old, state) {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          const mapping = new Mapping();
+          const changes: Array<{ step: number; from: number; to: number }> = [];
+          for (const tr of transactions) {
+            const imported =
+              tr.getMeta("preventUpdate") || tr.getMeta(RESTORE_QUOTED_SOURCE) || isHistoryTransaction(tr);
+            for (const map of tr.mapping.maps) {
+              mapping.appendMap(map);
+              if (!imported)
+                map.forEach((_oldFrom, _oldTo, from, to) => {
+                  if (to > from) changes.push({ step: mapping.maps.length, from, to });
+                });
+            }
+          }
+          const tr = state.tr;
+          for (const { step, from, to } of changes) {
+            const later = mapping.slice(step);
+            const start = later.map(from, 1);
+            const end = later.map(to, -1);
+            if (end > start) tr.removeMark(start, end, type);
+          }
+          return tr.docChanged ? tr : null;
+        },
+      }),
+    ];
+  },
+});
 
 export const QuotedHistory = Node.create({
   name: NAME,
   group: "block",
   content: "block*",
   isolating: true,
+  addExtensions: () => [QuotedSource],
   parseHTML: () => [{ tag: `blockquote[${QUOTED_HISTORY_ATTRIBUTE}="edited"]`, priority: 60 }],
   renderHTML: () => ["blockquote", { [QUOTED_HISTORY_ATTRIBUTE]: "edited" }, 0],
 });
@@ -25,13 +77,31 @@ export function appendHistory(editor: Editor, node: ProseMirrorNode): void {
   );
 }
 
-export function originalHistory(schema: Schema, messages: readonly string[]): ProseMirrorNode {
+export function resetHistory(editor: Editor, node: ProseMirrorNode): void {
+  const { state, view } = editor;
+  const history = historyIn(state.doc);
+  if (history?.node.eq(node)) return;
+  const pos = history?.pos ?? state.doc.content.size;
+  const tr = closeHistory(state.tr.replaceWith(pos, pos + (history?.node.nodeSize ?? 0), node)).setMeta(
+    RESTORE_QUOTED_SOURCE,
+    true,
+  );
+  view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))));
+  editor.commands.focus(null, { scrollIntoView: false });
+}
+
+export function originalHistory(
+  schema: Schema,
+  messages: readonly (QuotedMessage | string)[],
+): ProseMirrorNode {
   const quotes = messages.map((message) => {
-    const lines = message
+    const marks =
+      typeof message === "string" ? undefined : [schema.marks.quotedSource!.create({ message: message.id })];
+    const lines = (typeof message === "string" ? message : message.text)
       .split("\n")
       .flatMap((line, index) => [
         ...(index > 0 ? [schema.nodes.hardBreak!.create()] : []),
-        ...(line.length > 0 ? [schema.text(line)] : []),
+        ...(line.length > 0 ? [schema.text(line, marks)] : []),
       ]);
     return schema.nodes.blockquote!.create(null, schema.nodes.paragraph!.create(null, lines));
   });

@@ -125,10 +125,22 @@ function Bare({
   const drafts = reader.list<EngineDraft>("draft");
   const none = React.useCallback(() => undefined, []);
   /* The host's three ways, each recorded as it is asked. The router's `go` moves the address, as today's shell's does. */
-  const goTo = React.useCallback((to: Parameters<typeof go>[0], how?: { readonly open: null }) => {
-    seen.asked.push(how === undefined ? `go ${to}` : `go ${to} open:null`);
-    go(to);
-  }, [seen]);
+  const goTo = React.useCallback(
+    (
+      to: Parameters<typeof go>[0],
+      how?: { readonly open?: null; readonly replace?: true },
+    ) => {
+      seen.asked.push(
+        how?.replace === true
+          ? `go ${to} replace`
+          : how === undefined
+            ? `go ${to}`
+            : `go ${to} open:null`,
+      );
+      go(to);
+    },
+    [seen],
+  );
   const showLetter = React.useCallback((letter: string) => void seen.asked.push(`show ${letter}`), [seen]);
   /* The shell's open of a reply draft's letter, as it stands when the letter is on this view: its reply opens. */
   const openWithReply = React.useCallback((m: EngineMessage) => {

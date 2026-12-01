@@ -640,7 +640,6 @@ export function cloudDeleteMembers(
   if (
     (place !== "google" && place !== "microsoft") ||
     (repeating && !event.unchangedSeries) ||
-    scope.kind === "following" ||
     (!repeating && scope.kind !== "record") ||
     !deleteGuests
   )

@@ -20,9 +20,14 @@ export function quarantineShelf(spam: readonly SpamRow[], held: ReadonlySet<stri
 
 /** The Junk window's filter rule (`junkRowMatches`) over a shelf row: name, address, held subjects. */
 export function shelfRowMatches(row: SpamRow, query: string): boolean {
+  return senderMatches(row.sender, query);
+}
+
+/** The same rule over a Screener sender of any section: name, address, held subjects. */
+export function senderMatches(sender: Pick<SpamRow["sender"], "from" | "held">, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q.length === 0) return true;
-  const { from, held } = row.sender;
+  const { from, held } = sender;
   return from.address.toLowerCase().includes(q)
     || (from.name?.toLowerCase().includes(q) ?? false)
     || held.some((m) => m.subject.toLowerCase().includes(q));

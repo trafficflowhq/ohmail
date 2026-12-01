@@ -13,6 +13,7 @@ import {
   monthOfDay,
   nowIn,
   occurrencesIn,
+  shownAnswerOf,
   spanOfView,
   shiftMonth,
   firstOfMonth,
@@ -270,7 +271,7 @@ export function useFaces(
             showDeclined ||
             o.writes.replyUnconfirmed ||
             o.writes.refusal === "answer_unconfirmed" ||
-            (o.record.mailAnswer ?? o.record.myAnswer) !== "declined",
+            shownAnswerOf(o.record) !== "declined",
         )
         .map((o): CalendarEventFace =>
           faceOf(

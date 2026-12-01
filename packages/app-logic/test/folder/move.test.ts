@@ -6,6 +6,7 @@ import {
   foldersToMoveInto,
   folderWaitingRefusal,
   moveIntoFolder,
+  moveLettersIntoFolder,
   type FolderMoveWords,
 } from "../../src/folder/move.js";
 
@@ -189,6 +190,45 @@ describe("a move into a folder", () => {
     expect(await moveIntoFolder(s.press, world, s.toast, m, into, WORDS)).toBe(true);
     expect(s.sent).toHaveLength(1);
     expect(s.said.map((x) => x.sentence)).toEqual(["Moved to Gartenlokal Rosa."]);
+  });
+});
+
+describe("several letters moved into a folder at once (a selection dropped on it, or moved by its menu)", () => {
+  const into = folder("f2", "Clients");
+
+  it("moves each letter of the folder's mailbox that stands elsewhere, says it once, and one Undo takes them all back", async () => {
+    const letters = [
+      letter({ id: "m1" }),
+      letter({ id: "m2", folder: "Archive" as EngineMessage["folder"] }),
+      letter({ id: "m3", folder: "Clients" as EngineMessage["folder"] }),
+      letter({ id: "m4", mailboxId: "mb2" }),
+    ];
+    const world = mirror(letters, [into, folder("f3", "Archive")]);
+    const s = seam({ kind: "applied" }, world);
+    const stood = await moveLettersIntoFolder(s.press, world, s.toast, ["m1", "m2", "m3", "m4"], into, WORDS);
+    expect(stood).toBe(true);
+    expect(s.sent).toEqual([
+      { kind: "move", messageId: "m1", folder: "Clients" },
+      { kind: "move", messageId: "m2", folder: "Clients" },
+    ]);
+    expect(s.said).toEqual([
+      {
+        sentence: "Moved to Clients.",
+        undo: [
+          { kind: "move", messageId: "m1", folder: "INBOX" },
+          { kind: "move", messageId: "m2", folder: "Archive" },
+        ],
+      },
+    ]);
+  });
+
+  it("says a refusal once and offers no Undo", async () => {
+    const letters = [letter({ id: "m1" }), letter({ id: "m2" })];
+    const s = seam(refused("no_such_folder"));
+    expect(
+      await moveLettersIntoFolder(s.press, mirror(letters, [into]), s.toast, ["m1", "m2"], into, WORDS),
+    ).toBe(false);
+    expect(s.said).toEqual([{ sentence: "“Clients” is no longer on your mail server.", undo: null }]);
   });
 });
 

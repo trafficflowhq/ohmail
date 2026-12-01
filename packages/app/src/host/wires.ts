@@ -14,7 +14,8 @@
 import type { OlderBodyWire } from "@ohmail/client-engine";
 import type { ScreenerAcknowledgement } from "@ohmail/app-logic/consent";
 import type { CalendarPort } from "@ohmail/app-logic/calendar/port";
-import type { DraftFromTextBody, ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
+import type { DraftReplyWire as ComposerDraftWire } from "@ohmail/app-logic/writing/draft-reply";
+import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
 import type {
   Answered, CodeCeremony, Connected, ConnectInput, ConnectPatch, ConnectProbed, ConnectPurposeKind, MailboxId,
   Secret, SignInProvider, SignInReturn, SignInWays,
@@ -142,10 +143,10 @@ export type { DraftFromTextBody } from "@ohmail/wire";
 /** A reply drafted by a model. The shell's `DraftReplyWire`. */
 export interface DraftReplyWire {
   configured: () => boolean;
-  create: (messageId: string, idempotencyKey: string, onPreview?: (body: string) => void, fullConversation?: boolean) => Promise<{ draftId: string }>;
+  create: ComposerDraftWire["create"];
   read: (draftId: string) => Promise<DraftReplyRead>;
   /** A draft made of the person's own words, one key per press. `none`: no door for it here; the control does not offer it. */
-  fromText: ((body: DraftFromTextBody, idempotencyKey: string) => Promise<{ draftId: string }>) | None;
+  fromText: ComposerDraftWire["fromText"];
   noModel?: "noModelHere" | "noModelHost";
 }
 

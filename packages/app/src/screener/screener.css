@@ -49,7 +49,6 @@
   inset-block-start: 0;
   z-index: var(--oh-layer-raised);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--s1);
   min-block-size: var(--group);
@@ -62,6 +61,7 @@
   white-space: nowrap;
 }
 .sc-tools > [data-kind] {
+  flex: none;
   margin-block-start: var(--s1);
 }
 .sc-tools > [data-bare] {
@@ -108,6 +108,18 @@
   padding: var(--s1) var(--s3) var(--s2);
   font-size: var(--t-ui);
   font-variant-numeric: normal;
+}
+.sc-progress > [role="status"] {
+  white-space: nowrap;
+}
+.sc-tools > .sc-progress {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-end: 0;
+}
+.sc-tools .sc-progress-track {
+  flex: 1 1 0;
+  min-inline-size: 0;
 }
 .sc-progress-track {
   appearance: auto;
@@ -171,4 +183,12 @@
   flex: 1 1 0;
   min-inline-size: var(--sc-mailbox-badge-least);
   margin-inline-start: var(--oh-row-wrap-gap);
+}
+
+/* A section's search stands over its rows, at their edges. */
+.sc-find {
+  padding: 0 var(--s2) var(--s1);
+}
+:root[data-device="phone"] .sc-find {
+  padding: 0 var(--s1) var(--s1);
 }

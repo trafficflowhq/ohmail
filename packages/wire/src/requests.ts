@@ -8,7 +8,7 @@
 import type { EmailAddress, Folder, ISODateTime } from "./base.js";
 import type { TriageState } from "./mail.js";
 import type { RuleKeyAddress } from "./organizing.js";
-import type { DraftForwardSource } from "./drafts.js";
+import type { DraftReplyAlternate, DraftForwardSource } from "./drafts.js";
 
 // ── messages ────────────────────────────────────────────────────────────────
 
@@ -231,6 +231,7 @@ export interface CreateDraftBody {
   forwardParts?: string[] | null;
   /** Omitted on update leaves the existing originals. An empty list removes them. */
   forwardSources?: DraftForwardSource[];
+  replyAlternate?: DraftReplyAlternate | null;
   subject?: string;
   /**
    * The text/plain body.
@@ -292,13 +293,15 @@ export type SendResolution = "arrived" | "not_arrived";
 export interface DraftReplyBody {
   /** Explicitly approved for this request after disclosing what the configured provider receives. */
   fullConversation?: boolean;
+  /** Return the proposal directly to its composer without creating a second draft. */
+  proposalOnly?: boolean;
 }
 
 /**
  * A DRAFT FROM THE PERSON'S OWN WORDS (`POST /drafts/from-text`): `text` says what the letter should
  * say, and is the input. `inReplyToMessageId` names a letter to answer, read as context; without it
  * `mailboxId` names the mailbox the draft is written in, and with it a `mailboxId` must be that
- * letter's. `subject` is the person's own, kept as written. The draft is stored, never sent.
+ * letter's. `subject` is the person's own, kept as written. The draft is never sent.
  */
 export interface DraftFromTextBody extends DraftReplyBody {
   text: string;

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { benchOf, sizeOf } from "../journeys/bench/seam.js";
 import { startBench } from "../journeys/bench/web.js";
-import { checkPhoneDayDraftHours, createInEveryView } from "./creation.js";
+import { checkMonthViewSwitch, checkPhoneDayDraftHours, createInEveryView } from "./creation.js";
 import { checkMidnightAllDayToggle, checkSuggestedEndDate, walkTimedTrips } from "./lifecycle.js";
 
 export function calendarBrowserCases() {
@@ -26,6 +26,10 @@ export function calendarBrowserCases() {
 
     it("keeps the scrolled Day hours when saving a draft at phone width", async () => {
       await checkPhoneDayDraftHours(bench);
+    });
+
+    it("keeps the selected month when switching from every dated view", async () => {
+      await checkMonthViewSwitch(bench);
     });
 
     it("walks timed trips through edits, gestures, invitations and provider writebacks", async () => {

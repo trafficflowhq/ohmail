@@ -13,6 +13,7 @@ import { TagPicker } from "../tags/TagPicker.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
 import { useText } from "../text/index.js";
+import { movePickerFolders, useFolderMovePicker } from "../folder/move-into.js";
 import type { ListMenuItem } from "./ListMenu.js";
 
 export { MailRowMenu, type MenuTarget } from "../frame/ContextMenu.js";
@@ -241,6 +242,7 @@ function LetterRowAsk({
   const { remember } = useScreenerAcknowledgements();
   const place = useText("place");
   const host = useContext(FrameContext)?.api.host;
+  const folders = useFolderMovePicker([message.id], onClose);
   const run = (action: MessageAction) => {
     onClose();
     verbs.onMessageAction(action, message);
@@ -254,8 +256,7 @@ function LetterRowAsk({
         label={t("moveLabel")}
         title={t("moveLabel")}
         places={moves.map((id) => ({ id, label: place(id) }))}
-        folders={[]}
-        onMove={(id) => run(`move:${id as MoveTarget}`)}
+        {...movePickerFolders(folders, (id) => run(`move:${id as MoveTarget}`))}
       />
     );
   }

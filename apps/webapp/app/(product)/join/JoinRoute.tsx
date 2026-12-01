@@ -41,7 +41,7 @@ function stateOf(c: JoinCeremony, offer: AccountOffer): JoinState {
   switch (c.step) {
     case "invite": return { at: "invite" };
     case "account": return { at: "account", offer };
-    case "sent": return { at: "sent", continuing: c.continuing };
+    case "sent": return { at: "sent", continuing: c.continuing, resent: c.resent };
     case "verify": return { at: "verify", resent: c.resent };
     case "factor":
       return { at: "factor", authenticator: c.totp === null ? null : { key: c.totp.secret, copied: c.secretCopied } };

@@ -294,7 +294,7 @@ export function useEventDrag(
   ) {
     if (press.button !== 0 || press.altKey || stop.current) return;
     const expected = local ? undefined : actions.moveVersion(face);
-    if (!local && !expected) return;
+    if (!local && !expected && !face.pendingCreate) return;
     const chip = press.currentTarget;
     const edge = (press.target as HTMLElement).closest<HTMLElement>("[data-cal-resize]")?.dataset.calResize;
     const resize: DayEdge | undefined = edge === "start" || edge === "end" ? edge : undefined;

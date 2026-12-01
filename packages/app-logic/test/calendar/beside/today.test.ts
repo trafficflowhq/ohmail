@@ -163,6 +163,17 @@ describe("coming up with one person", () => {
     expect(comingUpOf(busy, "petra@studio.test", 3, now(10 * 60))).toEqual([]);
   });
 
+  it("does not mark a provider-answered invitation as waiting", () => {
+    const answered = shown([
+      event("answered-elsewhere", "Answered elsewhere", "20261116T090000", "20261116T100000", {
+        organizer: { address: "petra@studio.test", name: null },
+        myAnswer: "none",
+        mailAnswer: "accepted",
+      }),
+    ]);
+    expect(todayRowsOf(answered, now(8 * 60))[0]?.toAnswer).toBe(false);
+  });
+
   it("lists nothing for an address no event names", () => {
     expect(comingUpOf(shown(events), "nobody@studio.test", 3, now(10 * 60))).toEqual([]);
   });

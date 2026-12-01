@@ -1256,6 +1256,7 @@ export class HttpAdapter implements EngineAdapter {
       return {
         body: wire.body,
         html: typeof wire.html === "string" ? wire.html : null,
+        ...(wire.replyAlternate ? { replyAlternate: wire.replyAlternate as DraftBodyRead["replyAlternate"] } : {}),
         ...(rationale === null || typeof rationale === "string" ? { rationale } : {}),
         ...(typeof wire.contentRevision === "string" ? { contentRevision: wire.contentRevision } : {}),
       };
@@ -2592,6 +2593,7 @@ export class HttpAdapter implements EngineAdapter {
         const fields = {
           subject: m.subject,
           ...bodyOnWire(m),
+          ...(m.replyAlternate !== undefined ? { replyAlternate: m.replyAlternate } : {}),
           to: m.to,
           cc: m.cc,
           bcc: m.bcc,

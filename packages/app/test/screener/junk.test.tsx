@@ -316,6 +316,15 @@ describe("Search Junk", () => {
     expect(got.server).toBe(1);
   });
 
+  it("is the kit's search for a list, at the rows' edges, with no label drawn above it", () => {
+    const { junk } = junkOf({ visible: [item(1, "Konto")] });
+    mountJunk(junk);
+    const find = screen.getByRole("searchbox", { name: "Search your Junk folder" });
+    expect(find.getAttribute("placeholder")).toBe("Search Junk");
+    expect(screen.queryByText("Search your Junk folder"), "the search draws a label").toBeNull();
+    expect(find.closest(".sc-find"), "the search stands outside the rows' edges").not.toBeNull();
+  });
+
   it("the server's hits stand under their own name, after what was loaded", () => {
     const hit = item(9, "Prize");
     const kept = item(1, "Konto");

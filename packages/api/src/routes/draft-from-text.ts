@@ -1,5 +1,5 @@
 import { clientIdempotencyKey } from "@trafficflow/db";
-import { ServiceError } from "@trafficflow/services/mail";
+import { ServiceError, type DraftFromMessageDeps } from "@trafficflow/services/mail";
 import type { DraftFromTextBody, UntrustedBody } from "@ohmail/wire";
 import { serviceContext } from "../context.js";
 import { answer } from "../responses.js";
@@ -10,8 +10,8 @@ import { drafting, drafter, readBody, spendOf, accessPortOf, refundObligationsOf
  * `POST /drafts/from-text` — a draft written from the person's own words, beside a letter it
  * answers or in a mailbox they name. Draft reply's shape in every other respect: `paid`, the
  * `Idempotency-Key` required where it is metered (400 without, before anything is read), the
- * drafter asked for before the service (503 where none is composed), the stored draft's id
- * answered 202 with `X-Sync-Seq`, and a same-key retry answered from the stored 202. Never sent.
+ * drafter asked for before the service (503 where none is composed), and a same-key retry
+ * answered from the stored 202. An open composer can request the proposal directly.
  */
 export const draftFromTextRoutes: Route[] = [
   {
@@ -29,7 +29,7 @@ export const draftFromTextRoutes: Route[] = [
       }
       const port = drafter(deps);
       const body = await readBody<UntrustedBody<DraftFromTextBody>>(req);
-      const { draftId, seq } = await drafting(deps).draftFromText(ctx, body, {
+      const options: DraftFromMessageDeps = {
         drafter: port,
         fullConversation: body?.fullConversation === true,
         onPreview: deps.onDraftPreview,
@@ -45,7 +45,12 @@ export const draftFromTextRoutes: Route[] = [
               response: (r) => ({ draftId: r.draftId }),
             }
           : undefined,
-      });
+      };
+      if (body?.proposalOnly === true) {
+        const proposal = await drafting(deps).proposeFromText(ctx, body, options);
+        return answer<"POST /drafts/from-text">()(proposal, { status: 202 });
+      }
+      const { draftId, seq } = await drafting(deps).draftFromText(ctx, body, options);
       return answer<"POST /drafts/from-text">()({ draftId }, { status: 202, seq });
     },
   },

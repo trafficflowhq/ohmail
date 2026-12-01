@@ -46,7 +46,7 @@ import {
 } from "./options.js";
 import {
   type AbandonedMutation, andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED,
-  NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, outboxEntryOf, pastCreateDedupe,
+  NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
   type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, retiresAbandoned,
   supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
@@ -353,6 +353,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (awaitsHold) this.awaitingTurn.set(key, pending);
     // So does a read: a newer read or unread on its letters reaches it here (`readsTaken`).
     if (enriched.kind === "mark_seen" || enriched.kind === "feed_mark_seen") this.freshReads.add(pending);
+    this.changesInFlight++;
     try {
       return await this.dispatchFresh(
         pending, superseded, settleMarks, opts, awaitsHold,
@@ -361,6 +362,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     } finally {
       if (this.awaitingTurn.get(key) === pending) this.awaitingTurn.delete(key);
       this.freshReads.delete(pending);
+      this.changeSettled();
     }
   }
 
@@ -805,6 +807,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   protected async dropOutbox(id: string): Promise<boolean> {
+    const receipt = outboxDraftDelivery(this.store.get(OUTBOX_TYPE, id));
+    if (receipt && !this.draftDeliveryInMirror(receipt)) return false;
     try {
       // THROUGH THE STORE'S OWN WRITE LANE, like every other durable outbox write. `prune` is
       // memory-first by design and that is still right here, but its PERSISTED half raced the
@@ -1585,7 +1589,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return p.mutation.kind === "mail_send" ? await this.oneSpeaker(p, r) : r;
   }
 
-  private rememberConfirmedSend(p: PendingMutation, outcome: MutationOutcome): boolean {
+  private async rememberConfirmedSend(p: PendingMutation, outcome: MutationOutcome): Promise<boolean> {
     if (!p.createdRow && !outcome.sentDraftId) return false;
     const prior = this.confirmedRows.get(p.key);
     const through = outcome.seq ?? outcome.sentDraftThrough;
@@ -1594,7 +1598,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     this.confirmedRows.delete(p.key);
     this.confirmedRows.set(p.key, { saved: p.createdRow ?? prior?.saved, delivered });
     if (this.confirmedRows.size > 64) this.confirmedRows.delete(this.confirmedRows.keys().next().value!);
+    if (delivered && !this.draftDeliveryInMirror(delivered)) {
+      // Keep the delivery on the send's existing durable row until sync catches up.
+      p.confirmed = true;
+      p.draftDelivery = delivered;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (this.draftDeliveryInMirror(delivered) || await this.putOutbox(p)) break;
+      }
+    }
     return delivered !== prior?.delivered;
+  }
+
+  protected draftDeliveryInMirror({ id, seq }: DraftDeliveryReceipt): boolean {
+    return (this.store.record("draft", id)?.seq ?? 0) > seq
+      || this.confirmedDraft(id)?.status === "sent" || this.store.isTombstoned("draft", id);
   }
 
   /** The draft in the mirror without any optimistic edits or resolution. */
@@ -1609,7 +1626,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const { delivered } of this.confirmedRows.values()) {
       if (delivered?.id === id && row.seq <= delivered.seq) return true;
     }
-    return false;
+    return this.store.entries(OUTBOX_TYPE).some(({ entity }) => {
+      const receipt = outboxDraftDelivery(entity);
+      return receipt?.id === id && row.seq <= receipt.seq;
+    });
   }
 
   /** Only the sending version of the delivered row is stale. An optimistic retry or a later
@@ -1643,6 +1663,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(words.inReplyToMessageId === undefined && was?.inReplyToMessageId ? { inReplyToMessageId: was.inReplyToMessageId } : {}),
       ...(words.forwardOfMessageId === undefined && was?.forwardOfMessageId ? { forwardOfMessageId: was.forwardOfMessageId } : {}),
       ...(words.forwardSources === undefined && was?.forwardSources ? { forwardSources: was.forwardSources } : {}),
+      ...(words.replyAlternate === undefined && was?.replyAlternate ? { replyAlternate: was.replyAlternate } : {}),
     });
     const q: PendingMutation = {
       id: this.uuid(), key: this.uuid(), mutation: create, at: p.at, n: p.n, restored: true,
@@ -1927,7 +1948,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * whole point is the row on screen before the branch below is entered.
        */
       // Publish the receipt with the Sent copy so Drafts can drop the delivered row immediately.
-      const delivered = p.mutation.kind === "mail_send" && this.rememberConfirmedSend(p, outcome);
+      const delivered = p.mutation.kind === "mail_send" && await this.rememberConfirmedSend(p, outcome);
       const painted = p.mutation.kind === "mail_send" && await this.materializeSentOverlay(p.mutation, outcome);
       const released = this.endHoldAnswered(p.mutation);
       if (delivered || painted || released) {
@@ -2034,7 +2055,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const intent = p.released === true ? undefined : p.andDone;
       if (!echoPending && this.settleConfirmed(p.id, p.mutation, shadow)) {
         this.sayEnded(p, "confirmed");
-        await this.dropOutbox(p.id);
+        if (!p.draftDelivery || this.draftDeliveryInMirror(p.draftDelivery)) await this.dropOutbox(p.id);
       } else if (p.mutation.kind === "mail_send") {
         // KEPT for its echo: the send is confirmed and its intent handed over on THIS result.
         p.confirmed = true;

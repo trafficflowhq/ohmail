@@ -42,7 +42,7 @@ export type JoinState =
       readonly offer?: "trial" | (JoinPlanChosen & { readonly name: string; readonly price?: string });
     }
   /** The public path: a mail went to the address, and this tab waits for its link to be opened. */
-  | { readonly at: "sent"; readonly continuing: boolean }
+  | { readonly at: "sent"; readonly continuing: boolean; readonly resent?: boolean }
   | { readonly at: "verify"; readonly resent: boolean }
   /** The second factor; with an authenticator, its key (to read off) and whether it was copied. */
   | {

@@ -6,8 +6,10 @@
  *                         `Activity` from Next's vendored React reached a release that way, and News and
  *                         Receipts threw React #130 on the web.
  *   smoke <webapp dir>    next start over that build on a free port, then /demo (the client over its
- *                         fixtures, no account, no network) in Chromium. Open a message, compose a letter, visit News and Receipts,
- *                         and verify that an unregistered address returns to the Ohbox.
+ *                         fixtures, no account, no network) in Chromium. Open a message, read the corners of
+ *                         its action panel in both faces, compose a letter, visit News and Receipts, verify
+ *                         that an unregistered address returns to the Ohbox, and read the panel's corners again
+ *                         on `/?demo=1`, the root people reach the mail client by.
  *                         Exit 1 on a server 5xx, an uncaught page error, a React error in the console
  *                         or a view's failure card.
  */
@@ -55,6 +57,33 @@ export function smokeFailure(event) {
   }
 }
 
+/** The corner each face gives a round part: the oh face draws it round, Ohmarchy square. */
+export const PILL_CORNER = { paper: "999px", ohmarchy: "0px" };
+
+/**
+ * The reader's action panel and its verbs keep the corner of the face, in the sheets as this build ordered them: a
+ * bundle that put the kit's first sheet after the parts once squared the verbs inside a round panel on the live web.
+ */
+async function pillShapes(page) {
+  const failures = [];
+  const was = await page.evaluate(() => document.documentElement.getAttribute("data-face"));
+  for (const [face, corner] of Object.entries(PILL_CORNER)) {
+    const seen = await page.evaluate((f) => {
+      document.documentElement.setAttribute("data-face", f);
+      const corner = (q) => [...document.querySelectorAll(q)].filter((el) => el.getClientRects().length > 0).map((el) => getComputedStyle(el).borderTopLeftRadius);
+      return { bar: corner(".oh-actionpanel-bar"), verbs: corner(".oh-actionpanel-verb") };
+    }, face);
+    if (!seen.bar.length || !seen.verbs.length) failures.push(`the reader drew no action panel to read in ${face}`);
+    for (const [part, corners] of Object.entries(seen))
+      if (corners.some((c) => c !== corner)) failures.push(`the reader's action panel ${part} in ${face}: corners ${[...new Set(corners)].join(", ")}, not ${corner}`);
+  }
+  await page.evaluate((f) => {
+    if (f === null) document.documentElement.removeAttribute("data-face");
+    else document.documentElement.setAttribute("data-face", f);
+  }, was);
+  return failures;
+}
+
 async function freePort() {
   const s = createServer();
   await new Promise((r) => s.listen(0, "127.0.0.1", r));
@@ -68,8 +97,10 @@ async function smoke(webapp) {
   const nextCli = join(dirname(req.resolve("next/package.json")), "dist/bin/next");
   const { chromium } = req("playwright");
   const port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, [nextCli, "start", "-p", String(port), "-H", "127.0.0.1"], {
+  // Named `localhost`: the root's rewrite to the mail client names the host it was asked on, and a server bound to
+  // 127.0.0.1 hands that back as another origin, so `/?demo=1` would only redirect to itself.
+  const origin = `http://localhost:${port}`;
+  const server = spawn(process.execPath, [nextCli, "start", "-p", String(port), "-H", "localhost"], {
     cwd: webapp,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -104,6 +135,7 @@ async function smoke(webapp) {
     await firstLetter.waitFor();
     await firstLetter.click();
     await page.getByRole("region", { name: "Open message", exact: true }).getByRole("heading").first().waitFor();
+    for (const f of await pillShapes(page)) failures.push(`/demo: ${f}`);
     await page.keyboard.press("c");
     await page.getByRole("textbox", { name: "Subject", exact: true }).waitFor();
     if (await page.locator(".view-fail:visible").count()) note({ kind: "failcard", text: "Compose" });
@@ -121,6 +153,14 @@ async function smoke(webapp) {
     await page.evaluate(() => { window.location.hash = "#/unknown-place"; });
     await page.waitForURL((url) => url.hash === "#/ohbox");
     await firstLetter.waitFor();
+    // The mail client as people reach it: the root, whose shell and its sheets load after the opening frame's. The
+    // sheets arrive in another order there than on /demo.
+    const root = await page.goto(`${origin}/?demo=1#/ohbox`, { waitUntil: "load" });
+    if (!root || root.status() >= 400) failures.push(`/?demo=1 answered ${root?.status() ?? "nothing"}`);
+    await firstLetter.waitFor();
+    await firstLetter.click();
+    await page.getByRole("region", { name: "Open message", exact: true }).getByRole("heading").first().waitFor();
+    for (const f of await pillShapes(page)) failures.push(`/?demo=1: ${f}`);
   } finally {
     await browser?.close();
     server.kill("SIGTERM");
@@ -139,7 +179,7 @@ if (isMain) {
   } else if (verb === "smoke" && arg) {
     const failures = await smoke(arg).catch((e) => [String(e?.stack ?? e)]);
     for (const f of failures) console.log(`::error::webapp smoke: ${f}`);
-    if (!failures.length) console.log("webapp smoke: Ohbox, Reader, Compose, News, Receipts and the unknown-address fallback passed.");
+    if (!failures.length) console.log("webapp smoke: Ohbox, Reader and its panel's corners, Compose, News, Receipts and the unknown-address fallback passed.");
     process.exit(failures.length ? 1 : 0);
   } else {
     console.error("usage: webapp-build-check.mjs imports <build log> | smoke <webapp dir>");

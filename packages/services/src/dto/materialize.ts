@@ -128,6 +128,7 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     forwardOfMessageId: d.forwardOfMessageId ?? null,
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     ...(d.forwardSources != null ? { forwardSources: d.forwardSources } : {}),
+    ...(d.replyAlternate && d.status !== "sent" ? { replyAlternate: d.replyAlternate } : {}),
     subject: d.subject,
     body: d.body,
     html: d.html ?? null,
@@ -190,7 +191,8 @@ export function draftRowToSnapshotDTO(d: typeof drafts.$inferSelect): DraftDTO {
  * and leaving `rationale` leaves the very bytes that made the row too heavy.
  */
 export function draftRowWithheldDTO(dto: DraftDTO): DraftDTO {
-  return { ...dto, body: null, html: null, rationale: null, bodyOmitted: "over_page_budget" };
+  const { replyAlternate: _alternate, ...rest } = dto;
+  return { ...rest, body: null, html: null, rationale: null, bodyOmitted: "over_page_budget" };
 }
 
 export function tagRowToDTO(t: typeof tags.$inferSelect): TagDTO {

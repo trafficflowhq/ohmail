@@ -30,11 +30,13 @@ const discard = (): HTMLButtonElement | null =>
   [...(letter()?.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="Send or discard"] button') ?? [])].find(
     (b) => b.getAttribute("aria-label") === "Discard",
   ) ?? null;
-/** The frame's report, and its Undo. */
+/** The frame's report, and its Undo, by what it says: its key hint is drawn for the eye and not spoken. */
 const reportUndo = (): HTMLButtonElement | null =>
-  [...document.querySelectorAll<HTMLButtonElement>(".fr-report button")].find(
-    (b) => b.textContent?.trim() === en.ohbox.undo,
-  ) ?? null;
+  [...document.querySelectorAll<HTMLButtonElement>(".fr-report button")].find((b) => {
+    const said = b.cloneNode(true) as HTMLElement;
+    said.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+    return said.textContent?.trim() === en.ohbox.undo;
+  }) ?? null;
 const tile = (): HTMLButtonElement | null =>
   letter()?.querySelector<HTMLButtonElement>('button[aria-label="Remove notes.txt"]') ?? null;
 const drain = async (n: number): Promise<void> => {

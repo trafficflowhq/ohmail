@@ -219,6 +219,61 @@ describe("Calendar accounts", () => {
     },
   );
 
+  it("stays quiet when Check now meets a temporary refusal, and speaks only for one a person must act on", async () => {
+    const temporary = Object.assign(new Error("asked a moment ago"), {
+      status: 429,
+      code: "rate_limited",
+      retryable: true,
+    });
+    const lasting = Object.assign(new Error("stopped"), { status: 409, code: "stopped", retryable: false });
+    const check = vi
+      .fn()
+      .mockRejectedValueOnce(temporary)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockRejectedValueOnce(lasting);
+    const port = setupPort(async () => ["caldav"], { check });
+    mountPane("accounts", port);
+    await act(async () => undefined);
+    const row = screen.getByRole("button", { name: /Studio account/ });
+    fireEvent.click(row);
+    const checked = within(within(row.closest(".oh-accountrow")!).getByRole("group", { name: "Checked" }));
+    for (const _quiet of [temporary, "offline"]) {
+      await act(async () => fireEvent.click(checked.getByRole("button", { name: "Check now" })));
+      expect(checked.queryByText("Couldn’t check")).toBeNull();
+    }
+    await act(async () => fireEvent.click(checked.getByRole("button", { name: "Check now" })));
+    expect(checked.getByText("Couldn’t check")).toBeTruthy();
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a connection in step through a temporary failure, and says only that it is behind when it lasts", async () => {
+    const w = world();
+    mountPane("accounts", NONE, w);
+    await act(async () => undefined);
+    for (const errorCode of [
+      "timeout",
+      "unavailable",
+      "throttled",
+      "connection_failed",
+      "no_service",
+      "unknown",
+    ] as const) {
+      act(() => w.put("calendar_connection", "conn-1", connectionRecord({ status: "active", errorCode })));
+      expect(screen.queryByText("Not checked")).toBeNull();
+    }
+    act(() =>
+      w.put(
+        "calendar_connection",
+        "conn-1",
+        connectionRecord({ status: "failing", errorCode: "no_service" }),
+      ),
+    );
+    openAll();
+    expect(screen.getByText(/Calendars are behind since .+\. ohmail will try again\./)).toBeTruthy();
+    expect(screen.queryByText("That server offers no calendars.")).toBeNull();
+    expect(screen.queryByText("The server did not answer. It is tried again by itself.")).toBeNull();
+  });
+
   it("says a failing account's fault, and follows the mirror with no press", async () => {
     const w = world();
     mountPane("accounts", NONE, w);
@@ -262,6 +317,21 @@ describe("Calendar accounts", () => {
     expect(saveSettings).toHaveBeenCalledWith({ enabled: true });
     act(() => w.put("calendar_connection", "conn-1", connectionRecord()));
     expect(screen.getByText("Studio account")).toBeTruthy();
+  });
+
+  it("lets a person who never set up ohcal hide the switch to it, by saying ohcal is off; once off, no such line stands", async () => {
+    const w = mirror({ ...SAID, enabledAt: null, unconfigured: true });
+    const saveSettings = vi.fn(async () => ({ ...SAID, enabledAt: null }));
+    const port = setupPort(async () => ["ics"], { saveSettings });
+    mountFrame("#/cal/calendars", w, port, {
+      entry: { places: { ...emptyPlaces(), calsettings: paneAt(calendarAccountsPane.Body) } },
+      places: { settings: settingsPlace(null, () => ({ go: () => {}, startAt: null })) },
+    });
+    await act(async () => undefined);
+    expect(screen.getByText("The switch to ohcal")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hide" })));
+    expect(saveSettings).toHaveBeenCalledWith({ enabled: false });
+    expect(screen.queryByText("The switch to ohcal")).toBeNull();
   });
 
   it("explains the saved off setting before any calendar account has been added", async () => {

@@ -145,10 +145,22 @@ function Bare({
   seen.replyTo = replyTo;
   const drafts = reader.list<EngineDraft>("draft");
   const none = React.useCallback(() => undefined, []);
-  const goTo = React.useCallback((to: Parameters<typeof go>[0], how?: { readonly open: null }) => {
-    seen.asked.push(how === undefined ? `go ${to}` : `go ${to} open:null`);
-    go(to);
-  }, [seen]);
+  const goTo = React.useCallback(
+    (
+      to: Parameters<typeof go>[0],
+      how?: { readonly open?: null; readonly replace?: true },
+    ) => {
+      seen.asked.push(
+        how?.replace === true
+          ? `go ${to} replace`
+          : how === undefined
+            ? `go ${to}`
+            : `go ${to} open:null`,
+      );
+      go(to);
+    },
+    [seen],
+  );
   const showLetter = React.useCallback((letter: string) => void seen.asked.push(`show ${letter}`), [seen]);
   const openWithReply = React.useCallback((m: EngineMessage) => {
     seen.asked.push(`open-with-reply ${m.id}`);

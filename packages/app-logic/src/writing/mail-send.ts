@@ -32,7 +32,7 @@
  * scratch draft simply outlives the send's record. Closing that means binding the scratch to the
  * lane's durable claim and clearing on the row's `sent` transition — ledgered, not smuggled in here.
  */
-import type { EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
+import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   OUTBOX_TYPE, OUTBOX_WITHDRAWN_CODE, joinableStandingSend, pileRowIdsOf, pressVerdict,
@@ -42,10 +42,11 @@ import type {
   EntityReader, MutationResult, OhmailEngine, SendAndDonePlan,
 } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
+import type { ReplyEnvelopeEdit } from "./compose-from.js";
 import { sourcesFromDraft, type ForwardSource } from "./forward-selection.js";
 import {
-  clearComposeDraft, clearEndedComposeCopies, composeOrigin, composeSessionId, composeStillHolds, composeWordsFingerprint,
-  readComposeDraft, readComposeDraftRecovery, readComposeRow, recoverComposePress, whenComposerReady,
+  alternateOf, clearComposeDraft, clearEndedComposeCopies, composeOrigin, composeSessionId, composeStillHolds, composeWordsFingerprint,
+  readComposeDraft, readComposeDraftRecovery, versionsOf, readComposeRow, recoverComposePress, whenComposerReady,
   type ComposeDraftRecovery, type ComposeHeld, type MailSend,
 } from "./compose.js";
 import { durableRemove, durableSet, onLocalStorageChanged } from "../storage/durable.js";
@@ -58,6 +59,7 @@ import {
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { displayAddress } from "../text/idn.js";
 import { EMPTY_RICH, parseRichValue, serializeRichValue, type RichValue } from "./rich-text.js";
+import type { DraftVersions } from "./draft-reply-control.js";
 import type { SignatureState } from "@ohmail/client-engine";
 import type { Translator } from "../text/translator.js";
 import {
@@ -925,12 +927,36 @@ function heldLaneKey(
  * `parseRichValue` is the shape-based read that makes both readable from one key — see
  * `rich-text.ts` for why it is shape-based and not "did it parse as JSON".
  */
+function readReplyRaw(lane: string, owner: StorageScope): string | null {
+  return window.localStorage.getItem(heldLaneKey(lane, owner, replyDraftKey, "reply.draft"));
+}
+
 export function readReplyDraft(lane: string, owner: StorageScope): RichValue {
   try {
-    return parseRichValue(window.localStorage.getItem(heldLaneKey(lane, owner, replyDraftKey, "reply.draft")));
+    return parseRichValue(readReplyRaw(lane, owner));
   } catch {
     return EMPTY_RICH; // storage blocked — the editor still works for this session
   }
+}
+
+/** The current body and its alternate are written together. Older drafts held the pair in editor metadata. */
+export function readReplyVersions(lane: string, owner: StorageScope): DraftVersions | undefined {
+  let raw: string | null = null;
+  try {
+    raw = readReplyRaw(lane, owner);
+    const value = raw === null ? null : JSON.parse(raw);
+    const alternate: Partial<DraftReplyAlternate> | null | undefined =
+      typeof value?.text === "string" ? value.replyAlternate : undefined;
+    if (alternate === null) return undefined;
+    if ((alternate?.shown === "yours" || alternate?.shown === "draft")
+      && typeof alternate.text === "string" && typeof alternate.html === "string") {
+      return versionsOf({ shown: alternate.shown, text: alternate.text, html: alternate.html }, parseRichValue(raw));
+    }
+  } catch {
+    // A plain reply is stored as text.
+  }
+  const legacy = readReplyMeta(lane, owner).recovery?.draftVersions;
+  return legacy ? { ...legacy, [legacy.shown]: parseRichValue(raw) } : undefined;
 }
 
 /**
@@ -939,8 +965,10 @@ export function readReplyDraft(lane: string, owner: StorageScope): RichValue {
  * bare string for a reply with no formatting, so the common case stays readable by a bundle
  * that predates the envelope.
  */
-export function writeReplyDraft(lane: string, value: RichValue, owner: StorageScope): void {
-  const raw = serializeRichValue(value);
+export function writeReplyDraft(lane: string, value: RichValue, owner: StorageScope, versions?: DraftVersions): boolean {
+  const alternate = alternateOf(versions);
+  const raw = alternate === undefined ? serializeRichValue(value)
+    : JSON.stringify({ text: value.text, html: value.html, replyAlternate: alternate });
   // The draft still lives in React state for this session; a jar that refused it no longer
   // passes for one that kept it.
   const key = replyDraftKey(lane, owner);
@@ -949,6 +977,7 @@ export function writeReplyDraft(lane: string, value: RichValue, owner: StorageSc
   if (owner !== null && !retiredSignOutStorageHeld() && (raw === null || kept === "stored")) {
     durableRemove(replyDraftKey(lane, null), "reply.draft");
   }
+  return kept === "stored";
 }
 
 /**
@@ -985,6 +1014,8 @@ export interface ReplyEditorMeta {
   forwardParts?: string[];
   /** The original messages still attached to a compose draft on this device. */
   forwardSources?: ForwardSource[];
+  /** Unfinished recipient text kept on this device beside the row's saved addresses. */
+  recipientText?: Partial<ReplyEnvelopeEdit>;
   /** Versions and missing picked files kept on this device for a saved compose draft. */
   recovery?: ComposeDraftRecovery;
 }
@@ -1045,12 +1076,17 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     const parts = parsed.forwardParts;
     const forwardSources = sourcesFromDraft(parsed.forwardSources);
     const recovery = readComposeDraftRecovery(parsed.recovery);
+    const recipientText = parsed.recipientText;
+    const to = typeof recipientText?.to === "string" ? recipientText.to : undefined;
+    const cc = typeof recipientText?.cc === "string" ? recipientText.cc : undefined;
+    const bcc = typeof recipientText?.bcc === "string" ? recipientText.bcc : undefined;
     return {
       ...(typeof parsed.subject === "string" ? { subject: parsed.subject } : {}),
       ...(envelope !== null ? { envelope } : {}),
       ...(Array.isArray(parts) && parts.length <= 100 && parts.every((id) => typeof id === "string")
         ? { forwardParts: [...parts] } : {}),
       ...(forwardSources ? { forwardSources } : {}),
+      ...(to || cc || bcc ? { recipientText: { to, cc, bcc } } : {}),
       ...(recovery ? { recovery } : {}),
       ...(typeof row?.id === "string" && typeof row.at === "string"
         ? { row: {
@@ -1077,7 +1113,8 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   // A meta with neither field stores nothing — absence IS the resting state, see above.
   const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
     && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
-    && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined;
+    && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined
+    && meta.recipientText === undefined;
   const key = replyMetaKey(lane, owner);
   const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");
@@ -1198,7 +1235,7 @@ export async function promoteOrphanedReplyLane(
     kind: "draft_save"; draftId: string | null; mailboxId: string;
     inReplyToMessageId?: string; forwardOfMessageId?: string; forwardParts?: string[];
     ifContentRevision?: string;
-    subject: string; body: string; html?: string | null;
+    subject: string; body: string; html?: string | null; replyAlternate?: DraftReplyAlternate | null;
     to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
   }) => Promise<Pick<MutationResult, "status" | "entityId">>,
   owner: StorageScope,
@@ -1211,12 +1248,15 @@ export async function promoteOrphanedReplyLane(
   const forward = lane !== parentId;
   // A forward lane's kept files ride its promoted row, so it still sends only those.
   const kept = forward ? readReplyMeta(lane, owner).forwardParts : undefined;
+  const alternate = forward ? undefined : alternateOf(readReplyVersions(lane, owner));
+  if (alternate && draftOverCeiling(alternate.text, alternate.html)) return null;
   const result = await save({
     kind: "draft_save", draftId: plan.rowId,
     ...(plan.revision ? { ifContentRevision: plan.revision } : {}),
     mailboxId: plan.mailboxId,
     ...(forward ? { forwardOfMessageId: parentId } : { inReplyToMessageId: parentId }),
     ...(kept ? { forwardParts: kept } : {}),
+    ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
     subject: plan.subject, body: body.text,
     html: body.html ? body.html : null,
     to: plan.to.map((a) => ({ ...a })), cc: plan.cc.map((a) => ({ ...a })), bcc: plan.bcc.map((a) => ({ ...a })),
@@ -1238,9 +1278,11 @@ export async function finishOrphanedReply(
      the meta here would restore a signature somebody had struck. Written before the old lane is
      cleared: the order is the same invariant as above. */
   const meta = readReplyMeta(lane, owner);
-  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined || meta.recovery !== undefined) {
-    const recovery = meta.recovery?.missingAttachmentNames?.length
-      ? { ...meta.recovery, holdMissingAttachments: true as const } : meta.recovery;
+  const versions = readReplyVersions(lane, owner);
+  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined || meta.recovery !== undefined || versions) {
+    const versionsRecovery = versions ? { ...meta.recovery, draftVersions: versions } : meta.recovery;
+    const recovery = versionsRecovery?.missingAttachmentNames?.length
+      ? { ...versionsRecovery, holdMissingAttachments: true as const } : versionsRecovery;
     const stored = writeReplyMeta(`draft:${rowId}`, { ...meta, recovery }, owner);
     if (!stored && recovery?.missingAttachmentNames?.length) return false;
   }

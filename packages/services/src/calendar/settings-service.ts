@@ -6,7 +6,7 @@
  * the order every settings writer keeps: the account's fence, the consent stamp's row, this row,
  * the counter last. The stamp moves only when a field changes, beside one `settings` change, so
  * every signed-in device re-reads its settings record, which carries `calendarEnabledAt`. A
- * request that changes nothing writes nothing and answers no `X-Sync-Seq`.
+ * request that changes nothing writes nothing and answers no `X-Sync-Seq`, but for an account's first answer.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { calCalendars, calSettings } from "@trafficflow/db/mail";
@@ -145,7 +145,9 @@ export async function setCalendarSettings(
       )).limit(1);
       if (cal === undefined) throw new ServiceError("not_found", 404, "no calendar of this account takes new events under that id");
     }
-    if (same(before, next)) return { settings: wireOf(stored), seq: null };
+    /* An account that never chose writes its first answer even where it matches the defaults: saying the calendar
+       is off is a choice, and the switch to the calendar no longer offers it. */
+    if (stored !== undefined && same(before, next)) return { settings: wireOf(stored), seq: null };
     await moveSettingsStamp(tx, ctx.accountId, now);
     const columns = {
       enabledAt: next.enabledAt, secondZone: next.secondZone, weekNumbers: next.weekNumbers,

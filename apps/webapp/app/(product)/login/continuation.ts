@@ -13,13 +13,15 @@ export const MANAGE_ROUTE = "/account/manage";
  * landed in an empty Ohbox with the setup gone.
  */
 export const JOIN_ROUTE = "/join";
+export const CALENDAR_ROUTE = "/#/cal/week";
 export const JOIN_FRESH_SIGN_IN = "/login?next=join&fresh=1";
 
-export type Continuation = typeof MANAGE_ROUTE | typeof JOIN_ROUTE;
+export type Continuation = typeof MANAGE_ROUTE | typeof JOIN_ROUTE | typeof CALENDAR_ROUTE;
 
 export function continuationOf(next: string | string[] | null | undefined): Continuation | null {
   if (next === "manage") return MANAGE_ROUTE;
   if (next === "join") return JOIN_ROUTE;
+  if (next === "cal") return CALENDAR_ROUTE;
   return null;
 }
 
