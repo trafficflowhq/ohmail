@@ -1,25 +1,13 @@
 import { useState, type RefObject } from "react";
 import { Menu, MenuItem, MenuRule, type Point } from "@ohmail/ui/base";
-import { CalendarSquare } from "@ohmail/ui/calendar";
-import { hueOf, type CalendarRecord } from "@ohmail/app-logic/calendar";
+import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import type { CalendarChange, CalendarSetupPort } from "@ohmail/app-logic/calendar/setup";
 import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { CalendarMenu, RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
 import { checkNeedsWord } from "./check.js";
-
-const CALENDAR_COLOURS = [
-  ["rose", "#b8452e"],
-  ["amber", "#b8b82e"],
-  ["lime", "#50b82e"],
-  ["green", "#2eb873"],
-  ["teal", "#2e95b8"],
-  ["blue", "#2e2eb8"],
-  ["violet", "#952eb8"],
-  ["plum", "#b82e73"],
-  ["grey", "#737373"],
-] as const;
+import { CalendarColourMenu } from "./CalendarColourMenu.js";
 
 function reportCheck(refusal: unknown, report: ReturnType<typeof useReport>, message: string) {
   if (checkNeedsWord(refusal)) report(message);
@@ -76,29 +64,13 @@ export function RailCalendarMenu({
     );
   if (colours && setCalendar)
     return (
-      <Menu
-        open
-        anchor={at ?? menuAnchor}
-        returnFocus={menuAnchor}
-        label={ts("accounts.colour")}
-        fit="whole"
-        onClose={closeMenu}
-      >
-        {CALENDAR_COLOURS.map(([name, color]) => (
-          <MenuItem
-            key={name}
-            leading={<CalendarSquare tone={hueOf(color)} />}
-            checkmark
-            checked={calendar.color === color}
-            onPress={run(() => saveCalendar(calendar.id, { color }))}
-          >
-            {ts(`accounts.palette.${name}`)}
-          </MenuItem>
-        ))}
-        <MenuItem icon="pull" onPress={run(() => saveCalendar(calendar.id, { color: null }))}>
-          {ts("accounts.providerColour")}
-        </MenuItem>
-      </Menu>
+      <CalendarColourMenu
+        calendar={calendar}
+        anchor={menuAnchor}
+        at={at}
+        close={closeMenu}
+        onChange={(color) => saveCalendar(calendar.id, { color })}
+      />
     );
   return (
     <CalendarMenu
@@ -109,6 +81,7 @@ export function RailCalendarMenu({
       renaming={renaming}
       rename={subscription ? () => setRenaming(true) : undefined}
       setName={(name) => saveCalendar(calendar.id, { name })}
+      colour={setCalendar ? () => setColours(true) : undefined}
       newEventsHere={newEventsHere && { ...newEventsHere, label: ts("accounts.useForNewEvents") }}
     >
       {setCalendar && (
@@ -129,9 +102,6 @@ export function RailCalendarMenu({
             })}
           >
             {ts("accounts.showOnlyCalendar")}
-          </MenuItem>
-          <MenuItem icon="tags" onPress={() => setColours(true)}>
-            {ts("accounts.colour")}
           </MenuItem>
         </>
       )}

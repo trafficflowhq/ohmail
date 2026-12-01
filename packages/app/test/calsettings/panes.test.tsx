@@ -185,6 +185,30 @@ describe("Calendar accounts", () => {
     expect(port.setCalendar).toHaveBeenCalledTimes(2);
   });
 
+  it("uses ohcal's calendar colour picker from an opened account", async () => {
+    const port = setupPort(async () => ["caldav"]);
+    mountPane("accounts", port);
+    await act(async () => undefined);
+    openAll();
+    const studio = screen.getAllByRole("group", { name: "Calendars" })[0]!;
+    fireEvent.click(within(studio).getByRole("button", { name: "Studio" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Colour" }));
+    const palette = screen.getByRole("menu", { name: "Colour" });
+    expect(within(palette).getByRole("menuitemradio", { name: "Violet" })).toBeTruthy();
+    fireEvent.click(within(palette).getByRole("menuitemradio", { name: "Violet" }));
+    expect(port.setCalendar).toHaveBeenCalledWith("cal-1", { color: "#952eb8" });
+  });
+
+  it("keeps account-row calendar dots in a separated swatch cluster", async () => {
+    const port = setupPort(async () => ["caldav"]);
+    mountPane("accounts", port);
+    await act(async () => undefined);
+    const marks = document.querySelector(".oh-accountrow-marks");
+    expect(marks).toBeTruthy();
+    expect(marks?.children).toHaveLength(1);
+    expect(marks?.classList.contains("oh-accountrow-marks")).toBe(true);
+  });
+
   it.each(["caldav", "ics"] as const)(
     "keeps Check now available after requesting a %s check whose provider did not answer",
     async (provider) => {
