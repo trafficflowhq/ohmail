@@ -144,6 +144,20 @@ describe("what an edit sends", () => {
     );
   });
 
+  it("updates a changed sender name and clears it when the field is blank", () => {
+    expect(patchOf(typed({ displayName: " Ava Test " }), PASS, NO_CLAIM, "Old name")).toHaveProperty(
+      "displayName",
+      "Ava Test",
+    );
+    expect(patchOf(typed({ displayName: "" }), PASS, NO_CLAIM, "Old name")).toHaveProperty(
+      "displayName",
+      null,
+    );
+    expect(patchOf(typed({ displayName: "Old name" }), PASS, NO_CLAIM, "Old name")).not.toHaveProperty(
+      "displayName",
+    );
+  });
+
   it("a consent rides an edit only where claimed", () => {
     const patch = patchOf(typed({ smtpHost: "s.example" }), PASS, {
       imap: { allowInsecure: true },

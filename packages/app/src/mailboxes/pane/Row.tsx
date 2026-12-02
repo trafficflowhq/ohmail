@@ -100,6 +100,12 @@ export function formOf(
 ): "edit" | "reconnect" | null {
   if (connect === NONE) return null;
   if (m.status === "disabled") return null;
-  if (m.authKind === "oauth") return verbs.reconnect ? "reconnect" : null;
+  // A sign-in that ended (an expired or revoked grant is stored as auth) is answered by signing in again.
+  if (
+    m.authKind === "oauth" &&
+    m.status === "error" &&
+    (m.errorCode === "auth" || m.errorCode === "imap_auth")
+  )
+    return verbs.reconnect ? "reconnect" : null;
   return verbs.edit ? "edit" : null;
 }

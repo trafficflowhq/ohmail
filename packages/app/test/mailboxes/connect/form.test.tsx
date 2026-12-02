@@ -279,6 +279,73 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
   });
 
+  it("the real Settings edit form shows and saves the mailbox sender name", async () => {
+    const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
+    const view = draw(door, {
+      purpose: { kind: "edit", mailbox: { ...SUBJECT, displayName: "Old name" } },
+    });
+    expect(screen.getByRole("textbox", { name: M.senderNameLabel })).toHaveProperty("value", "Old name");
+    type(M.senderNameLabel, "Ava Test");
+    type(M.passwordLabel, MARKER);
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { displayName: "Ava Test", imap: { pass: MARKER } } },
+    ]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+  });
+
+  it("the real Settings edit form sends null when its sender name is cleared", async () => {
+    const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
+    draw(door, {
+      purpose: { kind: "edit", mailbox: { ...SUBJECT, displayName: "Old name" } },
+    });
+    type(M.senderNameLabel, "");
+    type(M.passwordLabel, MARKER);
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { displayName: null, imap: { pass: MARKER } } },
+    ]);
+  });
+
+  it("an edit with only a sender name sends no password or reconnect block", async () => {
+    const { door, of } = fakeDoor({ edit: [{ ok: true, value: null }] });
+    const view = draw(door, {
+      purpose: { kind: "edit", mailbox: { ...SUBJECT, displayName: "Old name" } },
+    });
+    type(M.senderNameLabel, "Ava Test");
+    expect(screen.getByRole("button", { name: M.continue })).toHaveProperty("disabled", false);
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { displayName: "Ava Test" } },
+    ]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+  });
+
+  it("an OAuth mailbox gets the same name-only edit without a provider reconnect", async () => {
+    const { door, of } = fakeDoor({
+      edit: [{ ok: true, value: null }],
+      ways: { microsoft: { redirect: true, device: false } },
+    });
+    const view = draw(door, {
+      purpose: {
+        kind: "edit",
+        mailbox: { ...SUBJECT, provider: "microsoft", signsIn: "provider", displayName: null },
+      },
+    });
+    type(M.senderNameLabel, "Ava Test");
+    expect(screen.queryByRole("button", { name: M.googleReconnect })).toBeNull();
+    expect(screen.queryByRole("button", { name: M.oauthReconnect })).toBeNull();
+    press(M.continue);
+    await settle();
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { displayName: "Ava Test" } },
+    ]);
+    expect(view.done).toEqual([{ kind: "saved", mailboxId: id("mbx-7") }]);
+  });
+
   it("an edit with a port that is no port sends nothing and says so", async () => {
     const { door, calls } = fakeDoor();
     draw(door, { purpose: { kind: "edit", mailbox: SUBJECT } });
@@ -794,6 +861,32 @@ describe("a provider that signs in", () => {
     await settle();
     expect(of("start").map((call) => call.sent)).toEqual([
       { provider: "microsoft", purpose: "reconnect", mailboxId: "mbx-7" },
+    ]);
+  });
+
+  it("a reconnect at the provider offers the provider's press alone, never a Continue beside it", async () => {
+    const { door } = fakeDoor({ ways: OPEN });
+    draw(door, {
+      purpose: { kind: "reconnect", mailbox: { ...SUBJECT, provider: "microsoft", signsIn: "provider" } },
+    });
+    await settle();
+    expect(screen.getByRole("button", { name: M.oauthReconnect })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: M.continue })).toBeNull();
+  });
+
+  it("an OAuth mailbox's edit takes no password or provider reconnect", async () => {
+    const { door, of } = fakeDoor({ ways: OPEN, edit: [{ ok: true, value: null }] });
+    draw(door, {
+      purpose: { kind: "edit", mailbox: { ...SUBJECT, provider: "microsoft", signsIn: "provider" } },
+    });
+    await settle();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    type(M.senderNameLabel, "Ava Test");
+    press(M.continue);
+    await settle();
+    expect(of("start")).toEqual([]);
+    expect(of("edit").map((call) => call.sent)).toEqual([
+      { mailboxId: "mbx-7", patch: { displayName: "Ava Test" } },
     ]);
   });
 

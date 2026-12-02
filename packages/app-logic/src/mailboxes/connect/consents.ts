@@ -82,7 +82,7 @@ export interface Consents {
 export const NO_CONSENTS: Consents = Object.freeze({ offers: Object.freeze([]), ticks: Object.freeze([]) });
 
 /** The servers a press dialled, each as the form named it; `null`: that leg was not dialled. */
-export type Dialled = { readonly imap: string; readonly smtp: string | null };
+export type Dialled = { readonly imap: string | null; readonly smtp: string | null };
 /** The servers the form holds now, each as a press would name it. */
 export type HostsNow = Readonly<Record<Leg, string>>;
 

@@ -221,24 +221,40 @@ export function Head({
 }
 
 /** An edit's fields: the password, then the corrections, each of which may stay blank. */
-function EditFields({ d }: { d: Drawn }): ReactNode {
+function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): ReactNode {
   const { form, words, say } = d;
   return (
     <>
-      <PasswordField label={say(words.password)} handle={form.password} onChange={form.passwordChanged} />
-      <ServerFields
-        form={form}
-        labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
-        ports={{ imap: say(EDIT_WORDS.imapPort), smtp: say(EDIT_WORDS.smtpPort), keep: say(EDIT_WORDS.keep) }}
-      />
-      {words.user ? (
+      {words.name ? (
         <Field
-          label={say(words.user)}
-          value={form.state.typed.user}
-          placeholder={say(EDIT_WORDS.keep)}
-          onChange={(v) => form.type("user", v)}
+          label={say(words.name.label)}
+          hint={say(words.name.hint)}
+          value={form.state.typed.displayName ?? ""}
+          onChange={(v) => form.type("displayName", v)}
         />
       ) : null}
+      {nameOnly ? null : (
+        <>
+          <PasswordField label={say(words.password)} handle={form.password} onChange={form.passwordChanged} />
+          <ServerFields
+            form={form}
+            labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
+            ports={{
+              imap: say(EDIT_WORDS.imapPort),
+              smtp: say(EDIT_WORDS.smtpPort),
+              keep: say(EDIT_WORDS.keep),
+            }}
+          />
+          {words.user ? (
+            <Field
+              label={say(words.user)}
+              value={form.state.typed.user}
+              placeholder={say(EDIT_WORDS.keep)}
+              onChange={(v) => form.type("user", v)}
+            />
+          ) : null}
+        </>
+      )}
     </>
   );
 }
@@ -284,6 +300,8 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
 export function Credentials({ d }: { d: Drawn }): ReactNode {
   const { form, subject, words, say, text } = d;
   const mailboxes = text("mailboxes");
+  // An edit of a mailbox that signs in at its provider changes its name only; its sign-in is a reconnect's.
+  if (subject?.signsIn === "provider" && form.facts.purpose === "edit") return <EditFields d={d} nameOnly />;
   if (form.way !== null) {
     const google = form.way.provider === "google";
     return (

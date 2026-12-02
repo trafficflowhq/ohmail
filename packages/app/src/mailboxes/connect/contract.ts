@@ -17,6 +17,8 @@ export interface ConnectSubject {
   readonly id: MailboxId;
   readonly address: string;
   readonly provider: string;
+  /** The name this mailbox carries on outgoing mail, when the mailbox list answered it. */
+  readonly displayName?: string | null;
   /** How it signs in: with a password the form takes, or at its provider. */
   readonly signsIn: "password" | "provider";
 }

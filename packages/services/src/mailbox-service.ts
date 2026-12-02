@@ -46,6 +46,23 @@ import { DEFAULT_DORMANCY_DAYS, createLogger, providerAuthservIds, type Screenin
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
+const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
+  if (!("displayName" in patch)) return patch;
+  const raw = patch.displayName;
+  if (raw === null) return patch;
+  if (typeof raw !== "string") {
+    throw new ServiceError("validation_failed", 400, "displayName must be a string or null");
+  }
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) {
+    throw new ServiceError("validation_failed", 400, "displayName must be one line of text");
+  }
+  const displayName = raw.replace(/\s+/g, " ").trim();
+  if (Array.from(displayName).length > 100) {
+    throw new ServiceError("validation_failed", 400, "displayName can hold up to 100 characters");
+  }
+  return { ...patch, displayName: displayName === "" ? null : displayName };
+};
+
 /**
  * Where the Agree press reports a settings doorbell that failed after its commit. Module scope and
  * not injected, `filing_doorbell_failed`'s reason: one warn line on a path whose failure costs one
@@ -1951,6 +1968,8 @@ export class MailboxService {
     // A rotated credential is probed; `opts` is optional where `create`'s is not — the runtime check is
     // in {@link probedImapMeta}, mutation-checked at the API layer.
     const kp = this.requireKeyProvider();
+
+    patch = validatedDisplayName(patch);
 
     // Widened deliberately: the type forbids it, the wire does not.
     if ((patch.status as string | undefined) === "error") {

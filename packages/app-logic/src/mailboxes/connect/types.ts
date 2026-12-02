@@ -106,10 +106,11 @@ export interface ConnectInput {
 /** What a passed test proved: the host that answered, the login it took, the folders, the sending leg. */
 export type ConnectProbed = FirstRunProbeOk;
 
-/** Corrections to a connected mailbox. A blank is left out: it keeps the stored value. The password always rides. */
+/** Corrections to a connected mailbox. A blank is left out: it keeps the stored value. Credentials ride when changed. */
 export interface ConnectPatch {
-  readonly imap: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
+  readonly imap?: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
   readonly smtp?: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
+  readonly displayName?: string | null;
 }
 
 export interface Connected {
