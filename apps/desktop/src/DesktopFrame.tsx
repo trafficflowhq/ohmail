@@ -404,12 +404,17 @@ export function DesktopFrame(p: DesktopFrameProps) {
   /* The language's controls this window's own provider stands, as the host contract takes them: one record while
      the language and its adoption stand. */
   const controls = useAppLocale();
+  const settingsText = useText("settings");
   const drawnLocale = controls?.locale;
+  const setLocale = controls?.setLocale;
   const adoptLocale = controls?.adoptLocale;
   const language = useMemo(
     (): HostDevice["language"] =>
-      drawnLocale === undefined || adoptLocale === undefined ? NONE : { locale: drawnLocale, adoptLocale },
-    [drawnLocale, adoptLocale],
+      drawnLocale === undefined || adoptLocale === undefined ? NONE : {
+        locale: drawnLocale, setLocale, adoptLocale, busy: controls?.busy,
+        languageAria: settingsText("languageAria"), languageFailed: settingsText("languageFailed"),
+      },
+    [controls?.busy, drawnLocale, setLocale, adoptLocale, settingsText],
   );
   const openOverlay = useStableCallback(p.openOverlay);
   const takeOver = useStableCallback(p.takeOver);

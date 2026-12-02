@@ -12,6 +12,8 @@ import type { Signal } from "../../host/signals.js";
 import type { LayoutPlan } from "../../frame/contract.js";
 import { layoutPlan } from "../../frame/layout-plan.js";
 import { attributesOf, ROOT_ATTRIBUTES } from "../../frame/root-attributes.js";
+import type { HostLanguage } from "../../host/device.js";
+import { LanguageSwitch } from "../../language-switch.js";
 /* The names both designs define, declared again under `.oh-root` with the new design's values: a door's page is an
    `.oh-root` on a document that loads today's tokens too, and stands in no frame that would bring this sheet. */
 import "../../frame/seam.generated.css";
@@ -50,9 +52,11 @@ const samePlan = (a: LayoutPlan | null, b: LayoutPlan): boolean =>
 
 export function DoorStage({
   device,
+  language = null,
   children,
 }: {
   device: () => DoorDevice;
+  language?: HostLanguage | null;
   children: ReactNode;
 }): ReactNode {
   const [plan, setPlan] = useState<LayoutPlan | null>(null);
@@ -82,9 +86,28 @@ export function DoorStage({
       if (wroteFace) root.write("data-face", null);
     };
   }, []);
+  const hasLanguage = language !== null && language.setLocale !== undefined;
   return (
-    <div className="oh-root way-stage">
-      <Plan.Provider value={plan}>{children}</Plan.Provider>
+    <div
+      className="oh-root way-stage"
+      style={hasLanguage ? { gridTemplateRows: "minmax(0, 1fr) auto", placeItems: "stretch" } : undefined}
+    >
+      <Plan.Provider value={plan}>
+        {hasLanguage ? (
+          <div
+            style={{ minHeight: 0, width: "100%", display: "grid", placeItems: "center", overflow: "hidden" }}
+          >
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+        {hasLanguage ? (
+          <div style={{ justifySelf: "center", marginBottom: "var(--s4)" }}>
+            <LanguageSwitch language={language} />
+          </div>
+        ) : null}
+      </Plan.Provider>
     </div>
   );
 }

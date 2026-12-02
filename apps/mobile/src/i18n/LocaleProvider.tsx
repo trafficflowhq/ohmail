@@ -10,7 +10,7 @@
  */
 
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useMemo, useRef, useState,
   useSyncExternalStore, type ReactNode,
 } from "react";
 import { AppState } from "react-native";
@@ -20,6 +20,8 @@ import {
 } from "./locale";
 import { keystoreDeps, localeSequencer } from "./sequencer";
 import type { SecureKV } from "../state/servers";
+import { LocaleContext, type LocaleControls } from "./locale-controls";
+export { useLocaleControls, type LocaleControls } from "./locale-controls";
 
 /**
  * POINT THE REGISTER AT THE DEVICE AT IMPORT TIME.
@@ -30,31 +32,6 @@ import type { SecureKV } from "../state/servers";
  * its failure arm is `null`).
  */
 setActiveLocale(resolveLocale(null, deviceLocale()));
-
-export interface LocaleControls {
-  /** The language being rendered right now — what the selector shows as chosen. */
-  locale: AppLocale;
-  /** The offered set, in the order the selector draws them. */
-  locales: readonly AppLocale[];
-  /**
-   * The explicit choice, or `null` when this device is following its own language. The selector
-   * needs the distinction the resolved `locale` cannot carry: an English phone with no choice
-   * stored and an English phone that chose English are the same rendering and different states.
-   */
-  chosen: AppLocale | null;
-  /**
-   * Switch, or pass `null` to hand the app back to the phone's own language.
-   *
-   * REJECTS when the store refused, in which case the language has NOT changed — the same contract
-   * the webapp's language row keeps, and the same reason: a control that silently did nothing is a
-   * failure nobody can report. The register is pointed only after the write settles.
-   */
-  setLocale: (next: AppLocale | null) => Promise<void>;
-  /** A switch is in flight — the selector disables itself rather than queueing two. */
-  busy: boolean;
-}
-
-const LocaleContext = createContext<LocaleControls | null>(null);
 
 /**
  * SUBSCRIBE A SCREEN TO THE LANGUAGE. Call it once at the top of any component that renders copy.
@@ -75,10 +52,6 @@ export function useLocale(): AppLocale {
  * renders. The language ROW draws nothing in that case, exactly as the webapp's does, rather than
  * offering a selector that cannot select.
  */
-export function useLocaleControls(): LocaleControls | null {
-  return useContext(LocaleContext);
-}
-
 export function LocaleProvider(
   { kv, children }: { kv: SecureKV; children: ReactNode },
 ) {

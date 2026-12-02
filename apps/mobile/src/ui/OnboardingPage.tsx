@@ -1,9 +1,13 @@
 import { spacing } from "@ohmail/tokens";
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
+import { useState } from "react";
 import Svg, { Circle } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Copy } from "../copy";
+import { LOCALES } from "../i18n/locale";
+import { useLocale } from "../i18n/LocaleProvider";
+import { useLocaleControls } from "../i18n/locale-controls";
 import { useTheme } from "../theme";
 import { onboardingLook, points } from "../theme/onboarding";
 import { onboardingDisplay, onboardingTagType, onboardingType } from "../theme/type";
@@ -30,6 +34,9 @@ export function OnboardingPage({
   row?: boolean;
   showUnsaved?: boolean;
 }) {
+  const locale = useLocale();
+  const language = useLocaleControls();
+  const [languageFailed, setLanguageFailed] = useState(false);
   const { palette } = useOnboardingLook();
   const top = useTopPad(0);
   const { bottom } = useSafeAreaInsets();
@@ -50,8 +57,31 @@ export function OnboardingPage({
             </Tap>
           ) : null}
           {aside !== undefined ? <View style={styles.aside}>{aside}</View> : null}
+          {language !== null ? (
+            <View style={styles.language} accessibilityRole="toolbar" accessibilityLabel={Copy.language}>
+              {LOCALES.map((choice) => (
+                <Tap
+                  key={choice}
+                  onPress={() => {
+                    if (language.busy || choice === locale) return;
+                    setLanguageFailed(false);
+                    void language.setLocale(choice).catch(() => setLanguageFailed(true));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: choice === locale, disabled: language.busy }}
+                  accessibilityLabel={choice === "de" ? Copy.languageGerman : Copy.languageEnglish}
+                  style={[styles.languageChoice, { backgroundColor: choice === locale ? palette.soft : "transparent" }]}
+                >
+                  <Txt variant="hint" style={{ color: choice === locale ? palette.ink : palette.ink2 }}>
+                    {choice === "de" ? Copy.languageGerman : Copy.languageEnglish}
+                  </Txt>
+                </Tap>
+              ))}
+            </View>
+          ) : null}
         </View>
       </View>
+      {languageFailed ? <Txt accessibilityRole="alert" variant="hint" style={{ color: palette.ink }}>{Copy.languageFailed}</Txt> : null}
       {showUnsaved ? <UnsavedChanges /> : null}
       <Scroller bounded avoidKeyboard contentStyle={[styles.scroll, { paddingBottom: 24 + bottom }]}>
         <View style={centered ? styles.centered : styles.content}>{children}</View>
@@ -165,6 +195,8 @@ const styles = StyleSheet.create({
   top: { width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 24, height: 52, flexDirection: "row", alignItems: "center" },
   back: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: 1 },
   aside: { marginLeft: "auto" },
+  language: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 2, padding: 2, borderRadius: 999 },
+  languageChoice: { minHeight: 28, paddingHorizontal: 8, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   scroll: { flexGrow: 1, paddingLeft: 24, paddingRight: 24 },
   centered: { flexGrow: 1, justifyContent: "center", paddingVertical: 24 },
   content: { paddingTop: 24 },

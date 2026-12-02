@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  DEFAULT_LOCALE, LOCALE_COOKIE, LOCALE_STORAGE_KEY, localeFromCookieHeader, readStoredLocale,
+  DEFAULT_LOCALE, LOCALE_COOKIE, LOCALE_STORAGE_KEY, localeFromAcceptLanguageHeader, localeFromCookieHeader,
+  localeFromProductRequest, readStoredLocale,
   rememberLocale, setActiveCatalog,
 } from "../app/shell/locale";
 
@@ -66,6 +67,9 @@ describe("where the local preference is kept", () => {
     expect(localeFromCookieHeader("ohmail.locale=fr")).toBeNull();
     expect(localeFromCookieHeader("")).toBeNull();
     expect(localeFromCookieHeader(null)).toBeNull();
+    expect(localeFromAcceptLanguageHeader("fr-CH, de-CH;q=0.9, en;q=0.8")).toBe("de");
+    expect(localeFromProductRequest(null, "de-CH", false)).toBe("de");
+    expect(localeFromProductRequest(null, "de-CH", true)).toBe("en");
   });
 
   it("a blocked localStorage is not an error — the live locale still applies", () => {
