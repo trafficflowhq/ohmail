@@ -105,6 +105,7 @@ export interface PullRing {
    * server, or an answer this build cannot read. Neither is "not behind".
    */
   fetching?: FetchingStanding | null;
+  service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null;
 }
 
 /** Body read by id when a bounded sync page omits it. */

@@ -35,7 +35,7 @@ export const FIRST_SCREEN: Readonly<Record<string, true | readonly string[]>> = 
   ],
   screener: ["pileOhbox", "pileReads", "pileReceipts", "pileScreened", "pileSpam", "toastUndo"],
   screening: ["deleteQueuedForOrganizer", "toastRuleSeedGone"],
-  settings: ["about", "general", "notifications", "rules", "tags"],
+  settings: ["about", "general", "notifications", "rules", "tags", "languageAria", "languageName"],
   // The frame's own words on its first frame at rest (the frame says which).
   frame: FRAME_AT_REST,
   viewError: ["loading"],

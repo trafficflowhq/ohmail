@@ -19,7 +19,7 @@ import type {
 } from "./calendar.js";
 import type { Assert, Same } from "./complete.js";
 import type { PlaceSuggestAnswer, PlaceSuggestBody } from "./places.js";
-import type { FetchingDTO } from "./mailboxes.js";
+import type { FetchingDTO, MailboxServiceStatusDTO } from "./mailboxes.js";
 import type { SnapshotResponse, SyncResponse } from "./records.js";
 import type { MessageDTO, MessageStateDTO, TrashRowDTO } from "./mail.js";
 import type { MessageBodyBatchItem, MessageBodyDTO } from "./bodies.js";
@@ -196,6 +196,7 @@ export interface Routes {
       requested: number; requestedAt: ISODateTime; mailboxes: Array<{ id: string; requestedAt: ISODateTime }>;
       /** Is anything fetching now (`MailboxDTO.fetching`, once). `null`: this server does not say; absent: an older one. */
       fetching?: FetchingDTO | null;
+      service?: MailboxServiceStatusDTO | null;
     };
   };
 

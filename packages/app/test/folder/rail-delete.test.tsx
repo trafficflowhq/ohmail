@@ -134,7 +134,7 @@ it("keeps a read-only folder rail free of mutation controls", async () => {
 
 it("trims pasted names for creates and renames in their existing parents", async () => {
   const mail = mount(async () => null);
-  fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
+  // One folder stands as its tree, its New folder under it.
   fireEvent.click(await screen.findByRole("button", { name: "New folder" }));
   const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Folder name" });
   fireEvent.change(name, { target: { value: "Bad*" } });
@@ -200,7 +200,7 @@ it("opens the shelf's Rename and New subfolder editors even when Find has no mat
     name: `Reserve ${i}`,
   }));
   const mail = mount(async () => null, true, extras);
-  fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Show all 13 folders/ }));
   const tree = screen.getByRole("tree", { name: "All folders" });
 
   for (const [command, label] of [

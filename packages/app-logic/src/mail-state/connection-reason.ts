@@ -68,6 +68,7 @@ export function connectionReason(
   if (state === null) return null;
   switch (state.key) {
     case "behind": {
+      if (state.serviceState) return serviceReason(state, tm, managed, reader);
       if (state.asOf === null || Number.isNaN(Date.parse(state.asOf))) return null;
       return {
         title: t(managed ? "checkingDelayedCloud" : "checkingDelayedServer", {
@@ -114,6 +115,28 @@ export function connectionReason(
     default:
       return null;
   }
+}
+
+/**
+ * OUR OWN SIDE IS NOT FETCHING, said by whose service it is: an update, a backlog, a delay. One note for the account,
+ * calm, with nothing to press; "delayed since" needs the instant, and without one the backlog's words stand.
+ */
+function serviceReason(
+  state: MailState,
+  tm: Translate,
+  managed: boolean,
+  reader: ReaderClock,
+): ConnectionReason {
+  const who = managed ? "Cloud" : "Server";
+  if (state.serviceState === "updating")
+    return { title: tm("serviceUpdatingTitle"), line: tm("serviceUpdatingLine") };
+  const since =
+    state.serviceState === "delayed" && state.asOf != null && !Number.isNaN(Date.parse(state.asOf))
+      ? waterlineStamp(state.asOf, new Date(), reader.locale)
+      : null;
+  if (since !== null)
+    return { title: tm(`serviceDelayedTitle${who}`, { since }), line: tm(`serviceDelayedLine${who}`) };
+  return { title: tm(`serviceCatchingUpTitle${who}`), line: tm("serviceCatchingUpLine") };
 }
 
 function filingReason(

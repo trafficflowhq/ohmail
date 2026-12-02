@@ -21,11 +21,43 @@ export function hasLiveMailbox(facts: readonly { status: string }[] | null): boo
   return facts === null ? null : facts.some((m) => m.status !== "disabled");
 }
 
+/**
+ * WHEN THE ACCOUNT'S SENT MAIL WAS LAST COMPLETE: the latest instant a live mailbox's first import finished, `null`
+ * while none has (or the mailboxes are unread). A host that cannot say when an import finished (the field absent, an
+ * older server) answers with the connect. The review is answered once and sent mail keeps arriving after the answer,
+ * a mailbox connected later most of all: an instant later than the answer is what brings the review back.
+ */
+export function historyThroughOf(
+  facts: readonly { status: string; createdAt?: string; initialImportCompletedAt?: string | null }[] | null,
+): string | null {
+  let latest: string | null = null;
+  for (const m of facts ?? []) {
+    if (m.status === "disabled") continue;
+    const at = m.initialImportCompletedAt === undefined ? m.createdAt : m.initialImportCompletedAt;
+    if (typeof at === "string" && isLater(at, latest)) latest = at;
+  }
+  return latest;
+}
+
+/** `a` is an instant after `b`; nothing is after an instant that cannot be read, and anything read is after none. */
+function isLater(a: string | null, b: string | null): boolean {
+  const at = a === null ? Number.NaN : Date.parse(a);
+  if (Number.isNaN(at)) return false;
+  const than = b === null ? Number.NaN : Date.parse(b);
+  return Number.isNaN(than) || at > than;
+}
+
 export interface SeedOffer {
   /** The review takes the stage now. */
   owed: boolean;
   /** Opened from Settings rather than offered — the review then says when nobody is waiting. */
   reopened: boolean;
+  /**
+   * Offered again after its answer, for sent mail that arrived since: the review shows only the people that mail
+   * revealed. Never when opened from Settings, which shows everybody. Absent where an offer is made by hand: the
+   * review is then about everybody.
+   */
+  fresh?: boolean;
   reopen: () => void;
   /** "Not now": kept for this account on this device; Settings still opens it. */
   later: () => void;
@@ -38,6 +70,9 @@ export interface SeedOffer {
 /* The one door the "Not now" is read and written through: a read that storage refuses is "nothing kept". */
 const kept = localStorageDoor("ui.flag");
 
+/** What an earlier version kept for "Not now": no instant with it. */
+const KEPT_BARE = "1";
+
 /**
  * WHEN THE SENT-MAIL REVIEW TAKES THE STAGE. Offered once the server says it is owed
  * (`seedConfirmedAt` null, read — `known`), on an account with a mailbox to review (`hasMailbox`;
@@ -46,6 +81,14 @@ const kept = localStorageDoor("ui.flag");
  * (hydration) and held as the KEY it was read under, so another account's answer never applies.
  * The key is the scope's the shell hands in (`scope`); with none, "Not now" holds for the mount and
  * nothing is stored.
+ *
+ * AND AGAIN AFTER ITS ANSWER, for sent mail that arrived since (`historyThrough` later than
+ * `seedConfirmedAt`): a mailbox connected later, a Sent folder that finished importing after the person answered.
+ * Then it asks only about the people that mail revealed (`fresh`). What is kept on the device is kept WITH the
+ * instant it was said about: "Not now", and a second review that found nobody new, hold until a later import
+ * finishes, so a mailbox added afterwards asks again and a reload does not read the sent mail again. A "Not now"
+ * without an instant (an earlier version's, or one pressed before any import finished) takes the instant of the
+ * imports this device sees finished.
  */
 export function useSeedOffer(input: {
   demo: boolean;
@@ -53,40 +96,71 @@ export function useSeedOffer(input: {
   supported: boolean;
   seedConfirmedAt: string | null;
   hasMailbox: boolean | null;
+  /** {@link historyThroughOf} of the account's mailboxes; absent where the caller holds no mailbox facts. */
+  historyThrough?: string | null;
   /** Whose "Not now" this is: the mount's storage scope, handed in and never looked up. */
   scope: StorageScope;
 }): SeedOffer {
   const key = input.scope === null ? null : seedNotNowKey(input.scope);
-  const [heldKey, setHeldKey] = useState<string | null>(null);
-  const [handedBack, setHandedBack] = useState(false);
+  const through = input.historyThrough ?? null;
+  const [held, setHeld] = useState<{ key: string; said: string } | null>(null);
+  /* Put off in this mount: it does not come back while the mount lives, whatever arrives. */
+  const [putOff, setPutOff] = useState(false);
+  /* Answered or found empty in this mount, with the sent mail as it stood: a later import asks again. */
+  const [settled, setSettled] = useState<{ through: string | null } | null>(null);
   const [reopened, setReopened] = useState(false);
   useEffect(() => {
     if (key === null) return;
     /* A storage that refuses the read answers nothing kept: the offer stands, as it did before "Not now" was kept. */
-    setHeldKey(kept.get(key) === "1" ? key : null);
-  }, [key]);
-  const notNow = key !== null && heldKey === key;
+    const said = kept.get(key);
+    if (said === null || said === "") {
+      setHeld(null);
+      return;
+    }
+    if (said === KEPT_BARE && through !== null) kept.set(key, through);
+    setHeld({ key, said: said === KEPT_BARE && through !== null ? through : said });
+  }, [key, through]);
+  /* One kept without an instant bars the offer whatever arrived; with one, until a later import finishes. */
+  const notNow =
+    putOff ||
+    (key !== null &&
+      held !== null &&
+      held.key === key &&
+      (held.said === KEPT_BARE || !isLater(through, held.said)));
+  const handedBack = settled !== null && !isLater(through, settled.through);
+  const first = input.seedConfirmedAt === null;
+  const again = !first && isLater(through, input.seedConfirmedAt);
   const owed =
     !input.demo &&
     input.known &&
     input.hasMailbox === true &&
     input.supported &&
-    (reopened || (input.seedConfirmedAt === null && !handedBack && !notNow));
+    (reopened || ((first || again) && !handedBack && !notNow));
 
   const reopen = useCallback(() => setReopened(true), []);
+  const keep = useCallback(() => {
+    if (key === null) return;
+    const said = through ?? KEPT_BARE;
+    setHeld({ key, said });
+    kept.set(key, said);
+  }, [key, through]);
   const later = useCallback(() => {
-    if (key !== null) {
-      setHeldKey(key);
-      kept.set(key, "1");
-    }
-    setHandedBack(true);
+    keep();
+    setPutOff(true);
     setReopened(false);
-  }, [key]);
+  }, [keep]);
   const settle = useCallback(() => {
-    setHandedBack(true);
+    setSettled({ through });
     setReopened(false);
-  }, []);
-  return { owed, reopened, reopen, later, nothingToDecide: settle, done: settle };
+  }, [through]);
+  /* Nobody new in sent mail that is all in: said once on this device. A first review with nobody in it keeps
+     nothing, its sent mail may still be arriving. */
+  const fresh = again && !reopened;
+  const nothingToDecide = useCallback(() => {
+    if (fresh) keep();
+    settle();
+  }, [fresh, keep, settle]);
+  return { owed, reopened, fresh, reopen, later, nothingToDecide, done: settle };
 }
 
 /** The seed offer of this frame, provided once by whoever computes it. */

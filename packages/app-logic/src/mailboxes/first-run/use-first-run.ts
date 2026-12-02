@@ -10,7 +10,9 @@ import type { FirstRunSubjectState } from "../../doors/first-run-subject.js";
 import { subjectOf } from "../connect/subject.js";
 import type { MailboxId } from "../connect/types.js";
 import { useStageActions, type StageActions } from "./actions.js";
+import { agreedHere } from "./decision-asked.js";
 import type { FirstRunAbout, FirstRunGround, FirstRunRow, FirstRunVerbs } from "./ground.js";
+import { undecided } from "./rules.js";
 import { useAgree, type Agree } from "./use-agree.js";
 import { useCursor, type Cursor } from "./use-cursor.js";
 import { useDecide, type Decide } from "./use-decide.js";
@@ -44,6 +46,10 @@ export interface FirstRun {
   readonly subject: FirstRunSubjectState;
   /** The row this run is about. */
   readonly mailbox: FirstRunRow | null;
+  /** The first setup agreement covers every connected mailbox in one sitting. */
+  readonly bulk: boolean;
+  /** The mailboxes the shared agreement names and sends to. */
+  readonly agreementMailboxIds: readonly MailboxId[];
   readonly about: FirstRunAbout;
   readonly facts: OnboardingFacts;
   readonly importReallyOver: boolean;
@@ -78,6 +84,37 @@ export interface FirstRun {
 }
 
 const NO_ROWS: readonly FirstRunRow[] = [];
+
+/**
+ * THE MAILBOXES ONE AGREE OF THE FIRST SETUP NAMES AND SENDS TO: the run's own and every other one nobody decided about
+ * (`undecided`), where there are two or more. Never one this launch has just agreed about, whose row may still read
+ * undecided for a moment. A mailbox whose claim question this run answered keeps its own screen: a takeover is for the
+ * mailbox chosen by name.
+ */
+function initialSetupMailboxes(
+  first: boolean,
+  mailboxId: MailboxId | null,
+  rows: readonly FirstRunRow[] | null,
+  claimAnswered: boolean,
+): { bulk: boolean; ids: readonly MailboxId[] } {
+  const open = first && rows !== null ? rows.filter((row) => undecided(row) && !agreedHere(row.id)) : [];
+  const ids = open.map((row) => row.id);
+  const bulk = !claimAnswered && mailboxId !== null && ids.includes(mailboxId) && ids.length >= 2;
+  return { bulk, ids: bulk ? ids : [] };
+}
+
+function useInitialSetupMailboxes(
+  input: FirstRunInput,
+  mailboxId: MailboxId | null,
+  claimAnswered: boolean,
+): { bulk: boolean; ids: readonly MailboxId[] } {
+  const first = input.how === "run" && !input.ground.account.onboardingCompletedAt;
+  const rows = input.ground.rows;
+  return useMemo(
+    () => initialSetupMailboxes(first, mailboxId, rows, claimAnswered),
+    [first, mailboxId, rows, claimAnswered],
+  );
+}
 
 /** One function for the life of the mount that always calls the newest one handed. */
 function useStable<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
@@ -123,13 +160,19 @@ function useStageEffects(e: {
   }, [open, step, leave, drawn]);
 }
 
+function useFirstRunEffects(
+  input: FirstRunInput,
+  e: Omit<Parameters<typeof useStageEffects>[0], "leave" | "drawn">,
+): void {
+  useStageEffects({ ...e, leave: useStable(input.leave), drawn: useStable(input.ground.drawn) });
+}
+
 export function useFirstRun(input: FirstRunInput): FirstRun {
   const { verbs, door, ground, how } = input;
   const add = how === "add";
-  const list = input.list;
   const rerun = how === "again";
-  const rows = ground.rows;
-  const found = subjectOf(rows, input.word, add ? "add" : "run");
+  const rows = ground.rows,
+    found = subjectOf(rows, input.word, add ? "add" : "run");
   const mailbox = found.mailbox;
   const mailboxId = mailbox?.id ?? null;
   const about = ground.about(mailboxId);
@@ -150,6 +193,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     vanished: found.state === "vanished",
     choose: found.state === "choose" && (rows ?? NO_ROWS).length > 1,
   });
+  const { bulk, ids: mailboxIds } = useInitialSetupMailboxes(input, mailboxId, cursor.claimAnswered);
   const writes = useWrites({ step: cursor.step, rerun, setAt: cursor.setAt, refresh, factor: input.factor });
   const [confirm, setConfirm] = useState<"cancel" | "restart" | null>(null);
   const [forgetRefused, setForgetRefused] = useState(false);
@@ -166,6 +210,8 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     read,
     step: wait.awaiting ? null : cursor.step,
     mailboxId,
+    bulk,
+    mailboxIds,
     claimAnswered: cursor.claimAnswered,
     rerun,
     ...(ground.screening ? { screening: ground.screening } : {}),
@@ -200,7 +246,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     setForgetRefused,
   });
   sendRef.current = acts.send;
-  useStageEffects({
+  useFirstRunEffects(input, {
     gated,
     step: cursor.step,
     mailboxId,
@@ -208,14 +254,14 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     choice: agree.choice,
     confirm,
     open: rows !== null,
-    leave: useStable(input.leave),
-    drawn: useStable(ground.drawn),
   });
 
   return {
     rows,
     subject: found.state,
     mailbox,
+    bulk,
+    agreementMailboxIds: mailboxIds,
     about,
     facts,
     importReallyOver: stage.importReallyOver,
@@ -230,7 +276,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     acts,
     rerun,
     add,
-    list,
+    list: input.list,
     confirm,
     setConfirm,
     forgetRefused,

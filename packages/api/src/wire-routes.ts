@@ -59,6 +59,7 @@ export const UNBOUND_CALLS = [
   "GET /consent", "GET /consent/reset", "POST /consent/reset",
   "GET /consent/seed", "POST /consent/seed", "PATCH /consent/settings", "GET /devices", "DELETE /devices/:id",
   "POST /devices/revoke-web-sessions", "GET /events", "GET /folders/:id/summary", "GET /health", "GET /img",
+  "GET /mail/oauth/google/availability", "POST /mail/oauth/google/complete", "POST /mail/oauth/google/start",
   "GET /mailboxes", "POST /mailboxes", "DELETE /mailboxes/:id", "GET /mailboxes/:id", "PATCH /mailboxes/:id",
   "GET /mailboxes/:id/filings", "POST /mailboxes/:id/filings/leave", "POST /mailboxes/:id/filings/retry",
   "POST /mailboxes/:id/gap-letters", "POST /mailboxes/:id/inbound-quiet/dismiss",
@@ -88,7 +89,7 @@ type _UnboundCallsComplete = Assert<Complete<UnboundCall, typeof UNBOUND_CALLS>>
  *  · `operator`: the operator's console and tools ask it; they are not in this repository.
  *  · `platform`: a clock, the worker or an alert drill asks it, with a shared secret.
  *  · `provider`: a calendar provider posts a notice on its notification channel.
- *  · `oauth-callback`: a calendar provider redirects the browser after OAuth sign-in.
+ *  · `oauth-callback`: a provider redirects the browser after OAuth sign-in (a calendar's, Gmail's).
  *  · `site`: the public site's form asks it.
  *  · `no-caller-found`: no client's source spells its path. A candidate for removal, once a log
  *    of what running clients ask for agrees.
@@ -107,6 +108,7 @@ export const SERVER_ONLY_ROUTES: Readonly<Record<string, ServerOnlyReason>> = Ob
   "POST /calendar/notices/microsoft": "provider",
   "GET /calendar/oauth/google/callback": "oauth-callback",
   "GET /calendar/oauth/microsoft/callback": "oauth-callback",
+  "GET /mail/oauth/google/callback": "oauth-callback",
   "GET /contacts": "no-caller-found",
   "GET /contacts/:id": "no-caller-found",
   "PATCH /contacts/:id": "no-caller-found",

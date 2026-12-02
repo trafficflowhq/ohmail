@@ -507,6 +507,28 @@ describe("whose an event is, as its stored text shows it (the second recheck's t
         ),
         ANNA,
       ],
+      "a principal's path that carries its mail address": [
+        object(event([`ORGANIZER;CN=Anna;EMAIL=${ANNA}:/1234567/principal/`])),
+        ANNA,
+      ],
+      "a urn that carries its mail address, in capitals": [
+        object(
+          event(["ORGANIZER;CN=Anna;EMAIL=Anna@Example.Test:urn:uuid:5f6a0c1e-0000-4000-8000-00000000a44a"]),
+        ),
+        ANNA,
+      ],
+      "a principal's path with no mail address beside it": [
+        object(event(["ORGANIZER;CN=Anna:/1234567/principal/"])),
+        "",
+      ],
+      "a principal's path beside something that is no mail address": [
+        object(event(["ORGANIZER;CN=Anna;EMAIL=anna:/1234567/principal/"])),
+        "",
+      ],
+      "a mail address, and another beside it": [
+        object(event([`ORGANIZER;CN=Anna;EMAIL=giulia@example.test:mailto:${ANNA}`])),
+        ANNA,
+      ],
       "no ORGANIZER line, an invitee by a principal's path": [
         object(event(["ATTENDEE;CN=Mila:/principals/mila/"])),
         "",

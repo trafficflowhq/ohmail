@@ -58,6 +58,43 @@ afterEach(async () => {
 });
 
 describe("[real server] the folder delete's fence", () => {
+  it("deletes an empty folder without waiting for a message move", async () => {
+    const other = await otherClient();
+    await other.mailboxCreate("EmptyTiming");
+    await other.mailboxCreate("TrashTiming");
+    const a = new ImapAdapter(cfg);
+    await a.connect();
+    const started = performance.now();
+    try {
+      const sweep = await a.moveAll("EmptyTiming", "TrashTiming", FIXTURE_DOOR);
+      expect(sweep.moved).toBe(0);
+      expect(await a.deleteFolder("EmptyTiming", sweep.fence, FIXTURE_DOOR)).toBe("deleted");
+    } finally {
+      await a.close?.();
+    }
+    expect(performance.now() - started).toBeLessThan(3_000);
+  }, 10_000);
+
+  it("keeps the three-message folder delete on the move-to-Trash path", async () => {
+    const other = await otherClient();
+    await other.mailboxCreate("ThreeTiming");
+    await other.mailboxCreate("ThreeTrashTiming");
+    for (let i = 0; i < 3; i += 1) {
+      await other.append("ThreeTiming", eml({ from: "a@x.test", subject: `message ${i}`, messageId: `fd-three-${i}@x` }));
+    }
+    const a = new ImapAdapter(cfg);
+    await a.connect();
+    const started = performance.now();
+    try {
+      const sweep = await a.moveAll("ThreeTiming", "ThreeTrashTiming", FIXTURE_DOOR);
+      expect(sweep.moved).toBe(3);
+      expect(await a.deleteFolder("ThreeTiming", sweep.fence, FIXTURE_DOOR)).toBe("deleted");
+    } finally {
+      await a.close?.();
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
+  }, 10_000);
+
   it("a message another client files between the sweep and the check keeps itself AND its folder", async () => {
     const other = await otherClient();
     await other.mailboxCreate("Proj");

@@ -82,6 +82,11 @@
     white-space: nowrap;
   }
 
+  .oh-recipients-sendstate {
+    display: inline-flex;
+    min-width: 0;
+  }
+
   .oh-recipients-state:has(+ .oh-recipients-stamp) {
     flex: 0 1 auto;
     min-width: 0;

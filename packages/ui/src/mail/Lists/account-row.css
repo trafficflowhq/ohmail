@@ -118,6 +118,15 @@
     margin-left: var(--oh-accountrow-in);
   }
 
+  .oh-accountrow-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    margin-inline-start: var(--s2);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
   /* Under a finger the state leads the facts, each fact takes a line, and an offer stands under them. */
   :root[data-touch="1"] .oh-accountrow-head {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -137,6 +146,10 @@
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  :root[data-touch="1"] .oh-accountrow-lastfact {
+    display: inline;
   }
 
   :root[data-touch="1"] .oh-accountrow-chevron {

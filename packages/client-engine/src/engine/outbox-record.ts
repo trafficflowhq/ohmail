@@ -149,6 +149,8 @@ interface PersistedOutboxEntry {
    */
   confirmed?: boolean;
   draftDelivery?: DraftDeliveryReceipt;
+  /** Compatibility form for stores that reject the receipt-shaped outbox payload. */
+  delivery?: DraftDeliveryReceipt;
   /**
    * THIS DISK MAY HAVE PUT THE SEND ON THE WIRE: the owning engine's claim writes it unless the browser said
    * it was offline (and an offline claim sends nothing); otherwise the dispatch writes it before the
@@ -169,7 +171,7 @@ export type DraftDeliveryReceipt = { id: string; seq: number };
 
 export function outboxDraftDelivery(entry: unknown): DraftDeliveryReceipt | undefined {
   if (!isPersistedOutboxEntry(entry) || entry.mutation.kind !== "mail_send" || entry.confirmed !== true) return undefined;
-  const receipt = entry.draftDelivery;
+  const receipt = entry.draftDelivery ?? entry.delivery;
   return typeof receipt?.id === "string" && receipt.id.length > 0 && Number.isSafeInteger(receipt.seq) && receipt.seq > 0
     ? receipt : undefined;
 }

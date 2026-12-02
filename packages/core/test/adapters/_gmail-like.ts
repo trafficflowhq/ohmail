@@ -26,6 +26,11 @@ export interface GmailLikeOptions {
   hangSearch?: boolean;
   /** Announce `AUTH=XOAUTH2` and sign in with its bearer token as the password (an OAuth mailbox). */
   xoauth2?: boolean;
+  /**
+   * With `xoauth2`: the access tokens the server takes, as Gmail does — one it takes signs in as the
+   * fixture's own password, any other is refused `AUTHENTICATIONFAILED` here, never reaching GreenMail.
+   */
+  bearer?: (token: string) => boolean;
 }
 
 export interface GmailLikePair {
@@ -44,15 +49,22 @@ export interface GmailLikePair {
 
 const GM_ITEM = / X-GM-(MSGID|THRID|LABELS)\b/gi;
 
-/** `AUTHENTICATE XOAUTH2 <b64>` as the `LOGIN` GreenMail speaks: the bearer token is the password. */
-function asLogin(line: string): string {
+/**
+ * `AUTHENTICATE XOAUTH2 <b64>` as the `LOGIN` GreenMail speaks: the bearer token is the password, or,
+ * with `bearer`, an accepted token signs in with `pass` and a refused one answers `refuse(tag)`.
+ */
+function asLogin(line: string, bearer?: { accepts: (token: string) => boolean; pass: string; refuse: (tag: string) => void }): string | null {
   const m = /^(\S+) AUTHENTICATE XOAUTH2 (\S+)$/i.exec(line);
   if (!m) return line;
   const fields = Buffer.from(m[2]!, "base64").toString("utf8").split("\x01");
   const user = fields.find((f) => f.startsWith("user="))?.slice(5) ?? "";
   const token = fields.find((f) => f.startsWith("auth=Bearer "))?.slice(12) ?? "";
   const q = (v: string): string => `"${v.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
-  return `${m[1]} LOGIN ${q(user)} ${q(token)}`;
+  if (bearer && !bearer.accepts(token)) {
+    bearer.refuse(m[1]!);
+    return null;
+  }
+  return `${m[1]} LOGIN ${q(user)} ${q(bearer ? bearer.pass : token)}`;
 }
 
 const LITERAL_AT_END = /\{(\d+)\+?\}$/;
@@ -107,9 +119,15 @@ export async function startGmailLikePair(o: GmailLikeOptions): Promise<GmailLike
   const imapServer = net.createServer((client) => {
     const upstream = net.connect(o.upstream.port, o.upstream.host);
     sockets.add(client); sockets.add(upstream);
-    const toServer = lineRewriter((line) => o.hangSearch && /^\S+ (UID )?SEARCH /i.test(line)
-      ? null : o.xoauth2 ? asLogin(line).replace(GM_ITEM, () => { stripped++; return ""; })
-        : line.replace(GM_ITEM, () => { stripped++; return ""; }));
+    const bearer = o.bearer ? {
+      accepts: o.bearer, pass: o.auth.pass,
+      refuse: (tag: string) => { client.write(`${tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n`); },
+    } : undefined;
+    const toServer = lineRewriter((line) => {
+      if (o.hangSearch && /^\S+ (UID )?SEARCH /i.test(line)) return null;
+      const signed = o.xoauth2 ? asLogin(line, bearer) : line;
+      return signed === null ? null : signed.replace(GM_ITEM, () => { stripped++; return ""; });
+    });
     const toClient = lineRewriter((line) => {
       const caps = /^\* CAPABILITY /i.test(line) || /^\* OK \[CAPABILITY /i.test(line);
       const withAuth = o.xoauth2 && caps ? line.replace(/^(\* (?:OK \[)?CAPABILITY )/i, "$1AUTH=XOAUTH2 ") : line;

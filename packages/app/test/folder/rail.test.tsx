@@ -8,7 +8,10 @@ import { draw, inWords, msg, WORDS } from "../places/lists-world.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 
-/** THE RAIL'S FOLDERS: the shelf, All folders in place, a folder's menu, and the drop while a row is dragged. */
+/**
+ * THE RAIL'S FOLDERS: every folder as its tree where there are few, else the shelf and the one line that shows all of
+ * them in place and then fewer; a folder's menu, and the drop while a row is dragged.
+ */
 
 const folder = (name: string, mailboxId = "mb"): FolderEntity => ({
   id: `${mailboxId}:${name}`,
@@ -26,7 +29,16 @@ const FOLDERS = [
   "Steuern 2010",
   "Workshops",
   "Zines",
+  // More than ten folders at the first level: the rail picks a shelf among them.
+  "Zoo",
+  "Zug",
+  "Zürich",
+  "Zwischenablage",
 ].map((name) => folder(name));
+/** A few folders, one of them nested, and a folder of the same name at the first level. */
+const FEW = ["Archive", "Family", "Newsletters", "Projects", "Receipts", "Travel", "Travel/test", "test"].map(
+  (name) => folder(name),
+);
 const MAIL: EngineMessage[] = [
   msg({ id: "u1", folder: "Clients/Hostwerk", unread: true }),
   msg({ id: "u2", folder: "Clients/Hostwerk", unread: true }),
@@ -78,11 +90,14 @@ function Rail(props: {
 }
 
 const fresh = (): Said => ({ went: [], pins: [] });
-/** The shelf's folders, as the rail lists them: the entries between Folders and All folders. */
+/** The shelf's folders, as the rail lists them: the entries between Folders and the line that shows all of them. */
 function shelfNames(): string[] {
   const entries = [...document.querySelectorAll<HTMLElement>(".oh-railentry")];
   const names = entries.map((e) => e.querySelector(".oh-railentry-name")?.textContent ?? "");
-  return names.slice(1, names.indexOf("All folders"));
+  return names.slice(
+    1,
+    names.findIndex((name) => name.startsWith("Show all")),
+  );
 }
 
 afterEach(() => {
@@ -110,10 +125,10 @@ describe("the rail's folders", () => {
     expect(said.went).toEqual(["Steuern 2010"]);
   });
 
-  it("opens All folders in place, never a place: a branch opens its folders, a shut one counts its unread", () => {
+  it("shows all folders in place, never a place: a branch opens its folders, a shut one counts its unread", () => {
     const said = fresh();
     draw(<Rail said={said} pinned={["mb|Zines"]} />);
-    const all = screen.getByRole("button", { name: /All folders/ });
+    const all = screen.getByRole("button", { name: /^Show all 13 folders/ });
     expect(all.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(all);
     const tree = screen.getByRole("tree", { name: "All folders" });
@@ -135,8 +150,7 @@ describe("the rail's folders", () => {
     const names = ["Archive", "Travel", "Europe", "France", "Lyon", "Visits", "Receipts"];
     const folders = names.map((_, i) => folder(names.slice(0, i + 1).join("/")));
     draw(<Rail said={said} folders={folders} narrow={narrow} />);
-    fireEvent.click(screen.getByRole("button", { name: "All folders" }));
-    const tree = screen.getByRole("tree", { name: "All folders" });
+    const tree = screen.getByRole("tree", { name: "Folders" });
     for (const name of names.slice(0, -1)) {
       fireEvent.click(within(tree).getByRole("button", { name: `Expand ${name}` }));
     }
@@ -174,7 +188,8 @@ describe("the rail's folders", () => {
 
   it("speaks German", () => {
     draw(<Rail said={fresh()} />, "de");
-    expect(screen.getByRole("button", { name: /Alle Ordner/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Alle 13 Ordner zeigen/ }));
+    expect(screen.getByRole("button", { name: "Weniger Ordner zeigen" })).toBeTruthy();
     fireEvent.contextMenu(screen.getByRole("button", { name: "Archive" }));
     expect(screen.getByRole("menuitem", { name: "Anheften" })).toBeTruthy();
   });
@@ -189,18 +204,48 @@ describe("the rail's folders", () => {
     expect(screen.getByRole("button", { name: "Steuern 2009" }).getAttribute("aria-current")).toBe("page");
   });
 
-  it("lists every folder once while All folders is open: the shelf steps aside for the tree", () => {
+  it("lists every folder once while all are shown, the line to show fewer under them: the shelf steps aside for the tree", () => {
     draw(<Rail said={fresh()} />);
-    fireEvent.click(screen.getByRole("button", { name: /All folders/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show all 13 folders/ }));
     expect(screen.getAllByRole("button", { name: "Archive" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /^Zines/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /All folders/ }));
+    const fewer = screen.getByRole("button", { name: "Show fewer folders" });
+    // The line stands under the last folder, where it showed them.
+    const lastFolder = screen.getByRole("button", { name: "Zwischenablage" });
+    expect(lastFolder.compareDocumentPosition(fewer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(fewer);
     expect(shelfNames()).toHaveLength(7);
   });
 
-  it("remembers what the person shut and opened across a reload: the group, All folders, and a branch", async () => {
+  it("lists every folder as its tree where there are few: no shelf, and no line to show them all", () => {
+    const said = fresh();
+    draw(<Rail said={said} folders={FEW} />);
+    expect(screen.queryByRole("button", { name: /All folders|Show all|Show fewer/ })).toBeNull();
+    const tree = screen.getByRole("tree", { name: "Folders" });
+    for (const name of ["Archive", "Family", "Newsletters", "Projects", "Receipts", "Travel", "test"])
+      expect(within(tree).getAllByRole("button", { name })).toHaveLength(1);
+    // Travel's own folder stands under it once it is opened, never a second time elsewhere.
+    fireEvent.click(within(tree).getByRole("button", { name: "Expand Travel" }));
+    expect(within(tree).getAllByRole("button", { name: "test" })).toHaveLength(2);
+    fireEvent.click(within(tree).getAllByRole("button", { name: "test" })[1]!);
+    expect(said.went).toEqual(["Travel/test"]);
+  });
+
+  it("tells two folders of one name on the shelf apart by the folders above one of them", () => {
+    draw(
+      <Rail
+        said={fresh()}
+        folders={[...FOLDERS, folder("test"), folder("Zines/test")]}
+        pinned={["mb|test", "mb|Zines/test"]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "test" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "test, Zines" })).toBeTruthy();
+  });
+
+  it("remembers what the person shut and opened across a reload: the group, every folder shown, and a branch", async () => {
     draw(<Rail said={fresh()} scope="acct" />);
-    fireEvent.click(screen.getByRole("button", { name: /All folders/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show all/ }));
     fireEvent.click(screen.getByRole("button", { name: "Expand Clients" }));
     cleanup();
     draw(<Rail said={fresh()} scope="acct" />);
@@ -217,7 +262,7 @@ describe("the rail's folders", () => {
 
   it("leaves a branch the person shut shut when the page opens again on a folder inside it", async () => {
     draw(<Rail said={fresh()} scope="acct" open="mb|Clients/Hostwerk" />);
-    fireEvent.click(screen.getByRole("button", { name: /All folders/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show all/ }));
     fireEvent.click(screen.getByRole("button", { name: "Expand Clients" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse Clients" }));
     cleanup();
@@ -237,7 +282,7 @@ describe("the rail's folders", () => {
         <Rail said={fresh()} writable={writable} />
       </TextProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: /All folders/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show all/ }));
     fireEvent.click(screen.getByRole("button", { name: "New folder" }));
     const field = screen.getByRole("textbox", { name: "Folder name" });
     expect(field.getAttribute("placeholder")).toBe("Folder name");

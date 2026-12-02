@@ -93,7 +93,7 @@ const q = (u: URL, name: string): string | null => {
 };
 
 /** The app origin. From CONFIG, never from the request — this is what stops an open redirect. */
-function appOrigin(deps: ApiDeps): string {
+export function appOrigin(deps: ApiDeps): string {
   return deps.appOrigin ?? defaultOrigin(deps.authConfig);
 }
 
@@ -112,11 +112,15 @@ function appOrigin(deps: ApiDeps): string {
  * which is decoration. Naming it here is what makes it a compile error to invent a reason the
  * webapp has no sentence for; `en.json`'s `mailboxes.oauth_*` keys are the other half of the pair.
  */
-type BounceParams =
+type BounceParams = (
   | { oauth: "pending"; state: string; code: string }
-  | { oauth: "error"; reason: OAuthOutcomeCode };
+  | { oauth: "error"; reason: OAuthOutcomeCode }
+) & {
+  /** Which provider's complete the app posts to. Absent is Microsoft, the door every older link names. */
+  provider?: "google";
+};
 
-function bounceUrl(
+export function bounceUrl(
   deps: ApiDeps, params: BounceParams, returnPath: string = OAUTH_RETURN_PATH,
 ): string {
   const url = new URL(returnPath, appOrigin(deps));
@@ -134,7 +138,7 @@ function bounceUrl(
  * so the app page does not forward the callback URL — which contains the authorization code — to
  * anything it loads.
  */
-function seeOther(location: string): Response {
+export function seeOther(location: string): Response {
   return new Response(null, {
     status: 303,
     headers: {

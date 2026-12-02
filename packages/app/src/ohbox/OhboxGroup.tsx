@@ -228,6 +228,13 @@ function OhboxRowItem({
   const alone = to !== undefined && everybody.count === 1 ? to : undefined;
   const people =
     alone === undefined ? everybody.people : [{ name: alone.name ?? alone.address, address: alone.address }];
+  /* "Me → name" stands for the one it went to: where they wrote in the conversation, their name and address open
+     their screening as a sender's do, from the newest letter they wrote. */
+  const answered = lead >= 0 ? all[lead]!.letter : undefined;
+  const contactWho =
+    answered === undefined
+      ? who
+      : { ...who, byline: [{ letter: answered, name: w.name(answered), text: who.who }] };
   /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
   const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
   const subject = model.subjectOf(row);
@@ -285,7 +292,7 @@ function OhboxRowItem({
         onPress: (extend) => (extend ? model.pickRangeTo : model.togglePick)(row.openTarget.id),
       }}
       onMenu={onMenu}
-      {...rowContact(who, onContact, (sender) => screening("openFor", { sender }))}
+      {...rowContact(contactWho, onContact, (sender) => screening("openFor", { sender }))}
       swipe={swipe}
       listing={{
         name: `${who.names}: ${subject}`,

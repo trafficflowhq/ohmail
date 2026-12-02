@@ -448,6 +448,28 @@ describe("quiet connection notices", () => {
     expect(view.acts.mailboxes).toHaveBeenCalledOnce();
   });
 
+  it("says our own side's states calmly, with a line and nothing to press", () => {
+    const view = said(input(ladder("behind", { serviceState: "updating", asOf: ago(12) })));
+    expect(screen.getByRole("status").textContent).toBe(
+      "ohmail is updating New mail arrives in a few minutes. Nothing is lost.",
+    );
+    expect(screen.queryByRole("button", { name: "Open Mailboxes" })).toBeNull();
+    view.again(input(ladder("behind", { serviceState: "catching_up", asOf: ago(12) })));
+    expect(screen.getByRole("status").textContent).toMatch(
+      /^ohmail Cloud is catching up New mail arrives a little later/,
+    );
+    view.again(input(ladder("behind", { serviceState: "delayed", asOf: ago(90) })));
+    expect(screen.getByRole("status").textContent).toMatch(
+      /^ohmail Cloud is delayed since \d\d:\d\d We are on it\./,
+    );
+    // "Delayed since" needs the instant: without one the backlog's words stand.
+    view.again(input(ladder("behind", { serviceState: "delayed", asOf: null })));
+    expect(screen.getByRole("status").textContent).toMatch(/^ohmail Cloud is catching up/);
+    // Catching up after being offline is not a service state: it stays as quiet as it was.
+    view.again(input(ladder("catchingUp")));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("keeps a ten-minute server failure quiet and shows a 31-minute failure", () => {
     const failed = (minutes: number) => input(ladder("mailboxError", { errorCode: "connect", minutes }));
     const view = said(failed(10));

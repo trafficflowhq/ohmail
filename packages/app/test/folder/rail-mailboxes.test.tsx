@@ -27,7 +27,7 @@ it("labels a single tree when there is a second mailbox without folders", async 
         { id: "home", address: secondary, status: "connected" },
       ] as MailboxFacts[],
   });
-  fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
-  const tree = screen.getByRole("tree", { name: "All folders" });
+  // Eight folders stand as their tree, with no line to show them.
+  const tree = await screen.findByRole("tree", { name: "Folders" });
   await waitFor(() => expect(within(tree).queryByText(primary)).not.toBeNull());
 });

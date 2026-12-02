@@ -5,7 +5,7 @@
  * account stored and 365 days on a first run; what agreeing will screen is read before the press for the window being
  * chosen, and read again while the first import still reads mail.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FirstRunDecisionCount } from "../../doors/first-run-host.js";
 import type { OnboardingFacts, OnboardingStep } from "../../doors/onboarding.js";
 import { holderStopped, takeoverState, type TakeoverState } from "../../reading/reader-holder.js";
@@ -25,6 +25,9 @@ export interface AgreeInput {
   readonly read: OnboardingFacts;
   readonly step: OnboardingStep | null;
   readonly mailboxId: MailboxId | null;
+  /** Initial setup can authorize every connected mailbox from one screen. */
+  readonly bulk: boolean;
+  readonly mailboxIds: readonly MailboxId[];
   readonly claimAnswered: boolean;
   readonly rerun: boolean;
   readonly screening?: { readonly dormancyDays: number; readonly scope: "window" | "all_time" };
@@ -42,6 +45,10 @@ export interface Agree {
   readonly claimed: boolean;
   /** What agreeing will screen, for this mailbox and this window, or `null`. */
   readonly count: FirstRunDecisionCount | null;
+  /** The count read for each mailbox named by the shared agreement. */
+  readonly mailboxCounts: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>;
+  /** Whether every target has a count answer, where the door offers counts. */
+  readonly countsReady: boolean;
   /** The takeover this run asked for, read off the row. */
   readonly takeover: TakeoverState | null;
   /** Agree, as the value the press sends. */
@@ -58,52 +65,56 @@ function screeningOf(win: WindowChoice): Screening {
 }
 
 /** What agreeing will screen, for the window being chosen; read again while the first import still reads mail. */
-function useDecisionCount(
+function useDecisionCounts(
   input: AgreeInput,
   win: WindowChoice,
   takingOver: boolean,
-): FirstRunDecisionCount | null {
-  const { verbs, step, mailboxId } = input;
-  const key = mailboxId === null ? null : `${mailboxId}|${win}`;
-  const [read, setRead] = useState<{ key: string; value: FirstRunDecisionCount } | null>(null);
+): { values: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>; ready: boolean } {
+  const { verbs, step, mailboxId, bulk, mailboxIds } = input;
+  const ids = useMemo(
+    () => (bulk ? mailboxIds : mailboxId === null ? [] : [mailboxId]),
+    [bulk, mailboxId, mailboxIds],
+  );
+  const key = `${ids.join(",")}|${win}`;
+  const [read, setRead] = useState<{
+    key: string;
+    values: ReadonlyMap<MailboxId, FirstRunDecisionCount | null>;
+  } | null>(null);
   useEffect(() => {
     const count = verbs.countDecision;
-    if (
-      (step !== "consent" && step !== "window") ||
-      key === null ||
-      mailboxId === null ||
-      takingOver ||
-      !count
-    )
-      return;
+    if ((step !== "consent" && step !== "window") || ids.length === 0 || takingOver || !count) return;
     let live = true;
     let again: ReturnType<typeof setTimeout> | null = null;
     const ask = (): void => {
       const started = Date.now();
-      count.call(verbs, mailboxId, screeningOf(win)).then(
-        (answer) => {
-          const value = decisionCountOf(answer);
-          if (!live || value === null) return;
-          setRead({ key, value });
-          if (!value.mirrored)
-            again = setTimeout(ask, Math.max(COUNT_REREAD_MS, 10 * (Date.now() - started)));
-        },
-        () => {
-          /* no count, no claim */
-        },
-      );
+      Promise.all(
+        ids.map((id) =>
+          count.call(verbs, id, screeningOf(win)).then(
+            (answer) => decisionCountOf(answer),
+            () => null,
+          ),
+        ),
+      ).then((answers) => {
+        if (!live) return;
+        const values = new Map<MailboxId, FirstRunDecisionCount | null>();
+        answers.forEach((value, index) => values.set(ids[index]!, value));
+        setRead({ key, values });
+        if (answers.some((value) => value !== null && !value.mirrored))
+          again = setTimeout(ask, Math.max(COUNT_REREAD_MS, 10 * (Date.now() - started)));
+      });
     };
     ask();
     return () => {
       live = false;
       if (again !== null) clearTimeout(again);
     };
-  }, [key, mailboxId, step, takingOver, verbs, win]);
-  return read !== null && read.key === key && !takingOver ? read.value : null;
+  }, [ids, key, step, takingOver, verbs, win]);
+  const values = read !== null && read.key === key && !takingOver ? read.values : new Map();
+  return { values, ready: !verbs.countDecision || (read !== null && read.key === key) };
 }
 
 export function useAgree(input: AgreeInput): Agree {
-  const { facts, read, mailboxId, claimAnswered, rerun } = input;
+  const { facts, read, mailboxId, claimAnswered, rerun, bulk, mailboxIds } = input;
   const [win, setWin] = useState<WindowChoice>(() => initialWindow(input.screening));
   const [picked, setPicked] = useState<"here" | "read" | null>(null);
   const [claimed, setClaimed] = useState(false);
@@ -112,7 +123,9 @@ export function useAgree(input: AgreeInput): Agree {
   /* NOTHING IS PRE-SELECTED OVER A LIVE HOLDER: an unread Continue displaced a running organizer. */
   const choice = picked ?? (stopped || facts.mailbox?.organizeConsentedAt ? "here" : null);
   const takingOver = claimAnswered && choice === "here";
-  const count = useDecisionCount(input, win, takingOver);
+  const counts = useDecisionCounts(input, win, takingOver);
+  const count = mailboxId === null ? null : (counts.values.get(mailboxId) ?? null);
+  const multi = bulk && mailboxIds.length >= 2 && !takingOver;
 
   const seen = read.mailbox?.takeoverAuthorizedAt ?? null;
   useEffect(() => {
@@ -138,6 +151,8 @@ export function useAgree(input: AgreeInput): Agree {
     stopped,
     claimed,
     count,
+    mailboxCounts: counts.values,
+    countsReady: !multi || counts.ready,
     takeover,
     agreeAct: () => {
       if (mailboxId === null) return null;
@@ -148,10 +163,24 @@ export function useAgree(input: AgreeInput): Agree {
         mailboxId,
         body: {
           screening: screeningOf(win),
-          // The count was on screen: the organizer screens exactly that set after this press.
           ...(intent === "join" && count !== null ? { screenBacklog: true as const } : {}),
           intent,
         },
+        ...(multi
+          ? {
+              mailboxIds,
+              mailboxBodies: mailboxIds.map((id) => ({
+                mailboxId: id,
+                body: {
+                  screening: screeningOf(win),
+                  ...(counts.values.get(id) !== null && counts.values.has(id)
+                    ? { screenBacklog: true as const }
+                    : {}),
+                  intent: "join" as const,
+                },
+              })),
+            }
+          : {}),
         sweeps: intent === "join" && !rerun && count !== null && count.senders > 0,
         reader: facts.mailbox?.organizerRole === "reader",
       };

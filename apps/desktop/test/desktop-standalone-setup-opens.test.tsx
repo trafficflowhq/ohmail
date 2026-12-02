@@ -230,6 +230,8 @@ afterEach(async () => {
   localStorage.clear();
 });
 
+/** Where an add rests after its connect: the new row named, on the list of mailboxes, the next one a press away. */
+const ADDED = "#/first-run/add?mailbox=mbx-second&list=1";
 const heldFile = { name: "notes.txt", size: 3, type: "text/plain", state: "ok" };
 const heldData = { types: ["text/uri-list", "text/html"], files: [], getData: () => "" };
 
@@ -648,7 +650,7 @@ describe("connecting a mailbox in desktop setup", () => {
     expect(body.smtp.port).toBe(465);
     expect(body.imap.user === address && body.smtp.user === address).toBe(true);
     expect(body.imap.pass === login && body.smtp.pass === login).toBe(true);
-    expect(window.location.hash).toBe("#/first-run/add?mailbox=mbx-second");
+    expect(window.location.hash).toBe(ADDED);
   });
 
   it("SEED reconfigures the install", async () => {
@@ -705,7 +707,7 @@ describe("connecting a mailbox in desktop setup", () => {
       else {
         expect(writes[1]!.path).toBe("/local/mailboxes");
         expect("smtp" in writes[1]!.body).toBe(false);
-        expect(window.location.hash).toBe("#/first-run/add?mailbox=mbx-second");
+        expect(window.location.hash).toBe(ADDED);
       }
     });
   }

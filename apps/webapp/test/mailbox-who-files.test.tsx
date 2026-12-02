@@ -193,9 +193,10 @@ describe.each([
     const waiting = said.en("notChecked", { hasSince: "yes", since: stamp() });
     expect(summary(el)).toContain(waiting);
     expect(summary(el), "the summary still reads as healthy").not.toContain(synced("en"));
-    const lastSync = within(el).getByRole("group", { name: copy.lineSynced });
-    expect(within(lastSync).getByText(stamp(), { exact: true })).toBeTruthy();
-    expect(lastSync.textContent).not.toContain(waiting);
+    const status = el.querySelectorAll(".mbx-status");
+    expect(status).toHaveLength(1);
+    expect(status[0]!.textContent).toContain(waiting);
+    expect(status[0]!.textContent).not.toContain(copy.upToDate!);
     expect(el.textContent).not.toContain(said.en("syncedAgo", { when: stamp() }));
   });
 
@@ -237,7 +238,9 @@ describe.each([
     expect(summary(el)).not.toContain(waiting);
     expect(text).not.toContain(waiting);
     expect(text).not.toContain(said.en(`notCheckedNote${arm}`, { hasSince: "yes", since: stamp() }));
-    expect(buttonExactly(el, copy.syncNow!), "the row lost its press").not.toBeNull();
+    // Its one press answers its own trouble where this shell can edit it, and is the re-sync where it cannot.
+    expect(buttonExactly(el, copy.signInAgainAction!) ?? buttonExactly(el, copy.syncNow!), "the row lost its press")
+      .not.toBeNull();
   });
 
   it("a mailbox we are declining to sync keeps that sentence", async () => {

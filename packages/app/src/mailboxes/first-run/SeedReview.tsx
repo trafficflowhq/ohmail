@@ -1,76 +1,78 @@
 /**
- * THE SENT-MAIL REVIEW, as a step of the stage: "you have written to these people; shall I let them through?" The
- * list is shown before it acts, the count is of people, every row can be unticked and the button says how many are
- * ticked; whom the robot filter left out is said, folded, with its reason; and the sentence above the button says what
- * pressing does and what it does not: it writes rules and moves nothing. A refused confirm keeps every tick.
+ * THE SENT-MAIL REVIEW: "you have written to these people; shall their mail go straight to your Ohbox?" The sentence,
+ * what letting them in means and the two answers stand at the top and stay in the window however long the list is
+ * (the kit's `Page listBelow`); under them the list, on a sheet of its own (`TickList`): a field that narrows it by
+ * name, address or domain, all or none of what it shows, and every person a row to tick. The count on the button is
+ * of the people ticked. It writes rules and moves nothing else; a refused confirm keeps every tick. Escape is Not now.
  */
-import type { KeyboardEventHandler, ReactNode } from "react";
-import { Button, Field, Page, Sentence } from "@ohmail/ui/base";
-import { SettingNote } from "@ohmail/ui/mail";
+import { useEffect, useRef, type KeyboardEventHandler, type ReactNode } from "react";
+import { Button, Page, Sentence, type PageLinePart } from "@ohmail/ui/base";
+import { SettingNote, Sheet, TickList } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import type { SeedOffer } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import type { SeedReview as SeedReviewModel } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import type { Say } from "./words.js";
 
 /**
- * The people, as the filter shows them, with the two bulk presses: they act on what the filter shows and nothing past
- * it, and whether they are offered is a question about the whole list, so they do not come and go under a filter.
+ * The people, as the field finds them, on their sheet. Whoever a rule already stands for is shown and is no press: it
+ * is never written again. All or none acts on what the field shows and nothing past it, and whether it is offered is a
+ * question about the whole list, so it does not come and go under a filter.
  */
 function People({ review, busy, say }: { review: SeedReviewModel; busy: boolean; say: Say }): ReactNode {
+  const people = review.shown;
+  const allOn = review.actionable.length > 0 && review.shownChecked === review.actionable.length;
+  /* A narrowed list starts at its top: the box it scrolls in goes back up when the field changes. */
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (let box = sheet.current?.parentElement; box; box = box.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+        box.scrollTop = 0;
+        return;
+      }
+  }, [review.filter]);
   return (
-    <>
-      <Field
-        label={say("seed.filterPlaceholder")}
-        type="search"
-        bare
-        value={review.filter}
-        placeholder={say("seed.filterPlaceholder")}
-        onChange={review.setFilter}
-      />
-      {review.bulkOffered ? (
-        <div className="mbx-run-row">
-          <Button
-            kind="quiet"
-            disabled={
-              busy || review.actionable.length === 0 || review.shownChecked === review.actionable.length
-            }
-            onPress={() => review.setShown(true)}
-          >
-            {say("seed.selectShown")}
-          </Button>
-          <Button
-            kind="quiet"
-            disabled={busy || review.shownChecked === 0}
-            onPress={() => review.setShown(false)}
-          >
-            {say("seed.deselectShown")}
-          </Button>
-        </div>
-      ) : null}
-      <ul className="mbx-run-list">
-        {review.shown.map((c) => (
-          <li key={c.address}>
-            <label className="mbx-run-row">
-              <input
-                type="checkbox"
-                checked={review.checked.has(c.address)}
-                disabled={c.alreadyDecided || busy}
-                onChange={() => review.toggle(c.address)}
-              />
-              {/* Labels only: the tick and the decision it writes keep the STORED address. */}
-              <span>{c.name ?? displayAddress(c.address)}</span>
-              {c.name ? <span>{displayAddress(c.address)}</span> : null}
-              <span>{say("seed.wroteN", { count: c.messages })}</span>
-              {c.alreadyDecided ? <span>{say("seed.alreadyDecided")}</span> : null}
-            </label>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div ref={sheet}>
+      <Sheet kind="plain">
+        <TickList
+          figure={String(people.length)}
+          words={say("seed.listWords", { count: people.length })}
+          label={say("seed.listLabel")}
+          find={{
+            label: say("seed.filterLabel"),
+            placeholder: say("seed.filterPlaceholder"),
+            value: review.filter,
+            onChange: review.setFilter,
+          }}
+          {...(review.bulkOffered
+            ? {
+                all: {
+                  label: say(allOn ? "seed.deselectShown" : "seed.selectShown"),
+                  onPress: () => {
+                    if (!busy) review.setShown(!allOn);
+                  },
+                },
+              }
+            : {})}
+          people={people.map((c) => ({
+            id: c.address,
+            /* Labels only: the tick and the decision it writes keep the STORED address. */
+            name: c.name ?? displayAddress(c.address),
+            address: displayAddress(c.address),
+            count: `${c.messages}×`,
+            said: say("seed.wroteN", { count: c.messages }),
+            on: review.checked.has(c.address),
+            settled: c.alreadyDecided || busy,
+          }))}
+          onTick={(address) => {
+            if (!busy) review.toggle(address);
+          }}
+        />
+      </Sheet>
+    </div>
   );
 }
 
-/** The review the frame read (`SeedReviewContext`, read where its offer is worked out), drawn as the stage's step. */
+/** The review the frame read (`SeedReviewContext`, read where its offer is worked out), drawn on the stage. */
 export function SeedReview({
   review,
   offer,
@@ -85,6 +87,11 @@ export function SeedReview({
   const dismissOnEscape: KeyboardEventHandler<HTMLElement> = (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    /* A narrowed list widens first: the Escape in the field takes back what was typed, the next one is Not now. */
+    if (review.filter !== "") {
+      review.setFilter("");
+      return;
+    }
     offer.later();
   };
   if (phase.at === "loading")
@@ -132,11 +139,19 @@ export function SeedReview({
   const busy = phase.at === "confirming";
   const failure = phase.at === "ready" && phase.error !== undefined ? said(phase.error) : null;
   const { candidates, excluded, truncated, scannedMessages } = phase.review;
+  const ticked = review.checked.size;
+  const line: PageLinePart[] = [
+    { heavy: say("seed.summary") },
+    ...(truncated ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }] : []),
+    { note: say("seed.laterLine") },
+  ];
   return (
     <Page
       {...(failure === null ? {} : { refusal: [say("seed.errorTitle"), failure] as const })}
       onKeyDown={busy ? undefined : dismissOnEscape}
-      line={truncated ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }] : undefined}
+      /* The answers stay in the window: the list under them scrolls in its own box. */
+      listBelow
+      line={line}
       material={
         <div className="mbx-run-material">
           {/* THE REFUSAL SITS ABOVE THE LIST, NOT INSTEAD OF IT: every tick is still on screen and one press tries again. */}
@@ -160,8 +175,8 @@ export function SeedReview({
       }
       acts={
         <div className="mbx-run-acts">
-          <Button kind="ink" size="l" disabled={busy} onPress={review.confirm}>
-            {busy ? say("seed.confirming") : say("seed.confirm", { count: review.checked.size })}
+          <Button kind="ink" size="l" disabled={busy || ticked === 0} onPress={review.confirm}>
+            {busy ? say("seed.confirming") : say("seed.confirm", { count: ticked })}
           </Button>
           <Button kind="quiet" disabled={busy} onPress={offer.later}>
             {say("seed.later")}
@@ -170,7 +185,7 @@ export function SeedReview({
       }
     >
       <Sentence size="xl" level={1} end="hot">
-        {say("seed.title", { count: candidates.length })}
+        {say(offer.fresh ? "seed.titleMore" : "seed.title", { count: candidates.length })}
       </Sentence>
     </Page>
   );

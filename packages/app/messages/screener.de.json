@@ -450,6 +450,7 @@
   },
   "seed": {
     "title": "{count, plural, one {1 Person, der du geschrieben hast} other {# Personen, denen du geschrieben hast}}",
+    "titleMore": "{count, plural, one {1 weitere Person, der du geschrieben hast} other {# weitere Personen, denen du geschrieben hast}}",
     "filterPlaceholder": "Suchen",
     "selectShown": "Alle",
     "deselectShown": "Keine",
@@ -461,7 +462,7 @@
       "machine-sent": "in einer automatischen Antwort von dir gefunden",
       "own-address": "eine deiner eigenen Adressen"
     },
-    "confirm": "{count} durchlassen",
+    "confirm": "{count} in die Ohbox lassen",
     "confirming": "Wird gespeichert …",
     "later": "Nicht jetzt",
     "nothingToDecide": "In deinen gesendeten Mails wartet niemand auf eine Entscheidung.",
@@ -474,7 +475,15 @@
     "reopenBody": "Schau nochmal auf die Leute, denen du geschrieben hast, und entscheide, wer durchkommt. Wen du schon entschieden hast, bleibt wie er ist; das hier nimmt nur Leute dazu, für die du noch nicht geantwortet hast — und genau die bringt ein neu verbundenes Postfach mit.",
     "reopenAction": "Ansehen",
     "recentSent": "Nur die letzten {count, number} gesendeten Mails geprüft",
-    "reopenConsequence": "Für jede ausgewählte Person wird eine Regel angelegt. Ihre Mails, die im Screener warten, wandern in deine Ohbox. Deine übrigen Mails bleiben dort, wo dein Mailserver sie abgelegt hat."
+    "reopenConsequence": "Für jede ausgewählte Person wird eine Regel angelegt. Ihre Mails, die im Screener warten, wandern in deine Ohbox. Deine übrigen Mails bleiben dort, wo dein Mailserver sie abgelegt hat.",
+    "summary": "Du hast diesen Leuten geschrieben. Ihre Mails kommen direkt in deine Ohbox statt in den Screener.",
+    "laterLine": "Nicht jetzt: Sie bleiben vorerst im Screener.",
+    "listWords": "{count, plural, one {Person} other {Personen}}",
+    "listLabel": "Leute, denen du geschrieben hast",
+    "filterLabel": "Jemanden nach Name, Adresse oder Domain finden",
+    "noticeTitle": "{count, plural, one {1 Person, der du geschrieben hast} other {# Personen, denen du geschrieben hast}}",
+    "noticeLine": "Ihre Mails können direkt in deine Ohbox statt in den Screener.",
+    "noticeReview": "Ansehen"
   },
   "screening": {
     "auditPlaceWhen": "{place} · {when}",

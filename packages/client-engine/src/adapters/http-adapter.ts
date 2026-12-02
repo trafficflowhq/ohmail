@@ -108,6 +108,18 @@ function fetchingOf(wire: unknown): FetchingStanding | null | undefined {
   return { behind, since: typeof since === "string" ? since : null };
 }
 
+function serviceOf(wire: unknown): PullRing["service"] | undefined {
+  if (wire === null) return null;
+  if (typeof wire !== "object" || wire === undefined) return undefined;
+  const s = wire as { state?: unknown; since?: unknown; until?: unknown };
+  if (s.state !== "ok" && s.state !== "updating" && s.state !== "catching_up" && s.state !== "delayed") return undefined;
+  return {
+    state: s.state,
+    since: typeof s.since === "string" ? s.since : null,
+    until: typeof s.until === "string" ? s.until : null,
+  };
+}
+
 /**
  * Where a rule verb goes: a row's id, or a published rule's address with its key in the body. A
  * `held:` id that carries no key names nothing the server holds and is refused here, unsent.
@@ -1122,11 +1134,13 @@ export class HttpAdapter implements EngineAdapter {
         .filter((m): m is { id: string; requestedAt: string } =>
           typeof m?.id === "string" && typeof m?.requestedAt === "string");
       const fetching = fetchingOf(wire.fetching);
+      const service = serviceOf(wire.service);
       return {
         requested: typeof wire.requested === "number" ? wire.requested : mailboxes.length,
         requestedAt: typeof wire.requestedAt === "string" ? wire.requestedAt : new Date().toISOString(),
         mailboxes,
         ...(fetching === undefined ? {} : { fetching }),
+        ...(service === undefined ? {} : { service }),
       };
     });
   }

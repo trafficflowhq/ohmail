@@ -82,6 +82,15 @@ export const SETTINGS_MAX_MAILBOX_ENTRIES = 25;
 /** `POST /consent/seed` — the addresses the user left checked. */
 interface SeedConfirmBody {
   addresses?: unknown;
+  /** The review's own `readAt`, handed back: the answer covers what that list showed. */
+  reviewedAt?: unknown;
+}
+
+/** The review's instant a confirmation names, or `undefined` for none it can read: the press's clock then stands. */
+function seedReviewedAt(body: SeedConfirmBody): Date | undefined {
+  if (typeof body.reviewedAt !== "string") return undefined;
+  const at = new Date(body.reviewedAt);
+  return Number.isNaN(at.getTime()) ? undefined : at;
 }
 
 /**
@@ -939,7 +948,10 @@ export const consentRoutes: Route[] = [
     replay: "guarded",
     handler: async (req, deps) => {
       const body = await readBody<SeedConfirmBody>(req);
-      const result = await confirmSeed(serviceContext(deps, req), seedAddresses(body));
+      const reviewedAt = seedReviewedAt(body);
+      const result = await confirmSeed(
+        serviceContext(deps, req), seedAddresses(body), reviewedAt === undefined ? {} : { reviewedAt },
+      );
       return jsonResponse(result, { seq: result.lastSeq });
     },
   },

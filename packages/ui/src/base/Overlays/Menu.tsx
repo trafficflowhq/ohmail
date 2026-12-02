@@ -83,6 +83,16 @@ export interface MenuProps {
 }
 
 const ITEM = '[role^="menuitem"]:not(:disabled)';
+
+/**
+ * A box that cuts what is drawn inside it, a fixed overlay too (the rail's places fade at their edges by a mask): a
+ * menu that comes out of something in it stands in the window's overlay layer instead.
+ */
+export const MENUS_LEAVE = "[data-menus-leave]";
+
+/** Whether a menu out of this control must stand over the window, whatever its caller asked. */
+const leavesItsBox = (opener: Element | null | undefined): boolean =>
+  typeof Element !== "undefined" && opener instanceof Element && opener.closest(MENUS_LEAVE) !== null;
 const visible = (el: HTMLElement) => getComputedStyle(el).display !== "none";
 const menuItems = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(ITEM)];
 const firstStop = (el: HTMLElement) =>
@@ -179,6 +189,7 @@ export function Menu(props: MenuProps) {
   const [full, setFull] = useState(false);
   const dialog = kind === "card" || kind === "ask" || kind === "picker";
   const from = returnFocus ?? (anchor && !("x" in anchor) ? anchor : null);
+  const portal = props.portal || leavesItsBox(from && "current" in from ? from.current : from);
   useOverlayFocus(
     open,
     box,
@@ -187,7 +198,7 @@ export function Menu(props: MenuProps) {
     !initialFocusOnTouch,
   );
   useOverlayEscape(open, box, onClose);
-  useMenuPosition(props, box, closeBar, setFull);
+  useMenuPosition({ ...props, portal }, box, closeBar, setFull);
   // CSS can hide the focused item and the browser can blur it before the next render.
   useLayoutEffect(() => {
     if (!open) lastItem.current = null;
@@ -229,7 +240,7 @@ export function Menu(props: MenuProps) {
   };
 
   const drawn = (
-    <div className="oh-over" data-popover={props.portal ? "" : undefined}>
+    <div className="oh-over" data-popover={portal ? "" : undefined}>
       <MenuVeil dim={!anchor} onClose={onClose} />
       <div
         ref={box}
@@ -263,7 +274,7 @@ export function Menu(props: MenuProps) {
       </div>
     </div>
   );
-  if (!props.portal) return drawn;
+  if (!portal) return drawn;
   const host = popoverHost(from && "current" in from ? from.current : from);
   return host ? renderPortal(drawn, host) : null;
 }

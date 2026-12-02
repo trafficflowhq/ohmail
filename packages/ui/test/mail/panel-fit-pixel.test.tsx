@@ -47,6 +47,37 @@ describe("the action panel at the edge of its room", () => {
     render(<ActionPanel label="Actions" items={verbs} more={{ label: "More", behind: true }} />);
     expect(shown()).toEqual(["Reply", "Later", "Tag", "More"]);
   });
+  it("lets a note that gives way go before a verb folds, and folds the verb first without that word", () => {
+    /* Here a note standing in the bar is 100 px wide: with it the verbs and More are 60 px over their room. */
+    wide.mockImplementation(function (this: HTMLElement) {
+      let sum = 0;
+      for (const el of this.querySelectorAll<HTMLElement>("button, [data-note]"))
+        if (!el.hidden)
+          sum +=
+            el.dataset.note !== undefined
+              ? 100
+              : el.dataset.short === undefined && !("more" in el.dataset)
+                ? 80
+                : 40;
+      return sum;
+    });
+    room.mockReturnValue(80 * 3 + 40 + 40);
+    const more = { label: "More", behind: true };
+    const first = render(
+      <ActionPanel
+        label="Actions"
+        items={[{ note: "+ unsubscribe if offered", yield: true }, ...verbs]}
+        more={more}
+      />,
+    );
+    expect(shown()).toEqual(["Reply", "Later", "Tag", "More"]);
+    expect(screen.getByText("+ unsubscribe if offered").hidden).toBe(true);
+    first.unmount();
+    render(<ActionPanel label="Actions" items={[{ note: "+ unsubscribe" }, ...verbs]} more={more} />);
+    expect(shown()).toEqual(["Reply", "Later", "More"]);
+    expect(screen.getByText("+ unsubscribe").hidden).toBe(false);
+  });
+
   it("keeps all the actions when they fit without an overflow menu", () => {
     room.mockReturnValue(80 * 3);
     render(<ActionPanel label="Actions" items={verbs} more={{ label: "More", behind: false }} />);

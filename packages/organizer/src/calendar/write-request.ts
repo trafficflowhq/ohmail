@@ -10,11 +10,11 @@ import {
   type ProvenRepeats, type ProviderRefusal, type WriteRefusal, type WriteReply, type WriteTarget,
 } from "@ohmail/cal-providers";
 import {
-  CONTINUED_FIELDS, isAttendeeCopy, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writeRowOf, type CalendarWriteContinuation, type CalendarWritePayload, type CalendarWriteRowFacts,
+  CONTINUED_FIELDS, isAttendeeCopy, sharedCalDavCalendar, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writeRowOf, type CalendarWriteContinuation, type CalendarWritePayload, type CalendarWriteRowFacts,
   type ContinuedField,
 } from "@trafficflow/db/calendar";
-import { personalSeriesOf, confirmedDeleteAudience, unscheduledSeriesOf } from "@ohmail/cal-providers/series";
-import { draftRepeatSupported, seriesEditShape } from "@ohmail/cal-providers/repeat-shapes";
+import { personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, wholeSingleEvent } from "@ohmail/cal-providers/series";
+import { draftRepeatSupported, invitedRepeatSupported, seriesEditShape } from "@ohmail/cal-providers/repeat-shapes";
 import { timeOfKey } from "./map.js";
 
 type Act = CalendarWritePayload["act"];
@@ -265,8 +265,9 @@ export function writeCallOf(o: {
   if (act.kind === "calendar_event_create") {
     const draft = draftOf(act.event, o.organizer);
     if (draft === null) return { kind: "refuse", reason: "content_refused" };
-    const unsupported = act.repeatSelected && draft.rule !== null && o.continuation === undefined
-      ? !draftRepeatSupported(o.place, draft.rule, draft.start, o.zones, o.now)
+    // An accepted invitation's series is held to the shapes the editor writes, like a rule a person selected.
+    const unsupported = (act.repeatSelected || act.invitationMessageId !== undefined) && draft.rule !== null && o.continuation === undefined
+      ? !(act.repeatSelected ? draftRepeatSupported : invitedRepeatSupported)(o.place, draft.rule, draft.start, o.zones, o.now)
       : unproven(draft.rule, draft.start);
     if (unsupported) return { kind: "refuse", reason: "repeat_unsupported" };
     if (o.continuation === undefined) {
@@ -278,9 +279,9 @@ export function writeCallOf(o: {
     if (caldav && source.partial) return { kind: "refuse", reason: "read_only" };
     if (from.personalSeries && (!o.place?.startsWith("caldav:") || !personalSeriesOf(source.original))) return { kind: "refuse", reason: "version_stale" };
     // A new series goes out under the series' own organizer. An attendee copy cannot be carried on.
-    if (isAttendeeCopy(source, o.owners, o.access) ||
+    if (isAttendeeCopy(source, o.owners, o.access, caldav ? "caldav" : undefined) ||
       (sharedCopyNeedsProtection(source, o.owners, o.access) &&
-        !(caldav && from.confirmed && unscheduledSeriesOf(source.original, o.zones)))) return { kind: "refuse", reason: "read_only" };
+        !(caldav && from.confirmed && sharedSeriesOf(source.original, o.zones)))) return { kind: "refuse", reason: "read_only" };
     const cut = timeOfKey(from.at);
     if (draft.rule === null || cut === null) return { kind: "refuse", reason: "content_refused" };
     if (source.versionTag === null || source.versionTag === "") return { kind: "refuse", reason: "version_unknown" };
@@ -304,8 +305,9 @@ export function writeCallOf(o: {
   if (personal && (!o.place?.startsWith("caldav:") || o.event.myAnswer !== null || !personalSeriesOf(o.event.original))) return { kind: "refuse", reason: "version_stale" };
   // What the door refuses on this row as it stands is not sent either: a row recorded before a check of the door's. An attendee copy takes
   // only the account's answer.
-  const unscheduled = seriesEdit && caldav && o.access === "writer" && unscheduledSeriesOf(o.event.original, o.zones);
-  const why = writeActRefusal(o.event, act, o.event.changedDays, o.owners, o.access, o.exception !== undefined, unscheduled);
+  const unscheduled = seriesEdit && caldav && o.access === "writer" && sharedSeriesOf(o.event.original, o.zones);
+  const why = writeActRefusal(o.event, act, o.event.changedDays, o.owners, o.access, o.exception !== undefined, unscheduled,
+    caldav ? "caldav" : undefined);
   if (why !== null) return { kind: "refuse", reason: why.word };
   // A series is written only where its own repeat, from its own start, is a shape the provider was proven to keep.
   const stored = writeRowOf(o.event) === "series" ? parseRRule(o.event.repeatRule!) : null;
@@ -347,9 +349,12 @@ export function writeCallOf(o: {
   const deleteAudience = act.kind === "calendar_event_delete" && o.base === o.event.versionTag
     ? (o.seriesCancellation && act.scope.kind === "record" && stored && (o.place === "google" || o.place === "microsoft") ? (act.audience ?? null) : confirmedDeleteAudience(o.place, { ...o.event, unchangedSeries: o.event.changedDays === 0 }, stored !== null, act.scope, act.audience, o.zones))
     : null;
+  // A single event on a shared CalDAV calendar the account writes is removed on the calendar's access.
+  const sharedRemoval = act.kind === "calendar_event_delete" && act.audience === undefined && o.base === o.event.versionTag &&
+    sharedCalDavCalendar(o.access, caldav ? "caldav" : undefined) && wholeSingleEvent(o.event.original);
   const checkCancellation = act.kind === "calendar_event_delete" && o.cancellationAttempted === true
     && o.place?.startsWith("caldav:") === true && o.base !== o.event.versionTag;
-  if (act.kind === "calendar_event_delete" && deleteAudience === null && !checkCancellation) {
+  if (act.kind === "calendar_event_delete" && deleteAudience === null && !checkCancellation && !sharedRemoval) {
     return { kind: "refuse", reason: "version_stale" };
   }
   const target: WriteTarget = {

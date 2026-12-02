@@ -251,17 +251,27 @@ export interface NewDeviceSignInData {
   /** Deep link to the app's device list — informational, changes nothing by itself. */
   devicesUrl: string;
   supportEmail: string;
+  /** The account's language; English when unset. */
+  locale?: MailLocale;
 }
 
-/** English only: nothing sends it yet, and its German is written the day a caller is wired. */
 function newDeviceSignIn(d: NewDeviceSignInData): MailDoc {
+  const lang = loc(d.locale);
+  const de = lang === "de";
   const url = safeUrl(d.devicesUrl);
   return {
-    lang: "en",
-    subject: "New sign-in to your ohmail account",
-    title: "A new device signed in.",
-    preheader: "A new device signed in. It had not signed in to your ohmail account before.",
-    blocks: [
+    lang,
+    subject: de ? "Neue Anmeldung bei deinem ohmail-Konto" : "New sign-in to your ohmail account",
+    title: de ? "Ein neues Gerät hat sich angemeldet." : "A new device signed in.",
+    preheader: de ? "Ein neues Gerät hat sich bei deinem ohmail-Konto angemeldet." : "A new device signed in. It had not signed in to your ohmail account before.",
+    blocks: de ? [
+      p("Es hatte sich zuvor noch nicht bei deinem ohmail-Konto angemeldet."),
+      { facts: [["Gerät", d.device], ["IP-Adresse", d.ip], ["Zeit", d.at]] },
+      p("Warst du das, ist nichts zu tun."),
+      p("Warst du es nicht, öffne ohmail selbst und gehe zu Einstellungen › Geräte (", { link: url, href: url },
+        "). Melde das Gerät dort ab und ersetze deinen zweiten Faktor."),
+      strong(NEVER.de),
+    ] : [
       p("It had not signed in to your ohmail account before."),
       { facts: [["Device", d.device], ["IP address", d.ip], ["Time", d.at]] },
       p("If that was you, there is nothing to do."),
@@ -269,7 +279,7 @@ function newDeviceSignIn(d: NewDeviceSignInData): MailDoc {
         "). Sign that device out there, and replace your second factor."),
       strong(NEVER.en),
     ],
-    footer: [human("en", d.supportEmail), line(COMPANY.en)],
+    footer: [human(lang, d.supportEmail), line(COMPANY[lang])],
   };
 }
 

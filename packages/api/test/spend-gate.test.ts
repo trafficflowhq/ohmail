@@ -231,6 +231,8 @@ const UNAUTHENTICATED = [
   // clock and the window it looks back over — and by nothing on the wire, since the request
   // carries no body, no query and no path parameter at all.
   "GET /internal/unsubscribe/drain",
+  // Gmail's "Sign in with Google" bounce, on the Microsoft callback's reasoning below.
+  "GET /mail/oauth/google/callback",
   // Cloud 0009 — THE OAuth REDIRECT BOUNCE, and the one entry on this list that is
   // `unauthenticated` because it CANNOT be anything else rather than because its authority is a
   // shared secret. `tf_session` is `SameSite=Strict`, so the browser withholds it on the cross-site
@@ -489,6 +491,8 @@ const READ = [
   "GET /folders/:id/summary",
   "GET /kb",
   "GET /kb/:id",
+  // Gmail's capability read, the Outlook door's twin below: one deployment fact, reachable unverified.
+  "GET /mail/oauth/google/availability",
   "GET /mailboxes",
   "GET /mailboxes/:id",
   // The waiting filings of the caller's own mailbox: one grouped read of stored rows, no dial.
@@ -993,11 +997,13 @@ describe("the route table declares what every handler causes", () => {
     // 267 -> 268: `POST /pair/handoff` (mail 0209), a phone app's handoff of its sign-in to its sibling. `ceremony`,
     // so it joins `CEREMONY` and this total together and the gated remainder is unchanged.
     // 268 -> 270: the two password recovery routes are both ceremonies.
+    // 270 -> 274: Gmail's "Sign in with Google", the Microsoft door's four: start and complete `work`
+    // (gated), the callback `unauthenticated` and the availability `read` (both exempt, as Microsoft's).
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(270);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(274);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)

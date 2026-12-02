@@ -578,6 +578,11 @@ export const DE: Deck = {
   quotaWaiting: "Gesendet-Kopien warten, bis dein Mailserver wieder Platz hat.",
   quotaMailboxes: "Postfächer",
   quotaNotNow: "Nicht jetzt",
+  serviceUpdating: "ohmail wird aktualisiert. Neue Mail kommt in ein paar Minuten.",
+  serviceCatchingUpCloud: "ohmail Cloud holt auf. Neue Mail kommt etwas später.",
+  serviceCatchingUpServer: "Dein ohmail-Server holt auf. Neue Mail kommt etwas später.",
+  serviceDelayedCloud: (time: string) => `ohmail Cloud ist seit ${time} verzögert. Wir sind dran.`,
+  serviceDelayedServer: (time: string) => `Dein ohmail-Server ist seit ${time} verzögert.`,
   lateCloudSince: (time: string) => `ohmail Cloud hat seit ${time} keine Mail geprüft`,
   lateServerSince: (time: string) => `Dein Server hat seit ${time} keine Mail geprüft`,
   lateMailboxAuth: "Der Mailserver hat die Anmeldung abgelehnt",
@@ -2731,8 +2736,11 @@ export const DE: Deck = {
     "Das Speichern ersetzt die Einstellungen im Postfach innerhalb weniger Minuten durch die dieses ohmail. Solange dieses ohmail keine eigenen hat, behält das Postfach sie.",
   pfiReplacedTitle: "Die Einstellungen dieses ohmail gehen innerhalb weniger Minuten ins Postfach.",
   seedTitle: (n: number) => `Du hast ${n === 1 ? "1 Person" : `${n} Leuten`} geschrieben.`,
+  seedTitleMore: (n: number) => `Du hast ${n === 1 ? "1 weiteren Person" : `${n} weiteren Leuten`} geschrieben.`,
+  seedLedeMore: "Gefunden in gesendeten Mails, die nach deiner letzten Antwort dazugekommen sind. Ihre Mails können direkt in deine Ohbox statt in den Screener.",
   seedLede:
-    "Jemandem zu schreiben ist das deutlichste Zeichen, dass du eine Antwort willst. Alle unten angehakten kommen von jetzt an in deine Ohbox. Nimm den Haken weg bei allen, die du lieber screenen willst.",
+    "Du hast diesen Leuten geschrieben. Ihre Mails kommen direkt in deine Ohbox statt in den Screener. Nimm den Haken weg bei allen, die du lieber screenen willst.",
+  seedLaterLine: "Nicht jetzt: Sie bleiben vorerst im Screener.",
   seedTruncated: (scanned: number) =>
     `Gelesen aus deinen ${scanned} neuesten gesendeten Nachrichten. Wem du davor geschrieben hast, landet weiter im Screener, wenn er sich wieder meldet.`,
   seedFilterPlaceholder: "Jemanden finden …",
@@ -2746,7 +2754,7 @@ export const DE: Deck = {
   seedExcludedOwn: "eine deiner eigenen Adressen",
   seedWillDo: (n: number) =>
     `Das legt eine Regel für ${n === 1 ? "die 1 angehakte Person" : `die ${n} angehakten Personen`} an. Was von ihnen im Screener wartet, kommt in deine Ohbox; der Rest deiner Mails bleibt, wo dein Mailserver ihn hat.`,
-  seedConfirm: (n: number) => `${n === 1 ? "1 Person" : `${n} Leute`} durchlassen`,
+  seedConfirm: (n: number) => `${n} in die Ohbox lassen`,
   seedConfirming: "Wird gespeichert …",
   seedLater: "Nicht jetzt",
   seedNothingToDecide: "In deinen gesendeten Mails wartet niemand auf eine Entscheidung.",

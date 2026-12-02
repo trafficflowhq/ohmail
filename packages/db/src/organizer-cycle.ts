@@ -1,4 +1,4 @@
-import { max, sql } from "drizzle-orm";
+import { desc, max, sql } from "drizzle-orm";
 
 import { workerHeartbeats } from "./schema-cloud.js";
 import { DEFAULT_ALERT_THRESHOLDS } from "./alerts.js";
@@ -19,6 +19,11 @@ export interface OrganizerStanding {
   behind: boolean;
   /** Since when: the last pass that finished, or null when none is on record. */
   since: string | null;
+  /**
+   * When the worker last handed its shard back by itself (a release, a restart), or null while a
+   * worker holds it. A stop on purpose, never a crash: a worker that dies writes nothing.
+   */
+  stoppedAt: string | null;
 }
 
 /**
@@ -59,12 +64,21 @@ export async function readOrganizerStanding(db: Tx, now: Date = new Date()): Pro
         .mapWith(workerHeartbeats.startedAt),
     })
     .from(workerHeartbeats);
+  // The newest row alone, its flag and its pulse together: a surrender writes `leader = false` with
+  // a fresh pulse (`clearHeartbeat`), a crash leaves `leader = true` behind, and a shard that was
+  // handed back long ago never outvotes one that is running.
+  const [newest] = await db
+    .select({ leader: workerHeartbeats.leader, beatAt: workerHeartbeats.beatAt })
+    .from(workerHeartbeats)
+    .orderBy(desc(workerHeartbeats.beatAt))
+    .limit(1);
   const cycleAt = row?.cycleAt ?? null;
   const since = cycleAt === null ? null : cycleAt.toISOString();
   return {
     lastCycleAt: since,
     behind: fetchingBehind({ beatAt: row?.beatAt ?? null, movedAt: row?.movedAt ?? null }, now),
     since,
+    stoppedAt: newest !== undefined && !newest.leader ? newest.beatAt.toISOString() : null,
   };
 }
 

@@ -734,6 +734,8 @@ export function ownAddressesOf(facts: readonly Pick<MailboxFacts, "address" | "a
 }
 
 export interface MailboxFacts {
+  /** One deployment-wide worker status, the same on every row, when the API supplied it. Null or absent: this server does not say. */
+  service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null;
   /**
    * WHICH mailbox this is — added for the From seam, NOT for the ladder.
    *
@@ -1560,6 +1562,8 @@ export type MailStateKey =
 
 export interface MailState {
   key: MailStateKey;
+  /** Account-level service status, when the deployment supplied one. */
+  serviceState?: "updating" | "catching_up" | "delayed";
   /**
    * Does this state's copy depend on ELAPSED TIME rather than on a mirror change?
    *
@@ -2258,6 +2262,11 @@ function climb(input: MailStateInputs): MailState {
   // sentence turns to its day form by time alone.
   const immediate = live.find((m) => m.status === "error" && mailboxErrorNeedsAction(m));
   if (immediate) return mailboxFailureState(immediate, now, mirrored);
+  /* Read off any row, a disabled one too: it is the account's fact, never the first mailbox's. */
+  const service = mailboxes.find((m) => m.service != null)?.service ?? null;
+  if (service !== null && service.state !== "ok") {
+    return { ...QUIET, key: "behind", clock: true, asOf: service.since, serviceState: service.state, count: mirrored };
+  }
   const late = fetchingLate(live);
   if (late) {
     const mailboxId = live.find((m) => m.fetching?.behind === true && m.fetching.since === late.since)?.id;

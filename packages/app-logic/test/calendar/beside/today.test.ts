@@ -174,6 +174,18 @@ describe("coming up with one person", () => {
     expect(todayRowsOf(answered, now(8 * 60))[0]?.toAnswer).toBe(false);
   });
 
+  it("does not mark an event on a shared calendar the account writes as waiting for an answer", () => {
+    const invited = shown([
+      event("on-shared", "On the shared calendar", "20261116T090000", "20261116T100000", {
+        organizer: { address: "petra@studio.test", name: null },
+        myAnswer: "none",
+      }),
+    ]);
+    expect(todayRowsOf(invited, now(8 * 60))[0]?.toAnswer).toBe(true);
+    const shared = invited.map((o) => ({ ...o, calendar: { ...o.calendar, access: "writer" as const } }));
+    expect(todayRowsOf(shared, now(8 * 60))[0]?.toAnswer).toBe(false);
+  });
+
   it("lists nothing for an address no event names", () => {
     expect(comingUpOf(shown(events), "nobody@studio.test", 3, now(10 * 60))).toEqual([]);
   });

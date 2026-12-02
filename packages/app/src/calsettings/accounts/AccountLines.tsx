@@ -19,6 +19,7 @@ import { CalendarLine } from "../../calsetup/index.js";
 import { checkNeedsWord } from "../../calendar/check.js";
 import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
 import { useWhen } from "../when.js";
+import { CalendarColourMenu } from "../../calendar/CalendarColourMenu.js";
 
 export interface AccountLinesProps {
   readonly account: CalendarAccount;
@@ -34,7 +35,7 @@ export interface AccountLinesProps {
 }
 
 /** A calendar's menu and its rename, one open at a time. */
-type Open = { readonly id: string; readonly as: "menu" | "rename" } | null;
+type Open = { readonly id: string; readonly as: "menu" | "rename" | "colour" } | null;
 
 function AccountCheck({ check }: { check: () => Promise<unknown> }) {
   const t = useText("calsettings");
@@ -166,21 +167,67 @@ export function AccountLines({
         />
       )}
       {opened && setCalendar !== "none" ? (
-        <CalendarMenu
+        <CalendarActionMenu
           calendar={opened}
+          open={open!}
           anchor={anchor}
-          renaming={open?.as === "rename"}
-          rename={() => setOpen({ id: opened.id, as: "rename" })}
-          close={() => setOpen(null)}
-          setName={(name) => void said(setCalendar(opened.id, { name }), "notSaved")}
-          newEventsHere={
-            saveNewEvents === "none" || !writable.includes(opened)
-              ? null
-              : { on: opened.id === newEvents, set: () => saveNewEvents(opened.id) }
-          }
+          setOpen={setOpen}
+          setCalendar={setCalendar}
+          said={said}
+          newEvents={newEvents}
+          writable={writable}
+          saveNewEvents={saveNewEvents}
         />
       ) : null}
     </>
+  );
+}
+
+function CalendarActionMenu({
+  calendar,
+  open,
+  anchor,
+  setOpen,
+  setCalendar,
+  said,
+  newEvents,
+  writable,
+  saveNewEvents,
+}: {
+  readonly calendar: CalendarRecord;
+  readonly open: Exclude<Open, null>;
+  readonly anchor: RefObject<HTMLButtonElement | null>;
+  readonly setOpen: (open: Open) => void;
+  readonly setCalendar: Exclude<CalendarSetupPort["setCalendar"], "none">;
+  readonly said: (done: Promise<unknown>, failed: string) => void;
+  readonly newEvents: string | null;
+  readonly writable: readonly CalendarRecord[];
+  readonly saveNewEvents: ((calendarId: string) => void) | "none";
+}) {
+  if (open.as === "colour")
+    return (
+      <CalendarColourMenu
+        calendar={calendar}
+        anchor={anchor}
+        close={() => setOpen(null)}
+        onChange={(color) => void said(setCalendar(calendar.id, { color }), "notSaved")}
+      />
+    );
+  return (
+    <CalendarMenu
+      calendar={calendar}
+      anchor={anchor}
+      renaming={open.as === "rename"}
+      rename={() => setOpen({ id: calendar.id, as: "rename" })}
+      colour={() => setOpen({ id: calendar.id, as: "colour" })}
+      close={() => setOpen(null)}
+      setName={(name) => void said(setCalendar(calendar.id, { name }), "notSaved")}
+      newEventsHere={
+        saveNewEvents === "none" || !writable.includes(calendar)
+          ? null
+          : { on: calendar.id === newEvents, set: () => saveNewEvents(calendar.id) }
+      }
+    />
   );
 }
 
@@ -220,6 +267,7 @@ interface CalendarMenuProps {
   readonly children?: ReactNode;
   readonly renaming: boolean;
   readonly rename?: () => void;
+  readonly colour?: () => void;
   readonly close: () => void;
   readonly setName: (name: string) => void;
   /** Where new events go; null where it cannot be set here. */
@@ -234,6 +282,7 @@ export function CalendarMenu({
   children,
   renaming,
   rename,
+  colour,
   close,
   setName,
   newEventsHere,
@@ -269,6 +318,11 @@ export function CalendarMenu({
       ) : (
         <>
           {children}
+          {colour ? (
+            <MenuItem icon="tags" onPress={colour}>
+              {t("accounts.colour")}
+            </MenuItem>
+          ) : null}
           {rename ? (
             <MenuItem icon="write" onPress={rename}>
               {t("accounts.rename")}

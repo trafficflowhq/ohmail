@@ -72,4 +72,27 @@ describe("bindWorker", () => {
     expect(bindingOf(store)).toBeUndefined();
     expect(bindingOf(binding.roster)?.account).toBeNull();
   });
+
+  it("serializes one account's transactions without sharing its mailbox handle", async () => {
+    let active = 0;
+    let peak = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const fakePool = {
+      transaction: async (fn: (tx: object) => unknown) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await fn({});
+      await held;
+      active -= 1;
+      },
+    } as unknown as OwnedDb["db"];
+    const pair = bindWorker(fakePool).forAccount(A);
+    const first = pair.db.transaction(async () => undefined);
+    const second = pair.db.transaction(async () => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(peak).toBe(1);
+    release();
+    await Promise.all([first, second]);
+  });
 });

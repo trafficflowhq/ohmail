@@ -4920,7 +4920,7 @@ export function MessageBody({
     const root = doc.documentElement;
     const reader = root.hasAttribute("data-ohmail-reader");
     const frameStyle = reader || frame.closest(".oh-message[data-unread]") ? getComputedStyle(frame) : null;
-    const inset = frameStyle === null ? "" : frameStyle.getPropertyValue("--ohmail-unread-paper-inset") ||
+    const inset = frameStyle === null ? "" : frameStyle.getPropertyValue("--ohmail-paper-pad") ||
       (reader ? frameStyle.getPropertyValue("--sheet-pad") : "");
     if (inset !== root.style.getPropertyValue("--ohmail-paper-inset")) {
       root.style.setProperty("--ohmail-paper-inset", inset);

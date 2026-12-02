@@ -1,0 +1,21 @@
+Subject: Neue Anmeldung bei deinem ohmail-Konto
+
+ohmail.
+
+Ein neues Gerät hat sich angemeldet.
+
+Es hatte sich zuvor noch nicht bei deinem ohmail-Konto angemeldet.
+
+Gerät: Unknown device
+IP-Adresse: unknown
+Zeit: 1 August 2026, 09:05 UTC
+
+Warst du das, ist nichts zu tun.
+
+Warst du es nicht, öffne ohmail selbst und gehe zu Einstellungen › Geräte (https://app.ohmail.app/settings/devices). Melde das Gerät dort ab und ersetze deinen zweiten Faktor.
+
+Wir fragen dich nie per Mail nach einem Code, einem Passwort oder einem Wiederherstellungscode.
+
+--
+Schreib an support@ohmail.app, und ein Mensch antwortet.
+TrafficFlow GmbH, Zürich, Schweiz

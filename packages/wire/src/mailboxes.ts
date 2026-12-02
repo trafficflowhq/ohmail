@@ -24,6 +24,13 @@ export interface FetchingDTO {
   since: string | null;
 }
 
+/** One deployment-wide status for the account, independent of any mailbox row. */
+export interface MailboxServiceStatusDTO {
+  state: "ok" | "updating" | "catching_up" | "delayed";
+  since: string | null;
+  until: string | null;
+}
+
 export interface MailboxDTO {
   /**
    * Organizer or reader — what THIS install is to this mailbox (mail 0083). `'reader'` means

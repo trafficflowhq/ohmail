@@ -54,9 +54,12 @@ export interface FolderShelfProps {
   onOpen?: (id: string) => void;
   /** A folder's own menu was asked for (a right click, the menu key): which folder, and where the pointer is. */
   onMenu?: (id: string, at: { x: number; y: number }, opener: HTMLElement) => void;
-  /** The fold that opens the rest: its name, its name with the unread mail it hides, that count, whether it stands. */
+  /**
+   * The line under the folders that shows every folder and then fewer again: its name, its name with the unread mail
+   * it hides, that count, whether every folder stands. Left out where the rail lists every folder anyway.
+   */
   all?: { name: string; label: string; count?: string; expanded: boolean; onToggle?: () => void };
-  /** The open fold. */
+  /** Every folder as its tree, where it stands: above the line that shows fewer. */
   children?: ReactNode;
 }
 
@@ -115,6 +118,7 @@ export function FolderShelf(props: FolderShelfProps) {
             );
           })
         : null}
+      {expanded ? children : null}
       {expanded && all ? (
         <span className="oh-foldershelf-all">
           <RailEntry
@@ -128,7 +132,6 @@ export function FolderShelf(props: FolderShelfProps) {
           </RailEntry>
         </span>
       ) : null}
-      {expanded ? children : null}
     </div>
   );
 }

@@ -79,7 +79,7 @@ export async function pressConfirm(
 ): Promise<ReviewPhase | null> {
   const locked = new Set(review.candidates.filter((c) => c.alreadyDecided).map((c) => c.address));
   try {
-    await confirmSeed(session, [...ticks].filter((a) => !locked.has(a)), key);
+    await confirmSeed(session, [...ticks].filter((a) => !locked.has(a)), key, review.readAt);
     return null;
   } catch (err) {
     return { state: "ready", review, error: err instanceof SeedRefused && err.said !== null ? err.said : undefined };

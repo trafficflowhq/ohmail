@@ -70,6 +70,9 @@ import { adminOAuthRoutes } from "./admin-oauth.js";
  * and not two; `mailbox-oauth.ts`'s header states why the callback cannot do the work (the
  * `SameSite=Strict` session cookie is withheld on a cross-site top-level navigation). */
 import { mailboxOAuthRoutes } from "./mailbox-oauth.js";
+/* Gmail and Google Workspace by "Sign in with Google": the same three steps with Google's client. HOSTED
+ * ONLY: the managed host arms it (`deps.googleMail`); `routes/self-host.ts` does not name it. */
+import { googleMailOAuthRoutes } from "./mail-oauth-google.js";
 /* Which provider hosts a domain's mail, from DNS alone, for the connect forms to pre-fill. HOSTED
  * ONLY: `routes/local.ts` does not name it. */
 import { mailboxDiscoverRoutes } from "./mailbox-discover.js";
@@ -229,6 +232,7 @@ export const apiRoutes: Route[] = [
   ...pushRoutes,
   ...mailboxRoutes,
   ...mailboxOAuthRoutes,
+  ...googleMailOAuthRoutes,
   ...mailboxDiscoverRoutes,
   ...rulesRoutes,
   ...messageRoutes,
