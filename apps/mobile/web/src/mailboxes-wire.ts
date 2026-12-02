@@ -54,16 +54,24 @@ export function phoneMailboxWires(bridge: Bridge, scope: string, standalone: boo
   const connect: ConnectWire = {
     probe: NONE,
     connect: async () => NO_ANSWER,
-    async edit(mailboxId, { imap, smtp }) {
-      function open(leg: typeof imap): PhoneServerPatch {
+    async edit(mailboxId, { imap, smtp, displayName }) {
+      function open(leg: NonNullable<typeof imap>): PhoneServerPatch {
         const { host, port, user, pass } = leg;
         return { host, port, user, pass: reveal(pass) };
       }
       try {
-        const answer = await bridge.request("phone.mailbox", {
-          do: "edit", mailboxId, patch: { imap: open(imap), ...(smtp ? { smtp: open(smtp) } : {}) },
-        });
-        return answer.edited ?? NO_ANSWER;
+        // A name-only edit dials no server: the sender name has its own phone channel.
+        if (imap !== undefined) {
+          const answer = await bridge.request("phone.mailbox", {
+            do: "edit", mailboxId, patch: { imap: open(imap), ...(smtp ? { smtp: open(smtp) } : {}) },
+          });
+          if (answer.edited === undefined) return NO_ANSWER;
+          if (displayName === undefined || !answer.edited.ok) return answer.edited;
+        } else if (displayName === undefined) {
+          return NO_ANSWER;
+        }
+        const named = await bridge.request("phone.name", { do: "save", mailboxId, name: displayName });
+        return named.name === undefined ? NO_ANSWER : { ok: true, value: null };
       } catch {
         return NO_ANSWER;
       }
