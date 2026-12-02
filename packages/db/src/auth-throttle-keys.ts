@@ -55,6 +55,18 @@ export function throttleKeysFor(keyProvider: ThrottleKeyProvider): ThrottleKeys 
   return keys;
 }
 
+/** The same address-key vocabulary under a specific loaded KEK version. */
+export function throttleKeysForVersion(
+  keyProvider: ThrottleKeyProvider & { deriveSubkeyForVersion?: (version: number, info: string) => Buffer },
+  version: number,
+): ThrottleKeys {
+  if (keyProvider.deriveSubkeyForVersion === undefined) {
+    if (version !== 1) throw new Error(`key version ${version} is unavailable for keyed identifiers`);
+    return throttleKeysFor(keyProvider);
+  }
+  return throttleKeys({ deriveSubkey: (info) => keyProvider.deriveSubkeyForVersion!(version, info) });
+}
+
 /** Key prefixes. Every key naming an address is `<prefix><address hash>…`; the rest name a user id. */
 export const THROTTLE_PREFIX = {
   /** The hard lock, per (address, client): `pw:<hA>:<hC>`. */

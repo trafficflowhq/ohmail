@@ -22,6 +22,10 @@ export interface KeyProvider {
    * keyed on one accepts by name (the auth throttle resets one window).
    */
   deriveSubkey(info: string): Buffer;
+  /** A purpose subkey under a loaded KEK version, for durable keyed identifiers. */
+  deriveSubkeyForVersion?(version: number, info: string): Buffer;
+  /** Every KEK version still loaded by this process, oldest first. */
+  loadedKeyVersions?(): readonly number[];
 }
 
 interface Envelope {
@@ -94,6 +98,14 @@ export class StaticKeyProvider implements KeyProvider {
 
   deriveSubkey(info: string): Buffer {
     return Buffer.from(hkdfSync("sha256", this.kek(this.current), Buffer.alloc(0), info, 32));
+  }
+
+  deriveSubkeyForVersion(version: number, info: string): Buffer {
+    return Buffer.from(hkdfSync("sha256", this.kek(version), Buffer.alloc(0), info, 32));
+  }
+
+  loadedKeyVersions(): readonly number[] {
+    return [...this.keks.keys()].sort((a, b) => a - b);
   }
 
   private kek(version: number): Buffer {

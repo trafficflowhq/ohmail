@@ -511,6 +511,7 @@ function authHintRefusal(hint: AuthHint): Refusal {
     case "invalid": return refuse("standaloneAuthInvalid", preset.label, account);
     case "web_login": return refuse("standaloneAuthWebLogin", preset.label, account);
     case "imap_disabled": return refuse("standaloneAuthImapDisabled", preset.label, account);
+    case "workspace_blocked": return refuse("standaloneAuthWorkspaceBlocked", preset.label, account);
   }
 }
 

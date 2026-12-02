@@ -1,4 +1,5 @@
 import { accountOfMessage } from "@trafficflow/db";
+import { createHash, createHmac } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -10,7 +11,7 @@ import {
 } from "@trafficflow/db";
 import {
   accountLifecycleNotices, attachmentStaging, claimRefundObligations, creditRefundObligations,
-  pruneErasedNotices, schema,
+  authEvents, googleMailSignInsUsed, pruneErasedNotices, schema,
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { ERASED_REFRESH_KEEP_DAYS } from "../../db/src/erased-bearers.js";
@@ -90,6 +91,26 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     db = brandDialect(drizzle(client, { schema }), "pg") as unknown as Db;
   }, 180_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it("tombstones a Gmail seat event without changing the lifetime count", async () => {
+    const seeded = await seedFullAccount(db, "Seat tombstone");
+    await db.update(mailboxes).set({ provider: "gmail", authKind: "password" }).where(eq(mailboxes.id, seeded.mailboxId));
+    const plain = "seat-address@example.test";
+    await db.update(mailboxes).set({ address: plain }).where(eq(mailboxes.id, seeded.mailboxId));
+    const hash = createHash("sha256").update(plain).digest("hex");
+    const keyed = createHmac("sha256", Buffer.alloc(32, 7)).update(JSON.stringify(["address", plain])).digest("hex").slice(0, 32);
+    await db.insert(authEvents).values({ accountId: seeded.accountId, event: `google_mail_seat:v1:${keyed}` });
+    const before = await googleMailSignInsUsed(db);
+
+    await deleteAccount(ctxFor(seeded.accountId, seeded.userId));
+
+    const kept = await db.select({ event: authEvents.event }).from(authEvents)
+      .where(sql`${authEvents.event} like 'google_mail_seat:%'`);
+    expect(kept.some((row) => row.event.includes(hash))).toBe(false);
+    expect(kept.some((row) => row.event === `google_mail_seat:v1:${keyed}`)).toBe(false);
+    expect(kept.some((row) => /^google_mail_seat:erased:[0-9a-f-]{36}$/.test(row.event))).toBe(true);
+    expect(await googleMailSignInsUsed(db)).toBe(before);
+  }, 60_000);
 
   it("erases an account with the FULL synced shape — the path that used to raise 23503", async () => {
     // The regression, stated as the thing that actually happened: an account with mail in it

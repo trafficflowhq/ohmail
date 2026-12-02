@@ -485,6 +485,27 @@ describe("admin reads — an empty production database is a valid answer, not an
     expect(without.alerts.some((a: { kind: string }) => a.kind === "sync_lag"), "control: unstated duty counts it").toBe(true);
   });
 
+  it("the overview counts Gmail sign-ins with Google against the cap where the host sets one", async () => {
+    const { deps, db } = await makeAdminDeps();
+    const [acct] = await db.insert(accounts).values({ name: "Seats" }).returning();
+    const oauthRows = await db.insert(mailboxes).values([
+      { accountId: acct!.id, provider: "gmail", authKind: "oauth", address: "one@gmail.example" },
+      { accountId: acct!.id, provider: "gmail", authKind: "oauth", address: "ONE@gmail.example", status: "disabled" },
+      { accountId: acct!.id, provider: "gmail", authKind: "oauth", address: "two@gmail.example", status: "disabled" },
+      { accountId: acct!.id, provider: "gmail", authKind: "password", address: "app@gmail.example" },
+      { accountId: acct!.id, provider: "outlook", authKind: "oauth", address: "ms@outlook.example" },
+    ]).returning({ id: mailboxes.id, provider: mailboxes.provider, authKind: mailboxes.authKind });
+    await db.insert(mailboxCredentials).values(oauthRows.filter((row) => row.provider === "gmail" && row.authKind === "oauth").map((row) => ({
+      mailboxId: row.id, accountId: acct!.id, transport: "imap", secretEnc: "sealed-refresh-token", keyVersion: 1,
+      meta: { authType: "oauth2" },
+    })));
+    const googleMail = { clientId: "c", clientSecret: "s", redirectUri: "https://api.example.test/cb", onboarding: true };
+    const counted = await (await H(staff("/admin/overview"), { ...deps, admin: ADMIN, googleMail: { ...googleMail, seatCap: 100 } })).json();
+    expect(counted.gmailSignIn).toEqual({ used: 2, cap: 100, warnAt: 80 });
+    const uncounted = await (await H(staff("/admin/overview"), { ...deps, admin: ADMIN, googleMail })).json();
+    expect(uncounted.gmailSignIn).toBeNull();
+  });
+
   it("the account page shows staff a mailbox's organizer role and holder kind, never the machine name", async () => {
     // E-ADMIN-NO-ORGANIZER-ROLE, read back: support must see a mailbox is read, not organized.
     const { deps, db } = await makeAdminDeps();

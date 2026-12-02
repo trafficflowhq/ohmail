@@ -2,7 +2,7 @@
  * A PROVIDER'S OWN SIGN-IN, as the form reads it. Which tile signs in is a row of data, and whether it does here is
  * what the shell answered: unread is shut.
  */
-import type { SignInDoor, SignInProvider, SignInWays } from "./types.js";
+import type { SignInDoor, SignInGate, SignInProvider, SignInWays } from "./types.js";
 
 /** The provider whose sign-in connects a tile, by the tile's id. Another provider is another row. */
 export const SIGN_IN_OF_PRESET: Readonly<Record<string, SignInProvider>> = Object.freeze({
@@ -17,6 +17,24 @@ export const PRESET_OF_SIGN_IN: Readonly<Record<SignInProvider, string>> = Objec
 });
 
 const SHUT: SignInDoor = Object.freeze({ redirect: false, device: false });
+
+/**
+ * THE TILES WHOSE PASSWORD WAY COMES FIRST: their own sign-in stands below it, as the second way. Gmail's App Password
+ * is the way for everyone; Google's sign-in is limited where the server says so (`SignInDoor.gate`).
+ */
+export const PASSWORD_FIRST: ReadonlySet<string> = new Set(["gmail"]);
+
+/**
+ * The provider's own sign-in under a new connection's password fields, where the tile's provider runs one here: who
+ * may start it (`open`, `paid_plan`, `admin_required` or `full`), or `null` where it is not run here at all.
+ */
+export function newSignInGate(preset: string | null, ways: SignInWays): SignInGate | null {
+  const provider =
+    preset === null || !Object.hasOwn(SIGN_IN_OF_PRESET, preset) ? undefined : SIGN_IN_OF_PRESET[preset];
+  if (provider === undefined) return null;
+  const door = doorOf(ways, provider);
+  return door.redirect ? (door.gate ?? "open") : null;
+}
 
 /** Every door shut: what a form holds until the shell's answer is read, and whenever it could not be. */
 export const WAYS_SHUT: SignInWays = Object.freeze({ microsoft: SHUT, google: SHUT });
@@ -43,6 +61,32 @@ export function wayOf(
   const door = doorOf(ways, provider);
   if (door.redirect === true) return { provider, by: "redirect" };
   return door.device === true && runsCode ? { provider, by: "code" } : null;
+}
+
+/**
+ * A NEW CONNECTION'S WAYS IN: how the tile connects (`way`, null for the password fields), the tile's own sign-in
+ * under the password fields where the password way is taken (`instead`: what a refused password is answered by, and
+ * only where a new one may start here), and who may start it (`gate`, drawn under the fields). A password-first tile
+ * (Gmail) starts on the password as if it had been chosen.
+ */
+export function newWaysOf(
+  preset: string | null,
+  ways: SignInWays,
+  runsCode: boolean,
+  choseAppSecret: boolean,
+): {
+  readonly way: ReturnType<typeof wayOf>;
+  readonly instead: ReturnType<typeof wayOf>;
+  readonly gate: SignInGate | null;
+} {
+  const byPassword = choseAppSecret || (preset !== null && PASSWORD_FIRST.has(preset));
+  const gate = newSignInGate(preset, ways);
+  const open = gate === null || gate === "open";
+  return {
+    way: wayOf(preset, ways, runsCode, byPassword),
+    instead: byPassword && open ? wayOf(preset, ways, runsCode, false) : null,
+    gate: byPassword ? gate : null,
+  };
 }
 
 /** The provider's ceremony by code exists on this server, and this form does not run it: it is offered elsewhere. */

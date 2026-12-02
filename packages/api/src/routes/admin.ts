@@ -11,7 +11,11 @@ import {
   type AccountQuery, type AdminDb, type AdminViewer, type ApiHealth, type OverviewSnapshot,
   type StaffAuditAction, type StaffAuditOutcome, type StaffFeedQuery, type StaffList, type StaffRole,
 } from "@trafficflow/services";
-import { DEFAULT_ALERT_THRESHOLDS, alertSchemaReadable, type EvaluateOptions } from "@trafficflow/db/cloud";
+import {
+  DEFAULT_ALERT_THRESHOLDS, GOOGLE_MAIL_SIGN_IN_WARN_AT, alertSchemaReadable, googleMailSignInsUsed,
+  type EvaluateOptions, type GoogleMailSeatKeyProvider,
+} from "@trafficflow/db/cloud";
+import type { Tx } from "@trafficflow/db";
 import { presentsSecret, secretRouteJson as json } from "../secret-auth.js";
 import { actorOf, listStaffMembers, resolveStaffSession } from "./admin-staff.js";
 import {
@@ -176,7 +180,8 @@ interface StaffReadPolicy {
  * route below rather than through the staff context, whose five keys are a pinned contract.
  */
 async function overview(
-  ctx: StaffContext, parkedAccounts?: EvaluateOptions["parkedAccounts"],
+  ctx: StaffContext, parkedAccounts: EvaluateOptions["parkedAccounts"] | undefined,
+  seatCap: number | undefined, keyProvider: GoogleMailSeatKeyProvider,
 ): Promise<OverviewSnapshot> {
   const now = ctx.now();
   // Sequential on purpose — this was `Promise.all`, and it deadlocked every time: the blind pool
@@ -209,6 +214,10 @@ async function overview(
   // aggregate over fifteen minutes of `platform_signals` on its own index.
   const alertDrivers = schemaReady ? await adminAlertDrivers(ctx.db, now) : [];
   const platformSignals = schemaReady ? await adminPlatformSignals(ctx.db, now) : [];
+  // One more bounded read, sequential for the same reason: three columns of `mailboxes`, all granted.
+  const gmailSignIn = seatCap === undefined ? null : await googleMailSignInsUsed(ctx.db as unknown as Tx, keyProvider)
+    .then((used) => ({ used, cap: seatCap, warnAt: GOOGLE_MAIL_SIGN_IN_WARN_AT }))
+    .catch(() => null);
   return {
     now: now.toISOString(),
     environment: ctx.environment,
@@ -226,6 +235,7 @@ async function overview(
     // flag true.
     alertsUnavailable: !schemaReady,
     alertsUnread: reading.unread,
+    gmailSignIn,
   };
 }
 
@@ -421,7 +431,8 @@ export const adminRoutes: Route[] = [
     // its five-key context and that one bounded capability.
     handler: (req, deps, params) => {
       const parked = deps.admin?.parkedAccounts;
-      return adminRoute("overview", "read.overview", (_req, ctx) => overview(ctx, parked), { roles: "any" })(req, deps, params);
+      const seatCap = deps.googleMail?.seatCap;
+      return adminRoute("overview", "read.overview", (_req, ctx) => overview(ctx, parked, seatCap, deps.keyProvider), { roles: "any" })(req, deps, params);
     },
   },
   {

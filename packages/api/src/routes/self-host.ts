@@ -17,6 +17,7 @@ import { selfHostApprovalRoutes } from "./desktop-approval.js";
 // Exchange Online / Microsoft 365 onboarding (start / bounce / complete / availability). The
 // callback's shape is dictated by the `SameSite=Strict` session cookie; see `mailbox-oauth.ts`.
 import { mailboxOAuthRoutes } from "./mailbox-oauth.js";
+import { googleMailOAuthRoutes } from "./mail-oauth-google.js";
 // The DEVICE-CODE door (RFC 8628) — start + poll. HERE AND NOWHERE ELSE, because this is the only
 // composition whose operator can be told to register a public client of their own and because the
 // hosted deployment already has a redirect URI registered. The hosted table not importing this
@@ -59,6 +60,8 @@ export const selfHostRoutes: Route[] = [
   ...authRoutes.map(withSettingsHandoff),
   ...selfHostApprovalRoutes,
   ...mailboxOAuthRoutes,
+  // Gmail by "Sign in with Google", with the operator's own Google client: 503 until the server arms it.
+  ...googleMailOAuthRoutes,
   /*
    * The device-code door, mounted ONLY here. Both routes are `cost: "work"` — they end in a stored
    * credential and a full sync — and both answer 503 until this server's composition root supplies

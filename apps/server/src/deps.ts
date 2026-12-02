@@ -14,7 +14,7 @@ import {
   accountRows, ACCOUNT_VIEW_RELATIONS, acquireCeilingHandle, SESSION_ACQUIRE_TIMEOUT_MS, makePooledDb, readDbTls, alertHeartbeatFor,
   makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, freshConnectProbe,
   kekRetiredReferences, retiredVersionInUseFault, retiredVersionUnreadFault,
-  adminDbFor, attestStaffDbFault,
+  adminDbFor, attestStaffDbFault, GOOGLE_MAIL_SIGN_IN_CAP,
   type AdminDb, type AlertHeartbeat, type AlertSink, type AttachmentStagingStorage,
   type EntitlementsClient, type FreshConnectReading,
 } from "@trafficflow/db/cloud";
@@ -65,6 +65,16 @@ import { MANAGED_API_ORIGIN, type CustomerMail } from "./settings.js";
 
 /** The mailbox sign-in's callback, exactly as registered in Google's console for the managed service. */
 export const GOOGLE_MAIL_REDIRECT_URI = `${MANAGED_API_ORIGIN}/mail/oauth/google/callback`;
+
+/**
+ * Where Google sends a mailbox sign-in back to. The managed service's one registered callback; on a
+ * self-hosted server the operator's own origin, under the `/api` the bundled proxy hands to the API
+ * (the address an operator registers for their own Google client). `null` without an origin.
+ */
+export function googleMailRedirectUri(flavor: string, appOrigin: string | null | undefined): string | null {
+  if (flavor === "managed") return GOOGLE_MAIL_REDIRECT_URI;
+  return appOrigin ? `${appOrigin}/api/mail/oauth/google/callback` : null;
+}
 import { privateNetworkFetch } from "./settings/private-network-fetch.js";
 import { ensureSetupTokenInvariant } from "./setup-token.js";
 
@@ -847,8 +857,8 @@ export function oauthProvider(cfg: Wiring, db: () => Db): OAuthTokenProvider<Dia
     rotateMailboxOAuthSecret(dialDb, {
       mailboxId, ciphertext: ciphertextEnc, keyVersion, now: new Date(),
     });
-  /* A Google mailbox's sends mint through Google's client, where the managed service has one. */
-  const google = cfg.chosen.flavor === "managed" && cfg.googleMail !== null
+  /* A Google mailbox's sends mint through Google's client, where the server has one. */
+  const google = cfg.googleMail !== null
     ? new GoogleTokenProvider<DialDb>({
       resolveClient: () => ({ clientId: cfg.googleMail?.clientId ?? "", clientSecret: cfg.googleMail?.clientSecret ?? "" }),
       keyProvider: cfg.keyRing.provider,
@@ -1229,13 +1239,15 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
      * back to `defaultOrigin(authConfig)`", and an empty string would make `new URL(path, "")` throw. */
     appOrigin: cfg.origin.appOrigin ?? undefined,
     oauth: rt.oauth,
-    // Gmail by "Sign in with Google", on the managed service alone, at the one callback registered at Google.
-    ...(chosen.flavor === "managed" && cfg.googleMail !== null ? {
+    // Gmail by "Sign in with Google": the managed service at the one callback registered at Google, with
+    // the unverified project's lifetime cap; a self-hosted server with its operator's own client, uncounted.
+    ...(cfg.googleMail !== null && googleMailRedirectUri(chosen.flavor, cfg.origin.appOrigin) !== null ? {
       googleMail: {
         clientId: cfg.googleMail.clientId,
         clientSecret: cfg.googleMail.clientSecret,
-        redirectUri: GOOGLE_MAIL_REDIRECT_URI,
+        redirectUri: googleMailRedirectUri(chosen.flavor, cfg.origin.appOrigin)!,
         onboarding: cfg.googleMail.onboarding,
+        ...(chosen.flavor === "managed" ? { seatCap: GOOGLE_MAIL_SIGN_IN_CAP } : {}),
       },
       revokeGoogleGrant: async (token: string) => {
         const outcome = await revokeGoogleToken({ token, fetch: globalThis.fetch as unknown as FetchLike });

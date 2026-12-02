@@ -54,6 +54,17 @@ async function refusal(run: () => Promise<unknown>): Promise<{ code: string; mes
 }
 
 describe("a password onto a mailbox that signs in with OAuth", () => {
+  it("the create door cannot mint an OAuth row from a body hint", async () => {
+    const db = await makeTestDb();
+    const ctx = await seed(db);
+    const r = await refusal(() => svc.create(ctx, {
+      provider: "gmail", address: "forged@trafficflow.test", authKind: "oauth" as never,
+      imap: { host: "imap.gmail.com", port: 993, secure: true, user: "u", pass: "p" },
+    }, probe().opts));
+    expect(r?.code).toBe("validation_failed");
+    expect(await db.select().from(mailboxes)).toHaveLength(0);
+  });
+
   it("is refused by name before anything is dialled, and the refresh token stays", async () => {
     const db = await makeTestDb();
     const ctx = await seed(db);

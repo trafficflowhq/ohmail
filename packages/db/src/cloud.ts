@@ -452,6 +452,13 @@ export {
   type ConnectAttemptRow, type ConnectDoorWord, type ConnectPreset, type ConnectReason,
 } from "./connect-attempts.js";
 
+/** Gmail by "Sign in with Google", counted against the unverified project's lifetime cap. */
+export {
+  googleMailSignInsUsed, googleMailSignInHeld, googleMailSeatsTakenLocked, recordGoogleMailSignIn,
+  GOOGLE_MAIL_SIGN_IN_EVENT, GOOGLE_MAIL_SIGN_IN_CAP, GOOGLE_MAIL_SIGN_IN_WARN_AT,
+} from "./google-mail-seats.js";
+export type { GoogleMailSeatKeyProvider } from "./google-mail-seats.js";
+
 /* THE SPEND VOCABULARY IS NOT RE-EXPORTED HERE, and the absence is load-bearing.
  *
  * `ledger-source.ts` and `ai-gate-port.ts` are leaves the DESKTOP ENGINE compiles, and the

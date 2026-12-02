@@ -2576,7 +2576,9 @@ export const mailboxes = {
     ),
 
   /** Gmail by "Sign in with Google": the same three steps as Microsoft's, at Google's door. Only `available` crosses. */
-  googleAvailability: () => api<{ available: boolean }>("/mail/oauth/google/availability"),
+  /** `gate`: who may start a new sign-in (paid plans only, or nobody any more); absent from an older server. */
+  googleAvailability: () =>
+    api<{ available: boolean; gate?: "open" | "paid_plan" | "admin_required" | "full" }>("/mail/oauth/google/availability"),
   googleStart: (b: { mailboxId?: string; returnTo?: string } = {}) =>
     api<{ authorizeUrl: string; state: string }>("/mail/oauth/google/start", { method: "POST", body: b }),
   googleComplete: (b: { state: string; code: string }) =>
