@@ -1175,6 +1175,9 @@ async function syncCycleWithin(
   deps: SyncDeps, at: CyclePageCursor,
 ): Promise<SyncCycleOutcome> {
   const { repo, adapter, accountId, mailboxId, classifier, credits, trustedAuthservIds, ohboxPolicy, ohboxBar, screeningCutoff, importHold, storageCap, log } = deps;
+  let cycleSpecialFolders: SpecialFolderMap | undefined;
+  const specialFoldersForCycle = async (): Promise<SpecialFolderMap> =>
+    cycleSpecialFolders ??= await specialFoldersOfCycle(deps);
   // THE CYCLE'S LOOKUP BUDGET, once: every letter this cycle plans, the retry pass's included, spends
   // the same one, so its senders' name servers can hold the cycle that long and no longer.
   const signatures = signaturesForCycle(deps.signatures);
@@ -1386,7 +1389,7 @@ async function syncCycleWithin(
   // is the tail pass's to retry, and must not stop new mail coming in.
   if (deps.fileBeforeWalk === true && !readerMode) {
     try {
-      await reconcileFolders(deps, at, true);
+      await reconcileFolders(deps, at, true, specialFoldersForCycle);
     } catch (err) {
       rethrowRefusal(err);
       log?.warn("filing_before_walk_failed", {
@@ -1842,7 +1845,7 @@ async function syncCycleWithin(
       const parsed = runs !== undefined && raw !== undefined && raw.length > 0 ? await normalizeMime(raw, { log }) : undefined;
       // A plan reads what the letters before it stored: a run they are in is committed first.
       if (open !== null && (parsed === undefined || runMeets(open, parsed, raw!))) await flushRun();
-      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, ...(ownAddresses !== undefined ? { ownAddresses } : {}) }, parsed);
+      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}) }, parsed);
       if (runs !== undefined && parsed !== undefined && runnable(plan)) {
         const run = open ??= { members: [], keys: new Set(), ids: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
         joinRun(run, ch, plan, parsed, newMessageInsertOf(plan.new!, accountId, mailboxId));
@@ -2110,7 +2113,7 @@ async function syncCycleWithin(
 
   // AFTER the cursor writes, and skipped entirely when anything is deferred — see
   // `retryFailedMessages` for both reasons.
-  if (deferred.size === 0) await retryFailedMessages(deps, deadLetters, version, signatures);
+  if (deferred.size === 0) await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle);
 
   // THE SECOND DOOR OUT OF JUNK — refill `junk_filed` husks whose message this scan can see
   // alive in a watched folder (the user moved it back in another client, or the provider
@@ -2280,7 +2283,7 @@ async function syncCycleWithin(
   // like every other refusal, and both production callers read it as a skip.
   let owesMore: boolean;
   try {
-    ({ owesMore } = await reconcileMailbox(deps, at));
+    ({ owesMore } = await reconcileMailbox(deps, at, specialFoldersForCycle));
   } catch (err) {
     if (refusalIsRemoval(err)) {
       log?.info("reconcile_mailbox_removed", {
@@ -2362,6 +2365,7 @@ async function consentPointFor(
 
 async function retryFailedMessages(
   deps: SyncDeps, deadLetters: DeadLetterLedger, version: string, signatures: CycleSignatures | null,
+  specialFoldersForCycle: () => Promise<SpecialFolderMap>,
 ): Promise<void> {
   const { repo, adapter, accountId, mailboxId, classifier, credits, trustedAuthservIds, ohboxPolicy, ohboxBar, screeningCutoff, importHold, storageCap, log } = deps;
   // The retry runs THE SAME two-phase ingest as the ordinary path, so it derives the mode the
@@ -2392,6 +2396,7 @@ async function retryFailedMessages(
     return;
   }
   if (claimed.length === 0) return;
+  const specialFolders = await specialFoldersForCycle();
   // Fold the claim's POST-INCREMENT attempt counts back into the ledger. Without this the
   // in-memory view lags the table by exactly one claim, so `escalated` — which is what `/health`
   // publishes — would report a message as fine on the very cycle that exhausted its third attempt.
@@ -2481,7 +2486,7 @@ async function retryFailedMessages(
       // `own_copy` for a Sent twin of mail we hold.
       try {
         const correspondenceSince = await consentPointFor(deps, readerMode, [change]);
-        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log });
+        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders });
         // THROUGH THE INGEST'S OWN COMMIT DOOR, and never a second fence. `planChange` above ran
         // outside every transaction exactly as the ordinary path's does, so a removal lands in the
         // same gap and this commit needs the same question asked inside the same transaction —
@@ -2616,6 +2621,7 @@ function epochAware(fc: PersistedFolderCursor, observed: string | undefined): Pe
  */
 export async function reconcileMailbox(
   deps: SyncDeps, at: CyclePageCursor = freshCyclePages(),
+  specialFoldersForCycle: () => Promise<SpecialFolderMap> = () => specialFoldersOfCycle(deps),
 ): Promise<{ owesMore: boolean }> {
   /* A reader reconciles flags and nothing else. See {@link SyncDeps.role}. The two halves of this
    * function are the two halves of the reader's entitlement: `reconcileFolders` carries OUR intended
@@ -2627,7 +2633,7 @@ export async function reconcileMailbox(
    * somebody else's mailbox after the handover, the seize-back the lease forbids. Those rows are not
    * lost: the ORGANIZER's own cycle adopts. `reconcileFlags` DOES run — `\Seen` is the one verb that
    * keeps a reader's mirror honest in both directions. */
-  const owesMore = deps.role === "reader" ? false : await reconcileFolders(deps, at);
+  const owesMore = deps.role === "reader" ? false : await reconcileFolders(deps, at, false, specialFoldersForCycle);
   /* The flag queue reports its own backlog, and a READER's counts: this pass runs for a reader by
    * design (`\Seen` is the one verb that keeps its mirror honest), so a reader that has just been
    * handed ten thousand read marks owes outbound intent exactly as an organizer does. The `false`
@@ -2722,7 +2728,10 @@ async function settleSameFolder(deps: SyncDeps, p: PendingFolderState, physical:
  * server did not say where, so nothing is recorded and nothing is re-issued. Never a half-filed
  * group either way. A throw takes the per-message path, where a message earns its own verdict.
  */
-async function reconcileFolders(deps: SyncDeps, at: CyclePageCursor, beforeWalk = false): Promise<boolean> {
+async function reconcileFolders(
+  deps: SyncDeps, at: CyclePageCursor, beforeWalk = false,
+  specialFoldersForCycle: () => Promise<SpecialFolderMap> = () => specialFoldersOfCycle(deps),
+): Promise<boolean> {
   const { repo, accountId, mailboxId } = deps;
   // One row over the budget, so "there is more" is a fact about the queue rather than a guess
   // from a full page.
@@ -2740,7 +2749,7 @@ async function reconcileFolders(deps: SyncDeps, at: CyclePageCursor, beforeWalk 
   // deletes are never reported, so a recorded Sent row is the one kind the enumeration cannot
   // keep honest — see `completeFiling`). A capabilities() that is absent or throws reads as
   // "unknown", which merely disables that exclusion.
-  const special = { ...(await specialFoldersOf(repo, mailboxId)), ...(await sentFolderOf(deps)) };
+  const special = await specialFoldersForCycle();
   // The letters this pass may look for in Trash ({@link trashCopiesFound}).
   const refind = refindBudget();
   // ── ONLY USER-COMMANDED VERDICTS MAY FILE INTO THE PROVIDER'S JUNK ─────────────────────────
@@ -2951,7 +2960,7 @@ type PendingPhysical = PendingFolderState & { physical: string };
 /**
  * The adapter's resolved \Sent path as a one-field overlay for {@link SpecialFolderMap} —
  * `{}` when the adapter does not answer (a fake, a pre-capabilities adapter, a throw), so the
- * spread at the call site leaves `sentFolder: null` standing.
+ * cycle retains the repository's stored `sentFolder`.
  */
 async function sentFolderOf(deps: SyncDeps): Promise<{ sentFolder?: string | null }> {
   const { adapter } = deps;
@@ -2967,6 +2976,15 @@ async function sentFolderOf(deps: SyncDeps): Promise<{ sentFolder?: string | nul
   } catch {
     return {};
   }
+}
+
+async function specialFoldersOfCycle(deps: SyncDeps): Promise<SpecialFolderMap> {
+  const discovered = await specialFoldersOf(deps.repo, deps.mailboxId);
+  const adapter = await sentFolderOf(deps);
+  return {
+    ...discovered,
+    sentFolder: adapter.sentFolder ?? discovered.sentFolder ?? null,
+  };
 }
 
 /**

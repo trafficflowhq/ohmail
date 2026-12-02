@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { planChange, commitChange , UNMETERED_STORAGE_CAP, type PlanDeps } from "../src/pipeline.js";
 import { FakeRepo, FakeRouting, dedupKeyFor } from "./fakes.js";
-import type { Change, CreditGate } from "../src/ports.js";
+import type { Change, CreditGate, StoredMessage } from "../src/ports.js";
 import type { Rule } from "../src/rules.js";
 import type { ClassifierPort, ClassifierResult } from "../src/ai/classify.js";
 
@@ -72,6 +72,15 @@ function deps(repo: FakeRepo, extra: Partial<PlanDeps> = {}): PlanDeps {
   return { repo, accountId: "acct-1", mailboxId: "mb-1", ...extra, readerMode: extra.readerMode ?? false };
 }
 
+class TombstoneRepo extends FakeRepo {
+  async clearDeletedOnAdopt(messageId: string): Promise<boolean> {
+    const stored = this.rows.get(messageId)?.stored as StoredMessage & { deletedAt?: Date } | undefined;
+    if (stored?.deletedAt === undefined) return false;
+    delete stored.deletedAt;
+    return true;
+  }
+}
+
 async function ingest(change: Change, repo: FakeRepo, extra: Partial<PlanDeps> = {}) {
   const plan = await planChange(change, deps(repo, extra));
   return commitChange(plan, {
@@ -88,6 +97,150 @@ const senderRule: Rule = {
 };
 
 describe("passive presence — the customer's own folders", () => {
+  it("moves a known live message found in provider Junk into ohmail Spam without using the raw folder as its desire", async () => {
+    const repo = new FakeRepo();
+    repo.senders.add("editor@example.com");
+    const raw = eml({ messageId: "provider-junk-existing@example.com" });
+    const first = await ingest(inboxChange(raw), repo);
+    const beforeJunk = repo.changes.length;
+    await repo.forgetInstanceAt("mb-1", { folder: "INBOX", ref: "1:20" });
+
+    const foundInJunk = await ingest(junkChange(raw, "88:13"), repo);
+
+    expect(foundInJunk.messageId).toBe(first.messageId);
+    expect(foundInJunk.action).toEqual({ type: "none" });
+    expect(repo.rows.get(first.messageId)!.stored.nativeLocator).toEqual({ folder: "Junk", ref: "88:13" });
+    expect(await repo.getFolderState(first.messageId)).toEqual({
+      desiredFolder: "ohmail/Quarantine", observedFolder: "Junk", lastSetBy: "external",
+      satisfiedBy: "Junk",
+    });
+    expect(repo.changes.slice(beforeJunk).filter((c) => c.entityId === first.messageId && c.op === "move")).toHaveLength(1);
+  });
+
+  it("keeps an appearance-only Junk copy beside a live INBOX message", async () => {
+    const repo = new FakeRepo();
+    repo.senders.add("editor@example.com");
+    const raw = eml({ messageId: "provider-junk-appearance@example.com" });
+    const first = await ingest(inboxChange(raw), repo);
+
+    const copy = await ingest(junkChange(raw, "88:15"), repo);
+
+    expect(copy.outcome).toBe("external_copy");
+    expect(repo.rows.get(first.messageId)!.stored.nativeLocator).toEqual({ folder: "INBOX", ref: "1:20" });
+    expect(await repo.getFolderState(first.messageId)).toMatchObject({
+      desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us",
+    });
+  });
+
+  it("keeps ohmail's own Spam authorship and decided timestamp on its Junk landing", async () => {
+    const repo = new FakeRepo();
+    const raw = eml({ messageId: "provider-junk-own-spam@example.com" });
+    const first = await ingest(inboxChange(raw), repo);
+    const decidedAt = new Date("2026-12-02T00:00:00.000Z");
+    await repo.upsertFolderState(first.messageId, {
+      desiredFolder: "ohmail/Quarantine", observedFolder: "INBOX", lastSetBy: "us", decidedAt,
+    });
+    await repo.forgetInstanceAt("mb-1", { folder: "INBOX", ref: "1:20" });
+
+    await ingest(junkChange(raw, "88:16"), repo);
+
+    expect(await repo.getFolderState(first.messageId)).toEqual({
+      desiredFolder: "ohmail/Quarantine", observedFolder: "Junk", lastSetBy: "us", satisfiedBy: "Junk",
+      decidedAt,
+    });
+  });
+
+  it("repoints a vanished primary on a same-folder Junk reappearance", async () => {
+    const repo = new FakeRepo();
+    const raw = eml({ messageId: "provider-junk-repoint@example.com" });
+    const first = await ingest(junkChange(raw, "88:17"), repo);
+    await repo.forgetInstanceAt("mb-1", { folder: "Junk", ref: "88:17" });
+
+    await ingest(junkChange(raw, "88:18"), repo);
+
+    expect(repo.rows.get(first.messageId)!.stored.nativeLocator).toEqual({ folder: "Junk", ref: "88:18" });
+    expect([...repo.instances.values()].filter((i) => i.messageId === first.messageId && i.isPrimary)).toHaveLength(1);
+  });
+
+  it("keeps a person-deleted message deleted when its old bytes reappear in provider Junk", async () => {
+    const repo = new TombstoneRepo();
+    const raw = eml({ messageId: "provider-junk-deleted@example.com" });
+    const first = await ingest(inboxChange(raw), repo);
+    const row = repo.rows.get(first.messageId)!;
+    Object.assign(row.stored, { deletedAt: new Date("2026-12-01T00:00:00.000Z") });
+    const beforeLocator = { ...row.stored.nativeLocator };
+    const beforeState = await repo.getFolderState(first.messageId);
+    const beforeChanges = repo.changes.length;
+    await repo.forgetInstanceAt("mb-1", beforeLocator);
+
+    const foundInJunk = await ingest(junkChange(raw, "88:14"), repo);
+
+    expect(foundInJunk.messageId).toBe(first.messageId);
+    expect(foundInJunk.action).toEqual({ type: "none" });
+    expect(repo.rows.get(first.messageId)!.stored.nativeLocator).toEqual(beforeLocator);
+    expect(await repo.getFolderState(first.messageId)).toEqual(beforeState);
+    expect(repo.changes.slice(beforeChanges)).toEqual([]);
+    expect([...repo.instances.values()]).toContainEqual({
+      messageId: first.messageId, folder: "Junk", ref: "88:14", isPrimary: false,
+    });
+    expect((repo.rows.get(first.messageId)!.stored as typeof row.stored & { deletedAt: Date }).deletedAt)
+      .toEqual(new Date("2026-12-01T00:00:00.000Z"));
+  });
+
+  it("keeps a pending Not junk move ahead of a Junk re-arrival after a UID reset", async () => {
+    const repo = new FakeRepo();
+    const raw = eml({ messageId: "provider-junk-not-junk@example.com" });
+    const first = await ingest(junkChange(raw, "88:20"), repo);
+    await repo.upsertFolderState(first.messageId, {
+      desiredFolder: "INBOX", observedFolder: "Junk", lastSetBy: "us",
+    });
+    await repo.forgetInstanceAt("mb-1", { folder: "Junk", ref: "88:20" });
+
+    const replay = await ingest(junkChange(raw, "9:20"), repo);
+
+    expect(replay.action).toEqual({ type: "move", to: "INBOX" });
+    expect(await repo.getFolderState(first.messageId)).toMatchObject({
+      desiredFolder: "INBOX", observedFolder: "Junk", lastSetBy: "us",
+    });
+  });
+
+  it("keeps a pending person move to any folder ahead of a Junk re-arrival", async () => {
+    const repo = new FakeRepo();
+    repo.senders.add("editor@example.com");
+    const raw = eml({ messageId: "provider-junk-pending-archive@example.com" });
+    const first = await ingest(junkChange(raw, "88:22"), repo);
+    await repo.upsertFolderState(first.messageId, {
+      desiredFolder: "Archive", observedFolder: "Junk", lastSetBy: "us",
+    });
+    await repo.forgetInstanceAt("mb-1", { folder: "Junk", ref: "88:22" });
+
+    const replay = await ingest(junkChange(raw, "9:22"), repo);
+
+    expect(replay.action).toEqual({ type: "move", to: "Archive" });
+    expect(await repo.getFolderState(first.messageId)).toMatchObject({
+      desiredFolder: "Archive", observedFolder: "Junk", lastSetBy: "us",
+    });
+  });
+
+  it("maps a correlated move into a Junk-named folder when no stored special-use path exists", async () => {
+    const repo = new FakeRepo();
+    repo.senders.add("editor@example.com");
+    const raw = eml({ messageId: "provider-junk-named-only@example.com" });
+    const first = await ingest(inboxChange(raw), repo);
+    const plan = await planChange(
+      { type: "move", locator: { folder: "Junk", ref: "2:21" }, raw, seen: true },
+      deps(repo, { specialFolders: { junkFolder: null, sentFolder: null } }),
+    );
+    const moved = await commitChange(plan, {
+      storageCap: UNMETERED_STORAGE_CAP, repo, accountId: "acct-1", mailboxId: "mb-1",
+    });
+
+    expect(moved.messageId).toBe(first.messageId);
+    expect(await repo.getFolderState(first.messageId)).toMatchObject({
+      desiredFolder: "ohmail/Quarantine", observedFolder: "Junk",
+    });
+  });
+
   it("mirrors provider Junk into Spam without moving it, and a Not junk move adopts INBOX", async () => {
     const repo = new FakeRepo();
     const raw = eml({ messageId: "provider-junk-1@example.com" });
