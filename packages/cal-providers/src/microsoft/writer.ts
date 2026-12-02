@@ -554,11 +554,11 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     const day = occurrenceOf(raw, target, series);
     if (!day || "ok" in day) return day;
     if (day.raw.isOrganizer !== false) return refused("version_stale");
+    if (alreadySent) return day;
     // Graph may materialize an exception only to hold an RSVP. It is still the generated day when
     // its schedule is unchanged. A moved exception needs the reviewed copy, so it remains stale.
     if (!target.exception && day.isException && !exceptionKeepsSchedule(day, masterEvent))
       return refused("version_stale");
-    if (alreadySent) return day;
     const reviewed = target.exception;
     const matches = reviewed
       ? day.isException &&
@@ -574,6 +574,12 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     const start = day.item.event.start;
     const end = day.item.event.end;
     if (series === undefined || start === null || end === null) return false;
+    const sameDate = (a: EventTime, b: EventTime): boolean =>
+      a.kind === "date" && b.kind === "date" && a.year === b.year && a.month === b.month && a.day === b.day;
+    const sameInstant = (a: EventTime, b: EventTime): boolean =>
+      Number.isFinite(momentOrUtc(a, deps.zones)) &&
+      momentOrUtc(a, deps.zones) === momentOrUtc(b, deps.zones);
+    const sameScheduleTime = day.raw.isAllDay === true ? sameDate : sameInstant;
     const originalStart = day.item.event.recurrenceId;
     if (originalStart === null) return false;
     const at = momentOrUtc(originalStart, deps.zones);
@@ -584,8 +590,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       found.occurrences.some(
         (expected) =>
           recurrenceKeyString(expected.key) === key &&
-          sameTime(expected.start, start) &&
-          sameTime(expected.end, end),
+          sameScheduleTime(expected.start, start) &&
+          sameScheduleTime(expected.end, end),
       )
     );
   }
