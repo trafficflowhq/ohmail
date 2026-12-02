@@ -54,7 +54,7 @@ async function world() {
     .from(messages).where(and(eq(messages.accountId, accountId), eq(messages.messageIdHeader, messageIdHeader)));
   const foldersOf = async (messageId: string) => (await db.select({ folder: messageInstances.folder })
     .from(messageInstances).where(eq(messageInstances.messageId, messageId))).map((r) => r.folder).sort();
-  return { db, accountId, me, deliver, rowsOf, foldersOf };
+  return { db, accountId, mailboxId: mb!.id, me, deliver, rowsOf, foldersOf };
 }
 
 describe("the own-sent twin, through a sync cycle", () => {
@@ -90,5 +90,17 @@ describe("the own-sent twin, through a sync cycle", () => {
     const rows = await w.rowsOf("y-1@own.invalid");
     expect(rows, "two Sent copies of one submission are one row").toHaveLength(1);
     expect((await w.foldersOf(rows[0]!.id)).every((f) => f === "Sent")).toBe(true);
+  });
+
+  it("refreshes the stored Sent folder on the next sync cycle", async () => {
+    const w = await world();
+    const raw = mail({ id: "z-1@own.invalid", from: w.me, to: "anna@corr.invalid", body: "A later sent-folder discovery" });
+    await w.deliver({ messageId: "z-1@own.invalid", folder: "Outbound", ownAuthored: true, raw });
+    await w.db.update(mailboxes).set({ sentFolder: "Outbound" }).where(eq(mailboxes.id, w.mailboxId));
+    await w.deliver({ messageId: "z-1@own.invalid", folder: "INBOX", raw });
+
+    const rows = await w.rowsOf("z-1@own.invalid");
+    expect(rows).toHaveLength(1);
+    expect(await w.foldersOf(rows[0]!.id)).toEqual(["INBOX", "Outbound"]);
   });
 });

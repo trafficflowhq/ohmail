@@ -64,8 +64,8 @@ function eml(o: {
   ].join("\r\n"));
 }
 
-const create = (folder: string, raw: Buffer, ref = "1:10"): Change =>
-  ({ type: "create", locator: { folder, ref }, raw });
+const create = (folder: string, raw: Buffer, ref = "1:10", junk = false): Change =>
+  ({ type: "create", locator: { folder, ref }, raw, ...(junk ? { junk: true } : {}) });
 
 describe.skipIf(!AVAILABLE)("message identity against real Postgres", () => {
   let owned: OwnedDb;
@@ -146,6 +146,7 @@ describe.skipIf(!AVAILABLE)("message identity against real Postgres", () => {
 
   const changesOf = async (): Promise<Array<typeof changeLog.$inferSelect>> =>
     owned.db.select().from(changeLog).where(eq(changeLog.accountId, accountId)).orderBy(changeLog.seq);
+
 
   // ── RISK 1: the legacy fallback must not re-split ─────────────────────────────────────────
 
@@ -541,4 +542,98 @@ describe.skipIf(!AVAILABLE)("message identity against real Postgres", () => {
     const { createHash } = await import("node:crypto");
     expect(digests[0]).toBe(createHash("sha256").update(Buffer.from("PDF-BYTES")).digest("hex"));
   });
+
+  it("maps a known live arrival in provider Junk to ohmail Quarantine", async () => {
+    await world();
+    const raw = eml({ messageId: `live-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:20"));
+    const before = await changesOf();
+    await owned.db.delete(messageInstances).where(eq(messageInstances.messageId, first.messageId));
+
+    const mirrored = await ingest(create("Junk", raw, "2:20", true));
+
+    expect(mirrored.messageId).toBe(first.messageId);
+    expect(mirrored.action).toEqual({ type: "none" });
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.nativeLocator).toEqual({ folder: "Junk", ref: "2:20" });
+    const [state] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
+    expect(state).toMatchObject({
+      desiredFolder: "ohmail/Quarantine", observedFolder: "Junk", lastSetBy: "external",
+      reconcileStatus: "reconciled",
+    });
+    const after = await changesOf();
+    expect(after.length).toBe(before.length + 1);
+    expect(after.at(-1)!.op).toBe("move");
+  });
+
+  it("maps a correlated move into the stored Junk folder even without the junk flag", async () => {
+    await world();
+    await owned.db.update(mailboxes).set({ junkFolder: "Junk" }).where(eq(mailboxes.id, mailboxId));
+    const raw = eml({ messageId: `live-correlated-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:26"));
+    const moved = await ingest({ type: "move", locator: { folder: "Junk", ref: "2:26" }, raw, seen: true });
+
+    expect(moved.messageId).toBe(first.messageId);
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.deletedAt).toBeNull();
+    const [state] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
+    expect(state).toMatchObject({ desiredFolder: "ohmail/Quarantine", observedFolder: "Junk" });
+  });
+
+  it("keeps an appearance-only Junk copy beside a live INBOX message", async () => {
+    await world();
+    await owned.db.insert(contactsTbl).values({ accountId, address: "sender@example.test" });
+    const raw = eml({ from: "sender@example.test", messageId: `live-copy-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:28"));
+    const copy = await ingest(create("Junk", raw, "2:28", true));
+
+    expect(copy.outcome).toBe("external_copy");
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.nativeLocator).toEqual({ folder: "INBOX", ref: "1:28" });
+    const [state] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
+    expect(state).toMatchObject({ desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us" });
+  });
+
+  it("does not resurrect a deleted row when old bytes reappear in provider Junk", async () => {
+    await world();
+    const raw = eml({ messageId: `deleted-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:21"));
+    const [beforeState] = await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId));
+    const beforeChanges = await changesOf();
+    const deletedAt = new Date("2026-12-01T00:00:00.000Z");
+    await owned.db.update(messages).set({ deletedAt }).where(eq(messages.id, first.messageId));
+    await owned.db.delete(messageInstances).where(eq(messageInstances.messageId, first.messageId));
+
+    const replay = await ingest(create("Junk", raw, "2:21", true));
+
+    expect(replay.messageId).toBe(first.messageId);
+    expect(replay.action).toEqual({ type: "none" });
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.deletedAt).toEqual(deletedAt);
+    expect(message!.nativeLocator).toEqual({ folder: "INBOX", ref: "1:21" });
+    expect(await owned.db.select().from(messageInstances).where(eq(messageInstances.messageId, first.messageId)))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ folder: "Junk", uid: 21, isPrimary: false })]));
+    expect(await owned.db.select().from(folderState).where(eq(folderState.messageId, first.messageId))).toEqual([beforeState]);
+    expect(await changesOf()).toEqual(beforeChanges);
+  });
+
+  it("resurrects a deleted row when its bytes reappear in INBOX", async () => {
+    await world();
+    const raw = eml({ messageId: `inbox-resurrect-${randomUUID()}@example.test` });
+    const first = await ingest(create("INBOX", raw, "1:22"));
+    const deletedAt = new Date("2026-12-01T00:00:00.000Z");
+    await owned.db.update(messages).set({ deletedAt }).where(eq(messages.id, first.messageId));
+    await owned.db.delete(messageInstances).where(eq(messageInstances.messageId, first.messageId));
+
+    const replay = await ingest(create("INBOX", raw, "1:23"));
+
+    expect(replay.messageId).toBe(first.messageId);
+    const [message] = await owned.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(message!.deletedAt).toBeNull();
+    expect(message!.nativeLocator).toEqual({ folder: "INBOX", ref: "1:23" });
+    expect(await owned.db.select().from(messageInstances).where(eq(messageInstances.messageId, first.messageId)))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ folder: "INBOX", uid: 23, isPrimary: true })]));
+  });
+
+
 });

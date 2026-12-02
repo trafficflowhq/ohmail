@@ -162,6 +162,8 @@ export interface StoredMessage {
    * row. Free: the returning clause already reads the whole row.
    */
   threadId: string | null;
+  /** A tombstoned row stays deleted when a provider re-presents its old bytes. */
+  deletedAt?: Date;
   /**
    * The row carries mail 0164's missing-on-the-server mark. Optional and absent when unmarked, so
    * every fake keeps compiling; an arrival of the letter clears the mark (`commitChange`).
