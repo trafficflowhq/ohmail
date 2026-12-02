@@ -816,6 +816,11 @@ const TABLE = {
   quotaWaiting: "Sent copies wait until your mail server has room.",
   quotaMailboxes: "Mailboxes",
   quotaNotNow: "Not now",
+  serviceUpdating: "ohmail is updating. New mail arrives in a few minutes.",
+  serviceCatchingUpCloud: "ohmail Cloud is catching up. New mail arrives a little later.",
+  serviceCatchingUpServer: "Your ohmail server is catching up. New mail arrives a little later.",
+  serviceDelayedCloud: (time: string) => `ohmail Cloud is delayed since ${time}. We are on it.`,
+  serviceDelayedServer: (time: string) => `Your ohmail server is delayed since ${time}.`,
   lateCloudSince: (time: string) => `ohmail Cloud hasn’t checked mail since ${time}`,
   lateServerSince: (time: string) => `Your server hasn’t checked mail since ${time}`,
   lateMailboxAuth: "The mail server refused the sign-in",
@@ -1543,7 +1548,7 @@ const TABLE = {
   /** Settings → the act on suggestions — the webapp catalogue's `screener.suggest.act*`. */
   autoActTitle: "Act on confident suggestions for me",
   autoActDescription:
-    "When a suggestion about a waiting sender is at least 90% sure that it is spam or one to screen out, ohmail files that sender to Spam or Screened and writes the rule for you. It never lets a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as ohmail's and you can undo it in Settings → Rules. Senders you have written to are never filed this way. If that suggestion is about a message whose sender was not confirmed — by your mail provider, or by the signature the sender's own domain put on the message — or rests only on the same subject from other first-time senders, ohmail files only that message, writes no rule, and lists it under Filed automatically, where you can put it back. Off by default.",
+    "When a suggestion about a waiting sender is at least 90% sure that it is spam or one to screen out, ohmail files that sender to Spam or Screened out and writes the rule for you. It never lets a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as ohmail's and you can undo it in Settings → Rules. Senders you have written to are never filed this way. If that suggestion is about a message whose sender was not confirmed — by your mail provider, or by the signature the sender's own domain put on the message — or rests only on the same subject from other first-time senders, ohmail files only that message, writes no rule, and lists it under Filed automatically, where you can put it back. Off by default.",
   autoActNeedsSuggest: "Needs automatic suggestions",
   autoActReader: "Set this on the install that organizes your mail.",
   /* What the Screener filed on its own, and Put back — the web Settings row's words (row 140). */
@@ -1581,7 +1586,7 @@ const TABLE = {
      empty state offers (the web's own empty-state fix, mirrored). */
   searchFacetFrom: "From",
   searchFacetPlace: "Place",
-  searchPlaceScreened: "Screened",
+  searchPlaceScreened: "Screened out",
   searchPlaceSent: "Sent",
   searchNobody: "Nobody",
   searchFacetAttachment: "Has attachment",
@@ -2514,7 +2519,7 @@ const TABLE = {
   placeOhbox: "Ohbox",
   placeReads: "News",
   placeReceipts: "Receipts",
-  placeScreened: "Screened",
+  placeScreened: "Screened out",
   placeSpam: "Spam",
   /** The verbs' toasts — `ohbox.toast*`, each one sentence. */
   toastQueued: "Queued in Answer Later",
@@ -3711,8 +3716,11 @@ const TABLE = {
   pfiReplacedTitle: "This ohmail's settings go to the mailbox within a few minutes.",
   /* THE SENT-MAIL SEED — the web's "seed" words, the review and the offer that opens it. */
   seedTitle: (n: number) => `You've written to ${n === 1 ? "1 person" : `${n} people`}.`,
+  seedTitleMore: (n: number) => `You've written to ${n === 1 ? "1 more person" : `${n} more people`}.`,
+  seedLedeMore: "Found in sent mail that arrived after your last answer. Their mail can go straight to your Ohbox instead of the Screener.",
   seedLede:
-    "Writing to someone is the clearest sign you want to hear back from them. Everyone ticked below gets through to your Ohbox from now on. Untick anyone you'd rather screen.",
+    "You wrote to these people. Their mail goes straight to your Ohbox instead of the Screener. Untick anyone you'd rather screen.",
+  seedLaterLine: "Not now: they stay in the Screener for now.",
   seedTruncated: (scanned: number) =>
     `Read from your ${scanned} most recent sent messages. Anyone you wrote to before that will still reach the Screener if they write again.`,
   seedFilterPlaceholder: "Find someone…",
@@ -3726,7 +3734,7 @@ const TABLE = {
   seedExcludedOwn: "one of your own addresses",
   seedWillDo: (n: number) =>
     `This adds a rule for the ${n === 1 ? "1 person" : `${n} people`} ticked. Anything of theirs waiting in the Screener moves to your Ohbox; the rest of your mail stays where your mail server has it.`,
-  seedConfirm: (n: number) => `Let ${n === 1 ? "1 person" : `${n} people`} through`,
+  seedConfirm: (n: number) => `Let ${n} into Ohbox`,
   seedConfirming: "Saving…",
   seedLater: "Not now",
   seedNothingToDecide: "Nobody in your sent mail is waiting for a decision.",

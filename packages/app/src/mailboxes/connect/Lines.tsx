@@ -71,7 +71,9 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
           {form.signInInstead && words.signInInstead ? (
             <SettingActs>
               <Button kind="two" disabled={form.busy !== null || state.leaving} onPress={form.signIn}>
-                {say(words.signInInstead)}
+                {form.insteadProvider === "google"
+                  ? say({ ns: "mailboxes", key: "googleContinue" })
+                  : say(words.signInInstead)}
               </Button>
             </SettingActs>
           ) : null}

@@ -61,10 +61,14 @@ it("the create's re-read is AWAITED — the form does not come back", async () =
   }
   await stage.press(t.connect);
   expect(wire.of("connect")).toHaveLength(1);
-  expect(stage.writes()).toEqual([{ next: "#/first-run/add?mailbox=new-mailbox", how: "replace" }]);
+  /* The add's address names the new row and the list of mailboxes it rests on, the next mailbox a press away. */
+  expect(stage.writes()).toEqual([{ next: "#/first-run/add?mailbox=new-mailbox&list=1", how: "replace" }]);
   expect(page.queryByLabelText(t.address)).toBeNull();
   expect(page.queryByRole("button", { name: t.connect })).toBeNull();
   await stage.move([stageRow({ id: mailboxId })]);
+  expect(stage.heading()).toBe(printed(t.myMailboxes));
+  expect(page.queryByLabelText(t.address), "the form came back").toBeNull();
+  await stage.press(t.continue);
   expect(stage.heading()).toContain(t.organizeLast.split("<window>")[0]!.trim());
   expect(wire.of("connect")).toHaveLength(1);
 });

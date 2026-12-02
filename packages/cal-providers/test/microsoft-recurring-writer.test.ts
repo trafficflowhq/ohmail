@@ -214,6 +214,68 @@ describe("Microsoft recurring event edits", () => {
     expect(fixture.writes()).toMatchObject([{ method: "POST", path: "/me/events/some-day/accept" }]);
   });
 
+  it("answers a generated occurrence of an every-eight-weeks meeting", async () => {
+    const meeting = {
+      ...master,
+      isOrganizer: false,
+      recurrence: {
+        pattern: { type: "weekly", interval: 8, daysOfWeek: ["tuesday"], firstDayOfWeek: "monday" },
+        range: { ...range, startDate: "2026-10-13" },
+      },
+      start: { dateTime: "2026-10-13T11:00:00", timeZone: "UTC" },
+      end: { dateTime: "2026-10-13T12:30:00", timeZone: "UTC" },
+    };
+    const day = {
+      ...occurrence,
+      isOrganizer: false,
+      originalStart: "2026-12-08T11:00:00Z",
+      start: { dateTime: "2026-12-08T11:00:00", timeZone: "UTC" },
+      end: { dateTime: "2026-12-08T12:30:00", timeZone: "UTC" },
+    };
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [day] };
+      return path.endsWith("/master") ? meeting : day;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      {
+        ...target,
+        occurrence: instant(Date.UTC(2026, 11, 8, 11)),
+        version: meeting["@odata.etag"],
+      },
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, answerPending: true });
+    expect(fixture.writes()).toMatchObject([{ method: "POST", path: "/me/events/some-day/accept" }]);
+  });
+
+  it("answers an occurrence that Graph materialized only to hold its existing response", async () => {
+    const meeting = { ...master, isOrganizer: false };
+    const responseOnly = {
+      ...occurrence,
+      isOrganizer: false,
+      type: "exception",
+      responseStatus: { response: "tentativelyAccepted" },
+    };
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [responseOnly] };
+      return path.endsWith("/master") ? meeting : responseOnly;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, answerPending: true });
+    expect(fixture.writes()).toMatchObject([{ method: "POST", path: "/me/events/some-day/accept" }]);
+  });
+
   it.each([
     ["ACCEPTED", "accepted", "accept", "ACCEPTED"],
     ["TENTATIVE", "tentativelyAccepted", "tentativelyAccept", "TENTATIVE"],

@@ -4,7 +4,7 @@
  * own verbs (Mark all read on a stream, Rename and Delete on a tag). With nothing to offer, no button stands.
  */
 import { useContext, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
+import { Button, guardRepeatPress, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import { useLastMailCheck } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
 import { clockOf } from "@ohmail/app-logic/text/format";
@@ -96,7 +96,8 @@ export function ListMenu({
               keyHint={item.keyHint}
               shortcut={item.shortcut}
               disabled={item.disabled}
-              onPress={() => {
+              onPress={(event) => {
+                if (pull && index === 0) guardRepeatPress(event);
                 setOpen(false);
                 item.onPress();
               }}

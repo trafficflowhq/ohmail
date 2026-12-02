@@ -45,8 +45,11 @@ export type RowState =
   | { readonly kind: "calm"; readonly text: string; readonly title?: string }
   | { readonly kind: "ok"; readonly text: string; readonly title: string };
 
-/** Signs in with a Google App Password: its stored preset, else its address. */
-export function signsInWithAppPassword(m: Pick<MailboxRow, "provider" | "address">): boolean {
+/** Signs in with a Google App Password: its stored preset, else its address. A mailbox signed in with Google has none. */
+export function signsInWithAppPassword(
+  m: Pick<MailboxRow, "provider" | "address"> & { readonly authKind?: string | undefined },
+): boolean {
+  if (m.authKind === "oauth") return false;
   return providerById(m.provider).authHints === true || appPasswordPresetFor(m.address)?.authHints === true;
 }
 
@@ -56,9 +59,17 @@ export function providerName(m: Pick<MailboxRow, "provider">): string | null {
   return p.manual ? null : p.label;
 }
 
-/** The service is not fetching this mailbox's new mail, and nothing else is wrong with it. */
+/**
+ * The service is not fetching this mailbox's new mail, and nothing else is wrong with it. Said on a row only where
+ * the server gives no account-level status: with one, the account's note says it once and the rows stay as they are.
+ */
 export function notCheckedOf(m: MailboxRow, ctx: Pick<RowContext, "now" | "stamps">) {
-  const on = m.fetching?.behind === true && !m.erasure && m.status === "connected" && !m.syncBlockedSince;
+  const on =
+    m.service == null &&
+    m.fetching?.behind === true &&
+    !m.erasure &&
+    m.status === "connected" &&
+    !m.syncBlockedSince;
   const since = on && m.fetching?.since ? ctx.stamps.when(m.fetching.since, ctx.now) : "";
   return { on, values: { hasSince: since === "" ? "no" : "yes", since } };
 }
@@ -98,6 +109,9 @@ export function rowStateOf(m: MailboxRow, ctx: RowContext): RowState {
   }
   if (m.syncBlockedSince) {
     const key = isSyncBlockReason(m.syncBlockedReason) ? `blocked_${m.syncBlockedReason}` : "blockedUnknown";
+    if (m.syncBlockedReason === "provider_unavailable") {
+      return { kind: "calm", text: ctx.say({ ns: "sync", key }), title: errorTitle(m, ctx) };
+    }
     return { kind: "bad", text: ctx.say({ ns: "sync", key }), title: errorTitle(m, ctx) };
   }
   if (ctx.queued) return { kind: "wait", text: ctx.say({ key: "syncQueued" }) };

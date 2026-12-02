@@ -4823,6 +4823,113 @@ describe("words too long for their room in a menu", () => {
   );
 });
 
+describe("a short choice beside a long note in a menu", () => {
+  /* The Screener's place menu: a suggested place carries how sure and what else it does. The note gives way, never
+     the choice's own word. */
+  const words = {
+    en: {
+      spam: "Spam",
+      out: "Screen out",
+      sure: "suggested 80% · + unsubscribe if offered",
+      plus: "+ unsubscribe if offered",
+    },
+    de: {
+      spam: "Spam",
+      out: "Aussortieren",
+      sure: "vorgeschlagen 80 % · + abmelden, falls angeboten",
+      plus: "+ abmelden, falls angeboten",
+    },
+  } as const;
+  it.each([
+    ["paper", "desktop", undefined, "en", "context"],
+    ["paper", "desktop", [1024, 768], "de", "context"],
+    ["ohmarchy", "desktop", [1024, 768], "en", "context"],
+    ["ohmarchy", "desktop", undefined, "de", "plain"],
+    ["paper", "phone", undefined, "en", "plain"],
+    ["paper", "phone", undefined, "de", "context"],
+    ["ohmarchy", "phone", undefined, "de", "context"],
+  ] as const)(
+    "in %s on a %s (window %s, %s, %s menu): each choice keeps its whole word on one line, the note takes what is left, and the keys stand in one column",
+    async (face, device, window, lang, kind) => {
+      const w = words[lang];
+      const got = await drawn(
+        <div style={{ position: "relative", height: 600 }}>
+          <Menu
+            open
+            onClose={() => {}}
+            label="More"
+            anchor={{ x: 20, y: 20 }}
+            kind={kind === "context" ? "context" : undefined}
+            fit={kind === "context" ? "beside" : undefined}
+            title={kind === "context" ? undefined : "news@shop.example"}
+          >
+            <MenuItem keyHint="o" onPress={() => {}}>
+              Ohbox
+            </MenuItem>
+            <MenuItem note={w.plus} keyHint="n" onPress={() => {}}>
+              {w.out}
+            </MenuItem>
+            <MenuItem note={w.sure} keyHint="x" onPress={() => {}}>
+              {w.spam}
+            </MenuItem>
+          </Menu>
+        </div>,
+        () => {
+          const menu = document.querySelector('[role="menu"]')!;
+          const m = menu.getBoundingClientRect();
+          return [...menu.querySelectorAll('[role="menuitem"]')].map((item) => {
+            const box = item.getBoundingClientRect();
+            const word = item.querySelector(".oh-menu-word")!;
+            const letters = document.createRange();
+            letters.selectNodeContents(word);
+            const lines = new Set([...letters.getClientRects()].map((line) => Math.round(line.top))).size;
+            /* The word's own width on one line, drawn in its own type. */
+            const whole = document.createElement("span");
+            whole.textContent = word.textContent;
+            whole.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+            word.append(whole);
+            const wide = whole.getBoundingClientRect().width;
+            whole.remove();
+            const note = item.querySelector(".oh-menu-item-note")?.getBoundingClientRect();
+            /* Keys stand on a menu only where the face shows them. */
+            const key = item.querySelector(".oh-key")!.getBoundingClientRect();
+            const shown = key.width > 0;
+            const end = shown ? key.left : box.right;
+            return {
+              lines,
+              room: word.getBoundingClientRect().width - wide >= -0.5,
+              noteBetween: note
+                ? note.left >= letters.getBoundingClientRect().right - 0.5 && note.right <= end + 0.5
+                : true,
+              inside:
+                box.left >= m.left - 0.5 &&
+                box.right <= m.right + 0.5 &&
+                (!shown || key.right <= box.right + 0.5),
+              keyRight: shown ? Math.round(key.right) : null,
+            };
+          });
+        },
+        { face, device, lang, ...(window ? { window: [...window] as [number, number] } : {}) },
+      );
+      for (const item of got) {
+        expect({
+          lines: item.lines,
+          room: item.room,
+          noteBetween: item.noteBetween,
+          inside: item.inside,
+        }).toEqual({
+          lines: 1,
+          room: true,
+          noteBetween: true,
+          inside: true,
+        });
+      }
+      expect(new Set(got.map((item) => item.keyRight)).size).toBe(1);
+    },
+    60_000,
+  );
+});
+
 describe("a list's own line", () => {
   it.each(ASK_LOOKS)(
     "in %s on a %s at Text size %s: it starts where the list's last line starts, a refusal is bold in the ink with its sign on its first line, and longer German words wrap inside it with its press",

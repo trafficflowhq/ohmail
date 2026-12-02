@@ -450,6 +450,18 @@
         "title": "Wird nachgeholt",
         "asOf": "Stand {time, date, ::HHmm}, wird nachgeholt"
       },
+      "serviceUpdating": {
+        "title": "ohmail wird aktualisiert",
+        "line": "Neue Mail kommt in ein paar Minuten. Nichts geht verloren."
+      },
+      "serviceCatchingUp": {
+        "title": "ohmail Cloud holt auf",
+        "line": "Neue Mail kommt etwas später. Nichts geht verloren."
+      },
+      "serviceDelayed": {
+        "title": "ohmail Cloud ist seit {time, date, ::HHmm} verzögert",
+        "line": "Wir sind dran. Deine Mail wartet bei deinem Anbieter."
+      },
       "firstSync": {
         "title": "Erste Synchronisierung",
         "count": "{count, number} bisher",

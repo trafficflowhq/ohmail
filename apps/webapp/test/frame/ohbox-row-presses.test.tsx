@@ -151,6 +151,25 @@ describe("the senders printed on a grouped Ohbox row", () => {
     30_000,
   );
 
+  it("opens the screening of the one a read conversation's own reply went to, from 'Me → name' and the address", async () => {
+    const reader = ["reader", "mailbox.example"].join("@");
+    const answered = [
+      { ...letters[1]!, threadId: "answered", from: { name: "Bea Moss", address: bea }, subject: "Lunch", unread: false },
+      {
+        ...letters[0]!, threadId: "answered", folder: "Sent" as EngineMessage["folder"], unread: false, subject: "Re: Lunch",
+        from: { name: null, address: reader }, to: [{ name: "Bea Moss", address: bea }],
+      },
+    ];
+    for (const control of [button("Bea Moss"), bea]) {
+      await mount(1440, async (shell) => {
+        const row = within(shell).getByRole("option", { name: /^Me → Bea Moss: / });
+        await click(within(row).getByRole("button", { name: control }));
+        expect(within(document.body).getByRole("dialog", { name: dialog(bea) })).toBeTruthy();
+        expect(openRow(shell)).toBeNull();
+      }, { messagesInBox: answered });
+    }
+  }, 60_000);
+
   it("opens the only unread sender's contact while another sender's letter is open", async () => {
     await mount(1440, async (shell) => {
       const row = within(shell).getByRole("option", { name: /^Ada Vale: Project notes/ });

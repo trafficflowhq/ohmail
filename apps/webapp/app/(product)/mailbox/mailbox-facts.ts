@@ -14,13 +14,14 @@ import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
  * different answers, and a `?? null` at a seam destroys the difference (the import stamp and the pending-move count
  * were both broken exactly that way). The one field that IS narrowed says why in its own comment.
  */
-export function toMailboxFacts(m: MailboxDTO): MailboxFacts {
+export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"]): MailboxFacts {
   return {
 
     // The From selector's value, and the only handle that stays unambiguous the day one
     // mailbox carries several addresses. The ladder in `mail-state.ts` does not read it.
     id: m.id,
     address: m.address,
+    ...(service !== undefined ? { service } : {}),
     // The label the "me" recipient chip wears as the account's name. Nullable on the
     // wire and forwarded as such; the chip's fallback is the bare address.
     displayName: m.displayName ?? null,

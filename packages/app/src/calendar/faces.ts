@@ -9,7 +9,7 @@ import {
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
-import { canEditRecord, canProposeRecord } from "./editable-event.js";
+import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
 
 /** An event as every view takes it: the time grid's face, and the words Search finds it by. */
@@ -113,11 +113,15 @@ export function faceOf(
     new Set((own ?? []).map((address) => address.trim().toLowerCase())),
     o.calendar,
   );
+  // A personal copy filed from a mailed answer has no organizer and no provider answer, so it is no invitation;
+  // the answer mailed for it is still the account's own, and its card says it.
+  const mailed = invited ? undefined : o.record.mailAnswer;
   const answer = invited
     ? checkingReply || replyUnconfirmed
       ? o.record.myAnswer
       : shownAnswerOf(o.record)
-    : null;
+    : (mailed ?? null);
+  const answered = invited || mailed !== undefined;
   // A local or provider-pending create has no refusal yet. Keep it movable while the
   // provider settles, and reserve the recovery card for an actual create refusal.
   const pendingShape =
@@ -141,7 +145,7 @@ export function faceOf(
   return {
     ...time,
     title: o.record.title,
-    state: stateOf(o, answer, invited),
+    state: stateOf(o, answer, answered),
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
@@ -150,9 +154,9 @@ export function faceOf(
       !failedCreate &&
       o.record.end !== null &&
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
-        (proposals && canProposeRecord(o.record, own))),
+        (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection)))),
     waits: invited && answer === "none",
-    ...(invited ? saidOf(o, answer) : {}),
+    ...(answered ? saidOf(o, answer) : {}),
     status,
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),

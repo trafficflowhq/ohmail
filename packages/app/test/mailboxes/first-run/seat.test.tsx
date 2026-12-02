@@ -388,7 +388,7 @@ describe("organizing a mailbox starts once, after the person's yes", () => {
     expect(organize.mock.calls[1]).toEqual(organize.mock.calls[0]);
   });
 
-  it("is about the mailbox the address names, and writes onto no other", async () => {
+  it("names every connected mailbox on first setup and writes each consent separately", async () => {
     const v = verbs();
     seated({
       at: "#/first-run?mailbox=mbx-2",
@@ -399,7 +399,7 @@ describe("organizing a mailbox starts once, after the person's yes", () => {
     await settle();
     press(words(O.agree));
     await answered();
-    expect(v.organize.mock.calls.map((call) => call[0])).toEqual(["mbx-2"]);
+    expect(v.organize.mock.calls.map((call) => call[0])).toEqual(["mbx-1", "mbx-2"]);
   });
 
   it("an address that names no mailbox on an account with several asks which, and organizes none", async () => {

@@ -62,7 +62,9 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
       );
     };
     const move = (ids: readonly string[], folder: Pick<FolderEntity, "mailboxId" | "name">) => {
-      void moveLettersIntoFolder(press, engine.verbRead(), frame.report, ids, folder, words);
+      void moveLettersIntoFolder(press, engine.verbRead(), frame.report, ids, folder, words, (changed) =>
+        engine.subscribe(changed),
+      );
     };
     return { into, move };
   }, [frame, press, facts, words]);

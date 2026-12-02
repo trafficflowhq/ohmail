@@ -6,12 +6,14 @@
  * (the window facts read `window`); the look follows the theme provider from then on.
  */
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
-import { useLocale, useMessages, useTimeZone } from "next-intl";
+import { useLocale, useMessages, useTimeZone, useTranslations } from "next-intl";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { createFeed, type Appearance, type Feed } from "@ohmail/app/host";
 import { browserWindowFacts } from "@ohmail/app/host/browser";
 import { DoorStage, type DoorDevice, type DoorRoot } from "@ohmail/app/doors/stage";
+import type { HostLanguage } from "@ohmail/app/host";
 import { TextProvider, useTextProvided } from "@ohmail/app/text";
+import { useAppLocale } from "../shell/LocaleContext";
 
 const sameLook = (a: Appearance, b: Appearance): boolean => a.face === b.face && a.scheme === b.scheme;
 
@@ -57,11 +59,21 @@ export function DoorText({ children }: { children: ReactNode }): ReactNode {
 }
 
 /** A door's page on its stage, as the web serves it. */
-export function WebDoor({ children }: { children: ReactNode }): ReactNode {
+export function WebDoor({ children, language: showLanguage = false }: { children: ReactNode; language?: boolean }): ReactNode {
   const device = useWebDoorDevice();
+  const controls = useAppLocale();
+  const settings = useTranslations("settings");
+  const language: HostLanguage | null = !showLanguage || controls === null ? null : {
+    locale: controls.locale,
+    setLocale: controls.setLocale,
+    adoptLocale: controls.adoptLocale,
+    busy: controls.busy,
+    languageAria: settings("languageAria"),
+    languageFailed: settings("languageFailed"),
+  };
   return (
     <DoorText>
-      <DoorStage device={device}>{children}</DoorStage>
+      <DoorStage device={device} language={language}>{children}</DoorStage>
     </DoorText>
   );
 }

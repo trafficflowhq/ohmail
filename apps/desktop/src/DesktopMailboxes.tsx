@@ -1561,6 +1561,8 @@ export function DesktopMailboxes(
    * said as the strip says it.
    */
   const notCheckedOf = (m: MailboxFacts): { hasSince: string; since: string } | null => {
+    /* With an account-level status the note above the rows says it once, and a row keeps its last sync. */
+    if (m.service != null) return null;
     if (m.fetching?.behind !== true || m.status !== "connected" || m.syncBlockedSince) return null;
     const since = m.fetching.since ? waterlineStamp(m.fetching.since, new Date(now), activeFormatLocale()) : "";
     return { hasSince: since === "" ? "no" : "yes", since };

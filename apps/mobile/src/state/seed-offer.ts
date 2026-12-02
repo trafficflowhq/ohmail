@@ -7,6 +7,12 @@
  * no profile-import question open. "Not now" is kept per account on this device; an answer, a
  * review with nobody to decide and a failed read settle it for this launch only. The review is
  * read once per launch, never per drain.
+ *
+ * AND AGAIN AFTER ITS ANSWER, for sent mail that arrived since: a mailbox connected later, a Sent
+ * folder that finished importing after the person answered ({@link seedHistoryThrough} later than
+ * the answer). Then the review is about the people that mail revealed and nobody else. What the
+ * keystore keeps is kept WITH the import it was said about: "Not now", and a second review with
+ * nobody new, hold until a later import finishes.
  */
 import type { SeedReview } from "../net/consent";
 import { secureOwnerSuffix, type SecureKV } from "./servers";
@@ -78,11 +84,40 @@ export function seedReopenable(facts: Pick<SeedFacts, "seed" | "mailboxes">): bo
   return facts.seed.known && facts.seed.carried && facts.mailboxes.known && organizedHere(facts.mailboxes.rows).length > 0;
 }
 
+/** `a` is an instant after `b`; nothing is after an instant that cannot be read, and anything read is after none. */
+function isLater(a: string | null, b: string | null): boolean {
+  const at = a === null ? Number.NaN : Date.parse(a);
+  if (Number.isNaN(at)) return false;
+  const than = b === null ? Number.NaN : Date.parse(b);
+  return Number.isNaN(than) || at > than;
+}
+
+/**
+ * WHEN THIS DOOR'S SENT MAIL WAS LAST COMPLETE: the latest finished first import of a mailbox it
+ * organizes (the connect where the read does not say when), `null` while none has finished.
+ */
+export function seedHistoryThrough(rows: readonly SeedMailbox[]): string | null {
+  let latest: string | null = null;
+  for (const r of organizedHere(rows)) {
+    const at = r.initialImportCompletedAt === undefined ? r.createdAt : r.initialImportCompletedAt;
+    if (typeof at === "string" && isLater(at, latest)) latest = at;
+  }
+  return latest;
+}
+
+/** The review was answered, and sent mail arrived since: it is asked again, about the new people only. */
+function seedAgain(facts: Pick<SeedFacts, "seed" | "mailboxes">): boolean {
+  const { seed, mailboxes } = facts;
+  return seed.known && seed.carried && seed.confirmedAt !== null && mailboxes.known
+    && isLater(seedHistoryThrough(mailboxes.rows), seed.confirmedAt);
+}
+
 /** What the facts alone say: `owed` asks, `waiting` cannot tell yet, `none` has nothing to ask. */
 export function seedStage(facts: SeedFacts): "owed" | "waiting" | "none" {
   const { seed, mailboxes } = facts;
   if (!seed.known) return "waiting";
-  if (!seed.carried || seed.confirmedAt !== null) return "none";
+  if (!seed.carried) return "none";
+  if (seed.confirmedAt !== null && !seedAgain(facts)) return "none";
   if (!mailboxes.known) return "waiting";
   const here = organizedHere(mailboxes.rows);
   if (here.length === 0) return "none";
@@ -92,12 +127,19 @@ export function seedStage(facts: SeedFacts): "owed" | "waiting" | "none" {
 
 export type SeedOffer =
   | { kind: "waiting" }
-  | { kind: "offer"; review: SeedReview; undecided: number }
+  /** `fresh`: asked again after its answer, so `review` holds only the people not asked about yet. */
+  | { kind: "offer"; review: SeedReview; undecided: number; fresh: boolean }
   | { kind: "settled" };
 
 interface OwnerState {
   /** `null` until the keystore answered. */
   notNow: boolean | null;
+  /** The import the kept answer was said about; `null` for one kept without it, which holds whatever arrives. */
+  keptThrough: string | null;
+  /** {@link seedHistoryThrough} of the facts this owner was last advanced on. */
+  through: string | null;
+  /** The held review is the one asked again: the new people only. */
+  fresh: boolean;
   /** This launch's own answer — kept in memory only. */
   launch: "answered" | "handedBack" | "unreadable" | null;
   review: SeedReview | null;
@@ -117,7 +159,7 @@ const notify = (): void => {
 function stateOf(owner: string): OwnerState {
   let st = owners.get(owner);
   if (st === undefined) {
-    st = { notNow: null, launch: null, review: null, work: null };
+    st = { notNow: null, keptThrough: null, through: null, fresh: false, launch: null, review: null, work: null };
     owners.set(owner, st);
   }
   return st;
@@ -144,14 +186,39 @@ export function seedOfferVersion(): number {
 
 const undecidedOf = (r: SeedReview): number => r.candidates.filter((c) => !c.alreadyDecided).length;
 
+/** What an earlier version kept for "Not now": no import with it. */
+const KEPT_BARE = "1";
+
+/** The kept answer bars the offer: until a later import finishes, or whatever arrives where it names none. */
+function barred(st: OwnerState, through: string | null): boolean {
+  return st.notNow === true && (st.keptThrough === null || !isLater(through, st.keptThrough));
+}
+
+/** The review narrowed to the people not asked about yet; what the filter left out was said the first time. */
+function freshOf(review: SeedReview): SeedReview {
+  return { ...review, candidates: review.candidates.filter((c) => c.fresh === true && !c.alreadyDecided), excluded: [] };
+}
+
+/** Keep the answer for this account with the import it was said about. */
+function keep(owner: string, st: OwnerState): Promise<void> {
+  st.notNow = true;
+  st.keptThrough = st.through;
+  const store = kv;
+  return store === null
+    ? Promise.resolve()
+    : store.set(seedNotNowKey(owner), st.through ?? KEPT_BARE).catch(() => undefined);
+}
+
 /** The offer for this owner on these facts — a read of the store, no work started. */
 export function seedOfferOf(owner: string, facts: SeedFacts): SeedOffer {
   const stage = seedStage(facts);
   if (stage === "none") return { kind: "settled" };
   const st = owners.get(owner);
-  if (st?.launch != null || st?.notNow === true) return { kind: "settled" };
+  if (st !== undefined && (st.launch !== null || barred(st, seedHistoryThrough(facts.mailboxes.rows)))) {
+    return { kind: "settled" };
+  }
   if (stage === "waiting" || st === undefined || st.notNow === null || st.review === null) return { kind: "waiting" };
-  return { kind: "offer", review: st.review, undecided: undecidedOf(st.review) };
+  return { kind: "offer", review: st.review, undecided: undecidedOf(st.review), fresh: st.fresh };
 }
 
 /**
@@ -163,22 +230,37 @@ export function advanceSeedOffer(
 ): Promise<void> {
   if (seedStage(facts) !== "owed") return Promise.resolve();
   const st = stateOf(owner);
-  if (st.launch !== null || st.notNow === true || st.review !== null) return Promise.resolve();
+  const through = seedHistoryThrough(facts.mailboxes.rows);
+  const again = seedAgain(facts);
+  st.through = through;
+  if (st.launch !== null || barred(st, through) || st.review !== null) return Promise.resolve();
   if (st.work !== null) return st.work;
   const work = (async () => {
     if (st.notNow === null) {
       const store = kv;
       const raw = store === null ? null : await store.get(seedNotNowKey(owner)).catch(() => null);
       /* A press made while the keystore was being read is newer than the row. */
-      if (st.notNow === null) st.notNow = raw === "1";
+      if (st.notNow === null) {
+        st.notNow = raw !== null && raw !== "";
+        st.keptThrough = raw === null || raw === "" || raw === KEPT_BARE ? null : raw;
+        /* One kept without an import takes the imports this phone sees finished: a later mailbox asks again. */
+        if (raw === KEPT_BARE && through !== null) void keep(owner, st);
+      }
       notify();
-      if (st.notNow) return;
+      if (barred(st, through)) return;
     }
-    const review = await read().catch(() => null);
-    if (st.launch !== null || st.notNow === true) return;
+    const answer = await read().catch(() => null);
+    if (st.launch !== null || barred(st, through)) return;
+    const review = answer === null || !again ? answer : freshOf(answer);
     if (review === null) st.launch = "unreadable";
-    else if (undecidedOf(review) === 0) st.launch = "handedBack";
-    else st.review = review;
+    else if (undecidedOf(review) === 0) {
+      st.launch = "handedBack";
+      /* Nobody new in sent mail that is all in: said once on this phone, not read again at every launch. */
+      if (again) void keep(owner, st);
+    } else {
+      st.review = review;
+      st.fresh = again;
+    }
     notify();
   })();
   st.work = work;
@@ -191,13 +273,21 @@ export function seedReviewHeld(owner: string): SeedReview | null {
   return owners.get(owner)?.review ?? null;
 }
 
-/** "Not now": kept for this account on this device. Writes nothing to the account. */
+/** The held review is the one asked again after its answer: the people not asked about yet. */
+export function seedReviewFresh(owner: string): boolean {
+  const st = owners.get(owner);
+  return st !== undefined && st.review !== null && st.fresh;
+}
+
+/**
+ * "Not now": kept for this account on this device, with the import it was said about, so a mailbox
+ * imported later asks again. Writes nothing to the account.
+ */
 export function seedLater(owner: string): Promise<void> {
   const st = stateOf(owner);
-  st.notNow = true;
+  const kept = keep(owner, st);
   notify();
-  const store = kv;
-  return store === null ? Promise.resolve() : store.set(seedNotNowKey(owner), "1").catch(() => undefined);
+  return kept;
 }
 
 /** The confirm landed: a stale consent read cannot bring the offer back this launch. */

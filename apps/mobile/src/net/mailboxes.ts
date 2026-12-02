@@ -33,6 +33,7 @@ export function liveMailboxRows<T extends { status: string | null }>(rows: reado
 }
 
 export interface PhoneMailbox {
+  service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null;
   id: string;
   /** The mailbox's own address — what makes the reader recognisable in a To/Cc list. */
   address: string;
@@ -288,7 +289,8 @@ export async function readMailboxes(session: MailboxSession, counts = false): Pr
      * an envelope that grows a second name is a client reporting "no mailboxes" — a real
      * answer — rather than one that cannot ask.
      */
-    const envelope = body as { items?: unknown; mailboxes?: unknown } | null;
+    const envelope = body as { items?: unknown; mailboxes?: unknown; service?: unknown } | null;
+    const service = serviceOf(envelope?.service);
     const rows = Array.isArray(body)
       ? body
       : Array.isArray(envelope?.items)
@@ -306,6 +308,7 @@ export async function readMailboxes(session: MailboxSession, counts = false): Pr
       out.push({
         id: r.id,
         address: r.address,
+        ...(service !== undefined ? { service } : {}),
         ...(r.addressIsOwn === false ? { addressIsOwn: false as const } : {}),
         ...(typeof r.displayName === "string" && r.displayName !== ""
           ? { displayName: r.displayName }
@@ -379,6 +382,13 @@ export async function readMailboxes(session: MailboxSession, counts = false): Pr
   } catch {
     return null;
   }
+}
+
+function serviceOf(raw: unknown): PhoneMailbox["service"] | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const s = raw as Record<string, unknown>;
+  if (s.state !== "ok" && s.state !== "updating" && s.state !== "catching_up" && s.state !== "delayed") return undefined;
+  return { state: s.state, since: instantOf(s.since), until: instantOf(s.until) };
 }
 
 /**

@@ -58,7 +58,8 @@ describe("the managed client address header", () => {
 describe("managed ingress budgets", () => {
   it("uses the built-in policy on the managed listener without Railway-specific settings", () => {
     expect(loadSettings(env(MANAGED_ENV), PROCESS_DOOR).network.ingress).toEqual({
-      id: "default-v1", windowSeconds: 60, signIn: 60, ordinary: 600, expensive: 120, health: 180,
+      id: "default-v2", windowSeconds: 60, signIn: 120, session: 600, oauthReturn: 300,
+      ordinary: 3000, expensive: 2400, health: 180, credentialOrdinary: 1200, credentialExpensive: 1200,
     });
     expect(loadSettings(env(MANAGED_ENV), functionDoor()).network.ingress).toBeUndefined();
     expect(loadSettings(env(PLAIN_ENV), PROCESS_DOOR).network.ingress)
@@ -66,12 +67,25 @@ describe("managed ingress budgets", () => {
   });
 
   it("uses a staged policy and requires its trusted client-address configuration", () => {
-    const policy = { id: "custom", windowSeconds: 10, signIn: 5, ordinary: 40, expensive: 10, health: 20 };
+    const policy = {
+      id: "custom", windowSeconds: 10, signIn: 5, session: 10, oauthReturn: 5, ordinary: 40, expensive: 10, health: 20,
+      credentialOrdinary: 20, credentialExpensive: 5,
+    };
     const staged = { TF_API_INGRESS_POLICY: JSON.stringify(policy) };
     expect(refusal(env(MANAGED_ENV, staged))).toContain("requires TF_CLIENT_IP_HEADER and trusted ingress proxies");
     expect(loadSettings(env(MANAGED_ENV, staged, {
       TF_CLIENT_IP_HEADER: "x-real-ip", TF_TRUSTED_PROXIES: "proxy",
     }), PROCESS_DOOR).network.ingress).toEqual(policy);
+  });
+
+  it("refuses a staged policy that leaves a budget out", () => {
+    const { credentialExpensive: _left, ...partial } = {
+      id: "custom", windowSeconds: 10, signIn: 5, session: 10, oauthReturn: 5, ordinary: 40, expensive: 10, health: 20,
+      credentialOrdinary: 20, credentialExpensive: 5,
+    };
+    expect(refusal(env(MANAGED_ENV, { TF_API_INGRESS_POLICY: JSON.stringify(partial) }, {
+      TF_CLIENT_IP_HEADER: "x-real-ip", TF_TRUSTED_PROXIES: "proxy",
+    }))).toContain("TF_API_INGRESS_POLICY must name a policy and every request budget");
   });
 });
 

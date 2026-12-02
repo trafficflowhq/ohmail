@@ -11,15 +11,20 @@ export function SignInWay({
   press,
   working,
   secondWay,
+  secondHelp,
 }: {
   form: ConnectForm;
   words: Text;
   press: string;
   working: string;
   secondWay: boolean;
+  /** Under an equal second way: what it needs and where to get it (Gmail's App Password links). */
+  secondHelp?: ReactNode;
 }): ReactNode {
   const { way } = form;
   const waiting = form.busy === "signIn" || form.state.leaving;
+  /* Gmail's two ways are equal choices, each with its own line: Google's sign-in, or an App Password as before. */
+  const google = way?.provider === "google";
   return (
     <div className="mbx-connect-part">
       <SettingActs>
@@ -27,11 +32,17 @@ export function SignInWay({
           {form.busy === "signIn" ? working : press}
         </Button>
         {secondWay ? (
-          <Button kind="quiet" onPress={form.byPassword}>
-            {words("microsoftUseAppPassword")}
+          <Button kind={google ? "two" : "quiet"} onPress={form.byPassword}>
+            {words(google ? "googleUseAppPassword" : "microsoftUseAppPassword")}
           </Button>
         ) : null}
       </SettingActs>
+      {google && secondWay ? (
+        <>
+          <SettingNote>{words("googleAppPasswordNote")}</SettingNote>
+          {secondHelp}
+        </>
+      ) : null}
       {way?.by === "code" ? <SettingNote>{words("deviceOauthNote")}</SettingNote> : null}
     </div>
   );

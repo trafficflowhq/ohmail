@@ -176,6 +176,68 @@ it("keeps a short provider wait quiet and opens the affected row for a sustained
 });
 
 it.each([
+  ["en", true, "updating", "ohmail is updating", "New mail arrives in a few minutes. Nothing is lost."],
+  [
+    "en",
+    true,
+    "catching_up",
+    "ohmail Cloud is catching up",
+    "New mail arrives a little later. Nothing is lost.",
+  ],
+  [
+    "en",
+    false,
+    "catching_up",
+    "Your ohmail server is catching up",
+    "New mail arrives a little later. Nothing is lost.",
+  ],
+  [
+    "en",
+    true,
+    "delayed",
+    /^ohmail Cloud is delayed since \S+/,
+    "We are on it. Your mail waits at your provider.",
+  ],
+  ["en", false, "delayed", /^Your ohmail server is delayed since \S+/, "Your mail waits at your provider."],
+  [
+    "de",
+    false,
+    "catching_up",
+    "Dein ohmail-Server holt auf",
+    "Neue Mail kommt etwas später. Nichts geht verloren.",
+  ],
+  [
+    "de",
+    false,
+    "delayed",
+    /^Dein ohmail-Server ist seit \S+ verzögert/,
+    "Deine Mail wartet bei deinem Anbieter.",
+  ],
+] as const)(
+  "%s, managed %s: the service state %s is said by whose service it is",
+  async (locale, managed, serviceState, title, line) => {
+    const { connectionReason } = await import("@ohmail/app-logic/mail-state/connection-reason");
+    const words = (await import(`../../messages/mailboxes.${locale}.json`)).default.mailboxes as Record<
+      string,
+      string
+    >;
+    const tm = (key: string, values?: Record<string, string | number>) =>
+      (words[key] ?? `missing ${key}`).replace(/\{(\w+)\}/g, (_, k: string) => String(values?.[k] ?? ""));
+    const state = {
+      key: "behind",
+      serviceState,
+      asOf: new Date(Date.now() - 90 * 60_000).toISOString(),
+    } as Parameters<typeof connectionReason>[0];
+    const said = connectionReason(state, tm, tm, managed, "account", { locale, zone: "UTC" });
+    if (typeof title === "string") expect(said?.title).toBe(title);
+    else expect(said?.title).toMatch(title);
+    expect(said?.line).toBe(line);
+    expect(said?.href).toBeUndefined();
+    if (!managed) expect(`${said?.title} ${said?.line}`).not.toMatch(/Cloud|We are|Wir sind/);
+  },
+);
+
+it.each([
   ["en", "mailbox_full", "The mailbox is full."],
   ["en", "provider_unavailable", "The mail server asked ohmail to wait."],
   ["de", "mailbox_full", "Das Postfach ist voll."],

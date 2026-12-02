@@ -20,7 +20,7 @@ it("finds the full path and gives same-named folders their parent context", asyn
     ]),
   );
   listSeat({ first: "#/ohbox", letters: [], more: folders, consent: FOLDERS_ON });
-  fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Show all 17 folders/ }));
   const tree = screen.getByRole("tree", { name: "All folders" });
   const field = within(tree).getByRole("textbox", { name: "Find a folder" });
   fireEvent.change(field, { target: { value: "Projects/" } });
@@ -47,6 +47,8 @@ it.each([
     ...(orphan ? [folder("work", "Missing parent/Invoices")] : []),
   ]);
   listSeat({ first: "#/ohbox", letters: [], more: folders, consent: FOLDERS_ON });
-  fireEvent.click(await screen.findByRole("button", { name: "All folders" }));
+  // Every folder shown, as the line left it or as it shows them now (the choice is kept across mounts).
+  const line = await screen.findByRole("button", { name: /^Show (all \d+|fewer) folders/ });
+  if (line.getAttribute("aria-expanded") === "false") fireEvent.click(line);
   expect(screen.queryByRole("textbox", { name: "Find a folder" }) !== null).toBe(shown);
 });

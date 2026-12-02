@@ -20,10 +20,11 @@ import {
 } from "@trafficflow/db/cloud";
 import {
   makeAnthropicClient, makeHaikuClassifier, makeSonnetDrafter,
-  MicrosoftTokenProvider, UNMETERED_STORAGE_CAP,
+  GoogleTokenProvider, MicrosoftTokenProvider, UNMETERED_STORAGE_CAP, revokeGoogleToken,
   type AnthropicCallReport, type ClassifierPort, type DraftPort, type FetchLike, type Logger,
-  type UpdateSecretPort,
+  type OAuthTokenProvider, type UpdateSecretPort,
 } from "@trafficflow/core";
+import { oauthTokenProviders } from "@trafficflow/core/adapters/imap";
 import { portsOf, transportFor, type AiProviderEnv } from "@trafficflow/core/ai-provider-env";
 import { mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
 import { makePushEndpointGuard } from "@trafficflow/core/net";
@@ -61,6 +62,9 @@ import {
 } from "./config.js";
 import { wiringOf, type Wiring } from "./differences.js";
 import { MANAGED_API_ORIGIN, type CustomerMail } from "./settings.js";
+
+/** The mailbox sign-in's callback, exactly as registered in Google's console for the managed service. */
+export const GOOGLE_MAIL_REDIRECT_URI = `${MANAGED_API_ORIGIN}/mail/oauth/google/callback`;
 import { privateNetworkFetch } from "./settings/private-network-fetch.js";
 import { ensureSetupTokenInvariant } from "./setup-token.js";
 
@@ -290,7 +294,7 @@ export interface Runtime {
   /** ONE LISTEN for the program, fanned out per account; null where no stream is held. */
   changeWake: () => ChangeWakeHub | null;
   /** One long-lived token provider — see {@link oauthProvider}. */
-  oauth: MicrosoftTokenProvider<DialDb>;
+  oauth: OAuthTokenProvider<DialDb>;
   logger: Logger;
   /** The pager's arms ({@link pagerArms}), built once: the routes and the clock share them. */
   alertSinks: AlertSink[];
@@ -838,11 +842,24 @@ export type DialDb = ApiDeps["db"];
  * names. Never on `db`: a write outside a flight names no account, and where the rows are locked
  * by account it changes none and says nothing, while the token it replaces may already be dead.
  */
-export function oauthProvider(cfg: Wiring, db: () => Db): MicrosoftTokenProvider<DialDb> {
+export function oauthProvider(cfg: Wiring, db: () => Db): OAuthTokenProvider<DialDb> {
   const updateSecret: UpdateSecretPort<DialDb> = (mailboxId, ciphertextEnc, keyVersion, dialDb) =>
     rotateMailboxOAuthSecret(dialDb, {
       mailboxId, ciphertext: ciphertextEnc, keyVersion, now: new Date(),
     });
+  /* A Google mailbox's sends mint through Google's client, where the managed service has one. */
+  const google = cfg.chosen.flavor === "managed" && cfg.googleMail !== null
+    ? new GoogleTokenProvider<DialDb>({
+      resolveClient: () => ({ clientId: cfg.googleMail?.clientId ?? "", clientSecret: cfg.googleMail?.clientSecret ?? "" }),
+      keyProvider: cfg.keyRing.provider,
+      updateSecret,
+      fetch: globalThis.fetch as unknown as FetchLike,
+    })
+    : undefined;
+  return oauthTokenProviders<DialDb>({ microsoft: microsoftProvider(cfg, db, updateSecret), ...(google ? { google } : {}) });
+}
+
+function microsoftProvider(cfg: Wiring, db: () => Db, updateSecret: UpdateSecretPort<DialDb>): MicrosoftTokenProvider<DialDb> {
   return new MicrosoftTokenProvider({
     clientId: cfg.msOAuth?.clientId ?? "",
     clientSecret: cfg.msOAuth?.clientSecret ?? "",
@@ -1212,6 +1229,20 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
      * back to `defaultOrigin(authConfig)`", and an empty string would make `new URL(path, "")` throw. */
     appOrigin: cfg.origin.appOrigin ?? undefined,
     oauth: rt.oauth,
+    // Gmail by "Sign in with Google", on the managed service alone, at the one callback registered at Google.
+    ...(chosen.flavor === "managed" && cfg.googleMail !== null ? {
+      googleMail: {
+        clientId: cfg.googleMail.clientId,
+        clientSecret: cfg.googleMail.clientSecret,
+        redirectUri: GOOGLE_MAIL_REDIRECT_URI,
+        onboarding: cfg.googleMail.onboarding,
+      },
+      revokeGoogleGrant: async (token: string) => {
+        const outcome = await revokeGoogleToken({ token, fetch: globalThis.fetch as unknown as FetchLike });
+        // The outcome only, never the token.
+        if (outcome !== "revoked") rt.logger.warn?.("google_revoke_failed", { outcome });
+      },
+    } : {}),
   };
   return deps;
 }
@@ -1247,7 +1278,7 @@ export interface ServerRuntime {
   db: Db;
   services: ApiServices;
   changeWake: ChangeWakeHub | null;
-  oauth: MicrosoftTokenProvider<DialDb>;
+  oauth: OAuthTokenProvider<DialDb>;
   /** Where a setup token minted OUTSIDE boot gets printed — see {@link needsSetupFor}. */
   onSetupTokenMinted: (minted: PairingTokenMinted) => void;
   logger: Logger;
@@ -1323,7 +1354,7 @@ export function alertHeartbeatForServer(cfg: ServerConfig, logger: Logger): Aler
   return alertHeartbeat(wiringOf(cfg.settings), logger);
 }
 
-export function oauthProviderFor(cfg: ServerConfig, db: Db): MicrosoftTokenProvider<DialDb> {
+export function oauthProviderFor(cfg: ServerConfig, db: Db): OAuthTokenProvider<DialDb> {
   return oauthProvider(wiringOf(cfg.settings), () => db);
 }
 

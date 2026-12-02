@@ -99,8 +99,13 @@ const mount = async (
 };
 
 const text = (c: HTMLElement): string => c.textContent ?? "";
-const boxes = (c: HTMLElement): HTMLInputElement[] =>
-  [...c.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+/** The people's rows: each a checkbox (the kit's tick rows), read as the person's assistive technology reads it. */
+const boxes = (c: HTMLElement): { checked: boolean; disabled: boolean; click: () => void }[] =>
+  [...c.querySelectorAll<HTMLElement>('[role="checkbox"]')].map((row) => ({
+    checked: row.getAttribute("aria-checked") === "true",
+    disabled: row.getAttribute("aria-disabled") === "true",
+    click: () => row.click(),
+  }));
 
 /**
  * Type into the search box the way a person does.
@@ -113,7 +118,9 @@ const boxes = (c: HTMLElement): HTMLInputElement[] =>
  * signal React reads as "this changed".
  */
 const typeSearch = async (c: HTMLElement, value: string): Promise<void> => {
-  const input = c.querySelector('input[type="search"]') as HTMLInputElement;
+  const input = [...c.querySelectorAll("input")].find(
+    (i) => i.labels?.[0]?.textContent === "Find someone by name, address or domain",
+  ) as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => {
     setter.call(input, value);
@@ -203,10 +210,10 @@ describe("the sent-mail seed review", () => {
 
     // Untick Ben. The button restates the number, so the count is never implicit.
     await act(async () => { checks[1]!.click(); await Promise.resolve(); });
-    expect(text(container)).toContain("Let 1 in");
+    expect(text(container)).toContain("Let 1 into Ohbox");
 
     const confirm = [...container.querySelectorAll("button")]
-      .find((b) => b.textContent?.trim() === "Let 1 in");
+      .find((b) => b.textContent?.trim() === "Let 1 into Ohbox");
     expect(confirm).toBeTruthy();
     await act(async () => { confirm!.click(); await Promise.resolve(); await Promise.resolve(); });
 
@@ -234,7 +241,7 @@ describe("the sent-mail seed review", () => {
     confirmFails = true;
     const press = (): HTMLButtonElement | undefined =>
       [...container.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === "Let 1 in") as HTMLButtonElement | undefined;
+        .find((b) => b.textContent?.trim() === "Let 1 into Ohbox") as HTMLButtonElement | undefined;
     await act(async () => { press()!.click(); await Promise.resolve(); await Promise.resolve(); });
 
     // The list is still on screen — not an apology card — and it still knows who was unticked.
@@ -273,13 +280,13 @@ describe("the sent-mail seed review", () => {
     const after = boxes(container);
     expect(after[0]!.checked, "Lena was unticked by a filtered bulk action").toBe(true);
     expect(after[1]!.checked).toBe(false);
-    expect(text(container)).toContain("Let 1 in");
+    expect(text(container)).toContain("Let 1 into Ohbox");
 
     // And the other direction puts them back.
     const tickAll = [...container.querySelectorAll("button")]
       .find((b) => b.textContent?.trim() === "All");
     await act(async () => { tickAll!.click(); await Promise.resolve(); });
-    expect(text(container)).toContain("Let 2 in");
+    expect(text(container)).toContain("Let 2 into Ohbox");
   });
 
   it("'Not now' writes nothing at all", async () => {
@@ -316,7 +323,7 @@ describe("the sent-mail seed review", () => {
       let handed = 0;
       const { container } = await mount({ onNothingToDecide: () => { handed += 1; } });
       expect(handed).toBe(1);
-      expect(text(container)).not.toContain("Let 0 in");
+      expect(text(container)).not.toContain("Let 0 into Ohbox");
     });
 
     it("opened from Settings: one sentence and a way out, no confirm", async () => {

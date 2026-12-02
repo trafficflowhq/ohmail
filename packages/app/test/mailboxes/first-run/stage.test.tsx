@@ -7,6 +7,7 @@ import type {
   FirstRunGround,
   FirstRunRow,
 } from "@ohmail/app-logic/mailboxes/first-run/ground";
+import { resetDecisionAskedForTests } from "@ohmail/app-logic/mailboxes/first-run/decision-asked";
 import type { FrameHost } from "../../../src/frame/contract.js";
 import { calendar } from "../../../src/calendar/entry.js";
 import { mirror, setupPort, WORDS as CALENDAR_WORDS } from "../../calsetup/world.js";
@@ -503,6 +504,34 @@ describe("the mailbox step is the one connect form, and the mode is the route's,
     expect([...document.querySelectorAll("input")].some((i) => i.value.includes(MARKER))).toBe(false);
   });
 
+  it("Continue on the list goes on with setup: the first run while it is open, the add once setup was left", async () => {
+    const second = { ...MAILBOX, id: id("mbx-2") };
+    const open = stage({
+      verbs: verbs(),
+      ground: ground({ rows: [MAILBOX, second] }),
+      at: "#/first-run/add?mailbox=mbx-2&list=1",
+    });
+    await settle();
+    press(words(O.continue));
+    await settle();
+    expect(open.address.read()).toBe("#/first-run?mailbox=mbx-2");
+    expect(heading()).toContain(O.organizeLast.split("<window>")[0]!.trim());
+    cleanup();
+    /* Setup was left before this mailbox was added: a first run stays closed, so the add asks for its own Agree. */
+    const left = stage({
+      verbs: verbs(),
+      ground: ground({ rows: [MAILBOX, second], account: { onboardingCompletedAt: "2026-11-02T00:00:00Z" } }),
+      at: "#/first-run/add?mailbox=mbx-2&list=1",
+    });
+    await settle();
+    press(words(O.continue));
+    await settle();
+    expect(left.address.read()).toBe("#/first-run/add?mailbox=mbx-2");
+    expect(heading(), "the mailbox added after setup was never asked about").toContain(
+      O.organizeLast.split("<window>")[0]!.trim(),
+    );
+  });
+
   it("with no connect wire the step draws no form", async () => {
     stage({ verbs: verbs(), ground: ground({ rows: [] }), at: "#/first-run/add" });
     await settle();
@@ -820,5 +849,102 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
     fireEvent.click(screen.getByRole("button", { name: O.back }));
     expect(s.address.writes.at(-1)?.next).toBe("#/settings/mailboxes");
     expect(v.complete).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * SEVERAL MAILBOXES CONNECTED BEFORE AGREEING ARE NAMED ON ONE SCREEN. One Agree writes each mailbox's own consent,
+ * while a mailbox added later or a re-run keeps its own agreement.
+ */
+describe("a first run over several connected mailboxes", () => {
+  const SECOND: FirstRunRow = { ...MAILBOX, id: id("mbx-2"), address: "post@berghof.example" };
+  const THIRD: FirstRunRow = { ...MAILBOX, id: id("mbx-3"), address: "third@atelier.example" };
+  const organizing = (): boolean => heading().includes(O.organizeLast.split("<window>")[0]!.trim());
+  beforeEach(resetDecisionAskedForTests);
+
+  it("one Agree organizes every connected mailbox with its own call", async () => {
+    const v = verbs();
+    const s = stage({
+      verbs: v,
+      ground: ground({ rows: [MAILBOX, SECOND, THIRD] }),
+      at: "#/first-run?mailbox=mbx-2",
+    });
+    await settle();
+    expect(document.body.textContent).toContain(SECOND.address);
+    expect(document.body.textContent).toContain(MAILBOX.address);
+    expect(document.body.textContent).toContain(THIRD.address);
+    press(words(O.agree));
+    await settle();
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1", "mbx-2", "mbx-3"]);
+    expect(v.organize.mock.calls.map(([, body]) => body)).toEqual([
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+      { screening: { dormancyDays: 365, scope: "window" }, intent: "join" },
+    ]);
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
+    expect(heading()).toContain(O.aiSay.split("<on>")[0]!.trim());
+  });
+
+  it("a mailbox with its answer, or one another organizer holds, is not asked by the run", async () => {
+    const v = verbs();
+    const decided = { ...SECOND, id: id("mbx-3"), organizeConsentedAt: "2026-11-01T00:00:00Z" };
+    const held: FirstRunRow = {
+      ...SECOND,
+      id: id("mbx-4"),
+      organizerRole: "reader",
+      organizedBy: { kind: "desktop", name: "Studio", since: null },
+    };
+    const s = stage({
+      verbs: v,
+      ground: ground({ rows: [MAILBOX, decided, held] }),
+      at: "#/first-run?mailbox=mbx-1",
+    });
+    await settle();
+    press(words(O.agree));
+    await settle();
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1"]);
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-1");
+  });
+
+  it("one nobody agreed to organize is asked, also where the server calls this install its reader", async () => {
+    const v = verbs();
+    const undecided: FirstRunRow = { ...SECOND, organizerRole: "reader", organizedBy: null };
+    const s = stage({
+      verbs: v,
+      ground: ground({ rows: [MAILBOX, undecided] }),
+      at: "#/first-run?mailbox=mbx-1",
+    });
+    await settle();
+    press(words(O.agree));
+    await settle();
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-1", "mbx-2"]);
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-1");
+  });
+
+  it("a re-run asks about its own mailbox and no other", async () => {
+    const v = verbs();
+    const s = stage({
+      verbs: v,
+      ground: ground({ rows: [MAILBOX, SECOND], account: { onboardingCompletedAt: "2026-11-02T00:00:00Z" } }),
+      at: "#/first-run/again?mailbox=mbx-2",
+    });
+    await settle();
+    press(words(O.agree));
+    await settle();
+    expect(v.organize.mock.calls.map(([mailboxId]) => mailboxId)).toEqual(["mbx-2"]);
+    expect(s.address.read()).toBe("#/first-run/again?mailbox=mbx-2");
+  });
+
+  it("a refused Agree stays on its mailbox", async () => {
+    const v = verbs({ organize: async () => "pending" });
+    const s = stage({
+      verbs: v,
+      ground: ground({ rows: [MAILBOX, SECOND] }),
+      at: "#/first-run?mailbox=mbx-2",
+    });
+    await settle();
+    press(words(O.agree));
+    await settle();
+    expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
   });
 });

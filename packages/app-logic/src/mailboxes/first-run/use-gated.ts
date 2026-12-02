@@ -25,6 +25,10 @@ export type GatedAct =
   | {
       readonly verb: "agree";
       readonly mailboxId: MailboxId;
+      /** The initial setup's one press carries every mailbox named on its screen. */
+      readonly mailboxIds?: readonly MailboxId[];
+      /** Per-mailbox bodies for the shared press, including each mailbox's own screening acknowledgement. */
+      readonly mailboxBodies?: readonly { readonly mailboxId: MailboxId; readonly body: OrganizeBody }[];
       readonly body: OrganizeBody;
       /** The window showed senders to screen: the pull is held for them once it stored. */
       readonly sweeps: boolean;

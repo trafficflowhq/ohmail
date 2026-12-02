@@ -498,7 +498,7 @@ export {
   mailboxCountsAsOwn, mailboxCountsAsOwnSql, notGoneSql,
   heldSortKey,
   cutlineInstant,
-  CUTLINE_PRESENTED_FOLDERS, CUTLINE_DEFAULT_DORMANCY_DAYS, CUTLINE_ALLOW_DESTINATIONS,
+  CUTLINE_PRESENTED_FOLDERS, CUTLINE_ACTIVITY_FOLDERS, CUTLINE_SPAM_FOLDER, CUTLINE_DEFAULT_DORMANCY_DAYS, CUTLINE_ALLOW_DESTINATIONS,
   CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER, destinationIsDecision, destinationIsDecisionSql,
   type CutlineFacts, type CutlineSet, type ResolvedCutline,
 } from "./screener-cutline.js";

@@ -110,7 +110,10 @@ export function FolderRailSeat() {
           : {
               over:
                 dragging.over?.kind === "folder" ? `${dragging.over.mailboxId}|${dragging.over.name}` : null,
+              /* A folder a rename or delete stands on takes nothing until it settles; one being made takes it, and
+                 the move waits for it. */
               takes: (f) =>
+                (f.op === undefined || (f.op.kind === "create" && f.op.error === undefined)) &&
                 dropLegal(
                   { kind: "folder", folderId: f.id, mailboxId: f.mailboxId, name: f.name },
                   dragging.messages,

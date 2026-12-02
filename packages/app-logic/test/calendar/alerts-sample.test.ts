@@ -172,6 +172,24 @@ describe("what the sample holds of the calendar", () => {
     );
     expect(sample.invitations).toEqual(new Set());
   });
+
+  it("holds no invitation for an event on a shared calendar the account writes, though a line of it names the account", () => {
+    const record = invitation("on-shared", "20261118");
+    const of = (access: "owner" | "writer") =>
+      calendarSampleOf(
+        {
+          events: [held(record)],
+          calendars: [calendarOf({ access })],
+          suggestions: [],
+          ownAddresses: [OWN],
+          zone: ZURICH,
+          zones,
+        },
+        null,
+      ).invitations;
+    expect(of("owner")).toEqual(new Set(["on-shared"]));
+    expect(of("writer")).toEqual(new Set());
+  });
 });
 
 describe("the gate over sync turns: never the person's own change", () => {

@@ -110,7 +110,11 @@ export function Panel({ view }: { view: ScreenerView }) {
   );
   const actionItems: (PanelVerb | PanelNote)[] = [...notes, ...verbs];
   if (!narrow && unsubscribeNote !== undefined) {
-    actionItems.splice(notes.length + DECISION_ORDER.indexOf("screened"), 0, { note: unsubscribeNote });
+    // The conditional wording is longer: short of room it gives way, so that Spam stays in the bar. The card says it too.
+    actionItems.splice(notes.length + DECISION_ORDER.indexOf("screened"), 0, {
+      note: unsubscribeNote,
+      yield: claim !== "sends",
+    });
   }
   return (
     <>

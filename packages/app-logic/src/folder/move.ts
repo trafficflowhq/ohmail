@@ -32,8 +32,62 @@ export interface MoveMailbox {
 }
 
 /**
+ * Where a folder stands for a move into it: `ready` takes it now; `making` is a folder the person just made, whose
+ * create the mail server has not carried out yet (a move waits for it); `busy` has a rename or delete standing, or a
+ * command the server refused; `gone` is no folder of that mailbox by that path.
+ */
+export type FolderStanding = "ready" | "making" | "busy" | "gone";
+
+export function folderStanding(reader: EntityReader, mailboxId: string, name: string): FolderStanding {
+  const folder = reader
+    .list<FolderEntity>("folder")
+    .find((f) => f.mailboxId === mailboxId && f.name === name);
+  /* No folder of the person's by that path: one of ohmail's own places takes it, anything else is gone. */
+  if (folder === undefined) return movableInto(reader, mailboxId, name) ? "ready" : "gone";
+  if (folder.op == null) return movableInto(reader, mailboxId, name) ? "ready" : "busy";
+  return folder.op.kind === "create" && folder.op.error === undefined ? "making" : "busy";
+}
+
+/** How long a move waits for the folder it goes to to be made on the mail server. */
+export const MOVE_WAITS_FOR_CREATE_MS = 60_000;
+
+/** The mirror's changes, to wait on: called after each, it answers a way to stop listening. */
+export type MirrorWatch = (changed: () => void) => () => void;
+
+/**
+ * Waits until a folder the person just made is made on the mail server: true once it takes a move, false when it
+ * left, a command stands on it or {@link MOVE_WAITS_FOR_CREATE_MS} passed.
+ */
+export function untilFolderMade(
+  reader: EntityReader,
+  watch: MirrorWatch,
+  folder: Pick<FolderEntity, "mailboxId" | "name">,
+  ms = MOVE_WAITS_FOR_CREATE_MS,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let stop: (() => void) | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const end = (made: boolean) => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      stop?.();
+      stop = null;
+      resolve(made);
+    };
+    const check = () => {
+      const standing = folderStanding(reader, folder.mailboxId, folder.name);
+      if (standing !== "making") end(standing === "ready");
+    };
+    stop = watch(check);
+    timer = setTimeout(() => end(false), ms);
+    check();
+  });
+}
+
+/**
  * The folders of the letter's own mailbox it may be moved into, by their path: the one it is in left out, Junk and
- * everything under it left out by the mailbox's `junkFolder`, a folder the engine would not take shown disabled.
+ * everything under it left out by the mailbox's `junkFolder`, a folder a rename or delete stands on shown disabled. A
+ * folder still being made is offered: the move waits for it.
  * Trash is the server's to refuse (422): the mailbox record names no Trash folder.
  */
 export function foldersToMoveInto(
@@ -51,7 +105,10 @@ export function foldersToMoveInto(
         (junk === null || (f.name !== junk && !f.name.startsWith(`${junk}/`))),
     )
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .map((folder) => ({ folder, disabled: !movableInto(reader, message.mailboxId, folder.name) }));
+    .map((folder) => {
+      const standing = folderStanding(reader, message.mailboxId, folder.name);
+      return { folder, disabled: standing !== "ready" && standing !== "making" };
+    });
 }
 
 /** The sentences of a move into a folder, in the folder place's own words. */
@@ -69,6 +126,10 @@ export interface FolderMoveWords {
   gone(name: string): string;
   /** A folder command stands on it, above it or below it. */
   busy(name: string): string;
+  /** The folder was just made here and the mail server has not made it yet: the move waits for it. */
+  making(name: string): string;
+  /** The folder the move waited for was not made on the mail server. */
+  notMade(name: string): string;
   /** Not a folder the letter can go to, or the letter is gone. */
   cannot(name: string): string;
   refused(): string;
@@ -112,6 +173,32 @@ export function folderWaitingRefusal(reason: string | null, path: string, words:
   return words.refused();
 }
 
+/**
+ * Whether the folder takes a move now, said where it does not: a folder still being made is waited for (said once,
+ * where the mirror's changes can be watched), one a rename or delete stands on, or no folder by that path, is said
+ * in plain words and nothing is sent.
+ */
+async function folderTakes(
+  reader: EntityReader,
+  toast: (sentence: string) => void,
+  folder: Pick<FolderEntity, "mailboxId" | "name">,
+  words: FolderMoveWords,
+  watch: MirrorWatch | undefined,
+): Promise<boolean> {
+  const name = folderLeafOf(folder.name);
+  const standing = folderStanding(reader, folder.mailboxId, folder.name);
+  if (standing === "ready") return true;
+  if (standing === "gone") toast(words.gone(name));
+  else if (standing === "busy") toast(words.busy(name));
+  else if (watch === undefined) toast(words.notMade(name));
+  else {
+    toast(words.making(name));
+    if (await untilFolderMade(reader, watch, folder)) return true;
+    toast(words.notMade(name));
+  }
+  return false;
+}
+
 /** The press seam's doors a move goes through (`ShellDispatch`): the press, the one filing door, the Undo offer. */
 export interface MovePressSeam {
   dispatchPress(mutation: EngineMutation): Promise<PressVerdict>;
@@ -132,7 +219,15 @@ export async function moveIntoFolder(
   message: Pick<EngineMessage, "id">,
   folder: Pick<FolderEntity, "name">,
   words: FolderMoveWords,
+  watch?: MirrorWatch,
 ): Promise<boolean> {
+  const letter = reader.get<EngineMessage>("message", message.id);
+  if (letter?.folder === folder.name) return true;
+  if (
+    letter !== undefined &&
+    !(await folderTakes(reader, toast, { mailboxId: letter.mailboxId, name: folder.name }, words, watch))
+  )
+    return false;
   if (reader.get<EngineMessage>("message", message.id)?.folder === folder.name) return true;
   const mutation: EngineMutation = { kind: "move", messageId: message.id, folder: folder.name };
   /* Read before the press: the way back names the place this press is about to leave. */
@@ -164,11 +259,16 @@ export async function moveLettersIntoFolder(
   ids: readonly string[],
   folder: Pick<FolderEntity, "mailboxId" | "name">,
   words: FolderMoveWords,
+  watch?: MirrorWatch,
 ): Promise<boolean> {
-  const letters = ids.flatMap((id) => {
-    const m = reader.get<EngineMessage>("message", id);
-    return m !== undefined && m.mailboxId === folder.mailboxId && m.folder !== folder.name ? [m] : [];
-  });
+  const elsewhere = () =>
+    ids.flatMap((id) => {
+      const m = reader.get<EngineMessage>("message", id);
+      return m !== undefined && m.mailboxId === folder.mailboxId && m.folder !== folder.name ? [m] : [];
+    });
+  if (elsewhere().length === 0) return false;
+  if (!(await folderTakes(reader, toast, folder, words, watch))) return false;
+  const letters = elsewhere();
   if (letters.length === 0) return false;
   if (letters.length === 1) return moveIntoFolder(seam, reader, toast, letters[0]!, folder, words);
   const mutations: EngineMutation[] = letters.map((m) => ({

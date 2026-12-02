@@ -49,6 +49,7 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
     now: begun && !ended(p, now),
     toAnswer:
       o.calendar.access !== "busy" &&
+      o.calendar.access !== "writer" &&
       o.record.sharedWithoutOrganizer !== true &&
       o.record.ownOrganizer !== true &&
       o.record.organizer !== null &&

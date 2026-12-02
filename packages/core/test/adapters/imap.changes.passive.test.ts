@@ -51,6 +51,8 @@ function makeFakeClient(folders: Record<string, FakeFolder>, opts: {
   changedSinceIsInert?: boolean; listStatus?: boolean; seenFlag?: boolean;
   /** A server that answers LIST-STATUS and states no UIDVALIDITY — the fail-closed arm. */
   listStatusHidesUidValidity?: boolean;
+  /** The sign the server nests by (`/` unless named). The fake's folders are keyed by SERVER path. */
+  delimiter?: string;
 } = {}) {
   const lists: Array<{ statusQuery: boolean }> = [];
   const selected: string[] = [];
@@ -68,7 +70,7 @@ function makeFakeClient(folders: Record<string, FakeFolder>, opts: {
     async list(options?: any) {
       lists.push({ statusQuery: !!options?.statusQuery });
       return Object.entries(folders).map(([path, f]) => ({
-        path, name: path.split("/").pop()!, delimiter: "/",
+        path, name: path.split(opts.delimiter ?? "/").pop()!, delimiter: opts.delimiter ?? "/",
         flags: new Set(f.flags ?? []),
         ...(f.specialUse ? { specialUse: f.specialUse } : {}),
         ...(options?.statusQuery
@@ -543,5 +545,71 @@ describe("a server whose CHANGEDSINCE is inert (iCloud, measured 2026-08-13)", (
     // …and it is BOUNDED by the budget, so a real "mark all read" still drains across cycles.
     expect(batch.flagChanges).toHaveLength(50);
     expect(batch.hasBacklog).toBe(true);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+describe("a folder whose name holds `/` on a server that nests by `.`", () => {
+  /**
+   * Courier, Cyrus and Dovecot's Maildir++ nest by `.`, so `/` is an ordinary character there and a
+   * person can name a folder `Akten/Fall-07`. The canonical form joins levels with `/`, and the way
+   * back split on it: the folder was asked for as `Akten.Fall-07`, which the server does not have.
+   * Every pass then failed to open a folder the server lists, reported it unread, and the mailbox's
+   * first import never closed. The folder is addressed by the path the server listed.
+   */
+  const onDots = (): Record<string, FakeFolder> => {
+    const out: Record<string, FakeFolder> = {};
+    for (const f of WATCHED_FOLDERS) out[f.split("/").join(".")] = folder({ uids: [] });
+    return out;
+  };
+
+  it("reads it at the path the server listed, and the first import closes", async () => {
+    const folders = {
+      ...onDots(),
+      "Akten/Fall-07": folder({ uids: [1, 2, 3] }),
+      "Akten.Nested": folder({ uids: [4] }),
+    };
+    const fake = makeFakeClient(folders, { delimiter: "." });
+    const adapter = makeAdapter(fake);
+    await adapter.connect();
+
+    let cursor: ImapCursor = { folders: {} };
+    const read: string[] = [];
+    let last: Awaited<ReturnType<typeof adapter.changesSince>> | undefined;
+    for (let pass = 0; pass < 6; pass += 1) {
+      last = await adapter.changesSince(cursor);
+      read.push(...last.creates.map((c) => c.locator.folder));
+      cursor = last.newCursor;
+      if (!last.hasBacklog) break;
+    }
+
+    expect(read.filter((f) => f === "Akten/Fall-07")).toHaveLength(3);
+    expect(read.filter((f) => f === "Akten/Nested")).toHaveLength(1);
+    expect(fake.selected).toContain("Akten/Fall-07");
+    expect(fake.selected).not.toContain("Akten.Fall-07");
+    expect(last!.incompleteFolders).toBeUndefined();
+    expect(last!.hasBacklog).toBe(false);
+  });
+
+  it("keeps the nested folder's path where both spellings exist", async () => {
+    const folders = { ...onDots(), "A/B": folder({ uids: [1] }), "A.B": folder({ uids: [2] }) };
+    const adapter = makeAdapter(makeFakeClient(folders, { delimiter: "." }));
+    await adapter.connect();
+    expect(adapter.toServerPath("A/B")).toBe("A.B");
+  });
+
+  it("never hands one of ohmail's own names to a folder the person named like it", async () => {
+    const folders = { ...onDots(), "ohmail/Extra": folder({ uids: [1] }) };
+    const adapter = makeAdapter(makeFakeClient(folders, { delimiter: "." }));
+    await adapter.connect();
+    expect(adapter.toServerPath("ohmail/Extra")).toBe("ohmail.Extra");
+  });
+
+  it("POSITIVE CONTROL: on a server that nests by `/` nothing is remapped", async () => {
+    const folders = { ...emptyWatched(), "Akten/Fall-07": folder({ uids: [1] }), "v1.2 Notes": folder({ uids: [2] }) };
+    const adapter = makeAdapter(makeFakeClient(folders));
+    await adapter.connect();
+    expect(adapter.toServerPath("Akten/Fall-07")).toBe("Akten/Fall-07");
+    expect(adapter.toServerPath("v1.2 Notes")).toBe("v1.2 Notes");
   });
 });

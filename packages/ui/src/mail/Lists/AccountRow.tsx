@@ -43,7 +43,13 @@ export function AccountRow(props: AccountRowProps) {
                   {(facts?.length ? facts : [""]).map((fact, i) => (
                     <Fragment key={i}>
                       {i ? <i className="oh-accountrow-between"> · </i> : null}
-                      <span className="oh-accountrow-fact">
+                      <span
+                        className={
+                          i === (facts?.length ?? 1) - 1
+                            ? "oh-accountrow-fact oh-accountrow-lastfact"
+                            : "oh-accountrow-fact"
+                        }
+                      >
                         {!i && state ? (
                           <span className="oh-accountrow-state">
                             {state}

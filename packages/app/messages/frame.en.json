@@ -450,6 +450,18 @@
         "title": "Catching up",
         "asOf": "As of {time, date, ::HHmm}, catching up"
       },
+      "serviceUpdating": {
+        "title": "ohmail is updating",
+        "line": "New mail arrives in a few minutes. Nothing is lost."
+      },
+      "serviceCatchingUp": {
+        "title": "ohmail Cloud is catching up",
+        "line": "New mail arrives a little later. Nothing is lost."
+      },
+      "serviceDelayed": {
+        "title": "ohmail Cloud is delayed since {time, date, ::HHmm}",
+        "line": "We are on it. Your mail waits at your provider."
+      },
       "firstSync": {
         "title": "First sync",
         "count": "{count, number} so far",

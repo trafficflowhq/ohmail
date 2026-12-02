@@ -20,6 +20,12 @@ export type MailboxRow = Readonly<Omit<MailboxFacts, "id">> & {
   readonly retryCount?: number;
   /** Letters this mailbox set aside. */
   readonly setAside?: number;
+  /** The account-level worker status, carried on every row by the host roster seam. */
+  readonly service?: {
+    state: "ok" | "updating" | "catching_up" | "delayed";
+    since: string | null;
+    until: string | null;
+  } | null;
 };
 
 /**
@@ -39,6 +45,9 @@ export interface MailboxErased {
   readonly drafts: number;
   readonly draftsUnanchored: number;
 }
+
+/** A queued read-only check. Other sync requests need no separate acknowledgement. */
+export type ResyncReceipt = { readonly readOnlyCheck: true } | null;
 
 /** One install that holds a mailbox's claim, as a fresh read of the mailbox found it. */
 export interface OrganizerHolder {

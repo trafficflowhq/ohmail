@@ -31,7 +31,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { apiConfigured, auth, codeOf, messageOf, pair } from "../../api-client";
 import { serverHello } from "../../hello";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
@@ -61,6 +61,7 @@ export interface SetupCeremony {
 
 export function useSetupDoor(): SetupCeremony {
   const t = useTranslations("setup");
+  const locale = useLocale() === "de" ? "de" : "en";
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("checking");
@@ -137,7 +138,7 @@ export function useSetupDoor(): SetupCeremony {
           }
         }
         await auth.register({
-          email: address, password, displayName: displayName.trim(), inviteCode: code,
+          email: address, password, displayName: displayName.trim(), inviteCode: code, locale,
         });
         setPassword("");
         // The invite path answers an enrollment session; `/join` resumes at the factor step and

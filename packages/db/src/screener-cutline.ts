@@ -16,13 +16,29 @@ import { SCREENER_ACT_TRIGGER_PREFIX } from "./rule-decided-by.js";
  */
 
 /**
- * Every folder the product presents. Activity is measured over all six — plus the News pile's
- * pre-0.22 spelling, because these lists reach SQL membership over STORED rows and a row filed
+ * Every folder the product presents. Activity is measured over them, Spam excepted
+ * ({@link CUTLINE_ACTIVITY_FOLDERS}) — plus the News pile's pre-0.22 spelling, because these lists reach SQL membership over STORED rows and a row filed
  * before the folder rename still says `ohmail/Reads`.
  */
 export const CUTLINE_PRESENTED_FOLDERS: readonly string[] = [
   "INBOX", "ohmail/Screener", NEWS_FOLDER, LEGACY_NEWS_FOLDER, "ohmail/Receipts", "ohmail/Screened", "ohmail/Quarantine",
 ];
+
+/** The Spam place. Mail the provider's own Junk folder holds is mirrored into it (`Change.junk`). */
+export const CUTLINE_SPAM_FOLDER = "ohmail/Quarantine";
+
+/**
+ * THE FOLDERS WHOSE MAIL CAN MAKE ITS SENDER WORTH A DECISION: every presented folder but Spam.
+ *
+ * A letter in Spam is mail somebody already judged — the provider's filter, the person's own
+ * verdict, or the automatic filing — so it is no sign that its sender is owed an answer. While it
+ * counted, reading a provider's Junk folder into Spam made every address that junk mail names
+ * active again, and that sender's letters held at the gate since years before the screening window
+ * came back into Waiting with nothing new at the gate. The client engine's `senderActivity` skips
+ * the same folder; the parity cases pin the two.
+ */
+export const CUTLINE_ACTIVITY_FOLDERS: readonly string[] =
+  CUTLINE_PRESENTED_FOLDERS.filter((f) => f !== CUTLINE_SPAM_FOLDER);
 
 /**
  * RE-DECLARED, not imported: `db` may not depend on `@trafficflow/core` (see
@@ -249,7 +265,7 @@ function activeSenderRowsSql(
   d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], sender: SQL, messageRows: SQL = sql`messages`,
 ): SQL {
   const account = d.castUuid(accountId);
-  const folders = sql`(${sql.join(CUTLINE_PRESENTED_FOLDERS.map((f) => sql`${f}`), sql`, `)})`;
+  const folders = sql`(${sql.join(CUTLINE_ACTIVITY_FOLDERS.map((f) => sql`${f}`), sql`, `)})`;
   const at = cutlineInstant({ date: sql`mc.date`, arrivedAt: sql`mc.created_at` });
   const active = activeSenderMessageSql(d, set, { at, unread: sql`mc.unread`, mailboxId: sql`mc.mailbox_id` });
   const split = cutlineArms(set);

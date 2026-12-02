@@ -35,6 +35,7 @@ import {
   editableEvent,
   eventOwned,
   eventMoveOptions,
+  onSharedCalDav,
   removableEvent,
   type EditableEvent,
 } from "./editable-event.js";
@@ -222,7 +223,7 @@ function useReadEventContent({
     events !== undefined,
     reply,
   );
-  const invited = !!pending || invitationOf(port, event, known);
+  const invited = !!pending || invitationOf(host, event, known);
   const call = useEventCall(event);
   const { letters, links } = useEventLetters(event);
   const rows = useEventCardRows(event, host, t, links);
@@ -313,14 +314,17 @@ function readCardDetails(
   };
 }
 
-function invitationOf(
-  port: CalendarPort | typeof NONE,
-  event: CalendarEventFace,
-  own: readonly string[] | null,
-) {
+/** Someone else's invitation. An event on a shared CalDAV calendar the account writes is none. */
+function invitationOf(host: HostContract, event: CalendarEventFace, own: readonly string[] | null) {
+  const port = host.wires.calendar;
   if (port === NONE || event.state === "off") return false;
   const record = port.events().find(({ record }) => record.id === event.recordId)?.record;
-  return !!record?.organizer && record.myAnswer !== null && !eventOwned(record, own);
+  return (
+    !!record?.organizer &&
+    record.myAnswer !== null &&
+    !onSharedCalDav(host, record) &&
+    !eventOwned(record, own)
+  );
 }
 
 function useEventEditor(

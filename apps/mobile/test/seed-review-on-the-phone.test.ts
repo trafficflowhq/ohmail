@@ -54,10 +54,10 @@ describe("the sent-mail review on the phone", () => {
   it("names the people and the count before writing anything; everyone undecided starts ticked", () => {
     expect(Copy.seedTitle(REVIEW.candidates.length)).toBe("You've written to 3 people.");
     expect([...initialTicks(REVIEW)]).toEqual(["lena@atelier.example", "ben@studio.example"]);
-    expect(Copy.seedConfirm(2)).toBe("Let 2 people through");
+    expect(Copy.seedConfirm(2)).toBe("Let 2 into Ohbox");
     setActiveLocale("de");
     expect(Copy.seedTitle(3)).toBe("Du hast 3 Leuten geschrieben.");
-    expect(Copy.seedConfirm(1)).toBe("1 Person durchlassen");
+    expect(Copy.seedConfirm(1)).toBe("1 in die Ohbox lassen");
   });
 
   it("says exactly what moves, before the button is pressed", () => {
@@ -115,7 +115,7 @@ describe("the sent-mail review on the phone", () => {
     expect(actionable.map((c) => c.address), "a locked row is in the bulk press").toEqual(["ben@studio.example"]);
     const off = setShown(initialTicks(REVIEW), actionable, false);
     expect([...off], "the bulk untick reached past the filter").toEqual(["lena@atelier.example"]);
-    expect(Copy.seedConfirm(off.size)).toBe("Let 1 person through");
+    expect(Copy.seedConfirm(off.size)).toBe("Let 1 into Ohbox");
     expect(setShown(off, actionableOf(shownOf(REVIEW, "")), true).size).toBe(2);
     expect(shownOf(REVIEW, "lena roth").map((c) => c.address)).toEqual(["lena@atelier.example"]);
     expect(Copy.seedDeselectShown(1)).toBe("Untick 1 shown");
