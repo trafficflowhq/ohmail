@@ -241,19 +241,30 @@ describe("which sign-in this server runs", () => {
   it("is what the server said, and only an explicit yes opens a door", async () => {
     const { signIn } = await wire();
     const SHUT = { redirect: false, device: false };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true }, google: SHUT });
+    const GSHUT = { ...SHUT, gate: "open" };
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true }, google: GSHUT });
     mockAvailability = { available: "yes", device: 1 };
     mockGoogle = { available: "yes" };
-    expect(await signIn.ways()).toEqual({ microsoft: SHUT, google: SHUT });
+    expect(await signIn.ways()).toEqual({ microsoft: SHUT, google: GSHUT });
     mockAvailability = { available: true };
     mockGoogle = { available: true };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false }, google: { redirect: true, device: false } });
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false }, google: { redirect: true, device: false, gate: "open" } });
+  });
+
+  it("carries who may start a new Google sign-in; a gate it does not know is shown to nobody new", async () => {
+    const { signIn } = await wire();
+    for (const gate of ["open", "paid_plan", "full"] as const) {
+      mockGoogle = { available: true, gate };
+      expect((await signIn.ways()).google).toEqual({ redirect: true, device: false, gate });
+    }
+    mockGoogle = { available: true, gate: "someday" };
+    expect((await signIn.ways()).google).toEqual({ redirect: true, device: false, gate: "full" });
   });
 
   it("unread or unreadable is shut", async () => {
     const { signIn } = await wire();
     mockThrow = new TypeError("no network");
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false }, google: { redirect: false, device: false } });
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false }, google: { redirect: false, device: false, gate: "full" } });
   });
 
   it("runs no sign-in by code from this wire yet: the Mailboxes pane holds that ceremony until it is replaced", async () => {

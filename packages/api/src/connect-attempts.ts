@@ -43,6 +43,7 @@ const GOOGLE_HINT_REASON: Readonly<Record<string, ConnectReason>> = {
   app_password_required: "auth_app_password_required",
   web_login: "auth_web_login",
   imap_disabled: "auth_imap_disabled",
+  workspace_blocked: "auth_workspace_blocked",
 };
 
 const OAUTH_REASONS: ReadonlySet<string> = new Set<ConnectReason>([

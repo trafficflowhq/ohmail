@@ -19,6 +19,19 @@ const IMAP = { host: "imap.example", port: 993, secure: true, user: "mila", pass
 const SMTP = { host: "smtp.example", port: 465, secure: true, user: "mila", pass: "mailbox-smtp-password" };
 
 describe("mailbox mutations (create / update / delete)", () => {
+  it("POST /mailboxes refuses the OAuth authKind hint", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const res = await H(req("POST", "/mailboxes", {
+      bearer: s.token,
+      headers: { "content-type": "application/json" },
+      body: body({ provider: "gmail", address: "trial@gmail.example", authKind: "oauth" }),
+    }), deps);
+
+    expect(res.status).toBe(400);
+    expect(await db.select().from(mailboxes)).toHaveLength(0);
+  });
+
   it("POST /mailboxes → 201; creds encrypted-at-rest + round-trip; no secret in the DTO", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });

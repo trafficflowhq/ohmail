@@ -20,7 +20,7 @@ export type ConnectPreset = (typeof CONNECT_PRESETS)[number];
 export const CONNECT_REASONS = [
   // What the mail server answered (`MAILBOX_ERROR_CODES`), and Google's three named refusals.
   "auth", "connect", "tls", "timeout", "storage", "sync", "unknown",
-  "auth_app_password_required", "auth_web_login", "auth_imap_disabled",
+  "auth_app_password_required", "auth_web_login", "auth_imap_disabled", "auth_workspace_blocked",
   // The Microsoft sign-in.
   "state_invalid", "state_expired", "account_mismatch", "provider_unavailable", "exchange_failed",
   "no_refresh_token", "no_address", "oauth_unconfigured",

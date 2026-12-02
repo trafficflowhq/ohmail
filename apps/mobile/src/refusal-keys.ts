@@ -65,7 +65,7 @@ export const REFUSAL_KEYS = [
   "signInRefused",
   "signInUnreachable",
   "standaloneAlreadyOpen", "standaloneAuthAppOnly", "standaloneAuthImapDisabled", "standaloneAuthInvalid",
-  "standaloneAuthWebLogin", "standaloneCertificateExpired", "standaloneCertificateName",
+  "standaloneAuthWebLogin", "standaloneAuthWorkspaceBlocked", "standaloneCertificateExpired", "standaloneCertificateName",
   "standaloneCertificateNotYetValid", "standaloneCertificateRefused", "standaloneCertificateUntrusted",
   "standaloneImapUnreachable", "standaloneMailboxRemoved", "standaloneNameRefused", "standaloneNoEncryption",
   "standaloneNoEngine", "standaloneNoHost", "standaloneNoPort", "standaloneNoSealedCredential",

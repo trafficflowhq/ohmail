@@ -348,31 +348,33 @@ export const DE: Deck = {
     + "Schalte die Bestätigung in zwei Schritten ein, erstell dann ein App-Passwort mit einem beliebigen Namen und "
     + "füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen; die kann ohmail noch nicht verbinden. "
-    + "Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder verbinde eine andere "
-    + "Adresse.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
+    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneAuthInvalid: (provider: string, account: string) =>
     `${account} hat dieses Passwort nicht akzeptiert. ${provider} braucht ein App-Passwort, nicht dein `
     + `${account}-Passwort: Erstell eines und füg hier seine 16 Buchstaben ein. Wenn du dein ${account}-Passwort `
     + "änderst, enden alle App-Passwörter, danach brauchst du also ein neues. Bei manchen Arbeits- und "
     + "Schuladressen, mit Advanced Protection und bei einer Anmeldung nur mit Sicherheitsschlüsseln lassen sich "
-    + "keine App-Passwörter erstellen; die kann ohmail "
-    + "noch nicht verbinden. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu "
-    + "erlauben, oder verbinde eine andere Adresse.",
+    + "keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu "
+    + "erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneAuthWebLogin: (provider: string, account: string) =>
     `${account} möchte diese Anmeldung zuerst in einem Webbrowser bestätigt haben. Melde dich einmal im Browser bei `
     + `${provider} an und versuch es dann hier erneut. Das Passwort kann richtig sein.`,
   standaloneAuthImapDisabled: (_provider: string, account: string) =>
     `${account} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Eine Administratorin oder ein Administrator `
     + `schaltet es in der ${account} Admin-Konsole ein; versuch es danach erneut. Das Passwort kann richtig sein.`,
+  standaloneAuthWorkspaceBlocked: (_provider: string, account: string) =>
+    `${account} hat dieses App-Passwort abgelehnt. Bei einem Arbeits- oder Schulkonto von ${account} heißt das `
+    + `meist, dass deine Administration für Mail-Apps nur „Mit ${account} anmelden“ erlaubt oder App-Passwörter `
+    + "ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen "
+    + `Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, wenn dieser Server das anbietet.`,
   standaloneProviderNote: (provider: string, account: string) =>
     `${provider} meldet sich nur mit einem App-Passwort an, nicht mit deinem ${account}-Passwort. Schalte zuerst die `
     + "Bestätigung in zwei Schritten ein, sonst sagt die Seite App-Passwörter, dass sie nicht verfügbar sind. Gib dem "
     + "App-Passwort einen beliebigen Namen und füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen; die kann ohmail noch nicht verbinden. "
-    + "Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder verbinde eine andere "
-    + "Adresse.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
+    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneProviderHelpLink: (account: string) => `${account} App-Passwörter`,
   standalonePrereqLink: "Bestätigung in zwei Schritten einschalten",
   standaloneNoEncryption:

@@ -23,6 +23,7 @@ import {
   accountStorageHolds,
   accountStoragePrefs,
   attachmentStaging,
+  authEvents,
   authThrottle,
   connectAttempts,
   mailboxStorageStats,
@@ -64,6 +65,21 @@ const ctxFor = (db: Db, accountId: string, userId: string): ServiceContext =>
   ({ db: dbFor(db, accountId), accountId, userId, now: () => NOW, requestId: "del" });
 
 describe("account deletion — Art. 17 erasure by anonymisation", () => {
+  it("retains a random Gmail seat tombstone without its erased account binding", async () => {
+    const db = await makeTestDb();
+    const { accountId, userId } = await seedFullAccount(db);
+    await db.insert(authEvents).values({ accountId, event: "google_mail_seat:" + "a".repeat(64) });
+
+    await deleteAccount(ctxFor(db, accountId, userId));
+
+    const events = await db.select({ accountId: authEvents.accountId, event: authEvents.event })
+      .from(authEvents).where(sql`${authEvents.event} like 'google_mail_seat:%'`);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.accountId).toBeNull();
+    expect(events[0]!.event).toMatch(/^google_mail_seat:erased:[0-9a-f-]{36}$/);
+    expect(events[0]!.event).not.toContain("a".repeat(64));
+  });
+
   it("empties EVERY account-scoped table except the billing subject", async () => {
     // The load-bearing case. It reads the table list out of the catalog rather
     // than a hand-written array, so a table added later is erased or fails here.

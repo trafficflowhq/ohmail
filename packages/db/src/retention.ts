@@ -13,7 +13,8 @@ import { accountPass, readPassProgress, writePassProgress } from "./pass-progres
 /**
  * RETENTION — every horizon this deployment prunes by, in ONE place. `change_log` is COMPACTED,
  * never truncated, below a floor raised BEFORE any delete; `getChanges` 410s an untagged cursor
- * below it and the client re-bootstraps. `audit_log`/`auth_events` age out on fixed horizons. The
+ * below it and the client re-bootstraps. `audit_log`/`auth_events` age out on fixed horizons, except
+ * the Gmail grant events whose address digests are project-lifetime records. The
  * mail half (the compaction and the audit age-out) is `change-log-retention.ts`, in both stores'
  * dialects; this file is the hosted rest.
  */
@@ -185,6 +186,7 @@ export async function pruneAuthEvents(
     delete from ${authEvents} where ${authEvents.id} in (
       select ${authEvents.id} from ${authEvents}
        where ${authEvents.at} < ${cut.toISOString()}::timestamptz
+         and ${authEvents.event} not like 'google_mail_seat:%'
        order by ${authEvents.at}
        limit ${batch}
     )

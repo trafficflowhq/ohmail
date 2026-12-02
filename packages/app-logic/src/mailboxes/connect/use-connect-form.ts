@@ -25,7 +25,7 @@ import {
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
 import { senderNameOf } from "./sender-name.js";
-import { codeElsewhere, wayOf } from "./sign-in.js";
+import { codeElsewhere, newWaysOf, wayOf } from "./sign-in.js";
 import { NAME_REFUSED } from "./standalone-said.js";
 import {
   hostsNow,
@@ -36,7 +36,7 @@ import {
   type Parked,
   type TypedField,
 } from "./state.js";
-import type { CodeCeremony, SignInProvider } from "./types.js";
+import type { CodeCeremony, SignInGate, SignInProvider } from "./types.js";
 import { useMachine, type Machine } from "./use-machine.js";
 import { useSignInPress, useSignInReturn, useWays } from "./use-sign-in.js";
 
@@ -70,6 +70,11 @@ export interface ConnectForm {
   readonly signInInstead: boolean;
   /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
   readonly insteadProvider: SignInProvider | null;
+  /**
+   * Under a new connection's password fields: who may start the tile's own sign-in here (`open`, `paid_plan`, `admin_required`, `full`),
+   * or `null` where it is not run here. `paid_plan` draws it unavailable with the way to upgrade; `full` hides it.
+   */
+  readonly insteadGate: SignInGate | null;
   readonly signInReturnedWithoutConnection: boolean;
   /** A sign-in by code, as the shell says to draw it. */
   readonly code: CodeCeremony | null;
@@ -203,12 +208,13 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const machine = useMachine(input, facts);
   const { state, dispatch } = machine;
   const preset = presetOf(state.typed, facts);
+  const fresh = newWaysOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword);
   /* On an edit the mailbox's own way in decides; on a new connection, the tile's. */
   const way = edits
     ? subject?.signsIn === "provider"
       ? wayOf(subject.provider, ways, runsCode, false)
       : null
-    : wayOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword);
+    : fresh.way;
 
   /* THE ADDRESS FIRST: its domain preselects a tile the person can change. An edit has no tile. */
   const lookup = door.discover;
@@ -222,8 +228,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     choose: (id) => dispatch({ kind: "provider", id, byHand: false }),
   });
   const signInReturnedWithoutConnection = useSignInReturn(input, machine);
-  /* The tile's own sign-in, where the password way was taken on it: what a refused password there is answered by. */
-  const instead = !edits && state.typed.byPassword ? wayOf(preset?.id ?? null, ways, runsCode, false) : null;
+  const instead = edits ? null : fresh.instead;
   const signIn = useSignInPress(input, machine, way, instead);
 
   const press = (verb: Parked["verb"]): void => {
@@ -267,6 +272,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     signInInstead:
       instead !== null && state.shown !== null && !state.shown.calm && state.lastReason === "auth",
     insteadProvider: instead?.provider ?? null,
+    insteadGate: edits ? null : fresh.gate,
     signInReturnedWithoutConnection,
     code: signIn.code,
     hosts,

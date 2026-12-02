@@ -25,7 +25,12 @@ second Gmail mailbox, create its App Password while signed in to that account.
   Verification is off, or your account does not allow App Passwords: a work or
   school account whose administrator turned them off, Advanced Protection, or an
   account that signs in with security keys only. Ask your administrator, or
-  connect another mailbox: ohmail cannot connect those accounts yet.
+  use Sign in with Google: on ohmail Cloud it is part of the paid plans, and a
+  server you run yourself offers it with your own Google Cloud project
+  ([self-host guide](self-host/README.md#use-your-own-google-cloud-project)).
+- **Your App Password is right and a work or school account still refuses it.**
+  Its administrator allows only Sign in with Google for mail apps, or turned
+  App Passwords off. Ask them to allow App Passwords, or use Sign in with Google.
 - **It worked before and now the password is refused.** Changing your Google
   password revokes every App Password. Create a new one and use Sign in again.
 - **Google asks you to sign in on the web.** Sign in to Gmail in a browser once,

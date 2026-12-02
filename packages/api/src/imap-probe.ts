@@ -287,10 +287,11 @@ class ProbeDeadlineExceeded extends Error {
  * close-before-release ordering). Dialling by hand compiles, classifies correctly, and silently
  * has none of them.
  */
-export function verdictFor(err: unknown, host?: string): ImapProbeVerdict {
-  // Google's reason, closed and on its hosts only; never the server's text. No host, no hint.
+export function verdictFor(err: unknown, host?: string, login?: { user?: string; pass?: string }): ImapProbeVerdict {
+  // Google's reason, closed and on its hosts only; never the server's text. No host, no hint. The
+  // login only tells a refused App Password on a Workspace address apart; it is never kept.
   const auth = (): ImapProbeVerdict => {
-    const authHint = host === undefined ? null : googleAuthHint(err, host);
+    const authHint = host === undefined ? null : googleAuthHint(err, host, login);
     return authHint === null ? { verdict: "refuse", code: "auth" } : { verdict: "refuse", code: "auth", authHint };
   };
   // ── ABOVE THE FLAG: what the server, or the socket, NAMED. ──────────────────────────────
@@ -825,7 +826,7 @@ export function makeImapProbe(deps: ApiDeps, opts: ImapProbeOptions = {}): (i: I
 
         if (isStarttlsUnavailable(r.err)) { starttlsAbsent = true; continue; }
 
-        const v = verdictFor(r.err, input.imap.host);
+        const v = verdictFor(r.err, input.imap.host, { user: input.imap.user, pass: input.imap.pass });
         // Contact was made and the server declined to serve RIGHT NOW — positive evidence for
         // exactly this combination, so it is the one stored. No later rung could learn more.
         if (v.verdict === "store_unverified") {
@@ -863,7 +864,7 @@ export function makeImapProbe(deps: ApiDeps, opts: ImapProbeOptions = {}): (i: I
           const proven = { host: input.imap.host, port: certAttempt.port, secure: certAttempt.secure, tlsPin: own };
           if (r.ok) return { verdict: "ok", proven, ...(r.folders === undefined ? {} : { folders: r.folders }) };
           if (r.timedOut) return { verdict: "refuse", code: "timeout" };
-          const v = verdictFor(r.err, input.imap.host);
+          const v = verdictFor(r.err, input.imap.host, { user: input.imap.user, pass: input.imap.pass });
           if (v.verdict === "store_unverified") return { ...v, proven };
           // A certificate that changed since it was read is offered again, below; any other answer is the server's.
           if (!(v.verdict === "refuse" && v.code === "tls")) return v;
@@ -897,7 +898,7 @@ export function makeImapProbe(deps: ApiDeps, opts: ImapProbeOptions = {}): (i: I
           };
         }
         if (!r.timedOut) {
-          const v = verdictFor(r.err, input.imap.host);
+          const v = verdictFor(r.err, input.imap.host, { user: input.imap.user, pass: input.imap.pass });
           if (v.verdict === "store_unverified") {
             return { ...v, proven: { host: input.imap.host, port, secure: false, insecure: true } };
           }

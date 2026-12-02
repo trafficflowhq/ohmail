@@ -312,7 +312,8 @@ export interface CreateMailboxBody {
   provider: string;
   address: string;
   displayName?: string;
-  authKind?: "password" | "oauth";
+  /** OAuth rows are written only by {@link connectOAuth}, after a provider grant. */
+  authKind?: "password";
   /**
    * `port`/`secure` are OPTIONAL, and their absence is a request: the probe walks the standard
    * ladder (993 implicit TLS, then 143 STARTTLS) and what gets STORED is the combination it
@@ -757,7 +758,7 @@ const LOCAL_PROBE_REFUSAL: Partial<Record<MailboxErrorCode, string>> = {
  * import the IMAP adapter (`mailbox-takeover.no-imap.test.ts`); `test/gmail-setup-copy.test.ts`
  * holds the two lists equal.
  */
-export type GoogleAuthHint = "app_password_required" | "web_login" | "imap_disabled" | "invalid";
+export type GoogleAuthHint = "app_password_required" | "web_login" | "imap_disabled" | "invalid" | "workspace_blocked";
 
 /**
  * GOOGLE'S REFUSED SIGN-IN, by why (`googleAuthHint`, core). Gmail takes only an App Password, so
@@ -768,17 +769,21 @@ export const GOOGLE_AUTH_REFUSAL: Record<GoogleAuthHint, string> = {
   app_password_required: "Google refused your Google password: Gmail signs in only with an App Password. "
     + "Turn on 2-Step Verification, then create an App Password with any name and paste its 16 letters here, "
     + "with or without the spaces. Some work, school and Advanced Protection accounts, and accounts that "
-    + "sign in with security keys only, cannot create App Passwords; ohmail cannot connect those yet: ask "
-    + "your administrator to allow App Passwords, or connect another address.",
+    + "sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App Passwords, "
+    + "or use Sign in with Google if this server offers it.",
   invalid: "Google did not accept that password. Gmail needs an App Password, not your Google password: "
     + "create one and paste its 16 letters here. Changing your Google password ends every App Password, "
     + "so a new one is needed after that. Some work, school and Advanced Protection accounts, and accounts "
-    + "that sign in with security keys only, cannot create App Passwords; ohmail cannot connect those yet: "
-    + "ask your administrator to allow App Passwords, or connect another address.",
+    + "that sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App Passwords, "
+    + "or use Sign in with Google if this server offers it.",
   web_login: "Google wants this sign-in confirmed in a web browser first. Sign in to Gmail in a browser "
     + "once, then try again here. The password may be right.",
   imap_disabled: "Google says IMAP is turned off for this account. An administrator turns it on in the "
     + "Google Admin console; then try again. The password may be right.",
+  workspace_blocked: "Google refused this App Password. On a work or school Google account this usually means its "
+    + "administrator allows only Sign in with Google for mail apps, or has turned App Passwords off. Check the 16 "
+    + "letters; if they are right, ask your administrator to allow App Passwords, or use Sign in with Google if this "
+    + "server offers it.",
 };
 
 const probeRefused = (
@@ -1593,8 +1598,14 @@ export class MailboxService {
     if (!body.provider || !address) {
       throw new ServiceError("validation_failed", 400, "provider and address are required", { field: "provider" });
     }
-    const authKind = body.authKind ?? "password";
-    if (authKind !== "oauth" && !body.imap?.pass) {
+    if (body.authKind !== undefined && body.authKind !== "password") {
+      throw new ServiceError(
+        "validation_failed", 400,
+        "OAuth mailbox connections must use the provider sign-in.", { field: "authKind" },
+      );
+    }
+    const authKind = "password" as const;
+    if (!body.imap?.pass) {
       throw new ServiceError("validation_failed", 400, "imap credentials are required", { field: "imap" });
     }
 

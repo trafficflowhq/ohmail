@@ -21,7 +21,8 @@ const names = [preset.label, preset.account!] as const;
 /** The phone's deck key for each hint, in `AUTH_HINTS`' order. */
 const PHONE = Object.fromEntries(AUTH_HINTS.map((h, i) => [h, ([
   "standaloneAuthAppOnly", "standaloneAuthWebLogin", "standaloneAuthImapDisabled", "standaloneAuthInvalid",
-] as const)[i]!])) as Record<(typeof AUTH_HINTS)[number], "standaloneAuthAppOnly" | "standaloneAuthWebLogin" | "standaloneAuthImapDisabled" | "standaloneAuthInvalid">;
+  "standaloneAuthWorkspaceBlocked",
+] as const)[i]!])) as Record<(typeof AUTH_HINTS)[number], "standaloneAuthAppOnly" | "standaloneAuthWebLogin" | "standaloneAuthImapDisabled" | "standaloneAuthInvalid" | "standaloneAuthWorkspaceBlocked">;
 
 describe("Google's refused sign-in, said alike everywhere", () => {
   it("the client's hint list is the engine's", () => {
@@ -61,23 +62,23 @@ describe("Google's refused sign-in, said alike everywhere", () => {
     expect(DE.standaloneProviderHelpLink(preset.account!)).toBe(dp[`help_${preset.id}`]);
   });
 
-  it("an account that cannot create an App Password is told it cannot connect yet, and what to do instead", () => {
+  it("an account that cannot create an App Password is given the administrator and Google sign-in paths", () => {
     const dp = de.providerPicker as unknown as Record<string, string>;
     const en_ = [preset.note, GOOGLE_AUTH_REFUSAL.app_password_required, GOOGLE_AUTH_REFUSAL.invalid,
       EN.standaloneProviderNote(...names), EN.standaloneAuthAppOnly(...names), EN.standaloneAuthInvalid(...names)];
     for (const s of en_) {
       expect(s).toMatch(/Advanced Protection/);
       expect(s).toMatch(/accounts that sign in with security keys only/);
-      expect(s).toMatch(/cannot connect (those|it)? ?yet/);
-      expect(s).toMatch(/ask your administrator to allow (App Passwords|them), or connect another address\.$/);
+      expect(s).not.toMatch(/cannot connect (those|it)? ?yet/);
+      expect(s).toMatch(/Ask your administrator to allow App Passwords, or use Sign in with Google if this server offers it\.$/);
     }
     const de_ = [dp[`note_${preset.id}`]!, DM[`probe_auth_${preset.id}_app_password_required`]!, DM[`probe_auth_${preset.id}_invalid`]!,
       DE.standaloneProviderNote(...names), DE.standaloneAuthAppOnly(...names), DE.standaloneAuthInvalid(...names)];
     for (const s of de_) {
       expect(s).toMatch(/Advanced.Protection/);
       expect(s).toMatch(/nur mit Sicherheitsschlüsseln/);
-      expect(s).toMatch(/noch nicht verbinden/);
-      expect(s).toMatch(/Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder verbinde eine andere Adresse\.$/);
+      expect(s).not.toMatch(/noch nicht verbinden/);
+      expect(s).toMatch(/Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet\.$/);
     }
   });
 

@@ -44,12 +44,19 @@ export const PROVIDER_ORIGIN: Readonly<Record<SignInProvider, string>> = Object.
   google: "https://accounts.google.com",
 });
 
-/** Is Google's mailbox sign-in armed here? Fails closed, as the Microsoft door: only an explicit yes opens it. */
-async function readGoogleDoor(): Promise<boolean> {
+const GATES: ReadonlySet<string> = new Set(["open", "paid_plan", "admin_required", "full"]);
+
+/**
+ * Is Google's mailbox sign-in armed here, and who may start a new one? Fails closed, as the Microsoft door: only an
+ * explicit yes opens it. A gate this client does not know reads as `full`: shown to nobody new.
+ */
+async function readGoogleDoor(): Promise<{ redirect: boolean; gate: "open" | "paid_plan" | "admin_required" | "full" }> {
   try {
-    return (await mailboxApi.googleAvailability()).available === true;
+    const answer = await mailboxApi.googleAvailability();
+    const gate = answer.gate === undefined ? "open" : GATES.has(answer.gate) ? answer.gate : "full";
+    return { redirect: answer.available === true, gate };
   } catch {
-    return false;
+    return { redirect: false, gate: "full" };
   }
 }
 
@@ -183,7 +190,7 @@ function signInOf(o: WebConnectWire): ProviderSignInWire {
       const [door, google] = await Promise.all([readMicrosoftDoor(), readGoogleDoor()]);
       return {
         microsoft: { redirect: door.available === true, device: door.device === true },
-        google: { redirect: google, device: false },
+        google: { redirect: google.redirect, device: false, gate: google.gate },
       };
     },
     /**

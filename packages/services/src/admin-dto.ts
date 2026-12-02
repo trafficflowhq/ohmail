@@ -246,6 +246,12 @@ export interface OverviewSnapshot {
    * `partial`. A rule named here is not "nothing wrong"; the console says which it is.
    */
   alertsUnread: AdminAlertUnread[];
+  /**
+   * Gmail by "Sign in with Google" against the Google project's lifetime cap: distinct addresses
+   * that signed in (`googleMailSignInsUsed`), the cap, and where the console starts warning.
+   * `null` where this host counts no seats, or where the read failed: not read, never zero.
+   */
+  gmailSignIn: { used: number; cap: number; warnAt: number } | null;
 }
 
 /** One rule the console's read did not evaluate, with the reason. */

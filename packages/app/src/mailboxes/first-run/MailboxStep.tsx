@@ -13,7 +13,7 @@ import { SettingLine } from "@ohmail/ui/mail";
 import { DoorSheet } from "../../doors/stage/DoorSheet.js";
 import { SaidTrail } from "../../text/Said.js";
 import { useFrame } from "../../frame/index.js";
-import { NONE } from "../../host/index.js";
+import { NONE, panesOf } from "../../host/index.js";
 import { useLocale } from "../../text/index.js";
 import { ConnectForm } from "../connect/index.js";
 import type { ConnectResult } from "../connect/contract.js";
@@ -96,7 +96,7 @@ export function MailboxStep(props: StepProps): ReactNode {
 /** The form itself. It is its own form, so the step around it is none; its press is the step's forward verb. */
 function Connect({ run, say, slots, connect, deviceReady, onCodeStarted }: StepProps): ReactNode {
   const locale = useLocale();
-  const { commands } = useFrame();
+  const { commands, host } = useFrame();
   const onDone = (result: ConnectResult): void => {
     if (result.kind === "connected") run.acts.connected(result.mailboxId);
   };
@@ -117,6 +117,8 @@ function Connect({ run, say, slots, connect, deviceReady, onCodeStarted }: StepP
         onDone,
         setup: { restart: run.acts.restart, close: () => run.setConfirm("cancel") },
         ...(onCodeStarted ? { onCodeStarted } : {}),
+        // Where this shell has a plans page, a way that needs a paid plan offers it.
+        ...(panesOf(host).billing ? { plans: () => commands.go({ place: "settings", sub: "billing" }) } : {}),
       }}
       door={connect}
       factor={slots.factor}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
-import { calConnections, mailboxes, mailboxCredentials, type Db } from "@trafficflow/db";
-import { mailboxOauthCeremonies } from "@trafficflow/db/cloud";
+import { calConnections, mailboxes, mailboxCredentials, type AccessVerdict, type Db, type EntitlementsPort } from "@trafficflow/db";
+import { authEvents, mailboxOauthCeremonies } from "@trafficflow/db/cloud";
 import { revokeGoogleToken, type FetchLike } from "@trafficflow/core";
 import { and, eq } from "drizzle-orm";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
@@ -16,6 +16,7 @@ import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 const app = createApp(apiRoutes);
 const REDIRECT = "https://api.ohmail.app/mail/oauth/google/callback";
 const ADDRESS = "mila@lichtgrat.example";
+const OTHER_ADDRESS = "other@lichtgrat.example";
 const b64u = (s: string): string => Buffer.from(s, "utf8").toString("base64url");
 const idToken = (claims: Record<string, unknown>): string => `x.${b64u(JSON.stringify(claims))}.x`;
 
@@ -46,8 +47,28 @@ interface World {
   H: (r: Request, over?: Partial<ApiDeps>) => Promise<Response>;
 }
 
-async function world(o: { onboarding?: boolean; armed?: boolean; grant?: Record<string, unknown> } = {}): Promise<World> {
+/** An entitlements program that answers every account with this verdict. */
+function programSaying(verdict: AccessVerdict): EntitlementsPort {
+  const access = async () => verdict;
+  return {
+    access, accessOrFault: access,
+    spend: async (_a, _b, attempt) => ({ verdict: "ok", charged: true, attempt }),
+    release: async () => "settled", manageLink: async () => null, releaseAccount: async () => "none",
+  };
+}
+const lifecycle = (state: "trialing" | "active" | "grace" | "past_due", formerlyPaid: boolean) => ({
+  state, closedReason: null, trialEndsAt: state === "trialing" ? "2026-12-14T12:00:00.000Z" : null, graceUntil: null,
+  closedAt: null, erasureAt: null, erasedAt: null, formerlyPaid,
+});
+const LIMITS = { mailboxes: 100, storageBytes: null, canAddMailbox: true, aiEnabled: true };
+const TRIAL: AccessVerdict = { ok: true, limits: LIMITS, lifecycle: lifecycle("trialing", false) };
+const PAID: AccessVerdict = { ok: true, limits: LIMITS, lifecycle: lifecycle("active", true) };
+
+async function world(o: {
+  onboarding?: boolean; armed?: boolean; grant?: Record<string, unknown>; verdict?: AccessVerdict; seatCap?: number;
+} = {}): Promise<World> {
   const { db, deps } = await makeDeps();
+  if (o.verdict) deps.services = { ...deps.services!, entitlementsPort: programSaying(o.verdict) };
   const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
   const google = googleEndpoint(o.grant);
   const base: ApiDeps = {
@@ -55,7 +76,10 @@ async function world(o: { onboarding?: boolean; armed?: boolean; grant?: Record<
     appOrigin: "https://ohmail.app",
     oauthFetch: google.fetch,
     ...(o.armed === false ? {} : {
-      googleMail: { clientId: "client-1.apps.example", clientSecret: "secret-1", redirectUri: REDIRECT, onboarding: o.onboarding ?? true },
+      googleMail: {
+        clientId: "client-1.apps.example", clientSecret: "secret-1", redirectUri: REDIRECT, onboarding: o.onboarding ?? true,
+        ...(o.seatCap !== undefined ? { seatCap: o.seatCap } : {}),
+      },
       revokeGoogleGrant: async (token: string) => { await revokeGoogleToken({ token, fetch: google.fetch }); },
     }),
   };
@@ -162,6 +186,10 @@ describe("POST /mail/oauth/google/complete", () => {
     });
     expect(cred!.secretEnc).not.toContain("REFRESH-1");
     expect(await w.deps.keyProvider.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("1//REFRESH-1");
+    const events = await w.db.select({ event: authEvents.event }).from(authEvents)
+      .where(eq(authEvents.accountId, w.accountId));
+    expect(events).toHaveLength(1);
+    expect(events[0]!.event).toMatch(/^google_mail_seat:v[0-9]+:[0-9a-f]{32}$/);
     // The exchange: confidential client + the ceremony's own verifier + the exact redirect.
     const form = w.google.seen[0]!.form;
     expect(w.google.seen[0]!.url).toBe("https://oauth2.googleapis.com/token");
@@ -233,6 +261,8 @@ describe("POST /mail/oauth/google/complete", () => {
       expect(res.status).toBeGreaterThanOrEqual(400);
       expect(await w.db.select().from(mailboxes)).toHaveLength(0);
       expect(await w.db.select().from(mailboxCredentials)).toHaveLength(0);
+      expect(await w.db.select().from(authEvents).where(eq(authEvents.accountId, w.accountId)))
+        .toHaveLength(grant.id_token === undefined ? 1 : 0);
     }
   });
 
@@ -282,5 +312,195 @@ describe("removing a Gmail mailbox signed in with Google", () => {
     expect(res.status).toBe(204);
     const [mb] = await w.db.select().from(mailboxes).where(and(eq(mailboxes.id, id)));
     expect(mb!.status).toBe("disabled");
+  });
+});
+
+/** `n` addresses that signed in with Google in other accounts, as the seat count reads them. */
+async function seatsSpent(db: Db, n: number): Promise<void> {
+  if (n === 0) return;
+  const values = Array.from({ length: n }, (_, i) => ({
+    accountId: crypto.randomUUID(), provider: "gmail", address: `seat${i}@gmail.example`, authKind: "oauth" as const,
+  }));
+  const rows = await db.insert(mailboxes).values(values
+  ).returning({ id: mailboxes.id });
+  await db.insert(mailboxCredentials).values(rows.map((row, i) => ({
+    mailboxId: row.id, accountId: values[i]!.accountId, transport: "imap", secretEnc: "sealed-refresh-token", keyVersion: 1,
+    meta: { authType: "oauth2" },
+  })));
+}
+
+describe("Gmail by Google is for paid plans where a program answers", () => {
+  it("fails closed when a capped host has no entitlements composition", async () => {
+    const w = await world({ seatCap: 3 });
+    const res = await w.H(req("POST", "/mail/oauth/google/start", { bearer: w.token, body: "{}" }));
+    expect(res.status).toBe(402);
+    const err = await errorOf(res);
+    expect(err.details?.reason).toBe("paid_plan_required");
+    expect(err.message).not.toContain("upgrade");
+    expect(await w.db.select().from(mailboxOauthCeremonies)).toHaveLength(0);
+  });
+
+  it("a trial's start is refused 402 and mints nothing; a paid account's is admitted", async () => {
+    const trial = await world({ verdict: TRIAL });
+    const res = await trial.H(req("POST", "/mail/oauth/google/start", { bearer: trial.token, body: "{}" }));
+    expect(res.status).toBe(402);
+    const err = await errorOf(res);
+    expect(err.code).toBe("payment_required");
+    expect(err.details?.reason).toBe("paid_plan_required");
+    expect(await trial.db.select().from(mailboxOauthCeremonies)).toHaveLength(0);
+
+    const paid = await world({ verdict: PAID });
+    await start(paid);
+  });
+
+  it("a reconnect refuses a different Google address after recording the spent seat", async () => {
+    const w = await world({ verdict: PAID, grant: {
+      id_token: idToken({ email: OTHER_ADDRESS, email_verified: true, sub: "other" }),
+    } });
+    const [mb] = await w.db.insert(mailboxes).values({
+      accountId: w.accountId, provider: "gmail", address: ADDRESS, authKind: "oauth",
+    }).returning({ id: mailboxes.id });
+    await w.db.insert(mailboxCredentials).values({
+      mailboxId: mb!.id, accountId: w.accountId, transport: "imap", secretEnc: "sealed-refresh-token", keyVersion: 1,
+      meta: { authType: "oauth2" },
+    });
+    const { state } = await start(w, { mailboxId: mb!.id });
+    const res = await complete(w, w.token, state);
+    expect(res.status).toBe(409);
+    expect((await errorOf(res)).details?.reason).toBe("oauth_address_mismatch");
+    expect(await w.db.select().from(authEvents).where(eq(authEvents.accountId, w.accountId))).toHaveLength(1);
+  });
+
+  it("a cancelled trial in its last day is not paid; an account that has paid is, in its grace too", async () => {
+    const neverPaid = await world({ verdict: { ok: true, limits: LIMITS, lifecycle: lifecycle("grace", false) } });
+    expect((await neverPaid.H(req("POST", "/mail/oauth/google/start", { bearer: neverPaid.token, body: "{}" }))).status).toBe(402);
+    const dunning = await world({ verdict: { ok: true, limits: LIMITS, lifecycle: lifecycle("grace", true) } });
+    await start(dunning);
+  });
+
+  it("uses the paid entitlement for past_due the same way as other paid features", async () => {
+    const paid = await world({ verdict: { ok: true, limits: LIMITS, lifecycle: lifecycle("past_due", true) } });
+    await start(paid);
+    const neverPaid = await world({ verdict: { ok: true, limits: LIMITS, lifecycle: lifecycle("past_due", false) } });
+    expect((await neverPaid.H(req("POST", "/mail/oauth/google/start", { bearer: neverPaid.token, body: "{}" }))).status)
+      .toBe(402);
+  });
+
+  it("a ceremony that reaches complete on a trial stores nothing", async () => {
+    const w = await world({ verdict: PAID });
+    const { state } = await start(w);
+    const res = await complete(w, w.token, state);
+    expect(res.status, await res.clone().text()).toBe(201);
+    const t = await world({ verdict: PAID });
+    const { state: s2 } = await start(t);
+    t.deps.services = { ...t.deps.services!, entitlementsPort: programSaying(TRIAL) };
+    const refused = await t.H(req("POST", "/mail/oauth/google/complete", { bearer: t.token, body: JSON.stringify({ state: s2, code: "4/0AUTH-CODE" }) }), { services: t.deps.services });
+    expect(refused.status).toBe(402);
+    expect(await t.db.select().from(mailboxes).where(eq(mailboxes.accountId, t.accountId))).toHaveLength(0);
+    expect(await t.db.select().from(authEvents).where(eq(authEvents.accountId, t.accountId))).toHaveLength(1);
+  });
+
+  it("refuses the verifier's trial sequence at the mailbox door and the Google door", async () => {
+    const w = await world({ verdict: TRIAL });
+    const post = await w.H(req("POST", "/mailboxes", {
+      bearer: w.token, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ provider: "gmail", address: ADDRESS, authKind: "oauth" }),
+    }));
+    expect(post.status).toBe(400);
+    const startRes = await w.H(req("POST", "/mail/oauth/google/start", { bearer: w.token, body: "{}" }));
+    expect(startRes.status).toBe(402);
+    expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(0);
+  });
+
+  it("availability names the gate: open for paid, paid_plan for a trial", async () => {
+    for (const [verdict, gate] of [[PAID, "open"], [TRIAL, "paid_plan"]] as const) {
+      const w = await world({ verdict });
+      const body = await json<{ available: boolean; gate: string }>(await w.H(req("GET", "/mail/oauth/google/availability", { bearer: w.token })));
+      expect(body).toEqual({ available: true, gate });
+    }
+  });
+
+  it("a server with no program (self-hosted) is not gated", async () => {
+    const w = await world();
+    await start(w);
+    const body = await json<{ gate: string }>(await w.H(req("GET", "/mail/oauth/google/availability", { bearer: w.token })));
+    expect(body.gate).toBe("open");
+  });
+});
+
+describe("the lifetime seats of an unverified Google project", () => {
+  it("ignores an OAuth mailbox row without its stored credential", async () => {
+    const w = await world({ verdict: PAID, seatCap: 1 });
+    await w.db.insert(mailboxes).values({
+      accountId: crypto.randomUUID(), provider: "gmail", address: "forged@gmail.example", authKind: "oauth",
+    });
+    await start(w);
+  });
+
+  it("at the cap a new sign-in is refused at start and availability says full; one below, it is admitted", async () => {
+    const full = await world({ verdict: PAID, seatCap: 3 });
+    await seatsSpent(full.db, 3);
+    const res = await full.H(req("POST", "/mail/oauth/google/start", { bearer: full.token, body: "{}" }));
+    expect(res.status).toBe(409);
+    expect((await errorOf(res)).details?.reason).toBe("google_seats_full");
+    const avail = await json<{ gate: string }>(await full.H(req("GET", "/mail/oauth/google/availability", { bearer: full.token })));
+    expect(avail.gate).toBe("full");
+
+    const room = await world({ verdict: PAID, seatCap: 3 });
+    await seatsSpent(room.db, 2);
+    await start(room);
+  });
+
+  it("a disconnected Google mailbox still holds its seat, and one address in two places is one seat", async () => {
+    const w = await world({ verdict: PAID, seatCap: 3 });
+    const seeded = await w.db.insert(mailboxes).values([
+      { accountId: crypto.randomUUID(), provider: "gmail", address: "Same@gmail.example", authKind: "oauth" },
+      { accountId: crypto.randomUUID(), provider: "gmail", address: "same@gmail.example", authKind: "oauth", status: "disabled" },
+      { accountId: crypto.randomUUID(), provider: "gmail", address: "gone@gmail.example", authKind: "oauth", status: "disabled" },
+      { accountId: crypto.randomUUID(), provider: "gmail", address: "pw@gmail.example", authKind: "password" },
+    ]).returning({ id: mailboxes.id, accountId: mailboxes.accountId });
+    await w.db.insert(mailboxCredentials).values(seeded.slice(0, 3).map((row) => ({
+      mailboxId: row.id, accountId: row.accountId, transport: "imap", secretEnc: "sealed-refresh-token", keyVersion: 1,
+      meta: { authType: "oauth2" },
+    })));
+    await start(w);
+    await seatsSpent(w.db, 1);
+    expect((await w.H(req("POST", "/mail/oauth/google/start", { bearer: w.token, body: "{}" }))).status).toBe(409);
+  });
+
+  it("existing connections keep working at the cap: signing in again spends nothing, also on a trial", async () => {
+    const w = await world({ verdict: PAID, seatCap: 2 });
+    await complete(w, w.token, (await start(w)).state);
+    await seatsSpent(w.db, 1);
+    const [mb] = await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId));
+    w.deps.services = { ...w.deps.services!, entitlementsPort: programSaying(TRIAL) };
+    const again = await w.H(req("POST", "/mail/oauth/google/start", { bearer: w.token, body: JSON.stringify({ mailboxId: mb!.id }) }), { services: w.deps.services });
+    expect(again.status, await again.clone().text()).toBe(201);
+    const { state } = await json<{ state: string }>(again);
+    const done = await w.H(req("POST", "/mail/oauth/google/complete", { bearer: w.token, body: JSON.stringify({ state, code: "4/0AUTH-CODE" }) }), { services: w.deps.services });
+    expect(done.status, await done.clone().text()).toBe(200);
+  });
+
+  it("a ceremony started below the cap that completes above it for a new address stores nothing", async () => {
+    const w = await world({ verdict: PAID, seatCap: 2 });
+    await seatsSpent(w.db, 1);
+    const { state } = await start(w);
+    await seatsSpent(w.db, 1);
+    // seatsSpent reuses its addresses: one more distinct one fills the cap.
+    const [late] = await w.db.insert(mailboxes).values({ accountId: crypto.randomUUID(), provider: "gmail", address: "late@gmail.example", authKind: "oauth" })
+      .returning({ id: mailboxes.id, accountId: mailboxes.accountId });
+    await w.db.insert(mailboxCredentials).values({
+      mailboxId: late!.id, accountId: late!.accountId, transport: "imap", secretEnc: "sealed-refresh-token", keyVersion: 1,
+      meta: { authType: "oauth2" },
+    });
+    const res = await complete(w, w.token, state);
+    expect(res.status).toBe(409);
+    expect(await w.db.select().from(mailboxes).where(eq(mailboxes.accountId, w.accountId))).toHaveLength(0);
+  });
+
+  it("a host with no cap counts nothing", async () => {
+    const w = await world({ verdict: PAID });
+    await seatsSpent(w.db, 120);
+    await start(w);
   });
 });
