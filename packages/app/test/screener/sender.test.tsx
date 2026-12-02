@@ -609,14 +609,16 @@ describe("the senders kept out", () => {
     mountPlace(
       modelOf(asked, {
         screenedOut: [out] as never,
+        askAgain: ((s: { id: string }) => allowed.push(`${s.id} again`)) as never,
         allowScreened: ((s: { id: string }, dest: string) => allowed.push(`${s.id} ${dest}`)) as never,
       }),
       { at: "#/screener/screened" },
     );
     expect(panel().textContent).toContain("Allow");
     expect(reading().textContent).toContain("Screened");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Ask me again" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "News" }));
-    expect(allowed).toEqual(["zed reads"]);
+    expect(allowed).toEqual(["zed again", "zed reads"]);
     expect(asked.decided).toBeUndefined();
   });
 
@@ -627,7 +629,7 @@ describe("the senders kept out", () => {
     mountPlace(
       modelOf(asked, {
         spam: [row] as never,
-        notSpamToWaiting: ((r: { sender: { id: string } }) => back.push(`waiting ${r.sender.id}`)) as never,
+        askAgain: ((s: { id: string }) => back.push(`waiting ${s.id}`)) as never,
         notSpamToOhbox: ((r: { sender: { id: string } }) => back.push(`ohbox ${r.sender.id}`)) as never,
       }),
       { at: "#/screener/spam" },

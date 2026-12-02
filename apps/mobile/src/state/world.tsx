@@ -649,6 +649,7 @@ const NO_ACTIONS: WorldActions = {
   setScope: () => undefined,
   allow: () => undefined,
   notSpam: () => undefined,
+  askAgain: () => undefined,
   addToPile: () => undefined,
   pileToggle: () => undefined,
   resurfaceToggle: () => undefined,
@@ -1795,6 +1796,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
           setScope: (row, scope) => setScopes((held) => ({ ...held, [row.routeKey]: scope })),
           allow: (row, dest) => void acts.release(row, dest, "screened"),
           notSpam: (row, dest) => void acts.release(row, dest, "spam"),
+          askAgain: (row, segment) => void acts.askAgain(row, segment),
           addToPile: (kind, item) => {
             if (item.messageId) void acts.setPile(item.messageId, kind);
           },

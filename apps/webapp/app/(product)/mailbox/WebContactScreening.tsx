@@ -22,8 +22,8 @@ import { useMailboxWord, usePress, useReport, useScopeHere } from "@ohmail/app/f
 import type { ContactScreeningProps } from "@ohmail/app/reader";
 import { useScreener } from "@ohmail/app/screener";
 import {
-  FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, inverseMutations, outrankCoveringDomains,
-  pressForecast, pressGained, pressRuleId, ruleFingerprint, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, type PressForecast,
+  FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, cutlineFor, inverseMutations, outrankCoveringDomains,
+  pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, type PressForecast,
 } from "@ohmail/client-engine";
 import { cssRect } from "@ohmail/ui/base";
 import type { EngineMessage } from "@ohmail/wire";
@@ -43,6 +43,13 @@ const termOf = (rule: ScreeningPress["shown"][number] | undefined): string =>
 
 const forecastKey = (forecast: PressForecast): string =>
   JSON.stringify(forecast, (_key, value: unknown) => value instanceof Map ? [...value] : value);
+
+const messageInstant = (message: EngineMessage): number | null => {
+  const header = message.date === null ? Number.NaN : new Date(message.date).getTime();
+  if (Number.isFinite(header)) return header;
+  const arrived = message.arrivedAt == null ? Number.NaN : new Date(message.arrivedAt).getTime();
+  return Number.isFinite(arrived) ? arrived : null;
+};
 
 export function WebContactScreening({ person, onClose, children }: ContactScreeningProps) {
   const t = useTranslations("screening");
@@ -334,6 +341,79 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     });
   };
 
+  const askAgain = () => {
+    const current = readContact();
+    if (!current) return;
+    const subject = current.sender.scopes.sender;
+    const destination = subject.ruled === null ? null : FOLDER_OF_VIEW[subject.ruled];
+    if (destination === null || destination === FOLDER_OF_VIEW.screener) return;
+    const allRules = current.rules ?? rulesList(current.read);
+    const cutline = cutlineFor(options());
+    const domainRule = allRules.find((rule) => rule.enabled && rule.kind === "domain"
+      && ruleMatchKey(rule.match) === senderKey(current.sender.domain) && rule.destination === destination);
+    if (domainRule) {
+      report(t("toastAskAgainDomain", { domain: displayDomain(current.sender.domain) }));
+      return;
+    }
+    const rules = allRules.filter((rule) =>
+      rule.enabled && rule.kind === "sender" && ruleMatchKey(rule.match) === senderKey(current.sender.address)
+      && !(rule.subjectContains ?? "").trim() && !(rule.bodyContains ?? "").trim()
+      && FOLDER_OF_VIEW[subject.ruled!] === rule.destination,
+    );
+    const ids = subject.messages
+      .filter((letter) => {
+        const instant = messageInstant(letter);
+        return letter.folder === destination && (cutline.allTime || (instant !== null && instant >= cutline.cutoff));
+      })
+      .map((letter) => letter.id);
+    const writes = rules.length === 0 ? [{
+      kind: "rule_create" as const, ruleKind: "sender" as const, match: senderKey(current.sender.address),
+      destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+    }] : [...new Map(rules.map((rule) => [rule.id, rule])).values()].map((rule) => ({
+      kind: "rule_update" as const, ruleId: rule.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+    }));
+    if (writes.length === 0 && ids.length === 0) return;
+    const undo = [
+      ...(rules.length === 0 ? inverseMutations(current.read, writes[0]!) : rules.map((rule) => ({
+        kind: "rule_update" as const, ruleId: rule.id, destination: rule.destination, applyRetro: false,
+        keepProvenance: true,
+        release: { messageIds: ids, from: FOLDER_OF_VIEW.screener, to: rule.destination },
+      }))),
+      ...ids.flatMap((id) => inverseMutations(current.read, { kind: "move", messageId: id, folder: destination })),
+    ];
+    const separateMoves = writes.some((mutation) => mutation.kind === "rule_create");
+    const releaseWindow = press.screenerRelease;
+    if (releaseWindow && writes.every((mutation) => mutation.kind === "rule_update")) {
+      const opened = releaseWindow.hold({
+        id: crypto.randomUUID(), seedId: message.id, address: current.sender.address,
+        from: destination, dest: "screener", messageIds: ids, after: () => {},
+      });
+      if (opened.held) {
+        releaseWindow.toastWithUndo(t("toastAskAgain", { sender: displayAddress(current.sender.address) }), undo, {
+          cancel: () => press.routing.undo(press.routing.subjectOf(current.sender.address)),
+          undone: t("toastRoutingUndoneRules"),
+        });
+        onClose();
+        return;
+      }
+    }
+    void Promise.all([
+      ...writes.map((mutation) => press.fileAndRefresh(engine.mutate(
+        mutation.kind === "rule_update"
+          ? { ...mutation, release: { messageIds: ids, from: destination, to: FOLDER_OF_VIEW.screener } }
+          : mutation,
+      ))),
+      ...(separateMoves
+        ? ids.map((id) => press.fileAndRefresh(engine.mutate({ kind: "move", messageId: id, folder: FOLDER_OF_VIEW.screener })))
+        : []),
+    ]).then(() => {
+      report(t("toastAskAgain", { sender: displayAddress(current.sender.address) }), undo.length > 0 ? {
+        action: sessionText("undo"), duration: 8000, onAction: () => { for (const mutation of undo) void press.fileAndRefresh(engine.mutate(mutation)); },
+      } : undefined);
+      onClose();
+    });
+  };
+
   if (audit) {
     const rows = sender.scopes[audit].messages.filter((letter) => letter.accountId === session);
     return <SenderAuditPanel state={{
@@ -362,6 +442,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       scope, match: ruleMatchOf(sender, scope),
     })}
     organizer={otherOrganizerOf(mailboxes, new Set(sender.messages.map((letter) => letter.mailboxId)))}
+    onAskAgain={sender.rules.length > 0 ? askAgain : undefined}
     autoUnsubscribe={disclosesUnsubscribe}
     unsubscribeAcknowledgements={unsubscribeAcknowledgements}
     lettersFor={(scope) => {

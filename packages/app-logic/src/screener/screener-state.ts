@@ -381,6 +381,8 @@ export interface ScreenerState {
   /** How many senders {@link markAllSpam} moves: the loaded undecided rows, never the store total. */
   spamAllCount: number;
   allowScreened: (sender: ScreenerSenderDTO, dest: "ohbox" | "reads") => void;
+  /** Clear this sender's screening decision and put its recent letters back under Waiting. */
+  askAgain: (sender: ScreenerSenderDTO, segment: "screened" | "spam") => void;
   notSpamToWaiting: (row: SpamRow) => void;
   notSpamToOhbox: (row: SpamRow) => void;
   deleteSpam: (row: SpamRow) => void;
@@ -1036,8 +1038,48 @@ export function useScreenerState(
       });
       return true;
     }
-    const inverses = moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)));
+    const heldRuleWrite = dest === "screener" && ruleMutations.every((mutation) => mutation.kind === "rule_update");
+    const inverses = [
+      ...ruleMutations.flatMap((mutation): EngineMutation[] => {
+        const prior = mutation.kind === "rule_delete" || mutation.kind === "rule_update"
+          ? pre.get<RuleDTO>("rule", mutation.ruleId) : undefined;
+        if (mutation.kind === "rule_update" && dest === "screener" && prior) {
+          return [{
+            kind: "rule_update", ruleId: prior.id, destination: prior.destination, applyRetro: false,
+            keepProvenance: true,
+            release: { messageIds: moveIds, from: FOLDER_OF_VIEW.screener, to: prior.destination },
+          }];
+        }
+        if (mutation.kind !== "rule_delete") return inverseMutations(pre, mutation);
+        return prior ? [{
+          kind: "rule_create", ruleKind: prior.kind as "sender" | "domain", match: prior.match,
+          destination: prior.destination, priority: prior.priority, applyRetro: false,
+        }] : [];
+      }),
+      ...(heldRuleWrite ? [] : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)))),
+    ];
     const address = sender.from.address;
+    if (heldRuleWrite) {
+      const held = ruleMutations.length > 0 && releaseWindow.hold({
+        id: crypto.randomUUID(), seedId: sender.id, address,
+        from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened, dest, messageIds: moveIds,
+        after: (results) => {
+          const verdicts = results.map(pressVerdict);
+          if (verdicts.some((verdict) => verdict.kind === "refused" || verdict.kind === "queued")) {
+            releaseSaid(verdicts, sender, segment);
+            after?.(false);
+          }
+        },
+      }).held;
+      if (!held) {
+        toast(`${sentence} ${tSession("noUndoHere")}`);
+        return true;
+      }
+      releaseWindow.toastWithUndo(sentence, inverses, {
+        cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules"),
+      });
+      return true;
+    }
     const held = ruleMutations.length > 0 && releaseWindow.hold({
       id: crypto.randomUUID(), seedId: sender.id, address,
       from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened, dest, messageIds: moveIds,
@@ -2178,43 +2220,34 @@ export function useScreenerState(
     );
   };
 
-  const notSpamToWaiting = (row: SpamRow) => {
-    if (row.pinned) return;
-    clearRefused(row.sender);
-    if (row.sender.derived) {
-      // Back to Waiting means UNDECIDED: the holding rules are DELETED, never retargeted — no
-      // rule may point at the gate (`ohmail/Screener` is held mail, not a consent destination,
-      // and `consentIndex` skips such rules anyway), and a sender back in the queue is a sender
-      // with no decision on record. With the rules gone, their INBOX mail presents at the gate
-      // by the cutline itself; only the mail physically in Quarantine needs a real move there —
-      // the derived queue reads the folder, so a local override would show a row whose mail is
-      // still quarantined and whose decision would 404.
-      //
-      // WATCHED, like every other release: a refused deletion or move leaves the sender in Spam,
-      // and the toast below states them as back in Waiting.
+  const askAgain = (sender: ScreenerSenderDTO, segment: "screened" | "spam") => {
+    clearRefused(sender);
+    if (sender.derived) {
       const raw = engine.read();
-      const holding = holdingRules(raw, row.sender.from.address, FOLDER_OF_VIEW.spam);
-      // A DOMAIN rule holding them cannot be deleted for one sender (everyone there would be
-      // undecided) and an address rule cannot say "undecided": said, never performed.
+      const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
+      const holding = holdingRules(raw, sender.from.address, from);
       const wide = holding.find((r) => r.kind !== "sender");
-      if (wide) { ruleStands(row.sender, "spam", ruleMatchKey(wide.match)); return; }
-      // One DELETE per key: the server takes every row under it, so a second would answer 404.
-      const deletions: EngineMutation[] = oneRowPerKey(holding).map((r) => ({ kind: "rule_delete", ruleId: r.id }));
-      const back = physicallyHeldIn(raw, row.sender, FOLDER_OF_VIEW.spam);
-      if (releaseWithUndo(row.sender, "spam", "screener", deletions, back, t("toastNotSpamWaiting", { sender: senderLabel(row.sender) }))) return;
-      void releaseHeld(
-        deletions,
-        physicallyHeldIn(raw, row.sender, FOLDER_OF_VIEW.spam),
-        FOLDER_OF_VIEW.screener,
-      ).then((tally) => releaseSaid(tally, row.sender, "spam"));
-      toast(t("toastNotSpamWaiting", { sender: senderLabel(row.sender) }));
+      if (wide) { ruleStands(sender, segment, ruleMatchKey(wide.match)); return; }
+      const updates: EngineMutation[] = holding.length === 0 ? [{
+        kind: "rule_create", ruleKind: "sender", match: senderKey(sender.from.address),
+        destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+      }] : oneRowPerKey(holding).map((r) => ({
+        kind: "rule_update", ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+      }));
+      const back = physicallyHeldIn(raw, sender, from);
+      if (releaseWithUndo(sender, segment, "screener", updates, back, t("toastAskAgain", { sender: senderLabel(sender) }))) return;
+      void releaseHeld(updates, back, FOLDER_OF_VIEW.screener).then((tally) => releaseSaid(tally, sender, segment));
+      toast(t("toastAskAgain", { sender: senderLabel(sender) }));
       return;
     }
-    // Nothing to watch on this branch — `overrides` is a local view-state flip for a FIXTURE row
-    // and no mutation is sent. The demo's own semantics, stated in this file's header.
-    s.overrides.add(row.sender.id);
+    s.overrides.add(sender.id);
     bump();
-    toast(t("toastNotSpamWaiting", { sender: senderLabel(row.sender) }));
+    toast(t("toastAskAgain", { sender: senderLabel(sender) }));
+  };
+
+  const notSpamToWaiting = (row: SpamRow) => {
+    if (row.pinned) return;
+    askAgain(row.sender, "spam");
   };
 
   const notSpamToOhbox = (row: SpamRow) => {
@@ -2657,6 +2690,7 @@ export function useScreenerState(
     applyAll: guard(applyAll),
     markAllSpam: guard(markAllSpam),
     allowScreened: guardMove(allowScreened),
+    askAgain: guardMove(askAgain),
     notSpamToWaiting: guardMove(notSpamToWaiting),
     notSpamToOhbox: guardMove(notSpamToOhbox),
     deleteSpam: guardMove(deleteSpam),

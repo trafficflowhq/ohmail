@@ -17,7 +17,7 @@ import { useMemo, useRef } from "react";
 import type { BulkAction, BulkActionOptions, MessageAction, MoveSubject } from "./actions.js";
 import type { ActedMarker } from "./after-verb.js";
 import { runMessageAction } from "./message-verbs.js";
-import { planBulkScreening, screenBulk } from "./selection-screening.js";
+import { askAgainBulk, planBulkAskAgain, planBulkScreening, screenBulk } from "./selection-screening.js";
 import { runBulkAction } from "./selection-verbs.js";
 import type { ScreeningDest } from "./sender-screening.js";
 import { useStableCallback } from "./stable-callback.js";
@@ -67,6 +67,7 @@ export function useListVerbs(input: ListVerbsInput) {
   const onBulkScreen = useStableCallback((ids: string[], dest: ScreeningDest): boolean =>
     screenBulk(cx, ids, dest),
   );
+  const onBulkAskAgain = useStableCallback((ids: string[]): boolean => askAgainBulk(cx, ids));
   /* The confirmation's numbers alone: it is drawn on every render and must not be able to dispatch anything.
      Committing is `screen`, which plans again from the same function, so a selection that changed between the two
      cannot commit a plan nobody was shown. */
@@ -74,13 +75,24 @@ export function useListVerbs(input: ListVerbsInput) {
     const { senders, messages, rules, blocked } = planBulkScreening(cx, ids, dest);
     return { senders, messages, rules, blocked };
   });
+  const askAgainPreview = useStableCallback((ids: string[]) => {
+    const { senders, messages, rules, blocked } = planBulkAskAgain(cx, ids);
+    return { senders, messages, rules, blocked };
+  });
   const tagSet = useStableCallback((ids: string[], anchor: HTMLElement | null) => {
     if (ids.length > 0) pickTags(ids, anchor);
   });
   /** The four callbacks the selection's bar takes, as one stable object. */
   const bulkVerbs = useMemo(
-    () => ({ run: onBulkAction, tag: tagSet, screenPreview, screen: onBulkScreen }),
-    [onBulkAction, tagSet, screenPreview, onBulkScreen],
+    () => ({
+      run: onBulkAction,
+      tag: tagSet,
+      screenPreview,
+      screen: onBulkScreen,
+      askAgainPreview,
+      askAgain: onBulkAskAgain,
+    }),
+    [onBulkAction, tagSet, screenPreview, onBulkScreen, askAgainPreview, onBulkAskAgain],
   );
 
   return {

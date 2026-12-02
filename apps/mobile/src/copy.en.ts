@@ -1288,6 +1288,7 @@ const TABLE = {
     `Newest letter ${date} · ${held} held, all shown. Allowing releases every one of them to the chosen view.`,
   allowLabel: "Allow — release held mail to",
   notSpamLabel: "Not spam — move all held mail to",
+  askAgainLabel: "Ask me again",
   spamNote:
     "Detection reads structure — sender, headers, link targets. Content is not sent anywhere.",
   waitingEmptyTitle: "Nobody is waiting.",
@@ -2221,7 +2222,8 @@ const TABLE = {
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
     `Released ${n} held message${n === 1 ? "" : "s"} to ${dest} — this sender is allowed there from now on; the rule for ${domain} still screens everyone else there.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nothing changed — the rule for ${domain} decides mail from ${sender}. Change it on the web under Settings → Rules.`,
+    `Nothing changed — the rule for ${domain} decides mail from ${sender}. Keep it or narrow it first under Settings → Rules.`,
+  liveAskAgain: (sender: string) => `Ask me again — ${sender} is back in Waiting.`,
   liveReleaseFailed: (sender: string) =>
     `That release could not be saved — mail from ${sender} is where it was.`,
   livePileAdded: (title: string) => `${title} — added.`,

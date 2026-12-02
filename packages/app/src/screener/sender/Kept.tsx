@@ -48,23 +48,34 @@ export function keptVerbs(
 ): PanelVerb[] {
   if (model.role.mode !== "organizer") return [];
   if (segment === "screened")
-    return (["ohbox", "reads"] as const).map((dest) => ({
-      id: dest,
-      label: t(dest === "ohbox" ? "pileOhbox" : "pileReads"),
-      kind: "soft",
-      rank: 0,
-      onPress: () => {
-        for (const row of rows) model.allowScreened(viewSender(row), dest);
+    return [
+      {
+        id: "askAgain",
+        label: t("place.askAgain"),
+        kind: "soft",
+        rank: 0,
+        onPress: () => {
+          for (const row of rows) model.askAgain(viewSender(row), "screened");
+        },
       },
-    }));
+      ...(["ohbox", "reads"] as const).map((dest) => ({
+        id: dest,
+        label: t(dest === "ohbox" ? "pileOhbox" : "pileReads"),
+        kind: "soft" as const,
+        rank: 0,
+        onPress: () => {
+          for (const row of rows) model.allowScreened(viewSender(row), dest);
+        },
+      })),
+    ];
   return [
     {
-      id: "waiting",
+      id: "askAgain",
       label: t("place.toWaiting"),
-      kind: "soft",
+      kind: "soft" as const,
       rank: 0,
       onPress: () => {
-        for (const row of rows) model.notSpamToWaiting(row as SpamRow);
+        for (const row of rows) model.askAgain(viewSender(row), "spam");
       },
     },
     {

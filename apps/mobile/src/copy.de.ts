@@ -931,6 +931,7 @@ export const DE: Deck = {
      "freigeben nach Belege" is not German. The label states the act; the picker states the place. */
   allowLabel: "Zulassen: zurückgehaltene Mails freigeben",
   notSpamLabel: "Kein Spam: alle zurückgehaltenen Mails verschieben",
+  askAgainLabel: "Noch einmal fragen",
   spamNote:
     "Die Erkennung liest die Struktur — Absender, Header, Linkziele. Inhalte werden nirgendwohin gesendet.",
   waitingEmptyTitle: "Es wartet niemand.",
@@ -1599,7 +1600,8 @@ export const DE: Deck = {
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
     `${dest} — ${n === 1 ? "1 zurückgehaltene Nachricht" : `${n} zurückgehaltene Nachrichten`} freigegeben; dieser Absender ist dort ab jetzt zugelassen, die Regel für ${domain} sortiert alle anderen dort weiterhin aus.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nichts geändert: Die Regel für ${domain} entscheidet über Mails von ${sender}. Ändern kannst du sie im Web unter Einstellungen → Regeln.`,
+    `Nichts geändert: Die Regel für ${domain} entscheidet über Mails von ${sender}. Behalte oder grenze sie zuerst im Web unter Einstellungen → Regeln ein.`,
+  liveAskAgain: (sender: string) => `Noch einmal fragen — ${sender} steht wieder unter „Wartend“.`,
   liveReleaseFailed: (sender: string) =>
     `Diese Freigabe ließ sich nicht speichern. Mails von ${sender} liegen, wo sie lagen.`,
   livePileAdded: (title: string) => `${title} — hinzugefügt.`,
