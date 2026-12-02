@@ -123,6 +123,8 @@ case "$1" in
     exit 0 ;;
 esac
 case "$1 $2" in
+  "release list")
+    if [ -n "\${GH_STUB_RELEASES_JSON:-}" ]; then printf '%s\\n' "$GH_STUB_RELEASES_JSON"; else printf '%s\\n' '[{"tagName":"v9.9.9","isDraft":false}]'; fi ;;
   "release view")
     if [ -n "\${GH_STUB_VIEW_FAILS:-}" ]; then echo "gh: HTTP 502 Bad Gateway" >&2; exit 1; fi
     case "$*" in

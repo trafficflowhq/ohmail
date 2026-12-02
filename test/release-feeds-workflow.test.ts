@@ -81,6 +81,8 @@ lat=$(grep -a "^latest " "$STUB/state" | cut -d' ' -f2)
 set_state() { tmp=$(mktemp); sed "s/^$1 .*/$1 $2/" "$STUB/state" > "$tmp" && mv "$tmp" "$STUB/state"; }
 case "$1 $2" in
   "api repos/"*) printf '%s\\n' "$lat" ;;
+  "release list")
+    if [ -n "\${GH_STUB_RELEASES_JSON:-}" ]; then printf '%s\\n' "$GH_STUB_RELEASES_JSON"; else printf '%s\\n' '[{"tagName":"v9.9.9","isDraft":false}]'; fi ;;
   "release view")
     case "$*" in
       *"--jq .isPrerelease"*) printf '%s\\n' "$pre" ;;
@@ -227,6 +229,37 @@ describe("the tag states the intent", () => {
     }
     const rc = run(FENCE, { prerelease: true, env: { RELEASE_TAG: "v9.9.9-rc.1" } });
     expect(rc.outputs).toContain("tag_shape=prerelease");
+  });
+
+  it("leaves an older published release and its feeds untouched", () => {
+    const r = run(FENCE, {
+      env: {
+        RELEASE_TAG: "v9.9.8",
+        RUN_REF: "refs/tags/v9.9.8",
+        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false},{"tagName":"v9.9.9","isDraft":false}]',
+      },
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toContain("older release: not fenced, feeds untouched");
+    expect(r.outputs).toContain("fence=older-release");
+    expect(r.gh).toEqual([expect.stringContaining("release list")]);
+    expect(r.gh.some((call) => call.includes("release edit"))).toBe(false);
+    expect(r.gh.some((call) => call.includes("release view"))).toBe(false);
+  });
+
+  it("also skips the hand-promotion fence for an older release", () => {
+    const r = run(FENCE, {
+      env: {
+        RELEASE_TAG: "v9.9.8",
+        RELEASE_ACTION: "released",
+        RUN_REF: "refs/tags/v9.9.8",
+        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false},{"tagName":"v9.9.9","isDraft":false}]',
+      },
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.outputs).toContain("fence=older-release");
+    expect(r.gh.some((call) => call.includes("release edit"))).toBe(false);
+    expect(r.gh.some((call) => call.includes("release view"))).toBe(false);
   });
 
   it("carries no output nothing consumes", () => {
@@ -395,16 +428,16 @@ describe("a release promoted by hand is read, and fenced again without its feeds
 describe("the run a hand promotion starts", () => {
   it("is read by the refence job alone; the jobs that sign and attach do not run on it", () => {
     expect(wfText).toContain("  release:\n    types: [published, released]\n");
-    expect(jobBody("refence")).toMatch(/^ {4}if: github\.event_name == 'release' && github\.event\.action == 'released'$/m);
-    expect(jobBody("prepare")).toMatch(/^ {4}if: .*&& github\.event\.action != 'released'$/m);
+    expect(jobBody("refence")).toMatch(/^ {4}if: github\.event_name == 'release' && github\.event\.action == 'released'(?: && .*needs\.fence\.outputs\.fence != 'older-release')?$/m);
+    expect(jobBody("prepare")).toMatch(/^ {4}if: .*&& github\.event\.action != 'released'(?: &&.*)?$/m);
     expect(jobBody("sign")).toMatch(/^ {4}needs: prepare$/m);
     expect(jobBody("publish")).toMatch(/^ {4}needs: \[fence, prepare, sign\]$/m);
   });
 
-  it("leaves the fence untouched on it: no gh call, and the shape still written", () => {
+  it("leaves the release untouched on it, and the shape still written", () => {
     const r = run(FENCE, { prerelease: false, env: { RELEASE_ACTION: "released" } });
     expect(r.code, r.err).toBe(0);
-    expect(r.gh, "the fence asked the page something on a hand promotion").toEqual([]);
+    expect(r.gh, "the fence only lists releases on a hand promotion").toEqual([expect.stringContaining("release list")]);
     expect(r.outputs).toContain("fence=hand-promotion");
     expect(r.state).toContain("prerelease false");
   });
@@ -423,5 +456,13 @@ describe("the run a hand promotion starts", () => {
     for (const name of [FENCE_STEP, PROMOTE_STEP, REFENCE_STEP]) {
       expect(wf.filter((l) => l.trim() === `- name: ${name}`), name).toHaveLength(1);
     }
+  });
+});
+
+describe("an older release leaves the feed jobs untouched", () => {
+  it("gates prepare on the fence decision", () => {
+    expect(jobBody("prepare")).toMatch(/needs\.fence\.outputs\.fence != 'older-release'/);
+    expect(jobBody("refence")).toMatch(/^    if: .*needs\.fence\.outputs\.fence != 'older-release'$/m);
+    expect(wfText).toContain('echo "fence=older-release"');
   });
 });
