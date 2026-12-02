@@ -79,6 +79,8 @@ export interface ConnectGuard {
 
 export interface ConnectAsk {
   readonly purpose: ConnectPurpose;
+  /** A hosted device-code ceremony may run only after this frame's account matches its storage scope. */
+  readonly deviceReady?: boolean;
   onDone(result: ConnectResult): void;
   /** The Mailboxes list takes over display and polling once the device sign-in starts. */
   onCodeStarted?(): void;

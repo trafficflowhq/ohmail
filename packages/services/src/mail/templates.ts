@@ -470,14 +470,14 @@ function lifecycleWords(d: LifecycleNoticeData, de: boolean, bare: "trial_two_da
       subject: "Deine ohmail-Testphase endet in zwei Tagen", title: "Deine Testphase endet in zwei Tagen.", action: "Postfach verbinden",
       blocks: [
         `Deine Testphase endet am ${d.anchorDate}, und mit deinem ohmail-Konto ist noch kein Postfach verbunden. ohmail hat also noch keine Mail für dich organisiert.`,
-        "Das Verbinden dauert ein paar Minuten. Der Button unten öffnet den Postfach-Schritt, falls nötig über die Anmeldung. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen unter Einstellungen › Postfächer mit „Outlook verbinden“: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
+        "Das Verbinden dauert ein paar Minuten. Der Button unten öffnet den Postfach-Schritt, falls nötig über die Anmeldung. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
         "Hängst du fest oder bist unsicher, ob ohmail passt, antworte auf diese Mail, und ein Mensch antwortet dir.",
       ],
     } : {
       subject: "Your ohmail trial ends in two days", title: "Your trial ends in two days.", action: "Connect your mailbox",
       blocks: [
         `Your trial ends on ${d.anchorDate}, and your ohmail account has no mailbox connected yet. So ohmail has not organized any mail for you.`,
-        "Connecting takes a few minutes. The button below opens the mailbox step, through sign-in if needed. If your mail is in a Microsoft 365 work or school account, connect it in Settings › Mailboxes with Connect Outlook instead: you sign in with Microsoft and need no app password.",
+        "Connecting takes a few minutes. The button below opens the mailbox step, through sign-in if needed. If your mail is in a Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook / Microsoft 365 instead: you sign in with Microsoft and need no app password.",
         "If you are stuck, or not sure ohmail fits, reply to this mail and a person answers.",
       ],
     };
@@ -663,8 +663,8 @@ const CONNECT_COPY: Record<MailLocale, {
     intro: "You started an ohmail trial, and no mailbox is connected yet. So ohmail has no mail to organize for you.",
     advice: {
       gmail: "Gmail takes an app password, not your Google password. Turn on 2-Step Verification in your Google account, create an app password with any name and paste its 16 letters into the mailbox step.",
-      microsoft: "For an Outlook.com or Hotmail address, reply to this mail and a person helps you connect it. If your mail is in a Microsoft 365 work or school account, connect it in Settings › Mailboxes with Connect Outlook: you sign in with Microsoft and need no app password.",
-      other: "Most providers ask for an app password in place of your usual password, and the mailbox step says where to make one. If your mail is in a Microsoft 365 work or school account, connect it in Settings › Mailboxes with Connect Outlook instead: you sign in with Microsoft and need no app password.",
+      microsoft: "For an Outlook.com or Hotmail address, reply to this mail and a person helps you connect it. If your mail is in a Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook / Microsoft 365: you sign in with Microsoft and need no app password.",
+      other: "Most providers ask for an app password in place of your usual password, and the mailbox step says where to make one. If your mail is in a Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook / Microsoft 365 instead: you sign in with Microsoft and need no app password.",
     },
     how: "The button below opens the mailbox step, through sign-in if needed. Connecting takes a few minutes.",
     once: "We send this reminder once. If you have questions or are stuck, reply to this mail and a person answers.",
@@ -676,8 +676,8 @@ const CONNECT_COPY: Record<MailLocale, {
     intro: "Du hast eine ohmail-Testphase gestartet, und noch ist kein Postfach verbunden. ohmail hat also keine Mails, die es für dich organisieren kann.",
     advice: {
       gmail: "Gmail nimmt ein App-Passwort, nicht dein Google-Passwort. Schalte in deinem Google-Konto die Bestätigung in zwei Schritten ein, erstelle ein App-Passwort mit beliebigem Namen und füge seine 16 Buchstaben im Postfach-Schritt ein.",
-      microsoft: "Für eine Outlook.com- oder Hotmail-Adresse antworte auf diese Mail, und ein Mensch hilft dir beim Verbinden. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es unter Einstellungen › Postfächer mit „Outlook verbinden“: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
-      other: "Die meisten Anbieter verlangen ein App-Passwort statt deines üblichen Passworts, und der Postfach-Schritt sagt dir, wo du es erstellst. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen unter Einstellungen › Postfächer mit „Outlook verbinden“: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
+      microsoft: "Für eine Outlook.com- oder Hotmail-Adresse antworte auf diese Mail, und ein Mensch hilft dir beim Verbinden. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
+      other: "Die meisten Anbieter verlangen ein App-Passwort statt deines üblichen Passworts, und der Postfach-Schritt sagt dir, wo du es erstellst. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
     },
     how: "Der Button unten öffnet den Postfach-Schritt, falls nötig über die Anmeldung. Das Verbinden dauert ein paar Minuten.",
     once: "Wir schicken diese Erinnerung nur einmal. Hast du Fragen oder hängst du fest, antworte auf diese Mail, und ein Mensch antwortet dir.",

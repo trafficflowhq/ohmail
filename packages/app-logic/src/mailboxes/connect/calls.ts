@@ -42,6 +42,7 @@ export interface SignInCalls {
     | {
         begin(provider: SignInProvider, stillWanted?: () => boolean): Promise<Answered<null>>;
         readonly live: Watched<CodeCeremony | null>;
+        resume?(): void;
         stop(): void;
       }
     | None;
@@ -69,6 +70,8 @@ export interface ConnectFormInput {
   readonly purpose: ConnectPurposeKind;
   readonly subject: ConnectFacts["subject"];
   readonly door: ConnectCalls;
+  /** The host confirmed this frame's account as its storage scope: a sign-in by code may be shown, polled or begun. */
+  readonly deviceReady?: boolean;
   /** The second factor's dialog can be asked. */
   readonly factor: boolean;
   readonly kept?: ConnectKept | undefined;

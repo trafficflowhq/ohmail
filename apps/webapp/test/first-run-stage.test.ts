@@ -131,6 +131,17 @@ describe("the hosted facts and frame contract", () => {
     expect(routeOf("#/first-run/add").stage?.words.how).toBe("add");
     expect(model("use-first-run.ts")).toContain('const add = how === "add"');
     expect(screen("MailboxStep.tsx")).toContain('kind: run.add ? "add" : "firstRun"');
+    expect(screen("stage.tsx")).not.toContain("const handoff");
+    expect(screen("stage.tsx")).toContain('leave: () => commands.go({ place: route.place })');
+    expect(screen("stage.tsx")).not.toContain("onCodeStarted");
+    expect(read("packages/app-logic/src/mailboxes/connect/use-sign-in.ts")).toContain(
+      "door.signIn.code.resume();",
+    );
+    expect(read("packages/app/src/mailboxes/first-run/placement.css")).toContain(
+      '.mbx-run [data-size="xl"]:has(> .mbx-run-provider)',
+    );
+    expect(read("packages/app/src/mailboxes/first-run/placement.css")).not.toMatch(/\.mbx-run \[data-size="xl"\]\s*\{/);
+    expect(screen("MailboxStep.tsx")).toContain('<span className="oh-nowrap mbx-run-provider">');
   });
 
 });

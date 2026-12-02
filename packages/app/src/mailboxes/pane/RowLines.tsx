@@ -201,6 +201,7 @@ export function RowLines(props: Opened): ReactNode {
         <ConnectForm
           ask={{
             purpose: { kind: form, mailbox: subjectOf(m) },
+            deviceReady: props.deviceReady,
             holdLeave: props.holdEdit,
             onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
           }}

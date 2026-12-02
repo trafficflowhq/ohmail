@@ -21,6 +21,7 @@ export interface StepProps {
   readonly slots: FirstRunSlots;
   /** The connect form's wire: the host's `wires.connect`. */
   readonly connect: ConnectWire | None;
+  readonly deviceReady: boolean;
   readonly onCodeStarted?: () => void;
 }
 

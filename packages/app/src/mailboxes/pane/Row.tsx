@@ -19,6 +19,8 @@ export interface RowProps {
   readonly model: PaneModel;
   readonly verbs: PaneVerbs;
   readonly connect: ConnectWire | None;
+  /** The host confirmed the account whose rows these are: an edit's or a reconnect's sign-in by code may run. */
+  readonly deviceReady?: boolean;
   readonly factor: FactorSlot | None;
   readonly holdEdit?: ConnectAsk["holdLeave"];
   readonly calendar: CalendarHalfSlot | None;

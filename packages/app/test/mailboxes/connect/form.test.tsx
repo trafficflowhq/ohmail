@@ -802,6 +802,24 @@ describe("a provider that signs in", () => {
     expect(stillWanted[0]!()).toBe(true);
     expect(screen.getByRole("button", { name: M.oauthContinue })).toHaveProperty("disabled", true);
     expect(view.done).toEqual([]);
+    view.unmount();
+
+    const device = fakeDoor({ ways: { microsoft: { redirect: false, device: true } }, code: true });
+    const setup = draw(device.door, { purpose: { kind: "firstRun" }, deviceReady: true });
+    await settle();
+    press(MICROSOFT);
+    press(M.oauthContinue);
+    await settle();
+    device.live.set({
+      kind: "shown",
+      code: "Mango",
+      openAt: "https://microsoft.com/devicelogin",
+      until: Date.now() + 60_000,
+    });
+    await settle();
+    expect(screen.getByText("Mango")).toBeTruthy();
+    setup.unmount();
+    expect(device.of("stop")).toHaveLength(1);
   });
 
   it("a press retired by a new choice records nothing and leaves nowhere", async () => {
@@ -897,6 +915,140 @@ describe("a provider that signs in", () => {
     press(MICROSOFT);
     expect(screen.queryByRole("button", { name: M.oauthContinue })).toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+/**
+ * A SIGN-IN BY CODE BELONGS TO SETUP. The first run, its run again and an add watch the shell's ceremony from the
+ * start: a code started there, or kept across a reload, is drawn before the provider choice and stays watched (the
+ * shell polls while somebody listens). An edit and a reconnect never resume one. No form shows, watches or begins a
+ * code before the host has confirmed the account.
+ */
+describe("a sign-in by code: setup keeps it, an edit or a reconnect never resumes it", () => {
+  const DEVICE = { microsoft: { redirect: false, device: true } } as const;
+  const KEPT = {
+    kind: "shown",
+    code: "Mango",
+    openAt: "https://microsoft.com/devicelogin",
+    until: Date.now() + 600_000,
+  } as const;
+  const RECONNECT = {
+    kind: "reconnect",
+    mailbox: { ...SUBJECT, provider: "microsoft", signsIn: "provider" },
+  } as const;
+
+  for (const kind of ["firstRun", "add"] as const) {
+    it(`${kind}: a ceremony kept across a reload is resumed before the provider choice, and stays watched`, async () => {
+      const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+      draw(device.door, { purpose: { kind }, deviceReady: true });
+      await settle();
+      expect(device.of("resume")).toHaveLength(1);
+      expect(screen.getByText("Mango")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: MICROSOFT }),
+        "the provider choice stood over the code",
+      ).toBeNull();
+      expect(device.live.listeners(), "nobody listens, so the shell stops polling").toBe(1);
+      /* The next poll's answer, a retry, keeps the same code on screen and the form watching. */
+      act(() =>
+        device.live.set({ ...KEPT, refusal: refusal("upstream_unavailable", {}, 503, "Echoed Mango") }),
+      );
+      expect(screen.getByText(M.device_poll_retry)).toBeTruthy();
+      expect(screen.getAllByText("Mango", { exact: true })).toHaveLength(1);
+      expect(document.body.textContent).not.toContain("Echoed");
+      expect(device.live.listeners()).toBe(1);
+      expect(device.of("stop")).toEqual([]);
+    });
+
+    it(`${kind}: a code started here stays on screen, watched, until the person stops waiting`, async () => {
+      const device = fakeDoor({ ways: DEVICE, code: true });
+      draw(device.door, { purpose: { kind }, deviceReady: true });
+      await settle();
+      press(MICROSOFT);
+      press(M.oauthContinue);
+      await settle();
+      expect(device.of("begin")).toHaveLength(1);
+      act(() => device.live.set(KEPT));
+      expect(screen.getByText("Mango")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: M.oauthContinue }),
+        "a second press would start a second grant",
+      ).toBeNull();
+      expect(device.live.listeners()).toBe(1);
+      press(M.deviceStopWaiting);
+      await settle();
+      expect(device.of("stop")).toHaveLength(1);
+      expect(screen.queryByText("Mango")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: MICROSOFT }),
+        "the choice comes back after Stop waiting",
+      ).toBeTruthy();
+    });
+  }
+
+  it("an expired code ends the wait in the catalogue's words, and the form comes back", async () => {
+    const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+    draw(device.door, { purpose: { kind: "firstRun" }, deviceReady: true });
+    await settle();
+    expect(screen.getByText("Mango")).toBeTruthy();
+    act(() => device.live.set({ kind: "ended", why: "expired", refusal: null }));
+    expect(screen.queryByText("Mango")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(M.device_expired);
+    expect(screen.getByRole("button", { name: MICROSOFT })).toBeTruthy();
+  });
+
+  for (const [name, purpose] of [
+    ["an edit", { kind: "edit", mailbox: SUBJECT }],
+    ["a reconnect", RECONNECT],
+  ] as const) {
+    it(`${name} never resumes a kept ceremony, nor draws one the shell is running`, async () => {
+      const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+      draw(device.door, { purpose, deviceReady: true });
+      await settle();
+      expect(device.of("resume")).toEqual([]);
+      expect(device.live.listeners()).toBe(0);
+      act(() => device.live.set(KEPT));
+      expect(screen.queryByText("Mango")).toBeNull();
+      expect(device.of("stop")).toEqual([]);
+    });
+  }
+
+  it("setup waits for the confirmed account: nothing is resumed, drawn or watched before it", async () => {
+    const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+    const view = draw(device.door, { purpose: { kind: "add" }, deviceReady: false });
+    await settle();
+    expect(device.of("resume")).toEqual([]);
+    expect(screen.queryByText("Mango")).toBeNull();
+    expect(device.live.listeners()).toBe(0);
+    press(MICROSOFT);
+    press(M.oauthContinue);
+    await settle();
+    expect(device.of("begin"), "an unconfirmed account began a code").toEqual([]);
+    view.redraw({ deviceReady: true });
+    await settle();
+    expect(device.of("resume")).toHaveLength(1);
+    expect(screen.getByText("Mango")).toBeTruthy();
+    expect(device.live.listeners()).toBe(1);
+  });
+
+  it("a reconnect by code waits for the confirmed account too: it begins nothing and shows no code", async () => {
+    const device = fakeDoor({ ways: DEVICE, code: true });
+    const view = draw(device.door, { purpose: RECONNECT, deviceReady: false });
+    await settle();
+    press(M.oauthReconnect);
+    await settle();
+    expect(device.of("begin")).toEqual([]);
+    expect(device.of("start"), "the press fell through to the redirect").toEqual([]);
+    view.redraw({ deviceReady: true });
+    await settle();
+    press(M.oauthReconnect);
+    await settle();
+    expect(device.of("begin")).toHaveLength(1);
+    act(() => device.live.set(KEPT));
+    expect(screen.getByText("Mango")).toBeTruthy();
+    view.redraw({ deviceReady: false });
+    expect(screen.queryByText("Mango"), "the code stayed up for an unconfirmed account").toBeNull();
+    expect(device.live.listeners(), "the code is still polled for an unconfirmed account").toBe(0);
   });
 });
 

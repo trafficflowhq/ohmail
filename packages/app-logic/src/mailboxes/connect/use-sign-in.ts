@@ -63,6 +63,54 @@ export interface SignInPress {
 }
 
 /**
+ * THE SHELL'S SIGN-IN BY CODE, AS ONE FORM WATCHES IT. Setup's add, first run and run again own a code from the start:
+ * they watch the shell's ceremony, so a code started there, or kept across a reload, stays on screen and keeps its
+ * poll. An edit and a reconnect watch only a ceremony they started themselves, and never resume one.
+ */
+function useCodeWatch(input: ConnectFormInput) {
+  const { door, purpose } = input;
+  const resumes = purpose === "add" || purpose === "firstRun";
+  const [watchingCode, setWatchingCode] = useState(resumes);
+  /* THE CONFIRMED ACCOUNT'S GATE. Until the host has confirmed that this frame's account is the storage scope's, no
+     form shows, polls or starts a sign-in by code, whatever it is opened for. */
+  const ready = input.deviceReady !== false;
+  const codeDoor =
+    watchingCode && door.signIn !== NONE && door.signIn.code !== NONE ? door.signIn.code : null;
+  /* Unwatched, the shell's ceremony is neither drawn nor polled: its poll runs only while somebody listens. */
+  const shown = ready ? codeDoor : null;
+  const code: CodeCeremony | null = useSyncExternalStore(
+    shown?.live.subscribe ?? nothing.subscribe,
+    shown?.live.read ?? nothing.read,
+    nothing.read,
+  );
+
+  /* A reload keeps the account-bound ceremony in the web wire; setup resumes it here, before the provider choice.
+     The account check and family binding stay in the wire's resume and poll. */
+  useEffect(() => {
+    if (!resumes || !ready) return;
+    if (door.signIn === NONE || door.signIn.code === NONE || door.signIn.code.resume === undefined) return;
+    door.signIn.code.resume();
+    if (door.signIn.code.live.read() !== null) setWatchingCode(true);
+  }, [door.signIn, ready, resumes]);
+
+  useEffect(() => {
+    if (code?.kind !== "connected" || shown === null || shown.live.read() !== code) return;
+    shown.stop();
+    setWatchingCode(false);
+    input.onDone({ kind: "connected", ...code.connected, created: code.created });
+  }, [code, shown, input]);
+
+  /* The form that leaves stops the ceremony it shows; one it never showed (an unconfirmed account's) is left alone. */
+  const showing = useRef(shown);
+  useEffect(() => {
+    showing.current = shown;
+  });
+  useEffect(() => () => showing.current?.stop(), []);
+
+  return { ready, shown, code, setWatchingCode };
+}
+
+/**
  * THE SIGN-IN'S ONE PRESS. Whose browser this is first; then the shell leaves for the provider, or begins a sign-in
  * by code. The shell holds the ceremony whole: this keeps no state, no code and no handle of it. A press overtaken
  * by a new choice is retired: `stillWanted` says so to the shell, which then records nothing and leaves nowhere.
@@ -77,28 +125,14 @@ export function useSignInPress(
   const { door, purpose, subject, guard } = input;
   const { held, alive, dispatch } = machine;
   const [signingIn, setSigningIn] = useState(false);
-  const [watchingCode, setWatchingCode] = useState(false);
+  const { ready, shown, code, setWatchingCode } = useCodeWatch(input);
   const edits = purpose === "edit" || purpose === "reconnect";
-  /* The Mailboxes list can take over a new sign-in. An inline form only watches one it started itself. */
-  const codeDoor =
-    watchingCode && door.signIn !== NONE && door.signIn.code !== NONE ? door.signIn.code : null;
-  const code: CodeCeremony | null = useSyncExternalStore(
-    codeDoor?.live.subscribe ?? nothing.subscribe,
-    codeDoor?.live.read ?? nothing.read,
-    nothing.read,
-  );
-
-  useEffect(() => {
-    if (code?.kind !== "connected" || codeDoor === null || codeDoor.live.read() !== code) return;
-    codeDoor.stop();
-    setWatchingCode(false);
-    input.onDone({ kind: "connected", ...code.connected, created: code.created });
-  }, [code, codeDoor, input]);
 
   const signIn = (): void => {
     const wire = door.signIn;
     const by = way ?? instead;
     if (by === null || wire === NONE || signingIn) return;
+    if (by.by === "code" && !ready) return;
     const device = by.by === "code" && wire.code !== NONE ? wire.code : null;
     dispatch({ kind: "signIn", at: "pressed" });
     const mine = held.current.signIns;
@@ -163,7 +197,7 @@ export function useSignInPress(
     code,
     signIn,
     stopCode: () => {
-      codeDoor?.stop();
+      shown?.stop();
       setWatchingCode(false);
     },
   };

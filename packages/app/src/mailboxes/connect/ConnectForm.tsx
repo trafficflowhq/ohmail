@@ -68,6 +68,7 @@ function Opened({
     purpose: kind,
     subject,
     door,
+    deviceReady: ask.deviceReady,
     factor: factor !== NONE,
     kept: ask.kept,
     guard: ask.guard,
@@ -101,12 +102,12 @@ function Opened({
   if (subject !== null && door.edit === NONE) return null;
   if (subject?.signsIn === "provider" && kind === "reconnect" && form.way === null) return null;
 
-  if (page && step.choosing)
-    return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;
   if (form.code?.kind === "shown" || form.code?.kind === "checking") {
     const code = <DeviceSignIn result={form.code} stop={form.stopCode} />;
     return page ? page(code, form.stopCode) : code;
   }
+  if (page && step.choosing)
+    return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;
   const asking = form.asking;
   const standalone = page !== undefined && kind === "standalone";
   const material = (
