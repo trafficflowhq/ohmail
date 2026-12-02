@@ -21,6 +21,16 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.0.23] — 2026-12-02
+
+### The Screener reviews claimed-company mail in the mail list style
+
+The Screener now shows a quiet, self-clearing line when it files a message that claims to be a company into Spam. Its review sheet uses the same message rows and actions as the mail lists, in English and German across desktop and phone layouts.
+
+### Cloud shows a worker stopping during a release
+
+Cloud reports that mailbox updates are stopping as soon as a worker receives a deployment shutdown signal, while the current sync cycle finishes.
+
 ## [2.0.22] — 2026-12-02
 
 ### Calendar invitations keep answers on unchanged occurrences
@@ -22191,7 +22201,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.22...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.23...HEAD
+[2.0.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.23
 [2.0.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.22
 [2.0.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.15
 [2.0.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.14

@@ -145,6 +145,18 @@
 .sc-notices {
   padding-inline: var(--s2);
 }
+.sc-claimed-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  min-block-size: var(--group);
+  align-items: center;
+  color: var(--ink2);
+}
+.sc-claimed-said {
+  color: var(--ink2);
+  font-size: var(--t-meta);
+}
 /* With everyone decided the mark stands in the middle of the reading column, as a blank column's words do. */
 .sc-all-decided {
   display: flex;

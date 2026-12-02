@@ -858,8 +858,9 @@ const SERVICE_UPDATE_CAP_MS = 60 * 60_000;
 /**
  * Translate the deployment heartbeat into one account-level status.
  *
- * `updating` is read from the worker's own surrender (`stoppedAt`): the start and the end of the
- * window come from that one instant, and the end is never later than the start plus the cap.
+ * `updating` is read from the worker's own clean-stop signal (`stoppedAt`), either the stopping
+ * marker written before a drain or the final surrender. The start and the end of the window come
+ * from that one instant, and the end is never later than the start plus the cap.
  */
 export function serviceStatusOf(
   standing: OrganizerStandingFact | null,

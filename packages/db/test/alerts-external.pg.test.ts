@@ -7,7 +7,7 @@ import { runMigrations } from "../src/admin.js";
 import { PG_TEST_URL, realPgAvailable } from "../src/testing.js";
 import { schema, alertState, alertPassRuns, workerHeartbeats } from "../src/schema.js";
 import {
-  runAlertPass, writeHeartbeat, refreshHeartbeat, claimHeartbeat, clearHeartbeat, alertDriverStatuses, listOpenAlerts,
+  runAlertPass, writeHeartbeat, refreshHeartbeat, claimHeartbeat, clearHeartbeat, markHeartbeatStopping, alertDriverStatuses, listOpenAlerts,
   type Alert, type AlertSink,
 } from "../src/alerts.js";
 import { readOrganizerStanding } from "../src/organizer-cycle.js";
@@ -205,10 +205,11 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
   });
 
   /**
-   * A STOP ON PURPOSE IS KEPT, AND CLEARED BY THE NEXT CLAIM. A release stops the worker, which hands its
-   * shard back (`clearHeartbeat`: `leader = false`, a fresh pulse); a crash writes nothing. The reader says
-   * which of the two the newest row is, from that one row, so a planned stop can be told to a person as an
-   * update and a crash never is. No column of its own: the surrender is the announcement.
+   * A STOP ON PURPOSE IS KEPT, AND CLEARED BY THE NEXT CLAIM. A release first marks the worker as
+   * stopping while it still holds its leader fence, then hands its shard back (`clearHeartbeat`:
+   * `leader = false`, a fresh pulse); a crash writes nothing. The reader says which of the two the
+   * newest row is, from that one row, so a planned stop can be told to a person as an update and a
+   * crash never is.
    */
   it("a surrender is read as a stop on purpose, a crash is not, and the next claim clears it", async () => {
     const pulse = { shardIndex: SHARD, shards: 1, mailboxes: 2, expected: 2, accounts: 1, quarantined: 0, degraded: false, aiCircuitOpenSince: null };
@@ -218,8 +219,15 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
     await writeHeartbeat(db, { ...pulse, instanceId: "wkr-old", lastCycleAt: lastPass, startedAt: ago(MIN) }, lastPass);
     expect((await readOrganizerStanding(db, plus(2 * MIN))).stoppedAt).toBeNull();
 
-    // The release stops it: the surrender's own instant is kept on the row, and stays while nobody claims.
+    // The drain starts: the marker is kept on the row while the leader fence remains open.
     const stop = plus(5 * MIN);
+    await markHeartbeatStopping(db, { shardIndex: SHARD, instanceId: "wkr-old" }, stop);
+    expect(await readOrganizerStanding(db, plus(6 * MIN)))
+      .toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass), stoppedAt: iso(stop) });
+    const [draining] = await db.select({ leader: workerHeartbeats.leader }).from(workerHeartbeats);
+    expect(draining?.leader).toBe(true);
+
+    // The release finishes: the surrender's own instant is kept on the row, and stays while nobody claims.
     await clearHeartbeat(db, { shardIndex: SHARD, instanceId: "wkr-old" }, stop);
     expect(await readOrganizerStanding(db, plus(6 * MIN)))
       .toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass), stoppedAt: iso(stop) });

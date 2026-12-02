@@ -4524,16 +4524,15 @@ export async function writeHeartbeat(db: Tx, input: HeartbeatInput, now: Date = 
         degraded: input.degraded,
         // ── THE DEGRADED CLOCK, COMPUTED IN SQL AGAINST THE ROW THAT IS ALREADY THERE ──────
         //
-        // Three cases in one expression, and the middle one is why this cannot be done in the
-        // worker: healthy clears the stamp; degraded with NO stamp starts it at this beat;
-        // degraded with a stamp LEAVES IT ALONE. The third case is what survives a leader
-        // change — the incoming instance writes this row for the same shard, finds the previous
-        // leader's stamp and keeps it, so a fault that outlives the process which first saw it
-        // keeps its true age. An in-memory clock would restart on every deploy, and a rule that
-        // fires after ten minutes would then never fire on a worker that restarts more often
-        // than that.
+        // Four cases in one expression, and the middle ones are why this cannot be done in the
+        // worker: healthy clears the stamp; a new degraded run starts it at this beat; a stopping
+        // marker is replaced by the new degraded run's beat; an existing degraded stamp stays
+        // put across a leader change, so a fault that outlives the process which first saw it keeps
+        // its true age. An in-memory clock would restart on every deploy, and a rule that fires
+        // after ten minutes would then never fire on a worker that restarts more often than that.
         degradedSince: sql`case
           when ${input.degraded} is not true then null
+          when ${workerHeartbeats.degraded} is not true and ${workerHeartbeats.degradedSince} is not null then ${now.toISOString()}::timestamptz
           when ${workerHeartbeats.degradedSince} is null then ${now.toISOString()}::timestamptz
           else ${workerHeartbeats.degradedSince} end`,
         // The circuit's age is a property of the outage, not the process. The rule measures from
@@ -4634,12 +4633,13 @@ export async function refreshHeartbeat(
       accounts: input.accounts,
       quarantined: input.quarantined,
       degraded: input.degraded,
-      // The same three-case expression as the claiming write, and it has to be here too: a
+      // The same four-case expression as the claiming write, and it has to be here too: a
       // leader draining one long first sync refreshes for minutes without ever reaching the
       // serial-queue write, so a fault that begins inside that window would otherwise go
       // unstamped for as long as it lasts — which is exactly the window the rule cares about.
       degradedSince: sql`case
         when ${input.degraded} is not true then null
+        when ${workerHeartbeats.degraded} is not true and ${workerHeartbeats.degradedSince} is not null then ${now.toISOString()}::timestamptz
         when ${workerHeartbeats.degradedSince} is null then ${now.toISOString()}::timestamptz
         else ${workerHeartbeats.degradedSince} end`,
       // The same four cases as the claiming write, and it has to be here too: a leader draining
@@ -4695,6 +4695,28 @@ export async function clearHeartbeat(
       eq(workerHeartbeats.instanceId, who.instanceId),
       eq(workerHeartbeats.leader, true),
     ));
+}
+
+/**
+ * Announce a clean stop without ending this takeover's leadership epoch. The worker writes this
+ * before draining its current cycle, so the status reader can say "updating" while the write fence
+ * still sees `leader = true`. `degraded_since` is reserved for this second state only while
+ * `degraded = false`; every alert and capacity reader gates the column on the degraded flag. A
+ * successor's healthy claim clears the marker with the normal heartbeat upsert.
+ */
+export async function markHeartbeatStopping(
+  db: Tx, who: HeartbeatSurrender, now: Date = new Date(),
+): Promise<boolean> {
+  const rows = await db
+    .update(workerHeartbeats)
+    .set({ degraded: false, degradedSince: now, beatAt: now })
+    .where(and(
+      eq(workerHeartbeats.shardIndex, who.shardIndex),
+      eq(workerHeartbeats.instanceId, who.instanceId),
+      eq(workerHeartbeats.leader, true),
+    ))
+    .returning({ shardIndex: workerHeartbeats.shardIndex });
+  return rows.length > 0;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════════════════

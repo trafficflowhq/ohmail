@@ -1062,6 +1062,7 @@ apps/worker/test/shared-db-fault.pg.test.ts	data	through apps/worker/test/_isola
 apps/worker/test/sign-in-retention-pass.e2e.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/standby.e2e.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/storage-cap-resolver.test.ts	source-text	reads source as text (ts)	layer 1	worker	
+apps/worker/test/surrender-first.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/sync-kick-bell.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/sync-role-census.test.ts	source-text	reads source as text (ts)	layer 1	worker	
 apps/worker/test/sync-stamp-first-batch.e2e.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	

@@ -158,7 +158,7 @@ export {
 
 export {
   evaluateAlerts, runAlertPass, deliver, webhookAlertSink, nodePostJson, renderAlertText,
-  writeHeartbeat, claimHeartbeat, refreshHeartbeat, clearHeartbeat, humanAge,
+  writeHeartbeat, claimHeartbeat, refreshHeartbeat, clearHeartbeat, markHeartbeatStopping, humanAge,
   listStuckSends, listOpenAlerts, listLatestResolvedAlerts,
   selectOpenAlerts, selectLatestResolvedAlerts,
   newDeliveryStreak, newSinkStreak, redactEndpoint, classifyTransportError, sinkHealthOf,

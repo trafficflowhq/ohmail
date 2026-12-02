@@ -19,10 +19,7 @@ export interface OrganizerStanding {
   behind: boolean;
   /** Since when: the last pass that finished, or null when none is on record. */
   since: string | null;
-  /**
-   * When the worker last handed its shard back by itself (a release, a restart), or null while a
-   * worker holds it. A stop on purpose, never a crash: a worker that dies writes nothing.
-   */
+  /** When the worker stopped or began a clean stop, or null while no intentional stop is fresh. */
   stoppedAt: string | null;
 }
 
@@ -64,21 +61,31 @@ export async function readOrganizerStanding(db: Tx, now: Date = new Date()): Pro
         .mapWith(workerHeartbeats.startedAt),
     })
     .from(workerHeartbeats);
-  // The newest row alone, its flag and its pulse together: a surrender writes `leader = false` with
-  // a fresh pulse (`clearHeartbeat`), a crash leaves `leader = true` behind, and a shard that was
-  // handed back long ago never outvotes one that is running.
+  // The newest row alone, its flag and its pulse together: a clean stop writes a fresh marker while
+  // `leader = true`, then `clearHeartbeat` writes `leader = false`; a crash leaves both markers
+  // absent, and a shard handed back long ago never outvotes one that is running.
   const [newest] = await db
-    .select({ leader: workerHeartbeats.leader, beatAt: workerHeartbeats.beatAt })
+    .select({
+      leader: workerHeartbeats.leader,
+      beatAt: workerHeartbeats.beatAt,
+      degraded: workerHeartbeats.degraded,
+      degradedSince: workerHeartbeats.degradedSince,
+    })
     .from(workerHeartbeats)
     .orderBy(desc(workerHeartbeats.beatAt))
     .limit(1);
   const cycleAt = row?.cycleAt ?? null;
   const since = cycleAt === null ? null : cycleAt.toISOString();
+  const stoppingAt = newest !== undefined && !newest.degraded && newest.degradedSince !== null
+    ? newest.degradedSince
+    : null;
   return {
     lastCycleAt: since,
     behind: fetchingBehind({ beatAt: row?.beatAt ?? null, movedAt: row?.movedAt ?? null }, now),
     since,
-    stoppedAt: newest !== undefined && !newest.leader ? newest.beatAt.toISOString() : null,
+    stoppedAt: newest !== undefined && !newest.leader
+      ? newest.beatAt.toISOString()
+      : stoppingAt?.toISOString() ?? null,
   };
 }
 
