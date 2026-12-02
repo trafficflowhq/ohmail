@@ -11,7 +11,7 @@ import { refusalOfThrown } from "../connect/thrown.js";
 import type { MailboxId } from "../connect/types.js";
 import { organizedOf, stepUpOf } from "./answers.js";
 import { agreedHere, markAgreedHere } from "./decision-asked.js";
-import type { DecideTo } from "./ground.js";
+import type { DecideTo, FirstRunRow, FirstRunVerbs, OrganizeBody } from "./ground.js";
 import { nextUndecided } from "./rules.js";
 import { StageRefusal, onboarding } from "./thrown.js";
 import type { Agree } from "./use-agree.js";
@@ -21,7 +21,7 @@ import type { FirstRunInput } from "./use-first-run.js";
 import type { GatedAct, GatedOutcome, Gated } from "./use-gated.js";
 import type { HolderWait } from "./use-holder-wait.js";
 import type { StageFacts } from "./use-stage-facts.js";
-import type { Writes } from "./use-writes.js";
+import { boundedCall, CallTimedOut, type Writes } from "./use-writes.js";
 
 /** Where "yes" to AI is a model still to choose: the door whose install keeps its own model file. */
 const MODEL_STEP: Readonly<Record<OnboardingDoor, boolean>> = { local: true, cloud: false, selfhost: false };
@@ -80,6 +80,40 @@ export interface StageActions {
   choose(mailboxId: MailboxId): void;
 }
 
+/** The initial setup's Agree, as the slot parked it. */
+type AgreeAct = Extract<GatedAct, { readonly verb: "agree" }>;
+
+/**
+ * ONE MAILBOX'S CALL OF THE SHARED AGREE, BOUNDED ON ITS OWN, so three slow answers in a row are not one timeout. A
+ * call past its bound is cancelled with its own signal and its late answer is never read; Agree again (the server's
+ * consent is idempotent) finishes the mailboxes left.
+ */
+function organizeBounded(
+  door: FirstRunVerbs,
+  act: AgreeAct,
+  { mailboxId, body }: { readonly mailboxId: MailboxId; readonly body: OrganizeBody },
+  signal: AbortSignal,
+): Promise<unknown> {
+  return boundedCall(signal, (call) => {
+    /* The door's verb with this call's own signal. */
+    const verbs = { organize: (id: MailboxId, b: OrganizeBody) => door.organize(id, b, call) };
+    return mailboxId === act.mailboxId && body === act.body
+      ? verbs.organize(act.mailboxId, act.body)
+      : verbs.organize.call(verbs, mailboxId, body);
+  });
+}
+
+/** Which part of a press did not finish: "this mailbox" only where the press asked one, else each address by name. */
+function timedOutRefusal(
+  rows: readonly FirstRunRow[],
+  timedOut: readonly MailboxId[],
+  asked: number,
+): StageRefusal {
+  if (asked === 1) return new StageRefusal(onboarding("writeTimedOut"));
+  const addresses = timedOut.map((id) => rows.find((row) => row.id === id)?.address ?? id).join(", ");
+  return new StageRefusal(onboarding("writeTimedOutSome", { addresses }));
+}
+
 /**
  * WHAT THE ONE SLOT SENDS: the parked value, as it was pressed. Each verb is one call; the door's second-factor
  * refusal parks it (the first time) and is said in the step's own words; a refusal after a verified factor, or where
@@ -105,18 +139,23 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
       };
     if (act.verb === "agree") {
       await writes.run(
-        async () => {
+        async (signal) => {
           const targets =
             act.mailboxBodies ??
             (act.mailboxIds ?? [act.mailboxId]).map((mailboxId) => ({ mailboxId, body: act.body }));
           const held: MailboxId[] = [];
+          /* A call past its own bound: the mailboxes already stored stay stored, and the rest are still asked. */
+          const timedOut: MailboxId[] = [];
           for (const target of targets) {
-            const { mailboxId, body } = target;
-            const answer = await (
-              mailboxId === act.mailboxId && body === act.body
-                ? verbs.organize(act.mailboxId, act.body)
-                : verbs.organize.call(verbs, mailboxId, body)
-            ).catch(factorOr("windowStepUp"));
+            const { mailboxId } = target;
+            let answer: unknown;
+            try {
+              answer = await organizeBounded(verbs, act, target, signal).catch(factorOr("windowStepUp"));
+            } catch (thrown) {
+              if (!(thrown instanceof CallTimedOut)) throw thrown;
+              timedOut.push(mailboxId);
+              continue;
+            }
             outcome = { ok: true };
             const done = organizedOf(answer);
             /* Refused over a live holder: nothing stored, and the run waits until a read names the holder. */
@@ -137,6 +176,7 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
             /* A single press still leaves one consent record and one server guard per mailbox. */
             markAgreedHere(mailboxId);
           }
+          if (timedOut.length > 0) throw timedOutRefusal(input.ground.rows ?? [], timedOut, targets.length);
           if (held.includes(act.mailboxId)) return wait.heldPress(act.mailboxId);
           /* EVERY CONNECTED MAILBOX IS ASKED IN THE ONE SITTING: one the shared press was refused over takes the run at
              its own question; else, on the account's first run, the next mailbox nobody decided about does (after a
@@ -146,7 +186,7 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
           if (next !== null) input.name(next, "push");
         },
         rerun ? "ai" : undefined,
-        { stayOnFailure: true },
+        { stayOnFailure: true, boundsItsCalls: true },
       );
     } else if (act.verb === "takeover") {
       await writes.run(

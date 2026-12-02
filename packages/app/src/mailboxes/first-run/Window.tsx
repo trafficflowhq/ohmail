@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Counters, Menu, MenuItem, Page, Slot, Tag } from "@ohmail/ui/base";
+import { Button, Counters, Menu, MenuItem, Page, Slot, Tag } from "@ohmail/ui/base";
 import { SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { decisionCountSentence, type WindowChoice } from "@ohmail/app-logic/mailboxes/first-run/rules";
 import type { FirstRunDecisionCount } from "@ohmail/app-logic/doors/first-run-host";
@@ -200,6 +200,14 @@ export function Window({ run, say }: StepProps): ReactNode {
         />
         <SettingNote>{say("onboarding.windowLater")}</SettingNote>
         {run.pull.reconnecting ? <Tag>{say("onboarding.pullReconnecting")}</Tag> : null}
+        {writes.slow ? (
+          <div className="mbx-run-row" role="status">
+            <SettingNote>{say("onboarding.writeStillRunning")}</SettingNote>
+            <Button kind="two" onPress={run.acts.away}>
+              {say("onboarding.pullLeave")}
+            </Button>
+          </div>
+        ) : null}
         {wait.awaiting ? <HolderWait run={run} say={say} /> : null}
       </Page>
     </StepForm>

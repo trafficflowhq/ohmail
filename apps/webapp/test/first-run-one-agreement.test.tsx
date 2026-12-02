@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
 import { resetDecisionAskedForTests } from "@ohmail/app-logic/mailboxes/first-run/decision-asked";
+import { WRITE_TIMEOUT_MS } from "@ohmail/app-logic/mailboxes/first-run/use-writes";
 import { O } from "../../../packages/app/test/mailboxes/connect/support.js";
 import { stageRow, mountStage } from "./_first-run-stage.js";
 
@@ -20,7 +21,10 @@ const WINDOW = { dormancyDays: 365, scope: "window" };
 const JOIN = { screening: WINDOW, intent: "join" };
 
 beforeEach(resetDecisionAskedForTests);
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 /** Every organize call the stage made, in order. */
 function recorded() {
@@ -241,5 +245,75 @@ describe("first setup's shared agreement in the web app", () => {
     await act(async () => answer("stored"));
     await act(async () => answer("stored"));
     expect(calls).toEqual(["mb-1", "mb-2"]);
+  });
+
+  it("bounds each mailbox's call on its own: three answers of 12 seconds each are one Agree that works", async () => {
+    vi.useFakeTimers();
+    const calls: { id: string; signal: AbortSignal | undefined }[] = [];
+    const stage = await mountStage({
+      rows: [ONE, TWO, THREE],
+      at: "#/first-run?mailbox=mb-1",
+      verbs: {
+        organize: (id, _body, signal) => {
+          calls.push({ id, signal });
+          return new Promise<string>((resolve) => setTimeout(() => resolve("stored"), 12_000));
+        },
+      },
+    });
+    const form = stage.el.querySelector("h1")!.closest("form")!;
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000);
+      });
+    }
+    expect(calls.map((c) => c.id)).toEqual(["mb-1", "mb-2", "mb-3"]);
+    expect(calls.every((c) => c.signal instanceof AbortSignal && !c.signal.aborted), "a call was sent unbound or cut off").toBe(true);
+    expect(stage.el.textContent).not.toContain(O.writeTimedOut);
+    expect(stage.el.textContent).not.toContain(O.writeTimedOutSome.split("{addresses}")[0]!);
+  });
+
+  it("a mailbox whose call passes its bound is cancelled and named; the others stay organized, and Agree again sends it", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const late: ((outcome: string) => void)[] = [];
+    let cut: AbortSignal | undefined;
+    let hang = true;
+    const stage = await mountStage({
+      rows: [ONE, TWO, THREE],
+      at: "#/first-run?mailbox=mb-1",
+      verbs: {
+        organize: (id, _body, signal) => {
+          calls.push(id);
+          if (id === "mb-2" && hang) {
+            hang = false;
+            cut = signal;
+            return new Promise<string>((resolve) => late.push(resolve));
+          }
+          return Promise.resolve("stored");
+        },
+      },
+    });
+    const form = stage.el.querySelector("h1")!.closest("form")!;
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    expect(calls).toEqual(["mb-1", "mb-2"]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+    });
+    expect(cut?.aborted, "the call past its bound was not cancelled").toBe(true);
+    expect(calls, "the mailbox after the slow one was never asked").toEqual(["mb-1", "mb-2", "mb-3"]);
+    expect(stage.el.textContent).toContain(O.writeTimedOutSome.replace("{addresses}", TWO.address));
+    /* The answer that arrives after the bound changes nothing. */
+    await act(async () => late[0]!("stored"));
+    expect(stage.el.textContent).toContain(O.writeTimedOutSome.replace("{addresses}", TWO.address));
+    await act(async () => {
+      fireEvent.submit(stage.el.querySelector("h1")!.closest("form")!);
+    });
+    expect(calls.slice(3)).toContain("mb-2");
+    expect(stage.el.textContent).not.toContain(O.writeTimedOutSome.replace("{addresses}", TWO.address));
   });
 });

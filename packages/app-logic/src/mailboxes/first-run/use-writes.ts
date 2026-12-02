@@ -6,13 +6,56 @@
  * Except on a re-run, where a cleared cursor is a loop (a finished account derives to "nothing to do"): a re-run's
  * success names its next screen, and a refusal stays on the screen with its sentence.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OnboardingStep } from "../../doors/onboarding.js";
 import type { Said } from "../connect/refusal.js";
-import { saidOfThrown } from "./thrown.js";
+import { onboarding, saidOfThrown, StageRefusal } from "./thrown.js";
 
 /** How long a write waits for the read that makes it visible. Past it the stage paints over what the facts say. */
 export const SETTLE_MS = 4_000;
+/** A pending first-run write gets a visible slow state before its hard request bound. */
+export const WRITE_SLOW_MS = 5_000;
+/** No first-run write may keep the setup button disabled past this bound. */
+export const WRITE_TIMEOUT_MS = 30_000;
+
+/** One call of a write ran past its own bound: its request was cancelled, and its late answer is never read. */
+export class CallTimedOut extends Error {
+  constructor() {
+    super("first-run call timed out");
+  }
+}
+
+/**
+ * ONE CALL, BOUNDED ON ITS OWN: the call gets a signal of its own, cancelled when the write's signal is or when the
+ * bound passes. Past either, the promise has already rejected, so an answer that arrives late changes nothing.
+ */
+export async function boundedCall<T>(
+  write: AbortSignal,
+  call: (signal: AbortSignal) => Promise<T>,
+  ms: number = WRITE_TIMEOUT_MS,
+): Promise<T> {
+  const request = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = (): void => {};
+  const ended = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      request.abort();
+      reject(write.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+    };
+    timer = setTimeout(() => {
+      request.abort();
+      reject(new CallTimedOut());
+    }, ms);
+  });
+  if (write.aborted) onAbort();
+  else write.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([call(request.signal), ended]);
+  } finally {
+    clearTimeout(timer);
+    write.removeEventListener("abort", onAbort);
+  }
+}
 
 export interface WritesInput {
   readonly step: OnboardingStep | null;
@@ -26,28 +69,37 @@ export interface WritesInput {
 
 export interface Writes {
   readonly busy: boolean;
+  readonly slow: boolean;
   /** What the last refused write said; cleared by the next attempt and by a move. */
   readonly problem: Said | null;
   clear(): void;
   run(
-    write: () => Promise<void>,
+    write: (signal: AbortSignal) => Promise<void>,
     keepCursor?: OnboardingStep,
-    opts?: { readonly stayOnFailure?: boolean },
+    /** `boundsItsCalls`: the write bounds each of its calls itself (`boundedCall`), so the whole write has no bound. */
+    opts?: { readonly stayOnFailure?: boolean; readonly boundsItsCalls?: boolean },
   ): Promise<boolean>;
 }
 
 export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput): Writes {
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [problem, setProblem] = useState<Said | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   const run = useCallback(
     async (
-      write: () => Promise<void>,
+      write: (signal: AbortSignal) => Promise<void>,
       keepCursor?: OnboardingStep,
-      opts: { stayOnFailure?: boolean } = {},
+      opts: { stayOnFailure?: boolean; boundsItsCalls?: boolean } = {},
     ) => {
       /* Where a failed write leaves a re-run: here, captured before the wait, so a screen left meanwhile is not restored. */
       const here = step;
+      active.current?.abort();
+      const controller = new AbortController();
+      active.current = controller;
       setBusy(true);
+      setSlow(false);
       setProblem(null);
       const settle = async (): Promise<void> => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,8 +111,21 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
           clearTimeout(timer);
         }
       };
+      let slowTimer: ReturnType<typeof setTimeout> | undefined;
+      let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await write();
+        slowTimer = setTimeout(() => setSlow(true), WRITE_SLOW_MS);
+        const writePromise = write(controller.signal);
+        if (opts.boundsItsCalls === true) await writePromise;
+        else {
+          const timeout = new Promise<never>((_, reject) => {
+            timeoutTimer = setTimeout(() => {
+              controller.abort();
+              reject(new StageRefusal(onboarding("writeTimedOut")));
+            }, WRITE_TIMEOUT_MS);
+          });
+          await Promise.race([writePromise, timeout]);
+        }
         await settle();
         setAt(keepCursor ?? null);
         return true;
@@ -70,10 +135,14 @@ export function useWrites({ step, rerun, setAt, refresh, factor }: WritesInput):
         setAt(rerun || opts.stayOnFailure === true ? here : null);
         return false;
       } finally {
+        clearTimeout(slowTimer);
+        clearTimeout(timeoutTimer);
+        if (active.current === controller) active.current = null;
+        setSlow(false);
         setBusy(false);
       }
     },
     [factor, refresh, rerun, setAt, step],
   );
-  return { busy, problem, clear: () => setProblem(null), run };
+  return { busy, slow, problem, clear: () => setProblem(null), run };
 }

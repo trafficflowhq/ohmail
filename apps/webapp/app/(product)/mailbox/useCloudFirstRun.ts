@@ -166,11 +166,13 @@ export function useCloudFirstRun(demo: boolean, pairNode?: ReactNode): FirstRunH
 
   const organize = useCallback(async (
     id: string,
-    body: {
+    asked: {
       imap?: { pass: string }; screening?: { dormancyDays?: number; scope?: "window" | "all_time" };
       intent?: "join" | "takeover"; screenBacklog?: true;
     },
+    signal?: AbortSignal,
   ): Promise<FirstRunOrganizeOutcome> => {
+    const body = signal === undefined ? asked : { ...asked, signal };
     /* THE OUTCOME IS READ, not discarded. All three replies are 200s: `authorized` is the first
        consent, `already_organizing` is a re-run of setup on a mailbox this account already
        organizes — the stamp is refused and the window IS written — and `disconnected` is a
