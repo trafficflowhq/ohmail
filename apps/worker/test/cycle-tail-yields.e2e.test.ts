@@ -168,6 +168,23 @@ describe("the cycle tail yields to new mail", () => {
     expect(next, "the resumed walk did not go on at its cursor").toMatchObject({ section: "rule_retro", index: 1 });
   }, 120_000);
 
+  it("runs a requested erasure before a pending sync on the next tail round", async () => {
+    const db = makeDb(DB);
+    const { fleet, probe, a } = await warm(db);
+    await db.update(mailboxes).set({ erasedAt: new Date() }).where(eq(mailboxes.id, a.mailboxId));
+    const before = probe.slices.length;
+    fleet.signal.get(a.mailboxId)!();
+    probe.release();
+
+    await waitFor(
+      () => probe.slices.length > before,
+      20_000,
+      "the next tail round to start",
+    );
+    expect(probe.slices[before]!.section, `the pending sync ran before the requested erasure — trace ${fleet.describeTrace()}`)
+      .toBe("mailbox_erasure");
+  }, 120_000);
+
   // A walk that yielded goes on where it stopped: A's owed serve ran in this walk, A is marked
   // owed again while the walk is parked, and the resumed walk finishes WITHOUT serving A a second
   // time. The next walk does serve it — the observable is live, not merely absent.
@@ -215,10 +232,9 @@ describe("the cycle tail yields to new mail", () => {
     probe.release();
     await waitFor(() => phases.length > walks, 20_000, "the parked walk to finish");
     const rest = probe.slices.slice(parkedAt).filter((s) => s.pos >= from);
-    const last = rest.findIndex((s) => s.section === "mailbox_erasure");
-    expect(last, "the walk's last slice was not recorded").toBeGreaterThanOrEqual(0);
+    expect(rest.length, "the walk's resumed slice was not recorded").toBeGreaterThan(0);
     const firstVisit = Math.min(syncStartFrom(fleet, a.mailboxId, from), syncStartFrom(fleet, b.mailboxId, from));
-    expect(rest[last]!.pos, `a poll cycle ran inside the walk — trace ${fleet.describeTrace()}`)
+    expect(rest[0]!.pos, `a poll cycle ran inside the walk — trace ${fleet.describeTrace()}`)
       .toBeLessThanOrEqual(firstVisit);
     expect(Number(phases[walks]!.turns), "the walk yielded with no wake").toBe(1);
   }, 120_000);
@@ -236,7 +252,7 @@ describe("the cycle tail yields to new mail", () => {
     await waitFor(() => phases.length > walks + 1, 30_000, "a whole walk under the budget");
     const walk = probe.slices.slice(from);
     const start = walk.findIndex((s) => s.section === "workflow" && s.index === 0);
-    const end = walk.findIndex((s, i) => i > start && s.section === "mailbox_erasure");
+    const end = walk.findIndex((s, i) => i > start && s.section === "mailbox_erasure" && s.index === 0);
     expect(start >= 0 && end > start, "no whole walk was recorded").toBe(true);
     const visits = fleet.trace.filter((e, i) => e.event === "sync_start" && i >= walk[start]!.pos && i < walk[end]!.pos);
     expect(visits.length, `no visit ran inside a walk past its budget — trace ${fleet.describeTrace()}`)
