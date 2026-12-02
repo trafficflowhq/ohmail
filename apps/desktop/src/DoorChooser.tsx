@@ -11,6 +11,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@ohmail/ui";
+import { LanguageSwitch } from "@ohmail/app/doors/stage";
+import type { HostLanguage } from "@ohmail/app/host";
+import { useText } from "@ohmail/app/text";
 /* `shortPin` moved to core when the phone grew the third end of the key comparison; this file
    still both USES it (the client door) and re-exports it (DesktopDevices imports it from here). */
 import { shortPin, updateAnswerOf } from "@ohmail/client-engine";
@@ -65,6 +68,7 @@ import { updateAnswerSentence } from "../../webapp/app/shell/update-answer";
 import { linksOutToBilling } from "./distribution.js";
 import { localPlaintextOffer } from "./local-first-run.js";
 import { offLinkCode, onLinkCode, openApprovalPage, openServerPasswordReset, openWeb } from "./native.js";
+import { useAppLocale } from "./DesktopLocale.js";
 
 /**
  * Which card is on screen. `doors` is where a fresh install starts.
@@ -157,6 +161,15 @@ export function DoorChooser({
   notice?: string | null;
   server?: { base: string; address: string } | null;
 }) {
+  const controls = useAppLocale();
+  const settings = useText("settings");
+  const language: HostLanguage | null = controls === null ? null : {
+    locale: controls.locale,
+    setLocale: controls.setLocale,
+    adoptLocale: controls.adoptLocale,
+    busy: controls.busy,
+    languageAria: settings("languageAria"), languageFailed: settings("languageFailed"),
+  };
   const [step, setStep] = useState<Step>(start);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -492,6 +505,7 @@ export function DoorChooser({
           <b>ohmail</b>
           <em>.</em>
         </span>
+        <LanguageSwitch language={language} />
         {step === "doors" ? (
           <Doors onPick={setStep} onCancel={onCancel} notice={notice} />
         ) : step === "server" ? (

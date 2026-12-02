@@ -224,7 +224,7 @@ export function JoinRoute(props: JoinProps) {
     },
   };
   return (
-    <WebDoor>
+    <WebDoor language>
       <JoinPage door={door} />
     </WebDoor>
   );

@@ -60,7 +60,7 @@ export function SignInRoute({ publicSignup = false, next = null, handoff = null,
     demo: { href: "/?demo=1" },
   };
   return (
-    <WebDoor>
+    <WebDoor language>
       {handoff !== null && <p role={c.invalidHandoff ? "alert" : undefined}>
         {t(c.invalidHandoff ? "settingsHandoffInvalid" : "settingsHandoffSignIn")}
       </p>}

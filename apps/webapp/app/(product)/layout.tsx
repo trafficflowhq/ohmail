@@ -8,7 +8,8 @@ import { SELF_HOST_BUILD } from "../self-host-marketing";
 import { faceMirrorOwner } from "../shell/face-mirror";
 import { FIRST_PAGE_OWNER_HEADER, RESUME_COOKIE } from "../session-gate";
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
-import { DEFAULT_LOCALE, localeFromCookieHeader } from "../shell/locale";
+import { DEFAULT_LOCALE, localeFromProductRequest } from "../shell/locale";
+import { SESSION_COOKIE } from "../session-gate";
 import { loadCatalog } from "../../i18n/catalog";
 import { firstScreenCatalog } from "../../i18n/first-screen";
 import { showMailboxOpening } from "./mailbox/show-opening";
@@ -116,13 +117,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
    * `(marketing)` group, a static prerender that must stay CDN-cacheable — a cookie read there
    * would turn the landing into a function. This group is already dynamic (it reads `headers()` for
    * the nonce), so the cookie comes out of that same header bag — one dynamic API instead of two.
-   * Absent cookie ⇒ English, and deliberately no `Accept-Language` negotiation: a browser set to
-   * German is not a statement about what language somebody wants their mail client in. The account
-   * preference is the authority (adopted by `AppShell` when `GET /consent` lands) and the Settings
-   * selector is how it is set.
+   * Anonymous credential screens use the browser's first supported language when no cookie exists.
+   * A request carrying a session keeps the old English fallback until the account preference is
+   * adopted by the mail shell, so Accept-Language never changes an existing account's language.
    */
   const h = await headers();
-  const locale = localeFromCookieHeader(h.get("cookie")) ?? DEFAULT_LOCALE;
+  const signedIn = (h.get("cookie") ?? "").split(";").some((part) => part.trim().startsWith(`${SESSION_COOKIE}=`));
+  const locale = localeFromProductRequest(h.get("cookie"), h.get("accept-language"), signedIn);
   /* The first screen's cut, not the catalogue: this document is `no-store` and re-sent on every
      load, while the rest is a hashed chunk `LocaleShell` loads once and the browser keeps. */
   const messages = firstScreenCatalog(await loadCatalog(locale));
