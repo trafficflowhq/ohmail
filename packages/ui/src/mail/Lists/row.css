@@ -742,8 +742,11 @@
     white-space: normal;
   }
 
+  /* A wrapped preview is said whole: the row grows to its last line. */
   .oh-row[data-preview-wrap] {
-    height: calc(var(--row) + var(--s4));
+    height: auto;
+    min-height: calc(var(--row) + var(--s4));
+    padding-block: var(--s3);
   }
 
   /* The ground the verbs fade over beside the row: the row's own, in each of its states. */

@@ -685,6 +685,7 @@ describe("the place's own notices", () => {
       ],
       open: false,
       toggle: () => void (calls.toggles += 1),
+      close: () => undefined,
       busy: false,
       said: null,
       putBack: (ids: readonly string[]) => void calls.back.push([...ids]),

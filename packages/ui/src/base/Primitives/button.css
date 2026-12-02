@@ -37,6 +37,21 @@
     --oh-button-pad: 0 var(--s3);
     height: var(--h-s);
   }
+  .oh-button[data-wrap] {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    height: auto;
+    min-height: var(--h-l);
+    padding-block: var(--s1);
+    text-align: start;
+    white-space: normal;
+  }
+  .oh-button[data-wrap][data-size="s"] {
+    min-height: var(--h-s);
+  }
+  .oh-button[data-wrap][data-size="l"] {
+    min-height: var(--h-xl);
+  }
   .oh-button[data-kind="two"] {
     background: var(--oh-soft, var(--soft));
     box-shadow: var(--oh-ring-btn);
