@@ -387,7 +387,13 @@
       "duplicateUnverified": "Nicht nochmal gesendet. Eine identische Nachricht ging raus und wir konnten sie nicht bestätigen. Schau in deinen Gesendet-Ordner.",
       "duplicatePending": "Nicht nochmal gesendet. Genau diese Nachricht geht gerade raus.",
       "offline": "Du bist offline. Die Nachricht bleibt hier und geht los, sobald du wieder online bist.",
-      "unknown": "Diese Nachricht wurde nicht gesendet."
+      "unknown": "Diese Nachricht wurde nicht gesendet.",
+      "sent": "Gesendet",
+      "tryAgain": "Erneut versuchen",
+      "shortSending": "Wird gesendet…",
+      "shortSent": "Gesendet",
+      "shortOffline": "Offline – wartet",
+      "shortFailed": "Nicht gesendet"
     },
     "marks": {
       "bar": "Formatierung",

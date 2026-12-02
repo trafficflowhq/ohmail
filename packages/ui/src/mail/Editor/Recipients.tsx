@@ -33,6 +33,8 @@ export interface RecipientsProps {
     long?: boolean;
     /** The editor's current state, with its draft-saving message when it applies. */
     stamp?: { label?: string; hint?: string };
+    /** The send state of this letter, held in the From row so the editor and action bar keep their place. */
+    sendState?: ReactNode;
   };
   lines: readonly RecipientLine[];
   /** A reply's recipients, folded into names until they are changed. */
@@ -232,6 +234,7 @@ function FromLine({ from }: { from: NonNullable<RecipientsProps["from"]> }) {
           {from.state}
         </span>
       ) : null}
+      {from.sendState}
       {from.stamp?.label ? <span className="oh-recipients-stamp">{from.stamp.label}</span> : null}
       {from.stamp?.hint ? (
         <span className="oh-vh" role="status">
