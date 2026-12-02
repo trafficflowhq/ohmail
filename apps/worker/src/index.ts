@@ -24,6 +24,7 @@ import {
   claimHeartbeat,
   refreshHeartbeat,
   clearHeartbeat,
+  markHeartbeatStopping,
   resolveOAuthProviderConfig, rotateMailboxOAuthSecret, MICROSOFT_PROVIDER,
   /* The retention sweep over `attachment_staging`, and the bucket client it needs. From the
    * CLOUD entry point and never the mail one: staging is a hosted transport and this is a hosted
@@ -1814,11 +1815,19 @@ export async function startWorkerWithLock(
           scope.stopped = true;
           // The attaches in flight are force-closed now and awaited below, before anything closes.
           scope.attachPool.abortAll();
-          // FIRST, and before `clearHeartbeat` below: the pulse runs off the serial queue, so
-          // a timer left armed here could land its refresh after the surrender. The guarded
-          // UPDATE would refuse it anyway (`leader = true` is false by then) — this is the
-          // belt to that suspenders, and it also stops a beat racing `owned.close()`.
+          // FIRST, before the stopping marker below: the pulse runs off the serial queue, so a
+          // timer left armed here could land its refresh after the stop begins. `renew()` reasserts
+          // the marker if one such refresh was already in flight, and this also stops a beat racing
+          // `owned.close()`.
           clearTimers();
+          // Announce the clean stop before waiting for the in-flight cycle and its attaches. This
+          // marker leaves `leader = true`, so the cycle's write fence stays open. The advisory lock
+          // remains held until the `finally` below releases it, so a successor still has to wait
+          // for this instance to end before its fenced claim can land.
+          if (!scope.lockLost) {
+            try { await markHeartbeatStopping(db as unknown as Tx, fence); }
+            catch (err) { log.warn("heartbeat_stop_marker_failed", { err }); }
+          }
           // THE BUFFERED USAGE, TWICE, each bounded by one call budget: the held lines now, before
           // a drain that can outlive a platform's grace window, and the in-flight cycle's tail
           // after it. A `flushExit(1)` fatal path flushes nothing; the daily reconcile shows it.
