@@ -67,7 +67,7 @@ describe("a reply's send ending while the reply is on screen", () => {
     await replyWritten(s, "See you on Thursday");
     Object.assign(s.refuseSend, { on: true, code: "send_unreachable", status: 424 });
     await act(async () => { sendButton()!.click(); });
-    await waitFor(() => replyLines().includes(en.reply.statusUnreachable), "the line under the editor");
+    await waitFor(() => replyLines().some((line) => line.includes(en.reply.statusUnreachable)), "the line under the editor");
     await rounds(6);
     expect(frameSays(), "the ending said a second time beside the reply that says it").not.toContain(
       en.reply.statusUnreachable,

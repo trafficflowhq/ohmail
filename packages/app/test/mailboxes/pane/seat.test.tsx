@@ -332,7 +332,7 @@ describe("the section reads the account's mailboxes over the ground", () => {
     expect(within(mailbox).getByText(words(M.syncedAgo.split("{")[0]!))).toBeTruthy();
     expect(within(mailbox).queryByText(words(M.syncFirstPending.split("{")[0]!))).toBeNull();
     fireEvent.click(mailbox);
-    expect(within(section().getByRole("group", { name: M.lineSynced })).getByText(/\d/)).toBeTruthy();
+    expect(document.querySelector(".mbx-status")?.textContent).toMatch(/\d/);
   });
 
   it("draws nothing where the host answers the section's wire with none, and asks nothing of any wire", async () => {

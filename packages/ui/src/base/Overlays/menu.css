@@ -62,7 +62,9 @@
     --oh-menu-item-h: var(--h-l);
   }
   .oh-menu[data-kind="picker"] .oh-menu-item-note {
+    flex: 0 1 auto;
     max-inline-size: 50%;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -178,9 +180,18 @@
   .oh-menu-item[data-sub][role="menuitemcheckbox"] > .oh-tagdot {
     --oh-tagdot-gap: 0 calc(var(--s1) / 2);
   }
+  /* The note takes only the room the words leave: it starts from nothing and grows into the rest, so the words
+     keep their one line and the note takes further lines of its own, at the right. Only words too long for the
+     menu by themselves ever wrap. */
   .oh-menu-item-note {
+    flex: 1 1 0;
+    min-width: 0;
     margin-left: auto;
     padding-left: var(--s4);
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
     color: var(--ink2);
     font-size: var(--t-meta);
     font-weight: var(--w-text);

@@ -44,6 +44,9 @@ function eml(o: { from?: string; subject?: string; body?: string; messageId: str
 function passiveChange(raw: Buffer, ref = "77:12", seen = true): Change {
   return { type: "create", locator: { folder: ARCHIVE, ref }, raw, seen, passive: true };
 }
+function junkChange(raw: Buffer, ref = "88:12", seen = true): Change {
+  return { type: "create", locator: { folder: "Junk", ref }, raw, seen, junk: true };
+}
 /** The same message arriving the ordinary way, for the contrast each test needs. */
 function inboxChange(raw: Buffer, ref = "1:20"): Change {
   return { type: "create", locator: { folder: "INBOX", ref }, raw, seen: false };
@@ -85,6 +88,31 @@ const senderRule: Rule = {
 };
 
 describe("passive presence — the customer's own folders", () => {
+  it("mirrors provider Junk into Spam without moving it, and a Not junk move adopts INBOX", async () => {
+    const repo = new FakeRepo();
+    const raw = eml({ messageId: "provider-junk-1@example.com" });
+
+    const stored = await ingest(junkChange(raw), repo);
+    expect(stored.action).toEqual({ type: "none" });
+    expect(repo.changes.some((c) => c.op === "move")).toBe(false);
+    expect(await repo.getFolderState(stored.messageId)).toEqual({
+      desiredFolder: "ohmail/Quarantine", observedFolder: "Junk", lastSetBy: "external",
+      satisfiedBy: "Junk",
+    });
+
+    const rescued = await planChange(
+      { type: "move", locator: { folder: "INBOX", ref: "1:42" }, raw, seen: false },
+      deps(repo),
+    );
+    const moved = await commitChange(rescued, {
+      storageCap: UNMETERED_STORAGE_CAP, repo, accountId: "acct-1", mailboxId: "mb-1",
+    });
+    expect(moved.outcome).toBe("external_move");
+    expect(await repo.getFolderState(stored.messageId)).toEqual({
+      desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "external",
+    });
+  });
+
   it("is stored, keeps the server's read state, and stays exactly where it was filed", async () => {
     const repo = new FakeRepo();
     const raw = eml({ messageId: "passive-1@example.com" });

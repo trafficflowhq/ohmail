@@ -223,9 +223,14 @@ function accountFacts(
 }
 
 function accountMarks(a: CalendarAccount, tones: NonNullable<ReturnType<typeof useCalendarMirror>>["tones"]) {
-  return a.calendars.map((calendar) => (
-    <CalendarSquare key={calendar.id} tone={tones.get(calendar.id)} hollow={!calendar.shown} />
-  ));
+  if (a.calendars.length === 0) return null;
+  return (
+    <span className="oh-accountrow-marks" aria-hidden="true">
+      {a.calendars.map((calendar) => (
+        <CalendarSquare key={calendar.id} tone={tones.get(calendar.id)} hollow={!calendar.shown} />
+      ))}
+    </span>
+  );
 }
 
 function AccountsToolbar({

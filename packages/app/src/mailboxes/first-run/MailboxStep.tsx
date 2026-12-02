@@ -37,12 +37,12 @@ export function MailboxStep(props: StepProps): ReactNode {
                     label={row.address}
                     tag={
                       /* Reader is a mailbox another computer organizes; one nobody has agreed to organize yet is
-                       only connected. */
+                       only connected. Every row of the list says which it is: each is a mailbox the account holds. */
                       row.organizerRole === "reader" && row.organizedBy != null
                         ? say("onboarding.readerTag")
-                        : row.id === mailbox.id && !row.unreachable
-                          ? say("onboarding.connectedTag")
-                          : undefined
+                        : row.unreachable
+                          ? undefined
+                          : say("onboarding.connectedTag")
                     }
                   />
                 ))}
@@ -50,7 +50,7 @@ export function MailboxStep(props: StepProps): ReactNode {
             }
             acts={
               <>
-                <Button kind="two" onPress={run.acts.addMailbox}>
+                <Button kind="two" icon="plus" onPress={run.acts.addMailbox}>
                   {say("onboarding.addMailbox")}
                 </Button>
                 <Next label={say("onboarding.continue")} />

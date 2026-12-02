@@ -8,7 +8,7 @@ import {
   markFenced, accountOfUser, assertBinding, bindDb, onServerPool, rebindTx, isCredentialKey, BINDING_KEY_MAX, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
-import { recordSettingsChange } from "../consent-seed.js";
+import { recordSettingsChange, SUPPORTED_LOCALES } from "../consent-seed.js";
 import { createLogger } from "@trafficflow/core/mail";
 import {
   credentials,
@@ -785,6 +785,10 @@ export class AuthService extends SessionLifecycle {
     const offeredCode = typeof b.inviteCode === "string" ? b.inviteCode.trim() : "";
     const openGate = this.cfg.publicSignup && offeredCode.length === 0;
     const inviteCode = openGate ? "" : normalizeInviteCode(requireField(b.inviteCode, "inviteCode"));
+    /* The signup locale is carried into the account row in this transaction. The mail helper keeps its
+       historical English fallback for malformed or absent values, while the stored account preference only
+       accepts the closed service set and never stores the default. */
+    const accountLocale = b.locale === "de" && SUPPORTED_LOCALES.includes(b.locale) ? "de" : null;
 
     const db = asTx(ctx);
     // Rate limit, OUTSIDE the transaction below so a refusal is never rolled back — a rolled-back
@@ -897,10 +901,15 @@ export class AuthService extends SessionLifecycle {
       await tx.insert(accounts).values({ id: accountId, name: b.displayName });
       // FENCED BY CREATION: no erasure can stamp a row before the transaction that inserts it commits.
       markFenced(accountDb, accountId);
-      if (this.cfg.autoSuggestAtSignup) {
+      if (this.cfg.autoSuggestAtSignup || accountLocale !== null) {
         const settingsTx = bridgeTx(accountDb) as LedgerTx;
         const now = ctx.now();
-        await settingsTx.insert(accountSettings).values({ accountId, autoSuggestAt: now, updatedAt: now });
+        await settingsTx.insert(accountSettings).values({
+          accountId,
+          ...(this.cfg.autoSuggestAtSignup ? { autoSuggestAt: now } : {}),
+          ...(accountLocale !== null ? { locale: accountLocale } : {}),
+          updatedAt: now,
+        });
         await recordSettingsChange(settingsTx, accountId);
       }
       const [user] = await tx.insert(users).values({

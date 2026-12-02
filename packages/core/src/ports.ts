@@ -54,6 +54,8 @@ export interface Change {
    * the customer filing mail we hold, and `adopt_external` already follows their hand.
    */
   passive?: boolean;
+  /** This is the provider's own Junk/Spam folder. It is mirrored into ohmail's Spam place. */
+  junk?: boolean;
   /**
    * When the server received this message — IMAP `INTERNALDATE`, absent for adapters that carry
    * none. The `Date:` header is sender-written; this is the one date a sender cannot choose,

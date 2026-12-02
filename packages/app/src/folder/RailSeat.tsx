@@ -26,6 +26,24 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { FolderRail } from "./FolderRail.js";
 
+const FOLDER_DELETE_SETTLE_MS = 250;
+const FOLDER_DELETE_SETTLE_WINDOW_MS = 1_500;
+
+/** Give a just-recorded folder delete a bounded completion drain before the ordinary wake/poll path. */
+export async function settleFolderDelete(
+  engine: { syncOnce?: () => Promise<void>; verbRead(): { get<T>(kind: string, id: string): T | undefined } },
+  id: string,
+): Promise<void> {
+  if (engine.syncOnce === undefined) return;
+  const until = Date.now() + FOLDER_DELETE_SETTLE_WINDOW_MS;
+  for (;;) {
+    const folder = engine.verbRead().get<{ op?: { error?: string } }>("folder", id);
+    if (folder === undefined || folder.op?.error !== undefined || Date.now() >= until) return;
+    await new Promise((resolve) => setTimeout(resolve, FOLDER_DELETE_SETTLE_MS));
+    await engine.syncOnce().catch(() => undefined);
+  }
+}
+
 export function FolderRailSeat() {
   const live = useFolderRailLive();
   const { mailboxes } = useMailState();
@@ -61,6 +79,9 @@ export function FolderRailSeat() {
         return;
     }
     const verdict = await press.dispatchPress(act);
+    if (act.kind === "folder_delete" && verdict.kind === "applied") {
+      await settleFolderDelete(host.engine, act.folderId);
+    }
     if (verdict.kind === "refused") report(rail("folderVerbFailed"));
   });
   if (live === null) return null;
@@ -110,7 +131,10 @@ export function FolderRailSeat() {
           : {
               over:
                 dragging.over?.kind === "folder" ? `${dragging.over.mailboxId}|${dragging.over.name}` : null,
+              /* A folder a rename or delete stands on takes nothing until it settles; one being made takes it, and
+                 the move waits for it. */
               takes: (f) =>
+                (f.op === undefined || (f.op.kind === "create" && f.op.error === undefined)) &&
                 dropLegal(
                   { kind: "folder", folderId: f.id, mailboxId: f.mailboxId, name: f.name },
                   dragging.messages,

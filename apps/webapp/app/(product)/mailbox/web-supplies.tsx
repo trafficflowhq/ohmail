@@ -16,6 +16,7 @@ import { startCalendarOAuth } from "./calendar-oauth";
 import { readMicrosoftApproval } from "./microsoft-door";
 import { calendarPortOf, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useFrame, type FrameNotice } from "@ohmail/app/frame";
+import { useText } from "@ohmail/app/text";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import { liveBodyLoaded, liveBodyPath, liveBodyRefused, type LiveBodyWire } from "@ohmail/app-logic/reading/live-body";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
@@ -158,12 +159,17 @@ export function useWebHost(
   /* The language's controls the page wraps around the frame (the account's locale context), as the host contract
      takes them: one record while the language and its adoption stand. */
   const controls = useAppLocale();
+  const settingsText = useText("settings");
   const drawnLocale = controls?.locale;
+  const setLocale = controls?.setLocale;
   const adoptLocale = controls?.adoptLocale;
   const language = useMemo(
     (): HostDevice["language"] =>
-      drawnLocale === undefined || adoptLocale === undefined ? NONE : { locale: drawnLocale, adoptLocale },
-    [drawnLocale, adoptLocale],
+      drawnLocale === undefined || adoptLocale === undefined ? NONE : {
+        locale: drawnLocale, setLocale, adoptLocale, busy: controls?.busy,
+        languageAria: settingsText("languageAria"), languageFailed: settingsText("languageFailed"),
+      },
+    [controls?.busy, drawnLocale, setLocale, adoptLocale, settingsText],
   );
   const screeningWires = useMemo((): Pick<WebSupplies["wires"], "screening" | "autoFiled" | "consent" | "suggest" | "seedReview"> => {
     if (!apiConfigured() || scope === null || scope !== confirmed) {

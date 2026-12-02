@@ -98,6 +98,34 @@ export function localeFromCookieHeader(header: string | null | undefined): AppLo
   return null;
 }
 
+/** Read the first supported browser language, preserving the closed-set order of its header. */
+export function localeFromAcceptLanguageHeader(header: string | null | undefined): AppLocale | null {
+  if (typeof header !== "string" || header.trim() === "") return null;
+  const offered = header.split(",").map((part, index) => {
+    const [tag, ...params] = part.trim().split(";");
+    const q = params.find((param) => param.trim().startsWith("q="));
+    const quality = q === undefined ? 1 : Number(q.trim().slice(2));
+    return { tag, quality: Number.isFinite(quality) ? quality : 0, index };
+  }).filter((item) => item.quality > 0)
+    .sort((a, b) => b.quality - a.quality || a.index - b.index);
+  for (const item of offered) {
+    const locale = normalizeLocale(item.tag);
+    if (locale !== null) return locale;
+  }
+  return null;
+}
+
+/** Resolve a product document's first paint. Signed-in pages keep the old English fallback until the account read adopts its locale. */
+export function localeFromProductRequest(
+  cookie: string | null | undefined,
+  acceptLanguage: string | null | undefined,
+  signedIn: boolean,
+): AppLocale {
+  return localeFromCookieHeader(cookie)
+    ?? (!signedIn ? localeFromAcceptLanguageHeader(acceptLanguage) : null)
+    ?? DEFAULT_LOCALE;
+}
+
 /*
  * THE NON-HOOK TRANSLATOR — for the surfaces that are not components. `format.ts` is a function
  * library: `screener-state.ts` calls `PLACE_LABEL[dest]` from a reducer and `AppShell` calls

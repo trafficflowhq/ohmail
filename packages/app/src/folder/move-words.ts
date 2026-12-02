@@ -13,6 +13,8 @@ export function folderMoveWordsOf(t: Text): FolderMoveWords {
     elsewhereUnknown: () => t("move.elsewhereUnknown"),
     gone: (name) => t("gone", { name }),
     busy: (name) => t("move.busy", { name }),
+    making: (name) => t("move.making", { name }),
+    notMade: (name) => t("move.notMade", { name }),
     cannot: (name) => t("move.cannot", { name }),
     refused: () => t("move.refused"),
     queued: (by) => (by ? t("move.queued", { by }) : t("move.queuedUnknown")),

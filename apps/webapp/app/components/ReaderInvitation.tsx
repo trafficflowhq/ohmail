@@ -1,4 +1,4 @@
-import { InvitationLetterCard, type ReaderInvitationProps } from "@ohmail/app/reader";
+import { InvitationLetterCard, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
@@ -53,6 +53,24 @@ function retainedStart(invitation: MessageInvitationDTO): CalendarTime | null {
   return start && /^\d{8}T\d{6}$/.test(start) ? { kind: "floating", value: start } : null;
 }
 
+function detailsOf(
+  message: InvitationLetterProps["message"],
+  invitation: MessageInvitationDTO,
+  event: IcsEventPreview | undefined,
+) {
+  return {
+    title: event?.summary || message.subject,
+    when: event ? formatWhen(event.start, event.end) : null,
+    place: event?.location ?? null,
+    from: event?.organizer?.name || (sameAddress(message.from.address, invitation.organizer) && message.from.name) ||
+      invitation.organizer,
+    start: event ? storedTime(event.start) : retainedStart(invitation),
+    end: event ? (event.end ? storedTime(event.end) : dayEnd(event.start)) : null,
+    repeat: event?.rule ?? null,
+    copyable: !!event && !event.extraDates,
+  };
+}
+
 /** The Reader's file strip already holds this letter's list on the same scoped door. */
 export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, full }: ReaderInvitationProps) {
   const { files } = useDoors();
@@ -70,13 +88,11 @@ export function ReaderInvitation({ messageId, message, invitationWithoutEvent, t
       {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
       {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} full={full} className="rd-invitation-note" />}
       {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
-        message={message} invitation={invitation} title={action?.event.summary || message.subject}
-        when={action ? formatWhen(action.event.start, action.event.end) : null} place={action?.event.location ?? null}
-        from={action?.event.organizer?.name || (sameAddress(message.from.address, invitation.organizer) && message.from.name) ||
-          invitation.organizer}
-        start={action ? storedTime(action.event.start) : retainedStart(invitation)}
-        end={action ? (action.event.end ? storedTime(action.event.end) : dayEnd(action.event.start)) : null}
-        repeat={action?.event.rule ?? null} copyable={!!action && !action.event.extraDates}
+        message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
+        detailsFrom={action ? undefined : (events) => {
+          const event = invitationPart(message, events)?.event;
+          return event ? detailsOf(message, invitation, event) : null;
+        }}
         reply={reply}
       />}
       <IcsEventCards events={action ? events.filter((row) => row !== action) : events} />

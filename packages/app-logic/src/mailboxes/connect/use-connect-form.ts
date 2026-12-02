@@ -68,6 +68,8 @@ export interface ConnectForm {
   readonly codeElsewhere: boolean;
   /** A password stands refused on a tile whose provider signs people in here: that sign-in may be offered beside it. */
   readonly signInInstead: boolean;
+  /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
+  readonly insteadProvider: SignInProvider | null;
   readonly signInReturnedWithoutConnection: boolean;
   /** A sign-in by code, as the shell says to draw it. */
   readonly code: CodeCeremony | null;
@@ -257,6 +259,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     codeElsewhere: !edits && codeElsewhere(preset?.id ?? null, ways, runsCode),
     signInInstead:
       instead !== null && state.shown !== null && !state.shown.calm && state.lastReason === "auth",
+    insteadProvider: instead?.provider ?? null,
     signInReturnedWithoutConnection,
     code: signIn.code,
     hosts,

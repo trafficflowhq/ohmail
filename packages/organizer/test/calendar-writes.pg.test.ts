@@ -608,6 +608,33 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect(posts).toEqual(posted);
   });
 
+  it("keeps an occurrence answer and a later whole-series answer through sync rounds", async () => {
+    const { response, posts, read, turn, queue, writes, due } = await quarterlyWorld();
+    await turn();
+    await queue("accepted");
+    await turn();
+    expect(await writes()).toEqual([{ state: "pending", reason: null }]);
+    response.current = "accepted";
+    response.revision = 1;
+    await due();
+    await turn();
+    expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({ answer: "accepted" });
+
+    await queue("tentative", true, "whole-series-answer");
+    await turn();
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept", "/v1.0/me/events/series/tentativelyAccept"]);
+    expect(await writes()).toEqual([{ state: "applied", reason: null }, { state: "pending", reason: null }]);
+    response.master = "tentativelyAccepted";
+    response.masterVersion = "series-after-answer";
+    await due();
+    await turn();
+    expect(await writes()).toEqual([{ state: "applied", reason: null }, { state: "applied", reason: null }]);
+    expect((await read()).find(({ providerId }) => providerId === "series")).toMatchObject({ answer: "tentative" });
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({ answer: "accepted" });
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept", "/v1.0/me/events/series/tentativelyAccept"]);
+  });
+
   it.each(["timeout", "worker stop"] as const)("sends one answer when a %s interrupts delivery before the status becomes visible", async (condition) => {
     const { seeded, response, posts, turn, queue, writes, due } = await quarterlyWorld();
     await turn();

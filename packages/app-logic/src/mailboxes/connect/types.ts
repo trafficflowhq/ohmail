@@ -122,13 +122,17 @@ export const CONNECT_PURPOSES = ["join", "firstRun", "add", "edit", "reconnect",
 export type ConnectPurposeKind = (typeof CONNECT_PURPOSES)[number];
 
 /** A provider whose own sign-in connects a mailbox. Another provider widens this list, and nothing else. */
-export const SIGN_IN_PROVIDERS = ["microsoft"] as const;
+export const SIGN_IN_PROVIDERS = ["microsoft", "google"] as const;
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
-/** Which ceremonies this shell can run for a provider. Unread is shut. */
-export type SignInWays = Readonly<
-  Record<SignInProvider, { readonly redirect: boolean; readonly device: boolean }>
->;
+/** One provider's ceremonies: by redirect, or by a code typed at the provider. */
+export interface SignInDoor {
+  readonly redirect: boolean;
+  readonly device: boolean;
+}
+
+/** Which ceremonies this shell can run for a provider. Unread is shut; a provider a shell does not name is shut. */
+export type SignInWays = Readonly<{ microsoft: SignInDoor; google?: SignInDoor }>;
 
 /** Why a provider's sign-in came back refused: the four a return's address can say. */
 export const SIGN_IN_REFUSALS = [
@@ -156,8 +160,15 @@ export type SignInFailureReason = (typeof SIGN_IN_FAILURES)[number];
 export type SignInReturn =
   | { readonly kind: "running" }
   | { readonly kind: "connected"; readonly created: boolean; readonly address: string | null }
-  | { readonly kind: "refused"; readonly reason: SignInRefusalReason }
-  | { readonly kind: "failed"; readonly reason: SignInFailureReason | null; readonly message: string | null };
+  | { readonly kind: "refused"; readonly reason: SignInRefusalReason; readonly provider?: SignInProvider }
+  | {
+      readonly kind: "failed";
+      readonly reason: SignInFailureReason | null;
+      readonly message: string | null;
+      readonly provider?: SignInProvider;
+      /** No fault: a sign-in already finished was presented again. Said as a notice, in the server's sentence. */
+      readonly calm?: true;
+    };
 
 /** A sign-in by code as a view may draw it. The shell holds the ceremony; a view holds nothing of it. */
 export type CodeCeremony =

@@ -78,7 +78,7 @@ async function render(send: SendState, messages: typeof en | typeof de, locale: 
     const world = await mountWriting({ view: true, send, locale: language });
     host = world.el;
   }
-  await rounds(2);
+  await rounds(20);
   return lineOf(host);
 }
 
@@ -171,7 +171,11 @@ describe("a failed send never relays the wire", () => {
       const en1 = await render(send, en, "en", scope);
       expect(en1).toContain("Your mail server couldn't be reached");
       expect(en1).toContain("kept in Drafts");
-      expect(en1).not.toMatch(/try again/i);
+      if (scope === "reply") {
+        expect(host?.querySelector('[role="status"] button')?.textContent).toContain("Try again");
+      } else {
+        expect(host?.querySelector('[role="status"] button'), "compose keeps its existing Send action").toBeNull();
+      }
       expect(en1).not.toContain("Sending did not work");
       act(() => root?.unmount());
       host?.remove();
@@ -238,10 +242,12 @@ describe("a failed send never relays the wire", () => {
     for (const scope of ["reply", "compose"] as const) {
       expect(await render(send, en, "en", scope))
         .toBe("Not sent. This mailbox isn't signed in here. Your draft is kept, so sign in again in Mailboxes.");
+      expect(host?.querySelector('[role="status"] button'), "mailbox sign-in has no retry").toBeNull();
       act(() => root?.unmount());
       host?.remove();
       expect(await render(send, de, "de", scope))
         .toBe("Nicht gesendet. Dieses Postfach ist hier nicht angemeldet. Dein Entwurf ist gesichert, melde es also unter Postfächer erneut an.");
+      expect(host?.querySelector('[role="status"] button'), "mailbox sign-in has no German retry").toBeNull();
       act(() => root?.unmount());
       host?.remove();
     }

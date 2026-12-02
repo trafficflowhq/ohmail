@@ -268,6 +268,45 @@ describe.each([
   }, 30_000);
 });
 
+it.each([
+  { width: 1440, device: "desktop" },
+  { width: 390, device: "phone" },
+])(
+  "keeps Calendar accounts swatches separated and centered at $width pixels",
+  async ({ width, device }) => {
+    const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch: device === "phone" });
+    try {
+      await openCalRestPage(
+        page,
+        `screen=calendar-settings&state=connected&device=${device}&face=paper&scheme=light`,
+      );
+      const row = page.locator(".oh-accountrow").first();
+      await row.waitFor();
+      await row.locator(".oh-accountrow-head button").click();
+      const measure = await row.locator(".oh-accountrow-marks").evaluate((marks) => {
+        const facts = marks.parentElement!;
+        const count = [...facts.querySelectorAll<HTMLElement>(".oh-accountrow-fact")].at(-1)!;
+        const range = document.createRange();
+        range.selectNodeContents(count);
+        const text = range.getBoundingClientRect();
+        const swatches = marks.getBoundingClientRect();
+        const dots = [...marks.children].map((dot) => dot.getBoundingClientRect());
+        return {
+          after: swatches.left - text.right,
+          between: dots.slice(1).map((dot, i) => dot.left - dots[i]!.right),
+          vertical: dots.map((dot) => Math.abs(dot.top + dot.height / 2 - (text.top + text.height / 2))),
+        };
+      });
+      expect(measure.after).toBeGreaterThanOrEqual(4);
+      expect(Math.min(...measure.between)).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...measure.vertical)).toBeLessThanOrEqual(2);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
+
 async function swipeUp(page: Page, over: Locator, above = page.viewportSize()!.height) {
   const box = (await over.boundingBox())!;
   const top = Math.max(0, box.y);

@@ -166,6 +166,41 @@ describe.skipIf(!PG_UP)("the Screener list consults the cutline", () => {
     expect(counts.activeUndecidedSenders).toBe(2);
   });
 
+  /**
+   * ── MAIL IN SPAM NEVER BRINGS ITS SENDER BACK TO THE GATE ───────────────────────────────
+   *
+   * Reported: years-old letters appeared in Waiting, from several mailboxes at once, with nothing
+   * new at the gate. Each had been held since the first import, its sender retired by the window.
+   * The sync had begun to read the provider's Junk folder into Spam, and a recent junk letter
+   * naming the same address made that sender active. The row is the mirror's own shape
+   * (`pipeline.passive.test.ts`): desired Spam, observed in the provider's folder, `'external'`.
+   * The control is the same letter in News, which still makes its sender active.
+   */
+  it("a recent letter in Spam does not put a retired sender's old held mail back in Waiting", async () => {
+    const { accountId } = await seed("window");
+    const [mb] = await db.select().from(mailboxes).where(eq(mailboxes.accountId, accountId));
+    const YESTERDAY = new Date("2026-09-10T00:00:00.000Z");
+    const recent = async (from: string, desired: string, observed: string, by: string) => {
+      const [m] = await db.insert(messages).values({
+        accountId, mailboxId: mb!.id, bodyHash: `j-${from}`, dedupKey: `cut:${randomUUID()}`,
+        subject: "Recent", snippet: "", fromAddress: from, date: YESTERDAY, unread: true,
+        createdAt: YESTERDAY, nativeLocator: { folder: observed, ref: "9:1" },
+      }).returning();
+      await db.insert(folderState).values({
+        messageId: m!.id, accountId: m!.accountId, desiredFolder: desired, observedFolder: observed,
+        lastSetBy: by, reconcileStatus: "reconciled", conflict: false,
+      });
+    };
+    await recent("ancient@ex.test", "ohmail/Quarantine", "Junk", "external");
+    const opts = { baselineAt: BASELINE, dormancyDays: DORMANCY, scope: "window" } as const;
+    expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test"]);
+    expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(2);
+
+    await recent("unreadold@ex.test", "ohmail/News", "ohmail/News", "us");
+    expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test", "unreadold@ex.test"]);
+    expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(3);
+  });
+
   it("a held letter is dated by its ARRIVAL: an old Date received yesterday waits, one received in May does not", async () => {
     const accountId = randomUUID();
     const MAY = new Date("2026-05-02T09:00:00.000Z");

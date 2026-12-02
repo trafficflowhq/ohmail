@@ -805,7 +805,10 @@ export function dayAnsweredText(
  */
 function organizersOwn(organizer: Person | null, a: Attendee): boolean {
   if (organizer === null) return false;
-  return organizer.email !== null ? a.email === organizer.email : a.email === null && a.uri === organizer.uri;
+  // An organizer told by a path or a urn may carry its mail address beside it: its own line still repeats the path.
+  return (
+    (organizer.email !== null && a.email === organizer.email) || (a.email === null && a.uri === organizer.uri)
+  );
 }
 
 /** The invitees of an event other than its organizer's own line: the people a server that schedules sends an invitation to. */

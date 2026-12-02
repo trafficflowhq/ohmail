@@ -165,30 +165,30 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
     const pulse = { shardIndex: SHARD, shards: 1, mailboxes: 2, expected: 2, accounts: 1, quarantined: 0, degraded: false, aiCircuitOpenSince: null };
     // The read is the newest across shards: nothing else may stand beside this shard's row.
     await db.delete(workerHeartbeats);
-    expect(await readOrganizerStanding(db, NOW)).toEqual({ lastCycleAt: null, behind: true, since: null });
+    expect(await readOrganizerStanding(db, NOW)).toEqual({ lastCycleAt: null, behind: true, since: null, stoppedAt: null });
 
     // A leader's first start: no pass yet, measured from its start, so it is given its first passes.
     await writeHeartbeat(db, { ...pulse, instanceId: "wkr-first", lastCycleAt: null, startedAt: ago(MIN) }, NOW);
-    expect(await readOrganizerStanding(db, NOW)).toEqual({ lastCycleAt: null, behind: false, since: null });
+    expect(await readOrganizerStanding(db, NOW)).toEqual({ lastCycleAt: null, behind: false, since: null, stoppedAt: null });
     // …then a pass finishes, and passes keep finishing.
     const lastPass = plus(MIN);
     await writeHeartbeat(db, { ...pulse, instanceId: "wkr-first", lastCycleAt: lastPass, startedAt: ago(MIN) }, lastPass);
-    expect(await readOrganizerStanding(db, plus(2 * MIN))).toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass) });
+    expect(await readOrganizerStanding(db, plus(2 * MIN))).toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass), stoppedAt: null });
 
     // The pulse stops (the worker is gone, or waits for its database): two minutes of grace, then behind.
     expect((await readOrganizerStanding(db, plus(3 * MIN))).behind).toBe(false);
-    expect(await readOrganizerStanding(db, plus(3 * MIN + 1))).toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass) });
+    expect(await readOrganizerStanding(db, plus(3 * MIN + 1))).toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: null });
 
     // A long pass in flight is not a stall: the pulse is fresh and the last pass finished 16 minutes
     // ago (a pass gives every mailbox a turn, and a backlog makes it long while new mail still lands).
     await refreshHeartbeat(db, { ...pulse, instanceId: "wkr-first", lastCycleAt: lastPass }, plus(17 * MIN));
-    expect(await readOrganizerStanding(db, plus(17 * MIN))).toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass) });
+    expect(await readOrganizerStanding(db, plus(17 * MIN))).toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass), stoppedAt: null });
     // Alive and doing no work: the pulse is fresh and no pass has finished for half an hour, the
     // age at which the pager calls a mailbox lagging.
     await refreshHeartbeat(db, { ...pulse, instanceId: "wkr-first", lastCycleAt: lastPass }, plus(31 * MIN));
     expect((await readOrganizerStanding(db, plus(31 * MIN))).behind).toBe(false);
     await refreshHeartbeat(db, { ...pulse, instanceId: "wkr-first", lastCycleAt: lastPass }, plus(31 * MIN + 1));
-    expect(await readOrganizerStanding(db, plus(31 * MIN + 1))).toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass) });
+    expect(await readOrganizerStanding(db, plus(31 * MIN + 1))).toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: null });
 
     // The worker returns 26 hours later. Its first pulses know no pass of their own; the row keeps the
     // last one that finished, so "nothing fetched since" stays true while it catches up.
@@ -196,12 +196,50 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
     await writeHeartbeat(db, { ...pulse, instanceId: "wkr-back", lastCycleAt: null, startedAt: back }, back);
     await refreshHeartbeat(db, { ...pulse, instanceId: "wkr-back", lastCycleAt: null }, new Date(back.getTime() + 10_000));
     expect(await readOrganizerStanding(db, new Date(back.getTime() + 10_000)))
-      .toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass) });
+      .toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: null });
 
     // …and back: its first finished pass.
     const firstPass = new Date(back.getTime() + MIN);
     await writeHeartbeat(db, { ...pulse, instanceId: "wkr-back", lastCycleAt: firstPass, startedAt: back }, firstPass);
-    expect(await readOrganizerStanding(db, firstPass)).toEqual({ lastCycleAt: iso(firstPass), behind: false, since: iso(firstPass) });
+    expect(await readOrganizerStanding(db, firstPass)).toEqual({ lastCycleAt: iso(firstPass), behind: false, since: iso(firstPass), stoppedAt: null });
+  });
+
+  /**
+   * A STOP ON PURPOSE IS KEPT, AND CLEARED BY THE NEXT CLAIM. A release stops the worker, which hands its
+   * shard back (`clearHeartbeat`: `leader = false`, a fresh pulse); a crash writes nothing. The reader says
+   * which of the two the newest row is, from that one row, so a planned stop can be told to a person as an
+   * update and a crash never is. No column of its own: the surrender is the announcement.
+   */
+  it("a surrender is read as a stop on purpose, a crash is not, and the next claim clears it", async () => {
+    const pulse = { shardIndex: SHARD, shards: 1, mailboxes: 2, expected: 2, accounts: 1, quarantined: 0, degraded: false, aiCircuitOpenSince: null };
+    const iso = (at: Date): string => at.toISOString();
+    await db.delete(workerHeartbeats);
+    const lastPass = plus(MIN);
+    await writeHeartbeat(db, { ...pulse, instanceId: "wkr-old", lastCycleAt: lastPass, startedAt: ago(MIN) }, lastPass);
+    expect((await readOrganizerStanding(db, plus(2 * MIN))).stoppedAt).toBeNull();
+
+    // The release stops it: the surrender's own instant is kept on the row, and stays while nobody claims.
+    const stop = plus(5 * MIN);
+    await clearHeartbeat(db, { shardIndex: SHARD, instanceId: "wkr-old" }, stop);
+    expect(await readOrganizerStanding(db, plus(6 * MIN)))
+      .toEqual({ lastCycleAt: iso(lastPass), behind: false, since: iso(lastPass), stoppedAt: iso(stop) });
+    expect(await readOrganizerStanding(db, plus(40 * MIN)))
+      .toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: iso(stop) });
+
+    // A shard handed back long ago does not outvote one that runs: the newest row alone is read.
+    await writeHeartbeat(db, { ...pulse, shardIndex: SHARD + 1, instanceId: "wkr-other", lastCycleAt: plus(41 * MIN), startedAt: plus(41 * MIN) }, plus(41 * MIN));
+    expect((await readOrganizerStanding(db, plus(41 * MIN))).stoppedAt).toBeNull();
+    await db.delete(workerHeartbeats).where(eq(workerHeartbeats.shardIndex, SHARD + 1));
+
+    // The new worker claims the shard: cleared at once, though it is still behind until its first pass.
+    const back = plus(45 * MIN);
+    await writeHeartbeat(db, { ...pulse, instanceId: "wkr-new", lastCycleAt: null, startedAt: back }, back);
+    expect(await readOrganizerStanding(db, back))
+      .toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: null });
+
+    // It dies without a word: the row still says leader, so this is no stop on purpose.
+    expect(await readOrganizerStanding(db, new Date(back.getTime() + 20 * MIN)))
+      .toEqual({ lastCycleAt: iso(lastPass), behind: true, since: iso(lastPass), stoppedAt: null });
   });
 
   /**

@@ -15,3 +15,82 @@
   align-items: center;
   gap: var(--s2);
 }
+
+/* The opened mailbox's status: its word and when on one line, its one press at the right, the cause under them. */
+.mbx-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: var(--h-l);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-radius: var(--r-row);
+  background: var(--soft-sheet);
+}
+.mbx-status-said {
+  flex: 1 1 10em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  min-width: 0;
+  margin: 0;
+}
+.mbx-status-word {
+  font-weight: var(--w-bold);
+}
+.mbx-status-when {
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.mbx-status-act {
+  flex: none;
+  margin-left: auto;
+}
+.mbx-status-line {
+  flex-basis: 100%;
+  order: 3;
+  max-width: var(--measure);
+  margin: 0;
+  padding-bottom: var(--s1);
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+:root[data-device="phone"] .mbx-status[data-fix] > .mbx-status-act {
+  order: 4;
+  margin: 0 0 var(--s1);
+}
+.mbx-section-label {
+  margin: var(--s2) 0 0;
+  color: var(--ink2);
+  font-size: var(--t-meta);
+  font-weight: var(--w-mid);
+}
+
+/* The presses in one row under a rule; the removal apart at the far end, alone under a second rule on a phone. */
+.mbx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  padding: var(--s3) 0 var(--s2);
+  border-top: var(--oh-hair) solid var(--line-soft);
+}
+.mbx-acts-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.mbx-acts-remove {
+  margin-left: auto;
+}
+:root[data-device="phone"] .mbx-acts-remove {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+:root[data-device="phone"] .mbx-acts-do + .mbx-acts-remove {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--oh-hair) solid var(--line-soft);
+}

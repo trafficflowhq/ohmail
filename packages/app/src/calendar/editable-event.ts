@@ -27,8 +27,29 @@ export function eventOwned(record: CalendarEventRecord, own: readonly string[] |
   );
 }
 
-export function canProposeRecord(record: CalendarEventRecord, own: readonly string[] | null) {
+/**
+ * A shared CalDAV calendar the account writes. Its write access decides what may be changed on it, never whom an
+ * event names: it holds no invitation, and every event on it is the calendar's to change.
+ */
+export function sharedCalDav(
+  access: CalendarRecord["access"] | undefined,
+  connection: Pick<CalendarConnectionRecord, "provider"> | undefined,
+) {
+  return access === "writer" && connection?.provider === "caldav";
+}
+
+/** Whether the event sits on a {@link sharedCalDav} calendar. */
+export function onSharedCalDav(host: HostContract, record: CalendarEventRecord | undefined) {
+  const calendar = record && calendarRecord<CalendarRecord>(host, "calendar", record.calendarId);
+  const connection =
+    calendar && calendarRecord<CalendarConnectionRecord>(host, "calendar_connection", calendar.connectionId);
+  return sharedCalDav(calendar?.access, connection);
+}
+
+/** A new time is proposed to someone else's organizer. `shared`: {@link sharedCalDav}, where the event is changed itself. */
+export function canProposeRecord(record: CalendarEventRecord, own: readonly string[] | null, shared = false) {
   return (
+    !shared &&
     own !== null &&
     record.organizer !== null &&
     record.myAnswer !== null &&
@@ -47,17 +68,22 @@ export function movePending(record: CalendarEventRecord) {
   );
 }
 
+/**
+ * On a shared CalDAV calendar the account writes, every event is the calendar's to change, whoever organized it and
+ * whether or not a line of it names the account. On the account's own calendar, an event someone else organized is
+ * their invitation. Google and Microsoft keep an event with the account among its guests from a change on a shared
+ * calendar.
+ */
 function writableRecord(
   record: CalendarEventRecord,
   own: readonly string[] | null,
   access: CalendarRecord["access"],
+  connection: CalendarConnectionRecord | undefined,
 ) {
+  if (movePending(record) || record.heldBack || record.cut || record.status === "cancelled") return false;
+  if (sharedCalDav(access, connection)) return true;
   return (
     record.ownOrganizer !== false &&
-    !movePending(record) &&
-    !record.heldBack &&
-    !record.cut &&
-    record.status !== "cancelled" &&
     (eventOwned(record, own) ||
       (record.myAnswer === null &&
         access === "writer" &&
@@ -90,23 +116,19 @@ export function canEditRecord(
     !verifiedEventOrganizer(record, own) &&
     (record.repeat || record.recurrenceId !== "")
   ) {
+    // A series on a shared CalDAV calendar is changed where its people are told by mail addresses: its reviewed audience.
     const members = (record.repeat ? record : series)?.deleteMembers;
-    if (
-      connection?.provider !== "caldav" ||
-      !members?.length ||
-      members.some(({ organizer, guests }) => organizer !== null || guests.length > 0)
-    )
-      return false;
+    if (connection?.provider !== "caldav" || !members?.length) return false;
   }
   if (record.recurrenceId === "")
-    return writableRecord(record, own, access) && editableSeries(record, connection);
+    return writableRecord(record, own, access, connection) && editableSeries(record, connection);
   return (
     !!series?.repeat &&
     !record.thisAndFuture &&
     record.uid === series.uid &&
     record.calendarId === series.calendarId &&
-    writableRecord(record, own, access) &&
-    writableRecord(series, own, access) &&
+    writableRecord(record, own, access, connection) &&
+    writableRecord(series, own, access, connection) &&
     editableSeries(series, connection)
   );
 }
@@ -121,13 +143,14 @@ export function writableEvent(
   const record = port.events().find((item) => item.record.id === id)?.record;
   if (!record || record.recurrenceId !== "") return null;
   const calendar = calendarRecord<CalendarRecord>(host, "calendar", record.calendarId);
-  if (!calendar?.shown || !writableRecord(record, own, calendar.access)) return null;
+  if (!calendar?.shown) return null;
   const connection = calendarRecord<CalendarConnectionRecord>(
     host,
     "calendar_connection",
     calendar.connectionId,
   );
-  if (viewOnlyOf(calendar, connection)) return null;
+  if (!writableRecord(record, own, calendar.access, connection) || viewOnlyOf(calendar, connection))
+    return null;
   const verifiedOrganizer = verifiedEventOrganizer(record, own);
   return {
     record,
@@ -166,7 +189,11 @@ export function removableEvent(
       key,
       zones,
     );
-    if (!changed || changed.id !== face.recordId || !writableRecord(changed, own, current.calendar.access))
+    if (
+      !changed ||
+      changed.id !== face.recordId ||
+      !writableRecord(changed, own, current.calendar.access, current.connection)
+    )
       return null;
   } else if (face.recordId !== record.id || face.ref.occurrence !== null) return null;
   return current;

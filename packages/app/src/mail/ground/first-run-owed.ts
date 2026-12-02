@@ -11,7 +11,9 @@
  *    made inert, so the person's next words went nowhere when every cold load stood the stage for a read that then
  *    found nobody. Offered, the review takes the stage at whatever address (`useStageOwed`) once its read has people
  *    to decide about or a refusal to say; opened again from Settings it stands while it reads, as the person asked
- *    for it. The stage's own body draws the review where no run is named.
+ *    for it. The stage's own body draws the review where no run is named. It is offered AGAIN after its answer when a
+ *    mailbox's sent mail arrived since (a mailbox connected later, a Sent folder that finished importing), for the
+ *    people that mail revealed and nobody else.
  * 2. THE ORGANIZE QUESTION, ONCE PER LAUNCH, about a mailbox nobody decided about: the address is led to the run
  *    for that mailbox, a re-run where setup was left before. A person who closes it is not asked again until the
  *    app is opened again (`decision-asked`: the stage marks the launch when it draws a step).
@@ -19,29 +21,52 @@
  * Neither on the demo, and neither over a host that has no first run: the review needs the host's wire for it, the
  * question a host that hands the stage with its verbs and its door.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { useDecisionReopensOncePerLaunch } from "@ohmail/app-logic/mailboxes/first-run/decision-reopen";
 import {
   hasLiveMailbox,
+  historyThroughOf,
   useSeedOffer,
   type SeedOffer,
 } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { useSeedReview, type SeedReview } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
-import { useFrame, useStageOwed } from "../../frame/index.js";
+import type { FrameNotice } from "../../frame/contract.js";
+import { useFrame, useNotice, useStageOwed } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
+import { useText } from "../../text/index.js";
 
 /**
- * Whether the review takes the stage now: owed, and, offered, with its read answered with someone to decide about or
- * a refusal; opened again from Settings, at once.
+ * Whether the review takes the stage now: opened again from Settings, or asked for from its notice, at once; offered
+ * the first time (setup's last step), with its read answered with someone to decide about or a refusal. Offered again
+ * after its answer it never takes the stage by itself: that is the notice's ({@link seedNoticeOwed}).
  */
-function seedStands(
-  offer: Pick<SeedOffer, "owed" | "reopened">,
+export function seedStands(
+  offer: Pick<SeedOffer, "owed" | "reopened" | "fresh">,
   review: Pick<SeedReview, "phase" | "nothing">,
+  asked: boolean,
 ): boolean {
-  return offer.owed && (offer.reopened || (review.phase.at !== "loading" && !review.nothing));
+  if (!offer.owed) return false;
+  if (offer.reopened || asked) return true;
+  return offer.fresh !== true && review.phase.at !== "loading" && !review.nothing;
+}
+
+/** Offered again, not asked for yet, and its read found people to decide about: the notice stands. */
+export function seedNoticeOwed(
+  offer: Pick<SeedOffer, "owed" | "reopened" | "fresh">,
+  review: Pick<SeedReview, "phase" | "nothing">,
+  asked: boolean,
+): boolean {
+  return (
+    offer.owed &&
+    !offer.reopened &&
+    !asked &&
+    offer.fresh === true &&
+    review.phase.at === "ready" &&
+    !review.nothing
+  );
 }
 
 /**
@@ -59,15 +84,38 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     supported: host.wires.seedReview !== NONE,
     seedConfirmedAt: consent.seedConfirmedAt,
     hasMailbox: hasLiveMailbox(facts),
+    historyThrough: historyThroughOf(facts),
     scope: host.session.scope,
   });
   const seedWire = host.wires.seedReview;
   const review = useSeedReview({
     wire: offer.owed && seedWire !== NONE ? seedWire : null,
     onDone: offer.done,
+    freshOnly: offer.fresh === true,
+    asOf: historyThroughOf(facts),
     ...(offer.reopened ? {} : { onNothingToDecide: offer.nothingToDecide }),
   });
-  useStageOwed("firstRun", seedStands(offer, review));
+  /* Review pressed on the notice: the review stands until it is answered or put off. */
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (!offer.owed) setAsked(false);
+  }, [offer.owed]);
+  useStageOwed("firstRun", seedStands(offer, review, asked));
+  const t = useText("seed");
+  const people =
+    review.phase.at === "ready" ? review.phase.review.candidates.filter((c) => !c.alreadyDecided) : [];
+  const notice: FrameNotice | null = seedNoticeOwed(offer, review, asked)
+    ? {
+        kind: "sentPeople",
+        title: t("noticeTitle", { count: people.length }),
+        line: t("noticeLine"),
+        acts: [
+          { label: t("noticeReview"), onPress: () => setAsked(true) },
+          { label: t("later"), kind: "quiet", onPress: offer.later },
+        ],
+      }
+    : null;
+  useNotice(notice);
   const stage =
     !demo &&
     host.features.stages.firstRun !== NONE &&
@@ -81,10 +129,10 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     }),
   );
   /* One object while nothing of the offer moved: its readers draw when it does, not at every draw of this mount. */
-  const { owed, reopened, reopen, later, nothingToDecide, done } = offer;
+  const { owed, reopened, fresh, reopen, later, nothingToDecide, done } = offer;
   const kept = useMemo(
-    () => ({ owed, reopened, reopen, later, nothingToDecide, done }),
-    [owed, reopened, reopen, later, nothingToDecide, done],
+    () => ({ owed, reopened, fresh, reopen, later, nothingToDecide, done }),
+    [owed, reopened, fresh, reopen, later, nothingToDecide, done],
   );
   return { offer: kept, review };
 }

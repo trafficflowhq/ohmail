@@ -225,6 +225,8 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "GET /calendar/setup",
   "POST /calendar/oauth/google/start",
   "POST /calendar/oauth/microsoft/start",
+  // Gmail's capability read: one deployment fact, no caller input.
+  "GET /mail/oauth/google/availability",
   "DELETE /calendar/connections/:id",
   "POST /calendar/writes/:id/retry",
   "DELETE /calendar/writes/:id",
@@ -636,6 +638,10 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // `?approval=1` alone: a closed-set switch, compared to "1" and never stored, that adds the
   // configured application's admin-consent link to the answer. Nothing a caller sizes.
   "GET /mailboxes/oauth/microsoft/availability": { scalarsOnly: true },
+  // Gmail by "Sign in with Google": `returnTo` and an owned mailbox id on the start, two shape-checked
+  // scalars on the complete.
+  "POST /mail/oauth/google/start": { door: "`returnTo` is compared against the allow-list, never concatenated" },
+  "POST /mail/oauth/google/complete": { scalarsOnly: true },
   // The counts come from a document in the mailbox, not from this body — the body is a
   // fingerprint. PROFILE_IMPORT_MAX bounds each of the document's four lists before the
   // transaction opens.
@@ -903,6 +909,9 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "POST /calendar/oauth/microsoft/complete": {
     bounds: [JSON_BODY_MAX_BYTES, CALENDAR_OAUTH_STATE_CHARS, CALENDAR_OAUTH_CODE_MAX_CHARS],
   },
+  // Gmail's bounce: a 43-character state, a code under 2048 characters and an error word under 128,
+  // each refused above its cap in `mail-oauth-google.ts` before anything reads it.
+  "GET /mail/oauth/google/callback": { bounds: [43, 2048, 128] },
 
   // ── workflows ───────────────────────────────────────────────────────────────────────────
   "POST /workflows": { bounds: [MAX_WORKFLOW_STEPS], door: "`name` is stored on one column; each step's `args` OBJECT is shape-checked but not sized, and the worker resolves and executes it" },
@@ -1485,6 +1494,9 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "calendar/oauth.ts#error": "length-capped",
   "calendar/oauth.ts#error_description": "length-capped",
   "calendar/oauth.ts#error_subcode": "length-capped",
+  "routes/mail-oauth-google.ts#state": "identifier",
+  "routes/mail-oauth-google.ts#code": "length-capped",
+  "routes/mail-oauth-google.ts#error": "length-capped",
   // routes/settings-handoff.ts: the host's Settings or Calendar pane list is checked before minting.
   "routes/settings-handoff.ts#settingsPane": "closed-set",
   // routes/settings-handoff.ts: check matches 1–10 digits, an underscore and 40–700

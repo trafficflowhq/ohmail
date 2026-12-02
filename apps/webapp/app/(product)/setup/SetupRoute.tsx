@@ -38,7 +38,7 @@ export function SetupRoute() {
     copy,
   };
   return (
-    <WebDoor>
+    <WebDoor language>
       <SetupPage door={door} />
     </WebDoor>
   );

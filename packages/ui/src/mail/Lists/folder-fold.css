@@ -108,7 +108,8 @@
     min-width: 0;
   }
 
-  .oh-folderfold-row > .oh-railentry > .oh-railentry-sign {
+  /* A folder stands with its sign, as on the shelf (a folder being made turns it); a branch's chevron takes its place. */
+  .oh-folderfold-row:has(> .oh-folderfold-branch) > .oh-railentry > .oh-railentry-sign {
     visibility: hidden;
   }
 

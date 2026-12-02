@@ -3916,6 +3916,105 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
     expect(put?.body.split("\r\n").filter((line) => /^(ATTENDEE|ORGANIZER)/.test(line))).toEqual([guest]);
   });
 
+  it.each([
+    ["an address the account does not hold", (sharer: string) => `ORGANIZER;CN=Sharer:mailto:${sharer}`, true],
+    ["a principal's path", (sharer: string) => `ORGANIZER;CN=Sharer;EMAIL=${sharer}:/1234567/principal/`, false],
+  ] as const)("changes and removes an event on a shared calendar the account writes that names the account as an invitee, organized under %s", async (_form, organizerLine, readable) => {
+    const sharer = ["sharer", "example.test"].join("@");
+    const me = ["mila", "studio.example.test"].join("@");
+    const people = [organizerLine(sharer), `ATTENDEE;CN=Mila;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${me}`];
+    const text = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:family-appointment",
+      "DTSTAMP:20261101T000000Z", "DTSTART:20261123T100000Z", "DTEND:20261123T110000Z",
+      "SUMMARY:Appointment", ...people, "END:VEVENT", "END:VCALENDAR", "",
+    ].join("\r\n");
+    const b = await bench({ "family.ics": text }, { autoSchedule: true });
+    expect(await b.access(false)).toBe("synced");
+    const [calendar] = await w.db.select({ access: calCalendars.access }).from(calCalendars).where(eq(calCalendars.accountId, b.t.accountId));
+    expect(calendar?.access).toBe("writer");
+    const [selected] = await b.rows("family.ics");
+    const [stored] = await w.db.select({ myAnswer: calEvents.myAnswer }).from(calEvents).where(eq(calEvents.id, selected!.id));
+    expect(stored?.myAnswer).toBe("none");
+    const from = b.dav.seen.length;
+    expect(await b.door("time", { kind: "calendar_event_update", ...on(selected!), scope: { kind: "record" }, change: {
+      start: { kind: "instant", value: "20261123T120000Z" },
+      end: { kind: "instant", value: "20261123T130000Z" },
+    } })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["time applied"]);
+    const [put, ...others] = b.dav.seen.slice(from).filter(({ method }) => ["PUT", "DELETE", "MOVE", "POST"].includes(method));
+    expect(others).toEqual([]);
+    expect(put?.headers["if-match"]).toBe('"family.ics-1"');
+    expect(put?.body).toContain("DTSTART:20261123T120000Z");
+    // Read unfolded: a long line is written over two.
+    expect(put?.body.replace(/\r\n[ \t]/g, "").split("\r\n").filter((line) => /^(ATTENDEE|ORGANIZER)/.test(line))).toEqual(people);
+    expect(await b.read()).toBe("synced");
+    const [moved] = await b.rows("family.ics");
+    expect(await b.door("remove", {
+      kind: "calendar_event_delete", ...on(moved!), scope: { kind: "record" },
+      ...(readable && { audience: { organizer: sharer, guests: [me] } }),
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["time applied", "remove applied"]);
+    expect(b.held().has("family.ics")).toBe(false);
+    expect(await b.rows("family.ics")).toEqual([]);
+  });
+
+  it.each([
+    ["another member, by a mail address", (sharer: string) => `ORGANIZER;CN=Sharer:mailto:${sharer}`],
+    ["a principal's path that carries its mail address", (sharer: string) => `ORGANIZER;CN=Sharer;EMAIL=${sharer}:/1234567/principal/`],
+  ] as const)("changes one day, the whole and the days from one on of a weekly series on a shared calendar the account writes, organized by %s", async (_form, organizerLine) => {
+    const sharer = ["sharer", "example.test"].join("@");
+    const me = ["mila", "studio.example.test"].join("@");
+    const people = [organizerLine(sharer), `ATTENDEE;CN=Mila;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${me}`];
+    const audience = { organizer: sharer, guests: [me] };
+    const b = await bench({ "weekly.ics": memberText({
+      uid: "family-weekly", tz: ZH, start: "20261123T090000", end: "20261123T100000", rule: "FREQ=WEEKLY", summary: "Swim class", more: people,
+    }) }, { autoSchedule: true });
+    expect(await b.access(false)).toBe("synced");
+    const peopleOf = (text: string) => text.replace(/\r\n[ \t]/g, "").split("\r\n").filter((line) => /^(ATTENDEE|ORGANIZER)/.test(line));
+    const [first] = await b.rows("weekly.ics");
+    const fed = (await b.feed([first!.id])).get(first!.id);
+    expect(fed?.deleteMembers).toEqual([{ at: null, range: false, organizer: sharer, guests: [{ address: me, name: "Mila" }] }]);
+    expect(await b.door("one-day", {
+      kind: "calendar_event_update", ...on(first!), scope: { kind: "occurrence", at: String(Date.UTC(2026, 11, 7, 8)) }, audience,
+      change: { start: zoned("20261207T140000", ZH), end: zoned("20261207T150000", ZH) },
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["one-day applied"]);
+    const afterDay = b.held().get("weekly.ics")!;
+    expect(daysOf(afterDay)).toContain("2026-12-07T13:00:00.000Z");
+    expect(daysOf(afterDay)).not.toContain("2026-12-07T08:00:00.000Z");
+    expect(masterOf(afterDay)).toContain("RRULE:FREQ=WEEKLY");
+    expect(peopleOf(masterOf(afterDay).join("\r\n"))).toEqual(people);
+    expect(await b.read()).toBe("synced");
+    const [series] = await b.rows("weekly.ics");
+    expect(await b.door("whole", {
+      kind: "calendar_event_update", ...on(series!), scope: { kind: "record" }, audience, change: { title: "Swim class, pool two" },
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["one-day applied", "whole applied"]);
+    const afterWhole = b.held().get("weekly.ics")!;
+    expect(masterOf(afterWhole)).toContain("SUMMARY:Swim class\\, pool two");
+    expect(peopleOf(masterOf(afterWhole).join("\r\n"))).toEqual(people);
+    expect(daysOf(afterWhole)).toContain("2026-12-07T13:00:00.000Z");
+    // The days from 14 December on become a series of their own, under the series' own organizer.
+    expect(await b.read()).toBe("synced");
+    const [whole] = await b.rows("weekly.ics");
+    expect(await b.door("from-a-day", {
+      kind: "calendar_event_update", ...on(whole!), scope: { kind: "following", at: String(Date.UTC(2026, 11, 14, 8)), newEventId: randomUUID() }, audience,
+      change: { title: "Swim class, winter" },
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["one-day applied", "whole applied", "from-a-day applied", "from-a-day:2 applied"]);
+    const texts = [...b.held().values()];
+    expect(texts).toHaveLength(2);
+    const made = texts.find((text) => masterOf(text).includes("SUMMARY:Swim class\\, winter"))!;
+    expect(peopleOf(masterOf(made).join("\r\n"))[0]).toBe(people[0]);
+    expect(daysOf(made)[0]).toBe("2026-12-14T08:00:00.000Z");
+    expect(daysOf(b.held().get("weekly.ics")!).at(-1)).toBe("2026-12-07T13:00:00.000Z");
+  });
+
   describe("an event with an invitee is written only where the server tells them (ruling ii: one rule for every write)", () => {
     const MILA = "mila@studio.example.test";
     const GIULIA = "giulia@example.test";

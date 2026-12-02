@@ -52,6 +52,18 @@ export function lateStripSaid(
     };
   }
   if (who === null) return null;
+  /* The server's own account-level word, where it gives one: ours, said calmly once, past its silent minutes. */
+  const service = rows.find((row) => row.service != null)?.service;
+  if (service != null) {
+    const first = rows[0];
+    if (service.state === "ok" || first === undefined) return null;
+    const at = service.state === "delayed" && service.since !== null && !Number.isNaN(Date.parse(service.since))
+      ? setTimeLabel(service.since, new Date(now), zone, locale) : null;
+    const title = service.state === "updating" ? Copy.serviceUpdating
+      : at !== null ? (who === "cloud" ? Copy.serviceDelayedCloud(at) : Copy.serviceDelayedServer(at))
+      : who === "cloud" ? Copy.serviceCatchingUpCloud : Copy.serviceCatchingUpServer;
+    return { title, mailboxId: first.id, since: `service:${service.state}:${service.since ?? ""}` };
+  }
   const late = fetchingLate(rows);
   const since = late?.since;
   if (!since || !noticeDelayPassed(since, now)) return null;
@@ -66,7 +78,8 @@ export function lateStripSaid(
 export function notCheckedNoteSaid(
   row: PhoneMailbox, now: number, zone: string, locale: string, who: LateWho | null,
 ): string | null {
-  if (who === null || row.fetching?.behind !== true) return null;
+  /* With an account-level status the strip says it once; a row keeps its last sync. */
+  if (who === null || row.service != null || row.fetching?.behind !== true) return null;
   const since = row.fetching.since !== null && !Number.isNaN(Date.parse(row.fetching.since)) ? row.fetching.since : null;
   return noteSaid(who, since === null ? null : setTimeLabel(since, new Date(now), zone, locale));
 }

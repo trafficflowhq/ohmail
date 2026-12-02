@@ -176,6 +176,7 @@ describe("the account step's refusals, in the screen's words", () => {
     await accountStep(de);
     const body = sent.find((s) => s.path === "/auth/register")?.body as { locale?: string } | undefined;
     expect(body?.locale).toBe("de");
+    expect(sent.some((call) => call.path === "/consent/settings")).toBe(false);
   });
 });
 

@@ -91,6 +91,9 @@ export const SEED_SCAN_LIMIT = 5000;
  */
 export const SEED_MAX_ADDRESSES = 50_000;
 
+/** How old a review a confirmation may name as the one it answers ({@link confirmSeed}'s `reviewedAt`). */
+export const SEED_REVIEW_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type SeedExclusionReason =
   /** The recipient address is a machine: bounces, daemons, no-reply, calendar servers. */
   | "robot-recipient"
@@ -115,6 +118,16 @@ export interface SeedCandidate {
   lastWrittenAt: string | null;
   /** True when a rule for this sender already exists — shown, but not written again. */
   alreadyDecided: boolean;
+  /**
+   * NOT ASKED ABOUT YET. The review is answered once (`seed_confirmed_at`) and Sent history keeps
+   * arriving after the answer: a Sent folder still importing, a mailbox connected later. True
+   * when every message naming this person was STORED after the answer and none of it is writing
+   * that counts by itself (arrived after its mailbox's consent point — `correspondent.ts`). So
+   * the review can come back for these people alone: whoever an answered review showed is not
+   * asked twice, ticked or not. Never answered: everybody. It grants nothing — a rule is still
+   * only ever written by {@link confirmSeed} for an address the person left ticked.
+   */
+  fresh: boolean;
 }
 
 export interface SeedReview {
@@ -125,6 +138,12 @@ export interface SeedReview {
   scannedMessages: number;
   /** True when this account has more sent mail than {@link SEED_SCAN_LIMIT}. */
   truncated: boolean;
+  /**
+   * When this list was read, by the server's clock. A confirmation hands it back
+   * ({@link confirmSeed}'s `reviewedAt`): the answer covers what this list showed, and sent mail
+   * stored after it was read is asked about again.
+   */
+  readAt: string;
 }
 
 export interface SeedConfirmResult {
@@ -341,13 +360,20 @@ export function repairLatin1Mojibake(s: string): string {
  */
 export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIMIT): Promise<SeedReview> {
   const own = await ownAddresses(ctx);
-  if (own.size === 0) return { candidates: [], excluded: [], scannedMessages: 0, truncated: false };
+  /* Read BEFORE the scan: whatever is stored while the scan runs is later than this instant. */
+  const readAt = ctx.now().toISOString();
+  if (own.size === 0) return { candidates: [], excluded: [], scannedMessages: 0, truncated: false, readAt };
+  const answeredAt = await seedAnsweredAt(ctx);
+  const connectedAt = answeredAt === null ? new Map<string, number>() : await mailboxConnects(ctx);
 
   const rows = await ctx.db
     .select({
       id: messages.id,
       date: messages.date,
       subject: messages.subject,
+      mailboxId: messages.mailboxId,
+      arrivedAt: messages.arrivedAt,
+      createdAt: messages.createdAt,
       /* FIVE KEYS AND NOT THE WHOLE HEADER BLOB — a DECLARED BRANCH, because the reason to
          project is the WIRE. Selecting `headers` whole ships every stored header of up to
          SEED_SCAN_LIMIT messages, Received chains included, for a function that reads five keys;
@@ -385,6 +411,12 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
 
   for (const r of scanned) {
     const headers = (r.headers as Record<string, unknown> | null) ?? {};
+    /* ASKED ABOUT ALREADY, or nothing to ask: stored when the review was answered, so the answer
+       covered it; or written after its mailbox's consent point, which counts by itself. */
+    const settled = answeredAt !== null && (
+      instantOf(r.createdAt) <= answeredAt
+      || instantOf(r.arrivedAt ?? r.date ?? r.createdAt) > Math.max(connectedAt.get(r.mailboxId) ?? answeredAt, answeredAt)
+    );
     if (isMachineSent(headers, r.subject ?? "")) {
       for (const rec of recipientsOf(headers)) {
         if (!found.has(rec.address)) excluded.set(rec.address, excluded.get(rec.address) ?? "machine-sent");
@@ -401,9 +433,11 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
         held.messages += 1;
         if (!held.name && rec.name) held.name = rec.name;
         if (when && (!held.lastWrittenAt || when > held.lastWrittenAt)) held.lastWrittenAt = when;
+        if (settled) held.fresh = false;
       } else {
         found.set(rec.address, {
           address: rec.address, name: rec.name, messages: 1, lastWrittenAt: when, alreadyDecided: false,
+          fresh: !settled,
         });
       }
     }
@@ -420,8 +454,27 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
     excluded: [...excluded.entries()].map(([address, reason]) => ({ address, reason })).sort((a, b) => a.address.localeCompare(b.address)),
     scannedMessages: scanned.length,
     truncated,
+    readAt,
   };
 }
+
+/** When the review was last answered, as an instant; `null` for an account that never answered it. */
+async function seedAnsweredAt(ctx: ServiceContext): Promise<number | null> {
+  const [row] = await ctx.db.select({ at: accountSettings.seedConfirmedAt }).from(accountSettings)
+    .where(eq(accountSettings.accountId, ctx.accountId)).limit(1);
+  return row?.at ? instantOf(row.at) : null;
+}
+
+/** When each of the account's mailboxes was connected: half of its consent point for writing. */
+async function mailboxConnects(ctx: ServiceContext): Promise<Map<string, number>> {
+  const rows = await ctx.db.select({ id: mailboxes.id, at: mailboxes.createdAt }).from(mailboxes)
+    .where(eq(mailboxes.accountId, ctx.accountId));
+  return new Map(rows.map((r) => [r.id, instantOf(r.at)]));
+}
+
+/** A stored instant in milliseconds, whatever the store decoded it as. */
+const instantOf = (v: Date | string | number): number =>
+  v instanceof Date ? v.getTime() : typeof v === "number" ? v : Date.parse(v);
 
 function recipientsOf(headers: Record<string, unknown>): Array<{ address: string; name: string | null }> {
   const out: Array<{ address: string; name: string | null }> = [];
@@ -512,8 +565,15 @@ function chunked<T>(items: readonly T[], size: number): T[][] {
  * before its confirmation, were still there months later because a NULL `retro_requested_at` is
  * not owed work — and the Screener called their sender first-time the whole time.
  */
+/*
+ * THE ANSWER'S INSTANT IS THE REVIEW'S (`reviewedAt`, the list's own `readAt` handed back), where the
+ * caller says it: the person answered the list they were shown, and sent mail stored after that
+ * list was read — another mailbox's import still running — names people who were never on it.
+ * Stamped at the press instead, they would count as answered and never be asked about. Never later
+ * than the press and never earlier than an answer already stored; absent, the press.
+ */
 export async function confirmSeed(
-  ctx: ServiceContext, addresses: readonly string[],
+  ctx: ServiceContext, addresses: readonly string[], opts: { reviewedAt?: Date | null } = {},
 ): Promise<SeedConfirmResult> {
   /**
    * The list is bounded BEFORE anything is done with it. The WRITE set was always bounded (the
@@ -625,15 +685,25 @@ export async function confirmSeed(
     // one that ever did. `seed_confirmed_at` is a date the client reads to decide whether the
     // review is still owed; the two counters beside it are diagnostics, and they describe THIS
     // confirmation so that they cannot disagree with the timestamp they sit next to.
+    const pressedAt = ctx.now();
+    const read = opts.reviewedAt ?? null;
+    /* A list read within the week before the press: an older instant is nobody's review on screen. */
+    const reviewedAt = read !== null
+      && instantOf(read) < pressedAt.getTime()
+      && instantOf(read) >= pressedAt.getTime() - SEED_REVIEW_MAX_AGE_MS
+      ? read : pressedAt;
+    const [stored] = await tx.select({ at: accountSettings.seedConfirmedAt }).from(accountSettings)
+      .where(eq(accountSettings.accountId, ctx.accountId)).limit(1);
+    const answeredAt = stored?.at && instantOf(stored.at) > instantOf(reviewedAt) ? pressedAt : reviewedAt;
     await tx.insert(accountSettings).values({
       accountId: ctx.accountId,
-      seedConfirmedAt: ctx.now(),
+      seedConfirmedAt: answeredAt,
       seedConfirmedCount: write.length,
       seedDeclinedCount: declined,
     }).onConflictDoUpdate({
       target: accountSettings.accountId,
       set: {
-        seedConfirmedAt: ctx.now(),
+        seedConfirmedAt: answeredAt,
         seedConfirmedCount: write.length,
         seedDeclinedCount: declined,
         updatedAt: ctx.now(),

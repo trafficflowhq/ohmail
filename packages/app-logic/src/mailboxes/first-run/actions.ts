@@ -10,7 +10,9 @@ import { gateOf, signInSaid } from "../connect/refusal.js";
 import { refusalOfThrown } from "../connect/thrown.js";
 import type { MailboxId } from "../connect/types.js";
 import { organizedOf, stepUpOf } from "./answers.js";
+import { agreedHere, markAgreedHere } from "./decision-asked.js";
 import type { DecideTo } from "./ground.js";
+import { nextUndecided } from "./rules.js";
 import { StageRefusal, onboarding } from "./thrown.js";
 import type { Agree } from "./use-agree.js";
 import type { Cursor } from "./use-cursor.js";
@@ -104,18 +106,44 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
     if (act.verb === "agree") {
       await writes.run(
         async () => {
-          const answer = await verbs.organize(act.mailboxId, act.body).catch(factorOr("windowStepUp"));
-          outcome = { ok: true };
-          const done = organizedOf(answer);
-          /* Refused over a live holder: nothing stored, and the run waits until a read names the holder. */
-          if (done === "held") return wait.heldPress(act.mailboxId);
-          /* A PRESS THAT STORED NOTHING MAY NOT LOOK LIKE ONE THAT WORKED: every reply is a 200. */
-          if (done === "gone") throw new StageRefusal(onboarding("windowGone"));
-          if (done !== "stored") throw new StageRefusal(onboarding("holderCheckSlow"));
-          stage.agreed(act.mailboxId);
-          if (act.sweeps) stage.sweep(act.mailboxId);
-          /* A READER'S AGREE ASKED FOR A CLAIM the gate has still to answer: Done says so until the row answers. */
-          if (act.reader) agree.asked(act.mailboxId);
+          const targets =
+            act.mailboxBodies ??
+            (act.mailboxIds ?? [act.mailboxId]).map((mailboxId) => ({ mailboxId, body: act.body }));
+          const held: MailboxId[] = [];
+          for (const target of targets) {
+            const { mailboxId, body } = target;
+            const answer = await (
+              mailboxId === act.mailboxId && body === act.body
+                ? verbs.organize(act.mailboxId, act.body)
+                : verbs.organize.call(verbs, mailboxId, body)
+            ).catch(factorOr("windowStepUp"));
+            outcome = { ok: true };
+            const done = organizedOf(answer);
+            /* Refused over a live holder: nothing stored, and the run waits until a read names the holder. */
+            if (done === "held") {
+              held.push(mailboxId);
+              continue;
+            }
+            /* A PRESS THAT STORED NOTHING MAY NOT LOOK LIKE ONE THAT WORKED: every reply is a 200. */
+            if (done === "gone") throw new StageRefusal(onboarding("windowGone"));
+            if (done !== "stored") throw new StageRefusal(onboarding("holderCheckSlow"));
+            stage.agreed(mailboxId);
+            /* The pull's hold and the claim's wait are the run's own mailbox's: a shared press leaves them alone. */
+            if (mailboxId === act.mailboxId) {
+              if (act.sweeps) stage.sweep(mailboxId);
+              /* A READER'S AGREE ASKED FOR A CLAIM the gate has still to answer: Done says so until the row answers. */
+              if (act.reader) agree.asked(mailboxId);
+            }
+            /* A single press still leaves one consent record and one server guard per mailbox. */
+            markAgreedHere(mailboxId);
+          }
+          if (held.includes(act.mailboxId)) return wait.heldPress(act.mailboxId);
+          /* EVERY CONNECTED MAILBOX IS ASKED IN THE ONE SITTING: one the shared press was refused over takes the run at
+             its own question; else, on the account's first run, the next mailbox nobody decided about does (after a
+             takeover by name, say), at its own Agree. Setup's later steps come once, after the last of them. */
+          const first = input.how === "run" && !input.ground.account.onboardingCompletedAt;
+          const next = held[0] ?? (first ? nextUndecided(input.ground.rows ?? [], agreedHere) : null);
+          if (next !== null) input.name(next, "push");
         },
         rerun ? "ai" : undefined,
         { stayOnFailure: true },
@@ -201,7 +229,8 @@ export function useStageActions(a: StageActionsInput): StageActions {
       if (verbs.forgetMailbox && mailboxId !== null) gated.press({ verb: "forget", mailboxId });
     },
     agree: () => {
-      if (mailboxId === null || wait.awaiting) return;
+      /* Nor before every mailbox the shared press names has its count's answer: what is sent is what was shown. */
+      if (mailboxId === null || wait.awaiting || !agree.countsReady) return;
       const act = agree.agreeAct();
       if (act !== null) gated.press(act);
     },
@@ -243,10 +272,15 @@ export function useStageActions(a: StageActionsInput): StageActions {
       goTo("summary");
     },
     connected: (id) => {
-      void writes.run(async () => {
-        /* WHICH ROW THE REST OF AN ADD RUN IS ABOUT, and only there: a first run's new row is its only row. */
-        if (input.how === "add") input.name(id, "replace");
-      });
+      void writes.run(
+        async () => {
+          /* WHICH ROW THE REST OF AN ADD RUN IS ABOUT, and only there: a first run's new row is its only row. */
+          if (input.how === "add") input.name(id, "replace");
+        },
+        /* A FIRST RUN RESTS ON ITS MAILBOXES after the connect: the list, with the next mailbox a press away, before
+           it asks to organize them. An add's own address shows the list (`list`); a re-run has none. */
+        input.how === "run" ? "mailbox" : undefined,
+      );
     },
     addMailbox: () => a.input.addMailbox(),
     choose: (id) => input.name(id, "push"),

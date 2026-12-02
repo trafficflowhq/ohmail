@@ -158,6 +158,8 @@ export interface StoredRow {
   readonly portableCopy: boolean;
   readonly googleDefaultEvent: boolean;
   readonly myAnswer: string | null;
+  /** Whether the row is a series with a repeat rule. */
+  readonly repeats: boolean;
   /** Whether the row keeps any excluded day. */
   readonly excludes: boolean;
   readonly unknownGoogleExclusions: boolean;
@@ -347,7 +349,8 @@ export async function planItems(
   if (verifyResponse) {
     for (const id of gone) {
       if (objects.has(id)) continue;
-      const held = byProvider.get(id)?.find(({ myAnswer }) =>
+      // A series is never inside a calendar view, so Graph names a changed series as removed: it is asked for first.
+      const held = byProvider.get(id)?.find(({ myAnswer, repeats }) => repeats ||
         myAnswer === "accepted" || myAnswer === "tentative" || myAnswer === "declined");
       if (!held) continue;
       const checked = await verifyResponse(id, [], held);
@@ -464,7 +467,7 @@ export async function storedRowsOf(
     const pick = {
       id: calEvents.id, providerId: calEvents.providerId, recurrenceId: calEvents.recurrenceId,
       providerModifiedAt: calEvents.providerModifiedAt,
-      versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
+      versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
     };
     const mine = and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id));
     const found = new Map<string, StoredRow>();

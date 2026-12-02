@@ -625,7 +625,7 @@ describe("listener ingress limits", () => {
       now += 6_000;
       // The next lookup is due even when this request carries no forwarding headers.
       await fetch(base + "/health");
-      for (let i = 0; i < 60; i++) expect((await read("192.0.2.11")).status).toBe(404);
+      for (let i = 0; i < 120; i++) expect((await read("192.0.2.11")).status).toBe(404);
       expect((await read("192.0.2.11")).status).toBe(429);
       expect((await read("192.0.2.12")).status).toBe(404);
       expect(lookups).toBe(2);
@@ -659,12 +659,12 @@ describe("listener ingress limits", () => {
       const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
       try {
         const first = forwarded ? "192.0.2.11" : undefined;
-        for (let i = 0; i < 60; i++) expect((await read("/auth/login", first)).status).toBe(404);
+        for (let i = 0; i < 120; i++) expect((await read("/auth/login", first)).status).toBe(404);
         expect((await read("/auth/login", first)).status).toBe(429);
         for (const ip of ["192.0.2.12", "192.0.2.13"]) {
           expect((await read("/auth/login", ip)).status).toBe(forwarded ? 404 : 429);
         }
-        expect((await read("/health", first)).headers.get("x-ohmail-ingress-policy")).toBe("default-v1");
+        expect((await read("/health", first)).headers.get("x-ohmail-ingress-policy")).toBe("default-v2");
         expect(notes).toEqual(forwarded ? [] : ["untrusted_forwarder"]);
       } finally {
         now.mockRestore();
@@ -680,7 +680,7 @@ describe("listener ingress limits", () => {
     });
     const port = await listen(dispatch);
     const response = await fetch(`http://127.0.0.1:${port}/health`, { method: "HEAD" });
-    expect(response.headers.get("x-ohmail-ingress-policy")).toBe("default-v1");
+    expect(response.headers.get("x-ohmail-ingress-policy")).toBe("default-v2");
   });
 
   it.each(["/sync/snapshot", "/calendar/sync/snapshot"])("limits %s on both entry paths before building dependencies", async (path) => {
@@ -688,7 +688,10 @@ describe("listener ingress limits", () => {
     const dispatch = makeDispatch({
       routes: [], bodyMaxBytes: 1024, closeUndrained: true, logger: { error() {}, warn() {} },
       buildDeps() { built++; throw new Error("fixture reached"); },
-      ingress: { id: "fixture", windowSeconds: 60, signIn: 2, ordinary: 4, expensive: 1, health: 2 },
+      ingress: {
+        id: "fixture", windowSeconds: 60, signIn: 2, session: 2, oauthReturn: 2, ordinary: 4, expensive: 1, health: 2,
+        credentialOrdinary: 4, credentialExpensive: 1,
+      },
     });
     const read = (pathname: string) => dispatch(new Request(`http://localhost${pathname}`));
     expect((await read(path)).status).toBe(500);
@@ -703,7 +706,10 @@ describe("listener ingress limits", () => {
       routes: [], bodyMaxBytes: 1024, closeUndrained: true,
       logger: { error() {}, warn() {} },
       buildDeps() { acquired++; throw new Error("fixture handle reached"); },
-      ingress: { id: "fixture-policy", windowSeconds: 60, signIn: 2, ordinary: 2, expensive: 2, health: 2 },
+      ingress: {
+        id: "fixture-policy", windowSeconds: 60, signIn: 2, session: 2, oauthReturn: 2, ordinary: 2, expensive: 2, health: 2,
+        credentialOrdinary: 2, credentialExpensive: 2,
+      },
     });
     const port = await listen(dispatch, {
       ...OPTS, trustedProxies: makeTrustedProxies(["127.0.0.1"], { lookup: systemLookup }), clientIpHeader: "x-real-ip",

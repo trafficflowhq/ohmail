@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTestDb } from "@trafficflow/db/testing";
-import { bindDb, users } from "@trafficflow/db";
+import { accountSettings, bindDb, users } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import {
   AuthService, dbFor, makeTestAuthDeps, MailService, SpyMailer, throttleKeysFor, type ServiceContext,
@@ -41,6 +41,16 @@ async function harness(ttlMs?: number) {
 }
 
 describe("the verification mail and its twin, in the signup's language", () => {
+  it("stores a German signup's language on the new account", async () => {
+    const h = await harness();
+    await h.register("account-locale@example.com", "de");
+    const [user] = await h.db.select({ accountId: users.accountId }).from(users)
+      .where(eq(users.email, "account-locale@example.com"));
+    const [settings] = await h.db.select({ locale: accountSettings.locale }).from(accountSettings)
+      .where(eq(accountSettings.accountId, user!.accountId));
+    expect(settings?.locale).toBe("de");
+  });
+
   it("de: the link mail and the account-exists news are German, and say so in their html", async () => {
     const h = await harness();
     await h.register("neu@example.com", "de");

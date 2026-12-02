@@ -126,7 +126,7 @@ describe("with the list's visit of the open letter", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["News", "Receipts", "Screened", "Spam"]);
+    ).toEqual(["News", "Receipts", "Screened out", "Spam"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Receipts" }));
     expect(visit.act).toHaveBeenCalledWith("move:receipts");
     expect(mail.mutations).toEqual([]);

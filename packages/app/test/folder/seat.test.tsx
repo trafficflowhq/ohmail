@@ -398,8 +398,7 @@ describe("the roll-up count", () => {
       mailboxes: FACTS,
     });
     const rail = within(screen.getByRole("navigation", { name: "Places" }));
-    fireEvent.click(await rail.findByRole("button", { name: /^All folders/ }));
-    const tree = await rail.findByRole("tree", { name: "All folders" });
+    const tree = await rail.findByRole("tree", { name: "Folders" });
     const fold = within(tree);
     expect(tree.querySelectorAll(".oh-folderfold-group")).toHaveLength(1);
     expect(tree.querySelector(".oh-folderfold-mailbox")).toBeNull();
@@ -611,9 +610,9 @@ describe("a link to a folder's letter before the folder lists it", () => {
   });
 });
 
+/** Every folder as its tree: a few folders stand so in the rail, with no line to show them. */
 async function openAllFolders(rail: ReturnType<typeof within>) {
-  fireEvent.click(await rail.findByRole("button", { name: "All folders" }));
-  return rail.findByRole("tree", { name: "All folders" });
+  return rail.findByRole("tree", { name: "Folders" });
 }
 
 describe("the pure derivations behind the rows", () => {
@@ -734,8 +733,9 @@ describe("mailbox sections", () => {
     fireEvent.click(tree.getByRole("button", { name: "Archiv" }));
     expect(address.read()).toBe("#/folder/archive-id");
     expect(tree.getByRole("button", { name: "Archiv" }).getAttribute("aria-current")).toBe("page");
-    fireEvent.click(rail.getByRole("button", { name: "All folders" }));
-    expect(rail.queryByRole("tree", { name: "All folders" })).toBeNull();
+    fireEvent.click(rail.getByRole("button", { name: "Folders" }));
+    expect(rail.queryByRole("tree", { name: "Folders" })).toBeNull();
+    fireEvent.click(rail.getByRole("button", { name: "Folders" }));
     expect(headings(await openAllFolders(rail))).toEqual([first.address, second.address]);
     expect(address.read()).toBe("#/folder/archive-id");
     expect(sent(mail)).toEqual([]);

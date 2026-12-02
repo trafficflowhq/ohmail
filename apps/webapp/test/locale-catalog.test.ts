@@ -524,6 +524,8 @@ describe("the German glossary", () => {
     // …and the ones that have an ordinary German word use it.
     expect(de.get("place.receipts")).toBe("Belege");
     expect(de.get("place.screened")).toBe("Aussortiert");
+    expect(leaves(read("en")).get("place.screened")).toBe(leaves(read("en")).get("screener.segScreened"));
+    expect(de.get("place.screened")).toBe(de.get("screener.segScreened"));
   });
 
   it('History is NOT "Verlauf" — the catalogue already spends that word on a mail thread', () => {

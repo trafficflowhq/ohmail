@@ -145,6 +145,34 @@ describe("a browser whose session is confirmed dead stops asking", () => {
     }
   });
 
+  it("a visitor who has just signed up, and has no session yet, can still ask for a new confirmation link", async () => {
+    const { api, apiOwnerVerdict, bindApiOwner, blockApiOwner } = await import("../app/api-client.js");
+    const truth = await import("@ohmail/app-logic/session/session-truth");
+
+    // The sign-up page's own first load, in a browser nobody is signed in on: it asks who this is,
+    // the refresh is refused for want of a token, and that confirms there is no session here.
+    await api("/auth/session", { ceremony: true }).catch(() => undefined);
+    expect(truth.sessionIsDead(), "the sign-up page's first load did not settle that nobody is signed in").toBe(true);
+    seen.paths = [];
+
+    // "Send a new link" names its own address and proves it with the password in its body: it is
+    // part of making an account, as registering and confirming the address are.
+    const resend = "/auth/verify-email/resend-public";
+    const refusal = await api(resend, { method: "POST", body: { email: "a@lichtgrat.example", password: "p" } })
+      .then(() => null, (e: unknown) => e as { code?: string });
+    expect(seen.paths.filter((p) => p.endsWith(resend)), "the new link was never asked for").toHaveLength(1);
+    expect(refusal?.code, "the press was answered here as an ended session").not.toBe("session_ended");
+    // Under a sign-out the server never confirmed it still leaves, as registering does. The signed-in
+    // resend sends to the session's own address and stays behind the door.
+    blockApiOwner();
+    try {
+      expect(apiOwnerVerdict(resend)).toBe("holds");
+      expect(apiOwnerVerdict("/auth/verify-email/resend")).toBe("signed-out");
+    } finally {
+      bindApiOwner(null);
+    }
+  });
+
   it("THE HEAL: the only thing still asking is the schedule, and it asks once per step", async () => {
     vi.useFakeTimers();
     const truth = await import("@ohmail/app-logic/session/session-truth");

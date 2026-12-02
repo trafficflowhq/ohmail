@@ -51,6 +51,8 @@ const WORDS: FolderMoveWords = {
   elsewhere: (by) => `${by} organizes this mailbox, so this move is made there.`,
   gone: (name) => `“${name}” is no longer on your mail server.`,
   busy: (name) => `“${name}” is being changed. Try again in a moment.`,
+  making: (name) => `Moving to “${name}” once it’s made…`,
+  notMade: (name) => `Nothing moved — “${name}” isn’t made yet.`,
   cannot: (name) => `This letter can't move to “${name}”.`,
   refused: () => "That didn't go through.",
   queued: (holder) => `Waiting for ${holder ?? "the organizer"}.`,
@@ -229,6 +231,113 @@ describe("several letters moved into a folder at once (a selection dropped on it
       await moveLettersIntoFolder(s.press, mirror(letters, [into]), s.toast, ["m1", "m2"], into, WORDS),
     ).toBe(false);
     expect(s.said).toEqual([{ sentence: "“Clients” is no longer on your mail server.", undo: null }]);
+  });
+});
+
+/** The mirror's changes as the engine tells them: `change()` tells every listener. */
+function watched() {
+  const listeners = new Set<() => void>();
+  return {
+    watch: (changed: () => void) => {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+    change: () => {
+      for (const l of [...listeners]) l();
+    },
+    listening: () => listeners.size,
+  };
+}
+
+describe("a move into a folder the person just made", () => {
+  it("is offered, and a rename or delete standing on a folder still is not", () => {
+    const folders = [
+      folder("f1", "test", { op: { kind: "create" } }),
+      folder("f2", "Travel/test", { op: { kind: "create" } }),
+      folder("f3", "Old", { op: { kind: "delete" } }),
+      folder("f4", "Failed", { op: { kind: "create", error: "refused" } }),
+    ];
+    const m = letter();
+    const offered = foldersToMoveInto(mirror([m], folders), m, { junkFolder: null });
+    expect(offered.map((o) => [o.folder.name, o.disabled])).toEqual([
+      ["Failed", true],
+      ["Old", true],
+      ["Travel/test", false],
+      ["test", false],
+    ]);
+  });
+
+  it("waits for the mail server to make it, then moves with one Undo, and never says it cannot", async () => {
+    const m = letter();
+    const made = folder("f1", "Travel/test", { op: { kind: "create" } });
+    const folders = [made];
+    const world = mirror([m], folders);
+    const s = seam({ kind: "applied" }, world);
+    const w = watched();
+    const going = moveIntoFolder(s.press, world, s.toast, m, made, WORDS, w.watch);
+    await Promise.resolve();
+    expect(s.sent).toEqual([]);
+    expect(s.said).toEqual([{ sentence: "Moving to “test” once it’s made…", undo: null }]);
+    // The organizer made it: the command left the folder.
+    folders[0] = folder("f1", "Travel/test");
+    w.change();
+    expect(await going).toBe(true);
+    expect(s.sent).toEqual([{ kind: "move", messageId: "m1", folder: "Travel/test" }]);
+    expect(s.said.at(-1)).toEqual({
+      sentence: "Moved to test.",
+      undo: [{ kind: "move", messageId: "m1", folder: "INBOX" }],
+    });
+    expect(w.listening()).toBe(0);
+  });
+
+  it("several letters dropped on it wait once and move together", async () => {
+    const a = letter({ id: "a" });
+    const b = letter({ id: "b" });
+    const folders = [folder("f1", "test", { op: { kind: "create" } })];
+    const world = mirror([a, b], folders);
+    const s = seam({ kind: "applied" }, world);
+    const w = watched();
+    const going = moveLettersIntoFolder(s.press, world, s.toast, ["a", "b"], folders[0]!, WORDS, w.watch);
+    await Promise.resolve();
+    expect(s.sent).toEqual([]);
+    folders[0] = folder("f1", "test");
+    w.change();
+    expect(await going).toBe(true);
+    expect(s.sent.map((m) => m.kind === "move" && m.messageId)).toEqual(["a", "b"]);
+    expect(s.said.map((x) => x.sentence)).toEqual(["Moving to “test” once it’s made…", "Moved to test."]);
+  });
+
+  it("says plainly when the mail server did not make it, and sends nothing", async () => {
+    const m = letter();
+    const folders = [folder("f1", "test", { op: { kind: "create" } })];
+    const world = mirror([m], folders);
+    const s = seam({ kind: "applied" }, world);
+    const w = watched();
+    const going = moveIntoFolder(s.press, world, s.toast, m, folders[0]!, WORDS, w.watch);
+    await Promise.resolve();
+    // A refused create takes its folder with it.
+    folders.splice(0, 1);
+    w.change();
+    expect(await going).toBe(false);
+    expect(s.sent).toEqual([]);
+    expect(s.said.at(-1)?.sentence).toBe("Nothing moved — “test” isn’t made yet.");
+  });
+
+  it("says why a folder takes no move now, in plain words, and sends nothing", async () => {
+    const m = letter();
+    for (const [standing, said] of [
+      [
+        folder("f1", "Clients", { op: { kind: "rename", to: "Kunden" } }),
+        "“Clients” is being changed. Try again in a moment.",
+      ],
+      [folder("f9", "Gone"), "“Gone” is no longer on your mail server."],
+    ] as const) {
+      const world = mirror([m], standing.name === "Gone" ? [] : [standing]);
+      const s = seam({ kind: "applied" }, world);
+      expect(await moveIntoFolder(s.press, world, s.toast, m, standing, WORDS)).toBe(false);
+      expect(s.sent).toEqual([]);
+      expect(s.said).toEqual([{ sentence: said, undo: null }]);
+    }
   });
 });
 

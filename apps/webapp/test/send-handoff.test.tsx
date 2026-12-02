@@ -539,7 +539,7 @@ describe("CONTROLS: an unhealthy send keeps its editor and says why", () => {
     await act(async () => { replySend(s.el)!.click(); });
     await waitFor(() => replySend(s.el)?.getAttribute("aria-busy") === "true", "the busy Send action");
     expect(replySurface(s.el), "the dock closed with the outbox held").not.toBeNull();
-    expect(lineUnder()).toBeNull();
+    expect(lineUnder()?.textContent).toContain(en.write.status.sending);
     expect(footLine()).toBe("");
 
     // Keep the wire held through the long-send threshold.

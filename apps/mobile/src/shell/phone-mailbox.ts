@@ -17,7 +17,7 @@ function rowOf(row: PhoneMailbox): MailboxRow | null {
     initialImportCompletedAt: row.initialImportCompletedAt, addressIsOwn: row.addressIsOwn,
     organizerRole: row.organizerRole ?? undefined, organizeConsentedAt: row.organizeConsentedAt,
     organizerParkedAt: row.organizerParkedAt, organizerState: row.organizerState,
-    organizedBy: row.organizedBy && { ...row.organizedBy, since: null }, fetching: row.fetching,
+    organizedBy: row.organizedBy && { ...row.organizedBy, since: null }, fetching: row.fetching, service: row.service,
   };
 }
 
