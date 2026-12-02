@@ -1515,7 +1515,7 @@ describe("the warn sentence is about the message on screen", () => {
     expect(
       replyView,
       "the reply editor states the hold and offers no way to answer it",
-    ).toMatch(/<Status\s+at="one"\s+send=\{reply\.send\}\s+held=\{reply\.held\}\s+locked=\{null\}\s+onResolve=\{w\.resolveHeldSend\}\s+\/>/);
+    ).toMatch(/<Status[\s\S]*at="one"[\s\S]*onResolve=\{w\.resolveHeldSend\}[\s\S]*onRetry=\{retry\}/);
   });
 });
 

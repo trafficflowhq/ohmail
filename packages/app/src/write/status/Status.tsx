@@ -4,14 +4,62 @@
  * confirm. Nothing here decides whether a letter may go: Send's state is the composition's.
  */
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { SendStatus, type SendStatusProps } from "@ohmail/ui/mail";
+import { SendStateChip, SendStatus, type SendStateChipState, type SendStatusProps } from "@ohmail/ui/mail";
 import { SENDING_LONG_MS, type SendState } from "@ohmail/app-logic/writing/mail-send";
-import { useText } from "../../text/index.js";
+import { useLocale, useText, type Text } from "../../text/index.js";
 import { FrameContext } from "../../frame/commands.js";
 import { useWriteBeside, useWriting } from "../above.js";
 import { HeldSendAnswers } from "../HeldSendAnswers.js";
 import { statusWords } from "./status-words.js";
 import type { WriteBeside } from "../ports.js";
+
+const NO_RETRY = new Set([
+  "mailbox_not_signed_in",
+  "mailbox_disabled",
+  "draft_too_large",
+  "payload_too_large",
+  "staging_refused",
+  "forward_original_unavailable",
+  "forward_parts_unsupported",
+  "forward_parts_changed",
+  "attachment_part_mismatch",
+  "forward_source_moved",
+  "send_not_secured",
+  "send_login_refused",
+  "draft_changed",
+  "validation_failed",
+  "from_mailbox_unconfirmed",
+  "bcc_unsupported",
+]);
+
+function compactSendState(send: SendState, t: Text, beside: Pick<WriteBeside, "online">): ReactNode {
+  if (send.phase === "unverified") return null;
+  if (send.phase === "failed") {
+    return (
+      <span className="oh-recipients-sendstate">
+        <SendStateChip state="failed" inline>
+          {t("status.shortFailed")}
+        </SendStateChip>
+      </span>
+    );
+  }
+  if (send.phase !== "sending" && send.phase !== "queued" && send.phase !== "sent") return null;
+  const offline = send.phase === "queued" && send.accepted !== true && !beside.online();
+  const state: SendStateChipState = send.phase === "sent" ? "sent" : offline ? "offline" : "sending";
+  const words =
+    send.phase === "sent"
+      ? t("status.shortSent")
+      : offline
+        ? t("status.shortOffline")
+        : t("status.shortSending");
+  return (
+    <span className="oh-recipients-sendstate">
+      <SendStateChip state={state} inline>
+        {words}
+      </SendStateChip>
+    </span>
+  );
+}
 
 /** Where the letter's send line stands: over the people for a send nobody can confirm or cannot see the end of, else
  * over the foot; null: the send says nothing. */
@@ -52,6 +100,8 @@ export function Status({
   locked,
   showShortSending = false,
   onResolve,
+  onRetry,
+  compact = false,
 }: {
   /**
    * Which of the letter's places draws it: `top` over the people (a send nobody can confirm, a send this letter
@@ -67,28 +117,46 @@ export function Status({
   /** Show the short sending line when the same letter is reopened after hand-off. */
   showShortSending?: boolean;
   onResolve: (draftId: string, outcome: "arrived" | "not_arrived") => void;
+  onRetry?: () => void;
+  compact?: boolean;
 }) {
   const t = useText("write");
+  const locale = useLocale();
   const frameText = useText("frame");
   const frame = useContext(FrameContext);
   const beside = useWriteBeside();
   useSendingLongDrawn(send);
   const where = sendLineAt(send, held, locked, beside);
+  if (at === "one" && compact) return compactSendState(send, t, beside);
+  if (at === "one" && send.phase === "sent") {
+    const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date());
+    return (
+      <SendStatus place="top" sign="check" announce={false}>{`${t("status.sent")} · ${time}`}</SendStatus>
+    );
+  }
+  if (at === "one" && send.phase === "failed" && !compact) {
+    const line = beside.sendLine(send, sendingLong(send));
+    if (line === null) return null;
+  }
   if (where === null || (at !== "one" && at !== where)) return null;
   if (locked !== null) return <SendStatus place="top">{locked}</SendStatus>;
   const line = beside.sendLine(send, sendingLong(send))!;
-  if (line.key === "statusSending" && !showShortSending) return null;
+  if (line.key === "statusSending" && !showShortSending && at !== "one") return null;
   const place = at === "one" ? "top" : where;
   const offline = send.phase === "queued" && send.accepted !== true && !beside.online();
   const words = offline ? t("status.offline") : statusWords(t, line.key, beside);
   const verdict = t("status.notSentVerdict");
   const hasVerdict = words.startsWith(`${verdict} `);
+  const retry =
+    send.phase === "failed" && onRetry && !NO_RETRY.has(send.code ?? "")
+      ? { label: t("status.tryAgain"), onPress: onRetry }
+      : undefined;
   const status = (acts?: SendStatusProps["acts"]) => (
     <SendStatus
       place={place}
       verdict={hasVerdict ? verdict : undefined}
       sign={line.tone === "pending" ? "clock" : undefined}
-      acts={acts}
+      acts={[...(retry ? [retry] : []), ...(acts ?? [])]}
     >
       {hasVerdict ? words.slice(verdict.length + 1) : words}
     </SendStatus>
