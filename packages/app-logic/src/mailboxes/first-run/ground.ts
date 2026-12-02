@@ -96,7 +96,7 @@ export interface OrganizeBody {
  */
 export interface FirstRunVerbs {
   readonly ai: OnboardingAi;
-  organize(mailboxId: MailboxId, body: OrganizeBody): Promise<unknown>;
+  organize(mailboxId: MailboxId, body: OrganizeBody, signal?: AbortSignal): Promise<unknown>;
   countDecision?(mailboxId: MailboxId, screening: Screening): Promise<unknown>;
   countWaiting?: (mailboxId: MailboxId) => Promise<unknown>;
   complete(): Promise<void>;

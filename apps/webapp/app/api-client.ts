@@ -2439,8 +2439,12 @@ export const mailboxes = {
     intent?: "join" | "takeover";
     /** The press was made on the window step, which named what agreeing screens. */
     screenBacklog?: true;
-  } = {}) =>
-    api<MailboxTakeover>(`/mailboxes/${id}/organize`, { method: "POST", body }),
+    /** Cancels the request (first-run's bounded press); never sent. */
+    signal?: AbortSignal;
+  } = {}) => {
+    const { signal, ...sent } = body;
+    return api<MailboxTakeover>(`/mailboxes/${id}/organize`, { method: "POST", body: sent, ...(signal ? { signal } : {}) });
+  },
 
   /**
    * WHAT AGREEING WILL SCREEN, read before the press: this mailbox's letters inside the window from

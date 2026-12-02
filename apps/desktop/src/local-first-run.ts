@@ -418,6 +418,7 @@ export function useLocalFirstRun(opts: LocalFirstRunOptions): FirstRunHost | und
       imap?: { pass: string }; screening?: { dormancyDays?: number; scope?: "window" | "all_time" };
       intent?: FirstRunOrganizeIntent; screenBacklog?: true;
     },
+    signal?: AbortSignal,
   ): Promise<FirstRunOrganizeOutcome> => {
     /**
      * AGREE AND START ORGANIZING — consent, baseline, window and scope in one transaction.
@@ -438,6 +439,8 @@ export function useLocalFirstRun(opts: LocalFirstRunOptions): FirstRunHost | und
     const res = await bridgeFetch(organizePath(mailboxId), {
       method: "POST",
       headers: JSON_HEADERS,
+      /* The stage's own bound cancels the press; past it the stage never reads this answer. */
+      ...(signal ? { signal } : {}),
       deadlineMs: LOCAL_SERVER_CALL_DEADLINE_MS,
       body: JSON.stringify({
         ...(body.screening ? { screening: body.screening } : {}),

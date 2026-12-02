@@ -14,6 +14,7 @@ import { mirror, setupPort, WORDS as CALENDAR_WORDS } from "../../calsetup/world
 import { Frame } from "../../../src/frame/Frame.js";
 import { NONE, type FirstRunWire, type HostCapabilities } from "../../../src/host/index.js";
 import { firstRunStage, type FirstRunSlots } from "../../../src/mailboxes/first-run/index.js";
+import { WRITE_SLOW_MS, WRITE_TIMEOUT_MS } from "@ohmail/app-logic/mailboxes/first-run/use-writes";
 import { TextProvider } from "../../../src/text/index.js";
 import frame from "../../../messages/frame.en.json" with { type: "json" };
 import screener from "../../../messages/screener.en.json" with { type: "json" };
@@ -323,7 +324,7 @@ describe("Agree is one call, carrying the consent, the window and the scope", ()
     await toWindow();
     press(words(O.agree));
     await settle();
-    expect(v.organize.mock.calls).toEqual([[MAILBOX.id, BODY]]);
+    expect(v.organize.mock.calls).toEqual([[MAILBOX.id, BODY, expect.any(AbortSignal)]]);
   });
 
   it("opens the window on its chosen radio, moves with Arrow Up, and agrees from the new choice with Enter", async () => {
@@ -347,7 +348,7 @@ describe("Agree is one call, carrying the consent, the window and the scope", ()
     enter();
     await settle();
     expect(v.organize.mock.calls).toEqual([
-      [MAILBOX.id, { ...BODY, screening: { ...BODY.screening, dormancyDays: 180 } }],
+      [MAILBOX.id, { ...BODY, screening: { ...BODY.screening, dormancyDays: 180 } }, expect.any(AbortSignal)],
     ]);
   });
 
@@ -359,6 +360,30 @@ describe("Agree is one call, carrying the consent, the window and the scope", ()
     await settle();
     expect(screen.getByText(O.windowGone)).toBeTruthy();
     expect(heading()).toContain(O.organizeLast.split("<window>")[0]!.trim());
+  });
+
+  it("does not leave Agree at Starting forever when the organizer request never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const organize = vi.fn(() => new Promise<string>(() => {}));
+      const v = verbs({ organize: organize as never });
+      stage({ verbs: v, ground: ground() });
+      await toWindow();
+      press(words(O.agree));
+      expect(organize).toHaveBeenCalledOnce();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WRITE_SLOW_MS);
+      });
+      expect(screen.getByText(O.writeStillRunning)).toBeTruthy();
+      expect(screen.getByRole("button", { name: words(O.pullLeave) })).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS - WRITE_SLOW_MS);
+      });
+      expect(screen.getByText(O.writeTimedOut)).toBeTruthy();
+      expect(screen.getByRole("button", { name: words(O.agree) })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the second factor is asked only on the server's refusal, the same press is sent once more, and never twice", async () => {

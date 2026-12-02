@@ -161,7 +161,7 @@ export interface FirstRunWire {
     screening?: { dormancyDays?: number; scope?: "window" | "all_time" };
     intent?: FirstRunOrganizeIntent;
     screenBacklog?: true;
-  }): Promise<FirstRunOrganized>;
+  }, signal?: AbortSignal): Promise<FirstRunOrganized>;
   countDecision?(mailboxId: string, screening: { dormancyDays?: number; scope?: "window" | "all_time" }): Promise<FirstRunCount>;
   countWaiting?: (mailboxId: string) => Promise<{ senders: number }>;
   complete: () => Promise<void>;
