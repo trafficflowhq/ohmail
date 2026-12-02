@@ -197,8 +197,10 @@ export const mailboxRoutes: Route[] = [
        * renders the rest.
        */
       const counts = new URL(req.url).searchParams.get("counts") === "1";
-      const items = await mailbox(deps).list(serviceContext(deps, req), { counts });
-      return jsonResponse({ items });
+      const context = serviceContext(deps, req);
+      const service = await mailbox(deps).serviceStatus(context);
+      const items = await mailbox(deps).list(context, { counts });
+      return jsonResponse({ items, service });
     },
   },
   {

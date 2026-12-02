@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { placeOfFolder } from "@ohmail/app-logic/reader";
@@ -13,8 +13,34 @@ import { useText } from "../../text/index.js";
 import type { RowProps } from "./Row.js";
 import { useStamps } from "./say.js";
 
-/** The check against the mail server, one press and one sentence back; and the filings that wait, with their two presses. */
-export function Checks(props: RowProps): ReactNode {
+/**
+ * AN OPENED MAILBOX'S PRESSES, one row under a rule: what is done with it at the left, its removal apart at the far
+ * end (alone under a second rule on a phone). Nothing to press, nothing drawn.
+ */
+export function RowActs({
+  children,
+  remove,
+}: {
+  readonly children?: ReactNode;
+  readonly remove: ReactNode;
+}): ReactNode {
+  const some = Children.toArray(children).length > 0;
+  if (!some && remove === null) return null;
+  return (
+    <div className="mbx-acts">
+      {some ? <span className="mbx-acts-do">{children}</span> : null}
+      {remove !== null ? <span className="mbx-acts-remove">{remove}</span> : null}
+    </div>
+  );
+}
+
+/**
+ * The check against the mail server: its last answer among the details once it has run, its press first in the row of
+ * presses, and one sentence back; and the filings that wait, with their two presses.
+ */
+export function Checks(
+  props: RowProps & { readonly edit: ReactNode; readonly remove: ReactNode },
+): ReactNode {
   const { m, model, verbs } = props;
   const t = useText("mailboxes");
   const checks = useSelfChecks(model.wire.selfCheck);
@@ -31,9 +57,7 @@ export function Checks(props: RowProps): ReactNode {
         ? time
           ? t("checkInStepAt", { time })
           : t("checkInStep")
-        : press.k === "rest"
-          ? t("checkNotRun")
-          : undefined;
+        : undefined;
   const sentence = settled
     ? waiting > 0
       ? t("selfCheckWaiting", { count: waiting })
@@ -47,16 +71,18 @@ export function Checks(props: RowProps): ReactNode {
   }, [waits]);
   return (
     <>
-      <SettingLine label={t("mailServerCheck")} value={value} valueStatus>
-        <Button kind="quiet" size="s" disabled={press.k === "busy"} onPress={() => checks.run(m.id)}>
-          {t("checkAction")}
-        </Button>
-      </SettingLine>
+      {value !== undefined ? <SettingLine label={t("lastServerCheck")} value={value} valueStatus /> : null}
       {sentence !== null ? (
         <div role="status">
           <SettingNote>{sentence}</SettingNote>
         </div>
       ) : null}
+      <RowActs remove={props.remove}>
+        <Button kind="two" size="s" disabled={press.k === "busy"} onPress={() => checks.run(m.id)}>
+          {t("checkServer")}
+        </Button>
+        {props.edit}
+      </RowActs>
       {verbs.filings && model.wire.filings !== NONE && (waits || kept) ? <Filings {...props} /> : null}
     </>
   );

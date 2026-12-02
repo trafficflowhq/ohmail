@@ -48,7 +48,7 @@ const byId = <T>(id: MailboxId, call: () => Promise<T>, pass?: Secret): Promise<
   mailboxIdOfAnswer(id) === null ? Promise.resolve(NOT_AN_ID) : answered(call, pass);
 
 /** One row of the server's list, narrowed for the pane; `null` where its id is none. */
-export function toMailboxRow(m: MailboxDTO): MailboxRow | null {
+export function toMailboxRow(m: MailboxDTO, service?: MailboxRow["service"]): MailboxRow | null {
   const id = mailboxIdOfAnswer(m.id);
   if (id === null) return null;
   return {
@@ -59,11 +59,12 @@ export function toMailboxRow(m: MailboxDTO): MailboxRow | null {
     ...(m.erasure ? { erasure: { remaining: m.erasure.remaining } } : {}),
     ...(typeof m.retryCount === "number" ? { retryCount: m.retryCount } : {}),
     ...(typeof m.setAside === "number" ? { setAside: m.setAside } : {}),
+    ...(service !== undefined ? { service } : {}),
   };
 }
 
 const rowsOf = (items: readonly MailboxDTO[]): MailboxRow[] =>
-  items.map(toMailboxRow).filter((r): r is MailboxRow => r !== null);
+  items.map((item) => toMailboxRow(item)).filter((r): r is MailboxRow => r !== null);
 
 /** The answer about the mailbox asked, or none: a receipt that names another is refused. */
 function erasedOf(asked: MailboxId, r: { erasing: boolean; mailboxId: string; messages: number; drafts: number; draftsUnanchored: number }): MailboxErased {
@@ -88,7 +89,15 @@ async function allowance(): Promise<ConnectAllowance> {
 
 export function webMailboxesWire(): MailboxesWire {
   return {
-    list: ({ counts }) => answered(async () => rowsOf((await mailboxApi.list(counts ? { counts: true } : {})).items)),
+    list: ({ counts }) => answered(async () => {
+      const answer = await mailboxApi.list(counts ? { counts: true } : {});
+      const rows = rowsOf(answer.items);
+      if (rows.length > 0 && answer.service !== undefined) {
+        const service = answer.service;
+        return rows.map((row) => ({ ...row, service }));
+      }
+      return rows;
+    }),
     allowance: () => answered(allowance),
     resync: (id) => byId(id, async (): Promise<ResyncReceipt> => {
       const receipt = await mailboxApi.resync(id);

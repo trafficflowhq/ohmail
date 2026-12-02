@@ -2301,7 +2301,7 @@ export const mailboxes = {
    * as zero.
    */
   list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
-    api<{ items: MailboxDTO[] }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
+    api<{ items: MailboxDTO[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
   /**
    * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
    * can request an ordinary check.

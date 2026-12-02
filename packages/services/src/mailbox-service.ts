@@ -837,8 +837,54 @@ export type MailboxAllowancePolicy = (
 ) => Promise<unknown>;
 
 /** What {@link MailboxServiceDeps.organizerStanding} answers: the last finished pass, and whether fetching is behind. */
+export type MailboxServiceState = "ok" | "updating" | "catching_up" | "delayed";
+
+export interface MailboxServiceStatus {
+  state: MailboxServiceState;
+  since: string | null;
+  until: string | null;
+}
+
+/** The service says nothing for this long: a pause shorter than it is nobody's news. */
+const SERVICE_SILENT_MS = 10 * 60_000;
+/** From here the wording is "delayed since", whatever the cause. */
+const SERVICE_DELAYED_MS = 60 * 60_000;
+/**
+ * How long a stop the worker made on purpose reads as an update. A release is back within minutes;
+ * a worker that has not returned inside this is a fault, and is said as one.
+ */
+const SERVICE_UPDATE_CAP_MS = 60 * 60_000;
+
+/**
+ * Translate the deployment heartbeat into one account-level status.
+ *
+ * `updating` is read from the worker's own surrender (`stoppedAt`): the start and the end of the
+ * window come from that one instant, and the end is never later than the start plus the cap.
+ */
+export function serviceStatusOf(
+  standing: OrganizerStandingFact | null,
+  now: Date = new Date(),
+): MailboxServiceStatus | null {
+  if (standing === null) return null;
+  if (!standing.behind) return { state: "ok", since: null, until: null };
+  const stoppedAt = standing.stoppedAt ?? null;
+  const stopped = stoppedAt === null ? Number.NaN : Date.parse(stoppedAt);
+  const stoppedFor = now.getTime() - stopped;
+  if (Number.isFinite(stopped) && stoppedFor >= 0 && stoppedFor < SERVICE_UPDATE_CAP_MS) {
+    const until = new Date(stopped + SERVICE_UPDATE_CAP_MS).toISOString();
+    return { state: stoppedFor < SERVICE_SILENT_MS ? "ok" : "updating", since: stoppedAt, until };
+  }
+  const since = standing.since;
+  const age = since === null ? Number.POSITIVE_INFINITY : now.getTime() - Date.parse(since);
+  if (age >= SERVICE_DELAYED_MS) return { state: "delayed", since, until: null };
+  if (age >= SERVICE_SILENT_MS) return { state: "catching_up", since, until: null };
+  return { state: "ok", since, until: null };
+}
+
 export interface OrganizerStandingFact extends FetchingDTO {
   lastCycleAt: string | null;
+  /** When the worker last handed its shard back by itself, or null. Absent from a reader that cannot tell. */
+  stoppedAt?: string | null;
 }
 
 export interface MailboxServiceDeps {
@@ -2452,6 +2498,7 @@ export class MailboxService {
      * Null when none of the account's rows carries it.
      */
     fetching: FetchingDTO | null;
+    service: MailboxServiceStatus | null;
   }> {
     const rows = await this.queuePull(ctx);
     const newest = rows.reduce<string | null>(
@@ -2469,6 +2516,7 @@ export class MailboxService {
       requestedAt: newest ?? ctx.now().toISOString(),
       mailboxes: rows,
       fetching: fetchingFor(standing, all),
+      service: serviceStatusOf(standing, ctx.now()),
     };
   }
 
@@ -3272,6 +3320,10 @@ export class MailboxService {
     const pending = read(ctx).catch(() => null);
     MailboxService.standingMemo.set(ctx, pending);
     return pending;
+  }
+
+  async serviceStatus(ctx: ServiceContext): Promise<MailboxServiceStatus | null> {
+    return serviceStatusOf(await this.standingFor(ctx), ctx.now());
   }
 
   private static readonly standingMemo =
