@@ -1,0 +1,75 @@
+@layer oh {
+  .oh-sendstate {
+    flex: 0 1 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    max-width: min(100%, 34em);
+    margin-left: auto;
+    margin-top: 0;
+    margin-bottom: 0;
+    color: var(--accent-ink);
+    font-size: var(--t-meta);
+    font-weight: var(--w-bold);
+    line-height: var(--lh-tight);
+  }
+
+  .oh-sendstate-words {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    padding: 0 var(--s2);
+    min-height: var(--h-s);
+    border-radius: var(--r-pill);
+    background: var(--accent-soft);
+  }
+
+  .oh-sendstate-label {
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .oh-sendstate[data-state="failed"] .oh-sendstate-words {
+    color: var(--ink);
+    background: var(--soft-sheet);
+    box-shadow: var(--oh-ring-ctl);
+  }
+
+  .oh-sendstate[data-state="offline"] .oh-sendstate-words,
+  .oh-sendstate[data-state="queued"] .oh-sendstate-words {
+    color: var(--ink2);
+    background: var(--soft-sheet);
+    box-shadow: var(--oh-ring-ctl);
+  }
+
+  .oh-sendstate + .oh-button {
+    flex: none;
+    margin-left: var(--s1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .oh-sendstate[data-state="sending"] .oh-sendstate-words > .oh-icon {
+      animation: oh-sendstate-nudge calc(var(--d-fade) * 8) var(--e-out) infinite;
+    }
+  }
+
+  @keyframes oh-sendstate-nudge {
+    0%,
+    100% {
+      transform: translateX(0);
+      opacity: 0.72;
+    }
+    50% {
+      transform: translateX(3px);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oh-sendstate[data-state="sending"] .oh-sendstate-words > .oh-icon {
+      animation: none;
+    }
+  }
+}

@@ -128,10 +128,10 @@ describe("a send that is still going says so", () => {
     const since = Date.now();
     const w = await replyWith({ phase: "sending", since }, "en", tick);
 
-    expect(statusOf(w)).toBe("");
+    expect(statusOf(w)).toBe(en.write.status.sending);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(since + SENDING_LONG_MS - 1 - Date.now()); });
-    expect(statusOf(w), "the line appeared before the threshold").toBe("");
+    expect(statusOf(w), "the long-send line appeared before the threshold").toBe(en.write.status.sending);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(2); });
     expect(statusOf(w), "a send past the threshold still says nothing new")

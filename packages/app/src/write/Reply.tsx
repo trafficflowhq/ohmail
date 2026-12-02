@@ -155,6 +155,9 @@ function ReplyLetter({ reply, keysHere }: { readonly reply: WriteReply; readonly
   const emoji = useEmoji(handle, going || drafted?.drafting === true);
   const refusedLine = longLine ?? empty.line;
   const noted = [refusedLine, notice, forwarded.refusal, files.note].some((line) => line !== null);
+  const fullSendStatus = <ReplySendStatus reply={reply} compact={false} retry={() => then("send")} />;
+  const compactSendStatus = <ReplySendStatus reply={reply} compact retry={() => then("send")} />;
+  const peopleFrom = fromLine ? { ...fromLine, sendState: compactSendStatus } : fromLine;
   useReplyViewport(sheet);
   return (
     <>
@@ -167,13 +170,11 @@ function ReplyLetter({ reply, keysHere }: { readonly reply: WriteReply; readonly
         drafting={drafted?.drafting}
         draftPreview={drafted?.preview}
         tabs={drafted?.tabs}
-        status={
-          <Status at="one" send={reply.send} held={reply.held} locked={null} onResolve={w.resolveHeldSend} />
-        }
+        status={fullSendStatus}
         head={
           <ReplyPeople
             reply={reply}
-            from={fromLine}
+            from={peopleFrom}
             locked={going}
             sheet={sheet}
             onSubjectEscape={() => handle?.focus({ preventScroll: true })}
@@ -224,6 +225,29 @@ function ReplyLetter({ reply, keysHere }: { readonly reply: WriteReply; readonly
       {marks.card}
       {emoji.menu}
     </>
+  );
+}
+
+function ReplySendStatus({
+  reply,
+  compact,
+  retry,
+}: {
+  readonly reply: WriteReply;
+  readonly compact: boolean;
+  readonly retry: () => void;
+}) {
+  const w = useWriting();
+  return (
+    <Status
+      at="one"
+      send={reply.send}
+      held={reply.held}
+      locked={null}
+      onResolve={w.resolveHeldSend}
+      onRetry={retry}
+      compact={compact}
+    />
   );
 }
 

@@ -18,10 +18,19 @@ export interface SendStatusProps {
   sign?: IconName;
   /** The remedy: the line's one press, or the two answers where ohmail cannot know. The second is a word that acts. */
   acts?: readonly { label: string; onPress?: () => void }[];
+  /** Leave a visual line without adding another live announcement when a toast already confirms the result. */
+  announce?: boolean;
 }
 
 /** The line at a letter being written that says it was not sent, why, and what to do. The draft is kept. */
-export function SendStatus({ place, verdict, children, sign = "warn", acts }: SendStatusProps) {
+export function SendStatus({
+  place,
+  verdict,
+  children,
+  sign = "warn",
+  acts,
+  announce = true,
+}: SendStatusProps) {
   const short = place === "end" || place === "start";
   /* Said when it appears: its words are given to a screen reader once the region stands; its answers at once. */
   const held = useSaidOnArrival(true) ? true : undefined;
@@ -31,7 +40,7 @@ export function SendStatus({ place, verdict, children, sign = "warn", acts }: Se
     </Button>
   ));
   return (
-    <p className="oh-text oh-sendstatus" role="status" data-place={place}>
+    <p className="oh-text oh-sendstatus" {...(announce ? { role: "status" } : {})} data-place={place}>
       {short ? (
         <>
           <Icon name={sign} size={18} />

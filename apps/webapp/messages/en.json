@@ -7705,7 +7705,13 @@
       "duplicateUnverified": "Not sent again. An identical message went out and we couldn't confirm it. Check your Sent folder.",
       "duplicatePending": "Not sent again. This exact message is going out right now.",
       "offline": "You're offline. This message is kept here and goes once you're back online.",
-      "unknown": "This message has not been sent."
+      "unknown": "This message has not been sent.",
+      "sent": "Sent",
+      "tryAgain": "Try again",
+      "shortSending": "Sending…",
+      "shortSent": "Sent",
+      "shortOffline": "Offline – queued",
+      "shortFailed": "Not sent"
     },
     "marks": {
       "bar": "Formatting",
