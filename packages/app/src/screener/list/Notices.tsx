@@ -1,7 +1,8 @@
 /** The Screener notices that need attention on Waiting. */
 import { useEffect, useState } from "react";
 import { OHBOX_UNSCREENED_MESSAGES_MAX, type ScreenerView } from "@ohmail/app-logic/screener";
-import { NoticeSlot, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
+import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
+import { Button, NoticeSlot, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
 import { useScreenerLearningSettings } from "../../settings/screener/useLearningSettings.js";
 import { useText } from "../../text/index.js";
@@ -77,9 +78,9 @@ export function Notices({ view }: { view: ScreenerView }) {
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const learning = useLearningNotice(view.segment === "waiting");
-  if (view.segment !== "waiting") return null;
+  const waiting = view.segment === "waiting";
   const notices: SlotNotice[] = [];
-  if (role.oauthOnly) {
+  if (waiting && role.oauthOnly) {
     notices.push({
       id: "oauth",
       rank: 0,
@@ -93,28 +94,7 @@ export function Notices({ view }: { view: ScreenerView }) {
       ],
     });
   }
-  if (claimed && claimed.items.length > 0) {
-    const review: NoticeAct = {
-      label: t(claimed.open ? "impersonationHide" : "impersonationReview"),
-      onPress: claimed.toggle,
-    };
-    /* OK is off while a Put back is on its way: an OK then would hide its refusal for good (1.0.11 disables it). */
-    const ok: NoticeAct = {
-      label: t("impersonationOk"),
-      onPress: claimed.acknowledge,
-      disabled: claimed.busy,
-    };
-    notices.push({
-      id: "claimed",
-      rank: 1,
-      title: t("impersonationFiled", { count: claimed.items.length }),
-      line: claimed.said
-        ? t(claimed.said === "failed" ? "impersonationFailed" : "impersonationRequested")
-        : undefined,
-      acts: [review, ok],
-    });
-  }
-  if (windowNotice) {
+  if (waiting && windowNotice) {
     const { state, holderName } = windowNotice;
     const key = state === "unread" ? "unread" : "unstated";
     notices.push({
@@ -127,7 +107,7 @@ export function Notices({ view }: { view: ScreenerView }) {
           : t(`place.windowNotice.${key}`, { holder: holderName }),
     });
   }
-  if (unscreened) {
+  if (waiting && unscreened) {
     notices.push({
       id: "undecided",
       rank: 3,
@@ -142,10 +122,31 @@ export function Notices({ view }: { view: ScreenerView }) {
     });
   }
   if (learning) notices.push(learning);
-  if (notices.length === 0) return null;
+  if (notices.length === 0 && !(claimed && claimed.items.length > 0)) return null;
   return (
     <>
       <div className="sc-notices">
+        {claimed && claimed.items.length > 0 ? (
+          <div className="sc-claimed-line">
+            <Button
+              kind="quiet"
+              size="s"
+              opens="dialog"
+              expanded={claimed.open}
+              onPress={() => {
+                if (!documentHidden()) claimed.markSeen();
+                claimed.toggle();
+              }}
+            >
+              {t("impersonationFiled", { count: claimed.items.length })}
+            </Button>
+            {claimed.said ? (
+              <span className="oh-text sc-claimed-said" role="status">
+                {t(claimed.said === "failed" ? "impersonationFailed" : "impersonationRequested")}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <NoticeSlot
           place="bar"
           notices={notices}

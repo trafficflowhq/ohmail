@@ -3,9 +3,14 @@
  * anyone can register, it says so), and Put back; Put back all for the batch. A press asks the model, which asks the
  * install that organizes the mailbox where this one does not; while one is in flight the presses wait.
  */
+import { headStamp, readerZone } from "@ohmail/app-logic/reader";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { isSharedDomain, type ImpersonationFiledNotice } from "@ohmail/app-logic/screener";
-import { Button, Dialog } from "@ohmail/ui/base";
-import { useText } from "../../text/index.js";
+import { Dialog } from "@ohmail/ui/base";
+import { Rows as KitRows } from "@ohmail/ui/mail";
+import { useFrame } from "../../frame/commands.js";
+import { MailRow } from "../../place-list/MailRowMenu.js";
+import { useLocale, useText } from "../../text/index.js";
 
 const domainOf = (from: string | null): string => {
   const at = (from ?? "").lastIndexOf("@");
@@ -14,7 +19,10 @@ const domainOf = (from: string | null): string => {
 
 export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
   const t = useText("screener");
+  const locale = useLocale();
+  const { commands } = useFrame();
   const count = notice.items.length;
+  const now = new Date();
   return (
     <Dialog
       open={notice.open}
@@ -36,25 +44,43 @@ export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
             : undefined
       }
     >
-      {notice.items.map((i) => {
-        const domain = domainOf(i.from);
-        const values = { brand: i.brand ?? "", domain };
-        return (
-          <div key={i.messageId} role="listitem">
-            <p className="oh-text">
-              {t("impersonationRow", { from: i.from ?? "", subject: i.subject ?? "" })}
-            </p>
-            <p className="oh-text">
-              {isSharedDomain(`x@${domain}`)
-                ? t("senderCheck.impersonationShared", values)
-                : t("senderCheck.impersonation", values)}
-            </p>
-            <Button kind="two" size="s" disabled={notice.busy} onPress={() => notice.putBack([i.messageId])}>
-              {t("impersonationPutBack")}
-            </Button>
-          </div>
-        );
-      })}
+      <div className="sc-claimed-rows">
+        <KitRows group>
+          {notice.items.map((i) => {
+            const domain = domainOf(i.from);
+            const values = { brand: i.brand ?? "", domain };
+            const from = displayAddress(i.from ?? "");
+            const reason = isSharedDomain(`x@${domain}`)
+              ? t("senderCheck.impersonationShared", values)
+              : t("senderCheck.impersonation", values);
+            const stamp = headStamp(i.filedAt, now, readerZone(), locale, {
+              yesterday: (time) => t("place.yesterday", { time }),
+            });
+            return (
+              <MailRow
+                key={i.messageId}
+                messageId={i.messageId}
+                who={from}
+                people={[{ name: from, address: i.from ?? "" }]}
+                subject={i.subject ?? ""}
+                preview={reason}
+                previewWrap
+                when={stamp.short}
+                whenTitle={stamp.full}
+                own={{
+                  label: t("impersonationPutBack"),
+                  icon: "back",
+                  onPress: () => {
+                    if (!notice.busy) notice.putBack([i.messageId]);
+                  },
+                }}
+                mark={{ id: i.messageId }}
+                onOpen={() => commands.open(i.messageId)}
+              />
+            );
+          })}
+        </KitRows>
+      </div>
     </Dialog>
   );
 }
