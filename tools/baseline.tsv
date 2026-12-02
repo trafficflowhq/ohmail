@@ -596,7 +596,6 @@ packages/app-logic/src/reading/reading-along.ts	prettier	1	lift-a
 packages/app-logic/src/reading/row-thread.ts	prettier	1	lift-a
 packages/app-logic/src/reading/thread-walk-channel.ts	prettier	1	lift-a
 packages/app-logic/src/screener/ai-refusal-copy.ts	prettier	1	ruling:composition-lift
-packages/app-logic/src/screener/impersonation-filed.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/junk-window.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/screener/junk-window.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/screener/junk-window.ts	no-restricted-globals	1	ruling:composition-lift

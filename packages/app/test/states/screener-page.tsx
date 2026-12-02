@@ -805,16 +805,23 @@ const model = {
               from: "billing@hostwerk-rechnung.example",
               subject: "Your domain expires today",
               brand: "Hostwerk",
+              to: "ohmail/Quarantine",
+              filedAt: "2026-11-09T10:12:00.000Z",
+              why: "impersonation",
             },
             {
               messageId: "cl-2",
               from: "team@paperbird-login.example",
               subject: "Sign in to keep your workspace",
               brand: "Paperbird",
+              to: "ohmail/Quarantine",
+              filedAt: "2026-11-09T09:40:00.000Z",
+              why: "impersonation",
             },
           ],
           open: state === "claimed-list",
           toggle: nothing,
+          close: nothing,
           busy: false,
           said:
             q.get("told") === "claimedasked"
@@ -823,7 +830,7 @@ const model = {
                 ? "failed"
                 : null,
           putBack: nothing,
-          acknowledge: nothing,
+          markSeen: nothing,
         }
       : null,
   unscreened: null,

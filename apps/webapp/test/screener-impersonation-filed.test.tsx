@@ -39,6 +39,10 @@ const ACT: AutoFiledItemWire = {
   messageId: "a1", from: "deals@shop.example", subject: "Sale", to: "ohmail/Quarantine",
   filedAt: "2026-11-09T11:30:00.000Z", why: null, brand: null,
 };
+const LATER_PHISH: AutoFiledItemWire = {
+  messageId: "p2", from: "accounts@hostwerk-billing.example", subject: "Later filing", to: "ohmail/Quarantine",
+  filedAt: "2026-11-09T11:30:00.000Z", why: "impersonation", brand: "Hostwerk",
+};
 
 let filed: AutoFiledItemWire[] = [];
 let undone: Array<readonly string[]> = [];
@@ -145,7 +149,7 @@ const press = async (el: HTMLElement): Promise<void> => {
 };
 
 describe("the Screener's line for letters filed to Spam for claiming a company", () => {
-  it("counts only the impersonation filings, and Review gives each its reason and Put back", async () => {
+  it("shows each new impersonation filing with its reason and Put back", async () => {
     await remount(await engineWith(true));
     expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
     expect(lead()?.parentElement?.textContent ?? "").not.toContain("deals@shop.example");
@@ -159,7 +163,34 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     expect(lead(), "the line stays after its letter went back").toBeNull();
   });
 
-  it("OK lets the line go on this device until a newer filing", async () => {
+  it("opens the unseen batch instead of older reviewed filings", async () => {
+    filed = [PHISH, LATER_PHISH, ACT];
+    localStorage.setItem(impersonationSeenKey(ACCOUNT), PHISH.filedAt);
+    await remount(await engineWith(true));
+    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    await press(button(TITLE));
+    // The review's own title carries the line's count: the batch, not every claimed letter still in Spam.
+    const text = review().textContent ?? "";
+    expect(text).toContain("Later filing");
+    expect(text).not.toContain("Erinnerung: Zahlungsinformationen");
+  });
+
+  it("closes the review, then opens the pressed letter's sender on the Spam shelf", async () => {
+    const engine = await engineWith(true);
+    await remount(engine);
+    incoming = [created(held(PHISH.messageId, PHISH.from!, "ohmail/Quarantine"))];
+    await pull(engine);
+    await press(button(TITLE));
+    await press(within(review()).getByRole("button", { name: /billing@hosting-renewals\.example/ }));
+    await tick(50);
+    expect(within(document.body).queryByRole("dialog", { name: TITLE }), "the review stayed over the letter").toBeNull();
+    expect(window.location.hash).toBe("#/screener/spam");
+    expect(host.querySelector('.oh-row[data-open]')?.textContent ?? "", "the letter's sender is not open").toContain(
+      "hosting-renewals.example",
+    );
+  });
+
+  it("marks the reviewed batch on this device until a newer filing", async () => {
     const engine = await engineWith(true);
     await mount(engine);
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
@@ -209,6 +240,20 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     expect(undone).toEqual([["p1"]]);
   });
 
+  it("a filing after the opened batch was put back brings the line back", async () => {
+    filed = [PHISH, ACT];
+    const engine = await engineWith(true);
+    await mount(engine);
+    await press(button(TITLE));
+    await press(within(review()).getByRole("button", { name: "Put back" }));
+    expect(undone).toEqual([["p1"]]);
+    expect(lead(), "the batch went back, so nothing is shown").toBeNull();
+    filed = [LATER_PHISH, ACT];
+    incoming = [created(held("p2", LATER_PHISH.from!, "ohmail/Quarantine"))];
+    await pull(engine);
+    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+  });
+
   it("asks again only when Spam's letters change, and once for filings landing during a read", async () => {
     filed = [ACT];
     const engine = await engineWith(true);
@@ -244,7 +289,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     expect(typeof adapter.undoAutoFiled).toBe("function");
   });
 
-  it("OK is kept for the scope it was pressed in, whatever the storage owner says meanwhile", async () => {
+  it("keeps the seen mark with its mailbox scope when storage owner changes", async () => {
     const A = "mailbox-aaaa1111";
     const B = "mailbox-bbbb2222";
     try {

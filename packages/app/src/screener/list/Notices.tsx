@@ -131,6 +131,7 @@ export function Notices({ view }: { view: ScreenerView }) {
             <Button
               kind="quiet"
               size="s"
+              wrap
               opens="dialog"
               expanded={claimed.open}
               onPress={() => {
