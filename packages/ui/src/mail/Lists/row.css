@@ -736,6 +736,16 @@
     pointer-events: auto;
   }
 
+  .oh-row-preview[data-wrap] {
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .oh-row[data-preview-wrap] {
+    height: calc(var(--row) + var(--s4));
+  }
+
   /* The ground the verbs fade over beside the row: the row's own, in each of its states. */
   .oh-row-slot:hover,
   .oh-row-slot:has(> .oh-row[data-cursor], > .oh-row[data-picked]) {
@@ -852,6 +862,13 @@
 
   :root[data-touch="0"] .oh-row[data-own] .oh-row-preview {
     display: none;
+  }
+
+  :root[data-touch="0"] .oh-row[data-own][data-preview-wrap] .oh-row-preview {
+    display: block;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
   }
 
   :root[data-touch="0"] .oh-row-slot:hover > .oh-row:not([data-open]) ~ .oh-row-verb[data-own],

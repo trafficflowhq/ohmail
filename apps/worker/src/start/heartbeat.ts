@@ -1,6 +1,6 @@
 import type { Tx } from "@trafficflow/db";
 import {
-  claimHeartbeat, refreshHeartbeat, type LastResortReport, lastResortLogLines, runAlertPass, lastResortSucceeded,
+  claimHeartbeat, refreshHeartbeat, markHeartbeatStopping, type LastResortReport, lastResortLogLines, runAlertPass, lastResortSucceeded,
   heartbeatLogLine, planeOpsStateLine, firingToLog, lastResortFailed,
 } from "@trafficflow/db/cloud";
 import { type UnservedBreakdown, type DegradedCauses, anyDegradedCause } from "../health.js";
@@ -63,6 +63,13 @@ export function heartbeatSection(scope: WorkerScope): void {
      */
     async function renew(): Promise<void> {
       const mine = await refreshHeartbeat(scope.roster as unknown as Tx, { shardIndex: scope.shardIndex, instanceId: scope.leaderToken, ...counters() });
+      // A pulse can already be inside its UPDATE when stop() sets `stopped` and writes the
+      // stopping marker. Reassert the marker after that UPDATE so the race cannot erase the
+      // status signal while the cycle drains.
+      if (scope.stopped) {
+        if (mine) await markHeartbeatStopping(scope.roster as unknown as Tx, scope.fence);
+        return;
+      }
       if (mine) scope.heartbeatAt = Date.now();
       else scope.handleLockLoss(new LockLostError("the heartbeat row no longer names this instance", "LOCK_SUPERSEDED"));
     }

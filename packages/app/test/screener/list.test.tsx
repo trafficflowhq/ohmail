@@ -672,7 +672,7 @@ describe("the parts beside the queue", () => {
 
 describe("the place's own notices", () => {
   const claimedOf = (over: Record<string, unknown> = {}) => {
-    const calls = { toggles: 0, oks: 0, back: [] as string[][] };
+    const calls = { toggles: 0, back: [] as string[][] };
     const impersonationFiled = {
       items: [
         {
@@ -688,18 +688,20 @@ describe("the place's own notices", () => {
       busy: false,
       said: null,
       putBack: (ids: readonly string[]) => void calls.back.push([...ids]),
-      acknowledge: () => void (calls.oks += 1),
+      markSeen: () => undefined,
       ...over,
     };
     return { impersonationFiled: impersonationFiled as never, calls };
   };
 
-  it("letters filed to Spam for claiming a company: Review lists each with its claim and Put back; OK lets the line go", () => {
+  it("letters filed to Spam for claiming a company: the quiet line opens a design-system review sheet", () => {
     const { impersonationFiled, calls } = claimedOf();
     const world = mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
     expect(document.body.textContent).toContain("2 letters that claimed to be a company went to Spam");
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "2 letters that claimed to be a company went to Spam" }),
+    );
     expect(calls.toggles).toBe(1);
     const open = claimedOf({ open: true });
     world.again(
@@ -712,10 +714,6 @@ describe("the place's own notices", () => {
     expect(open.calls.back).toEqual([["m-1"]]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Put back all 2" }));
     expect(open.calls.back).toEqual([["m-1"], ["m-1", "m-2"]]);
-    world.view.unmount();
-    mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
-    fireEvent.click(screen.getByRole("button", { name: "OK" }));
-    expect(calls.oks).toBe(1);
     expect(asked.decided).toBeUndefined();
   });
 
@@ -725,14 +723,13 @@ describe("the place's own notices", () => {
     expect(document.body.textContent).toContain("Couldn't put that back");
   });
 
-  it("OK is off while a Put back is on its way: it stands, and a press of it does nothing", () => {
-    const { impersonationFiled, calls } = claimedOf({ busy: true });
+  it("the quiet filing line has no acknowledgement action", () => {
+    const { impersonationFiled } = claimedOf({ busy: true });
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
-    expect((screen.getByRole("button", { name: "Review" }) as HTMLButtonElement).disabled).toBe(false);
-    const ok = screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
-    expect(ok.disabled).toBe(true);
-    fireEvent.click(ok);
-    expect(calls.oks).toBe(0);
+    expect(screen.queryByRole("button", { name: "OK" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2 letters that claimed to be a company went to Spam" }),
+    ).toBeTruthy();
   });
 
   it("a Put back that did not work is said in the dialog where it was pressed, over its answers, no item of the list", () => {

@@ -6,6 +6,7 @@ import { breakable } from "./row-tick.js";
 export function RowSecond({
   subject,
   preview,
+  previewWrap,
   squares,
   squaresBelow,
   entry,
@@ -15,7 +16,7 @@ export function RowSecond({
 }: RowProps & { id?: string }) {
   const besidePreview = squaresBelow && squares;
   const snippet = preview ? (
-    <span className="oh-row-preview">
+    <span className="oh-row-preview" data-wrap={previewWrap ? "" : undefined}>
       {entry && subject ? <i className="oh-row-sep">· </i> : null}
       {tick ? breakable(preview) : preview}
     </span>
