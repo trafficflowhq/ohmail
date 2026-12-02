@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.24" date="2026-12-02">
+      <description>
+        <ul>
+          <li>First-run setup recovers from a slow start</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.23" date="2026-12-02">
       <description>
         <ul>
@@ -628,19 +635,6 @@
           <li>The trial ended notice says until when ohmail keeps organizing</li>
           <li>Undo leaves phone actions within reach</li>
           <li>Worker health reports a complete mailbox outage</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.12" date="2026-11-28">
-      <description>
-        <ul>
-          <li>Writable CalDAV calendars stay usable while a connection retries</li>
-          <li>Write starts a fresh message and sent drafts stay gone</li>
-          <li>Compose offers Restore only for drafts with unsent content</li>
-          <li>Forward several messages together</li>
-          <li>Clearer warnings in Mailboxes and Screener</li>
-          <li>Quicker navigation between phone mail lists</li>
-          <li>Unfinished letters keep both versions after a reload</li>
         </ul>
       </description>
     </release>
