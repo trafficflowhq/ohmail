@@ -264,6 +264,7 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
         const dto = await mailboxApi.create({
           provider: input.provider,
           address: input.address,
+          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           imap: { ...opened(input.imap), user: input.imap.user ?? input.address } as Parameters<typeof mailboxApi.create>[0]["imap"],
           ...(input.smtp ? { smtp: opened(input.smtp) } : {}),
         }).catch((thrown: unknown) => {
@@ -282,9 +283,13 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
       // An id that percent-encoding would change reaches no path.
       if (mailboxIdOfAnswer(mailboxId) === null) return refused;
       return answered(async () => {
-        await mailboxApi.update(mailboxId, { imap: opened(patch.imap), ...(patch.smtp ? { smtp: opened(patch.smtp) } : {}) } as Parameters<typeof mailboxApi.update>[1]);
+        await mailboxApi.update(mailboxId, {
+          ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
+          ...(patch.imap ? { imap: opened(patch.imap) } : {}),
+          ...(patch.smtp ? { smtp: opened(patch.smtp) } : {}),
+        } as Parameters<typeof mailboxApi.update>[1]);
         return null;
-      }, patch.imap.pass);
+      }, patch.imap?.pass);
     },
     discover: (domain, signal) => mailboxApi.discover({ domain }, signal).catch(() => null),
     signIn: signInOf(o),

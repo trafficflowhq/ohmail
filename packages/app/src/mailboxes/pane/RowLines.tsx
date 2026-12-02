@@ -219,6 +219,7 @@ function subjectOf(m: RowProps["m"]): ConnectSubject {
     id: m.id,
     address: m.address,
     provider: m.provider,
+    displayName: m.displayName ?? null,
     signsIn: m.authKind === "oauth" ? "provider" : "password",
   };
 }

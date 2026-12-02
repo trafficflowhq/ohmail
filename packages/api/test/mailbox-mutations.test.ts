@@ -99,6 +99,30 @@ describe("mailbox mutations (create / update / delete)", () => {
     expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("after-change-password");
   });
 
+  it("PATCH /mailboxes/:id stores a name without a password and validates its shape", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const created = await H(req("POST", "/mailboxes", {
+      bearer: s.token, headers: { "content-type": "application/json" },
+      body: body({ provider: "imap", address: "name-only@lichtgrat.example", imap: IMAP }),
+    }), deps);
+    const id = (await created.json()).id;
+
+    const saved = await H(req("PATCH", `/mailboxes/${id}`, {
+      bearer: s.token, headers: { "content-type": "application/json" },
+      body: body({ displayName: "  Ava   Test  " }),
+    }), deps);
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).displayName).toBe("Ava Test");
+
+    for (const displayName of [7, "x".repeat(101), "A\nB"] as unknown[]) {
+      const refused = await H(req("PATCH", `/mailboxes/${id}`, {
+        bearer: s.token, headers: { "content-type": "application/json" }, body: body({ displayName }),
+      }), deps);
+      expect(refused.status, JSON.stringify(displayName)).toBe(400);
+    }
+  });
+
   it.each([
     ["a mailbox edit", { displayName: "Renamed" }],
     ["a new sign-in", { status: "connected", imap: IMAP }],

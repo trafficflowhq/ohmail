@@ -53,7 +53,11 @@ const INPUT: ConnectInput = {
   imap: { host: "mail.lichtgrat.example", port: 1143, user: "me@lichtgrat.example", pass: PASS, allowInsecure: true },
   smtp: { host: "smtp.lichtgrat.example", user: "me@lichtgrat.example", pass: PASS },
 };
-const PATCH: ConnectPatch = { imap: { pass: PASS, host: "new.example" }, smtp: { pass: PASS, port: 2525 } };
+const PATCH: ConnectPatch = {
+  displayName: "Ava Test",
+  imap: { pass: PASS, host: "new.example" },
+  smtp: { pass: PASS, port: 2525 },
+};
 const ID = "0d3a8f1e-52c4-4c0e-9a7b-1f2e3d4c5b6a" as MailboxId;
 
 async function wire() {
@@ -121,7 +125,11 @@ describe("each call reaches its route with the body the shipped forms sent", () 
     mockAnswer = { id: "another-mailbox", address: "other@example.org" };
     const { edit } = await wire();
     expect(await edit(ID, PATCH)).toEqual({ ok: true, value: null });
-    expect(mockSent).toEqual([{ route: "update", id: ID, body: { imap: { pass: MARKER, host: "new.example" }, smtp: { pass: MARKER, port: 2525 } } }]);
+    expect(mockSent).toEqual([{ route: "update", id: ID, body: {
+      displayName: "Ava Test",
+      imap: { pass: MARKER, host: "new.example" },
+      smtp: { pass: MARKER, port: 2525 },
+    } }]);
   });
 
   it("an edit of the password alone sends no outgoing block", async () => {

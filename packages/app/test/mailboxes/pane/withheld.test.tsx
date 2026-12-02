@@ -42,7 +42,8 @@ describe("the capability decides what the pane offers", () => {
   it("here: re-sync, edit, remove, connect and run again stand", async () => {
     await drawn("here");
     expect(named(M.syncNow)).toHaveLength(2);
-    expect(named(M.edit)).toHaveLength(1);
+    // Both rows: the password one edits its sign-in, the healthy Microsoft one its sender name.
+    expect(named(M.edit)).toHaveLength(2);
     expect(named(M.remove)).toHaveLength(2);
     expect(named(M.connect)).toHaveLength(1);
     expect(named(M.setupAgain)).toHaveLength(1);

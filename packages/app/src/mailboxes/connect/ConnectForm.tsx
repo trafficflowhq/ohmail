@@ -17,6 +17,29 @@ import { StandaloneCredentials } from "./StandaloneCredentials.js";
 import { FORM_WORDS } from "./words.js";
 import "./placement.css";
 
+function editIsDirty(
+  subject: ConnectSubject | null,
+  typed: {
+    displayName?: string;
+    imapHost: string;
+    imapPort: string;
+    smtpHost: string;
+    smtpPort: string;
+    user: string;
+  },
+  secretTyped: boolean,
+): boolean {
+  const nameDirty =
+    subject === null
+      ? (typed.displayName ?? "") !== ""
+      : (typed.displayName ?? "") !== (subject.displayName ?? "");
+  return (
+    secretTyped ||
+    nameDirty ||
+    [typed.imapHost, typed.imapPort, typed.smtpHost, typed.smtpPort, typed.user].some((value) => value !== "")
+  );
+}
+
 /**
  * THE ONE CONNECT FORM. It stands where five forms stood: the join's mailbox step, the first run's, a further
  * mailbox, an edit of a connected one and its reconnect. What it sends and what it says are what those forms sent
@@ -54,9 +77,8 @@ function Opened({
   const step = useConnectStep(form, kind, page !== undefined);
   const { manual, hasManualStep, title, formNode } = step;
   const { typed } = form.state;
-  const { imapHost, imapPort, smtpHost, smtpPort, user } = typed;
   const { filled, revision: passwordRevision } = form.passwordInput;
-  const dirty = filled || [imapHost, imapPort, smtpHost, smtpPort, user].some((value) => value !== "");
+  const dirty = editIsDirty(subject, typed, filled);
   const revision = useMemo(() => [typed, passwordRevision], [typed, passwordRevision]);
   const holdLeave = ask.holdLeave;
   const leave = useDraftLeave(
@@ -75,9 +97,9 @@ function Opened({
     say: (word, values) => text(word.ns)(word.key, values),
   };
 
-  /* An edit a shell cannot store, and a mailbox that signs in at its provider where no sign-in runs: nothing to draw. */
-  if (subject !== null && form.way === null && (door.edit === NONE || subject.signsIn === "provider"))
-    return null;
+  /* An edit the shell cannot store has no form to draw, nor a reconnect at a provider whose sign-in does not run here. */
+  if (subject !== null && door.edit === NONE) return null;
+  if (subject?.signsIn === "provider" && kind === "reconnect" && form.way === null) return null;
 
   if (page && step.choosing)
     return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;

@@ -130,19 +130,21 @@ function foundFor(
 function pressOf(verb: Parked["verb"], machine: Machine, facts: ConnectFacts): Parked | null {
   const { typed, consents } = machine.held.current;
   const pass = machine.password.current?.take();
-  if (pass === undefined || secretIsEmpty(pass)) return null;
+  const usablePass = pass !== undefined && !secretIsEmpty(pass) ? pass : undefined;
   const hosts = hostsNow(typed, facts);
   const claims = claimsOf(consents, hosts);
   if (verb === "edit") {
     if (facts.subject === null) return null;
-    const body = patchOf(typed, pass, claims);
-    const sent = Object.freeze({ imap: hosts.imap, smtp: body.smtp ? hosts.smtp : null });
+    const body = patchOf(typed, usablePass, claims, facts.subject.displayName);
+    if (body.imap === undefined && body.smtp === undefined && body.displayName === undefined) return null;
+    const sent = Object.freeze({ imap: body.imap ? hosts.imap : null, smtp: body.smtp ? hosts.smtp : null });
     return Object.freeze({ verb, subject: facts.subject.id, mode: null, body, sent });
   }
+  if (usablePass === undefined) return null;
   const preset = presetOf(typed, facts);
   if (preset === null || facts.purpose === "edit" || facts.purpose === "reconnect") return null;
   const mode = verb === "connect" ? MODE_OF[facts.purpose] : null;
-  const body = inputOf(typed, preset, pass, claims, newServerPortFields(facts.purpose));
+  const body = inputOf(typed, preset, usablePass, claims, newServerPortFields(facts.purpose));
   return Object.freeze({ verb, subject: null, mode, body, sent: Object.freeze({ ...hosts }) });
 }
 
@@ -168,10 +170,15 @@ function askingOf(machine: Machine): ConnectForm["asking"] {
   };
 }
 
-/** Whether the form holds enough to press: an edit its password; a new connection its tile, address, servers and password. */
+/** Whether the form holds enough to press: an edit its changed name or password; a new connection its required fields. */
 function readyOf(machine: Machine, facts: ConnectFacts, door: ConnectFormInput["door"]): boolean {
+  if (facts.purpose === "edit" || facts.purpose === "reconnect") {
+    if (door.edit === NONE || facts.subject === null) return false;
+    const nameChanged =
+      senderNameOf(machine.state.typed.displayName ?? "") !== senderNameOf(facts.subject.displayName ?? "");
+    return machine.passwordInput.filled || nameChanged;
+  }
   if (!machine.passwordInput.filled) return false;
-  if (facts.purpose === "edit" || facts.purpose === "reconnect") return door.edit !== NONE;
   const { typed } = machine.state;
   const preset = presetOf(typed, facts);
   if (preset === null || !filled(typed.address)) return false;
@@ -237,7 +244,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const gate = state.gate;
   const hosts = hostsNow(state.typed, facts);
   const submit = (): void => {
-    if (way !== null) return signIn.signIn();
+    if (way !== null && purpose !== "edit") return signIn.signIn();
     // A name that cannot be stored sends nothing and says so; only the mount that asks for one can hold one.
     if (senderNameOf(state.typed.displayName ?? "") === undefined)
       return dispatch({ kind: "said", shown: { said: NAME_REFUSED, calm: false } });

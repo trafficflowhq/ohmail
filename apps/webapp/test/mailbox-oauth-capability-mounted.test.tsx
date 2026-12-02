@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
+import { TextProvider } from "@ohmail/app/text";
 import {
   ACCOUNT,
   act,
@@ -69,13 +70,18 @@ async function mountedMailboxes(
       if (path === `${microsoft}/start`) {
         return json({ error: { code: "oauth_unconfigured", message: refusal } }, 503);
       }
+      if (method === "PATCH") return json({ ...mailboxes[0], displayName: "Ava Test" });
       return json({ error: { code: "not_found", message: "No synthetic mailbox write." } }, 404);
     }
     return fixture(input, init);
   };
 
   window.location.hash = "#/settings/mailboxes";
-  const frame = await mountCloudShell();
+  const frame = await mountCloudShell((shell) => (
+    <TextProvider locale="en" messages={messages} timeZone="UTC">
+      {shell}
+    </TextProvider>
+  ));
   await tick(3000);
   expect(window.location.hash).toBe("#/settings/mailboxes");
   const pane = within(within(frame).getByRole("region", { name: settings.mailboxes }));
@@ -116,6 +122,7 @@ const oauth = mailbox("mb-oauth", {
   failedAt: ISO,
   retryCount: 3,
 });
+const healthyOauth = mailbox("mb-healthy-oauth", { authKind: "oauth" });
 const available = () => json({ available: true, device: false });
 const availabilityRead = [{ method: "GET", path: `${microsoft}/availability` }];
 
@@ -127,6 +134,30 @@ describe("the Outlook door is gated on the deployment's capability, not shown th
     expect(view.pane.queryByRole("button", { name: copy.oauthReconnect })).toBeNull();
     expect(view.pane.queryByRole("button", { name: copy.edit })).toBeNull();
     expect(view.writes).toEqual([]);
+  });
+});
+
+describe("an OAUTH row offers a name edit, and NOT the password form", () => {
+  it("keeps Edit while the deployment capability settles", async () => {
+    let allow!: (answer: Response) => void;
+    const held = new Promise<Response>((resolve) => {
+      allow = resolve;
+    });
+    const other = { ...oauth, id: "mb-other", address: ["other", "example.invalid"].join("@") };
+    const { pane, reads, writes, open } = await mountedMailboxes(
+      () => held.then((response) => response.clone()),
+      [other, healthyOauth],
+    );
+    expect(reads).toEqual(availabilityRead);
+    await open(healthyOauth);
+    expect(reads).toEqual(availabilityRead);
+    expect(pane.queryByRole("button", { name: copy.oauthReconnect })).toBeNull();
+    await act(async () => {
+      allow(available());
+    });
+    await tick(250);
+    expect(pane.queryByRole("button", { name: copy.edit })).toBeTruthy();
+    expect(writes).toEqual([]);
   });
 });
 
