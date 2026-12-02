@@ -941,6 +941,7 @@ describe("the actions facade is ONE object delegating per call", () => {
     setScope: () => calls.push(`${tag}:setScope`),
     allow: () => calls.push(`${tag}:allow`),
     notSpam: () => calls.push(`${tag}:notSpam`),
+    askAgain: () => calls.push(`${tag}:askAgain`),
     addToPile: () => calls.push(`${tag}:addToPile`),
     pileToggle: () => calls.push(`${tag}:pileToggle`),
     resurfaceToggle: () => calls.push(`${tag}:resurfaceToggle`),

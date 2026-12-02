@@ -71,6 +71,16 @@ export function OhboxMoveAsk({
             {panel?.kind === "screen" && to === "screened" ? t("bar.screenOut") : place(to)}
           </MenuItem>
         ))}
+        {panel?.kind === "screen" ? (
+          <MenuItem
+            icon="screener"
+            keyHint="q"
+            shortcut="q"
+            onPress={() => model.setPickPanel({ kind: "confirmAgain" })}
+          >
+            {t("bar.askAgain")}
+          </MenuItem>
+        ) : null}
         {folders && panel?.kind === "move" ? (
           <>
             <MenuRule />
@@ -115,6 +125,57 @@ export function OhboxMoveAsk({
           </>
         ) : null}
       </Menu>
+      <AskAgainMenu model={model} foot={foot} phone={phone} close={close} />
     </>
+  );
+}
+
+function AskAgainMenu({
+  model,
+  foot,
+  phone,
+  close,
+}: {
+  model: OhboxListModel;
+  foot: RefObject<HTMLDivElement | null>;
+  phone: boolean;
+  close: () => void;
+}) {
+  const t = useText("ohbox");
+  const plan = model.pickPanel?.kind === "confirmAgain" ? model.askAgainPreview() : null;
+  return (
+    <Menu
+      portal={phone}
+      avoidReport
+      open={model.pickPanel?.kind === "confirmAgain"}
+      onClose={close}
+      anchor={foot}
+      up
+      kind="ask"
+      label={t("bar.askAgain")}
+    >
+      {plan ? (
+        <>
+          <h4 className="oh-text oh-menu-title">
+            <EndDot kind="hot">{t("bar.askAgainTitle", { senders: plan.senders }).slice(0, -1)}</EndDot>
+          </h4>
+          <MenuNote>
+            {plan.senders === 0
+              ? t("bar.askAgainNothing")
+              : [
+                  t("bar.askAgainConfirm", { count: plan.messages }),
+                  ...(plan.rules > 0 ? [t("bar.askAgainRules", { count: plan.rules })] : []),
+                  ...(plan.blocked !== undefined && plan.blocked > 0
+                    ? [t("bar.askAgainBlocked", { count: plan.blocked })]
+                    : []),
+                ].join(" ")}
+          </MenuNote>
+          <MenuItem disabled={plan.senders === 0} onPress={model.askAgainPicked}>
+            {t("bar.askAgainCommit")}
+          </MenuItem>
+          <MenuItem onPress={close}>{t("moveCancel")}</MenuItem>
+        </>
+      ) : null}
+    </Menu>
   );
 }

@@ -146,6 +146,8 @@ export async function mount(
       tag: () => {},
       screenPreview: () => ({ senders: 0, messages: 0, rules: 0 }),
       screen: () => true,
+      askAgainPreview: () => ({ senders: 0, messages: 0, rules: 0 }),
+      askAgain: () => true,
     },
     t: words,
     columnHidden: () => false,

@@ -131,6 +131,7 @@
     "keySelResurface": "Resurface the selection later",
     "keySelTag": "Tag the selection",
     "keySelScreen": "Screen the selection's senders",
+    "keySelAskAgain": "Ask me again for the selection's senders",
     "keySelMove": "Move the selection",
     "keySelUnread": "Mark the selection unread",
     "keySelDeleteAsk": "Delete the selection — asks first",
@@ -205,7 +206,14 @@
       "screenNothing": "Already there.",
       "screenTo": "Screen to",
       "screenOut": "Screen out",
-      "screenTitle": "{senders, plural, one {1 sender} other {# senders}} · {place}."
+      "screenTitle": "{senders, plural, one {1 sender} other {# senders}} · {place}.",
+      "askAgain": "Ask me again",
+      "askAgainTitle": "Ask me again for {senders, plural, one {1 sender} other {# senders}}.",
+      "askAgainConfirm": "{count, plural, one {1 recent message returns to Waiting} other {# recent messages return to Waiting}}.",
+      "askAgainRules": "{count, plural, one {1 sender rule is cleared} other {# sender rules are cleared}}.",
+      "askAgainBlocked": "{count, plural, one {1 sender is covered by a wider rule} other {# senders are covered by wider rules}}.",
+      "askAgainNothing": "No decided sender in the selection can be reset.",
+      "askAgainCommit": "Ask me again"
     },
     "blank": {
       "unread": "{count, plural, one {1 unread} other {# unread}}",

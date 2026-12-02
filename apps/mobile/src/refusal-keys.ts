@@ -28,7 +28,7 @@ export const REFUSAL_KEYS = [
   "letterSendUnconfirmed", "lettersKept", "lettersKeptChangedElsewhere", "lettersKeptWithout", "linkOpenRefused",
   "liveAlsoUnsubscribing", "liveDecideFailed", "liveDecideSent", "liveDecideSentUnknown", "liveDecideUndoLate",
   "liveDecided", "liveDecidedClaims", "liveDecidedElsewhere", "liveDecidedElsewhereUnknown", "liveOwnAddress",
-  "livePileAdded", "livePileFailed", "liveReleaseFailed", "liveReleaseRuleStands", "liveReleased",
+  "liveAskAgain", "livePileAdded", "livePileFailed", "liveReleaseFailed", "liveReleaseRuleStands", "liveReleased",
   "liveReleasedAddress", "liveReleasedRuled", "liveRuleFailedMoved", "liveSaveFailed", "liveVerdictApplying",
   "liveVerdictKept", "liveVerdictKeptDomain", "liveVerdictKeptDomainBody", "liveVerdictKeptMany", "liveVerdictStill",
   "liveVerdictStillLegacy", "liveVerdictStillSpread", "liveVerdictUndecided", "managedDeferred", "markAllDone",

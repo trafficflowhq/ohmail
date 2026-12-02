@@ -129,6 +129,7 @@ export function SenderMenu({
   onChoose,
   onOpenDetail,
   onSubjectRule,
+  onAskAgain,
   stayedFor,
   mailboxNameOf,
   onMoveToo,
@@ -186,6 +187,8 @@ export function SenderMenu({
    * `chrome.openSubjectRule` uses one layer up.
    */
   onSubjectRule?: () => void;
+  /** Clear this sender's decision and return recent letters to Waiting. */
+  onAskAgain?: () => void;
   /**
    * WHY THE ROWS ELSEWHERE STAYED — asked of the server once a rule's pass has finished and some of
    * the subject's mail is still shown elsewhere (`GET /screener/stayed`). Absent: no reason named.
@@ -540,6 +543,9 @@ export function SenderMenu({
       ],
       more: <>
         {organizerLine}
+        {!own && !subject.waiting && onAskAgain ? (
+          <MenuItem icon="back" onPress={onAskAgain}>{t("askAgain")}</MenuItem>
+        ) : null}
         {inPlay?.worthShowing && inPlay.inside ? <p className="sm-rule-line">
           <span>{t("ruleInside", { senders: inPlay.inside.senders })}</span>
           <span>{inPlay.inside.count}</span>

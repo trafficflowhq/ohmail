@@ -2646,6 +2646,19 @@ export function releaseRules(
 export function planPhoneRouting(
   reader: EntityReader, intent: RoutingIntent, over?: readonly RuleDTO[],
 ): EngineMutation[] {
+  if ((intent.dest as string) === "screener") {
+    const from = intent.from as Folder;
+    const holding = holdingRules(reader, intent.address, from, over);
+    if (holding.some((r) => r.kind !== "sender")) return [];
+    if (holding.length === 0) return [{
+      kind: "rule_create", ruleKind: "sender", match: senderKey(intent.address),
+      destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+    }];
+    return oneRowPerKey(holding).map((r) => ({
+      kind: "rule_update", ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+      release: { messageIds: [...intent.messageIds], from, to: FOLDER_OF_VIEW.screener },
+    }));
+  }
   const folder = FOLDER_OF_VIEW[intent.dest];
   if (!folder || intent.from === undefined) return [];
   // A press that decided no rule (our own letter among them) commits none: its sentence said so.
@@ -3883,6 +3896,8 @@ export interface LiveWorldActions {
   screeningUnsubscribeIds(messageId: string, scope: Scope): readonly string[];
   /** Allow / Not-spam: release the held bag to a place, REWRITING the holding rules. */
   release(row: ScreenerRow, dest: Place, segment: "screened" | "spam"): Promise<boolean>;
+  /** Clear a sender's decision and put its recent letters back under Waiting. */
+  askAgain(row: ScreenerRow, segment: "screened" | "spam"): Promise<boolean>;
   /** The message screen's triage: Answer Later / Park / Resurface. */
   setPile(messageId: string, kind: PileKind): Promise<boolean>;
 
@@ -5027,6 +5042,70 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     });
     if (answered !== null) return !waits;
     return saidAll(await Promise.all(parts), null, refuse("liveReleaseFailed", row.address));
+  };
+
+  const askAgain = async (row: ScreenerRow, segment: "screened" | "spam"): Promise<boolean> => {
+    const raw = engine.read();
+    const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
+    const holding = holdingRules(raw, row.address, from, planOver(raw));
+    if (holding.some((r) => r.kind !== "sender")) {
+      toast(refuse("liveReleaseRuleStands", row.address, ruleMatchKey(holding.find((r) => r.kind !== "sender")!.match)));
+      return false;
+    }
+    const updates = holding.length === 0 ? [{
+      kind: "rule_create" as const, ruleKind: "sender" as const, match: senderKey(row.address),
+      destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+    }] : oneRowPerKey(holding).map((r) => ({
+      kind: "rule_update" as const, ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+    }));
+    const ids = row.held.map((h) => h.id).filter((id) => raw.get<EngineMessage>("message", id)?.folder === from);
+    if (updates.length === 0 && ids.length === 0) return false;
+    const inverse = updates.flatMap((m) => {
+      if (m.kind === "rule_create") return inverseMutations(raw, m);
+      const prior = raw.get<RuleDTO>("rule", m.ruleId);
+      return prior ? [{
+        kind: "rule_update" as const, ruleId: prior.id, destination: prior.destination, applyRetro: false,
+        keepProvenance: true,
+        release: { messageIds: ids, from: FOLDER_OF_VIEW.screener, to: prior.destination },
+      }] : inverseMutations(raw, m);
+    }).concat(ids.flatMap((id) => inverseMutations(raw, { kind: "move", messageId: id, folder: from })));
+    if (updates.every((m) => m.kind === "rule_update")) {
+      const pressId = deps.uuid ? deps.uuid() : `${row.id}:${now().getTime()}`;
+      const intent: PhoneMoveIntent = {
+        v: 1, id: pressId, seedId: row.id, address: row.address, scope: "sender",
+        dest: "screener" as ScreenDest, messageIds: ids, from, found: from, retro: true, at: now().getTime(),
+      };
+      const opened = await holdRouting(intent);
+      if (opened.held) {
+        const subject = routingSubject(intent);
+        toast(refuse("liveAskAgain", row.address), {
+          holdMs: UNDO_MS,
+          shown: () => { restartRouting(subject); },
+          undo: () => {
+            const outcome = undoRoutingPress(subject, pressId);
+            if (outcome === "undone") toast(refuse("toastRoutingUndone"));
+            else if (outcome !== "superseded") toast(refuse("liveDecideUndoLate"));
+          },
+        });
+        return true;
+      }
+      if (opened.sent) {
+        toast(refuse("liveAskAgain", row.address));
+        return true;
+      }
+    }
+    const separateMoves = updates.some((m) => m.kind === "rule_create");
+    const answers = await Promise.all([
+      ...updates.map((m) => dispatch(
+        m.kind === "rule_update" ? { ...m, release: { messageIds: ids, from, to: FOLDER_OF_VIEW.screener } } : m,
+      )),
+      ...(separateMoves
+        ? ids.map((id) => dispatch({ kind: "move", messageId: id, folder: FOLDER_OF_VIEW.screener }))
+        : []),
+    ]);
+    const ok = answers.every((a) => a.kind === "applied" || a.kind === "queued");
+    if (ok) toast(refuse("liveAskAgain", row.address), inverse.length ? undoable(inverse) : undefined);
+    return ok;
   };
 
   const setPile = async (messageId: string, kind: PileKind): Promise<boolean> => {
@@ -6874,7 +6953,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     openMessage, leaveMessage, hydrateMessage, forwardFetch, forwardFiles, forwardPartsSupported, scheduleFilesKept, sendSurface, hydrateHeld, holdFiles, releaseFiles, loadInlineImages,
     watchLists, openAttachmentBytes,
     releaseAttachments,
-    sweepFeed, leaveFeed, decide, reachOf, unsubClaimOf, unsubscribeIdsOf, screeningUnsubClaim, screeningUnsubscribeIds, release, setPile,
+    sweepFeed, leaveFeed, decide, reachOf, unsubClaimOf, unsubscribeIdsOf, screeningUnsubClaim, screeningUnsubscribeIds, release, askAgain, setPile,
     pileToggle, resurfaceToggle, resurfaceAt, resurfaceNow, resurfaceDone, markSeen, markRowSeen, markGlanced, markAllSeen, move,
     deleteMessage, trashList, trashRestore,
     sendReply, sendForward, sendNew, sendAndDoneOffered, withdrawSend, leaveSend, cancelWaitingSend, cancelSchedule, tagToggle, tagCreate,
@@ -6945,6 +7024,7 @@ export interface WorldActions {
   /** Allow (screened) / Not spam (spam): release the whole held bag to a place. */
   allow(row: ScreenerRow, dest: Place): void;
   notSpam(row: ScreenerRow, dest: Place): void;
+  askAgain(row: ScreenerRow, segment: "screened" | "spam"): void;
   addToPile(kind: PileKind, item: PileItem): void;
   /* The open message's verbs — see {@link LiveWorldActions} for each arm's contract. */
   /** `members`: a folded Ohbox row's whole conversation (`WorldMail.memberIds`); one sentence. */
@@ -7075,6 +7155,7 @@ export function stableActions(current: () => WorldActions): WorldActions {
     setScope: (row, scope) => current().setScope(row, scope),
     allow: (row, dest) => current().allow(row, dest),
     notSpam: (row, dest) => current().notSpam(row, dest),
+    askAgain: (row, segment) => void current().askAgain(row, segment),
     addToPile: (kind, item) => current().addToPile(kind, item),
     pileToggle: (id, kind, members) => void current().pileToggle(id, kind, members),
     resurfaceToggle: (id) => void current().resurfaceToggle(id),

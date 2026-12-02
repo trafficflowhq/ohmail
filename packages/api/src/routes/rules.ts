@@ -160,7 +160,7 @@ export const rulesRoutes: Route[] = [
       const remove = (idempotency?: { key: string; requestHash: string }) => {
         const write = (inside: typeof ctx) => rules(deps).remove(inside, id, { idempotency, key: ruleKey });
         return body?.release === undefined ? write(ctx) : withScreenerRuleRelease(
-          ctx, body.release, { ruleId: id }, message(deps), idempotency, write,
+          ctx, body.release, { ruleId: id, delete: true }, message(deps), idempotency, write,
         );
       };
 

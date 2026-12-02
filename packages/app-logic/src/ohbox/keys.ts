@@ -154,7 +154,6 @@ function walkKeys({
  * below, outranked exactly while `picked.size > 0`; `a e b s m d ⌫ ⌦` have no view-level twin — their cursor
  * versions are the SHELL's, and `view` outranks the shell, the same precedence that lets the Screener own `c`.
  */
-
 /**
  * Every one is `disabled`, not absent, without a selection: a disabled binding still appears in the `?` sheet,
  * which keeps a shortcut learnable. The cost, stated: somebody who used `x` and then a letter expecting the
@@ -236,6 +235,12 @@ export function ohboxKeys(parts: KeyParts): KeyBinding[] {
             group: "message",
             label: t("keySelScreen"),
             run: () => setPickPanel({ kind: "screen" }),
+          },
+          {
+            chord: "q",
+            group: "message",
+            label: t("keySelAskAgain"),
+            run: () => setPickPanel({ kind: "confirmAgain" }),
           },
           {
             chord: "m",
@@ -376,9 +381,7 @@ function cursorKeys({
        * Escape clears the selection — when nothing is open on top of it. This used to read `picked.size === 0 ||
        * chrome.replyTo != null`, and the second clause is the whole story. The reply tests went red the moment a
        * selection survived into the reply editor — "r opened an inline editor but Esc did not close it" — because
-       * this VIEW binding outranked the shell's Escape cascade unconditionally and cleared the selection instead. The
-       * patch taught this view to name ONE of the shell's overlays, which left the `?` sheet, the ⌘K palette and the
-       * screening popover broken in exactly the same way and put the next overlay one line from joining them.
+       * this VIEW binding outranked the shell's Escape cascade and cleared the selection instead. The
        */
 
       /**

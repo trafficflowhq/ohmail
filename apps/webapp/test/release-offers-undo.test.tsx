@@ -159,7 +159,7 @@ describe("a release from Screened out", () => {
     await s.press(copy.pileOhbox);
     const write = {
       method: "PATCH", path: "/api/rules/r1",
-      body: { destination: "INBOX", release: release("m1", SCREENED, "INBOX") },
+      body: { destination: "INBOX", applyRetro: false, release: release("m1", SCREENED, "INBOX") },
     };
     expect(s.moves()).toEqual([]);
     expect(s.rules()).toEqual([write]);
@@ -179,7 +179,7 @@ describe("a release from Screened out", () => {
     expect(s.moves()).toEqual([]);
     expect(s.rules()).toEqual([
       { method: "PATCH", path: "/api/rules/r1", body: {
-        destination: "INBOX", release: release("m1", SCREENED, "INBOX"),
+        destination: "INBOX", applyRetro: false, release: release("m1", SCREENED, "INBOX"),
       } },
       { method: "PATCH", path: "/api/rules/r1", body: {
         destination: SCREENED, applyRetro: false, keepProvenance: true, restoreProvenance: "promoted",
@@ -197,7 +197,7 @@ describe("a release from a domain rule", () => {
     const created = {
       method: "POST", path: "/api/rules",
       body: {
-        kind: "sender", match: MEMBER, destination: "INBOX", applyRetro: true,
+        kind: "sender", match: MEMBER, destination: "INBOX", applyRetro: false,
         release: release("m3", SCREENED, "INBOX"),
       },
     };
@@ -216,11 +216,16 @@ describe("Not spam, back to Waiting", () => {
   it("moves the mail to Waiting at once and holds the rule's removal, with Undo", async () => {
     const s = await mount(message("m2", SPAMMER, SPAM), rule("r2", SPAMMER, SPAM), copy.segSpam);
     await s.press(copy.place.toWaiting);
-    expect(s.moves()).toEqual([move("m2", "ohmail/Screener")]);
+    expect(s.moves()).toEqual([move("m2", "ohmail/Screener", true)]);
     expect(s.rules(), "the rule was removed at the press").toEqual([]);
-    expect(s.reportText()).toBe("Not spam — spam@two.test is back in Waiting");
+    expect(s.reportText()).toBe("Ask me again — spam@two.test is back in Waiting");
     expect(s.undoButton()).toBeTruthy();
     await windowCloses();
-    expect(s.rules()).toEqual([{ method: "DELETE", path: "/api/rules/r2", body: undefined }]);
+    expect(s.rules()).toEqual([{
+      method: "PATCH", path: "/api/rules/r2", body: {
+        destination: "ohmail/Screener", applyRetro: false,
+        release: release("m2", SPAM, "ohmail/Screener"),
+      },
+    }]);
   });
 });

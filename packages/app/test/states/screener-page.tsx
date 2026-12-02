@@ -855,6 +855,7 @@ const model = {
   spamAllCount: waiting.length,
   allowScreened: nothing,
   notSpamToWaiting: nothing,
+  askAgain: nothing,
   notSpamToOhbox: nothing,
   deleteSpam: nothing,
   refused: () => false,
