@@ -171,6 +171,7 @@ export interface FirstRunHost {
       /** The window step named what agreeing screens; the organizer moves that set after the press. */
       screenBacklog?: true;
     },
+    signal?: AbortSignal,
   ) => Promise<FirstRunOrganizeOutcome>;
 
   /**

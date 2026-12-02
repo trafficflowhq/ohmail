@@ -10,8 +10,9 @@ export class StageRefusal {
   constructor(readonly said: Said) {}
 }
 
-/** A first-run sentence, by its key. */
-export const onboarding = (key: string): Said => ({ ns: "onboarding", key });
+/** A first-run sentence, by its key, with the values it names. */
+export const onboarding = (key: string, values?: Readonly<Record<string, string | number>>): Said =>
+  values === undefined ? { ns: "onboarding", key } : { ns: "onboarding", key, values };
 
 /**
  * What a refused write says: the stage's own sentence where it threw one, else the one table's sentence for the

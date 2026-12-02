@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.0.24] — 2026-12-02
+
+### First-run setup recovers from a slow start
+
+The first-run setup explains when starting mailbox organization is taking longer, lets you open ohmail while it finishes, and releases a failed start for retry instead of leaving the button busy indefinitely.
+
 ## [2.0.23] — 2026-12-02
 
 ### The Screener reviews claimed-company mail in the mail list style
@@ -22201,7 +22207,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.23...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.24...HEAD
+[2.0.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.24
 [2.0.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.23
 [2.0.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.22
 [2.0.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.15
