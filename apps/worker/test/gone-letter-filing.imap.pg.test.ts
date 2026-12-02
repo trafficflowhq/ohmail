@@ -9,7 +9,7 @@ import { auditLog, folderState, mailboxes, messageBodies, messageInstances, mess
 import { runMigrations } from "@trafficflow/db/admin";
 import { realPgAvailable } from "@trafficflow/db/testing";
 import { dbFor, MailboxService, MessageService, SearchService, type ServiceContext } from "@trafficflow/services";
-import { runSyncCycle, type SyncDeps } from "@ohmail/organizer/sync";
+import { reconcileMailbox, runSyncCycle, type SyncDeps } from "@ohmail/organizer/sync";
 import { makeHarness, rawClient, uidInFolder, DB_URL, ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerenv.js";
 import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
 
@@ -565,6 +565,204 @@ describe.skipIf(!AVAILABLE)("a filing for a letter the server no longer holds (G
     // The disappearance is still ingest's to record: the pass wrote no instance change.
     const instances = await w.h.db.select().from(messageInstances).where(eq(messageInstances.messageId, id!));
     expect(instances, "the move's reading rewrote the instance record").toHaveLength(1);
+  });
+
+  it("re-finds a filing by Message-ID after the source UIDVALIDITY changes and the provider moved it", async () => {
+    const w = await world();
+    const tag = randomUUID().slice(0, 8);
+    const header = `renumbered-${tag}@x.example`;
+    const sourceFolder = "ohmail/Screener";
+    await w.c.mailboxCreate(sourceFolder).catch(() => undefined);
+    await w.c.append("INBOX", eml({
+      from: "anna@x.example", to: w.h.cfg.auth.user, subject: `renumbered ${tag}`, messageId: header,
+    }));
+    await runSyncCycle(w.deps);
+    const id = await w.idOf(header);
+    expect(id, "the precondition: the message was ingested").toBeDefined();
+    const probe = await rawClient(w.h.cfg);
+
+    const inboxUid = (await uidInFolder(probe, "INBOX", header))[0]!;
+    const inboxLock = await probe.getMailboxLock("INBOX");
+    try { await probe.messageMove([inboxUid], sourceFolder, { uid: true }); } finally { inboxLock.release(); }
+    const sourceUid = (await uidInFolder(probe, sourceFolder, header))[0]!;
+    const sourceStatus = await probe.status(sourceFolder, { uidValidity: true });
+    const sourceLocator = { folder: sourceFolder, ref: `${String(sourceStatus.uidValidity)}:${sourceUid}` };
+    await w.h.db.update(messages).set({ nativeLocator: sourceLocator }).where(eq(messages.id, id!));
+    await w.h.db.update(folderState).set({
+      desiredFolder: "INBOX", observedFolder: sourceFolder, lastSetBy: "us", reconcileStatus: "pending",
+      attempts: 0, nextAttemptAt: null, lastErrorClass: null,
+    }).where(eq(folderState.messageId, id!));
+    const old = sourceLocator;
+
+    const sourceLock = await probe.getMailboxLock(sourceFolder);
+    try { await probe.messageMove([sourceUid], "INBOX", { uid: true }); } finally { sourceLock.release(); }
+    await probe.mailboxDelete(sourceFolder);
+    await probe.mailboxCreate(sourceFolder);
+    const resetStatus = await probe.status(sourceFolder, { uidValidity: true });
+    expect(String(resetStatus.uidValidity), "the precondition: the source UIDVALIDITY changed").not.toBe(old.ref.split(":")[0]);
+    expect(await uidInFolder(probe, "INBOX", header), "the precondition: the provider move landed").toHaveLength(1);
+
+    await reconcileMailbox(w.deps);
+
+    const row = await w.filingOf(id!);
+    const audits = await w.auditsOf(id!);
+    expect(row?.reconcileStatus, `the moved message stayed pending (${row?.attempts ?? "?"}/${row?.lastErrorClass ?? "none"}; ${audits.join(",")})`).toBe("reconciled");
+    expect(row?.lastErrorClass ?? null, "a provider move was called lost").toBeNull();
+    expect(row?.attempts, "a provider move consumed a retry").toBe(0);
+    expect(await uidInFolder(probe, "INBOX", header), "the message was not found in INBOX").toHaveLength(1);
+    await probe.logout();
+    expect(await w.auditsOf(id!), "the filing did not settle as a move").toContain("reconcile.move");
+  });
+
+  it("re-finds a filing by Message-ID when the source UIDVALIDITY changes and the message stays there", async () => {
+    const w = await world();
+    const tag = randomUUID().slice(0, 8);
+    const header = `source-hit-${tag}@x.example`;
+    const sourceFolder = "ohmail/Screener";
+    const holdingFolder = `holding-${tag}`;
+    await w.c.mailboxCreate(sourceFolder).catch(() => undefined);
+    await w.c.mailboxCreate(holdingFolder).catch(() => undefined);
+    await w.c.append("INBOX", eml({
+      from: "anna@x.example", to: w.h.cfg.auth.user, subject: `source hit ${tag}`, messageId: header,
+    }));
+    await runSyncCycle(w.deps);
+    const id = await w.idOf(header);
+    expect(id, "the precondition: the message was ingested").toBeDefined();
+    const probe = await rawClient(w.h.cfg);
+    const inboxUid = (await uidInFolder(probe, "INBOX", header))[0]!;
+    const inboxLock = await probe.getMailboxLock("INBOX");
+    try { await probe.messageMove([inboxUid], sourceFolder, { uid: true }); } finally { inboxLock.release(); }
+    const sourceUid = (await uidInFolder(probe, sourceFolder, header))[0]!;
+    const sourceStatus = await probe.status(sourceFolder, { uidValidity: true });
+    const sourceLocator = { folder: sourceFolder, ref: `${String(sourceStatus.uidValidity)}:${sourceUid}` };
+    await w.h.db.update(messages).set({ nativeLocator: sourceLocator }).where(eq(messages.id, id!));
+    await w.h.db.update(folderState).set({
+      desiredFolder: "INBOX", observedFolder: sourceFolder, lastSetBy: "us", reconcileStatus: "pending",
+      attempts: 0, nextAttemptAt: null, lastErrorClass: null,
+    }).where(eq(folderState.messageId, id!));
+
+    const sourceLock = await probe.getMailboxLock(sourceFolder);
+    try { await probe.messageMove([sourceUid], holdingFolder, { uid: true }); } finally { sourceLock.release(); }
+    await probe.mailboxDelete(sourceFolder);
+    await probe.mailboxCreate(sourceFolder);
+    await probe.append(sourceFolder, eml({
+      from: "anna@x.example", to: w.h.cfg.auth.user, subject: `filler ${tag}`, messageId: `filler-${tag}@x.example`,
+    }));
+    const holdingUid = (await uidInFolder(probe, holdingFolder, header))[0]!;
+    const holdingLock = await probe.getMailboxLock(holdingFolder);
+    try { await probe.messageMove([holdingUid], sourceFolder, { uid: true }); } finally { holdingLock.release(); }
+    const resetStatus = await probe.status(sourceFolder, { uidValidity: true });
+    expect(String(resetStatus.uidValidity), "the precondition: the source UIDVALIDITY changed").not.toBe(String(sourceStatus.uidValidity));
+    const adapter = new Proxy(w.h.adapter, {
+      get(target, prop) {
+        if (prop === "move" || prop === "moveMany") {
+          return async (...args: unknown[]) => {
+            const locator = (Array.isArray(args[0]) ? args[0][0] : args[0]) as NativeLocator;
+            throw new MessageGoneError(locator, false, String(resetStatus.uidValidity));
+          };
+        }
+        const value = Reflect.get(target, prop, target) as unknown;
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    await reconcileMailbox({ ...w.deps, adapter });
+
+    const row = await w.filingOf(id!);
+    expect(row?.reconcileStatus, "the source hit was settled instead of deferred").toBe("pending");
+    expect(row?.attempts, "the source hit did not consume a bounded attempt").toBe(1);
+    expect(row?.lastErrorClass).toBe("stale_locator");
+    expect(row?.nextAttemptAt?.getTime() ?? 0).toBeGreaterThan(Date.now());
+    expect(await uidInFolder(probe, sourceFolder, header), "the source copy disappeared").toHaveLength(1);
+    await probe.logout();
+  });
+
+  it("refuses a Message-ID re-find when source and destination both hold copies", async () => {
+    const w = await world();
+    const tag = randomUUID().slice(0, 8);
+    const header = `duplicate-hit-${tag}@x.example`;
+    const sourceFolder = "ohmail/Screener";
+    const holdingFolder = `holding-${tag}`;
+    const raw = eml({
+      from: "anna@x.example", to: w.h.cfg.auth.user, subject: `duplicate hit ${tag}`, messageId: header,
+    });
+    await w.c.mailboxCreate(sourceFolder).catch(() => undefined);
+    await w.c.mailboxCreate(holdingFolder).catch(() => undefined);
+    await w.c.append("INBOX", raw);
+    await runSyncCycle(w.deps);
+    const id = await w.idOf(header);
+    expect(id, "the precondition: the message was ingested").toBeDefined();
+    const probe = await rawClient(w.h.cfg);
+    const inboxUid = (await uidInFolder(probe, "INBOX", header))[0]!;
+    const inboxLock = await probe.getMailboxLock("INBOX");
+    try { await probe.messageMove([inboxUid], sourceFolder, { uid: true }); } finally { inboxLock.release(); }
+    const sourceUid = (await uidInFolder(probe, sourceFolder, header))[0]!;
+    const sourceStatus = await probe.status(sourceFolder, { uidValidity: true });
+    const sourceLocator = { folder: sourceFolder, ref: `${String(sourceStatus.uidValidity)}:${sourceUid}` };
+    await w.h.db.update(messages).set({ nativeLocator: sourceLocator }).where(eq(messages.id, id!));
+    await w.h.db.update(folderState).set({
+      desiredFolder: "INBOX", observedFolder: sourceFolder, lastSetBy: "us", reconcileStatus: "pending",
+      attempts: 0, nextAttemptAt: null, lastErrorClass: null,
+    }).where(eq(folderState.messageId, id!));
+    await probe.append("INBOX", raw);
+
+    const sourceLock = await probe.getMailboxLock(sourceFolder);
+    try { await probe.messageMove([sourceUid], holdingFolder, { uid: true }); } finally { sourceLock.release(); }
+    await probe.mailboxDelete(sourceFolder);
+    await probe.mailboxCreate(sourceFolder);
+    await probe.append(sourceFolder, eml({
+      from: "anna@x.example", to: w.h.cfg.auth.user, subject: `filler ${tag}`, messageId: `filler-${tag}@x.example`,
+    }));
+    await probe.append(sourceFolder, raw);
+    const holdingUid = (await uidInFolder(probe, holdingFolder, header))[0]!;
+    const holdingLock = await probe.getMailboxLock(holdingFolder);
+    try { await probe.messageDelete([holdingUid], { uid: true }); } finally { holdingLock.release(); }
+    const resetStatus = await probe.status(sourceFolder, { uidValidity: true });
+    expect(String(resetStatus.uidValidity), "the precondition: the source UIDVALIDITY changed").not.toBe(String(sourceStatus.uidValidity));
+    expect(await uidInFolder(probe, "INBOX", header), "the precondition: the destination duplicate exists").toHaveLength(1);
+    expect(await uidInFolder(probe, sourceFolder, header), "the precondition: the source copy exists").toHaveLength(1);
+
+    let sourceSearch = false;
+    const adapter = new Proxy(w.h.adapter, {
+      get(target, prop) {
+        if (prop === "move" || prop === "moveMany") {
+          return async (...args: unknown[]) => {
+            const locator = (Array.isArray(args[0]) ? args[0][0] : args[0]) as NativeLocator;
+            throw new MessageGoneError(locator, false, String(resetStatus.uidValidity));
+          };
+        }
+        if (prop === "findLetters") {
+          const fn = Reflect.get(target, prop, target) as (...args: unknown[]) => Promise<unknown>;
+          return async (...args: unknown[]) => {
+            if (sourceSearch) {
+              const sourceUid = (await uidInFolder(probe, sourceFolder, header))[0]!;
+              const answer = {
+                k: "read" as const,
+                uidValidity: String(resetStatus.uidValidity),
+                verdicts: new Map([[id!, {
+                  k: "found" as const,
+                  locator: { folder: sourceFolder, ref: `${String(resetStatus.uidValidity)}:${sourceUid}` },
+                }]]),
+              };
+              return answer;
+            }
+            sourceSearch = true;
+            const answer = await fn.apply(target, args) as { k: string; verdicts?: Map<string, { k: string }> };
+            return answer;
+          };
+        }
+        const value = Reflect.get(target, prop, target) as unknown;
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    await reconcileMailbox({ ...w.deps, adapter });
+
+    const row = await w.filingOf(id!);
+    expect(row?.reconcileStatus, "the duplicate re-find was completed").toBe("pending");
+    expect(row?.attempts, "the duplicate re-find did not back off").toBe(1);
+    expect(row?.lastErrorClass).toBe("unconfirmed");
+    expect(await uidInFolder(probe, "INBOX", header), "the destination duplicate disappeared").toHaveLength(1);
+    expect(await uidInFolder(probe, sourceFolder, header), "the source duplicate disappeared").toHaveLength(1);
+    await probe.logout();
   });
 
   it("onlyInstanceAt answers for the recorded copies, and a second copy makes it false", async () => {

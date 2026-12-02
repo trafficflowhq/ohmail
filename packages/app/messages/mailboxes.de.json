@@ -782,7 +782,7 @@
     "waitingValue": "{count} für {folder}",
     "waitingSince": "Wartet seit {since}.",
     "group": "{count, plural, one {1 Nachricht wartet} other {# Nachrichten warten}} seit {since} aufs Einsortieren: {folder}",
-    "why": "Grund: {reasons}",
+    "why": "Grund: {reasons}.",
     "reasonCounted": "{reason} ({count})",
     "next": "Nächster Versuch um {at}.",
     "at": "{count, plural, one {Sie liegt} other {Sie liegen}} auf deinem Mailserver in {at}.",

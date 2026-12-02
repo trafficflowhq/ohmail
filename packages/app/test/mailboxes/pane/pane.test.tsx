@@ -32,6 +32,14 @@ afterEach(() => {
 });
 
 describe("the list", () => {
+  it("uses the mailbox row skeleton while the first read is outstanding", async () => {
+    const pane = fakePane({ list: [new Promise(() => {})], allowance: [ALLOWED] });
+    drawPane(pane.wire);
+    await settle();
+    expect(document.querySelector(".oh-rowsshape")).toBeTruthy();
+    expect(screen.queryByText(M.loading)).toBeNull();
+  });
+
   it("asks for counts once as the pane opens; the tick never asks for them", async () => {
     const pane = fakePane({
       list: [ok([row("mbx-a", A, { messageCount: 12 })]), ok([row("mbx-a", A)])],

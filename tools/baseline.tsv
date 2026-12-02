@@ -1060,7 +1060,6 @@ packages/organizer/test/delete-survivor.pg.test.ts	prettier	1	ruling:organizer-c
 packages/organizer/test/empty-source-refused.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/erasure-mid-ingest.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/external-move.e2e.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/filing-batch.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/first-sync-stop-persists.test.ts	eslint:unused-directive	1	worker
 packages/organizer/test/first-sync-stop-persists.test.ts	ohmail/no-inline-config	1	ruling:organizer-cut
 packages/organizer/test/first-sync-stop-persists.test.ts	prettier	1	ruling:organizer-cut

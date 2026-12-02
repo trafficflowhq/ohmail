@@ -3092,7 +3092,8 @@ async function fileChunk(
     return { reopened: false };
   }
   if (result.outcome === "moved_unmapped") {
-    // Trash is never walked, so no scan adopts a delete's letter there: it is looked for now, by its bytes.
+    // Trash is never walked, so a delete whose move landed without a locator is looked for here,
+    // by its own bytes. Other unmapped filings stay due for the next folder walk.
     const trash = special.trashFolder;
     const into = trash !== null && oneServerFolder(adapter, toFolder, trash)
       ? await trashCopiesFound(deps, special, chunk.filter((p) => p.desiredFolder === trash && p.observedFolder !== trash), refind)
@@ -3101,11 +3102,14 @@ async function fileChunk(
       const v = into.get(p.messageId);
       return v?.k === "found" ? [{ p, at: v.locator }] : [];
     });
+    const repaired = new Set(found.map(({ p }) => p.messageId));
     let reopened = false;
     if (found.length > 0) {
       try {
         await fencedLiveGroup(deps, async (r) => {
-          for (const { p, at } of found) reopened = (await completeFiling(r, accountId, mailboxId, p, at, special)) || reopened;
+          for (const { p, at } of found) {
+            reopened = (await completeFiling(r, accountId, mailboxId, p, at, special)) || reopened;
+          }
           await recordAudits(r, accountId, found.map(({ p, at }) => refoundAudit(p, at)));
         });
       } catch (err) {
@@ -3117,8 +3121,20 @@ async function fileChunk(
         });
       }
     }
+    // The old Trash search is the only bounded proof for a multi-message unmapped batch. A
+    // singleton ordinary filing has no Trash answer to consult, so it may use the Message-ID
+    // re-find. Larger non-Trash batches stay due for the next walk rather than opening one search
+    // per row after the server has already declined to map them.
+    if (found.length === 0 && chunk.length === 1 && canRefindFiling(chunk[0]!, special)) {
+      const p = chunk[0]!;
+      const repair = await repairRefoundFiling(deps, p, special, await refindFilingWithinBudget(deps, p, refind));
+      if (repair !== "unhandled") {
+        repaired.add(p.messageId);
+        reopened = repair === "reopened";
+      }
+    }
     log?.warn("reconcile_move_batch_unmapped", {
-      mailboxId, accountId, size: chunk.length, to: folderLabel(toFolder), resolved: found.length,
+      mailboxId, accountId, size: chunk.length, to: folderLabel(toFolder), resolved: repaired.size,
       reason: "the mail server moved this group and did not say where each message landed; " +
         "what was found in Trash by its own bytes is recorded, every other row stays pending, and the next pass decides it",
     });
@@ -3138,13 +3154,24 @@ async function fileChunk(
   // Read before the write group: which gone restores Trash, read whole, also lacks, and where in
   // Trash a gone delete's letter is.
   const gone = chunk.filter((p) => !result.moved.has(p.nativeLocator!.ref));
-  const proved = await trashCopiesGone(deps, special, gone);
-  const refound = await trashCopiesFound(deps, special, gone.filter((p) => deleteFromItsOrigin(p, special)), refind);
-  const kept = await heldAtOrigin(deps, gone.filter((p) => deleteFromItsOrigin(p, special) && notFoundInTrash(refound.get(p.messageId))));
+  const repaired = new Set<string>();
+  for (const p of gone) {
+    if (!canRefindFiling(p, special)) continue;
+    const repair = await repairRefoundFiling(deps, p, special, await refindFilingWithinBudget(deps, p, refind));
+    if (repair !== "unhandled") {
+      repaired.add(p.messageId);
+      reopened = reopened || repair === "reopened";
+    }
+  }
+  const unresolvedGone = gone.filter((p) => !repaired.has(p.messageId));
+  const proved = await trashCopiesGone(deps, special, unresolvedGone);
+  const refound = await trashCopiesFound(deps, special, unresolvedGone.filter((p) => deleteFromItsOrigin(p, special)), refind);
+  const kept = await heldAtOrigin(deps, unresolvedGone.filter((p) => deleteFromItsOrigin(p, special) && notFoundInTrash(refound.get(p.messageId))));
   try {
     await fencedLiveGroup(deps, async (r) => {
       const audits: Array<{ action: string; payload: unknown; inverse: unknown }> = [];
       for (const p of chunk) {
+        if (repaired.has(p.messageId)) continue;
         const ref = p.nativeLocator!.ref;
         const again = refound.get(p.messageId);
         // A gone delete's letter found in Trash is the landed move it was.
@@ -3310,6 +3337,19 @@ function deleteFromItsOrigin(p: PendingFolderState, special: SpecialFolderMap): 
   const trash = special.trashFolder;
   return trash !== null && p.desiredFolder === trash && p.observedFolder !== trash && p.serverMissing === false
     && p.trashedFrom != null && p.observedFolder === p.trashedFrom;
+}
+
+/** A Restore moves a copy out of Trash and keeps the Trash-specific gone checks below. */
+function restoreFromTrash(p: PendingFolderState, special: SpecialFolderMap): boolean {
+  const trash = special.trashFolder;
+  return trash !== null && p.observedFolder === trash && p.desiredFolder !== trash;
+}
+
+/** Ordinary organizer moves can use the Message-ID recovery path. Delete and Restore keep their Trash proof flow. */
+function canRefindFiling(p: PendingFolderState, special: SpecialFolderMap): boolean {
+  return (
+    !restoreFromTrash(p, special) && (special.trashFolder === null || p.desiredFolder !== special.trashFolder)
+  );
 }
 
 /**
@@ -3580,6 +3620,143 @@ async function relocateToLiveEpoch(
   return true;
 }
 
+type RefoundFiling =
+  | { k: "found"; place: "source" | "destination"; locator: NativeLocator }
+  | { k: "duplicate" }
+  | { k: "absent" }
+  | { k: "unanswered" };
+
+type RefoundRepair = "done" | "reopened" | "deferred" | "unhandled";
+
+/**
+ * Re-find a stale filing by the stored identity, before putting it on the refusal ladder. A UID
+ * is only a coordinate inside one UIDVALIDITY epoch. The source may have been renumbered, and a
+ * provider or another client may already have completed the move into the destination before the
+ * walk sees either event. The adapter proves a Message-ID with the stored body identity, so a
+ * similarly-labelled message cannot be adopted.
+ */
+async function refindFiling(deps: SyncDeps, p: PendingPhysical): Promise<RefoundFiling> {
+  const { adapter, repo, accountId } = deps;
+  if (
+    p.nativeLocator === null ||
+    typeof adapter.findLetters !== "function" ||
+    typeof repo.letterIdentities !== "function"
+  ) {
+    return { k: "unanswered" };
+  }
+  const identity = (await repo.letterIdentities(accountId, [p.messageId])).get(p.messageId);
+  if (identity === undefined) return { k: "unanswered" };
+  const folders = [...new Set([p.physical, p.nativeLocator.folder])];
+  let found: { place: "source" | "destination"; locator: NativeLocator } | null = null;
+  for (const folder of folders) {
+    let answer: FindLettersAnswer;
+    try {
+      answer = await adapter.findLetters(folder, [{ key: p.messageId, ...identity }]);
+    } catch (err) {
+      rethrowRefusal(err);
+      return { k: "unanswered" };
+    }
+    if (answer.k !== "read") return { k: "unanswered" };
+    const verdict = answer.verdicts.get(p.messageId);
+    if (verdict?.k === "found") {
+      const next = {
+        place: folder === p.physical ? ("destination" as const) : ("source" as const),
+        locator: verdict.locator,
+      };
+      if (found !== null) return { k: "duplicate" };
+      found = next;
+      continue;
+    }
+    if (verdict?.k === "undecided") return { k: "unanswered" };
+  }
+  return found === null ? { k: "absent" } : { k: "found", ...found };
+}
+
+/** Spend the same bounded re-find budget used by the Trash proof path. */
+async function refindFilingWithinBudget(
+  deps: SyncDeps,
+  p: PendingPhysical,
+  budget: RefindBudget,
+): Promise<RefoundFiling> {
+  if (budget.left <= 0) {
+    budget.owed = true;
+    return { k: "unanswered" };
+  }
+  budget.left--;
+  return refindFiling(deps, p);
+}
+
+/** Apply a Message-ID re-find to one filing after the provider did not map its move. */
+async function repairRefoundFiling(
+  deps: SyncDeps,
+  p: PendingPhysical,
+  special: SpecialFolderMap,
+  refound: RefoundFiling,
+): Promise<RefoundRepair> {
+  const { accountId, mailboxId, log, repo } = deps;
+  if (refound.k === "duplicate") {
+    await fencedLiveGroup(deps, (r) =>
+      recordFilingFailure(
+        r,
+        accountId,
+        p,
+        p.physical,
+        "unconfirmed",
+        "the Message-ID was found in both the source and destination folders; the filing stays pending",
+      ),
+    );
+    return "deferred";
+  }
+  if (refound.k === "found" && refound.place === "destination") {
+    const reopened = await completeRefound(deps, p, refound.locator, special);
+    return reopened ? "reopened" : "done";
+  }
+  if (refound.k === "found" && refound.place === "source") {
+    let matched = false;
+    await fencedLiveGroup(deps, async (r) => {
+      await r.updateLocator(p.messageId, refound.locator);
+      matched = await r.completeFolderState(p.messageId, {
+        expectDesiredFolder: p.desiredFolder,
+        observedFolder: refound.locator.folder,
+        lastSetBy: "us",
+        physicalObservation: true,
+      });
+      if (matched) {
+        await recordFilingFailure(
+          r,
+          accountId,
+          p,
+          p.physical,
+          "stale_locator",
+          "the letter was re-found at its source, but the move still needs another attempt",
+        );
+      }
+    });
+    if (!matched) return "unhandled";
+    log?.info("reconcile_locator_refound", {
+      mailboxId,
+      accountId,
+      messageId: p.messageId,
+      fromFolder: folderLabel(p.nativeLocator!.folder),
+      toFolder: folderLabel(refound.locator.folder),
+      reason:
+        "the filing was found by Message-ID under the source folder's live UIDVALIDITY; " +
+        "its locator was repaired and the move is deferred with backoff",
+    });
+    return "deferred";
+  }
+  if (
+    refound.k === "absent" &&
+    (p.serverMissing === true || (await repo.primaryInstanceVanished(p.messageId)))
+  ) {
+    const closed = await fencedLiveGroup(deps, (r) =>
+      voidGoneFiling(r, accountId, mailboxId, p, special, true, false),
+    );
+    if (closed) return "done";
+  }
+  return "unhandled";
+}
+
 /**
  * One failed filing, recorded in the repo it is handed (every caller is already fenced): the audit
  * row with the error and the attempt, and the schedule on the ladder with its class. The row stays
@@ -3654,6 +3831,16 @@ async function fileOne(
       // record under it: re-pointed, the row is due again and the caller re-kicks.
       const stale = !err.absent && err.liveEpoch !== null;
       if (stale && await relocateToLiveEpoch(deps, p, err)) return true;
+      // The copy may have moved before the next folder walk recorded its new locator. Re-find it
+      // by Message-ID in the source and destination before blaming the mail server. A destination
+      // hit completes the move now. A source hit updates the locator and leaves the row due for the
+      // next turn, so a UIDVALIDITY reset costs one quick re-read rather than the six-hour ladder.
+      if ((stale || err.absent) && canRefindFiling(p, special)) {
+        const repair = await repairRefoundFiling(deps, p, special, await refindFilingWithinBudget(deps, p, refind));
+        if (repair === "done") return false;
+        if (repair === "reopened") return true;
+        if (repair === "deferred") return false;
+      }
       // Already moved (crash between IMAP move and DB update) → leave pending; the next
       // changesSince adopts it. Expunged outright → nothing will ever adopt it; see
       // voidGoneFiling for how the two are told apart. A delete's letter is looked for in Trash
