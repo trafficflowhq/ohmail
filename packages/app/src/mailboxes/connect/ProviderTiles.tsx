@@ -35,12 +35,16 @@ export function ProviderTiles({
   const [bridge, setBridge] = useState(false);
   const open = bridge || form.bridged;
   const chosen = form.preset?.id ?? null;
+  const presets = [
+    ...form.presets.filter((preset) => !preset.manual),
+    ...form.presets.filter((preset) => preset.manual),
+  ];
   return (
     <div ref={ref} className="mbx-connect-part">
       <ChoiceTiles
         label={picker("label")}
         options={[
-          ...form.presets.map((preset) => ({
+          ...presets.map((preset) => ({
             value: preset.id,
             label:
               onPick && preset.manual

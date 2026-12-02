@@ -1,3 +1,3 @@
-### Connect Outlook from Mailboxes Settings on the web
+### Microsoft device sign-in stays in setup
 
-Self-hosted servers with Microsoft device sign-in enabled can connect an Outlook mailbox using a code. Return to Mailboxes after reloading the tab to continue the sign-in.
+On a self-hosted server without its own Microsoft application registration, choose Microsoft while adding a mailbox. ohmail keeps the short code and its polling on the setup screen, including after a reload, until the mailbox connects or the person stops waiting.

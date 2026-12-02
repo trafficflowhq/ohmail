@@ -122,7 +122,7 @@ function opened(value: unknown): unknown {
 }
 
 export interface Call {
-  readonly verb: "probe" | "connect" | "edit" | "discover" | "ways" | "start" | "begin" | "stop";
+  readonly verb: "probe" | "connect" | "edit" | "discover" | "ways" | "start" | "begin" | "stop" | "resume";
   /** What was sent, seals opened. */
   readonly sent: unknown;
   /** The same with seals as they print, to read a body's keys in their order. */
@@ -138,6 +138,8 @@ export interface DoorScript {
   start?: Later<Answered<"leaving" | "retired">>[];
   returned?: SignInReturn | null;
   code?: boolean;
+  /** The shell holds a sign-in by code from before a reload: `resume` puts it on the live signal. */
+  kept?: CodeCeremony;
   discover?: unknown | "none";
   localServerWait?: boolean;
 }
@@ -179,7 +181,18 @@ export function fakeDoor(script: DoorScript = {}) {
                   return Promise.resolve({ ok: true, value: null });
                 },
                 live,
-                stop: () => note("stop", null),
+                stop: () => {
+                  note("stop", null);
+                  live.set(null);
+                },
+                ...(script.kept
+                  ? {
+                      resume: () => {
+                        note("resume", null);
+                        if (live.read() === null) live.set(script.kept!);
+                      },
+                    }
+                  : {}),
               }
             : NONE,
         };
