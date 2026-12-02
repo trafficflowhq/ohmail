@@ -3,7 +3,7 @@
 /**
  * THE LETTERS OHMAIL FILED TO SPAM FOR CLAIMING A COMPANY — the Screener's one quiet line (owner,
  * 2026-11-09). Read through the engine (`GET /screener/auto-filed`) at mount, after a Put back and
- * whenever Spam's letters change (the organizer filed one), never mirrored; only `impersonation` filings newer than this device's mark count. OK records
+ * whenever Spam's letters change (the organizer filed one), never mirrored; only `impersonation` filings newer than this device's mark count. A visible review press records
  * the newest as seen on this device, and a refused storage keeps it for the session. Put back returns
  * letters to the Screener for good. One line per batch, no toast.
  */
@@ -32,8 +32,8 @@ export interface ImpersonationFiledNotice {
   /** What the last Put back answered when it did not simply take the letters back. */
   said: "requested" | "failed" | null;
   putBack: (ids: readonly string[]) => void;
-  /** OK: the line goes until a newer filing. */
-  acknowledge: () => void;
+  /** Records the current filings as seen after the rendered notice receives a visible review press. */
+  markSeen: () => void;
 }
 
 /** The device's mark, or `""` when there is none or storage cannot be read. */
@@ -50,6 +50,10 @@ export function readImpersonationSeen(scope: StorageScope): string {
 /** The filings the line counts: impersonations filed after the mark (ISO instants compare as text). */
 export function unseenImpersonations(items: readonly AutoFiledItemWire[], seen: string): AutoFiledItemWire[] {
   return items.filter((i) => i.why === "impersonation" && i.filedAt > seen);
+}
+
+function newestSeen(items: readonly AutoFiledItemWire[], seen: string): string {
+  return items.reduce((mark, item) => (item.filedAt > mark ? item.filedAt : mark), seen);
 }
 
 /**
@@ -70,18 +74,22 @@ export function spamLettersMark(rows: readonly { held: readonly { id: string }[]
 }
 
 /**
- * The proved Spam filings and the separate unacknowledged notice. Acknowledging a notice does
+ * The proved Spam filings and the separate unacknowledged notice. Marking a notice seen does
  * not change how its mail arrived. `spamMark` is {@link spamLettersMark} of the Spam shelf.
  */
 export function useImpersonationFiled(
-  engine: OhmailEngine, blocked: boolean, spamMark: string, scope: StorageScope,
+  engine: OhmailEngine,
+  blocked: boolean,
+  spamMark: string,
+  scope: StorageScope,
 ): { notice: ImpersonationFiledNotice | null; autoFiledSpam: ReadonlySet<string> } {
   const owner = useRef(usePinnedScope(scope));
   const [page, setPage] = useState<{ engine: OhmailEngine; items: AutoFiledItemWire[] } | null>(null);
   const items = page?.engine === engine ? page.items : null;
-  const autoFiledSpam = useMemo(() => new Set(
-    items?.filter((item) => item.to === FOLDER_OF_VIEW.spam).map((item) => item.messageId),
-  ), [items]);
+  const autoFiledSpam = useMemo(
+    () => new Set(items?.filter((item) => item.to === FOLDER_OF_VIEW.spam).map((item) => item.messageId)),
+    [items],
+  );
   const [seen, setSeen] = useState<string>(() => readImpersonationSeen(owner.current));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,7 +97,9 @@ export function useImpersonationFiled(
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; };
+    return () => {
+      alive.current = false;
+    };
   }, []);
   // Asked at mount, after each Put back and on each Spam change; no memoized closure holds this frame.
   const [asked, ask] = useReducer((n: number) => n + 1, 0);
@@ -98,48 +108,65 @@ export function useImpersonationFiled(
   useEffect(() => {
     const r = reading.current;
     r.engine = engine;
-    if (r.busy) { r.again = true; return; }
+    if (r.busy) {
+      r.again = true;
+      return;
+    }
     const read = (): void => {
       const from = r.engine;
       r.busy = true;
       r.again = false;
       // A door that cannot say leaves the state alone: no render for an answer that changes nothing.
-      void from.autoFiled().then((page) => {
-        if (alive.current && page !== null && r.engine === from) setPage({ engine: from, items: page.items });
-      }).finally(() => {
-        r.busy = false;
-        if (r.again && alive.current) read();
-      });
+      void from
+        .autoFiled()
+        .then((page) => {
+          if (alive.current && page !== null && r.engine === from)
+            setPage({ engine: from, items: page.items });
+        })
+        .finally(() => {
+          r.busy = false;
+          if (r.again && alive.current) read();
+        });
     };
     read();
   }, [engine, asked, spamMark]);
 
+  const unseen = useMemo(
+    () => (items === null || blocked ? [] : unseenImpersonations(items, seen)),
+    [blocked, items, seen],
+  );
   if (items === null || blocked) return { notice: null, autoFiledSpam };
-  const unseen = unseenImpersonations(items, seen);
-  if (unseen.length === 0) return { notice: null, autoFiledSpam };
+  const shown = open ? items.filter((item) => item.why === "impersonation") : unseen;
+  if (shown.length === 0) return { notice: null, autoFiledSpam };
 
   const putBack = (ids: readonly string[]): void => {
     if (busy) return;
     setBusy(true);
     setSaid(null);
-    void engine.putBackAutoFiled(ids)
+    void engine
+      .putBackAutoFiled(ids)
       .then((r) => {
         if (!alive.current) return;
         if (r.putBack.length === 0 && r.requested.length > 0) setSaid("requested");
         ask();
       })
-      .catch(() => { if (alive.current) setSaid("failed"); })
-      .finally(() => { if (alive.current) setBusy(false); });
+      .catch(() => {
+        if (alive.current) setSaid("failed");
+      })
+      .finally(() => {
+        if (alive.current) setBusy(false);
+      });
   };
-  const acknowledge = (): void => {
-    const newest = unseen.reduce((m, i) => (i.filedAt > m ? i.filedAt : m), seen);
+  const toggle = (): void => {
+    setOpen((current) => !current);
+  };
+  const markSeen = (): void => {
+    const newest = newestSeen(unseen, seen);
     setSeen(newest);
-    setOpen(false);
-    // A refused jar is announced once by the door itself; the mark still holds for this session.
     durableSet(impersonationSeenKey(owner.current), newest, "screener.impersonationSeen");
   };
   return {
     autoFiledSpam,
-    notice: { items: unseen, open, toggle: () => setOpen((o) => !o), busy, said, putBack, acknowledge },
+    notice: { items: shown, open, toggle, busy, said, putBack, markSeen },
   };
 }

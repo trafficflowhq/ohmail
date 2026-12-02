@@ -81,6 +81,8 @@ export interface RowProps {
   subject: ReactNode;
   /** The first words of the letter. */
   preview?: string;
+  /** Let a long preview wrap instead of using the list's one-line ellipsis. */
+  previewWrap?: boolean;
   /** When it arrived, as it is printed. */
   when?: string;
   /** What a pointer reads on the time: the same instant in the form not on screen. */
@@ -248,6 +250,7 @@ export function Row(props: RowProps) {
       data-leaving={slotted ? undefined : leaving}
       data-receded={props.receded ? "" : undefined}
       data-own={own ? "" : undefined}
+      data-preview-wrap={props.previewWrap ? "" : undefined}
       data-tick={tick ? "" : undefined}
       data-swipe-right={props.swipe?.right ? "" : undefined}
       data-swiping={swipe.moving ? "" : undefined}

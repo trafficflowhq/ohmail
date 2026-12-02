@@ -13,7 +13,7 @@ import { act, installShellEnv, mailbox, mountShell, teardownShellEnv, tick } fro
 /**
  * "N LETTERS THAT CLAIMED TO BE A COMPANY WENT TO SPAM" — the Screener's one quiet line (owner,
  * 2026-11-09). The organizer files such a letter on its own; the person sees it here, with each
- * letter's reason and Put back, and OK lets the line go on this device until the next filing. A
+ * letter's reason and Put back, and the quiet line marks itself seen on this device until the next filing. A
  * filing for any other reason is not this line's, and a door that cannot say draws nothing.
  */
 
@@ -87,6 +87,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   installShellEnv();
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   window.localStorage.clear();
   seq = 0;
   filed = [PHISH, ACT];
@@ -132,9 +133,9 @@ async function remount(engine: OhmailEngine, scope = ACCOUNT) {
 }
 
 const TITLE = "1 letter that claimed to be a company went to Spam";
-const lead = () => within(host).queryAllByRole("status")
-  .find((status) => /letters? that claimed to be a company went to Spam/.test(status.textContent ?? ""))
-  ?.querySelector("b") ?? null;
+const lead = () => within(host).queryByRole("button", {
+  name: /letters? that claimed to be a company went to Spam/,
+});
 const button = (name: string) => within(host).getByRole("button", { name });
 const review = () => within(document.body).getByRole("dialog", { name: TITLE });
 
@@ -148,9 +149,10 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     await remount(await engineWith(true));
     expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
     expect(lead()?.parentElement?.textContent ?? "").not.toContain("deals@shop.example");
-    await press(button("Review"));
+    await press(button(TITLE));
     const text = review().textContent ?? "";
-    expect(text).toContain("billing@hosting-renewals.example · Erinnerung: Zahlungsinformationen");
+    expect(text).toContain("billing@hosting-renewals.example");
+    expect(text).toContain("Erinnerung: Zahlungsinformationen");
     expect(text).toContain("This message claims to be from Metanet, but hosting-renewals.example isn't one of Metanet's addresses.");
     await press(within(review()).getByRole("button", { name: "Put back" }));
     expect(undone).toEqual([["p1"]]);
@@ -160,9 +162,15 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
   it("OK lets the line go on this device until a newer filing", async () => {
     const engine = await engineWith(true);
     await mount(engine);
-    await press(button("OK"));
-    expect(lead()).toBeNull();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    await tick(5000);
+    expect(lead(), "a hidden Screener lost the filing line").not.toBeNull();
+    expect(localStorage.getItem(impersonationSeenKey(ACCOUNT))).toBeNull();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await press(button(TITLE));
     expect(localStorage.getItem(impersonationSeenKey(ACCOUNT))).toBe(PHISH.filedAt);
+    await press(within(review()).getByRole("button", { name: "Hide" }));
+    expect(lead(), "closing the seen review left its line behind").toBeNull();
     const manual = held("manual", "manual@elsewhere.invalid", "ohmail/Quarantine");
     filed = [...filed, { ...ACT, messageId: manual.id, from: manual.from.address }];
     incoming = [
@@ -177,10 +185,10 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     expect(spam.getByRole("option", { name: /Subject p1/ }).textContent).toContain("Auto-detected");
     expect(spam.getByRole("option", { name: /Subject a1/ }).textContent).toContain("Auto-detected");
     expect(spam.getByRole("option", { name: /Subject manual/ }).textContent).not.toContain("Auto-detected");
-    await remount(await engineWith(true));
-    expect(lead(), "an acknowledged filing came back").toBeNull();
+    await remount(engine);
+    expect(lead(), "the same letters returned after the next visit").toBeNull();
     filed = [...filed, { ...PHISH, messageId: "p2", filedAt: "2026-11-09T11:45:00.000Z" }];
-    await remount(await engineWith(true));
+    await remount(engine);
     expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
   });
 
@@ -193,8 +201,9 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     incoming = [created(held("p1", PHISH.from!, "ohmail/Quarantine"))];
     await pull(engine);
     expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
-    await press(button("Review"));
-    expect(review().textContent ?? "").toContain("billing@hosting-renewals.example · Erinnerung: Zahlungsinformationen");
+    await press(button(TITLE));
+    expect(review().textContent ?? "").toContain("billing@hosting-renewals.example");
+    expect(review().textContent ?? "").toContain("Erinnerung: Zahlungsinformationen");
     expect(undone).toEqual([]);
     await press(within(review()).getByRole("button", { name: "Put back" }));
     expect(undone).toEqual([["p1"]]);
@@ -241,7 +250,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     try {
       await mount(await engineWith(true), A);
       setStorageOwner(B);
-      await press(button("OK"));
+      await press(button(TITLE));
       expect(localStorage.getItem(impersonationSeenKey(A)), "the mark was not kept for its own mount").toBe(PHISH.filedAt);
       expect(localStorage.getItem(impersonationSeenKey(B)), "another mailbox's mark was written").toBeNull();
       await remount(await engineWith(true), B);
