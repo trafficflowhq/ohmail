@@ -124,13 +124,15 @@ const oauth = mailbox("mb-oauth", {
 });
 const healthyOauth = mailbox("mb-healthy-oauth", { authKind: "oauth" });
 const available = () => json({ available: true, device: false });
+/* Only a row's sign-in form reads the door: the pane has no separate "Connect Outlook" button left to arm. */
 const availabilityRead = [{ method: "GET", path: `${microsoft}/availability` }];
 
 describe("the Outlook door is gated on the deployment's capability, not shown then withdrawn", () => {
   it("hides an oauth row's Reconnect when the door is shut — and offers no Edit in its place", async () => {
     const view = await mountedMailboxes(() => json({ available: false, device: false }), [oauth]);
+    expect(view.reads).toEqual([]);
     await view.open(oauth);
-    expect(view.reads).toEqual([...availabilityRead, ...availabilityRead]);
+    expect(view.reads).toEqual(availabilityRead);
     expect(view.pane.queryByRole("button", { name: copy.oauthReconnect })).toBeNull();
     expect(view.pane.queryByRole("button", { name: copy.edit })).toBeNull();
     expect(view.writes).toEqual([]);
@@ -148,9 +150,9 @@ describe("an OAUTH row offers a name edit, and NOT the password form", () => {
       () => held.then((response) => response.clone()),
       [other, healthyOauth],
     );
-    expect(reads).toEqual(availabilityRead);
+    expect(reads).toEqual([]);
     await open(healthyOauth);
-    expect(reads).toEqual(availabilityRead);
+    expect(reads).toEqual([]);
     expect(pane.queryByRole("button", { name: copy.oauthReconnect })).toBeNull();
     await act(async () => {
       allow(available());
@@ -170,9 +172,9 @@ describe("an OAUTH row offers a reconnect, and NOT the password form", () => {
     const other = { ...oauth, id: "mb-other", address: ["other", "example.invalid"].join("@") };
     const { pane, reads, writes, open } = await mountedMailboxes(() => held.then((response) => response.clone()), [other, oauth]);
     const origin = window.location.href;
-    expect(reads).toEqual(availabilityRead);
+    expect(reads).toEqual([]);
     await open(oauth);
-    expect(reads).toEqual([...availabilityRead, ...availabilityRead]);
+    expect(reads).toEqual(availabilityRead);
     expect(pane.queryByRole("button", { name: copy.oauthReconnect })).toBeNull();
     await act(async () => {
       allow(available());

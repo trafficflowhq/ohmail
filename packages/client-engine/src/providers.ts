@@ -4,9 +4,8 @@
  * sources, so the list lives in the one package every client imports; the
  * web shell re-exports it. It is exactly `messages/en.json` → `providers`,
  * same order plus the generic IMAP entry (a parity check bites both ways).
- * Every `note` is the app-password path, written to be true today. OAuth is
- * Microsoft-only and gated live by `GET …/oauth/microsoft/availability` —
- * no button that cannot work; Gmail stays app-password only.
+ * Every `note` is the app-password path, written to be true today. Google and Microsoft sign-in
+ * are offered by the shared connect flow when the deployment has the corresponding OAuth door.
  *
  * A LEAF: this file imports nothing, and it is an entry of its own,
  * `@ohmail/client-engine/providers`, where the connect form takes it. So a

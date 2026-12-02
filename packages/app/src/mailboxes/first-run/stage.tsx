@@ -16,7 +16,7 @@ import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import type { PaneProps, Route, StageEntry } from "../../frame/contract.js";
 import { useFrame } from "../../frame/index.js";
 import { fragmentOf } from "../../frame/route.js";
-import { NONE } from "../../host/index.js";
+import { confirmedAccountForScope, NONE } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
 import { Ai, Provider } from "./Ai.js";
 import { Consent } from "./Consent.js";
@@ -104,9 +104,6 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
   const { host, commands } = useFrame();
   const { how, word, list } = runWordsOf(route);
   const wire = host.wires.connect;
-  const code = wire === NONE || wire.signIn === NONE ? NONE : wire.signIn.code;
-  const mailboxes = { place: "settings", sub: "mailboxes" } as const;
-  const handoff = how === "add" && code !== NONE && code.resume !== undefined;
   const run = useFirstRun({
     verbs,
     door,
@@ -116,7 +113,7 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
     list,
     factor: slots.factor !== NONE,
     /* Leaving hands the route back to the app behind the stage. */
-    leave: () => commands.go(handoff && word === null ? mailboxes : { place: route.place }),
+    leave: () => commands.go({ place: route.place }),
     /* The run's mailbox is written into its address: a REPLACE for the row an add just made (Back must not walk into
        a form for a mailbox that now exists), a step of history for one the person chose. */
     name: (id: MailboxId, mode: "replace" | "push") => {
@@ -158,7 +155,7 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
     service: host.capabilities.service,
     slots,
     connect: wire,
-    ...(handoff ? { onCodeStarted: () => commands.go(mailboxes, { replace: true }) } : {}),
+    deviceReady: confirmedAccountForScope(host) !== null,
   };
   return (
     <div

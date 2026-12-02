@@ -32,7 +32,7 @@ export function SignInWay({
           {form.busy === "signIn" ? working : press}
         </Button>
         {secondWay ? (
-          <Button kind={google ? "two" : "quiet"} onPress={form.byPassword}>
+          <Button kind="two" onPress={form.byPassword}>
             {words(google ? "googleUseAppPassword" : "microsoftUseAppPassword")}
           </Button>
         ) : null}

@@ -2511,7 +2511,7 @@ export const mailboxes = {
   /**
    * IS THE OUTLOOK DOOR ARMED ON THIS DEPLOYMENT — a boolean, and NOTHING about the registration.
    *
-   * The pane reads this before it renders "Connect Outlook" (and the per-row "Reconnect Microsoft"),
+   * The pane reads this before it renders the per-row "Reconnect Microsoft" action,
    * so a deployment whose operator has not finished setting the Entra application up shows no button
    * that would then answer 503. The server resolves availability from the SAME `resolveOAuthProviderConfig`
    * the admin console and `…/start` use — but returns only `available`: the client id, the tenant and

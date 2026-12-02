@@ -94,7 +94,7 @@ export function MailboxStep(props: StepProps): ReactNode {
 }
 
 /** The form itself. It is its own form, so the step around it is none; its press is the step's forward verb. */
-function Connect({ run, say, slots, connect, onCodeStarted }: StepProps): ReactNode {
+function Connect({ run, say, slots, connect, deviceReady, onCodeStarted }: StepProps): ReactNode {
   const locale = useLocale();
   const { commands } = useFrame();
   const onDone = (result: ConnectResult): void => {
@@ -113,6 +113,7 @@ function Connect({ run, say, slots, connect, onCodeStarted }: StepProps): ReactN
     <ConnectForm
       ask={{
         purpose: { kind: run.add ? "add" : "firstRun" },
+        deviceReady,
         onDone,
         setup: { restart: run.acts.restart, close: () => run.setConfirm("cancel") },
         ...(onCodeStarted ? { onCodeStarted } : {}),
@@ -166,7 +167,7 @@ function Connect({ run, say, slots, connect, onCodeStarted }: StepProps): ReactN
             {choosing ? (
               <Sentence size="xl" level={1}>
                 {say(run.add ? "onboarding.providerAnother" : "onboarding.providerFirst")}{" "}
-                <span className="oh-nowrap">
+                <span className="oh-nowrap mbx-run-provider">
                   {providerBlank}
                   <Dot kind="hot" />
                 </span>
