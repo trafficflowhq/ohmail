@@ -219,17 +219,30 @@ jobs:
             echo "Nothing was read or touched. Dispatch it on the tag: gh workflow run release-feeds.yml --ref $RELEASE_TAG -f tag=$RELEASE_TAG" >&2
             exit 1
           fi
-          # A page promoted by hand is the refence job's to read. This job touches nothing on it.
-          if [ "${RELEASE_ACTION:-}" = released ]; then
-            echo "fence=hand-promotion" >> "$GITHUB_OUTPUT"
-            echo "$RELEASE_TAG was turned into a release: the refence job reads its feeds; nothing here moves a flag."
-            exit 0
-          fi
           # A verify-only run writes nothing anywhere, and that starts here: the one job with the
           # scope to move a flag is also the first to say it is not going to.
           if [ "${VERIFY_ONLY:-false}" = true ]; then
             echo "fence=verify-only" >> "$GITHUB_OUTPUT"
             echo "verify-only: this run checks $RELEASE_TAG's installers against the build that made them, and stops."
+            exit 0
+          fi
+          # An older stable release is not the address clients use. Its feeds must stay on the
+          # newest desktop release, so fencing it would strand the newer release behind the
+          # /releases/latest read-back below. Leave the page and its feeds untouched.
+          NEWEST_TAG="$(gh release list --repo "$REPO" --limit 1000 --json tagName,isDraft | jq -er '
+            map(select(.isDraft == false and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))))
+            | sort_by(.tagName | ltrimstr("v") | split(".") | map(tonumber))
+            | .[-1].tagName // empty
+          ')"
+          if [ "$RELEASE_TAG" != "$NEWEST_TAG" ]; then
+            echo "fence=older-release" >> "$GITHUB_OUTPUT"
+            echo "older release: not fenced, feeds untouched"
+            exit 0
+          fi
+          # A page promoted by hand is the refence job's to read. This job touches nothing on it.
+          if [ "${RELEASE_ACTION:-}" = released ]; then
+            echo "fence=hand-promotion" >> "$GITHUB_OUTPUT"
+            echo "$RELEASE_TAG was turned into a release: the refence job reads its feeds; nothing here moves a flag."
             exit 0
           fi
           # ── THE STATE IS READ, OR THIS RUN STOPS BEFORE ANY FLAG MOVES ───
@@ -305,7 +318,7 @@ jobs:
     # on purpose and always runs. The two jobs below carry one `if:` each, for the
     # verify-only dispatch alone; a skipped `needs:` is what skips them otherwise. A hand
     # promotion (`released`) runs none of the three: it is read by the refence job alone.
-    if: (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')) && github.event.action != 'released'
+    if: (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')) && github.event.action != 'released' && needs.fence.outputs.fence != 'older-release'
     # macOS, because the app's Info.plist is read with PlistBuddy here and
     # Sparkle's sign_update is a macOS binary in the job below.
     runs-on: macos-15
@@ -1872,7 +1885,7 @@ jobs:
   refence:
     name: read a release promoted by hand, and fence it again without its feeds
     needs: fence
-    if: github.event_name == 'release' && github.event.action == 'released'
+    if: github.event_name == 'release' && github.event.action == 'released' && needs.fence.outputs.fence != 'older-release'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
