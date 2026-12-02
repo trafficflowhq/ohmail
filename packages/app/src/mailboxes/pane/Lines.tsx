@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { RefusalLine } from "@ohmail/ui/base";
+import { RefusalLine, RowsShape } from "@ohmail/ui/base";
 import { SettingNote } from "@ohmail/ui/mail";
 import type { PaneModel } from "@ohmail/app-logic/mailboxes/pane/use-pane";
 import { lineOf } from "@ohmail/app-logic/mailboxes/pane/lines";
@@ -42,7 +42,7 @@ export function PaneLines({
   const trying = gated.state.at === "trying" ? gated.state.act : null;
   return (
     <>
-      {rows === null && list.refused === null ? <SettingNote>{say({ key: "loading" })}</SettingNote> : null}
+      {rows === null && list.refused === null ? <RowsShape within rows={4} /> : null}
       {rows !== null && rows.length === 0 && !list.behind ? (
         <SettingNote>{say({ key: "noneYet" })}</SettingNote>
       ) : null}

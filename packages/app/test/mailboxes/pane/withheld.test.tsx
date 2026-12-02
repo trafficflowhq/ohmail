@@ -47,6 +47,29 @@ describe("the capability decides what the pane offers", () => {
     expect(named(M.remove)).toHaveLength(2);
     expect(named(M.connect)).toHaveLength(1);
     expect(named(M.setupAgain)).toHaveLength(1);
+    expect(named(M.oauthReconnect)).toHaveLength(0);
+  });
+
+  it("only offers Microsoft reconnect when the OAuth sign-in needs renewing", async () => {
+    const pane = fakePane({
+      list: [
+        ok([
+          row("mbx-a", A, {
+            authKind: "oauth",
+            provider: "microsoft",
+            status: "error",
+            errorCode: "auth",
+          }),
+        ]),
+      ],
+      allowance: [ok({ emailVerified: true, access: null })],
+    });
+    const door = fakeDoor({ ways: { microsoft: { redirect: true, device: false } } });
+    drawPane(pane.wire, { capability: "here", connect: door.door });
+    await settle();
+    open(A);
+    await settle();
+    expect(named(M.oauthReconnect)).toHaveLength(1);
   });
 
   it("resyncAndOut: no control named edit, remove or connect is in the tree; the re-sync and the way out are", async () => {

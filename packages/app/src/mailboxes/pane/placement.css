@@ -8,6 +8,11 @@
   min-width: 0;
 }
 
+/* The filings heading is a programmatic scroll target, not an interactive control. */
+.mbx-filings-title:focus {
+  outline: none;
+}
+
 /* A row's verbs and a confirmation's answers: a row that wraps. */
 .mbx-pane-acts {
   display: flex;

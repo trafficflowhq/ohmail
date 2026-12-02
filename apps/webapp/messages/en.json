@@ -6297,7 +6297,7 @@
     "waitingValue": "{count} for {folder}",
     "waitingSince": "Waiting since {since}.",
     "group": "{count, plural, one {1 message waits} other {# messages wait}} to be filed into {folder} since {since}",
-    "why": "Why: {reasons}",
+    "why": "Why: {reasons}.",
     "reasonCounted": "{reason} ({count})",
     "next": "Next try at {at}.",
     "at": "{count, plural, one {It is} other {They are}} in {at} on your mail server.",
