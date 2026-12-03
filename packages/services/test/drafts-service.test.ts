@@ -115,6 +115,26 @@ describe("DraftsService — manual CRUD", () => {
 });
 
 describe("DraftsService — emits `draft` changes visible in /sync (no-tombstone proof)", () => {
+  it("carries the picked filenames to a second editor until they are removed", async () => {
+    const { ctxA, ctxB, mbA } = await setup();
+    const names = ["notes.txt", "notes.txt", "sketch.png"];
+    const { draft, seq } = await svc.create(ctxA, { mailboxId: mbA, subject: "Hello", attachmentNames: names });
+    expect(draft.attachmentNames).toEqual(names);
+    await expect(svc.get(ctxB, draft.id)).rejects.toMatchObject({ httpStatus: 404 });
+
+    const { draft: edited } = await svc.update(ctxA, draft.id, { body: "New words" });
+    expect(edited.attachmentNames).toEqual(names);
+    const { draft: cleared } = await svc.update(ctxA, draft.id, { attachmentNames: [] });
+    expect(cleared.contentRevision).not.toBe(edited.contentRevision);
+    await expect(svc.update(ctxA, draft.id, { attachmentNames: names }, { ifContentRevision: edited.contentRevision }))
+      .rejects.toMatchObject({ code: "draft_changed" });
+
+    const afterCreate = await sync.getChanges(ctxA, { since: sync.encodeCursor(BigInt(seq)) });
+    expect(afterCreate.changes.updates.find((change) => change.id === draft.id)?.entity)
+      .toMatchObject({ attachmentNames: [] });
+    expect((await svc.get(ctxA, draft.id)).attachmentNames).toEqual([]);
+  });
+
   it("a created draft surfaces in /sync creates as a live entity — NOT a delete tombstone", async () => {
     const { ctxA, mbA } = await setup();
     const { draft } = await svc.create(ctxA, { mailboxId: mbA, subject: "Hello", body: "Body" });

@@ -1,4 +1,5 @@
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
+import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   carryBinding, claimIdempotencyKey, drafts, mailboxes, messages, outboundSends, recordChange, recordChanges, settleIdempotencyKey,
@@ -28,6 +29,14 @@ import { SEND_MAX_RECIPIENTS, SEND_STALE_AFTER_MS, forwardPartsList, readForward
  * endings use (`send_phases`), so one log read shows both ways a send can finish.
  */
 const resolveLog = createLogger({ service: "send" });
+
+function readAttachmentNames(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > SEND_MAX_ATTACHMENT_PARTS
+    || value.some((name) => typeof name !== "string" || name.length === 0 || name.length > 255 || name.includes("\0"))) {
+    throw new ServiceError("validation_failed", 400, "Invalid draft attachment names.");
+  }
+  return value;
+}
 
 /**
  * For `create`: claim the idempotency row INSIDE the transaction that writes the draft.
@@ -204,12 +213,13 @@ export class DraftsService {
     this.refuseReplyAndForward(body.inReplyToMessageId ?? null, forwardOf);
     const forwardParts = body.forwardParts == null ? null : readForwardParts(body.forwardParts, forwardOf)!.sort();
     const forwardSources = readDraftForwardSources(body.forwardSources) ?? null;
+    const attachmentNames = body.attachmentNames === undefined ? null : readAttachmentNames(body.attachmentNames);
     this.refuseThreadedSources(body.inReplyToMessageId ?? null, forwardOf, forwardSources);
     const replyAlternate = this.validReplyAlternate(body.replyAlternate) ?? null;
     return {
       replyAlternate,
       mailboxId, threadId: body.threadId ?? null, inReplyToMessageId: body.inReplyToMessageId ?? null,
-      forwardOfMessageId: forwardOf, forwardParts, forwardSources, subject, body: text, html, to, cc, bcc,
+      forwardOfMessageId: forwardOf, forwardParts, forwardSources, attachmentNames, subject, body: text, html, to, cc, bcc,
       rationale: body.rationale ?? null,
     };
   }
@@ -412,6 +422,7 @@ export class DraftsService {
     const incomingAlternate = this.validReplyAlternate(patch.replyAlternate);
     const sources = readDraftForwardSources(patch.forwardSources);
     if (sources !== undefined) set.forwardSources = sources;
+    if (patch.attachmentNames !== undefined) set.attachmentNames = readAttachmentNames(patch.attachmentNames);
 
     const seq = await asTx(ctx).transaction(async (tx) => {
       // A reply target moves FIRST, before the draft row is written: the FK check on the new
@@ -443,6 +454,7 @@ export class DraftsService {
         id: drafts.id, inReplyToMessageId: drafts.inReplyToMessageId,
         forwardOfMessageId: drafts.forwardOfMessageId, forwardParts: drafts.forwardParts,
         forwardSources: drafts.forwardSources, replyAlternate: drafts.replyAlternate,
+        attachmentNames: drafts.attachmentNames,
         sendAt: drafts.sendAt, mailboxId: drafts.mailboxId, status: drafts.status, sendKey: drafts.sendKey,
         subject: drafts.subject, body: drafts.body, html: drafts.html, to: drafts.to, cc: drafts.cc, bcc: drafts.bcc,
       }).from(drafts)

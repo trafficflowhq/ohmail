@@ -20,6 +20,7 @@ import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { act, DraftServer, mountShell, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
 import { composeSend, letter } from "./_handoff-steps.js";
+import { typeInto } from "./fixtures/rich-editor-driver.js";
 
 const OWNER = "account-closed-tab";
 const D = "saved-letter";
@@ -35,6 +36,11 @@ const tab = (name: string): void => {
 const form = async () => within(await screen.findByRole("region", { name: messages.write.letter }));
 const bodyText = async (): Promise<string> =>
   (await form()).getByRole("textbox", { name: messages.write.text }).textContent ?? "";
+/** The editor's text as it stands now, for `waitFor`'s synchronous predicate. */
+const bodyNow = (): string | null => {
+  const region = screen.queryByRole("region", { name: messages.write.letter });
+  return region === null ? null : within(region).queryByRole("textbox", { name: messages.write.text })?.textContent ?? null;
+};
 const pause = async (ms: number): Promise<void> => {
   await act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 };
@@ -96,7 +102,7 @@ describe("a closed tab's newer words, when this tab ends the saved draft", () =>
   ] as const)("%s here: the next tab offers the %s", async (end, _, alternate) => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("tab-b");
-    const shell = await mountShell("#/drafts", [], [], { server });
+    let shell = await mountShell("#/drafts", [], [], { server });
     const list = await screen.findByRole("listbox", { name: messages.drafts.title });
     anotherTabClosesWithNewerWords(server, alternate);
 
@@ -219,6 +225,163 @@ describe("a closed tab's copy of a version the row has moved past", () => {
     tab("tab-c");
     await mountShell("#/drafts", [], [], { server });
     await screen.findByRole("button", { name: messages.compose.restoreDraft }, { timeout: 5_000 });
+  }, 30_000);
+});
+
+describe("an open draft follows a newer saved row", () => {
+  const NEWER = `${WORDS} The red pencil is next to the map.`;
+  const NEWEST = `${NEWER} The blue folder is on the desk.`;
+  const saveNewer = (server: DraftServer): void => {
+    const row = server.rows.get(D)!;
+    server.answer({
+      kind: "draft_save", draftId: D, subject: SUBJECT, body: NEWER, html: null, to: row.to, cc: [], bcc: [],
+      ifContentRevision: row.contentRevision,
+    } as never);
+  };
+  const saveNewest = (server: DraftServer): void => {
+    const row = server.rows.get(D)!;
+    server.answer({
+      kind: "draft_save", draftId: D, subject: SUBJECT, body: NEWEST, html: null, to: row.to, cc: [], bcc: [],
+      ifContentRevision: row.contentRevision,
+    } as never);
+  };
+
+  it("reload-style row updates replace unchanged words in the open editor", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("second-browser");
+    let shell = await mountShell("#/drafts", [], [], { server });
+    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
+    expect(await bodyText()).toBe(WORDS);
+    await unmountAll();
+    shell = await mountShell("#/compose", [], [], { server });
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the reloaded editor");
+    const sentBeforeFollow = shell.sent.length;
+
+    saveNewer(server);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => bodyNow() === NEWER, "the newer saved words");
+    saveNewest(server);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => bodyNow() === NEWEST, "the second newer saved words");
+    await pause(2_200);
+    expect(await bodyText()).toBe(NEWEST);
+    expect(shell.sent.slice(sentBeforeFollow).filter((m) => m.kind === "draft_save")).toHaveLength(0);
+  }, 30_000);
+
+  it("keeps typing that happens while a newer body is being fetched", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("fetching-browser");
+    let shell = await mountShell("#/drafts", [], [], { server });
+    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
+    await unmountAll();
+    shell = await mountShell("#/compose", [], [], { server });
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the reloaded editor");
+
+    let calls = 0;
+    let resolveBody: ((body: unknown) => void) | undefined;
+    shell.engine.readDraftBody = async () => {
+      calls += 1;
+      return await new Promise((resolve) => { resolveBody = resolve; });
+    };
+    await shell.editElsewhere(D, { body: null });
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => calls === 1, "the delayed body read");
+    typeInto((await form()).getByRole("textbox", { name: messages.write.text }), `${WORDS} Typed while loading.`);
+    await pause(20);
+    const revision = shell.engine.confirmedDraft(D)?.contentRevision;
+    resolveBody?.({ body: `${WORDS} Newer saved words.`, html: null, contentRevision: revision });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(await bodyText()).toContain("Typed while loading.");
+  }, 30_000);
+
+  it("keeps local edits and says that a newer version exists", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("edited-browser");
+    const shell = await mountShell("#/drafts", [], [], { server });
+    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
+    typeInto((await form()).getByRole("textbox", { name: messages.write.text }), `${WORDS} My local note.`);
+    await pause(20);
+
+    saveNewer(server);
+    await act(async () => { await shell.engine.syncOnce(); });
+    expect(await bodyText()).toContain("My local note.");
+    expect(document.body.textContent).toContain("My local note.");
+  }, 30_000);
+
+  it("does not call its own save changed elsewhere when more is typed before the next sync", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("own-save-browser");
+    let shell = await mountShell("#/drafts", [], [], { server });
+    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
+    await unmountAll();
+    shell = await mountShell("#/compose", [], [], { server });
+    const subject = (await form()).getByRole("textbox", { name: messages.write.subject }) as HTMLTextAreaElement;
+    const setSubject = async (value: string): Promise<void> => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(subject, value);
+        subject.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await setSubject(`${SUBJECT}, first save`);
+    await waitFor(() => server.rows.get(D)?.subject === `${SUBJECT}, first save`, "this tab's own save", 200);
+    await setSubject(`${SUBJECT}, typed after the save`);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await pause(20);
+    // A notice row drops its sentence's closing full stop.
+    const says = (line: string | undefined): boolean =>
+      document.body.textContent?.includes((line ?? "\u0000").replace(/\.$/, "")) === true;
+    expect({
+      changed: says(messages.compose.changedElsewhere),
+      unsaved: says(messages.compose.changedElsewhereUnsaved),
+      subject: subject.value,
+      rows: server.rows.size,
+    }, "this tab's own save was called a change from elsewhere").toEqual({
+      changed: false, unsaved: false, subject: `${SUBJECT}, typed after the save`, rows: 1,
+    });
+  }, 30_000);
+
+  it("follows a later letter's newer saved words after a restored copy was discarded", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("recovered-browser");
+    anotherTabClosesWithNewerWords(server);
+    tab("fresh-browser");
+    const shell = await mountShell("#/drafts", [], [], { server });
+    await press(await screen.findByRole("button", { name: messages.compose.restoreDraft }), "restore the recovered copy");
+    await waitFor(() => bodyNow()?.includes(CORRECTION) === true, "the recovered editor");
+    await press((await form()).getByRole("button", { name: messages.write.discard }), "Discard");
+    await pause(UNDO_MS);
+    await waitFor(() => !server.rows.has(D), "the restored copy discarded", 200);
+
+    await act(async () => { window.location.hash = "#/compose"; });
+    const subject = (await form()).getByRole("textbox", { name: messages.write.subject }) as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(subject, "Seed order");
+      subject.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await waitFor(() => server.rows.size === 1, "the later letter saved", 200);
+    const later = [...server.rows.keys()][0]!;
+    await waitFor(() => shell.engine.confirmedDraft(later)?.subject === "Seed order", "the later letter mirrored", 200);
+    await act(async () => { window.location.hash = "#/drafts"; });
+    await screen.findByRole("listbox", { name: messages.drafts.title });
+    await act(async () => { window.location.hash = "#/compose"; });
+    await waitFor(() => (screen.queryByRole("textbox", { name: messages.write.subject }) as HTMLTextAreaElement | null)?.value === "Seed order",
+      "the later letter resumed");
+
+    const row = server.rows.get(later)!;
+    server.answer({
+      kind: "draft_save", draftId: later, subject: "Seed order", body: NEWER, html: null, to: row.to, cc: [], bcc: [],
+      ifContentRevision: row.contentRevision,
+    } as never);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => bodyNow() === NEWER, "the later letter's newer saved words");
   }, 30_000);
 });
 

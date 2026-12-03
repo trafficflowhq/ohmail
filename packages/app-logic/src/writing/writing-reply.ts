@@ -45,6 +45,10 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
     messageId: message.id,
     from: { ...from, domainMatched: false },
     saveRefused: compose.replySaveRefused,
+    // Files picked on another device, whose bytes are not here: a reply's and a forward's alike.
+    ...(compose.missingReplyFiles?.length
+      ? { missingFiles: { names: compose.missingReplyFiles, remove: compose.removeMissingReplyFiles } }
+      : {}),
   };
   if (mode === "forward") {
     const plan = forwardEnvelopePlan(compose.replyEnvelope, own);
@@ -89,11 +93,6 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
     send: sendStateFor(send, would),
     refusal: sendRefusal(send, would),
     held: compose.heldReplyRow(message.id),
-    ...(compose.missingReplyFiles?.length
-      ? {
-          missingFiles: { names: compose.missingReplyFiles, remove: compose.removeMissingReplyFiles },
-        }
-      : {}),
   };
 }
 

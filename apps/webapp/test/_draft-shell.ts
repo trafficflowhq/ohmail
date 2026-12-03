@@ -234,6 +234,7 @@ export class DraftServer {
         ...(m.mailboxId ? { mailboxId: m.mailboxId } : {}),
         ...(m.forwardOfMessageId !== undefined ? { forwardOfMessageId: m.forwardOfMessageId } : {}),
         ...(m.forwardParts !== undefined ? { forwardParts: m.forwardParts } : {}),
+        ...(m.attachmentNames !== undefined ? { attachmentNames: m.attachmentNames } : {}),
       };
       if (m.draftId === null) {
         const id = `srv-row-${++seq}`;

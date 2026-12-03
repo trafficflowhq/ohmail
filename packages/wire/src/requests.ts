@@ -232,6 +232,8 @@ export interface CreateDraftBody {
   /** Omitted on update leaves the existing originals. An empty list removes them. */
   forwardSources?: DraftForwardSource[];
   replyAlternate?: DraftReplyAlternate | null;
+  /** Picked filenames for recovery. Omit on update to retain them, or send an empty list to clear them. */
+  attachmentNames?: string[];
   subject?: string;
   /**
    * The text/plain body.

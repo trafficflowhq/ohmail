@@ -1855,6 +1855,7 @@ export const drafts = sqliteTable("drafts", {
   sendFiles: integer("send_files").notNull().default(0),
   replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   forwardSources: text("forward_sources", { mode: "json" }).$type<DraftForwardSource[]>(),
+  attachmentNames: text("attachment_names", { mode: "json" }).$type<string[]>(),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),
   uqWfDedup: unique("drafts_workflow_dedup_key_unique").on(t.workflowDedupKey),   // per-step idempotency

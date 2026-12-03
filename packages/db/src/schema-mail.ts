@@ -2172,6 +2172,7 @@ export const drafts = pgTable("drafts", {
   sendFiles: integer("send_files").notNull().default(0),
   replyAlternate: jsonb("reply_alternate").$type<DraftReplyAlternate>(),
   forwardSources: jsonb("forward_sources").$type<DraftForwardSource[]>(),
+  attachmentNames: jsonb("attachment_names").$type<string[]>(),
 }, (t) => ({
   ixIdAccount: uniqueIndex("drafts_id_account_uq").on(t.id, t.accountId),
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),

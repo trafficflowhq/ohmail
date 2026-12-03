@@ -2611,6 +2611,7 @@ export class HttpAdapter implements EngineAdapter {
           to: m.to,
           cc: m.cc,
           bcc: m.bcc,
+          ...(m.attachmentNames !== undefined ? { attachmentNames: m.attachmentNames } : {}),
         };
         if (m.draftId === null
           && (opts.createAttempted === true || this.createAttempted.has(opts.idempotencyKey))) {
