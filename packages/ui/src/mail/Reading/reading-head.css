@@ -50,7 +50,6 @@
     --oh-head-progress: 0;
     --oh-head-names-away: clamp(0, calc((var(--oh-head-progress) - 0.02) / 0.38), 1);
     --oh-head-meta-away: clamp(0, calc((var(--oh-head-progress) - 0.08) / 0.4), 1);
-    --oh-head-edge-in: clamp(0, calc((var(--oh-head-progress) - 0.55) / 0.45), 1);
     --oh-head-scroll: calc(var(--oh-head-progress) * var(--oh-head-travel));
     --oh-head-byline-shift: calc(0.8 * var(--oh-head-scroll) - var(--s1) * var(--oh-head-meta-away));
 
@@ -97,14 +96,15 @@
     transform: translateY(calc(var(--oh-head-progress) * var(--oh-head-squares-shift, 0px)));
   }
 
-  /* The Paper edge appears below the solid header as it settles. Ohmarchy already has its own hairline. */
+  /* The Paper edge lies only over what has gone under the header: at rest, and while the header still travels with
+     the sheets, the first sheet stands whole under it. Ohmarchy already has its own hairline. */
   @media (prefers-reduced-motion: no-preference) {
     :root[data-face="paper"]:not([data-rm="1"]) .oh-readinghead[data-morph]::after {
       position: absolute;
       inset: 100% 0 auto;
       height: var(--s5);
       background: linear-gradient(var(--ground), transparent);
-      opacity: var(--oh-head-edge-in);
+      opacity: var(--oh-head-under, 0);
       pointer-events: none;
       content: "";
     }

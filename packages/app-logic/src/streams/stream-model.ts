@@ -82,11 +82,14 @@ export interface StreamModel {
   readonly standingId: string | null;
   /** A letter was addressed, or the reader has returned to a stream that had a cursor. */
   readonly actionVisit: boolean;
-  /** The shared panel's target. An explicit address stands while the scroll selection moves. */
+  /**
+   * The shared panel's target: the letter at the reading line. A press on a card or a row makes that letter the
+   * panel's, until the stream is moved by hand again.
+   */
   readonly actionId: string | null;
   /** Whether the immediate Delete shortcut can act on this selection at the keypress. */
   canDeleteKey(id: string): boolean;
-  /** Whether an answer shortcut can act on the addressed card at the keypress. */
+  /** Whether an answer shortcut can act on the panel's card (the one at the reading line) at the keypress. */
   canAnswerKey(id: string): boolean;
   /** The explicit address to land on. Reading farther by hand changes selection without making a history entry. */
   readonly addressedId: string | null;

@@ -339,6 +339,17 @@ export async function rounds(n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) await act(async () => new Promise((r) => setTimeout(r, 5)));
 }
 
+/**
+ * The signature stands folded to one line under the text (its name, its first words, Edit) until Edit is pressed:
+ * this presses it where it is still folded, and the field, its words and its way off then stand as they did.
+ */
+export async function openSignature(): Promise<void> {
+  const edit = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === messages.write.signature.editName,
+  );
+  if (edit) await act(async () => edit.click());
+}
+
 export async function unmountWritings(): Promise<void> {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
 }

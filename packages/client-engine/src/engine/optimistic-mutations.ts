@@ -43,10 +43,11 @@ import {
 import {
   abortControllerOrNull, MODELLED_WAIT_CODES, noAnswerWithin, OUTBOX_BACKOFF_BASE_MS, OUTBOX_BACKOFF_CAP_MS,
   OUTBOX_MAX_SERVER_FAILURES, OUTBOX_TRY_AGAIN_ENDS_HOLD_MS, OUTBOX_UNKEYED_CREATE_TTL_MS, OUTBOX_UNREACHABLE_CEILING_MS,
+  SEND_ASKS_AFTER_MS,
 } from "./options.js";
 import {
   type AbandonedMutation, andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED,
-  NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
+  neverLifted, NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
   type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, retiresAbandoned,
   supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
@@ -58,6 +59,11 @@ interface MutateOptions {
   restored?: true;
   /** Called once, after the outbox write committed and before the dispatch; never on a refused write. */
   onDurable?: () => void;
+  /**
+   * A send's undo window, in ms from the press: the send is written to the outbox and answered `queued` with
+   * {@link MutationResult.undoUntil}, and no road sends it before then. Read for a `mail_send` alone.
+   */
+  undoMs?: number;
   /** An actual settled attempt, including a retry. Never called merely because a write queued. */
   onSettled?: (result: MutationResult, mutation: EngineMutation) => void;
 }
@@ -348,6 +354,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(this.ownerName !== null ? { owner: this.ownerName } : {}),
       // With the send's durable row, never in a surface's memory: the arm outlives the surface.
       ...andDoneOf({ mutation: enriched, andDone: opts.andDone }),
+      ...(enriched.kind === "mail_send" && opts.undoMs !== undefined && opts.undoMs > 0
+        ? { undoUntil: this.now().getTime() + opts.undoMs } : {}),
     };
     // A create waits its turn painted and in no collection: a take-back reaches it here.
     if (awaitsHold) this.awaitingTurn.set(key, pending);
@@ -464,6 +472,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       this.queue.push(pending);
       return { id, key, status: "queued", seq: null };
     };
+    /* THE UNDO WINDOW: the send is on disk and waits on the queue, where Undo reaches it. It has not
+       left and no road lifts it before its instant ({@link inUndoWindow}). A send whose row the disk
+       refused never comes here: it was answered above, with nothing kept and nothing sent. */
+    if (pending.undoUntil !== undefined) return { ...queued(), ...this.undoWindowOf(pending) };
 
     for (;;) {
       // The create that must not be orphaned waits the hold out BEFORE joining the chain, never
@@ -578,6 +590,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     owed: "await" | "background" | null;
   }> {
     if (this.outboxHold) return { result: null, timedOut: false, held: true, owed: null };
+    // Lifted: from here the send may leave, and a Cancel is the server's to answer again.
+    delete p.undoUntil;
     if (this.awaitingTurn.get(p.key) === p) this.awaitingTurn.delete(p.key);
     // From here a fresh read is on the wire, where `inFlight` holds it.
     this.freshReads.delete(p);
@@ -2743,13 +2757,15 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const prev = this.waitingSendsCache;
     if (next.length === prev.length && next.every((x, i) => {
       const q = prev[i]!;
-      return x.p.id === q.id && x.p.key === q.key && x.draftId === q.draftId && x.paintId === q.paintId && x.wire === q.wire;
+      return x.p.id === q.id && x.p.key === q.key && x.draftId === q.draftId && x.paintId === q.paintId && x.wire === q.wire
+        && (x.p.asks === true) === (q.asks === true);
     })) return prev;
     this.waitingSendsCache = next.length === 0
       ? NO_WAITING
       : Object.freeze(next.map((x) => Object.freeze({
         id: x.p.id, key: x.p.key, draftId: x.draftId, paintId: x.paintId, wire: x.wire, at: x.p.at,
         mutation: x.p.mutation as Extract<EngineMutation, { kind: "mail_send" }>,
+        ...(x.p.asks === true ? { asks: true as const } : {}),
       })));
     return this.waitingSendsCache;
   }
@@ -2776,15 +2792,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     this.withdrawnKeys.add(key);
     let unrecorded = false;
     const marked: PendingMutation[] = [];
+    /* UNDO INSIDE THE WINDOW IS DECIDED HERE: such a send was never lifted, so it never left this
+       disk. The mark is the cancellation, online or off, and the press is answered by it at once. The
+       server is still asked to refuse the key, after the answer ({@link refuseUndoneKey}). */
+    const neverLeft = new Set(rows.filter((p) => neverLifted(p)));
     for (const p of rows) {
       const at = this.queue.indexOf(p);
       if (at >= 0) this.queue.splice(at, 1);
       const paint = this.overlays.get(p.id);
       this.overlays.delete(p.id);
-      /* A CANCEL THE DISK DID NOT TAKE IS NOT A CANCEL where another window can adopt the row: it
-         goes back on the queue as it was, and the answer is `unknown`. */
+      /* A CANCEL THE DISK DID NOT TAKE IS NOT A CANCEL where another window can adopt the row, and
+         never for a send taken back inside its window, whose mark is all that stops it on this disk:
+         it goes back on the queue as it was, and the answer is `unknown`. */
       const owe = p.mutation.kind === "mail_send" && opts.answered !== "withdrawn";
-      if (!await this.markWithdrawn(p, owe) && this.ownershipOn()) {
+      if (!await this.markWithdrawn(p, owe) && (this.ownershipOn() || neverLeft.has(p))) {
         if (p !== waiting) {
           this.queue.push(p);
           this.queue.sort(byAtN);
@@ -2802,9 +2823,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const p of marked) {
       /* A SEND IS DECIDED BY THE SERVER'S ANSWER, asked after the mark has stopped every window's
          send; another verb, or a send another window's Cancel already had answered, by the mark. */
-      if (p.mutation.kind !== "mail_send" || opts.answered === "withdrawn") {
+      if (p.mutation.kind !== "mail_send" || opts.answered === "withdrawn" || neverLeft.has(p)) {
         if (p.mutation.kind === "mail_send") this.sayEnded(p, "withdrawn");
         this.hearEnding(p, opts.askedElsewhere === true ? withdrawnResult(p) : null);
+        if (p.mutation.kind === "mail_send" && opts.answered !== "withdrawn") this.refuseUndoneKey(p);
         continue;
       }
       const settled = await this.settleWithdrawn(p, await this.askWithdraw(p));
@@ -2831,6 +2853,30 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       return;
     }
     if (result !== null) this.lateResults.set(p.id, result);
+  }
+
+  /**
+   * THE SERVER IS ASKED TO REFUSE THE KEY OF A SEND TAKEN BACK INSIDE ITS WINDOW, in the background:
+   * the Undo is already answered, by the mark. The server's refusal is what stops a copy of the row
+   * this engine does not hold (a second window that joined the key, a disk engines share without
+   * owners) from being sent later. Until the server answers, the row stays marked and owed, and every
+   * drive and flush asks again, as for any Cancel. Only an answer other than "withdrawn" is news: a
+   * send under this key reached the server from somewhere else, and its surface hears that late.
+   */
+  protected refuseUndoneKey(p: PendingMutation): void {
+    p.withdrawOwed = true;
+    this.owedWithdraws.set(p.id, p);
+    this.askingWithdraw.add(p.id);
+    void (async () => {
+      try {
+        const settled = await this.settleWithdrawn(p, await this.askWithdraw(p));
+        if (settled.result !== null && settled.said !== "withdrawn") this.hearEnding(p, settled.result);
+        this.overlayRev++;
+        this.notify();
+      } catch { /* the debt stays on the row, and the next drive asks again */ } finally {
+        this.askingWithdraw.delete(p.id);
+      }
+    })();
   }
 
   /** A Cancel pressed again over sends whose Cancel is owed: each is asked now. */
@@ -2923,6 +2969,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (p === undefined) return null;
     const queued: MutationResult = { id: p.id, key: p.key, status: "queued", seq: null };
     if (p.waitIsServerNamed === true && (p.nextAt ?? 0) > this.now().getTime()) return queued;
+    if (this.inUndoWindow(p)) return { ...queued, ...this.undoWindowOf(p) };
+    // A send that waits for the person's word goes by their Send alone ({@link sendAsked}).
+    this.holdAsking();
+    if (p.asks === true) return queued;
     /* The press ends a hold a hung write left once the server cannot still be working on it, and that
        write goes first; before that it waits its turn behind it, our own backoff yielding to the
        press so the barrier's end sends it — see {@link endHold}. */
@@ -3105,6 +3155,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       p.attempts = attempts;
       if (attempts >= OUTBOX_MAX_SERVER_FAILURES) {
         this.owedWithdraws.delete(p.id);
+        /* A send taken back inside its window never left this disk: there is nothing unconfirmed to
+           show a person. Its row stays marked, so no start sends it, and the asking ends here. */
+        if (neverLifted(p)) {
+          await this.answeredWithdrawn(p);
+          return withdrawnResult(p);
+        }
         return this.abandonOwedWithdraw(p);
       }
       const backoff = Math.min(OUTBOX_BACKOFF_BASE_MS * 2 ** Math.max(0, attempts - 1), OUTBOX_BACKOFF_CAP_MS);
@@ -3352,7 +3408,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // A wait the SERVER named is honoured even here — see `waitIsServerNamed`. Our own backoff is
     // not: this is the explicit try-now road, and on mobile it is the only road.
     const ready = this.now().getTime();
-    const serverWait = (p: PendingMutation): boolean => p.waitIsServerNamed === true && (p.nextAt ?? 0) > ready;
+    this.holdAsking(ready);
+    // A send inside its undo window waits as a server-named wait does: this road is every host's
+    // "try now", and the phone's only one, and neither may send what the person can still take back.
+    // So does a send that waits for the person's word.
+    const serverWait = (p: PendingMutation): boolean =>
+      (p.waitIsServerNamed === true && (p.nextAt ?? 0) > ready) || this.inUndoWindow(p, ready) || p.asks === true;
     // The snapshot is taken HERE, inside the gate body, and the entries stay on the queue until
     // their own turn — see {@link takeTurn}.
     const batch = this.queue.filter((p) => !serverWait(p)).sort(byAtN);
@@ -3360,6 +3421,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // caller gets one result per verb it is holding.
     const results: MutationResult[] = this.queue.filter(serverWait).map((p) => ({
       id: p.id, key: p.key, status: "queued" as const, seq: null,
+      ...(this.inUndoWindow(p, ready) ? this.undoWindowOf(p, ready) : {}),
     }));
     /**
      * DEADLINE-BOUNDED, like every other dispatch road. A timed-out attempt still OWNS its entry and
@@ -3394,6 +3456,76 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     }
     this.owedReconciles.push(...owedHere);
     return results;
+  }
+
+  /**
+   * IS THIS SEND STILL INSIDE ITS UNDO WINDOW? Read by every road that lifts a verb off the queue
+   * (the flush, the drive's replay, Try again): such a send stays where Undo reaches it.
+   */
+  protected inUndoWindow(p: PendingMutation, now = this.now().getTime()): boolean {
+    return p.undoUntil !== undefined && p.undoUntil > now;
+  }
+
+  /** What a queued result says of a send inside its window: its end, and how long that is from now. */
+  protected undoWindowOf(
+    p: PendingMutation,
+    now = this.now().getTime(),
+  ): Pick<MutationResult, "undoUntil" | "undoLeftMs"> {
+    const until = p.undoUntil ?? now;
+    return { undoUntil: until, undoLeftMs: Math.max(0, until - now) };
+  }
+
+  /**
+   * THE UNDO WINDOW OF THIS KEY'S SEND ENDS NOW: the person left the page, or the surface that
+   * offered Undo is going. The send stays queued and the caller's next flush sends it, as it would
+   * have at the window's own end. `false`: no send waits in a window under this key.
+   */
+  endUndoWindow(key: string): boolean {
+    let ended = false;
+    for (const p of this.queue) {
+      if (p.key !== key || p.undoUntil === undefined) continue;
+      // The stamp stays until the send is lifted: until then it has not left, and Undo is still exact.
+      p.undoUntil = Math.min(p.undoUntil, this.now().getTime());
+      ended = true;
+    }
+    return ended;
+  }
+
+  /**
+   * A SEND THAT OUTLIVED ITS WINDOW UNSEEN ASKS FIRST. Every road that lifts a verb calls this before
+   * it reads the queue: a send still carrying its window's stamp (never lifted, never on the wire)
+   * whose press is older than {@link SEND_ASKS_AFTER_MS} is held from here on and listed as asking
+   * ({@link waitingSends}). The session ended inside the window and came back late, or the device slept
+   * through the window's end; either way the person is asked before a letter leaves that long after
+   * its press.
+   */
+  protected holdAsking(now = this.now().getTime()): void {
+    let moved = false;
+    for (const p of this.queue) {
+      if (p.asks === true || !neverLifted(p) || now - p.at <= SEND_ASKS_AFTER_MS) continue;
+      p.asks = true;
+      moved = true;
+    }
+    if (moved) this.notify();
+  }
+
+  /**
+   * THE PERSON SAID SEND to a send that asked: it is a waiting send like any other from here, its
+   * window's stamp gone from the row, and the caller's next flush (or the next drive) sends it once
+   * under its key. `false`: no send asks under this key.
+   */
+  sendAsked(key: string): boolean {
+    let released = false;
+    for (const p of this.queue) {
+      if (p.key !== key || p.asks !== true) continue;
+      delete p.asks;
+      delete p.undoUntil;
+      // The row says so too: a restart before it has gone sends it without asking again.
+      void this.putOutbox(p);
+      released = true;
+    }
+    if (released) this.notify();
+    return released;
   }
 
   /**

@@ -132,6 +132,17 @@ export interface MutationResult {
    */
   serverFailed?: true;
   /**
+   * THE SEND WAITS OUT ITS UNDO WINDOW — on a `queued` result only: epoch ms, by the engine's clock,
+   * before which no road sends it ({@link PendingMutation.undoUntil}). It is on disk and has not left.
+   */
+  undoUntil?: number;
+  /**
+   * Beside {@link undoUntil}: how long the window still runs, in ms, by the engine's clock. What shows the
+   * send counts this down on its own clock, so a host whose engine keeps another clock still ends the
+   * window after its length.
+   */
+  undoLeftMs?: number;
+  /**
    * THE SEND + DONE INTENT this send was pressed with — on its CONFIRMED result only, from the
    * send's own outbox row. A later boot's replay hands it back too, so whichever surface collects
    * the confirmation reads the release then (`releasePlanAt`); the intent itself is never applied.
@@ -336,6 +347,20 @@ interface PendingMutation {
   wired?: true;
   /** A Cancel the server has not answered yet — see {@link PersistedOutboxEntry.withdrawOwed}. */
   withdrawOwed?: true;
+  /**
+   * THE UNDO WINDOW of a send: epoch ms before which no road lifts it off the queue. Set at the press,
+   * written with the row, and gone the moment the send is lifted, so while it stands the send has never
+   * left this disk and a Cancel is decided here. A restart does not carry the window over (the stamp
+   * comes back already ended): the row a session left replays as any waiting send does, unless it
+   * {@link asks}.
+   */
+  undoUntil?: number;
+  /**
+   * THE SEND WAITS FOR THE PERSON'S WORD: it never left its undo window's hold and its press is older
+   * than {@link SEND_ASKS_AFTER_MS} (the session ended inside the window, or the device slept through
+   * its end). No road lifts it until {@link OhmailEngine.sendAsked}; taking it back is an Undo.
+   */
+  asks?: true;
   /** Its caller was answered `queued`: nobody reads its ending, so a refusal has to speak for itself. */
   told?: true;
   /** Server-answered failures so far. See {@link OUTBOX_MAX_SERVER_FAILURES} for what counts. */

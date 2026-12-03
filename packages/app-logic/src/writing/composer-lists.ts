@@ -10,9 +10,11 @@
  *   from this list, and a waiting send's placeholder would be offered as a held reply.
  * - `fallbackMailboxId`: the last-resort sending mailbox. It lists the mailboxes and falls through to the whole
  *   mirror's date order where the account has no seeded mailbox row, so it is never read in a render.
+ *
+ * And beside them, off the engine's own list of waiting sends: the SENDS THAT ASK before they go (`useAskingSends`).
  */
 import type { EngineDraft } from "@ohmail/wire";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import {
   NO_WAITING,
   draftsList,
@@ -20,6 +22,7 @@ import {
   sendingMailboxId,
   type EntityReader,
   type OhmailEngine,
+  type WaitingSend,
 } from "@ohmail/client-engine";
 import { useDerivedVersion, useEngine } from "../engine/context.js";
 import type { MailboxEntity } from "./composer-types.js";
@@ -65,4 +68,23 @@ export function useDraftSendLists() {
     [sends],
   );
   return { scheduled, waiting };
+}
+
+/**
+ * THE SENDS THAT ASK BEFORE THEY GO, as the engine lists them (`waitingSends`, `asks`): a send that never left its
+ * undo window's hold and whose press is too old to go by itself. The session ended inside the window and came
+ * back late, or the device slept through the window's end. No road sends one; its notice offers Send, Edit and
+ * Discard. Oldest press first, and the same array while none of them moved.
+ */
+export function useAskingSends(engine: OhmailEngine): readonly WaitingSend[] {
+  /* Optional-called: an engine double that never queues a send has no list to read. */
+  const waiting = useSyncExternalStore(
+    (changed) => engine.subscribe(changed),
+    () => (typeof engine.waitingSends === "function" ? engine.waitingSends() : NO_WAITING),
+    () => NO_WAITING,
+  );
+  return useMemo(() => {
+    const asking = waiting.filter((w) => w.asks === true);
+    return asking.length === 0 ? NO_WAITING : [...asking].sort((a, b) => a.at - b.at);
+  }, [waiting]);
 }

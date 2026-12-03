@@ -4,7 +4,6 @@ import { EditorContent, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Selection } from "@tiptap/pm/state";
 import { useAfterComposerTextTarget } from "@ohmail/ui/mail";
-import { Button } from "@ohmail/ui/base";
 import type { QuotedHistoryControl } from "../text/history-ports.js";
 import { appendHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
 import "./history-style.css";
@@ -101,27 +100,29 @@ export function HistoryEditorContent({
       <EditorContent editor={editor} className={historyOpen ? undefined : "write-history-folded"} />
       {quotedHistory && (
         <AfterComposerText>
-          <div className="write-history-controls">
-            <Button
-              kind="quiet"
-              size="s"
-              label={historyOpen ? quotedHistory.hide : quotedHistory.show}
-              expanded={historyOpen}
+          {/* The quoted history by its name, at the end of the line under the text; its own edit once it is shown. */}
+          <button
+            type="button"
+            className="oh-control oh-composer-word"
+            aria-expanded={historyOpen}
+            disabled={!editable || historyPending}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void openHistory(false)}
+          >
+            {historyOpen ? quotedHistory.hide : quotedHistory.show}
+          </button>
+          {historyOpen ? (
+            <button
+              type="button"
+              className="oh-control oh-composer-word"
               disabled={!editable || historyPending}
-              onPress={() => void openHistory(false)}
-            >
-              …
-            </Button>
-            <Button
-              kind="quiet"
-              size="s"
-              disabled={!editable || historyPending}
-              onPress={mode === "edit" ? () => void restoreHistory() : () => void openHistory(true)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={mode === "edit" ? () => void restoreHistory() : () => void openHistory(true)}
             >
               {mode === "edit" ? quotedHistory.restore : quotedHistory.edit}
-            </Button>
-            {historyFailed && <span role="status">{quotedHistory.unavailable}</span>}
-          </div>
+            </button>
+          ) : null}
+          {historyFailed && <span role="status">{quotedHistory.unavailable}</span>}
         </AfterComposerText>
       )}
     </>

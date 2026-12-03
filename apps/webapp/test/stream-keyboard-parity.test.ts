@@ -112,6 +112,8 @@ it.each([
   { width: 1440, key: "r", body: "Reply body", face: "paper" },
   { width: 1440, key: "r", body: "Reply body", face: "ohmarchy" },
   { width: 390, key: "Shift+KeyF", body: "Forward body", face: "paper" },
+  // The case keeps its title. The panel acts on the card at the reading line: with the addressed card scrolled away,
+  // the key answers the card that is there; back at the addressed card, the key answers it.
 ])("$key at $width in $face waits until the addressed card is visible", async ({ width, key, body, face }) => {
   const page = await browser.newPage({ viewport: { width, height: 660 }, reducedMotion: "reduce" });
   try {
@@ -137,19 +139,40 @@ it.each([
       return item.getBoundingClientRect().bottom - port.top;
     });
     await expect.poll(bottom).toBeLessThan(-10);
-    if (face === "ohmarchy") await hint.waitFor({ state: "hidden" });
-    await page.keyboard.press(key);
-    const editor = stream.getByRole("textbox", { name: body, exact: true });
-    const opened = await editor.waitFor({ state: "attached", timeout: 650 }).then(() => true, () => false);
-    expect(opened, "an offscreen card acquired an editor").toBe(false);
-
-    await scroller.evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
-    await expect.poll(bottom).toBeGreaterThan(0);
+    // The panel stays where it is and has moved on to the card at the reading line: the answer key is that card's,
+    // and the addressed card, off screen now, acquires nothing.
+    await expect.poll(() => selected.evaluate((item, original) => item !== original, card)).toBe(true);
     await waitForSettledScroll(scroller);
     if (face === "ohmarchy") await hint.waitFor();
+    const atLine = (await selected.elementHandle())!;
+    await page.keyboard.press(key);
+    const editor = stream.getByRole("textbox", { name: body, exact: true });
+    await editor.waitFor();
+    expect(
+      await editor.evaluate((box, original) => original.parentElement?.contains(box), card),
+      "an offscreen card acquired an editor",
+    ).toBe(false);
+    expect(
+      await editor.evaluate((box, at) => at.parentElement?.contains(box), atLine),
+      "the editor opened outside the card at the reading line",
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "detached" });
+
+    // Wheeled back to the top, the panel is the card's at the reading line there, and the key answers that one.
+    await scroller.hover();
+    await page.mouse.wheel(0, -6000);
+    await expect.poll(bottom, { timeout: 5000 }).toBeGreaterThan(0);
+    await waitForSettledScroll(scroller);
+    await expect.poll(() => selected.evaluate((item, was) => item !== was, atLine), { timeout: 5000 }).toBe(true);
+    if (face === "ohmarchy") await hint.waitFor();
+    const atTop = (await selected.elementHandle())!;
     await page.keyboard.press(key);
     await editor.waitFor();
-    expect(await editor.evaluate((box, original) => original.parentElement?.contains(box), card)).toBe(true);
+    expect(
+      await editor.evaluate((box, at) => at.parentElement?.contains(box), atTop),
+      "the editor opened outside the card at the reading line",
+    ).toBe(true);
   } finally {
     await page.close();
   }

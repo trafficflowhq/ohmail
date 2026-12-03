@@ -35,8 +35,16 @@ import { unwritten } from "./text/unwritten.js";
 import { useWritingViewport } from "./keyboard-viewport.js";
 import { useDetachCompose } from "./compose-window.js";
 import { OfferedLetterDraft, useLetterDraftOffer } from "./draft/Draft.js";
+import { LetterSent } from "./send/LetterSent.js";
+import { captureMorph } from "./send/morph.js";
 
-export function Letter({ keysHere, plan }: PaneProps) {
+/** The new letter being written; once sent, the message it became, in the column it started (`send/LetterSent.tsx`). */
+export function Letter(pane: PaneProps) {
+  const w = useWriting();
+  return w.outgoing(COMPOSE_SEND_KEY) !== null ? <LetterSent {...pane} /> : <LetterWriting {...pane} />;
+}
+
+function LetterWriting({ keysHere, plan }: PaneProps) {
   const t = useText("write");
   const tc = useText("compose");
   const w = useWriting();
@@ -50,6 +58,7 @@ export function Letter({ keysHere, plan }: PaneProps) {
   const laterOpen = laterAnchor !== null;
   const { mayGo, long, empty, went, pressable, signature, then } = useLetterSend(
     files.model.attaching.length > 0 || Boolean(w.composeForwardSelection),
+    sheet,
   );
   const [handle, setHandle] = useState<EditorHandle | null>(null);
   const marks = useMarks(handle, !locked, plan.pointer !== "coarse");
@@ -236,14 +245,18 @@ function useLetterFiles(locked: boolean) {
  * THE LETTER'S SEND: its gate, and the press Send, the chord and the signature's order go through. Send's press is
  * refused in words where the letter is too long or has nothing to send (`pressable`).
  */
-function useLetterSend(attaching: boolean) {
+function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>) {
   const w = useWriting();
   const { compose } = w;
   const { mayGo, long, empty } = useLetterGate(attaching);
   const { tooLong, refused } = long;
   const { told } = empty;
   const nothing = empty.empty;
-  const send = useCallback(() => w.sendCompose(), [w]);
+  /* Where the text stands is kept at the press, so the message it becomes starts there. */
+  const send = useCallback(() => {
+    captureMorph(COMPOSE_SEND_KEY, sheet.current?.querySelector<HTMLElement>(".oh-composer") ?? null);
+    w.sendCompose();
+  }, [w, sheet]);
   const tc = useText("compose");
   const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send);
   const elsewhere = went.refusal !== null;

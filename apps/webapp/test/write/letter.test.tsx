@@ -16,7 +16,7 @@ import en from "../../messages/en.json";
 import { act, message, stubDom } from "../_draft-shell.js";
 import { letter } from "../_handoff-steps.js";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
-import { mountWriting as mountWritingSurface, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
+import { mountWriting as mountWritingSurface, openSignature, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
 
 const W = en.write;
 
@@ -213,6 +213,7 @@ describe("the new letter", () => {
   it("draws the sender's signature under the text; written over in place, the send carries the new words", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
     await typeLetter("lena@example.invalid", "See you there.");
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label });
     expect(signed.textContent).toBe("Lena\nMakers Fest");
     await act(async () => {
@@ -233,6 +234,7 @@ describe("the new letter", () => {
   it("a signature written over and sent by Mod+Enter from inside it: the send carries the words on screen", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
     await typeLetter("lena@example.invalid", "See you there.");
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label });
     await act(async () => {
       signed.focus();
@@ -252,6 +254,7 @@ describe("the new letter", () => {
   it("a signature written over and left by Escape from inside it: the kept letter keeps the words on screen", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
     await typeLetter("lena@example.invalid", "See you there.");
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label });
     await act(async () => {
       signed.focus();
@@ -269,6 +272,7 @@ describe("the new letter", () => {
 
   it("takes the signature off this letter alone", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena" } });
+    await openSignature();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: W.signature.remove }));
     });
@@ -279,6 +283,7 @@ describe("the new letter", () => {
 
   it("taking the signature off says so with Undo, and Undo writes it back as it was written", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
+    await openSignature();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: W.signature.remove }));
     });
@@ -288,6 +293,7 @@ describe("the new letter", () => {
     expect(said?.options?.duration).toBe(UNDO_MS);
     await act(async () => said!.options!.onAction!());
     await rounds(4);
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label });
     expect(signed.textContent).toBe("Lena\nMakers Fest");
   });
@@ -298,6 +304,7 @@ describe("the new letter", () => {
       signatures: { mb1: "Lena\nMakers Fest" },
     });
     // The signature is written over first, so the state the Undo holds is words that would show if written.
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement;
     await act(async () => {
       signed.focus();
@@ -325,6 +332,7 @@ describe("the new letter", () => {
       drafts: [letter("d-second", "The next letter", "Its own words.")],
     });
     // The signature is written over first, so the state the Undo holds is words that would show if written.
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement;
     await act(async () => {
       signed.focus();
@@ -342,6 +350,7 @@ describe("the new letter", () => {
     // A new letter takes the composer while the first Undo is still open, and takes its own signature off.
     await act(async () => w.now().openDraft(letter("d-second", "The next letter", "Its own words.")));
     await rounds(6);
+    await openSignature();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: W.signature.remove }));
     });
@@ -359,6 +368,7 @@ describe("the new letter", () => {
       signatures: { mb1: "Lena\nMakers Fest" },
       signaturesHtml: { mb1: "<p><strong>Lena</strong><br>Makers Fest</p>" },
     });
+    await openSignature();
     expect(screen.queryByRole("textbox", { name: W.signature.label })).toBeNull();
     const drawn = screen.getByRole("group", { name: W.signature.label });
     expect(drawn.textContent).toContain("Makers Fest");
@@ -394,6 +404,7 @@ describe("the new letter", () => {
   it("a signature written down to nothing stays, empty; typed again it keeps the new words, and a send carries none", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
     await typeLetter("lena@example.invalid", "See you there.");
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label });
     await act(async () => {
       signed.focus();
@@ -997,6 +1008,8 @@ describe("draft from your text, on a new letter", () => {
       return hydrate(ids, options);
     };
     await act(async () => w.now().openDraft(first));
+    // Collapsed, the quoted history is one named control; its own Edit stands once it is shown.
+    fireEvent.click(await screen.findByRole("button", { name: W.history.show }));
     fireEvent.click(await screen.findByRole("button", { name: W.history.edit }));
     fireEvent.click(await screen.findByRole("button", { name: W.history.restore }));
     await act(async () => w.now().openDraft(second));

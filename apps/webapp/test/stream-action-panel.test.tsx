@@ -88,6 +88,8 @@ describe("the action panel follows the open reading", () => {
   }
 });
 
+// The case keeps the title its row in tools/old-tests.tsv names it by. The panel is bound to the card at the reading
+// line, which is the open reading until the stream moves on.
 it("both registered streams bind the action panel to their open reading", () => {
   for (const place of ["news", "receipts"]) {
     const seat = readFileSync(`packages/app/src/${place}/place.ts`, "utf8");
@@ -99,7 +101,8 @@ it("both registered streams bind the action panel to their open reading", () => 
   expect(column).toMatch(/const\s+panelId\s*=\s*actionId\s*\?\?\s*fallback/);
   expect(column).toMatch(/<reader\.Actions\s+messageId=\{panelId\}/);
   const model = readFileSync("packages/app-logic/src/streams/use-stream.ts", "utf8");
-  expect(model).toMatch(/actionId:\s*openId\s*\?\?\s*selected/);
+  // The panel is the card's at the reading line (the stream's cursor); with no cursor yet, the addressed card's.
+  expect(model).toMatch(/actionId:\s*selected\s*\?\?\s*openId/);
   expect(column.match(/<reader\.Actions\b/g)).toHaveLength(1);
   expect(column).toContain("foot={panel}");
 });

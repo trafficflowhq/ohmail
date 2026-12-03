@@ -90,6 +90,17 @@ export const SENT_BEAT_MS = 600;
  */
 export const SENDING_LONG_MS = 4_000;
 
+export {
+  UNDO_SEND_MS,
+  sendsInThread,
+  setSendsInThreadForTest,
+  setUndoSendWindowForTest,
+  undoSendWindow,
+} from "./undo-window.js";
+
+/** How long a message of the thread must have said "Sent" for it to count as said. */
+const SENT_SEEN_MS = 400;
+
 /** How long the sidebar's foot says "Sent" for a send it finished, before it settles away. */
 export const SENT_LINE_MS = 2_000;
 /** A toast that also says where the Sent copy stands: two sentences to read. */
@@ -228,6 +239,18 @@ export interface SendState {
   /** A `sent` that settled a SEND-LATER — the button says "Scheduled", not "Sent". */
   scheduled?: true;
   /**
+   * For `queued`: the send waits out its undo window and has not left this device. `Date.now()` ms
+   * of the window's end; until then {@link MailSendApi.undo} takes it back. Absent on every other
+   * `queued`: one that waits for a connection or for the server.
+   */
+  undoUntil?: number;
+  /**
+   * For `queued`: the send waits for the person's word (the engine's `asks`). It never left its undo window's
+   * hold and its press is too old to go by itself; nothing tries it until they say Send. Read off the engine
+   * by {@link MailSendApi.stateOf}, never kept: it is the engine's fact.
+   */
+  asks?: true;
+  /**
    * When the current phase began, in `Date.now()` ms — for `sending` only, and read by
    * `SendStatus` to swap its line at {@link SENDING_LONG_MS}.
    *
@@ -321,10 +344,48 @@ export interface MailSendApi {
    * only the server knows what it did with it.
    */
   withdraw: (lane: string) => Promise<CancelSaid>;
-  /** {@link withdraw} for one waiting send by its key: this mount's own press through its lane, any other on the engine. */
-  withdrawKey: (key: string) => Promise<CancelSaid>;
+  /**
+   * {@link withdraw} for one waiting send by its key: this mount's own press through its lane, any other on the
+   * engine. `wordsBack`: the caller puts the send's words back in an editor, so only a send the engine took back
+   * answers `close` ({@link takeBack}'s rule).
+   */
+  withdrawKey: (key: string, wordsBack?: boolean) => Promise<CancelSaid>;
+  /**
+   * TAKE THE LANE'S WAITING SEND BACK SO ITS WORDS STAND IN THEIR EDITOR AGAIN: Undo's road, and Edit's
+   * on a message that waits. Stricter than {@link withdraw}: `close` only when the engine itself took
+   * the send back. A send the engine no longer holds may have been lifted and delivered while its
+   * answer is still on its way to this mount, so that answers `already_sent`, never `close`.
+   */
+  takeBack: (lane: string) => Promise<CancelSaid>;
+  /**
+   * UNDO SEND: take back the lane's send while it waits in its window ({@link SendState.undoUntil}).
+   * `close` is the Undo: nothing was sent and the lane is free, its words where they were. Any
+   * other answer took nothing back; `already_sent` is a window that had just ended. A press while
+   * an earlier one is still being answered hears that one's answer.
+   */
+  undo: (lane: string) => Promise<CancelSaid>;
+  /** The lane's undo window ends now: the page is being left, and the message goes as a plain Send would. */
+  sendNow: (lane: string) => void;
+  /**
+   * EVERY SEND THAT WAITS GOES NOW, for a door that ends the session (a sign-out wipes the outbox): each open
+   * undo window ends, a press still being written to the outbox is waited for, and one flush hands them to the
+   * server. Settled once that flush is answered: sent, refused, or still waiting where it cannot go now.
+   */
+  sendAllNow: () => Promise<void>;
+  /**
+   * THE PERSON SAID SEND to a send that asked first (the engine's `asks`: it never left its undo window's hold,
+   * and its press is too old to go by itself). It goes now, once, under its key, and its answer is said as any
+   * waiting send's is. `false`: no send asks under this key.
+   */
+  sendAsked: (key: string) => Promise<boolean>;
   /** A surface showing this lane's send line, while mounted — see {@link ShowSend}. */
   showing: ShowSend;
+  /**
+   * DOES ANY LANE'S SEND STILL WAIT TO GO? Queued (inside its undo window, or waiting for a connection or
+   * the server) or on its way, wherever it is shown: a reply drawn in its thread is on no line, and it
+   * holds a restart as any other waiting send does. Changes with {@link lineVersion}.
+   */
+  waits: () => boolean;
   /** The sends the sidebar's foot shows now — see {@link SendLineItem}. */
   line: () => readonly SendLineItem[];
   /** Subscribe to changes of {@link line}; `lineVersion` is its snapshot. */
@@ -350,6 +411,8 @@ export interface MailSendApi {
  */
 export interface SendOpts {
   surface?: "inline";
+  /** The undo window of this press, in ms ({@link UNDO_SEND_MS}); never read for a send with a time. */
+  undoMs?: number;
   heldRow?: string | null;
   andDone?: SendAndDonePlan;
   handOff?: (m: MailSend) => void;
@@ -358,9 +421,10 @@ export interface SendOpts {
 /**
  * Registers a lane's line and returns its release. `seen` is asked at the ending: the reply pane
  * mounts twice, once in a reading column the layout may hide. An ending no registered line can show
- * is said by the shell instead (`OutcomeDetail.shown`).
+ * is said by the shell instead (`OutcomeDetail.shown`). `says: "ending"`: what registers is the message
+ * itself in its thread, which says that it went where it stands: no report says "Sent" beside it.
  */
-export type ShowSend = (lane: string, seen?: () => boolean) => () => void;
+export type ShowSend = (lane: string, seen?: () => boolean, says?: "ending") => () => void;
 
 /**
  * WHAT AN ENDING CARRIES BESIDE ITS PHASE — see `onOutcome`. `left` on a refusal that names its
@@ -688,6 +752,17 @@ function pendingSendLanes(reader: EntityReader): Map<string, string> {
     out.set(r.key, m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m));
   }
   return out;
+}
+
+/**
+ * Whether the engine holds one of this lane's sends for the person's word (`asks`). `queued`: the mount's send keys
+ * and the lane each went out on. An engine double that lists no waiting sends holds none.
+ */
+function laneAsks(engine: OhmailEngine, queued: ReadonlyMap<string, string>, lane: string): boolean {
+  if (typeof engine.waitingSends !== "function") return false;
+  const keys = new Set<string>();
+  for (const [key, of] of queued) if (of === lane) keys.add(key);
+  return keys.size > 0 && engine.waitingSends().some((w) => w.asks === true && keys.has(w.key));
 }
 
 /** The durable outbox's pending sends with their lane and mutation, per (reader, outbox stamp). */
@@ -1951,6 +2026,14 @@ export function useMailSend(
   const shownNow = useCallback(
     (lane: string): boolean => [...(shownLanes.current.get(lane) ?? [])].some((seen) => seen()), [],
   );
+  /** The lanes a message of the thread shows: it says its own ending ({@link ShowSend}). */
+  const sayingLanes = useRef(new Map<string, number>());
+  /**
+   * A "Sent" a message of the thread said in the report's place, by lane, with its instant. Should that message
+   * leave before anybody could read it (the reader moved on with the press, as a Reply Run does), the report
+   * says it after all: a send that went is said once, where the person is.
+   */
+  const saidInThread = useRef(new Map<string, { at: number; said: string }>());
   /**
    * DOES AN EDITOR SHOW THIS MESSAGE'S SEND? {@link shownNow}, and for the compose lane only while the
    * composer holds the message `held` names: a composer open on the next message registers the lane
@@ -1959,15 +2042,28 @@ export function useMailSend(
   const shownHolding = useCallback((lane: string, held: ComposeHeld | undefined): boolean =>
     shownNow(lane) && (lane !== COMPOSE_SEND_KEY || held === undefined || stillHolds(held)),
   [shownNow, stillHolds]);
-  const showing = useCallback<ShowSend>((lane, seen) => {
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const showing = useCallback<ShowSend>((lane, seen, says) => {
     const probe = (): boolean => (seen ? seen() : true);
     const set = shownLanes.current.get(lane) ?? new Set<() => boolean>();
     set.add(probe);
     shownLanes.current.set(lane, set);
+    if (says === "ending") sayingLanes.current.set(lane, (sayingLanes.current.get(lane) ?? 0) + 1);
     bumpLine();
     return () => {
       set.delete(probe);
       if (set.size === 0 && shownLanes.current.get(lane) === set) shownLanes.current.delete(lane);
+      if (says === "ending") {
+        const left = (sayingLanes.current.get(lane) ?? 1) - 1;
+        if (left > 0) sayingLanes.current.set(lane, left);
+        else {
+          sayingLanes.current.delete(lane);
+          const beat = saidInThread.current.get(lane);
+          saidInThread.current.delete(lane);
+          if (beat !== undefined && Date.now() - beat.at < SENT_SEEN_MS) toastRef.current(beat.said);
+        }
+      }
       bumpLine();
     };
   }, [bumpLine]);
@@ -2189,6 +2285,8 @@ export function useMailSend(
           : t("reply.toastSent");
       const why = copy && !copyOnLine ? sentCopySay(copy, scheduleLabel) : null;
       if (why) toast(`${said} ${t(why.key, why.values)}`, { duration: SENT_COPY_TOAST_MS });
+      // The message says "Sent" itself, in its thread: no report says it a second time.
+      else if (shown && sayingLanes.current.has(key)) saidInThread.current.set(key, { at: Date.now(), said });
       else toast(said);
     },
     [engine, setPhase, toast, t, scheduleLabel, beat, shownNow, lineSeenNow, sayLineSent, noteLine, stillHolds],
@@ -2231,6 +2329,30 @@ export function useMailSend(
     [],
   );
 
+  /**
+   * THE UNDO WINDOWS THIS MOUNT HOLDS, by the send's key: each a timer that ends the window. The
+   * engine holds the send itself, on disk; these only say when to ask it to go.
+   */
+  const undoTimers = useRef(new Map<string, { lane: string; until: number; timer: ReturnType<typeof setTimeout> }>());
+  const dropUndo = useCallback((sendKey: string): void => {
+    const held = undoTimers.current.get(sendKey);
+    if (held === undefined) return;
+    clearTimeout(held.timer);
+    undoTimers.current.delete(sendKey);
+  }, []);
+  const armUndoRef = useRef<(lane: string, sendKey: string, until: number) => void>(() => undefined);
+  /**
+   * WHEN THE WINDOW OF THIS ANSWER'S SEND ENDS, on this device's clock ({@link SendState.undoUntil}).
+   * The engine says how long is left by its own clock; the first reading stands, so a later answer
+   * about the same send never moves the instant the person was shown.
+   */
+  const undoEndOf = (res: MutationResult): number | undefined => {
+    if (res.status !== "queued" || res.undoUntil === undefined) return undefined;
+    const armed = undoTimers.current.get(res.key);
+    if (armed !== undefined) return armed.until;
+    return Date.now() + (res.undoLeftMs ?? Math.max(0, res.undoUntil - Date.now()));
+  };
+
   const absorb = useCallback(
     (key: string, m: MailSend, res: MutationResult) => {
       // Replaced on the wire by a newer press under this key: that press's answer settles the lane.
@@ -2238,6 +2360,9 @@ export function useMailSend(
       // CANCELLED IN ANOTHER WINDOW: the lane ends as this window's own Cancel ends it, silently.
       const withdrawn = cancelledElsewhere(res);
       let next = withdrawn ? IDLE : phaseFor(res);
+      // Waiting out its undo window: on disk, not sent, and Undo's to take back until then.
+      const windowEnd = undoEndOf(res);
+      if (windowEnd !== undefined) next = { ...next, undoUntil: windowEnd };
       /* WHICH MESSAGE THIS ANSWER IS ABOUT, by the names its press recorded — never the surface's
          names now: the composer may hold the next message by the time the answer comes, and a record
          written under that one's session or row would park it for a send it never had. */
@@ -2281,7 +2406,10 @@ export function useMailSend(
         // mint another one. The DURABLE claim stands for the same reason and is what carries
         // that sentence across a reload — see `shell/send-lock.ts`.
         locked.current.add(key);
+        if (windowEnd !== undefined) armUndoRef.current(key, res.key, windowEnd);
+        else dropUndo(res.key);
       } else {
+        dropUndo(res.key);
         queued.current.delete(res.key);
         inFlight.current.delete(res.key);
         locked.current.delete(key);
@@ -2403,7 +2531,7 @@ export function useMailSend(
        * claimed, because the intent is out there under it and a second press would be a second delivery.
        */
     },
-    [settle, setPhase, toast, t, releaseEnded, shownNow, noteEnding, stillHolds],
+    [settle, setPhase, toast, t, releaseEnded, shownNow, noteEnding, stillHolds, dropUndo],
   );
 
   /**
@@ -2422,6 +2550,8 @@ export function useMailSend(
    * identity moves.
    */
   const absorbOwn = useRef<(res: MutationResult) => boolean>(() => false);
+  /** The restore collector's pull, for a send this mount did not press that was just let go ({@link sendAsked}). */
+  const pullLate = useRef<() => Promise<void>>(async () => undefined);
 
   const flush = useCallback(async (): Promise<void> => {
     timer.current = null;
@@ -2436,7 +2566,8 @@ export function useMailSend(
       // A restored send is read through its record; any other verb is none of this machine's business.
       if (!key || !m) { adoptForeign.current(res); continue; }
       absorb(key, m, res);
-      if (res.status === "queued") stillQueued = true;
+      // A send in its undo window has its own timer; the backoff is for one that waits on the wire.
+      if (res.status === "queued" && res.undoUntil === undefined) stillQueued = true;
     }
     if (stillQueued) {
       const wait = BACKOFF_MS[Math.min(attempt.current, BACKOFF_MS.length - 1)]!;
@@ -2449,6 +2580,76 @@ export function useMailSend(
   /* The timer runs the newest `flush`, so a callback that changes identity never strands a queued send. */
   const flushRef = useRef(flush);
   flushRef.current = flush;
+
+  /**
+   * THE WINDOW ENDS: the engine lets the send go and one flush puts it on the wire, where it is
+   * answered like any send. The lane says "sending" from here: Undo is no longer offered.
+   */
+  /** The lane's window is over: it says "sending" from here, and Undo is no longer offered. */
+  const windowOver = useCallback((lane: string): void => {
+    setStates((prev) => {
+      const at = prev[lane];
+      if (at === undefined || at.undoUntil === undefined) return prev;
+      return { ...prev, [lane]: { phase: "sending", since: Date.now() } };
+    });
+  }, []);
+  /** The window of this key's send is over, by the engine too. `false`: this mount holds no window for it. */
+  const closeWindow = useCallback((sendKey: string): boolean => {
+    const held = undoTimers.current.get(sendKey);
+    if (held === undefined) return false;
+    dropUndo(sendKey);
+    engine.endUndoWindow?.(sendKey);
+    // The lane says so only while this is still its send: a newer press on the lane has its own window.
+    if (queued.current.get(sendKey) === held.lane) windowOver(held.lane);
+    return true;
+  }, [engine, dropUndo, windowOver]);
+  /** One flush now, ahead of the backoff: the sends whose window just ended go. */
+  const flushNow = useCallback((): Promise<void> => {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    return flushRef.current();
+  }, []);
+  const endUndo = useCallback((sendKey: string): void => {
+    if (closeWindow(sendKey)) void flushNow();
+  }, [closeWindow, flushNow]);
+  armUndoRef.current = (lane, sendKey, until) => {
+    dropUndo(sendKey);
+    const wait = Math.max(0, until - Date.now());
+    undoTimers.current.set(sendKey, { lane, until, timer: setTimeout(() => endUndo(sendKey), wait) });
+  };
+  /**
+   * THE WINDOW ENDS EARLY, on the word of whatever shows the send: the page is being left, or on a
+   * phone the app goes to the background, where timers stop. The person has passed on Undo and the
+   * message goes now, as a plain Send would have. What the page cannot finish, the next start sends
+   * under the same key.
+   */
+  const sendNow = useCallback((lane: string): void => {
+    for (const [sendKey, held] of [...undoTimers.current]) if (held.lane === lane) endUndo(sendKey);
+  }, [endUndo]);
+  /** The presses whose send is still being written to the outbox: none of them has a window to end yet. */
+  const pressing = useRef(new Set<Promise<void>>());
+  /** See {@link MailSendApi.sendAsked}. This mount's own press is flushed as its window's end flushes it. */
+  const sendAsked = useCallback(async (key: string): Promise<boolean> => {
+    if (typeof engine.sendAsked !== "function" || !engine.sendAsked(key)) return false;
+    if (queued.current.has(key)) await flushNow();
+    else await pullLate.current();
+    return true;
+  }, [engine, flushNow]);
+  /** See {@link MailSendApi.sendAllNow}. */
+  const sendAllNow = useCallback(async (): Promise<void> => {
+    await Promise.all([...pressing.current]);
+    for (const sendKey of [...undoTimers.current.keys()]) closeWindow(sendKey);
+    if (queued.current.size > 0) await flushNow();
+  }, [closeWindow, flushNow]);
+  useEffect(() => {
+    const timers = undoTimers.current;
+    return () => {
+      for (const held of timers.values()) clearTimeout(held.timer);
+      timers.clear();
+    };
+  }, []);
 
   /**
    * FLUSH'S OWN PER-RESULT WORK, reachable from the restore collector — see {@link absorbOwn}.
@@ -2745,7 +2946,8 @@ export function useMailSend(
      * release is gone.)
      */
     if (engine.hasLateResults()) void collect();
-    return () => { cancelled = true; off(); };
+    pullLate.current = collect;
+    return () => { cancelled = true; off(); pullLate.current = async () => undefined; };
   }, [engine]);
 
   /**
@@ -2833,9 +3035,12 @@ export function useMailSend(
   const stateFor = useCallback((key: string): SendState => {
     const held = states[key];
     const unresolved = unverifiedSendIntents(key, owner.current);
-    const base = held !== undefined && held.phase !== "idle"
+    const live = held !== undefined && held.phase !== "idle"
       ? held
       : (unresolved.length > 0 ? { phase: "unverified" as const } : (held ?? IDLE));
+    /* A queued send past its window that the engine holds for the person's word says so, not that it is tried. */
+    const base = live.phase === "queued" && live.undoUntil === undefined && live.accepted !== true
+      && laneAsks(engine, queued.current, key) ? { ...live, asks: true as const } : live;
     // Union rather than replace: `absorb` names the intent it just observed, and the record
     // holds every one this owner still has open, including sends this mount never saw.
     const named = [...(base.unresolved ?? [])];
@@ -2845,7 +3050,7 @@ export function useMailSend(
     // itself until autosave gives it a row — see `SendState.session`.
     const session = key === COMPOSE_SEND_KEY ? composeSessionId(owner.current) : null;
     return session === null ? { ...base, unresolved: named } : { ...base, unresolved: named, session };
-  }, [states]);
+  }, [states, engine]);
 
   /**
    * EVERY IDEMPOTENCY-KEY THIS MOUNT HAS PRESSED UNDER — the discriminator for "inherited".
@@ -3065,8 +3270,10 @@ export function useMailSend(
       // ACKNOWLEDGE FIRST, WORK SECOND — see {@link afterPaint}. The lock and the durable claim
       // above are synchronous and stay that way: they are what make a second press impossible,
       // and a yield in front of either would open the window they exist to close.
+      const undoMs = !m.sendAt && opts?.undoMs !== undefined && opts.undoMs > 0 ? opts.undoMs : undefined;
       const persist = () => engine.mutate(m, {
         key: sendKey, ...(opts?.andDone ? { andDone: opts.andDone } : {}),
+        ...(undoMs !== undefined ? { undoMs } : {}),
         // The editor lets go once the send is on disk; a refused write never calls it.
         onDurable: () => {
           if (key === COMPOSE_SEND_KEY) writeBeforeOutbox(sendKey, undefined, owed, owner.current);
@@ -3075,9 +3282,9 @@ export function useMailSend(
       });
       // A first-save dependency already delays dispatch. Record the press before the tab can close.
       const send = m.draftCreateKey !== undefined ? persist() : afterPaint().then(persist);
-      void send.then((res) => {
+      const answered = send.then((res) => {
           absorb(key, m, res);
-          if (res.status === "queued") arm();
+          if (res.status === "queued" && res.undoUntil === undefined) arm();
         })
         .catch((err: unknown) => {
           // `mutate` resolves rather than throws for every outcome it models; anything that
@@ -3091,6 +3298,9 @@ export function useMailSend(
           locked.current.delete(key);
           setPhase(key, { phase: "failed", reason: String(err) });
         });
+      // On the outbox, or refused, from here: a door that sends everything first waits for this press.
+      pressing.current.add(answered);
+      void answered.then(() => pressing.current.delete(answered));
       return true;
     },
     [engine, stateFor, setPhase, absorb, arm, sessionOf, bumpLine, endLaneOn],
@@ -3111,7 +3321,7 @@ export function useMailSend(
    * Everything this lane held goes with the intent. The durable claim is released BY FINGERPRINT,
    * so an unresolved record for a different message on the same lane is untouched.
    */
-  const withdraw = useCallback(async (lane: string): Promise<CancelSaid> => {
+  const takeLane = useCallback(async (lane: string, exact: boolean): Promise<CancelSaid> => {
     let key: string | null = null;
     for (const [k, l] of queued.current) {
       if (l === lane) { key = k; break; }
@@ -3131,6 +3341,8 @@ export function useMailSend(
       // On its way, or nothing cancelled (the disk refused, or the server could not be asked about a
       // send that may have left): nothing is released or closed.
       if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, restored, outcome);
+      // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
+      if (exact && outcome === "gone") return "already_sent";
       const record = outcome === "gone" ? null : recordForEndedSend(restored, owner.current);
       if (record !== null && record.lane === lane) {
         releaseSendLock(record.lane, record.fp, sendLockOwed(engine), owner.current);
@@ -3143,6 +3355,11 @@ export function useMailSend(
        the send is still owed an ending and the lane stays locked until it has one. A disk that did
        not take the Cancel is the same: the send stands, and pressing again asks again. */
     if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
+    /* `gone` IS NOT "TAKEN BACK" WHERE THE WORDS GO BACK TO THEIR EDITOR. The queue no longer holding
+       the key is also how a send looks that was lifted, delivered and confirmed while its answer has
+       not reached this mount yet (a flush still dispatching the rest of its batch). Undo and Edit
+       answer `already_sent` there and leave the lane to that answer. */
+    if (exact && outcome === "gone") return "already_sent";
     /* `withdrawn` is the cancellation; `gone` is a key the queue no longer holds, which the
        engine has already settled elsewhere — either way nothing will be delivered under it, and
        the withdrawal mark refuses it at the wire if a flush is mid-lift. */
@@ -3154,6 +3371,8 @@ export function useMailSend(
      * renders. A branch nothing can reach is a guard nobody can watch fail, so there is none.
      */
     const m = inFlight.current.get(key);
+    // Its window goes with it: a timer left standing would end the window of the lane's next press.
+    dropUndo(key);
     queued.current.delete(key);
     inFlight.current.delete(key);
     locked.current.delete(lane);
@@ -3162,14 +3381,19 @@ export function useMailSend(
     if (m !== undefined) releaseSendLock(lane, sendFingerprint(m), sendLockOwed(engine), owner.current);
     setPhase(lane, IDLE);
     return "close";
-  }, [engine, setPhase, withdrawSend]);
+  }, [engine, setPhase, withdrawSend, dropUndo]);
+  const withdraw = useCallback((lane: string): Promise<CancelSaid> => takeLane(lane, false), [takeLane]);
+  /** {@link takeBack}, which is written below the doors that read it at a press. */
+  const takeBackRef = useRef<(lane: string) => Promise<CancelSaid>>(withdraw);
 
-  const withdrawKey = useCallback(async (key: string): Promise<CancelSaid> => {
+  const withdrawKey = useCallback(async (key: string, wordsBack = false): Promise<CancelSaid> => {
     const lane = queued.current.get(key);
-    if (lane !== undefined) return withdraw(lane);
+    if (lane !== undefined) return wordsBack ? takeBackRef.current(lane) : withdraw(lane);
     if (typeof engine.foreignCancelRefused === "function" && engine.foreignCancelRefused(key)) return "elsewhere";
     const outcome = await withdrawSend(key);
     if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
+    // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
+    if (wordsBack && outcome === "gone") return "already_sent";
     // `gone` ended elsewhere: its record is not this Cancel's to release (`withdraw`'s rule).
     const record = outcome === "gone" ? null : recordForEndedSend(key, owner.current);
     if (record !== null) {
@@ -3178,6 +3402,56 @@ export function useMailSend(
     }
     return "close";
   }, [engine, withdraw, setPhase, withdrawSend]);
+  /** The key of the send this mount pressed on the lane and still holds as waiting, or null. */
+  const waitingKeyOf = (lane: string): string | null => {
+    for (const [k, l] of queued.current) if (l === lane) return k;
+    return null;
+  };
+  /** The lanes whose send is being taken back now, each with the answer on its way. */
+  const takingBack = useRef(new Map<string, Promise<CancelSaid>>());
+  /** See {@link MailSendApi.takeBack}. */
+  const takeBack = useCallback((lane: string): Promise<CancelSaid> => {
+    const under = takingBack.current.get(lane);
+    if (under !== undefined) return under;
+    const sendKey = waitingKeyOf(lane);
+    const window = sendKey === null ? undefined : undoTimers.current.get(sendKey);
+    // The timer stops first: the window cannot end between the press and the engine's answer.
+    if (sendKey !== null) dropUndo(sendKey);
+    const run = (async (): Promise<CancelSaid> => {
+      const said = await takeLane(lane, true);
+      if (said === "close" || sendKey === null || queued.current.get(sendKey) !== lane) return said;
+      if (said === "already_sent") {
+        /* The send is the wire's: its window is over whatever the clock says, Undo is no longer
+           offered, and one flush collects the answer if it is not already on its way here. */
+        engine.endUndoWindow?.(sendKey);
+        windowOver(lane);
+        void flushRef.current();
+      } else if (window !== undefined) {
+        // Not taken back (the disk refused the mark): the send still waits and its window runs on, so
+        // Undo can be pressed again and nothing goes before the instant the person was shown.
+        armUndoRef.current(lane, sendKey, window.until);
+      }
+      return said;
+    })();
+    takingBack.current.set(lane, run);
+    const done = (): void => {
+      if (takingBack.current.get(lane) === run) takingBack.current.delete(lane);
+    };
+    void run.then(done, done);
+    return run;
+  }, [engine, takeLane, dropUndo, windowOver]);
+  takeBackRef.current = takeBack;
+
+  /** UNDO SEND — see {@link MailSendApi.undo}. Only a send still in its window is taken back. */
+  const undo = useCallback(async (lane: string): Promise<CancelSaid> => {
+    // Pressed again (a held key repeats) while the first press is being answered: the same answer.
+    const under = takingBack.current.get(lane);
+    if (under !== undefined) return under;
+    const sendKey = waitingKeyOf(lane);
+    // The window is over (or was never open): the send is the wire's, and Cancel's rules apply.
+    if (sendKey === null || !undoTimers.current.has(sendKey)) return "already_sent";
+    return takeBack(lane);
+  }, [takeBack]);
 
   /**
    * The foot line's items — see {@link SendLineItem}. Every one stands on its own: the line shows each
@@ -3224,15 +3498,23 @@ export function useMailSend(
     // A send restored from the last session (or another window's): the outbox carries it.
     if (typeof engine.read === "function") {
       const abandoned = typeof engine.abandoned === "function" ? new Set(engine.abandoned().map((a) => a.key)) : new Set<string>();
+      /* A send that asks before it goes is not on its way: its own notice says it, with its answers, and it
+         holds no restart (it is on the disk, and asks again after one). */
+      const asking = new Set<string>();
+      for (const w of typeof engine.waitingSends === "function" ? engine.waitingSends() : []) if (w.asks === true) asking.add(w.key);
       for (const r of pendingSendRows(engine.read())) {
         if (ownKeys.current.has(r.key) || abandoned.has(r.key)) continue;
         restoredPress.current.set(r.key, r.m);
+        if (asking.has(r.key)) continue;
         if (lanes.has(r.lane) || shownNow(r.lane) || r.m.sendAt) continue;
         add({ id: `out:${r.key}`, key: r.lane, state: "sending", to: firstRecipient(engine, r.m), subject: pressSubject(engine, r.m), m: r.m });
       }
     }
     return out;
   }, [engine, shownNow, shownHolding]);
+  /** See {@link MailSendApi.waits}. */
+  const waits = useCallback((): boolean =>
+    Object.values(statesRef.current).some((st) => st.phase === "sending" || st.phase === "queued"), []);
   const subscribeLine = useCallback((cb: () => void): (() => void) => {
     lineSubs.current.add(cb);
     /* The outbox moves with the engine: a restored send leaving it ends its item. ONLY ITS MOVES are
@@ -3301,7 +3583,13 @@ export function useMailSend(
       send,
       withdraw,
       withdrawKey,
+      takeBack,
+      undo,
+      sendNow,
+      sendAllNow,
+      sendAsked,
       showing,
+      waits,
       line, subscribeLine, lineVersion, mountLine, dismissLine, pressHere,
       reportRestoredSent,
       /** See {@link sendUnsettledFromLastSession} — the mount's own keys are what it excludes. */
@@ -3312,6 +3600,6 @@ export function useMailSend(
           sendPendingInDurableOutbox(engine, lane), owner.current, standingOf(engine),
         ),
     }),
-    [stateFor, send, withdraw, withdrawKey, showing, line, subscribeLine, lineVersion, mountLine, dismissLine, pressHere, reportRestoredSent],
+    [stateFor, send, withdraw, withdrawKey, takeBack, undo, sendNow, sendAllNow, sendAsked, showing, waits, line, subscribeLine, lineVersion, mountLine, dismissLine, pressHere, reportRestoredSent],
   );
 }

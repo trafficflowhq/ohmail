@@ -16,6 +16,8 @@
  *   restart hold's relay, the notices that say a send's state, the drafts' doors.
  * - The release of a confirmed Send + Done (`useSendRelease()`), for every strip that offers Try again, and inside it
  *   the ONE mount of the list of the changes that did not go through (`UnsavedList`), whose Try again releases one.
+ * - The ONE mount of the list of the letters that ask before they go (`AskingSends`), whose answers are this
+ *   composer's.
  *
  * NOT HERE, and whose: the way to the place `write` from the rail, the dock and a key (the frame's and the mail
  * keys': they pass the compose door, `goCompose`, which this composer registers); the restart hold's relay and the
@@ -36,6 +38,7 @@ import { NONE } from "../../host/index.js";
 import { useScreenerBeside } from "../../screener/index.js";
 import { WriteAbove, type WriteBeside, type Writing } from "../../write/index.js";
 import { useWritingInputs } from "./writing-inputs.js";
+import { AskingSends } from "./AskingSends.js";
 import { UnsavedList } from "./UnsavedList.js";
 import { fileSize } from "./writing-words.js";
 
@@ -49,7 +52,9 @@ export function WritingMount({ children }: { readonly children: ReactNode }): Re
       <ReplyDoneContext.Provider value={compose.replyDone}>
         <SendReleaseProvider value={compose.releaseConfirmed}>
           <UnsavedList>
-            <WritingOver inputs={inputs}>{children}</WritingOver>
+            <AskingSends>
+              <WritingOver inputs={inputs}>{children}</WritingOver>
+            </AskingSends>
           </UnsavedList>
         </SendReleaseProvider>
       </ReplyDoneContext.Provider>

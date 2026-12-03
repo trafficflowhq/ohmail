@@ -4,9 +4,11 @@
  * sender has none. A formatted one that follows the sender is drawn as it is sent, by the shell's editor read-only,
  * and takes no keys; its own press makes it plain words to write over, and says that its formatting goes. A field
  * written down to nothing stays, empty, so the caret is never taken from under the person: the letter then goes
- * with no signature (the engine's rule, decided at the send), and Remove takes the field away.
+ * with no signature (the engine's rule, decided at the send), and Remove takes the field away. Until its Edit is
+ * pressed it is folded to one line under the text; a field written down to nothing is opened, so it is never hidden
+ * empty.
  */
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import type { ComposerProps } from "@ohmail/ui/mail";
 import type { SignatureState } from "@ohmail/client-engine";
 import { useText } from "../../text/index.js";
@@ -36,6 +38,15 @@ export function useSignature(
   const w = useWriting();
   const beside = useWriteBeside();
   const { editor: Editor } = useWriteParts();
+  /* Under the text it is one quiet line: its name, its first words, and Edit, which opens it in place. */
+  const [open, setOpen] = useState(false);
+  const fold = {
+    open,
+    edit: t("signature.edit"),
+    editName: t("signature.editName"),
+    done: t("signature.done"),
+    onToggle: () => setOpen((was) => !was),
+  };
   const signed =
     w.signatures === "unknown"
       ? null
@@ -53,7 +64,7 @@ export function useSignature(
   /* Written down to nothing: the signer answers none, and the field stays, empty. */
   if (signed === null) {
     if (written === null || written.trim() !== "") return { signature: undefined, then };
-    return { signature: { label, text: written, onChange, remove }, then };
+    return { signature: { label, text: written, onChange, remove, fold: { ...fold, open: true } }, then };
   }
   if (signed.html !== null && (sig === undefined || sig.kind === "following")) {
     const words = signed.text;
@@ -78,9 +89,10 @@ export function useSignature(
           onPress: () => letter.set({ kind: "edited", text: words }),
         },
         remove,
+        fold,
       },
       then,
     };
   }
-  return { signature: { label, text: signed.text, onChange, remove }, then };
+  return { signature: { label, text: signed.text, onChange, remove, fold }, then };
 }

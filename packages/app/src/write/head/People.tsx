@@ -215,6 +215,8 @@ interface PeopleProps {
   reply?: boolean;
   /** All three lines stand from the first (a reply's people, opened to be changed). */
   allOpen?: boolean;
+  /** What ends the head's first line: the sheet's own controls. */
+  tools?: RecipientsProps["tools"];
 }
 
 export function People({
@@ -227,6 +229,7 @@ export function People({
   reply,
   allOpen,
   folded,
+  tools,
 }: PeopleProps) {
   const t = useText("write");
   const beside = useWriteBeside();
@@ -273,6 +276,7 @@ export function People({
       refusal={refused.length > 0 ? t("refused", { list: refused.join(", ") }) : undefined}
       reply={reply}
       folded={folded}
+      tools={tools}
       subject={
         subject === undefined
           ? undefined

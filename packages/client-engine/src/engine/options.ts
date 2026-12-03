@@ -398,6 +398,14 @@ export const ORGANIZER_REQUESTS_REREAD_MS = 30_000;
 export const OUTBOX_UNKEYED_CREATE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * HOW LONG AFTER ITS PRESS A SEND THAT NEVER LEFT ITS UNDO WINDOW STILL GOES BY ITSELF. A session that
+ * ended inside the window (a closed tab, a crash, a lid closed while timers stop) leaves the send on
+ * disk. The next start sends it while the press is this recent; an older one waits for the person's
+ * word, because a letter that leaves hours after its Send was pressed is a surprise nobody asked for.
+ */
+export const SEND_ASKS_AFTER_MS = 10 * 60 * 1000;
+
+/**
  * How many of the mirror's newest messages one eager pass offers a body fetch.
  *
  * Sized to cover what the list surfaces actually present — the Ohbox's groups, Reads, Receipts

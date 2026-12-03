@@ -36,10 +36,9 @@ const replySurface = (_el?: HTMLElement): HTMLElement | null => replyBody();
 const sendButton = (_el?: HTMLElement): HTMLButtonElement | undefined =>
   [...(openRegion()?.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="Actions"] button') ?? [])]
     .find((b) => b.getAttribute("aria-label") === "Send");
-/** The reply's own lines: what its status says, under the editor. */
+/** The reply's own lines: from the press on it is a message of the open thread, and its line stands on that message. */
 const replyLines = (): string[] =>
-  [...(replyBody()?.closest<HTMLElement>("section[aria-label]")?.querySelectorAll<HTMLElement>('[role="status"]') ?? [])]
-    .map((n) => n.textContent ?? "");
+  [...(openRegion()?.querySelectorAll<HTMLElement>('[role="status"]') ?? [])].map((n) => n.textContent ?? "");
 /** What the frame says beside the places: its report (today's toasts) and its notice slot (the rail's foot, the bar
  * over the columns on a phone's width), each notice standing. */
 const frameNotices = (): HTMLElement[] =>
@@ -103,12 +102,14 @@ describe("desktop: a send that ends Not sent off screen", () => {
     expect(sends(s).length, "a send went out with no press").toBe(before);
   }, 30_000);
 
+  // The case keeps the title its row in tools/old-tests.tsv names it by. From the press on the reply is a message of
+  // the open thread, and "in place" is on that message: its editor is gone.
   it("control: with the editor on screen the line is said in place, and no toast", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
     await replyWritten(s, "See you on Thursday");
     Object.assign(s.refuseSend, { on: true, code: "send_unreachable", status: 424 });
     await act(async () => { sendButton(s.el)!.click(); });
-    await waitFor(() => replyLines().includes(en.reply.statusUnreachable), "the line under the editor");
+    await waitFor(() => replyLines().some((line) => line.includes(en.reply.statusUnreachable)), "the line on the message");
     await rounds(4);
     expect(held(), "a toast stood beside the line").toBeNull();
   }, 30_000);

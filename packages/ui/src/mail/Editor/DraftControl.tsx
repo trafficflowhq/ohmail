@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useMeasuredMark } from "../../base/measured-mark.js";
 import { Icon } from "../../icons/Icon.js";
 import "./draft-control.css";
@@ -17,7 +17,10 @@ export interface DraftControlProps {
   /** What a press does, with its price, as the pointer's hint: "Draft reply · 15 credits". */
   title: string;
   shortcut?: string;
-  /** Its price beside it, where the foot has room and credits are spent: "15 credits". */
+  /**
+   * Its price, where credits are spent: "15 credits". Never standing: it is said beside the control while the pointer
+   * or the keys are on it and while it drafts, and under a finger only while it drafts.
+   */
   cost?: string;
   /** Nothing to draft from yet: it stands quiet, takes a press all the same, and the app says why. */
   idle?: boolean;
@@ -40,19 +43,25 @@ export function DraftControl({
   disabled,
   onPress,
 }: DraftControlProps) {
+  const priced = useId();
   const control = useRef<HTMLButtonElement>(null);
   const whole = useRef<HTMLSpanElement>(null);
   /* Where the whole word would still be cut, whatever the foot's width, the control marks itself (`data-cut`). */
   useMeasuredMark(control, whole, "cut", Boolean(short));
   return (
-    <span className="oh-draft" data-idle={idle ? "" : undefined}>
-      {cost && !idle ? <span className="oh-draft-cost">{cost}</span> : null}
+    <span className="oh-draft" data-idle={idle ? "" : undefined} data-busy={busy ? "" : undefined}>
+      {cost && !idle ? (
+        <span id={priced} className="oh-draft-cost">
+          {cost}
+        </span>
+      ) : null}
       <button
         ref={control}
         type="button"
         className="oh-control oh-draft-control"
         aria-label={label}
         aria-keyshortcuts={shortcut}
+        aria-describedby={cost && !idle ? priced : undefined}
         title={title}
         aria-busy={busy || undefined}
         aria-disabled={idle || busy || undefined}

@@ -44,14 +44,18 @@ function compactSendState(send: SendState, t: Text, beside: Pick<WriteBeside, "o
     );
   }
   if (send.phase !== "sending" && send.phase !== "queued" && send.phase !== "sent") return null;
-  const offline = send.phase === "queued" && send.accepted !== true && !beside.online();
-  const state: SendStateChipState = send.phase === "sent" ? "sent" : offline ? "offline" : "sending";
+  const asks = send.phase === "queued" && send.asks === true;
+  const offline = send.phase === "queued" && send.accepted !== true && !asks && !beside.online();
+  const state: SendStateChipState =
+    send.phase === "sent" ? "sent" : asks ? "held" : offline ? "offline" : "sending";
   const words =
     send.phase === "sent"
       ? t("status.shortSent")
-      : offline
-        ? t("status.shortOffline")
-        : t("status.shortSending");
+      : asks
+        ? t("status.shortFailed")
+        : offline
+          ? t("status.shortOffline")
+          : t("status.shortSending");
   return (
     <span className="oh-recipients-sendstate">
       <SendStateChip state={state} inline>
@@ -101,6 +105,7 @@ export function Status({
   showShortSending = false,
   onResolve,
   onRetry,
+  onEdit,
   compact = false,
 }: {
   /**
@@ -118,6 +123,8 @@ export function Status({
   showShortSending?: boolean;
   onResolve: (draftId: string, outcome: "arrived" | "not_arrived") => void;
   onRetry?: () => void;
+  /** Back to the words: offered on a message of the thread that was not sent, or waits offline. */
+  onEdit?: () => void;
   compact?: boolean;
 }) {
   const t = useText("write");
@@ -143,7 +150,8 @@ export function Status({
   const line = beside.sendLine(send, sendingLong(send))!;
   if (line.key === "statusSending" && !showShortSending && at !== "one") return null;
   const place = at === "one" ? "top" : where;
-  const offline = send.phase === "queued" && send.accepted !== true && !beside.online();
+  /* A send held for the person's word waits for them, online or not. */
+  const offline = send.phase === "queued" && send.accepted !== true && send.asks !== true && !beside.online();
   const words = offline ? t("status.offline") : statusWords(t, line.key, beside);
   const verdict = t("status.notSentVerdict");
   const hasVerdict = words.startsWith(`${verdict} `);
@@ -151,12 +159,13 @@ export function Status({
     send.phase === "failed" && onRetry && !NO_RETRY.has(send.code ?? "")
       ? { label: t("status.tryAgain"), onPress: onRetry }
       : undefined;
+  const edit = onEdit ? [{ label: t("status.edit"), onPress: onEdit }] : [];
   const status = (acts?: SendStatusProps["acts"]) => (
     <SendStatus
       place={place}
       verdict={hasVerdict ? verdict : undefined}
       sign={line.tone === "pending" ? "clock" : undefined}
-      acts={[...(retry ? [retry] : []), ...(acts ?? [])]}
+      acts={[...(retry ? [retry] : []), ...(acts ?? []), ...edit]}
     >
       {hasVerdict ? words.slice(verdict.length + 1) : words}
     </SendStatus>

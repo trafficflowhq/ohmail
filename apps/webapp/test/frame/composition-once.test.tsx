@@ -244,12 +244,11 @@ const letter = {
   createdAt: "2026-09-27T08:40:00.000Z", updatedAt: "2026-09-27T08:40:00.000Z",
 } as unknown as EngineDraft;
 
-const SENDING = en.sendingLine.sending.replace("{name}", "Mila");
 const sends = (s: DraftShell): EngineMutation[] => s.sent.filter((m) => m.kind === "mail_send");
 /** What the one notice slot says in full now: the notice in front, its words and its answers. */
 const said = (): string => screen.queryAllByRole("status").map((notice) => notice.textContent ?? "").join(" | ");
-const saysSending = (): boolean => said().includes(SENDING);
-const saysOfMila = (): boolean => said().includes("Mila");
+/** The frame's report of a send that went, said where the person is (`compose.toastSent`). */
+const saysSent = (): boolean => screen.queryAllByRole("status").some((notice) => (notice.textContent ?? "").trim() === en.compose.toastSent);
 const atTheOhbox = (): boolean => screen.queryByRole("heading", { name: "Ohbox" }) !== null;
 const HISTORY_ADDRESS = "#/history";
 const railEntries = (): number => within(screen.getByRole("navigation", { name: "Places" })).getAllByRole("button").length;
@@ -419,16 +418,21 @@ describe("at the seated Ohbox the app is whole", () => {
   it("the fed rail, a notice of today's feeds, the palette, the key sheet and the way to the composer stand; today's reader sheet does not", async () => {
     const s = await mountShell("#/drafts", [message("m1")], [letter], { handOff: true });
     const release = await sendTheLetter(s);
+    /* THE SEND IN THE THREAD (owner, 2.1.0): the letter stands where its editor stood as the message on its way and
+       says so there; the notices no longer carry a send that its letter shows, and its ending is said by the frame's
+       report wherever the person is. That report is the notice this case reads at the seated Ohbox. */
+    await waitFor(() => said().includes(en.write.status.shortSending), "the letter says it is on its way, where it was written");
     await visit("#/history");
     await waitFor(() => screen.queryByRole("heading", { name: "History" }) !== null, "the mounted History list");
-    await waitFor(saysSending, "the notice says the send is on its way");
     const entries = railEntries();
     expect(entries, "History stands beside the registered rail").toBeGreaterThan(0);
 
     await visit("#/ohbox");
     await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("option").length > 0, "the seated Ohbox");
     await rounds(8);
-    expect({ rail: railEntries(), notice: saysSending() }, "the rail and the notice at the seated Ohbox").toEqual({
+    await act(async () => { release(); });
+    await waitFor(saysSent, "the report of the send's ending, at the seated Ohbox");
+    expect({ rail: railEntries(), notice: saysSent() }, "the rail and the notice at the seated Ohbox").toEqual({
       rail: entries, notice: true,
     });
     expect(screen.queryByRole("dialog", { name: en.reader.pane, hidden: true }), "today's reader sheet").toBeNull();
@@ -447,8 +451,7 @@ describe("at the seated Ohbox the app is whole", () => {
     await waitFor(() => subject() !== null, "c reaches the composer");
     expect(atTheOhbox(), "the composer stands in place of the seated Ohbox").toBe(false);
 
-    await act(async () => { release(); });
-    await waitFor(() => !saysOfMila(), "the send's notice settles away", 400);
+    await waitFor(() => !saysSent(), "the send's notice settles away", 400);
   }, 60_000);
 });
 
