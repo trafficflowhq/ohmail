@@ -226,7 +226,7 @@ describe("a password typed at the first run's mailbox step", () => {
       MARKER,
     );
     // Connected: the run's address names the new row, the step waits for it, and the password is in no field.
-    expect(made.address.writes).toEqual([{ next: "#/first-run/add?mailbox=mbx-2", how: "replace" }]);
+    expect(made.address.writes).toEqual([{ next: "#/first-run/add?mailbox=mbx-2&list=1", how: "replace" }]);
     expect(onThePage()).toEqual({ markup: false, fields: [] });
     // The old first-run verbs were never the form's way out.
     expect(verbs.probe.mock.calls).toEqual([]);
