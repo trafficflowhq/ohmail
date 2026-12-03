@@ -1464,7 +1464,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     const { useTheme } = await import("@ohmail/ui");
     const Adopt = (): null => {
       const { adoptAccountFace } = useTheme();
-      React.useEffect(() => { adoptAccountFace("ohmarchy"); }, [adoptAccountFace]);
+      React.useEffect(() => { adoptAccountFace("mono"); }, [adoptAccountFace]);
       return null;
     };
     const faceRoot = createRoot(document.createElement("div"));

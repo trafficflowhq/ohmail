@@ -45,7 +45,7 @@ export interface SwitcherProps {
 
 const SIGN = { mail: "mail", cal: "calendar" } as const;
 
-/* The four properties each product's dot is set in, by name: paper light and dark, ohmarchy light and dark. */
+/* The four properties each product's dot is set in, by name: paper light and dark, mono light and dark. */
 const DOT = {
   mail: {
     pl: "--oh-switcher-mail-pl",
@@ -62,11 +62,11 @@ const DOT = {
 } as const;
 
 /* Each product's dot wears that product's own colour, whichever product is open: the four values the
-   tokens hold for it, one of which the stylesheet picks by the document's face and scheme. Ohmarchy
+   tokens hold for it, one of which the stylesheet picks by the document's face and scheme. Mono
    has one accent, the theme's own, so both dots wear it there. */
 function dotColours(): CSSProperties {
   const out: Record<string, string> = {};
-  const own = design.accents[design.productAccent.mail].ohmarchy;
+  const own = design.accents[design.productAccent.mail].mono;
   for (const product of ["mail", "cal"] as const) {
     const accent = design.accents[design.productAccent[product]];
     out[DOT[product].pl] = accent.paper.light.hot;

@@ -261,7 +261,7 @@
 }
 }
 
-:root[data-face="ohmarchy"]{
+:root[data-face="mono"]{
   --cap-q: var(--s2);
   --f-display: "JetBrains Mono",ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;
   --f-text: "JetBrains Mono",ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;
@@ -393,7 +393,7 @@
   color-scheme: light;
 }
 
-:root[data-face="ohmarchy"][data-scheme="dark"]{
+:root[data-face="mono"][data-scheme="dark"]{
   --ground: #13141c;
   --sheet: #1a1b26;
   --ink: #a9b1d6;
@@ -434,7 +434,7 @@
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark){
-:root[data-face="ohmarchy"]:not([data-scheme]){
+:root[data-face="mono"]:not([data-scheme]){
   --ground: #13141c;
   --sheet: #1a1b26;
   --ink: #a9b1d6;
@@ -497,7 +497,7 @@
   --sq-slots: 7;
 }
 
-:root[data-face="ohmarchy"][data-touch="1"]{
+:root[data-face="mono"][data-touch="1"]{
   --t-meta: 12px;
   --t-ui: 14px;
   --t-read: 16.5px;
@@ -534,7 +534,7 @@
   --listw: 300px;
 }
 
-:root[data-face="ohmarchy"][data-device="fold"]{
+:root[data-face="mono"][data-device="fold"]{
   --sq-gutter: 38px;
 }
 
@@ -563,19 +563,19 @@
 }
 }
 
-:root[data-face="ohmarchy"][data-accent="cobalt"]{
+:root[data-face="mono"][data-accent="cobalt"]{
   --hot: #3960ca;
   --hot-ink: #3960ca;
   --on-hot: #FFFCF0;
 }
 
-:root[data-face="ohmarchy"][data-accent="cobalt"][data-scheme="dark"]{
+:root[data-face="mono"][data-accent="cobalt"][data-scheme="dark"]{
   --hot: #91b2fe;
   --hot-ink: #91b2fe;
   --on-hot: #1a1b26;
 }
 @media (prefers-color-scheme: dark){
-:root[data-face="ohmarchy"][data-accent="cobalt"]:not([data-scheme]){
+:root[data-face="mono"][data-accent="cobalt"]:not([data-scheme]){
   --hot: #91b2fe;
   --hot-ink: #91b2fe;
   --on-hot: #1a1b26;
@@ -689,7 +689,7 @@
   --cgutter: 46px;
 }
 
-:root[data-face="ohmarchy"][data-device="fold"]{
+:root[data-face="mono"][data-device="fold"]{
   --cal-rail-swatch-top: 14px;
 }
 
@@ -700,7 +700,7 @@
   --row-open-dot: var(--on-solid);
 }
 
-:root[data-face="ohmarchy"]{
+:root[data-face="mono"]{
   --calhead: var(--head);
   --calhead-gap: 0px;
   --cal-mark: 0.55 0.12;
@@ -713,13 +713,13 @@
   --mini-disc: 22px;
 }
 
-:root[data-face="ohmarchy"][data-scheme="dark"]{
+:root[data-face="mono"][data-scheme="dark"]{
   --cal-mark: 0.74 0.11;
   --cal-tint: 0.27 0.04;
   --rule: #2a2e42;
 }
 @media (prefers-color-scheme: dark){
-:root[data-face="ohmarchy"]:not([data-scheme]){
+:root[data-face="mono"]:not([data-scheme]){
   --cal-mark: 0.74 0.11;
   --cal-tint: 0.27 0.04;
   --rule: #2a2e42;

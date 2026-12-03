@@ -3,7 +3,7 @@
  * attribute so tokens.css's prefers-color-scheme fallback applies. The first client render
  * matches the server render (no storage or matchMedia reads during render); persisted state is
  * adopted post-mount, and `themeInitScript()` stamps it pre-paint. The face is a second
- * dimension: `data-face="ohmarchy"`, absent = paper, resolved device preference over synced
+ * dimension: `data-face="mono"`, absent = paper, resolved device preference over synced
  * account face over Linux-only detection. "System" is whatever the host's optional
  * `systemScheme` source says, and `prefers-color-scheme` when it wired none — on Omarchy the
  * desktop theme's own mode, which the media query only learns through the GTK portal.
@@ -20,6 +20,8 @@ import {
   type ReactNode,
 } from "react";
 import { armSchemeTransitions, withSchemeTransition } from "./scheme-transition.js";
+import { monoPaletteOf } from "@ohmail/tokens/mono-palettes";
+import { MONO_PALETTE_CSS_KEY, MONO_PALETTE_STYLE_ID, paintMonoPalette } from "./mono-palette.js";
 export { setViewTransitions } from "./scheme-transition.js";
 
 /** Did the value reach the jar — the answer `@ohmail/client-engine`'s door already returns. */
@@ -85,9 +87,19 @@ export function nextSchemePreference(
   if (preference === systemScheme) return "system";
   return preference === "dark" ? "light" : "dark";
 }
-/** The appearance face — `paper` is today's look, `ohmarchy` the tiling one. */
-export type FaceName = "paper" | "ohmarchy";
+/** The appearance face — `paper` is today's look, `mono` the tiling one. */
+export type FaceName = "paper" | "mono";
 export const FACE_SCOPE_KEY = "ohmail.face.scope";
+
+/**
+ * WHETHER MONO FOLLOWS THE DESKTOP'S OWN THEME — declared here, implemented by the host (the
+ * {@link SystemSchemeSource} idiom). True only where the desktop app runs on an Omarchy system
+ * and its theme feed is live; every other host omits it, and Mono wears the chosen palette.
+ */
+export interface MonoFollowSource {
+  get(): boolean;
+  subscribe(onChange: () => void): () => void;
+}
 /** The layout arrangement — `classic` is today's, `zero` the tiling one (3b builds it). */
 export type LayoutName = "classic" | "zero";
 
@@ -122,7 +134,7 @@ export interface ThemeContextValue {
   /** "Only this device": set (or clear, with null) this device's explicit face. */
   setFace: (face: FaceName | null, explicit?: boolean) => void;
   /**
-   * The layout arrangement (OHMARCHY-CONTRACT.md). Always concrete; absent attribute reads
+   * The layout arrangement (MONO-CONTRACT.md). Always concrete; absent attribute reads
    * as "classic". The zero layout itself is 3b's work — the machinery exists first so no
    * second provider ever needs to race the attribute.
    */
@@ -131,7 +143,7 @@ export interface ThemeContextValue {
   layoutEnabled: boolean;
   setLayout: (layout: LayoutName | null) => void;
   /**
-   * Teaching intensity, the contract's one JS-visible switch: 0 (paper, calm) / 1 (ohmarchy,
+   * Teaching intensity, the contract's one JS-visible switch: 0 (paper, calm) / 1 (mono,
    * loud). Derived from the face — CSS reads the same fact as `--teach`.
    */
   teach: 0 | 1;
@@ -141,6 +153,14 @@ export interface ThemeContextValue {
    * stamp. Null means "the account has no preference" and clears the mirror.
    */
   adoptAccountFace: (face: FaceName | null) => void;
+  /** Mono's chosen palette, by slug; null is Standard, Mono's own pair. */
+  palette: string | null;
+  /** Choose a palette on this device (null for Standard). Painted at once while Mono is worn. */
+  setPalette: (palette: string | null) => void;
+  /** Adopt the account's palette (a read or a write's echo) — never a write to the account. */
+  adoptAccountPalette: (palette: string | null) => void;
+  /** Mono follows the desktop theme here, so no palette is worn and none is offered. */
+  monoFollows: boolean;
   /**
    * Where this provider is keeping the appearance — `unpersisted` when the host wired no
    * {@link StorageDoor} (or turned `storageKey` off), and then nothing is written at all. A state
@@ -157,8 +177,16 @@ function isPreference(v: unknown): v is ThemePreference {
   return v === "light" || v === "dark" || v === "system";
 }
 
-function isFace(v: unknown): v is FaceName {
-  return v === "paper" || v === "ohmarchy";
+/**
+ * The look's former stored value. Older builds wrote it to the device pin and the account
+ * mirror; it is read as Mono and never written again.
+ */
+export const LEGACY_MONO_FACE = "ohmarchy";
+
+/** A stored or wired face, the former name read as Mono; null for anything else. */
+export function faceOf(v: unknown): FaceName | null {
+  if (v === LEGACY_MONO_FACE) return "mono";
+  return v === "paper" || v === "mono" ? v : null;
 }
 
 function isLayout(v: unknown): v is LayoutName {
@@ -171,7 +199,7 @@ function isLayout(v: unknown): v is LayoutName {
  *
  * `navigator.platform` still carries "Linux x86_64" on every Linux desktop browser and is
  * the narrowest signal available; Android and ChromeOS both ALSO report Linux platforms, so
- * their UA markers subtract. This cannot see Omarchy, only Linux — OHMARCHY-PLAN.md §5
+ * their UA markers subtract. This cannot see Omarchy, only Linux — MONO-PLAN.md §5
  * names that limit and takes the bet; the guardrails are that the default is device-only,
  * one tap flips it back, and an explicit choice always outranks it.
  */
@@ -207,7 +235,7 @@ export function themeInitScript(
      * Stamp the FACE and LAYOUT axes too. OPT-IN, and false is the safe default on purpose
      * (review-caught): every host mounts this provider — the landing, the admin console —
      * but only hosts that wired the face CONTROLS may activate the face, or a Linux visitor
-     * gets an ohmarchy landing with no way back. The product door passes true.
+     * gets a mono landing with no way back. The product door passes true.
      */
     faces?: boolean;
     /** Use paper while a signed-in host awaits an account look and has no saved face. */
@@ -228,20 +256,24 @@ export function themeInitScript(
   const layoutKey = JSON.stringify(opts.layoutStorageKey ?? "ohmail.layout");
   const owner = opts.accountFaceOwner;
   const ownFace = owner?.read
-    ? `try{var o=${owner.read};if(o!==null&&localStorage.getItem(${JSON.stringify(owner.storageKey)})===o)f=localStorage.getItem(${accountKey})}catch(e){}`
+    ? `try{var o=${owner.read};if(o!==null&&localStorage.getItem(${JSON.stringify(owner.storageKey)})===o)f=localStorage.getItem(${accountKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono";`
     : "";
-  const deviceFace = `try{f=localStorage.getItem(${faceKey})}catch(e){}`;
+  const deviceFace = `try{f=localStorage.getItem(${faceKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono";`;
   const faceHalf = "var f=null;" + (owner
     ? `try{if(localStorage.getItem(${JSON.stringify(FACE_SCOPE_KEY)})==="device"){${deviceFace}}}catch(e){}` +
-      `if(f!=="paper"&&f!=="ohmarchy"){${ownFace}}if(f!=="paper"&&f!=="ohmarchy"){${deviceFace}}`
-    : deviceFace + `if(f!=="paper"&&f!=="ohmarchy"){try{f=localStorage.getItem(${accountKey})}catch(e){}}`);
+      `if(f!=="paper"&&f!=="mono"){${ownFace}}if(f!=="paper"&&f!=="mono"){${deviceFace}}`
+    : deviceFace + `if(f!=="paper"&&f!=="mono"){try{f=localStorage.getItem(${accountKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono"}`);
   return (
     themeHalf +
     faceHalf +
     (opts.deferLinuxFace
       ? ""
-      : `if(f!=="paper"&&f!=="ohmarchy")f=(/Linux/.test(navigator.platform||"")&&!/Android|CrOS/.test(navigator.userAgent||""))?"ohmarchy":"paper";`) +
-    `if(f==="ohmarchy")try{document.documentElement.dataset.face="ohmarchy"}catch(e){}` +
+      : `if(f!=="paper"&&f!=="mono")f=(/Linux/.test(navigator.platform||"")&&!/Android|CrOS/.test(navigator.userAgent||""))?"mono":"paper";`) +
+    `if(f==="mono")try{document.documentElement.dataset.face="mono"}catch(e){}` +
+    // The chosen Mono palette, as last painted: its rule text, so the first frame wears it.
+    `if(f==="mono")try{var pc=localStorage.getItem(${JSON.stringify(MONO_PALETTE_CSS_KEY)});` +
+    `if(pc&&!document.getElementById(${JSON.stringify(MONO_PALETTE_STYLE_ID)})){var ps=document.createElement("style");` +
+    `ps.id=${JSON.stringify(MONO_PALETTE_STYLE_ID)};ps.textContent=pc;document.head.appendChild(ps)}}catch(e){}` +
     `var l=null;try{l=localStorage.getItem(${layoutKey})}catch(e){}` +
     `if(l==="zero")try{document.documentElement.dataset.layout="zero"}catch(e){}})()`
   );
@@ -265,6 +297,10 @@ export interface ThemeProviderProps {
   accountFaceStorageKey?: string;
   /** Device key for the layout; `storageKey === null` turns it off with the rest. */
   layoutStorageKey?: string;
+  /** Device key for Mono's palette (the painted rule is kept beside it under `ohmail.palette.css`). */
+  paletteStorageKey?: string;
+  /** Whether Mono follows the desktop theme on this host — see {@link MonoFollowSource}. */
+  monoFollows?: MonoFollowSource;
   /**
    * What the SYSTEM's scheme is on this host, when the host knows better than the media query
    * — see {@link SystemSchemeSource}. Omitted (the webapp, the served host client) ⇒
@@ -275,7 +311,7 @@ export interface ThemeProviderProps {
    * Activate the FACE and LAYOUT axes on this host. OPT-IN, default false (review-caught):
    * the provider is mounted by every surface — landing, admin — but only a host whose UI
    * wired the face controls may detect/stamp it, or a Linux visitor's landing flips to a
-   * half-skinned ohmarchy with no control anywhere to flip back. With false the provider is
+   * half-skinned mono with no control anywhere to flip back. With false the provider is
    * exactly the pre-face provider: face reads "paper", teach 0, nothing stamped, storage
    * untouched.
    */
@@ -313,6 +349,8 @@ export function ThemeProvider({
   faceStorageKey = "ohmail.face",
   accountFaceStorageKey = "ohmail.face.account",
   layoutStorageKey = "ohmail.layout",
+  paletteStorageKey = "ohmail.palette",
+  monoFollows,
   faces = false,
   stampPaper = false,
   deferLinuxFace = false,
@@ -370,6 +408,9 @@ export function ThemeProvider({
   const [linux, setLinux] = useState(false);
   // undefined = not yet hydrated, devicePin's contract; null = adopted, no stored layout.
   const [layoutPin, setLayoutPin] = useState<LayoutName | null | undefined>(undefined);
+  // undefined = not yet hydrated; null = Standard.
+  const [palette, setPaletteState] = useState<string | null | undefined>(undefined);
+  const [follows, setFollows] = useState(false);
 
   const preference: ThemePreference = stored ?? defaultPreference;
 
@@ -391,21 +432,38 @@ export function ThemeProvider({
     setDevicePin((current) => {
       if (current !== undefined) return current; // a click beat us to it — user wins
       const raw = doorRef.current.get(faceStorageKey);
-      return isFace(raw) ? raw : null;
+      const pin = faceOf(raw);
+      // The former name is read as Mono and the new value written from then on.
+      if (pin !== null && raw !== pin) doorRef.current.set(faceStorageKey, pin);
+      return pin;
     });
     setDeviceFaceExplicit(doorRef.current.get(FACE_SCOPE_KEY) === "device");
     setAccountFaceState((current) => {
       if (current !== undefined) return current; // a live adoption beat the mirror — it wins
       const raw = doorRef.current.get(accountFaceStorageKey);
-      return isFace(raw) ? raw : undefined;
+      const mirrored = faceOf(raw);
+      if (mirrored !== null && raw !== mirrored) doorRef.current.set(accountFaceStorageKey, mirrored);
+      return mirrored ?? undefined;
     });
     setLayoutPin((current) => {
       if (current !== undefined) return current; // a click beat us to it — user wins
       const raw = doorRef.current.get(layoutStorageKey);
       return isLayout(raw) ? raw : null;
     });
+    setPaletteState((current) => (current !== undefined ? current : monoPaletteOf(doorRef.current.get(paletteStorageKey))));
     setLinux(linuxDesktopDevice());
-  }, [faces, storageKey, faceStorageKey, accountFaceStorageKey, layoutStorageKey, accountFaceReadScope]);
+  }, [faces, storageKey, faceStorageKey, accountFaceStorageKey, layoutStorageKey, paletteStorageKey, accountFaceReadScope]);
+
+  // Whether Mono follows the desktop theme: the host's answer, post-mount like every adoption.
+  useEffect(() => {
+    if (!monoFollows) {
+      setFollows(false);
+      return;
+    }
+    const read = () => setFollows(monoFollows.get());
+    read();
+    return monoFollows.subscribe(read);
+  }, [monoFollows]);
 
   // Stamp <html data-theme> exactly like the prototype: absent = system.
   // Skipped until adoption so hydration never clobbers the pre-paint stamp.
@@ -465,18 +523,36 @@ export function ThemeProvider({
   const useLinuxDefault = linux && (!deferLinuxFace || accountFace !== undefined);
   const savedAccountFace = preferAccountFace && !deviceFaceChanged && !deviceFaceExplicit ? accountFace : null;
   const face: FaceName =
-    savedAccountFace ?? devicePin ?? accountFace ?? (useLinuxDefault ? "ohmarchy" : "paper");
+    savedAccountFace ?? devicePin ?? accountFace ?? (useLinuxDefault ? "mono" : "paper");
   const layout: LayoutName = layoutPin ?? "classic";
-  const teach: 0 | 1 = face === "ohmarchy" ? 1 : 0;
+  const teach: 0 | 1 = face === "mono" ? 1 : 0;
 
   // Stamp <html data-face> — absent = paper. Skipped until adoption, so the init script's
   // pre-paint stamp is never clobbered by a hydrating render that has not read storage yet.
   useFaceStamp(() => {
     if (!faces || devicePin === undefined) return;
     const root = document.documentElement;
-    if (face === "ohmarchy" || stampPaper) root.dataset.face = face;
+    if (face === "mono" || stampPaper) root.dataset.face = face;
     else delete root.dataset.face;
   }, [faces, devicePin, face, stampPaper]);
+
+  /* Paint Mono's palette while Mono is worn and does not follow the desktop: the palette's rule,
+     kept beside the choice for the next boot's pre-paint stamp. Standard, paper and a followed
+     desktop theme remove it; the static face block (or the live feed's rule) then stands. */
+  const paintedPalette = faces && palette !== undefined && face === "mono" && !follows ? palette : null;
+  useEffect(() => {
+    if (!faces || palette === undefined) return;
+    let current = true;
+    void paintMonoPalette(paintedPalette, () => current).then((css) => {
+      if (!current || follows) return;
+      // Only a worn palette or a Standard choice changes the cache: paper keeps it for Mono's return.
+      if (css !== null) doorRef.current.set(MONO_PALETTE_CSS_KEY, css);
+      else if (palette === null) doorRef.current.remove(MONO_PALETTE_CSS_KEY);
+    });
+    return () => {
+      current = false;
+    };
+  }, [faces, palette, paintedPalette, follows, paletteStorageKey]);
 
   // Stamp <html data-layout> — absent = classic, the same skip-until-adoption contract.
   useEffect(() => {
@@ -516,6 +592,24 @@ export function ThemeProvider({
     [storageKey, layoutStorageKey],
   );
 
+  const setPalette = useCallback(
+    (chosen: string | null) => {
+      const next = monoPaletteOf(chosen);
+      setPaletteState(next);
+      if (next === null) doorRef.current.remove(paletteStorageKey);
+      else doorRef.current.set(paletteStorageKey, next);
+    },
+    [paletteStorageKey],
+  );
+
+  const adoptAccountPalette = useCallback(
+    (next: string | null) => {
+      if (accountFaceScope === null || activeFaceScope.current !== accountFaceScope) return;
+      setPalette(next);
+    },
+    [setPalette, accountFaceScope],
+  );
+
   const adoptAccountFace = useCallback(
     (next: FaceName | null) => {
       if (accountFaceScope === null || activeFaceScope.current !== accountFaceScope) return;
@@ -547,9 +641,13 @@ export function ThemeProvider({
       setLayout,
       teach,
       adoptAccountFace,
+      palette: palette ?? null,
+      setPalette,
+      adoptAccountPalette,
+      monoFollows: follows,
       persistence,
     }),
-    [preference, resolved, setTheme, cycle, next, nextResolved, face, devicePin, deviceFaceExplicit, accountFace, linux, setFace, layout, faces, setLayout, teach, adoptAccountFace, persistence],
+    [preference, resolved, setTheme, cycle, next, nextResolved, face, devicePin, deviceFaceExplicit, accountFace, linux, setFace, layout, faces, setLayout, teach, adoptAccountFace, palette, setPalette, adoptAccountPalette, follows, persistence],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

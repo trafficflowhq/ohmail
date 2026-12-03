@@ -349,9 +349,9 @@
       "device=phone&screen=reading",
       "device=fold&screen=reading",
       "device=foldl&screen=reading",
-      "face=ohmarchy&screen=reading",
+      "face=mono&screen=reading",
       "scheme=dark&screen=reading",
-      "face=ohmarchy&scheme=dark&screen=reading",
+      "face=mono&scheme=dark&screen=reading",
       "open=lt-gone&screen=reading"
     ],
     "unnamed": [
@@ -417,14 +417,14 @@
     "removedBy": "never in this repository: the studio's letters stay private"
   },
   {
-    "keys": ["screen=linkask", "face=ohmarchy&screen=linkask"],
+    "keys": ["screen=linkask", "face=mono&screen=linkask"],
     "samePicture": true,
     "reason": "The ask page opens in a tab of its own from the letter's sandboxed frame and cannot know the face the person chose: it stands on the paper face in both.",
     "since": "2026-11-15",
     "removedBy": "never: the page is built under its own policy with no state of the app"
   },
   {
-    "keys": ["scheme=dark&screen=linkask", "face=ohmarchy&scheme=dark&screen=linkask"],
+    "keys": ["scheme=dark&screen=linkask", "face=mono&scheme=dark&screen=linkask"],
     "samePicture": true,
     "reason": "The ask page opens in a tab of its own from the letter's sandboxed frame and cannot know the face the person chose: it stands on the paper face in both.",
     "since": "2026-11-15",

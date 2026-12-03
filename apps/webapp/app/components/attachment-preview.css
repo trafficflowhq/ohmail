@@ -154,7 +154,7 @@ body.ap-lock { overflow: hidden; }
 .ap-card-action { margin-top: 6px; }
 
 /* The product's one loader (`@ohmail/ui`'s `Spinner`), sized for the overlay's larger type.
-   The old local ring rotated, which is exactly what reads wrong under ohmarchy's square radius
+   The old local ring rotated, which is exactly what reads wrong under mono's square radius
    token; the primitive moves a segment ALONG the frame and owns the colour and the lap. */
 /* Two classes deep on purpose: `.spin` sizes itself at one class, and source order between
    two single-class rules is whatever the bundler decides. */

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeneralPane, generalState, type GeneralModel } from "../../src/settings/general/index.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
+import { MONO_PALETTES } from "@ohmail/tokens/mono-palettes";
 import generalDe from "../../messages/settings-general.de.json" with { type: "json" };
 import generalEn from "../../messages/settings-general.en.json" with { type: "json" };
 import settingsDe from "../../messages/settings.de.json" with { type: "json" };
@@ -128,9 +129,9 @@ describe("General", () => {
     const tiles = group(generalEn.settingsGeneral.lookChoice);
     fireEvent.click(within(tiles).getByRole("button", { name: /^oh(?:\.|$)/ }));
     expect(set).not.toHaveBeenCalled();
-    fireEvent.click(within(tiles).getByRole("button", { name: /^ohmarchy/ }));
-    expect(set).toHaveBeenCalledWith("ohmarchy");
-    again({ ...model, look: { ...model.look, face: "ohmarchy", set } });
+    fireEvent.click(within(tiles).getByRole("button", { name: /^mono/ }));
+    expect(set).toHaveBeenCalledWith("mono");
+    again({ ...model, look: { ...model.look, face: "mono", set } });
     fireEvent.click(within(group(generalEn.settingsGeneral.lookChoice)).getByRole("button", { name: "oh" }));
     expect(set).toHaveBeenLastCalledWith("paper");
   });
@@ -180,5 +181,60 @@ describe("General", () => {
     expect(group(settingsDe.settings.language)).toBeTruthy();
     expect(screen.getByRole("heading", { name: generalDe.settingsGeneral.appearance })).toBeTruthy();
     expect(group(generalDe.settingsGeneral.lookChoice)).toBeTruthy();
+  });
+});
+
+describe("Mono's palettes", () => {
+  const mono = (at: { palette?: string | null; follows?: boolean } = {}, set = vi.fn()) => {
+    const model = generalState({ face: "mono", palette: at.palette ?? null, follows: at.follows });
+    return { ...model, look: { ...model.look, palette: { value: at.palette ?? null, set } } };
+  };
+
+  it("are offered under the looks while Mono is worn, the chosen one named and checked", () => {
+    mount(mono({ palette: "everforest" }));
+    const row = screen.getByRole("radiogroup", { name: "mono palette" });
+    const swatches = within(row).getAllByRole("radio");
+    expect(swatches[0]!.getAttribute("aria-label")).toBe("Standard");
+    expect(swatches.length).toBeGreaterThan(20);
+    const chosen = within(row).getByRole("radio", { name: "Everforest" });
+    expect(chosen.getAttribute("aria-checked")).toBe("true");
+    expect(chosen.tabIndex).toBe(0);
+    expect(swatches.filter((s) => s.tabIndex === 0)).toHaveLength(1);
+    expect(group("Palette").textContent).toContain("Everforest");
+    // The tile does not claim to follow a desktop theme it does not follow.
+    expect(screen.queryByText("follows Omarchy")).toBeNull();
+  });
+
+  it("are not offered on paper", () => {
+    mount({ ...generalState(), look: { ...generalState().look, palette: { value: null, set: vi.fn() } } });
+    expect(screen.queryByRole("radiogroup", { name: "mono palette" })).toBeNull();
+  });
+
+  it("give way to the desktop theme where Mono follows it, which the tile says", () => {
+    mount(mono({ follows: true }));
+    expect(screen.queryByRole("radiogroup", { name: "mono palette" })).toBeNull();
+    expect(screen.getByText("follows Omarchy")).toBeTruthy();
+  });
+
+  it("are chosen by a press, and by the arrows, Home and End, which move along the row", () => {
+    const set = vi.fn();
+    mount(mono({}, set));
+    const row = screen.getByRole("radiogroup", { name: "mono palette" });
+    fireEvent.click(within(row).getByRole("radio", { name: "Nord" }));
+    expect(set).toHaveBeenLastCalledWith("nord");
+    fireEvent.keyDown(row, { key: "ArrowRight" });
+    expect(set).toHaveBeenLastCalledWith(expect.any(String));
+    fireEvent.keyDown(row, { key: "End" });
+    const swatches = within(row).getAllByRole("radio");
+    expect(set).toHaveBeenLastCalledWith(MONO_PALETTES.at(-1)!.slug);
+    expect(document.activeElement).toBe(swatches.at(-1));
+    fireEvent.keyDown(row, { key: "ArrowLeft" });
+    expect(set).toHaveBeenLastCalledWith(expect.any(String));
+  });
+
+  it("say Standard in German too", () => {
+    mount(mono(), "de");
+    const row = screen.getByRole("radiogroup", { name: "mono-Palette" });
+    expect(within(row).getAllByRole("radio")[0]!.getAttribute("aria-label")).toBe("Standard");
   });
 });

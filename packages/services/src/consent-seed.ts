@@ -833,12 +833,7 @@ export async function consentSettings(
     // through any writer, and if one arrives anyway (a hand-run UPDATE, a pre-constraint
     // restore) sending it on would stamp a face nothing renders onto every boot. Null means
     // "no account-wide choice" and each device resolves its own default (consent-state.ts).
-    themeFace: SUPPORTED_THEME_FACES.includes(row?.themeFace ?? "") ? row!.themeFace : null,
-    // NULL, an absent row and a MALFORMED value all answer null — `locale`'s rule, and here the
-    // third case is reachable by a hand-run UPDATE alone (the column has no CHECK; the write door
-    // closes the format). Null means "never chosen", which every client renders as
-    // {@link DEFAULT_RESURFACE_TIME} — and unlike a language nobody can load, that fallback is
-    // drawn in the chooser's own control before any press, so a wrong stored value is visible.
+    themeFace: themeFaceOf(row?.themeFace),
     draftReplies: row?.draftReplies ?? true,
     screenerAcknowledgements: row?.screenerAcknowledgements ?? 0,
     resurfaceTime: RESURFACE_TIME_RE.test(row?.resurfaceTime ?? "") ? row!.resurfaceTime : null,
@@ -1691,10 +1686,25 @@ export async function setLocale(
 export const SUPPORTED_THEME_FACES: readonly string[] = ["paper", "ohmarchy"];
 
 /**
+ * The tiling look's stored and wire value. People see it named "mono"; the column, the CHECK, the API and every
+ * phone build in the stores keep `'ohmarchy'`, so a read or a save echo never says anything else.
+ */
+export const MONO_STORED_FACE = "ohmarchy";
+
+/** The look's visible name, accepted on input from a client that sends it; stored and answered as `'ohmarchy'`. */
+export const THEME_FACE_ALIAS = "mono";
+
+/** A stored face as the wire says it: the alias as the stored value, anything outside the set as null. */
+export function themeFaceOf(stored: string | null | undefined): string | null {
+  if (stored === THEME_FACE_ALIAS) return MONO_STORED_FACE;
+  return stored && SUPPORTED_THEME_FACES.includes(stored) ? stored : null;
+}
+
+/**
  * Set the account-wide appearance face — `locale`'s twin with ONE deliberate inversion: the
  * default IS stored. `setLocale` maps a request for English back to NULL because "asked for the
  * default" and "never chose" resolve identically on every device. The face cannot collapse the
- * two: a Linux device with no choice defaults to the ohmarchy face for that device only, so an
+ * two: a Linux device with no choice defaults to the mono face for that device only, so an
  * explicit account-wide `'paper'` is a real instruction — exactly what overrides that detection —
  * and storing NULL would make it unsayable on the one class of device it targets. `null` remains
  * sendable: "drop the account-wide choice, let each device resolve its own default". It
@@ -1703,7 +1713,9 @@ export const SUPPORTED_THEME_FACES: readonly string[] = ["paper", "ohmarchy"];
 export async function setThemeFace(
   ctx: ServiceContext, themeFace: string | null,
 ): Promise<{ themeFace: string | null }> {
-  if (themeFace !== null && !SUPPORTED_THEME_FACES.includes(themeFace)) {
+  // The visible name is accepted as an alias; what is stored and answered stays 'ohmarchy'.
+  const storedFace = themeFace === THEME_FACE_ALIAS ? MONO_STORED_FACE : themeFace;
+  if (storedFace !== null && !SUPPORTED_THEME_FACES.includes(storedFace)) {
     throw new ServiceError(
       "validation_failed", 400,
       `themeFace must be one of ${SUPPORTED_THEME_FACES.join(", ")}, or null`,
@@ -1714,14 +1726,14 @@ export async function setThemeFace(
     // every settings writer keeps; `erasure-fence.ts` carries the two-sided argument.
     await fenceErasedAccount(tx, dialect(ctx.db), ctx.accountId);
     await tx.insert(accountSettings)
-      .values({ accountId: ctx.accountId, themeFace, updatedAt: ctx.now() })
+      .values({ accountId: ctx.accountId, themeFace: storedFace, updatedAt: ctx.now() })
       .onConflictDoUpdate({
         target: accountSettings.accountId,
-        set: { themeFace, updatedAt: ctx.now() },
+        set: { themeFace: storedFace, updatedAt: ctx.now() },
       });
     await recordSettingsChange(tx, ctx.accountId); // AFTER the settings row — the global lock order
   });
-  return { themeFace };
+  return { themeFace: storedFace };
 }
 
 /**

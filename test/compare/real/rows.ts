@@ -9,7 +9,7 @@ export interface Look {
   name: string;
   width: number;
   height: number;
-  face: "paper" | "ohmarchy";
+  face: "paper" | "mono";
   scheme: "light" | "dark";
 }
 
@@ -21,7 +21,7 @@ const look = (width: number, height: number, face: Look["face"], scheme: Look["s
   scheme,
 });
 
-/** The eight looks: a phone, a desktop and a wide window; paper light and dark at each, ohmarchy dark on the two wide ones. */
+/** The eight looks: a phone, a desktop and a wide window; paper light and dark at each, mono dark on the two wide ones. */
 export const LOOKS: readonly Look[] = [
   look(1440, 900, "paper", "light"),
   look(1440, 900, "paper", "dark"),
@@ -29,8 +29,8 @@ export const LOOKS: readonly Look[] = [
   look(2000, 1240, "paper", "dark"),
   look(390, 844, "paper", "light"),
   look(390, 844, "paper", "dark"),
-  look(1440, 900, "ohmarchy", "dark"),
-  look(2000, 1240, "ohmarchy", "dark"),
+  look(1440, 900, "mono", "dark"),
+  look(2000, 1240, "mono", "dark"),
 ];
 
 /** Below this width a look is a phone's: a finger, the dock, one column. */
@@ -44,7 +44,7 @@ export const isPhone = (l: Look): boolean => l.width < PHONE_BELOW;
 export function lookParams(l: Look): string[] {
   return [
     ...(isPhone(l) ? ["device=phone"] : []),
-    ...(l.face === "ohmarchy" ? ["face=ohmarchy"] : []),
+    ...(l.face === "mono" ? ["face=mono"] : []),
     ...(l.scheme === "dark" ? ["scheme=dark"] : []),
   ];
 }

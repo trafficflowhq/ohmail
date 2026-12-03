@@ -173,7 +173,7 @@ M	apps/webapp/app/shell/MessagePane.tsx
 M	apps/webapp/app/shell/MessageRecipients.tsx
 M	apps/webapp/app/shell/MoreMenu.tsx
 M	apps/webapp/app/shell/OhboxWhereLine.tsx
-M	apps/webapp/app/shell/OhmarchyOffer.tsx
+M	apps/webapp/app/shell/MonoOffer.tsx
 M	apps/webapp/app/shell/OrganizerNotice.tsx
 M	apps/webapp/app/shell/PileNote.tsx
 M	apps/webapp/app/shell/ProfileImportCard.tsx
@@ -566,7 +566,7 @@ M	apps/webapp/test/ohbox-undo-puts-the-row-back.test.tsx
 M	apps/webapp/test/ohbox-visit-mark.test.tsx
 M	apps/webapp/test/ohbox-where-junk-window.test.tsx
 M	apps/webapp/test/ohbox-where-line.test.tsx
-M	apps/webapp/test/ohmarchy-offer-waits-for-a-mailbox.test.tsx
+M	apps/webapp/test/mono-offer-waits-for-a-mailbox.test.tsx
 M	apps/webapp/test/older-mail.test.tsx
 M	apps/webapp/test/onboarding-step.test.ts
 M	apps/webapp/test/one-size-formatter.test.ts

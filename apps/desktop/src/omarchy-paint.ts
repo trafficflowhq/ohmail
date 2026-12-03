@@ -4,9 +4,9 @@
  * Apart from `omarchy.ts` because `boot-stamp.ts` is a blocking script and everything it reaches
  * is paint-blocking with it: the other half imports the mapping law, which no launch needs
  * before its first frame. Here it is the fence, the selector forms and one storage read. Values
- * land in ONE <style> scoped to `:root[data-face="ohmarchy"]` - inline properties on <html>
- * would repaint every face - and SCHEME x FACE STAYS ORTHOGONAL (OHMARCHY-CONTRACT.md): the
- * five selector forms `packages/tokens/src/ohmarchy.css` uses, written by one shared builder.
+ * land in ONE <style> scoped to `:root[data-face="mono"]` - inline properties on <html>
+ * would repaint every face - and SCHEME x FACE STAYS ORTHOGONAL (MONO-CONTRACT.md): the
+ * five selector forms `packages/tokens/src/mono.css` uses, written by one shared builder.
  */
 import {
   fencedTokens,

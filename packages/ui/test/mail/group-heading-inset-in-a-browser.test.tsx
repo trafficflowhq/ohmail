@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 async function inset(
-  face: "paper" | "ohmarchy",
+  face: "paper" | "mono",
   scheme: "light" | "dark",
   device: "desktop" | "phone",
   baseLast: boolean,
@@ -63,7 +63,7 @@ async function inset(
 }
 
 describe("a group heading's inset", () => {
-  for (const face of ["paper", "ohmarchy"] as const)
+  for (const face of ["paper", "mono"] as const)
     for (const device of ["desktop", "phone"] as const)
       for (const scheme of ["light", "dark"] as const)
         it(`${face} ${scheme} ${device}: the name starts at the rows' inner edge`, async () => {

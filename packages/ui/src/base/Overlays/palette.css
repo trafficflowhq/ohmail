@@ -93,7 +93,7 @@
     --oh-palette-foot-room: 104px;
     max-height: calc(100% - var(--oh-palette-top) - var(--oh-palette-foot-room));
   }
-  :root[data-face="ohmarchy"] .oh-palette-head > .oh-key {
+  :root[data-face="mono"] .oh-palette-head > .oh-key {
     color: var(--ink2);
   }
 }

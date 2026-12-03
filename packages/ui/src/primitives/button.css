@@ -47,7 +47,7 @@
  *            status line under the row says what happens next.
  *
  * Nothing here is a face: the band is `--on-accent` on `--accent`, the rhythm is one
- * keyframe, and under paper the capsule clips the band to its arc while under ohmarchy the
+ * keyframe, and under paper the capsule clips the band to its arc while under mono the
  * square button shows it as a line. `prefers-reduced-motion`: base.css runs every animation
  * once in .01ms — the band lands at rest, and the state is carried by the label alone.
  * The lock stays native `disabled` (the machine refuses a second press; `mail-send.ts`), so

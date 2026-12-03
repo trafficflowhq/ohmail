@@ -7,7 +7,7 @@ import { openFramePage } from "../../../packages/app/test/states/frame-page.js";
  * reference holds the rooms in paper light and the looks at the desktop's size, in English (`packages/app/test/compare/frame-parts.compare.ts`).
  */
 export const ROOMS = [["phone", 390], ["fold", 719], ["foldl", 841], ["desktop", 1440]] as const;
-export const LOOKS = [["paper", "light"], ["paper", "dark"], ["ohmarchy", "light"], ["ohmarchy", "dark"]] as const;
+export const LOOKS = [["paper", "light"], ["paper", "dark"], ["mono", "light"], ["mono", "dark"]] as const;
 
 const query = (device: string, face: string, scheme: string, lang: "en" | "de", more = ""): string =>
   `device=${device}&face=${face}&lang=${lang}&scheme=${scheme}&screen=states${more}`;

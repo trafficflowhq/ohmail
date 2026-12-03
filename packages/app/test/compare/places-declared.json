@@ -21,9 +21,9 @@
       "screen=news",
       "device=fold&screen=news",
       "device=foldl&screen=news",
-      "face=ohmarchy&screen=news",
+      "face=mono&screen=news",
       "scheme=dark&screen=news",
-      "face=ohmarchy&scheme=dark&screen=news"
+      "face=mono&scheme=dark&screen=news"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -130,9 +130,9 @@
       "device=phone&screen=news",
       "device=fold&screen=news",
       "device=foldl&screen=news",
-      "face=ohmarchy&screen=news",
+      "face=mono&screen=news",
       "scheme=dark&screen=news",
-      "face=ohmarchy&scheme=dark&screen=news"
+      "face=mono&scheme=dark&screen=news"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -154,9 +154,9 @@
       "device=phone&screen=news",
       "device=fold&screen=news",
       "device=foldl&screen=news",
-      "face=ohmarchy&screen=news",
+      "face=mono&screen=news",
       "scheme=dark&screen=news",
-      "face=ohmarchy&scheme=dark&screen=news"
+      "face=mono&scheme=dark&screen=news"
     ],
     "reason": "CLASS reader-letter. What the reading column holds of a letter (its head with to whom and details, its text, its notices and files) is the reader's letter in place, asked of its owner; the place draws the engine's plain text in the kit's Message, clipped until pressed, as a stand-in until it lands. The letter's own nodes are left out of both sides, by role and name; the column, its line, its panel, its blank and each item's Expand, Collapse or Read in full stay compared. On a phone the stream stands under the head, so there its letters' own nodes are left out of the list part.",
     "removedBy": "reader (the letter in place)",
@@ -299,9 +299,9 @@
       "screen=receipts",
       "device=fold&screen=receipts",
       "device=foldl&screen=receipts",
-      "face=ohmarchy&screen=receipts",
+      "face=mono&screen=receipts",
       "scheme=dark&screen=receipts",
-      "face=ohmarchy&scheme=dark&screen=receipts"
+      "face=mono&scheme=dark&screen=receipts"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -378,9 +378,9 @@
       "device=phone&screen=receipts",
       "device=fold&screen=receipts",
       "device=foldl&screen=receipts",
-      "face=ohmarchy&screen=receipts",
+      "face=mono&screen=receipts",
       "scheme=dark&screen=receipts",
-      "face=ohmarchy&scheme=dark&screen=receipts"
+      "face=mono&scheme=dark&screen=receipts"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -400,9 +400,9 @@
       "device=phone&screen=receipts",
       "device=fold&screen=receipts",
       "device=foldl&screen=receipts",
-      "face=ohmarchy&screen=receipts",
+      "face=mono&screen=receipts",
       "scheme=dark&screen=receipts",
-      "face=ohmarchy&scheme=dark&screen=receipts"
+      "face=mono&scheme=dark&screen=receipts"
     ],
     "reason": "CLASS reader-letter. What the reading column holds of a letter (its head with to whom and details, its text, its notices and files) is the reader's letter in place, asked of its owner; the place draws the engine's plain text in the kit's Message, clipped until pressed, as a stand-in until it lands. The letter's own nodes are left out of both sides, by role and name; the column, its line, its panel, its blank and each item's Expand, Collapse or Read in full stay compared. On a phone the stream stands under the head, so there its letters' own nodes are left out of the list part.",
     "removedBy": "reader (the letter in place)",
@@ -534,9 +534,9 @@
       "device=phone&screen=later",
       "device=fold&screen=later",
       "device=foldl&screen=later",
-      "face=ohmarchy&screen=later",
+      "face=mono&screen=later",
       "scheme=dark&screen=later",
-      "face=ohmarchy&scheme=dark&screen=later"
+      "face=mono&scheme=dark&screen=later"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -593,9 +593,9 @@
       "device=phone&screen=later",
       "device=fold&screen=later",
       "device=foldl&screen=later",
-      "face=ohmarchy&screen=later",
+      "face=mono&screen=later",
       "scheme=dark&screen=later",
-      "face=ohmarchy&scheme=dark&screen=later"
+      "face=mono&scheme=dark&screen=later"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -625,9 +625,9 @@
       "device=phone&screen=parked",
       "device=fold&screen=parked",
       "device=foldl&screen=parked",
-      "face=ohmarchy&screen=parked",
+      "face=mono&screen=parked",
       "scheme=dark&screen=parked",
-      "face=ohmarchy&scheme=dark&screen=parked"
+      "face=mono&scheme=dark&screen=parked"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -658,9 +658,9 @@
       "device=phone&screen=parked",
       "device=fold&screen=parked",
       "device=foldl&screen=parked",
-      "face=ohmarchy&screen=parked",
+      "face=mono&screen=parked",
       "scheme=dark&screen=parked",
-      "face=ohmarchy&scheme=dark&screen=parked"
+      "face=mono&scheme=dark&screen=parked"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -691,9 +691,9 @@
       "device=phone&screen=resurface",
       "device=fold&screen=resurface",
       "device=foldl&screen=resurface",
-      "face=ohmarchy&screen=resurface",
+      "face=mono&screen=resurface",
       "scheme=dark&screen=resurface",
-      "face=ohmarchy&scheme=dark&screen=resurface"
+      "face=mono&scheme=dark&screen=resurface"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -725,9 +725,9 @@
       "device=phone&screen=resurface",
       "device=fold&screen=resurface",
       "device=foldl&screen=resurface",
-      "face=ohmarchy&screen=resurface",
+      "face=mono&screen=resurface",
       "scheme=dark&screen=resurface",
-      "face=ohmarchy&scheme=dark&screen=resurface"
+      "face=mono&scheme=dark&screen=resurface"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -759,9 +759,9 @@
       "device=phone&screen=history",
       "device=fold&screen=history",
       "device=foldl&screen=history",
-      "face=ohmarchy&screen=history",
+      "face=mono&screen=history",
       "scheme=dark&screen=history",
-      "face=ohmarchy&scheme=dark&screen=history"
+      "face=mono&scheme=dark&screen=history"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -977,9 +977,9 @@
       "device=phone&screen=history",
       "device=fold&screen=history",
       "device=foldl&screen=history",
-      "face=ohmarchy&screen=history",
+      "face=mono&screen=history",
       "scheme=dark&screen=history",
-      "face=ohmarchy&scheme=dark&screen=history"
+      "face=mono&scheme=dark&screen=history"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -1013,9 +1013,9 @@
       "device=phone&screen=tags",
       "device=fold&screen=tags",
       "device=foldl&screen=tags",
-      "face=ohmarchy&screen=tags",
+      "face=mono&screen=tags",
       "scheme=dark&screen=tags",
-      "face=ohmarchy&scheme=dark&screen=tags"
+      "face=mono&scheme=dark&screen=tags"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -1174,9 +1174,9 @@
       "device=phone&screen=tags",
       "device=fold&screen=tags",
       "device=foldl&screen=tags",
-      "face=ohmarchy&screen=tags",
+      "face=mono&screen=tags",
       "scheme=dark&screen=tags",
-      "face=ohmarchy&scheme=dark&screen=tags"
+      "face=mono&scheme=dark&screen=tags"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -1210,9 +1210,9 @@
       "device=phone&f=Workshops&folders=1&screen=folder",
       "device=fold&f=Workshops&folders=1&open=fld-flurina-dates&screen=folder",
       "device=foldl&f=Workshops&folders=1&open=fld-flurina-dates&screen=folder",
-      "f=Workshops&face=ohmarchy&folders=1&open=fld-flurina-dates&screen=folder",
+      "f=Workshops&face=mono&folders=1&open=fld-flurina-dates&screen=folder",
       "f=Workshops&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder",
-      "f=Workshops&face=ohmarchy&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder"
+      "f=Workshops&face=mono&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -1279,9 +1279,9 @@
       "device=phone&f=Workshops&folders=1&screen=folder",
       "device=fold&f=Workshops&folders=1&open=fld-flurina-dates&screen=folder",
       "device=foldl&f=Workshops&folders=1&open=fld-flurina-dates&screen=folder",
-      "f=Workshops&face=ohmarchy&folders=1&open=fld-flurina-dates&screen=folder",
+      "f=Workshops&face=mono&folders=1&open=fld-flurina-dates&screen=folder",
       "f=Workshops&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder",
-      "f=Workshops&face=ohmarchy&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder"
+      "f=Workshops&face=mono&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -1314,9 +1314,9 @@
       "address=petra%40makersfest.example&device=phone&dir=from&screen=address",
       "address=petra%40makersfest.example&device=fold&dir=from&screen=address",
       "address=petra%40makersfest.example&device=foldl&dir=from&screen=address",
-      "address=petra%40makersfest.example&dir=from&face=ohmarchy&screen=address",
+      "address=petra%40makersfest.example&dir=from&face=mono&screen=address",
       "address=petra%40makersfest.example&dir=from&scheme=dark&screen=address",
-      "address=petra%40makersfest.example&dir=from&face=ohmarchy&scheme=dark&screen=address"
+      "address=petra%40makersfest.example&dir=from&face=mono&scheme=dark&screen=address"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -1376,9 +1376,9 @@
       "device=phone&screen=drafts",
       "device=fold&open=draft-nadja&screen=drafts",
       "device=foldl&open=draft-nadja&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&screen=drafts",
+      "face=mono&open=draft-nadja&screen=drafts",
       "open=draft-nadja&scheme=dark&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&scheme=dark&screen=drafts"
+      "face=mono&open=draft-nadja&scheme=dark&screen=drafts"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -1427,9 +1427,9 @@
       "device=phone&screen=drafts",
       "device=fold&open=draft-nadja&screen=drafts",
       "device=foldl&open=draft-nadja&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&screen=drafts",
+      "face=mono&open=draft-nadja&screen=drafts",
       "open=draft-nadja&scheme=dark&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&scheme=dark&screen=drafts"
+      "face=mono&open=draft-nadja&scheme=dark&screen=drafts"
     ],
     "reason": "CLASS menu-contract. The list's menu button says to a screen reader whether its menu is open, as the kit's every control that opens a menu does (and the Ohbox's list menu); the reference's button says nothing. Its words and paint stay compared, loose.",
     "removedBy": "never: the kit's menu button contract",
@@ -1447,9 +1447,9 @@
       "open=draft-nadja&screen=drafts&state=held",
       "device=fold&open=draft-nadja&screen=drafts",
       "device=foldl&open=draft-nadja&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&screen=drafts",
+      "face=mono&open=draft-nadja&screen=drafts",
       "open=draft-nadja&scheme=dark&screen=drafts",
-      "face=ohmarchy&open=draft-nadja&scheme=dark&screen=drafts"
+      "face=mono&open=draft-nadja&scheme=dark&screen=drafts"
     ],
     "reason": "CLASS write-composer. With a draft open the reading column is the composer, which the place hands to writing; Drafts' own column is blank until then, so it is not compared yet.",
     "removedBy": "write (the composer in Drafts' column)",
@@ -1474,9 +1474,9 @@
       "device=phone&screen=trash&state=one",
       "device=fold&screen=trash&state=one",
       "device=foldl&screen=trash&state=one",
-      "face=ohmarchy&screen=trash&state=one",
+      "face=mono&screen=trash&state=one",
       "scheme=dark&screen=trash&state=one",
-      "face=ohmarchy&scheme=dark&screen=trash&state=one"
+      "face=mono&scheme=dark&screen=trash&state=one"
     ],
     "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
@@ -1505,9 +1505,9 @@
       "screen=trash&state=one",
       "device=fold&screen=trash&state=one",
       "device=foldl&screen=trash&state=one",
-      "face=ohmarchy&screen=trash&state=one",
+      "face=mono&screen=trash&state=one",
       "scheme=dark&screen=trash&state=one",
-      "face=ohmarchy&scheme=dark&screen=trash&state=one"
+      "face=mono&scheme=dark&screen=trash&state=one"
     ],
     "reason": "CLASS reader-letter. What the reading column holds of a letter (its head with to whom and details, its text, its notices and files) is the reader's letter in place, asked of its owner; the place draws the engine's plain text in the kit's Message as a stand-in until it lands. The letter's own nodes are left out of both sides, by role and name; the column, its line, its panel and its blank stay compared.",
     "removedBy": "reader (the letter in place)",

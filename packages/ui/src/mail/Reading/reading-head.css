@@ -97,7 +97,7 @@
   }
 
   /* The Paper edge lies only over what has gone under the header: at rest, and while the header still travels with
-     the sheets, the first sheet stands whole under it. Ohmarchy already has its own hairline. */
+     the sheets, the first sheet stands whole under it. mono already has its own hairline. */
   @media (prefers-reduced-motion: no-preference) {
     :root[data-face="paper"]:not([data-rm="1"]) .oh-readinghead[data-morph]::after {
       position: absolute;
@@ -193,18 +193,18 @@
 
   /* Wider than a phone the line is one line: the names give way first, then the mailbox. */
   :root[data-device="desktop"] .oh-readinghead-byline,
-  :root[data-face="ohmarchy"] .oh-readinghead-byline {
+  :root[data-face="mono"] .oh-readinghead-byline {
     flex-wrap: nowrap;
     min-width: 0;
   }
 
-  :root[data-face="ohmarchy"] .oh-readinghead-byline {
+  :root[data-face="mono"] .oh-readinghead-byline {
     overflow: hidden;
   }
 
   :root[data-device="desktop"] .oh-readinghead-names,
   :root[data-device="fold"] .oh-readinghead-sub .oh-readinghead-names,
-  :root[data-face="ohmarchy"] .oh-readinghead-names {
+  :root[data-face="mono"] .oh-readinghead-names {
     flex: 0 1 auto;
     min-width: var(--oh-readinghead-short);
   }
@@ -221,7 +221,7 @@
   }
 
   :root[data-device="desktop"] .oh-readinghead-mailbox,
-  :root[data-face="ohmarchy"] .oh-readinghead-mailbox {
+  :root[data-face="mono"] .oh-readinghead-mailbox {
     flex: 0 100 auto;
     min-width: 0;
     overflow: hidden;
@@ -286,7 +286,7 @@
     inset: var(--oh-readingline-reach);
   }
 
-  :root[data-face="ohmarchy"][data-touch="1"] .oh-readingline {
+  :root[data-face="mono"][data-touch="1"] .oh-readingline {
     --oh-readingline-reach: -9px -3px -18px;
   }
 
@@ -370,8 +370,8 @@
     position: static;
   }
 
-  /* ohmarchy keeps a hairline under it. */
-  :root[data-face="ohmarchy"] .oh-readinghead {
+  /* mono keeps a hairline under it. */
+  :root[data-face="mono"] .oh-readinghead {
     --oh-readinghead-lead: calc(var(--sheet-pad) + var(--ringw));
     --oh-readinghead-lined: 0 var(--oh-hair) 0 var(--line);
 

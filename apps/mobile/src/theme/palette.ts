@@ -9,7 +9,8 @@
  */
 import { DEFAULT_FACE, type FaceName } from "./face";
 import { css, oklch, type Oklch } from "./oklch";
-import { ohmarchyPalettes } from "./ohmarchy";
+import { monoPalettes } from "./mono";
+import { MONO_PALETTE_SETS } from "@ohmail/tokens/mono-palette-sets";
 
 export type SchemeName = "light" | "dark";
 
@@ -210,12 +211,45 @@ export const palettes: Record<SchemeName, Palette> = {
 /**
  * The palette for one appearance — scheme × face.
  *
- * Paper's set is authored above (OKLCH, converted); ohmarchy's is generated from the same web
- * face (`./ohmarchy.ts`). Two palettes of ONE shape, chosen here, which is why no component
+ * Paper's set is authored above (OKLCH, converted); mono's is generated from the same web
+ * face (`./mono.ts`). Two palettes of ONE shape, chosen here, which is why no component
  * anywhere reads the face: it reads `theme.c`, as it always did.
  */
-export function paletteOf(scheme: SchemeName, face: FaceName = DEFAULT_FACE): Palette {
-  return face === "ohmarchy" ? ohmarchyPalettes[scheme] : palettes[scheme];
+function monoPaletteSetOf(scheme: SchemeName, slug: string): Palette | null {
+  const set = MONO_PALETTE_SETS[slug];
+  if (!set) return null;
+  const values = set[scheme];
+  const fallback = monoPalettes[scheme];
+  const value = (key: string, otherwise: string): string => values[key] ?? otherwise;
+  const tag = (name: string, hue: TagHueName): TagPalette => ({
+    ink: value(`--tg-${name}-ink`, fallback.tag[hue].ink),
+    bg: value(`--tg-${name}-bg`, fallback.tag[hue].bg),
+  });
+  return {
+    scheme,
+    canvas: value("--canvas", fallback.canvas), panel: value("--panel", fallback.panel),
+    float: value("--float", fallback.float), ink: value("--ink", fallback.ink),
+    ink2: value("--ink2", fallback.ink2), ink3: value("--ink3", fallback.ink3),
+    hair: value("--hair", fallback.hair), hairSoft: value("--hair-soft", fallback.hairSoft),
+    tint: value("--tint", fallback.tint), tint2: value("--tint2", fallback.tint2),
+    accent: value("--accent", fallback.accent), accentInk: value("--accent-ink", fallback.accentInk),
+    accentSoft: value("--accent-soft", fallback.accentSoft), accentHair: value("--accent-hair", fallback.accentHair),
+    onAccent: value("--on-accent", fallback.onAccent), scrim: value("--scrim", fallback.scrim),
+    unreadWash: value("--unread-wash", fallback.unreadWash),
+    markRead: Number(value("--mark-read", String(fallback.markRead))), markMine: Number(value("--mark-mine", String(fallback.markMine))),
+    glass: fallback.glass, glassBrd: fallback.glassBrd, glassFlat: fallback.glassFlat,
+    tag: {
+      moss: tag("pottery", "moss"), ochre: tag("buch", "ochre"), rosewood: tag("privat", "rosewood"),
+      olive: tag("olive", "olive"), verdigris: tag("verdigris", "verdigris"), denim: tag("denim", "denim"),
+      indigo: tag("indigo", "indigo"), iris: tag("iris", "iris"), mulberry: tag("mulberry", "mulberry"),
+      heather: tag("heather", "heather"),
+    },
+  };
+}
+
+export function paletteOf(scheme: SchemeName, face: FaceName = DEFAULT_FACE, slug: string | null = null): Palette {
+  if (face !== "mono") return palettes[scheme];
+  return (slug ? monoPaletteSetOf(scheme, slug) : null) ?? monoPalettes[scheme];
 }
 
 /**

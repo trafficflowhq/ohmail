@@ -18,12 +18,12 @@ function planted(path: string, value: unknown) {
 
 describe("the generator refuses a token the default block does not name", () => {
   it.each([
-    "tokens.faces.ohmarchy.light.planted",
-    "tokens.faces.ohmarchy.dark.planted",
+    "tokens.faces.mono.light.planted",
+    "tokens.faces.mono.dark.planted",
     "tokens.faces.paper.dark.planted",
     "tokens.faces.paper.touch.planted",
     "tokens.accents.cobalt.paper.light.planted",
-    "tokens.calendar.ohmarchy.light.planted",
+    "tokens.calendar.mono.light.planted",
     "tokens.product.cal.planted",
   ])("%s", (path) => {
     expect(() => generate(planted(path, "1px"))).toThrow(/planted is not named in the default block/);

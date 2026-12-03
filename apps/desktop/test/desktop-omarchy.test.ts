@@ -3,7 +3,7 @@
  * THE OMARCHY THEME FEED, driven rather than described.
  *
  * The window's half of §3c: the pull at start, the push when the desktop theme changes, the
- * mapped rule scoped to the ohmarchy face, and the two refusals that matter — material that
+ * mapped rule scoped to the mono face, and the two refusals that matter — material that
  * does not map KEEPS the standing set (never renders broken chrome), and a palette value
  * that could restructure the stylesheet is dropped at the fence. The payloads here are the
  * REAL shapes: a literal Omarchy 4.0.2 colors.toml and the VM's literal tool answers, not
@@ -150,11 +150,11 @@ describe("the feed's start", () => {
 
   /**
    * THE SCHEME AXIS SURVIVES THE FEED (control 1). Before this the live set was ONE unscoped
-   * `:root[data-face="ohmarchy"]` rule, which outranks both static scheme blocks: the rail's
+   * `:root[data-face="mono"]` rule, which outranks both static scheme blocks: the rail's
    * control moved `data-theme` and nothing on screen changed colour. The five forms below are
-   * `packages/tokens/src/ohmarchy.css`'s own, so live and static agree by construction. The
+   * `packages/tokens/src/mono.css`'s own, so live and static agree by construction. The
    * COMPUTED values are not readable here — jsdom does not cascade custom properties out of
-   * stylesheets — and are read in `scripts/scheme-under-ohmarchy-render.mjs`.
+   * stylesheets — and are read in `scripts/scheme-under-mono-render.mjs`.
    */
   it("carries the five selector forms: its own scheme under auto and its own pair, the counterpart under the other", async () => {
     installShell({ slug: "tokyo-night", colorsToml: TOKYO_NIGHT });
@@ -191,7 +191,7 @@ describe("the feed's start", () => {
     });
     const without = omarchyRuleText({ "--panel": "#2e3440" }, "dark", null);
     const schemeForms = (text: string): string[] =>
-      text.split("\n").filter((l) => /^:root\[data-face="ohmarchy"\][ []/.test(l));
+      text.split("\n").filter((l) => /^:root\[data-face="mono"\][ []/.test(l));
     expect(schemeForms(withCounterpart)).toHaveLength(4);
     expect(schemeForms(without)).toHaveLength(2);
     expect(schemeForms(without).join("\n")).not.toContain(`[data-theme="light"]`);
@@ -199,7 +199,7 @@ describe("the feed's start", () => {
   });
 
   /**
-   * ONE PROVIDER OWNS THE STAMPS (control 9, OHMARCHY-CONTRACT.md). The feed writes CSS and
+   * ONE PROVIDER OWNS THE STAMPS (control 9, MONO-CONTRACT.md). The feed writes CSS and
    * never an attribute: a `documentElement.dataset.theme = mode` here would be a second writer
    * racing `ThemeProvider`. `data-theme` appears in this module only inside selector text.
    */
@@ -390,7 +390,7 @@ describe("which builds restage through startViewTransition", () => {
 
 /**
  * THE LAUNCH WEARS THE THEME, NOT THE STATIC FACE. The feed's answer is a round trip to the
- * shell, so the first frames of every launch wore `ohmarchy.css`'s static block — whose light
+ * shell, so the first frames of every launch wore `mono.css`'s static block — whose light
  * side is flexoki-light's warm cream `#f2efe4`, measured as the pale flash on a dark desktop
  * (`scripts/desktop-launch-frames.mjs`, 24 of 24 frames off before this row existed, 1 after).
  * The cache is written by the feed and read by the window's pre-paint block.

@@ -754,7 +754,7 @@ describe("what the stylesheets say", () => {
        decision capsules' caps, and never `.abar kbd` — so ⇧U, esc, r and ⇧f drew on phones.
        BOTH arms are pinned. The width arm is not decoration: a 390px-wide desktop window is a
        FINE pointer, so the coarse arm alone leaves the caps drawn there, and `fit-render`
-       measured the German selection row 9px past its box on paper and 15px on ohmarchy with
+       measured the German selection row 9px past its box on paper and 15px on mono with
        the compact floor already spent. Drop either arm and that overflow comes back. */
     expect(actionBar).toMatch(
       /@media \(pointer: coarse\), \(max-width: 640px\) \{\s*\.abar kbd \{ display: none; \}/,

@@ -118,28 +118,28 @@
     color: var(--on-solid);
   }
 
-  :root[data-face="ohmarchy"] .oh-button {
+  :root[data-face="mono"] .oh-button {
     --oh-button-pad: 0 var(--s4);
     --oh-button-pad-s: 0 10px;
     font-weight: var(--w-mid);
   }
-  :root[data-face="ohmarchy"] .oh-button[data-size="l"] {
+  :root[data-face="mono"] .oh-button[data-size="l"] {
     --oh-button-pad: 0 var(--s4);
   }
-  :root[data-face="ohmarchy"] .oh-button[data-size="s"] {
+  :root[data-face="mono"] .oh-button[data-size="s"] {
     --oh-button-pad: var(--oh-button-pad-s);
   }
-  :root[data-face="ohmarchy"] .oh-button[data-kind="quiet"] {
+  :root[data-face="mono"] .oh-button[data-kind="quiet"] {
     font-weight: var(--w-text);
   }
-  :root[data-face="ohmarchy"] .oh-button[data-kind="quiet"][data-size="s"] {
+  :root[data-face="mono"] .oh-button[data-kind="quiet"][data-size="s"] {
     --oh-button-pad: 0 var(--cap-q);
   }
-  :root[data-face="ohmarchy"] .oh-button[data-bare],
-  :root[data-face="ohmarchy"] .oh-button[data-bare][data-kind="quiet"][data-size="s"] {
+  :root[data-face="mono"] .oh-button[data-bare],
+  :root[data-face="mono"] .oh-button[data-bare][data-kind="quiet"][data-size="s"] {
     --oh-button-pad: 0;
   }
-  :root[data-face="ohmarchy"] .oh-button[data-kind="ink"] .oh-key {
+  :root[data-face="mono"] .oh-button[data-kind="ink"] .oh-key {
     --oh-key-ring: inset 0 0 0 var(--oh-hair) color-mix(in srgb, currentColor 50%, transparent);
     background: transparent;
     color: inherit;

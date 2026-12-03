@@ -1,7 +1,7 @@
 /**
  * THE READER'S REGISTERED STATES, drawn by address through the real frame over the fake host: the reading column is
  * the reader with the body's own renderer, over a fake engine holding the reading screen's letters. The address
- * carries the reference's words (`open=lt-…`, `state=…`, `device=…`, `face=ohmarchy`, `scheme=dark`) and `lang`.
+ * carries the reference's words (`open=lt-…`, `state=…`, `device=…`, `face=mono`, `scheme=dark`) and `lang`.
  * The list beside it is a stand-in drawn from the kit's rows: the reference's "Reading" list is its own catalogue,
  * no place of the product.
  */
@@ -425,7 +425,7 @@ const settings: PlaceEntry = preferences
   : { ...place, id: "settings" };
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 document.documentElement.setAttribute("data-face", look.face);

@@ -105,7 +105,7 @@ function Shell() {
   const prefs = usePrefs();
   const world = useWorld();
   return (
-    <ThemeProvider pref={prefs.themePref} face={resolveFace(prefs.facePin, world.face.account)}>
+    <ThemeProvider pref={prefs.themePref} face={resolveFace(prefs.facePin, world.face.account)} palette={prefs.palette}>
       <AppLockGate><Screens /></AppLockGate>
     </ThemeProvider>
   );

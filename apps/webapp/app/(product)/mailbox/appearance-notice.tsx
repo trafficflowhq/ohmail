@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The Option B offer — the one-line invitation a Linux device gets to take its ohmarchy default account-wide
- * (OHMARCHY-PLAN.md §3a). Detection lives in the ThemeProvider; this is the half that asks: one press writes the
+ * The Option B offer — the one-line invitation a Linux device gets to take its mono default account-wide
+ * (MONO-PLAN.md §3a). Detection lives in the ThemeProvider; this is the half that asks: one press writes the
  * account through the same `PATCH /consent/settings` every knob rides, and the dismiss is remembered on this device.
  */
 
@@ -11,7 +11,7 @@
  * `accountFace` both null — a person who has chosen is not re-asked, and "never repeats after a choice" is
  * STRUCTURAL: accepting stores an account face, a flip stores a pin, either keeps this unmounted for ever); `apply`
  * non-null (an offer whose one tap cannot work is a control that cannot control); not previously dismissed — the only
- * case needing storage, because a dismissal changes no face: the device default deliberately stays ohmarchy, and
+ * case needing storage, because a dismissal changes no face: the device default deliberately stays mono, and
  * Settings holds the way out. A refused write leaves everything as it was, the offer up, a toast carrying the
  * sentence.
  */
@@ -26,11 +26,11 @@ import { durableSet } from "@ohmail/app-logic/storage/durable";
 /** Device-local dismissal memory. A read failure means "not dismissed", which only re-offers. */
 const DISMISS_KEY = "ohmail.faceOffer";
 
-export function useOhmarchyNotice(captureOwner: () => () => boolean): FrameNotice | null {
+export function useMonoNotice(captureOwner: () => () => boolean): FrameNotice | null {
   const theme = useOptionalTheme();
   const consent = useConsent();
   const apply = consent.themeFaceKnown && consent.themeFace === null ? consent.setThemeFace : null;
-  const t = useTranslations("ohmarchy");
+  const t = useTranslations("mono");
   const { report } = useFrame();
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
@@ -47,12 +47,12 @@ export function useOhmarchyNotice(captureOwner: () => () => boolean): FrameNotic
   const dismiss = useCallback(() => {
     setDismissed(true);
     // The dismissal still holds for this tab; a jar that refused it says so once.
-    durableSet(DISMISS_KEY, "done", "ohmarchy.dismissed");
+    durableSet(DISMISS_KEY, "done", "mono.dismissed");
   }, []);
   if (!theme?.linuxDevice || theme.facePreference !== null || theme.accountFace !== null || apply === null || dismissed)
     return null;
   return {
-    kind: "ohmarchy",
+    kind: "mono",
     title: t("offerLead"),
     acts: [
       {
@@ -63,7 +63,7 @@ export function useOhmarchyNotice(captureOwner: () => () => boolean): FrameNotic
           writing.current = true;
           setSaving(true);
           const ownerIsCurrent = captureOwner();
-          void apply("ohmarchy")
+          void apply("mono")
             .then((stored) => {
               /* A resolve that lands after sign-out applies nothing (review-caught): the
                  sweep cleared the face mirror and the dismissal; recreating either would

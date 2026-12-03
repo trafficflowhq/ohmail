@@ -32,7 +32,7 @@
   color: var(--ink2);
   mask-image: linear-gradient(var(--ink) 30%, transparent);
 }
-:root[data-face="ohmarchy"] .rd-column {
+:root[data-face="mono"] .rd-column {
   --oh-sheet-run-start: var(--s3);
 }
 

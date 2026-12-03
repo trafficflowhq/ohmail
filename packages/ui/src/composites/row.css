@@ -18,7 +18,7 @@
   box-shadow:var(--lift-2);
   /* The 1px lift is paper's: a raised object comes toward the light. A ring face raises
      nothing — Hyprland's focused window stays where it is and changes its border — so under
-     ohmarchy the hop is multiplied away by the teaching switch (0 → -1px, paper byte-identical;
+     mono the hop is multiplied away by the teaching switch (0 → -1px, paper byte-identical;
      1 → 0). It is also what lets the scroller's top room (list-pane.css) be exactly the ring's
      width: a selected first row that hopped would carry a third of its ring past the clip. */
   transform:translateY(calc(-1px * (1 - var(--teach))));
@@ -83,7 +83,7 @@
 .row .row-marks{display:flex;align-items:center;gap:4px;overflow:hidden;min-height:12px;margin-top:6px}
 .row .row-marks-in{display:flex;flex:1 1 auto;min-width:0;flex-flow:row-reverse wrap;justify-content:flex-end;gap:3px;height:8px;overflow:hidden}
 .row .rm-more{flex:none;font-size:calc(11px + var(--type-up));line-height:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
-/* The reader's 10px square's corner (3/8 of --r-ctl), scaled to 8px: soft in paper, square in ohmarchy. */
+/* The reader's 10px square's corner (3/8 of --r-ctl), scaled to 8px: soft in paper, square in mono. */
 .row .rm-sq{display:block;flex:none;width:8px;height:8px;border-radius:calc(var(--r-ctl) * 3 / 10);background:var(--accent)}
 .row .rm-sq.read{opacity:var(--mark-read)}
 .row .rm-sq.mine{background:transparent;box-shadow:inset 0 0 0 1.5px var(--accent);opacity:var(--mark-mine)}

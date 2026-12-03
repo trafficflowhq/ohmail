@@ -44,7 +44,7 @@ export function readerHeadingCases(
   it.each([
     { width: 1440, height: 900, device: "desktop", face: "paper", scheme: "light" },
     { width: 390, height: 844, device: "phone", face: "paper", scheme: "dark" },
-    { width: 720, height: 540, device: "fold", face: "ohmarchy", scheme: "light" },
+    { width: 720, height: 540, device: "fold", face: "mono", scheme: "light" },
   ])(
     "morphs and reverses the heading as a thread scrolls on $device",
     async ({ width, height, device, face, scheme }) => {

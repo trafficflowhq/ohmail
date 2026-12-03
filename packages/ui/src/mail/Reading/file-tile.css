@@ -164,15 +164,15 @@
     pointer-events: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-file {
+  :root[data-face="mono"] .oh-file {
     box-shadow: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-files-all {
+  :root[data-face="mono"] .oh-files-all {
     --oh-files-gap: var(--s2);
   }
 
-  :root[data-face="ohmarchy"] .oh-file-kind {
+  :root[data-face="mono"] .oh-file-kind {
     border-radius: 0;
   }
 }

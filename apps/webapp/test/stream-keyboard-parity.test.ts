@@ -29,8 +29,8 @@ it.each([
   { width: 1440, place: "news", label: "News stream", face: "paper" },
   { width: 1440, place: "receipts", label: "Receipts stream", face: "paper" },
   { width: 390, place: "news", label: "News stream", face: "paper" },
-  { width: 1440, place: "news", label: "News stream", face: "ohmarchy" },
-  { width: 1440, place: "receipts", label: "Receipts stream", face: "ohmarchy" },
+  { width: 1440, place: "news", label: "News stream", face: "mono" },
+  { width: 1440, place: "receipts", label: "Receipts stream", face: "mono" },
 ])("$label at $width in $face opens and closes a keyboard reply in its own card", async ({ width, place, label, face }) => {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -39,7 +39,7 @@ it.each([
     const stream = page.getByRole("region", { name: label, exact: true });
     const scroller = stream.locator("[data-reading-scroll]");
     await stream.getByRole("heading", { name: "Short letter" }).waitFor({ timeout: 5000 });
-    if (face === "ohmarchy") {
+    if (face === "mono") {
       await stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Long letter" }) })
         .getByRole("button", { name: "Expand", exact: true }).click();
     } else {
@@ -54,7 +54,7 @@ it.each([
     await replyButton.waitFor({ timeout: 3000 });
     await waitForSettledScroll(scroller);
     await expect.poll(() => replyButton.getAttribute("aria-keyshortcuts")).toBe("r");
-    if (face === "ohmarchy") {
+    if (face === "mono") {
       const bar = stream.getByRole("toolbar", { name: "Actions", exact: true });
       for (const [name, key, hint] of [
         ["Reply", "r", "r"], ["Forward", "Shift+F", "⇧ f"], ["Later", "a", "a"],
@@ -83,7 +83,7 @@ it.each([
     await reply.waitFor({ state: "detached", timeout: 3000 });
     expect(await card.evaluate((node) => node.isConnected)).toBe(true);
     expect(await stream.getByRole("heading", { name: title!, exact: true }).count()).toBe(1);
-    if (face === "ohmarchy") {
+    if (face === "mono") {
       const target = await selected.getAttribute("data-stream-item");
       expect(target).toBeTruthy();
       await page.keyboard.press("a");
@@ -110,7 +110,7 @@ it.each([
 
 it.each([
   { width: 1440, key: "r", body: "Reply body", face: "paper" },
-  { width: 1440, key: "r", body: "Reply body", face: "ohmarchy" },
+  { width: 1440, key: "r", body: "Reply body", face: "mono" },
   { width: 390, key: "Shift+KeyF", body: "Forward body", face: "paper" },
   // The case keeps its title. The panel acts on the card at the reading line: with the addressed card scrolled away,
   // the key answers the card that is there; back at the addressed card, the key answers it.
@@ -131,7 +131,7 @@ it.each([
     const replyButton = stream.getByRole("button", { name: "Reply", exact: true });
     await replyButton.waitFor();
     const hint = replyButton.locator("kbd");
-    if (face === "ohmarchy") await hint.waitFor();
+    if (face === "mono") await hint.waitFor();
     await scroller.hover();
     await page.mouse.wheel(0, 680);
     const bottom = () => card.evaluate((item) => {
@@ -143,7 +143,7 @@ it.each([
     // and the addressed card, off screen now, acquires nothing.
     await expect.poll(() => selected.evaluate((item, original) => item !== original, card)).toBe(true);
     await waitForSettledScroll(scroller);
-    if (face === "ohmarchy") await hint.waitFor();
+    if (face === "mono") await hint.waitFor();
     const atLine = (await selected.elementHandle())!;
     await page.keyboard.press(key);
     const editor = stream.getByRole("textbox", { name: body, exact: true });
@@ -165,7 +165,7 @@ it.each([
     await expect.poll(bottom, { timeout: 5000 }).toBeGreaterThan(0);
     await waitForSettledScroll(scroller);
     await expect.poll(() => selected.evaluate((item, was) => item !== was, atLine), { timeout: 5000 }).toBe(true);
-    if (face === "ohmarchy") await hint.waitFor();
+    if (face === "mono") await hint.waitFor();
     const atTop = (await selected.elementHandle())!;
     await page.keyboard.press(key);
     await editor.waitFor();

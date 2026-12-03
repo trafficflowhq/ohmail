@@ -10,7 +10,7 @@ import { WEB_PANE_PARTS } from "../app/(product)/mailbox/pane-parts";
 import { chordKeys, modGlyph } from "@ohmail/app-logic/keys/keymap";
 
 /**
- * THE KEYMAP CENSUS (ohmarchy Phase 1) — the one-table grammar, asserted through the sheet.
+ * THE KEYMAP CENSUS (mono Phase 1) — the one-table grammar, asserted through the sheet.
  *
  * The `?` sheet is GENERATED from the registry by the dispatcher's own precedence walk, so
  * the sheet's rows ARE the keymap: a binding deleted anywhere in the shell disappears from

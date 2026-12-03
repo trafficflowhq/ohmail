@@ -9,33 +9,33 @@ import { publicPath, ROOT } from "./support/public-root.mjs";
 /**
  * ══ THE TWO README FACES SHOW FILES THAT EXIST, AND ONLY THOSE ═══════════════════════════════════
  *
- * README.md (oh) and README.ohmarchy.md (its twin in the ohmarchy face) show screenshots and
+ * README.md (oh) and README.mono.md (its twin in the mono face) show screenshots and
  * recordings from `docs/assets/readme/`. A `<picture>` whose file is missing fails nothing: GitHub
  * draws the alt text, and a stranger finds the hole on the project's front page.
  *
  * So: every path either page names exists, is a real file of its kind and not a stub; every file in
  * the directory is named by one of the pages (no orphans); the twin is README.md with the face
- * swapped and nothing else, so the two pages cannot drift apart; and the ohmarchy light captures
+ * swapped and nothing else, so the two pages cannot drift apart; and the mono light captures
  * show the unread wash the apps ship.
  */
 const at = (rel: string): string => publicPath(rel);
 const DIR = "docs/assets/readme";
 
 const oh = readFileSync(at("README.md"), "utf8");
-const twin = readFileSync(at("README.ohmarchy.md"), "utf8");
+const twin = readFileSync(at("README.mono.md"), "utf8");
 
 const named = (md: string): string[] =>
   [...md.matchAll(/(?:src|srcset|href)="(docs\/assets\/readme\/[^"]+)"/g)].map((m) => m[1]!);
 
-/** README.ohmarchy.md back into README.md: the switch's lit half, the twin link, the tile paths. */
+/** README.mono.md back into README.md: the switch's lit half, the twin link, the tile paths. */
 function toOh(md: string): string {
   return md
     .replace(/toggle-oh-off-(light|dark)\.svg/g, "toggle-oh-on-$1.svg")
-    .replace(/toggle-ohmarchy-on-(light|dark)\.svg/g, "toggle-ohmarchy-off-$1.svg")
+    .replace(/toggle-mono-on-(light|dark)\.svg/g, "toggle-mono-off-$1.svg")
     .replace('alt="oh: open this README in the oh face"', 'alt="oh, the face shown"')
-    .replace('alt="ohmarchy, the face shown"', 'alt="ohmarchy: open this README in the ohmarchy face"')
-    .replace("[twin in the other face](README.md)", "[twin in the other face](README.ohmarchy.md)")
-    .replace(/(docs\/assets\/readme\/)ohmarchy-([a-z0-9-]+\.(?:gif|webp))/g, "$1$2");
+    .replace('alt="mono, the face shown"', 'alt="mono: open this README in the mono face"')
+    .replace("[twin in the other face](README.md)", "[twin in the other face](README.mono.md)")
+    .replace(/(docs\/assets\/readme\/)mono-([a-z0-9-]+\.(?:gif|webp))/g, "$1$2");
 }
 
 const headings = (md: string): string[] => md.split("\n").filter((l) => /^#{2,3} /.test(l));
@@ -47,7 +47,7 @@ describe("the README's two faces", () => {
     // Anti-vacuity: a regex that stopped matching would make every assertion below pass.
     expect(named(oh).length).toBeGreaterThanOrEqual(30);
     expect(named(twin).length).toBe(named(oh).length);
-    expect(named(twin).some((p) => p.includes("/ohmarchy-")), "the twin shows no ohmarchy tile").toBe(true);
+    expect(named(twin).some((p) => p.includes("/mono-")), "the twin shows no mono tile").toBe(true);
   });
 
   it("every named file exists, is the kind its name says, and is not a stub", () => {
@@ -81,11 +81,11 @@ describe("the README's two faces", () => {
     expect(headings(oh).length).toBeGreaterThanOrEqual(10);
   });
 
-  it("the ohmarchy light captures show the unread wash the apps ship", () => {
-    // The ohmarchy light pictures were taken with the unread panel at #ece9de. Should the token move
+  it("the mono light captures show the unread wash the apps ship", () => {
+    // The mono light pictures were taken with the unread panel at #ece9de. Should the token move
     // again, the pictures are re-shot with it; until then this says they are stale.
-    const css = readFileSync(join(ROOT, "packages/tokens/src/ohmarchy.css"), "utf8");
-    const phone = readFileSync(join(ROOT, "apps/mobile/src/theme/ohmarchy.ts"), "utf8");
+    const css = readFileSync(join(ROOT, "packages/tokens/src/mono.css"), "utf8");
+    const phone = readFileSync(join(ROOT, "apps/mobile/src/theme/mono.ts"), "utf8");
     expect(css).toMatch(/--unread-wash:\s*#ece9de;/i);
     expect(phone).toMatch(/unreadWash:\s*"#ece9de"/i);
     expect(css).not.toMatch(/#e7f1ff/i);
@@ -108,8 +108,8 @@ describe("the face switch", () => {
     return { x: Number(box?.[1]), w: Number(box?.[2]), width: Number(box?.[3]) };
   };
 
-  for (const [page, md, shown] of [["README.md", oh, "oh"], ["README.ohmarchy.md", twin, "ohmarchy"]] as const) {
-    it(`${page}: oh opens README.md, ohmarchy opens README.ohmarchy.md, the shown face is the lit half`, () => {
+  for (const [page, md, shown] of [["README.md", oh, "oh"], ["README.mono.md", twin, "mono"]] as const) {
+    it(`${page}: oh opens README.md, mono opens README.mono.md, the shown face is the lit half`, () => {
       const [left, right, ...rest] = halves(md);
       expect(rest).toEqual([]);
       const lit = (face: string) => (face === shown ? "on" : "off");
@@ -118,7 +118,7 @@ describe("the face switch", () => {
         const svg = readFileSync(at(left!.file.replace("-light.svg", `-${theme}.svg`)), "utf8");
         expect(svg).toMatch(/<text\b[^>]*>oh<\/text>/);
       }
-      expect(right).toMatchObject({ href: "README.ohmarchy.md", face: "ohmarchy", state: lit("ohmarchy"), dark: `toggle-ohmarchy-${lit("ohmarchy")}` });
+      expect(right).toMatchObject({ href: "README.mono.md", face: "mono", state: lit("mono"), dark: `toggle-mono-${lit("mono")}` });
     });
 
     it(`${page}: the halves touch — no text between or inside the links, and their pictures tile the 178 px switch`, () => {

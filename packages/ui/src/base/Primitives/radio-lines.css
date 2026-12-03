@@ -164,10 +164,10 @@
   :root[data-device="phone"] .oh-radioline {
     min-height: var(--h-l);
   }
-  :root[data-face="ohmarchy"] .oh-radioline:hover {
+  :root[data-face="mono"] .oh-radioline:hover {
     background: var(--off);
   }
-  :root[data-face="ohmarchy"] .oh-radioline:focus-visible {
+  :root[data-face="mono"] .oh-radioline:focus-visible {
     background: transparent;
   }
 }

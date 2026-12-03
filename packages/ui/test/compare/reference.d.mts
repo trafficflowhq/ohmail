@@ -6,6 +6,8 @@ export interface StateRow {
   looks?: "all" | string[];
 }
 
+export const REFERENCE_FACE: { readonly paper: "paper"; readonly mono: "ohmarchy" };
+export function faceOf(named: string): string;
 export const LOOKS: string[];
 export const BASELINE: string;
 export function stateKey(row: Pick<StateRow, "component" | "state">): string;

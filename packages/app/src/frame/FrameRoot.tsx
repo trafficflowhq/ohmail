@@ -43,7 +43,7 @@ export function FrameSurface({ drawn, attributes, held, children }: FrameRootPro
     const stampsAccent =
       attributes["data-product"] === "cal" &&
       root.dataset.accent === undefined &&
-      root.dataset.face !== "ohmarchy";
+      root.dataset.face !== "mono";
     if (stampsAccent) {
       root.dataset.accent = design.productAccent.cal;
     }

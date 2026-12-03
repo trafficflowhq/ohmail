@@ -17,8 +17,19 @@ export function useFaceSettings(
   failed: () => string,
   report: ToastFn,
 ): GeneralModel["look"] {
-  const { face, resolved, facePreference, deviceFaceExplicit, accountFace, setFace, adoptAccountFace } =
-    useTheme();
+  const {
+    face,
+    resolved,
+    facePreference,
+    deviceFaceExplicit,
+    accountFace,
+    setFace,
+    adoptAccountFace,
+    palette,
+    setPalette,
+    monoFollows,
+    layoutEnabled,
+  } = useTheme();
   /** Local, so a rejection can be reported without any shared flag owning the message. */
   const [saving, setSaving] = useState(false);
   const [localEdits] = useState(newFaceEdits);
@@ -76,6 +87,17 @@ export function useFaceSettings(
   return {
     face,
     scheme: resolved,
+    follows: monoFollows,
+    /* The palette is an existing device appearance setting. It paints at once and is remembered locally. */
+    palette: layoutEnabled
+      ? {
+          value: palette,
+          set(next) {
+            if (next === palette) return;
+            setPalette(next);
+          },
+        }
+      : null,
     set(next) {
       if (next === face) return;
       if (deviceFaceExplicit) {

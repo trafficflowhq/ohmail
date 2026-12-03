@@ -72,7 +72,7 @@
     margin-top: var(--s3);
   }
 
-  :root[data-face="ohmarchy"] .oh-history-handle {
+  :root[data-face="mono"] .oh-history-handle {
     gap: var(--s2);
     font-weight: var(--w-text);
   }

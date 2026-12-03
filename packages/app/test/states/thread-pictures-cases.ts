@@ -139,7 +139,7 @@ export function threadPictureCases() {
 
         it.each(
           WIDTHS.flatMap((view) =>
-            ["paper", "ohmarchy"].flatMap((face) =>
+            ["paper", "mono"].flatMap((face) =>
               ["auto", "blocked"].map((consent) => ({ ...view, face, consent })),
             ),
           ),

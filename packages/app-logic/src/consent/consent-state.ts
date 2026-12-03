@@ -334,13 +334,13 @@ export interface ConsentState {
    * fetch null, elderly API null, standalone null: all four mean "nothing from an account",
    * and the worst case of not knowing is the face this device already wears.
    */
-  themeFace: "paper" | "ohmarchy" | null;
+  themeFace: "paper" | "mono" | null;
   /**
    * Did {@link themeFace} come from the LIVE wire (or a write's echo)? `signaturesKnown`'s
    * rule, and here the stake is a WRITE gate (review-caught): the boot cache carries no face,
    * so `known` alone can be true while `themeFace` is still the resting null — and an
    * adoption or an "apply for all devices" armed on that state would wipe the device's
-   * mirror of the account's real answer, or offer ohmarchy over an account that explicitly
+   * mirror of the account's real answer, or offer mono over an account that explicitly
    * chose paper, before the live read lands. False means "not yet known", never "none".
    */
   themeFaceKnown: boolean;
@@ -614,7 +614,7 @@ export function useConsentState(
    * door): the settings row withholds the affordance structurally rather than drawing a
    * control that cannot control. Rethrows on refusal, like every sibling.
    */
-  setThemeFace: ((themeFace: "paper" | "ohmarchy" | null) => Promise<"paper" | "ohmarchy" | null>) | null;
+  setThemeFace: ((themeFace: "paper" | "mono" | null) => Promise<"paper" | "mono" | null>) | null;
   acknowledgeScreener: ((kind: ScreenerAcknowledgement) => void) | null;
   setDraftReplies: ((next: boolean) => Promise<void>) | null;
   /**
@@ -890,9 +890,7 @@ export function useConsentState(
           locale: normalizeLocale(wire.locale),
           // NORMALISED, not trusted — `locale`'s rule: the CHECK and the read-side filter close
           // the set on the server, and anything else collapses to "no account-wide choice".
-          themeFace: wire.themeFace === "paper" || wire.themeFace === "ohmarchy"
-            ? wire.themeFace
-            : null,
+          themeFace: themeFaceOfWire(wire.themeFace),
           themeFaceKnown: true,
           // NORMALISED, not trusted — `themeFace`'s rule with a FORMAT in place of a set. The
           // route closes the shape and `consentSettings` filters the column, so a value that is
@@ -1099,7 +1097,7 @@ export function useConsentState(
    * account row must not be handed an account-wide control.)
    */
   const writeThemeFace = useCallback(
-    async (themeFace: "paper" | "ohmarchy" | null): Promise<"paper" | "ohmarchy" | null> => {
+    async (themeFace: "paper" | "mono" | null): Promise<"paper" | "mono" | null> => {
       // Read off `link` AT CALL TIME, like every sibling — the ref is refreshed each render, so
       // a host that swaps transports (the desktop's door switch) is never written through a
       // stale wire. A call reaching here without the method is a caller that ignored the
@@ -1111,7 +1109,7 @@ export function useConsentState(
       writeEpoch.current += 1;
       const at = era.current;
       const res = await write(themeFace);
-      const stored = res.themeFace === "paper" || res.themeFace === "ohmarchy" ? res.themeFace : null;
+      const stored = themeFaceOfWire(res.themeFace);
       applyEcho(at, (prev) => ({ ...prev, themeFace: stored, themeFaceKnown: true }));
       return stored;
     },
@@ -1434,4 +1432,14 @@ export function useConsentState(
     setMailboxSignature,
     saveMailboxSignature,
   };
+}
+
+/**
+ * The wire's face, NORMALISED, not trusted: the CHECK and the read-side filter close the set on the server, and
+ * anything else collapses to "no account-wide choice". The server stores and answers the look as `'ohmarchy'`;
+ * here it reads as mono, the name people see.
+ */
+export function themeFaceOfWire(raw: unknown): "paper" | "mono" | null {
+  if (raw === "ohmarchy") return "mono";
+  return raw === "paper" || raw === "mono" ? raw : null;
 }

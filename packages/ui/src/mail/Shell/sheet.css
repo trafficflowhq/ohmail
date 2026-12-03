@@ -61,8 +61,8 @@
     overflow: hidden;
   }
 
-  :root[data-face="ohmarchy"]:not([data-zone="rail"]) .oh-sheet[data-kind="list"][data-focused],
-  :root[data-face="ohmarchy"]:not([data-zone="rail"]) .oh-sheet[data-kind="wide"][data-focused] {
+  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="list"][data-focused],
+  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="wide"][data-focused] {
     box-shadow: 0 0 0 var(--ringw) var(--focus);
   }
 
@@ -347,30 +347,30 @@
     right: calc(var(--s3) - var(--s4));
   }
 
-  /* Ohmarchy: a tile's ring stands outside it, so the column reaches one ring further on three sides. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet[data-kind="reading"] {
+  /* Mono: a tile's ring stands outside it, so the column reaches one ring further on three sides. */
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet[data-kind="reading"] {
     --oh-sheet-lead: calc(var(--sq-gutter) + var(--ringw));
 
     margin: var(--oh-sheet-out) var(--oh-sheet-out) 0;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet-run:has(> .oh-composer[data-fill]) {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet-run:has(> .oh-composer[data-fill]) {
     min-height: 100%;
     margin-top: 0;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet > .oh-sheet-foot {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet > .oh-sheet-foot {
     --oh-sheet-foot-inset: var(--ringw);
 
     inset-inline: var(--oh-sheet-foot-inset);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet[data-gutter] > .oh-sheet-foot {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet[data-gutter] > .oh-sheet-foot {
     left: var(--oh-sheet-lead);
   }
 
   /* The foot stands a ring in; the way back keeps the column's corner. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet-foot > .oh-button.oh-jumpback {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet-foot > .oh-button.oh-jumpback {
     right: calc(var(--s3) - var(--ringw));
   }
 
@@ -505,7 +505,7 @@
     margin-block: var(--s2) var(--oh-sheet-foot-own);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"], [data-zone="rail"])
+  :root[data-face="mono"]:not([data-device="phone"], [data-zone="rail"])
     .oh-sheet[data-kind="reading"][data-focused]::after {
     content: "";
     position: absolute;
@@ -518,7 +518,7 @@
     --oh-sheet-focus: inset 0 0 0 var(--ringw) var(--focus);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"])
+  :root[data-face="mono"]:not([data-device="phone"])
     .oh-sheet[data-kind="reading"][data-gutter][data-focused]::after {
     left: var(--oh-sheet-lead);
   }

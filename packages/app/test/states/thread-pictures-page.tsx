@@ -304,7 +304,7 @@ const place: PlaceEntry = {
   rail: { group: "main", icon: "ohbox", label: "title" },
   panes: { kind: "columns", List, Reading: "reader" },
 };
-const face = q.get("face") === "ohmarchy" ? "ohmarchy" : "paper";
+const face = q.get("face") === "mono" ? "mono" : "paper";
 document.documentElement.setAttribute("data-face", face);
 document.documentElement.setAttribute("data-theme", "light");
 const { host } = fakeHost({

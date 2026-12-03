@@ -18,7 +18,7 @@
       --oh-cal-open-plain: color-mix(in oklab, var(--ink) 16%, var(--sheet));
     }
   }
-  :root[data-face="ohmarchy"] {
+  :root[data-face="mono"] {
     --oh-cal-open-line: 2px;
     --oh-cal-open-mix-dark: 16%;
   }

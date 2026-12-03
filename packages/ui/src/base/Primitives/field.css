@@ -96,10 +96,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  :root[data-face="ohmarchy"] .oh-field-input:focus-visible {
+  :root[data-face="mono"] .oh-field-input:focus-visible {
     --oh-field-ring: var(--oh-ring-ctl);
   }
-  :root[data-face="ohmarchy"] .oh-field[data-refused] .oh-field-input {
+  :root[data-face="mono"] .oh-field[data-refused] .oh-field-input {
     --oh-field-ring: var(--oh-ring-ctl);
   }
 }

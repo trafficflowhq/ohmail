@@ -275,12 +275,12 @@ describe("the touch layer under a real finger", () => {
   it.each([
     [390, "paper", "light"],
     [390, "paper", "dark"],
-    [390, "ohmarchy", "light"],
-    [390, "ohmarchy", "dark"],
+    [390, "mono", "light"],
+    [390, "mono", "dark"],
     [719, "paper", "light"],
     [719, "paper", "dark"],
-    [719, "ohmarchy", "light"],
-    [719, "ohmarchy", "dark"],
+    [719, "mono", "light"],
+    [719, "mono", "dark"],
   ] as const)(
     "settles without flashing at %i px in %s %s",
     async (width, face, scheme) => {

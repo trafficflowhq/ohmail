@@ -590,7 +590,7 @@ function Page() {
 }
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 document.documentElement.setAttribute("data-face", look.face);

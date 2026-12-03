@@ -99,14 +99,14 @@ async function opened(room: { width: number; height: number; pointer: "coarse" |
   return page;
 }
 
-it("keeps only the beside Ohmarchy blank tile's ring outside the reading cell", async () => {
+it("keeps only the beside Mono blank tile's ring outside the reading cell", async () => {
   const blank: PlaceEntry = {
     ...ohbox,
     panes: { kind: "columns", List, Reading: () => <BlankColumn>Nothing open</BlankColumn> },
   };
   const measure = async (
     room: (typeof ROOMS)[keyof typeof ROOMS],
-    face: "paper" | "ohmarchy",
+    face: "paper" | "mono",
     place: PlaceEntry,
     at: string,
   ) => {
@@ -136,8 +136,8 @@ it("keeps only the beside Ohmarchy blank tile's ring outside the reading cell", 
   };
 
   for (const room of [ROOMS.desktop, ROOMS.fold]) {
-    const ordinary = await measure(room, "ohmarchy", ohbox, "#/ohbox/m/a1");
-    const empty = await measure(room, "ohmarchy", blank, "#/ohbox");
+    const ordinary = await measure(room, "mono", ohbox, "#/ohbox/m/a1");
+    const empty = await measure(room, "mono", blank, "#/ohbox");
     expect(ordinary.over).toBe(false);
     expect(empty.over).toBe(false);
     expect(empty.tile).toEqual(ordinary.region);
@@ -151,9 +151,9 @@ it("keeps only the beside Ohmarchy blank tile's ring outside the reading cell", 
   }
 
   const paper = await measure(ROOMS.desktop, "paper", blank, "#/ohbox");
-  const phone = await measure(ROOMS.phone, "ohmarchy", blank, "#/ohbox/m/a1");
+  const phone = await measure(ROOMS.phone, "mono", blank, "#/ohbox/m/a1");
   const paperOrdinary = await measure(ROOMS.desktop, "paper", ohbox, "#/ohbox/m/a1");
-  const phoneOrdinary = await measure(ROOMS.phone, "ohmarchy", ohbox, "#/ohbox/m/a1");
+  const phoneOrdinary = await measure(ROOMS.phone, "mono", ohbox, "#/ohbox/m/a1");
   expect(paper.over).toBe(false);
   expect(paper.region).toEqual(paperOrdinary.region);
   expect(paper.tile).toEqual(paper.region);
@@ -434,7 +434,7 @@ describe("what a shell stands above the panes", () => {
   }
 });
 
-it("adds one spacing token above the first ohmarchy letter on desktop and phone", async () => {
+it("adds one spacing token above the first mono letter on desktop and phone", async () => {
   for (const room of ["desktop", "phone"] as const) {
     mountReader({ letters: [letter("m1")], open: "m1", size: room });
     const page = await browser!.newPage({ viewport: ROOMS[room] });
@@ -448,7 +448,7 @@ it("adds one spacing token above the first ohmarchy letter on desktop and phone"
         const first = run.querySelector(".oh-message")!;
         const top = () => first.getBoundingClientRect().top - run.getBoundingClientRect().top;
         const paper = top();
-        document.documentElement.dataset.face = "ohmarchy";
+        document.documentElement.dataset.face = "mono";
         return [top() - paper, parseFloat(getComputedStyle(run).getPropertyValue("--s3"))];
       });
       expect(difference).toBeCloseTo(spacing);

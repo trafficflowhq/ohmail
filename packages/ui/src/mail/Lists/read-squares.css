@@ -222,18 +222,18 @@
     background: var(--sheet);
   }
 
-  :root[data-face="ohmarchy"] .oh-readsquares {
+  :root[data-face="mono"] .oh-readsquares {
     --oh-readsquares-box: inset 0 0 0 1px var(--line);
     --oh-readsquares-ring-r: 0;
 
     background: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-readsquares[data-axis="column"] {
+  :root[data-face="mono"] .oh-readsquares[data-axis="column"] {
     background: var(--sheet);
   }
 
-  :root[data-face="ohmarchy"] .oh-readsquares[data-axis="head"] {
+  :root[data-face="mono"] .oh-readsquares[data-axis="head"] {
     --oh-readsquares-box: inset 0 0 0 1px var(--btn-ring);
 
     background: var(--sheet);

@@ -1,6 +1,6 @@
 /**
  * THE DOORS' REGISTERED STATES, drawn by address over fake doors: the page the comparison's subjects open. The
- * address carries the reference's own words (`screen=verify&state=badpw`, `device=phone`, `face=ohmarchy`,
+ * address carries the reference's own words (`screen=verify&state=badpw`, `device=phone`, `face=mono`,
  * `scheme=dark`) and `lang`. A screen's address without a state is its first state, as the reference draws it.
  * Refusals are the shell's sentences, said here in the catalogue's words where it has them.
  */
@@ -47,7 +47,7 @@ const ROOMS = {
   desktop: { width: 1440, height: 900, pointer: "fine" },
 } as const;
 const room = ROOMS[(q.get("device") as keyof typeof ROOMS | null) ?? "desktop"] ?? ROOMS.desktop;
-const face = q.get("face") === "ohmarchy" ? "ohmarchy" : "paper";
+const face = q.get("face") === "mono" ? "mono" : "paper";
 const scheme = q.get("scheme") === "dark" ? "dark" : "light";
 
 const nothing = (): void => {};

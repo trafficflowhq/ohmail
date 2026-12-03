@@ -19,7 +19,7 @@ export function SettingTiles({ label, children }: SettingTilesProps) {
 }
 
 export interface SettingTileProps {
-  /** The choice's name, under its picture: "ohmarchy". */
+  /** The choice's name, under its picture: "mono". */
   name: string;
   /** A word beside the name: "follows Omarchy". */
   tag?: string;

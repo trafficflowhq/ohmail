@@ -2972,7 +2972,7 @@ export interface ConsentStateWire {
    */
   locale?: string | null;
   /**
-   * THE ACCOUNT'S APPEARANCE FACE — `'paper' | 'ohmarchy'`, or `null` for "no account-wide
+   * THE ACCOUNT'S APPEARANCE FACE — `'paper' | 'mono'`, or `null` for "no account-wide
    * choice". Optional with `locale`'s collapse: an API too old to carry the field and an
    * account that never chose leave the reader in the same place — the DEVICE resolves its own
    * default (its pin, then the Linux detection, then paper; `ThemeProvider` owns the order).
@@ -3255,18 +3255,13 @@ export const consent = {
       method: "PATCH",
       body: { locale },
     }).then((r) => r.locale),
-  /**
-   * SET THE ACCOUNT-WIDE APPEARANCE FACE — "apply for all devices", the same route and the
-   * same echo rule as {@link setLocale}. `'paper'` stores and echoes `'paper'` (never
-   * collapsed to null — it is what overrides a Linux device's ohmarchy detection); `null`
-   * drops the account-wide choice and every device resolves its own default again.
-   */
+  /** SET THE ACCOUNT-WIDE APPEARANCE FACE — the UI alias is translated to the established wire word. */
   setThemeFace: (themeFace: string | null, expectedOwner?: string) =>
     api<{ themeFace: string | null }>("/consent/settings", {
       expectedOwner,
       method: "PATCH",
-      body: { themeFace },
-    }).then((r) => r.themeFace),
+      body: { themeFace: themeFace === "mono" ? "ohmarchy" : themeFace },
+    }).then((result) => result.themeFace),
   /**
    * SET THE ACCOUNT'S RESURFACE TIME — the same route and the same echo rule as
    * {@link setThemeFace}. `'HH:MM'` stores it; `null` clears it back to the product's 09:00, and

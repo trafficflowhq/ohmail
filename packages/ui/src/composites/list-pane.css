@@ -28,14 +28,14 @@
    capsule is a group at the foot of the rail now (`.rail-dock`), so nothing overlaps the end of
    the list and the only thing left to reserve is the full falloff of the last row's shadow. */
 /* THE RING'S ROOM AT THE TOP OF EVERY SCROLLER. A tile's edge is an OUTER box-shadow — under
-   ohmarchy a 2px spread ring (`--lift-*`), under paper a 1px ring at 2.5% plus falloff — and an
+   mono a 2px spread ring (`--lift-*`), under paper a 1px ring at 2.5% plus falloff — and an
    outer shadow is painted OUTSIDE the box, in the pixels beside it. A scrollport clips at its
    padding edge, so a ringed surface standing flush at a scroller's top (the compose card, the
    settings pane, a selected first row) had its top edge cut while left, right and bottom stood
    in the room the sides and the 48px foot already reserve — three edges, no top (owner report,
-   macOS, the ohmarchy face). The room is the ring's own width, as the product of tokens the
+   macOS, the mono face). The room is the ring's own width, as the product of tokens the
    zone ring is built from (zone-cursor.css): `--focus-w × --teach` is 0 under paper, where
-   nothing may move by a pixel, and 2px under ohmarchy, where the ring is 2px. One rule for
+   nothing may move by a pixel, and 2px under mono, where the ring is 2px. One rule for
    every scroller rather than a margin per surface, because the clip belongs to the scroller and
    the next boxed surface put inside one must not repeat the defect. */
 .scroller{overflow-y:auto;flex:1;min-height:0;padding-top:calc(var(--focus-w) * var(--teach));padding-bottom:48px}

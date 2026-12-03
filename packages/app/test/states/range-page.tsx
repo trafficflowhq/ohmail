@@ -1,7 +1,7 @@
 /**
  * THE RANGE VIEWS' REGISTERED STATES, drawn by address: Month, Year, Agenda and Search over an invented November,
  * held by hand from what the reference draws. The address carries the reference's own words (`screen=month`,
- * `at=2026-11-18`, `open=…`, `q=…`, `weeks=1`, `top=…`, `state=…`, `device=phone`, `face=ohmarchy`, `scheme=dark`)
+ * `at=2026-11-18`, `open=…`, `q=…`, `weeks=1`, `top=…`, `state=…`, `device=phone`, `face=mono`, `scheme=dark`)
  * and `lang`. The calendar's head, rail and panel are the calendar root's: here the view stands alone in the
  * sheet's place, and what the root draws is compared once the views are mounted in it.
  */
@@ -182,7 +182,7 @@ const lang = q.get("lang") === "de" ? "de" : "en";
 const device = (q.get("device") ?? "desktop") as "desktop" | "phone" | "fold" | "foldl";
 const screen = q.get("screen") ?? "month";
 const state = q.get("state");
-document.documentElement.setAttribute("data-face", q.get("face") === "ohmarchy" ? "ohmarchy" : "paper");
+document.documentElement.setAttribute("data-face", q.get("face") === "mono" ? "mono" : "paper");
 document.documentElement.setAttribute("data-theme", q.get("scheme") === "dark" ? "dark" : "light");
 document.documentElement.setAttribute("data-product", "cal");
 document.documentElement.setAttribute("lang", lang);

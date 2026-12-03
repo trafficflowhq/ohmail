@@ -177,13 +177,13 @@
     box-shadow: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-suggest {
+  :root[data-face="mono"] .oh-suggest {
     --oh-suggest-pad: var(--s1);
   }
-  :root[data-face="ohmarchy"] .oh-suggest-row {
+  :root[data-face="mono"] .oh-suggest-row {
     --oh-suggest-row-gap: var(--s2);
   }
-  :root[data-face="ohmarchy"] .oh-suggest-row[aria-selected="true"] {
+  :root[data-face="mono"] .oh-suggest-row[aria-selected="true"] {
     background: var(--off);
   }
 }

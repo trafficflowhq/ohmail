@@ -1298,7 +1298,7 @@ packages/tokens/src/design/tokens.ts	max-lines	1	tokens
 packages/tokens/src/design/tokens.ts	prettier	1	tokens
 packages/tokens/src/faces.css	prettier	1	tokens
 packages/tokens/src/index.ts	prettier	1	tokens
-packages/tokens/src/ohmarchy.css	prettier	1	tokens
+packages/tokens/src/mono.css	prettier	1	tokens
 packages/tokens/src/tokens.css	prettier	1	tokens
 packages/tokens/src/tokens.ts	max-lines	1	tokens
 packages/tokens/src/tokens.ts	prettier	1	tokens
@@ -1311,8 +1311,8 @@ packages/tokens/test/design-omarchy-slots.test.ts	prettier	1	tokens
 packages/tokens/test/design-one-source.test.ts	prettier	1	tokens
 packages/tokens/test/design-source-is-values.test.ts	prettier	1	tokens
 packages/tokens/test/faces-paper-purity.test.ts	prettier	1	tokens
-packages/tokens/test/ohmarchy-regeneration.test.ts	prettier	1	tokens
-packages/tokens/test/ohmarchy-spec-identity.test.ts	prettier	1	tokens
+packages/tokens/test/mono-regeneration.test.ts	prettier	1	tokens
+packages/tokens/test/mono-spec-identity.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-counterpart.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-mapping.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-settings.test.ts	prettier	1	tokens

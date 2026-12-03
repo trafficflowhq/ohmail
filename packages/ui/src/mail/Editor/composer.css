@@ -598,72 +598,72 @@
     color: var(--on-solid);
   }
 
-  /* ohmarchy: hairlines inside, rings outside. The editor is a box of one line with its marks inside. */
-  :root[data-face="ohmarchy"] :is(.oh-composer, .oh-composer-editor[data-signature]) {
+  /* mono: hairlines inside, rings outside. The editor is a box of one line with its marks inside. */
+  :root[data-face="mono"] :is(.oh-composer, .oh-composer-editor[data-signature]) {
     --oh-composer-ring: 0 0 0 var(--ringw) var(--ring), 0 0 0 calc(var(--ringw) + var(--oh-hair)) var(--line);
     --oh-composer-under: 0 var(--oh-hair) 0 var(--line-soft);
     --oh-composer-over: 0 calc(var(--oh-hair) * -1) 0 var(--line-soft);
   }
 
-  :root[data-face="ohmarchy"] .oh-composer[data-going] {
+  :root[data-face="mono"] .oh-composer[data-going] {
     --oh-composer-ring: 0 0 0 var(--ringw) var(--ring);
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-editor {
+  :root[data-face="mono"] .oh-composer-editor {
     border-radius: 0;
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-marks {
+  :root[data-face="mono"] .oh-composer-marks {
     background: transparent;
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-mark {
+  :root[data-face="mono"] .oh-composer-mark {
     font-weight: var(--w-text);
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-mark:is([aria-pressed="true"], [aria-expanded="true"]) {
+  :root[data-face="mono"] .oh-composer-mark:is([aria-pressed="true"], [aria-expanded="true"]) {
     box-shadow: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-editor[data-signature] {
+  :root[data-face="mono"] .oh-composer-editor[data-signature] {
     --oh-composer-line: var(--oh-ring-btn);
     --oh-composer-line-on: inset 0 0 0 var(--oh-hair) var(--hot);
   }
 
-  :root[data-face="ohmarchy"] .oh-composer-foot {
+  :root[data-face="mono"] .oh-composer-foot {
     padding-top: var(--s1);
     padding-bottom: var(--s1);
     box-shadow: var(--oh-composer-over);
   }
 
-  /* A new message alone in its column: in ohmarchy, beside the phone, its text fills the column down to the foot. The
+  /* A new message alone in its column: in mono, beside the phone, its text fills the column down to the foot. The
      column it stands in lays its sheets out as a column. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-composer[data-fill] {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-composer[data-fill] {
     flex: 1 0 auto;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-composer[data-fill] > .oh-composer-editor {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-composer[data-fill] > .oh-composer-editor {
     flex: 1 1 auto;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-composer-scroll {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-composer-scroll {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-composer-text {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-composer-text {
     flex: 1 0 auto;
     max-width: none;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"])
+  :root[data-face="mono"]:not([data-device="phone"])
     .oh-composer[data-fill]
     .oh-composer-text:has(.oh-lettertext) {
     display: grid;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-lettertext {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-composer[data-fill] .oh-lettertext {
     min-height: 100%;
   }
 

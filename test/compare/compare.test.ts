@@ -930,7 +930,7 @@ describe("in a real browser", () => {
       const l = r * 0.29889531 + g * 0.58662247 + b * 0.11448223, i = r * 0.59597799 - g * 0.2741761 - b * 0.32180189, q = r * 0.21147017 - g * 0.52261711 + b * 0.31114694;
       return 0.5053 * l * l + 0.299 * i * i + 0.1957 * q * q;
     };
-    for (const [face, scheme] of [["paper", "light"], ["paper", "dark"], ["ohmarchy", "light"], ["ohmarchy", "dark"]] as const) {
+    for (const [face, scheme] of [["paper", "light"], ["paper", "dark"], ["mono", "light"], ["mono", "dark"]] as const) {
       const html = `<!doctype html><html data-face="${face}" data-scheme="${scheme}"><meta charset="utf-8"><style>${sheet}</style>
         <style>html,body{margin:0;background:#808080} i{display:block;float:left;width:48px;height:48px}</style>${SURFACES.map((t) => `<i style="background:var(--${t})"></i>`).join("")}</html>`;
       const drew = await shoot(browser!, { ...window, scheme }, async (page) => { await page.setContent(html); });

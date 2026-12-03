@@ -76,10 +76,10 @@
     --oh-seg-item-pad: 0 var(--s1);
   }
 
-  :root[data-face="ohmarchy"] .oh-seg-item {
+  :root[data-face="mono"] .oh-seg-item {
     font-weight: var(--w-text);
   }
-  :root[data-face="ohmarchy"] .oh-seg-item[aria-pressed="true"] {
+  :root[data-face="mono"] .oh-seg-item[aria-pressed="true"] {
     font-weight: var(--w-bold);
   }
 }

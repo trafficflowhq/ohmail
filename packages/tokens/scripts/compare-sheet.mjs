@@ -99,7 +99,7 @@ const SHEET_PARTS = ["name", "what", "takenFrom", "taken", "defaults", "faces", 
 const SHEET_CALENDAR_PARTS = ["name", "what", "takenFrom", "defaults", "root", "tokens", "motion", "ring", "ringRule", "pairings", "calendars", "accounts", "accents"];
 const ACCENT_TOKENS = ["hot", "hot-ink", "on-hot", "wash", "sheet-new"];
 const CALENDAR_ACCENT_FIELDS = ["resolvesTo", "cal-mark", "cal-tint", "turn", "hues"];
-const FACES = ["paper", "ohmarchy"];
+const FACES = ["paper", "mono"];
 const SCHEMES = ["light", "dark"];
 
 const pick = (obj, names) => Object.fromEntries(names.filter((n) => obj?.[n] !== undefined).map((n) => [n, obj[n]]));

@@ -3,7 +3,7 @@
  * 10dp, solid accent unread, dimmed read, hollow the account's own; its opacity settles with the
  * panel's tint. The ring around the current one is 18dp. Corners follow the theme's control radius
  * at the web's ratios (3/8 the square, 7/8 the ring: paper's soft squares), so they are square under
- * ohmarchy. A finger held on a square shows its sheet (`MarkSheet`): who, when, the first line.
+ * mono. A finger held on a square shows its sheet (`MarkSheet`): who, when, the first line.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, LayoutAnimation, View, type LayoutChangeEvent, type ViewStyle } from "react-native";

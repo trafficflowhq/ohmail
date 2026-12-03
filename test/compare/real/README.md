@@ -83,7 +83,7 @@ the task that removes it or `UNDECLARED`; `undeclared.json` the rows not declare
 ## The looks
 
 Eight, named as the comparison's own pictures name a look (`<width>-<face>-<scheme>`): 390 (844 high, a phone
-under a finger), 1440 (900) and 2000 (1240) wide; paper light and dark at each; ohmarchy dark at 1440 and 2000.
+under a finger), 1440 (900) and 2000 (1240) wide; paper light and dark at each; mono dark at 1440 and 2000.
 The face and scheme are set on the app as a person's device stores them (`ohmail.face`, `ohmail.theme`), with
 the system's scheme emulated alike.
 

@@ -1088,7 +1088,7 @@ export const design = {
         "link-line": "color-mix(in oklch,currentColor 38%,transparent)"
       }
     },
-    "ohmarchy": {
+    "mono": {
       "light": {
         "cap-q": "8px",
         "f-display": "\"JetBrains Mono\",ui-monospace,\"Cascadia Mono\",Menlo,Consolas,monospace",
@@ -2171,7 +2171,7 @@ export const design = {
           "sheet-new": "#3A2319"
         }
       },
-      "ohmarchy": {
+      "mono": {
         "light": {
           "hot": "#205EA6",
           "hot-ink": "#205EA6",
@@ -2205,7 +2205,7 @@ export const design = {
           "sheet-new": "#282930"
         }
       },
-      "ohmarchy": {
+      "mono": {
         "light": {
           "hot": "#3960ca",
           "hot-ink": "#3960ca",
@@ -2229,7 +2229,7 @@ export const design = {
         "light": "mid",
         "dark": "pale"
       },
-      "ohmarchy": {
+      "mono": {
         "light": "mid",
         "dark": "mid"
       }
@@ -2239,7 +2239,7 @@ export const design = {
         "light": "mid",
         "dark": "pale"
       },
-      "ohmarchy": {
+      "mono": {
         "light": "mid",
         "dark": "mid"
       }
@@ -2261,7 +2261,7 @@ export const design = {
           "row-open-dot": "#12100E"
         }
       },
-      "ohmarchy": {
+      "mono": {
         "light": {
           "row-open": "#100F0F",
           "on-row-open": "#FFFCF0",
@@ -2734,7 +2734,7 @@ export const design = {
         "cal-year-run-wash": "8%"
       }
     },
-    "ohmarchy": {
+    "mono": {
       "light": {
         "cal-mark": "0.55 0.12",
         "cal-tint": "0.93 0.036",
@@ -3240,7 +3240,7 @@ export const design = {
             }
           }
         },
-        "ohmarchy": {
+        "mono": {
           "light": {
             "resolvesTo": "red",
             "cal-mark": "0.590 0.099",
@@ -3310,7 +3310,7 @@ export const design = {
             }
           }
         },
-        "ohmarchy": {
+        "mono": {
           "light": {
             "resolvesTo": "red",
             "cal-mark": "0.590 0.099",

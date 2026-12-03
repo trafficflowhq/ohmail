@@ -63,14 +63,14 @@
     --oh-report-pad: var(--s4) var(--s3) var(--s4) var(--s5);
   }
 
-  :root[data-face="ohmarchy"] .oh-report {
+  :root[data-face="mono"] .oh-report {
     min-height: var(--h-m);
     box-shadow: none;
   }
-  :root[data-face="ohmarchy"] .oh-report:not(:is([data-kind="why"], [data-kind="detail"])) {
+  :root[data-face="mono"] .oh-report:not(:is([data-kind="why"], [data-kind="detail"])) {
     --oh-report-pad: 0 var(--s2) 0 var(--s4);
   }
-  :root[data-face="ohmarchy"] .oh-report .oh-key {
+  :root[data-face="mono"] .oh-report .oh-key {
     --oh-report-key-ring: inset 0 0 0 var(--oh-hair) color-mix(in srgb, currentColor 50%, transparent);
     background: transparent;
     box-shadow: var(--oh-report-key-ring);

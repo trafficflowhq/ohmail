@@ -82,14 +82,14 @@ const ratio = (a: RGBA, b: RGBA): number => {
 };
 
 const tokens = read("../../../packages/tokens/src/tokens.css");
-const ohmarchy = read("../../../packages/tokens/src/ohmarchy.css");
+const mono = read("../../../packages/tokens/src/mono.css");
 const paperLight = propsOf(blockOf(tokens, /(^|\n):root,\s*\[data-theme="light"\]\s*\{/)!);
 const paperDark = propsOf(blockOf(tokens, /\n\[data-theme="dark"\]\s*\{/)!);
 const THEMES: Array<[string, Record<string, string>]> = [
   ["paper light", paperLight],
   ["paper dark", paperDark],
-  ["ohmarchy light", { ...paperLight, ...propsOf(blockOf(ohmarchy, /\n\[data-face="ohmarchy"\],\s*\n\[data-face="ohmarchy"\]\[data-theme="light"\]\s*\{/)!) }],
-  ["ohmarchy dark", { ...paperDark, ...propsOf(blockOf(ohmarchy, /\n\[data-face="ohmarchy"\]\[data-theme="dark"\],/)!) }],
+  ["mono light", { ...paperLight, ...propsOf(blockOf(mono, /\n\[data-face="mono"\],\s*\n\[data-face="mono"\]\[data-theme="light"\]\s*\{/)!) }],
+  ["mono dark", { ...paperDark, ...propsOf(blockOf(mono, /\n\[data-face="mono"\]\[data-theme="dark"\],/)!) }],
 ];
 
 /** A text: the rule whose `color`/`opacity` it wears, where `inherit` resolves, and its surfaces.

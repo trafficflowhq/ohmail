@@ -1888,16 +1888,16 @@
       "de": "Deutsch"
     },
     "theme": "Erscheinungsbild",
-    "themeHint": "Automatisch folgt dem System — unter Omarchy dem aktiven Theme.",
+    "themeHint": "Automatisch folgt dem System.",
     "themeLight": "Hell",
     "themeAuto": "Automatisch",
     "themeDark": "Dunkel",
     "themeAria": "Erscheinungsbild",
     "face": "Stil",
-    "faceHint": "ohmarchy — ein Kachel-Stil, tastaturzentriert, inspiriert von Omarchy.",
+    "faceHint": "mono — ein Kachel-Stil, tastaturzentriert, in mehreren Farbpaletten.",
     "faceAria": "Stil",
     "facePaper": "oh",
-    "faceOhmarchy": "ohmarchy",
+    "faceMono": "mono",
     "faceScopeAll": "Gilt auf allen deinen Geräten.",
     "faceScopeDevice": "Gilt nur auf diesem Gerät.",
     "faceScopeDefault": "Standard dieses Geräts, bis du einen Stil wählst.",
@@ -2565,14 +2565,14 @@
   "face": {
     "label": "Stil der Seite wählen",
     "paper": "oh",
-    "ohmarchy": "ohmarchy",
-    "wink": "Du bist auf Linux, also öffnet ohmail im ohmarchy-Stil. Der ist für dich — oh ist einen Klick entfernt.",
-    "splitCaption": "Ein Produkt, zwei Gesichter. oh ist der ruhige Standard; ohmarchy der Kachel-Stil, tastaturzentriert — zieh an der Linie dazwischen.",
+    "mono": "mono",
+    "wink": "Du bist auf Linux, also öffnet ohmail in mono. Der ist für dich — oh ist einen Klick entfernt.",
+    "splitCaption": "Ein Produkt, zwei Gesichter. oh ist der ruhige Standard; mono der Kachel-Stil, tastaturzentriert — zieh an der Linie dazwischen.",
     "splitAltPaper": "Die ohmail-App im oh-Stil",
-    "splitAltOhmarchy": "Derselbe ohmail-Bildschirm im ohmarchy-Stil",
-    "splitHandle": "Trennlinie zwischen oh und ohmarchy verschieben",
-    "splitValue": "{paper} % oh, {ohmarchy} % ohmarchy",
-    "explorerLead": "Die Demo in jedem Omarchy-Theme",
+    "splitAltMono": "Derselbe ohmail-Bildschirm in mono",
+    "splitHandle": "Trennlinie zwischen oh und mono verschieben",
+    "splitValue": "{paper} % oh, {mono} % mono",
+    "explorerLead": "Die Demo in jeder mono-Palette",
     "explorerDefault": "ohmail-Standard"
   },
   "views": {
@@ -4996,12 +4996,12 @@
     "note": "Die Adresse ist vielleicht falsch geschrieben, oder die Seite ist umgezogen.",
     "home": "Zurück zu ohmail."
   },
-  "ohmarchy": {
-    "offerLead": "ohmarchy auf diesem Computer",
+  "mono": {
+    "offerLead": "mono auf diesem Computer",
     "offerAction": "Alle Geräte",
     "offerNote": "Das lässt sich unter Einstellungen jederzeit ändern.",
     "offerFailed": "Das ließ sich nicht speichern — versuch es nochmal.",
-    "offerDismiss": "Ohmarchy-Angebot ausblenden",
+    "offerDismiss": "mono-Angebot ausblenden",
     "offerDismissShort": "Jetzt nicht"
   },
   "update": {
@@ -7493,6 +7493,9 @@
     "allDevices": "Alle Geräte",
     "thisDevice": "Dieses Gerät",
     "followsOmarchy": "richtet sich nach Omarchy",
+    "palette": "Palette",
+    "paletteChoice": "mono-Palette",
+    "paletteStandard": "Standard",
     "subject": "Betreff",
     "subjectHead": "Eine Überschrift",
     "subjectEach": "In jeder Nachricht",

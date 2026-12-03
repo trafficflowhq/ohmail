@@ -104,7 +104,7 @@ export interface WindowFacts {
 }
 /** The look a shell stands under and the optional mail layout preference. */
 export interface Appearance {
-  readonly face: "paper" | "ohmarchy";
+  readonly face: "paper" | "mono";
   readonly scheme: "light" | "dark";
   readonly layout?: "classic" | "zero";
 }

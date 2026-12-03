@@ -76,9 +76,9 @@ describe("the doors' stage", () => {
   });
 
   it("gives back what it found, and leaves a face the shell wrote alone", () => {
-    root.setAttribute("data-face", "ohmarchy");
+    root.setAttribute("data-face", "mono");
     root.setAttribute("data-scheme", "dark");
-    const device = deviceOf("fold", { face: "ohmarchy", scheme: "light" });
+    const device = deviceOf("fold", { face: "mono", scheme: "light" });
     const view = render(
       <DoorStage device={() => device}>
         <p>page</p>
@@ -87,13 +87,13 @@ describe("the doors' stage", () => {
     expect(stamped()).toMatchObject({
       "data-device": "fold",
       "data-scheme": "light",
-      "data-face": "ohmarchy",
+      "data-face": "mono",
     });
     view.unmount();
     expect(stamped()).toMatchObject({
       "data-device": null,
       "data-scheme": "dark",
-      "data-face": "ohmarchy",
+      "data-face": "mono",
       "data-touch": null,
     });
   });

@@ -147,7 +147,7 @@ describe("the column of squares stands beside the letters, over none", () => {
   const LOOKS = [
     [1440, 900, "paper", "light"],
     [1440, 900, "paper", "dark"],
-    [1024, 768, "ohmarchy", "dark"],
+    [1024, 768, "mono", "dark"],
     [1024, 768, "paper", "light"],
   ] as const;
   for (const [width, height, face, scheme] of LOOKS)
@@ -281,9 +281,9 @@ describe("the head of a conversation among many people", () => {
 describe("a long conversation's squares: a run, whole squares, +N and the taper", () => {
   const LINES = [
     ["the column", "n=80", 1440, 900, "paper", "light"],
-    ["the column", "n=80", 1440, 900, "ohmarchy", "dark"],
+    ["the column", "n=80", 1440, 900, "mono", "dark"],
     ["the bar on a phone", "n=40&device=phone", 390, 844, "paper", "light"],
-    ["the bar on a phone", "n=40&device=phone", 390, 844, "ohmarchy", "dark"],
+    ["the bar on a phone", "n=40&device=phone", 390, 844, "mono", "dark"],
   ] as const;
   for (const [line, query, width, height, face, scheme] of LINES)
     it(`${line}, ${face} ${scheme}: opened at letter after letter, an unbroken run around the reader's, the counts saying every letter`, async () => {

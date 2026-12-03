@@ -15,7 +15,7 @@
  * named in test/design-omarchy-slots.test.ts; they keep the face's own colour.
  */
 import { omarchyMap } from "./map.js";
-import type { OhmarchyMap } from "./mapping.js";
+import type { MonoMap } from "./mapping.js";
 
 type Ground = "sheet" | "ground";
 type Scheme = "light" | "dark";
@@ -52,7 +52,7 @@ const RGBA = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/;
 const hex2 = (n: string) => Number(n).toString(16).padStart(2, "0");
 
 /** The one colour a wash or a ring paints on `ground`. A plain colour is returned as it is. */
-function paintedOn(map: OhmarchyMap, value: string, ground: string): string {
+function paintedOn(map: MonoMap, value: string, ground: string): string {
   const colour = RING.exec(value)?.[2] ?? value;
   const wash = RGBA.exec(colour);
   if (!wash) return colour;
@@ -98,7 +98,7 @@ const FLOORS: readonly (readonly [slot: string, on: string, floor: number])[] = 
   ["--on-solid", "--solid", TEXT_FLOOR],
 ];
 
-/** The face's own colours in each scheme, resolved: `design.faces.ohmarchy` of `@ohmail/tokens/design`. */
+/** The face's own colours in each scheme, resolved: `design.faces.mono` of `@ohmail/tokens/design`. */
 export type FaceColours = Readonly<Record<Scheme, Readonly<Record<string, string>>>>;
 
 /**

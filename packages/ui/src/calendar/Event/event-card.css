@@ -38,7 +38,7 @@
   .oh-ecard[data-still] {
     animation: none;
   }
-  :root[data-face="ohmarchy"] .oh-ecard {
+  :root[data-face="mono"] .oh-ecard {
     --oh-ecard-width: 372px;
     --oh-ecard-ring: var(--float);
   }

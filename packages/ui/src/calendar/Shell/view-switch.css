@@ -22,7 +22,7 @@
   .oh-vs-way {
     flex: none;
   }
-  :root[data-face="ohmarchy"] .oh-vs-cap {
+  :root[data-face="mono"] .oh-vs-cap {
     --oh-vs-cap-gap: var(--s2);
   }
 }

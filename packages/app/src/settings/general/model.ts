@@ -9,7 +9,7 @@ import type { SubjectDisplay } from "../../reader/subject-display.js";
 import type { ThreadOrder } from "../../reader/thread-order.js";
 
 export type ThemeChoice = "light" | "system" | "dark";
-export type LookFace = "paper" | "ohmarchy";
+export type LookFace = "paper" | "mono";
 
 /** Where the look applies: the account's look governs this device, or the device holds its own and can hand it on. */
 export type LookScope =
@@ -43,6 +43,10 @@ export interface GeneralModel {
     set(next: LookFace): void;
     /** Withheld where no account can hold a look (the demo, a standalone install). */
     readonly scope: LookScope | null;
+    /** Mono follows the desktop theme here (the desktop app on an Omarchy system): its tile says so, and no palette is offered. */
+    readonly follows?: boolean;
+    /** Mono's palette: its slug, null for Standard. Withheld where the host keeps no palette. */
+    readonly palette?: { readonly value: string | null; set(next: string | null): void } | null;
   };
   readonly textSize: { readonly value: number; readonly choices: readonly number[]; set(next: number): void };
   readonly imageQuality: {

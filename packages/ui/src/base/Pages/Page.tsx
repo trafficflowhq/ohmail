@@ -56,7 +56,7 @@ export interface PageProps {
   stack?: boolean;
   /** On a phone the sentence is set a step smaller, where it carries a whole address that has to be read on one line. */
   smaller?: boolean;
-  /** Inset the Ohmarchy page on an unfolded phone. */
+  /** Inset the Mono page on an unfolded phone. */
   foldInset?: boolean;
   /**
    * A long list to choose from: the sentence, its line and the buttons stand at the top and stay in the window; the

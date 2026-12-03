@@ -155,7 +155,7 @@
     display: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-findfield-chip {
+  :root[data-face="mono"] .oh-findfield-chip {
     border-radius: 0;
   }
 }

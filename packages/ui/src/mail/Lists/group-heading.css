@@ -116,12 +116,12 @@
     inset: var(--oh-groupheading-reach);
   }
 
-  /* Stand-in: the sheet gives ohmarchy this edge in a window, and the tokens do not carry it yet. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-groupheading {
+  /* Stand-in: the sheet gives mono this edge in a window, and the tokens do not carry it yet. */
+  :root[data-face="mono"][data-device="desktop"] .oh-groupheading {
     --flush: 26px;
   }
 
-  :root[data-face="ohmarchy"] .oh-groupheading-count {
+  :root[data-face="mono"] .oh-groupheading-count {
     color: var(--ink3);
     font-weight: var(--w-text);
   }

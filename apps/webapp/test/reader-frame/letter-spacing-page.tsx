@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Message } from "@ohmail/ui/mail";
 import "../../../../packages/tokens/src/tokens.css";
 import "../../../../packages/tokens/src/faces.css";
-import "../../../../packages/tokens/src/ohmarchy.css";
+import "../../../../packages/tokens/src/mono.css";
 import "@ohmail/tokens/design/fonts.css";
 import "@ohmail/ui/base";
 import "@ohmail/tokens/design.css";

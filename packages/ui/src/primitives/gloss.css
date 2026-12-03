@@ -7,7 +7,7 @@
  * `--ink2` at full. `cursor: help` says what a press will do before it is made.
  *
  * The card is the tag picker's family: `--float` ground, `--lift-3`, the card radius, `--z-pal`,
- * the `rise` entrance — paper draws a soft rounded card, ohmarchy a square one with the 2px ring,
+ * the `rise` entrance — paper draws a soft rounded card, mono a square one with the 2px ring,
  * both from the same rules and no face named here. It measures at most 34ch (a sentence, not a
  * paragraph) and never wider than the window less its two insets, so the placement clamp can keep
  * its promise. `text-wrap: pretty` where the engine has it: a two-line sentence with an orphaned
@@ -27,7 +27,7 @@
 .gloss-chip .gloss-i{width:14px;height:14px}
 .gloss-figure .gloss-i{width:15px;height:15px}
 /* Keyboard focus lands on the trigger; the ring has to be visible on a control this small, and it
-   follows the glyph's own shape (round under paper, square under ohmarchy — `--r-avatar`). */
+   follows the glyph's own shape (round under paper, square under mono — `--r-avatar`). */
 .gloss-t:focus-visible{outline:var(--focus-w) solid var(--focus,var(--accent));outline-offset:2px;border-radius:var(--r-avatar)}
 
 .gloss-pop{

@@ -7,7 +7,7 @@ export interface SpinnerProps {
 
 /**
  * The waiting mark: a run travelling the full stop's outline while the outline holds still. A ring under oh, a
- * square under ohmarchy: the outline's corner is the full stop's own radius, and nothing turns, so a square never
+ * square under mono: the outline's corner is the full stop's own radius, and nothing turns, so a square never
  * reads as a spinning box.
  *
  * Decorative: every place that shows one says what it waits for in words, and a mark without a value has nothing a

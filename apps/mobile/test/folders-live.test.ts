@@ -128,8 +128,8 @@ describe("the consent seam — GET /consent and PATCH /consent/settings on the p
     const session = sessionFor(origin);
     // The read carries the signatures map beside the flag (mail 0075) — absent on the wire
     // (a pre-0075 server, this fake's default) reads as the empty map, never as a failure — and
-    // the account's appearance face (OHMARCHY-PLAN.md §3a), absent on this default wire too,
-    // which reads as "no preference" rather than as paper. `ohmarchy-face.test.ts` owns that
+    // the account's appearance face (MONO-PLAN.md §3a), absent on this default wire too,
+    // which reads as "no preference" rather than as paper. `mono-face.test.ts` owns that
     // field's own cases; it appears here because the READ's shape is one object.
     // `screening` is the CUTLINE half of the same body (mail 0056/0083) — the phone partitions
     // its mirror with the account's answer rather than the engine's default.
