@@ -166,9 +166,11 @@ export function pooledDbPort(url: string): DbPort {
     session: (write) => makePooledDb(url, {
       ...(write ? { purpose: "write" } : {}), acquireTimeoutMs: SESSION_ACQUIRE_TIMEOUT_MS,
     }),
-    // A FRESH handle with a short ceiling: the branch answering `503 db_busy` is the one whose
-    // handle just refused an acquire, and an abandoned write must not queue in front of the next request.
-    brief: (ms) => makePooledDb(url, { acquireTimeoutMs: ms }),
+    // A FRESH, one-connection fault pool with a short ceiling: the branch answering `503 db_busy`
+    // is the one whose request pool just refused an acquire, so its row must have a connection of
+    // its own. An abandoned write must not queue in front of the next request or consume the
+    // request and write pools' last slots.
+    brief: (ms) => makePooledDb(url, { acquireTimeoutMs: ms, purpose: "fault" }),
     freshConnect: probe,
   };
 }

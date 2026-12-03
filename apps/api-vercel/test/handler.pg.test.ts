@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } 
 import { randomUUID } from "node:crypto";
 import { eq, sql as raw } from "drizzle-orm";
 import {
-  API_MAX_DURATION_MS, closePooledDbs, makePooledDb, POOLED_ACQUIRE_TIMEOUT_MS, POOLED_IDLE_TIMEOUT_S,
+  API_MAX_DURATION_MS, apiFaults, closePooledDbs, evaluateAlerts, makeOwnedDb, makePooledDb, POOLED_ACQUIRE_TIMEOUT_MS, POOLED_IDLE_TIMEOUT_S,
+  POOLER_REFUSAL_ERROR_CLASS,
   POOLED_MAX_CONNECTIONS, POOLED_WRITE_MAX_CONNECTIONS, SESSION_ACQUIRE_TIMEOUT_MS,
 } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
@@ -229,6 +230,30 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
     expect(write.ms).toBeLessThanOrEqual(POOLED_ACQUIRE_TIMEOUT_MS + slack);
 
     await Promise.all(holders.map((h) => h.catch(() => { /* torn down */ })));
+  }, 90_000);
+
+  it("records a starved pooled request and the existing pooler alert sees the burst", async () => {
+    const inspector = makeOwnedDb(PG_TEST_URL);
+    await inspector.db.delete(apiFaults);
+    const holders = await occupyEveryConnection(18);
+    try {
+      const calls = Array.from({ length: 10 }, () => handleApiRequest(at("/mailboxes", {
+        headers: { authorization: "Bearer 00000000000000000000000000000000000000000000" },
+      })));
+      const responses = await Promise.all(calls);
+      for (const res of responses) {
+        expect(res.status).toBe(503);
+        expect((await res.json() as { error: { code: string } }).error.code).toBe("db_busy");
+      }
+
+      const rows = await inspector.db.select().from(apiFaults);
+      expect(rows.filter((row) => row.errorClass === POOLER_REFUSAL_ERROR_CLASS)).toHaveLength(10);
+      const alerts = await evaluateAlerts(inspector.db as never, { now: new Date() });
+      expect(alerts.find((alert) => alert.kind === "pooler_refusals")).toMatchObject({ count: 10 });
+    } finally {
+      await Promise.all(holders.map((holder) => holder.catch(() => { /* torn down */ })));
+      await inspector.close();
+    }
   }, 90_000);
 
   it("HEAD /health → 200 with NO body — the monitor case that used to 405", async () => {
