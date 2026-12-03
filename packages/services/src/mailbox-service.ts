@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL }
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, carryBinding, onServerPool, readFlightOf,
-  mailboxes, mailboxCredentials, mailboxFolders, calConnections, folderState, messages, accountSettings, messageFailures,
+  mailboxes, mailboxCredentials, mailboxFolders, folderState, messages, accountSettings, messageFailures,
   isMailboxDisabledReason, isMailboxSyncBlockReason,
   isOrganizerRole, isOrganizerKind, isOrganizerState,
   hasCapability, CAPABILITY_REQUESTS,
@@ -15,6 +15,7 @@ import {
   OrganizedElsewhereError, auditAction, auditLog,
   type AccessVerdict, type LedgerTx, type MailboxErrorCode, type MailboxSyncBlockReason, type Tx, type OrganizerIntent,
 } from "@trafficflow/db";
+import * as mailSchema from "@trafficflow/db";
 import { holderIsLive } from "@trafficflow/core/reader-refusal";
 import { agreeRecordPayload } from "@trafficflow/core/adapters/drizzle-repo";
 import { bridgeDb, bridgeTx, withAccountTx, type Db, type ServiceContext } from "./context.js";
@@ -2326,7 +2327,10 @@ export class MailboxService {
       .limit(1);
     const meta = (cred?.meta ?? {}) as { authType?: unknown; provider?: unknown };
     if (!cred || meta.authType !== "oauth2" || meta.provider !== "google") return null;
-    const calendars = await t.select({ addresses: calConnections.organizerAddresses }).from(calConnections)
+    // The device stores (desktop and phone) carry no calendar connections, so no grant is shared there.
+    const calConnections = (mailSchema as Partial<typeof mailSchema>).calConnections;
+    const calendars = calConnections === undefined ? [] : await t
+      .select({ addresses: calConnections.organizerAddresses }).from(calConnections)
       .where(and(eq(calConnections.accountId, ctx.accountId), eq(calConnections.provider, "google")));
     const mine = address.trim().toLowerCase();
     const shared = calendars.some(({ addresses }) =>
