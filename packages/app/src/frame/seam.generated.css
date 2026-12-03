@@ -49,7 +49,7 @@
   }
 }
 
-:root[data-face="ohmarchy"] .oh-root {
+:root[data-face="mono"] .oh-root {
   --r-pill: 0px;
   --on-row-open: var(--ink);
   --on-row-open2: var(--ink2);
@@ -70,7 +70,7 @@
   --float: 0 0 0 2px var(--hot);
 }
 
-:root[data-face="ohmarchy"][data-scheme="dark"] .oh-root {
+:root[data-face="mono"][data-scheme="dark"] .oh-root {
   --ink: #a9b1d6;
   --ink2: #8d96bc;
   --ink3: #8a93b9;
@@ -81,7 +81,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-face="ohmarchy"]:not([data-scheme]) .oh-root {
+  :root[data-face="mono"]:not([data-scheme]) .oh-root {
     --ink: #a9b1d6;
     --ink2: #8d96bc;
     --ink3: #8a93b9;
@@ -103,16 +103,16 @@
   --row-open-dot: var(--on-solid);
 }
 
-:root[data-face="ohmarchy"] .oh-root {
+:root[data-face="mono"] .oh-root {
   --rule: var(--line);
 }
 
-:root[data-face="ohmarchy"][data-scheme="dark"] .oh-root {
+:root[data-face="mono"][data-scheme="dark"] .oh-root {
   --rule: #2a2e42;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-face="ohmarchy"]:not([data-scheme]) .oh-root {
+  :root[data-face="mono"]:not([data-scheme]) .oh-root {
     --rule: #2a2e42;
   }
 }

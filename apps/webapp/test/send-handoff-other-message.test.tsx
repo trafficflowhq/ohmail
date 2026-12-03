@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
@@ -32,6 +33,9 @@ const OWNER = "acc-handoff-other";
  */
 
 beforeEach(() => {
+  // This suite pins the flow sends had before they were drawn in their thread (a healthy send leaves its editor and
+  // the sidebar's foot finishes it). That flow stays whole behind one switch, off here; the suite leaves with it.
+  setSendsInThreadForTest(false);
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   setStorageOwner(OWNER);
   stubDom();

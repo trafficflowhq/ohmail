@@ -880,7 +880,16 @@ describe("the reply's open letter is the mount's own", () => {
     });
     await act(async () => now().composer.sendCompose());
     await waitFor(() => sends(A).length === 1, "the send on the wire");
-    await waitFor(() => A.address.read() === "#/ohbox", "the Ohbox, while the send is still on its way");
+    /* THE SEND IN THE THREAD (owner, 2.1.0): the editor leaves at the press, before the answer, and the letter
+       stands in its place as the message on its way; nobody is walked to the Ohbox for it. */
+    await rounds(20);
+    expect(now().writing.outgoing("compose"), "the message on its way, where its editor stood").toMatchObject({
+      subject: "Plans for Friday", body: "Shall we meet at noon?", send: { phase: "sending" },
+    });
+    expect(A.address.read(), "a walk at the press").toBe("#/compose");
+    /* The person walks on before the answer. */
+    await go(() => now().commands.go({ place: "ohbox" }));
+    expect(A.address.read()).toBe("#/ohbox");
     expect(now().composer.mailSend.stateOf("compose").phase, "the machine that sent, read at another place").toBe("sending");
     await act(async () => release());
     await waitFor(() => now().composer.mailSend.stateOf("compose").phase !== "sending", "the answer applied");
@@ -977,11 +986,17 @@ describe("the reply's open letter is the mount's own", () => {
     await stand(A.host);
     await writeLetter("AWORDS-SUBJECT", "AWORDS-LETTER refused");
     await act(async () => now().composer.sendCompose());
+    /* THE SEND IN THE THREAD (owner, 2.1.0): the letter stood where its editor stood, as the message on its way; no
+       message of a thread is drawn in this frame, so its ending is said by the frame's report (a toast, said without
+       its last full stop) with its way back, and whom and what it was stand on its row in Drafts with the line. */
+    const notSent = en.compose.statusFailed.replace(/\.$/, "");
     const notice = (): HTMLElement | undefined =>
-      [...document.querySelectorAll<HTMLElement>('[role="status"]')].find((el) =>
-        (el.textContent ?? "").includes("AWORDS-SUBJECT"),
-      );
-    await waitFor(() => notice() !== undefined && (notice()!.textContent ?? "").includes(en.compose.statusFailed), "the notice of the letter that did not leave");
+      [...document.querySelectorAll<HTMLElement>('[role="status"]')].find((el) => (el.textContent ?? "").includes(notSent));
+    await waitFor(() => notice() !== undefined, "the report of the letter that did not leave");
+    const kept = A.engine.read().list<EngineDraft>("draft").filter((d) => d.body === "AWORDS-LETTER refused");
+    expect(kept, "its row, kept").toHaveLength(1);
+    expect(kept[0]!.to.map((p) => p.address), "whom it was for").toEqual(["colleague@example.invalid"]);
+    expect(now().composer.notSentRows.get(kept[0]!.id), "its row says it was not sent").toBe(en.compose.statusFailed);
     expect(sends(A), "one send for one press").toHaveLength(1);
     /* Its way back: the letter, with every word, in the composer. */
     await go(() => now().commands.go({ place: "ohbox" }));
@@ -1008,9 +1023,12 @@ describe("the reply's open letter is the mount's own", () => {
     await go(() => now().commands.go({ place: "news" }));
     expect(now().writing.replyTo).toBeNull();
     await act(async () => release());
+    /* THE SEND IN THE THREAD (owner, 2.1.0): no message of the thread shows it any more, so the frame's report says
+       it (a toast, said without its last full stop). */
+    const notSent = en.reply.statusFailed.replace(/\.$/, "");
     const said = (): HTMLElement | undefined =>
       [...document.querySelectorAll<HTMLElement>('[role="status"]')].find((el) =>
-        (el.textContent ?? "").includes(en.reply.statusFailed),
+        (el.textContent ?? "").includes(notSent),
       );
     await waitFor(() => said() !== undefined, "the frame's report of the refusal");
     expect(within(said()!).getByRole("button", { name: en.reply.notSentOpen }), "the report's way back").toBeTruthy();

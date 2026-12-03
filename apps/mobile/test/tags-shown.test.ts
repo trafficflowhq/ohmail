@@ -14,7 +14,7 @@ import {
 } from "../src/state/live";
 import { DECKS } from "../src/copy";
 import { TAG_HUES, palettes, tagHueOf, wheelAuthored } from "../src/theme/palette";
-import { ohmarchyPalettes } from "../src/theme/ohmarchy";
+import { monoPalettes } from "../src/theme/mono";
 import { mailRowSpoken } from "../src/ui/row-spoken";
 import { dto, listen, mailServer, ruleDto } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
@@ -120,7 +120,7 @@ describe("a tag put on a message elsewhere, on the phone's own wire", () => {
 describe("the marks: the web's ten hues and its clamp", () => {
   it("carries the tokens' wheel, in order, on both faces and both schemes", () => {
     expect([...TAG_HUES]).toEqual(Object.keys(tokenColor.light.tag));
-    for (const p of [palettes.light, palettes.dark, ohmarchyPalettes.light, ohmarchyPalettes.dark]) {
+    for (const p of [palettes.light, palettes.dark, monoPalettes.light, monoPalettes.dark]) {
       expect(Object.keys(p.tag).sort()).toEqual([...TAG_HUES].sort());
     }
   });

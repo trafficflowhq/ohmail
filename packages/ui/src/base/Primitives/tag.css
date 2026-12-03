@@ -58,19 +58,19 @@
     font-weight: var(--w-mid);
   }
 
-  :root[data-face="ohmarchy"] .oh-tag {
+  :root[data-face="mono"] .oh-tag {
     --oh-tag-ring: var(--oh-ring-line);
     background: transparent;
     font-weight: var(--w-text);
   }
-  :root[data-face="ohmarchy"] .oh-tag[data-own] {
+  :root[data-face="mono"] .oh-tag[data-own] {
     --oh-tag-ring: none;
     --oh-tag-tint: color-mix(in oklch, var(--oh-hue-dot) 14%, var(--sheet));
     --oh-tag-ink: var(--oh-hue-fg);
     background: var(--oh-tag-tint);
     color: var(--oh-tag-ink);
   }
-  :root[data-face="ohmarchy"] .oh-tag[data-own] > .oh-tagdot {
+  :root[data-face="mono"] .oh-tag[data-own] > .oh-tagdot {
     display: none;
   }
 }

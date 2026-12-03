@@ -16,11 +16,11 @@ const css = (p: string): string => readFileSync(resolve(process.cwd(), p), "utf8
 /* The new design first, today's after it: the order in which a page that loads both is most likely to hurt the frame. */
 const NEW = ["packages/tokens/src/design/tokens.css", "packages/ui/src/base/base.css", "packages/app/src/frame/seam.generated.css"];
 const TODAY = [
-  "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/ohmarchy.css",
+  "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/mono.css",
 ];
 const LOOKS = [
   { face: "paper", theme: "light" }, { face: "paper", theme: "dark" },
-  { face: "ohmarchy", theme: "light" }, { face: "ohmarchy", theme: "dark" },
+  { face: "mono", theme: "light" }, { face: "mono", theme: "dark" },
 ] as const;
 
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;

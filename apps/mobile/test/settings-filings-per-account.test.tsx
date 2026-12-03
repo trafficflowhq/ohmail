@@ -21,7 +21,7 @@ const scene = vi.hoisted(() => ({
   settingsPane: null as string | null,
   mailbox: null as string | null,
   returnTo: undefined as "settings" | "mailboxes" | undefined,
-  pinnedLook: null as "paper" | "ohmarchy" | null,
+  pinnedLook: null as "paper" | "mono" | null,
   localeControls: null as import("../src/i18n/LocaleProvider").LocaleControls | null,
   setTheme: vi.fn(),
   pinLook: vi.fn(),
@@ -263,21 +263,21 @@ it("chooses the local look or sends it to the account from the General scope con
     expect(local).toBeDefined();
     expect(all?.getAttribute("aria-pressed")).toBe("true");
     expect([...view.el.querySelectorAll("[data-face-preview]")].map((tile) => tile.getAttribute("data-face-preview")))
-      .toEqual(["paper", "ohmarchy"]);
-    await act(async () => { menuEntry(view.el, Copy.faceOhmarchy)!.click(); });
-    expect(applyAll).toHaveBeenCalledWith("ohmarchy");
-    scene.pinLook.mockImplementation((face: "paper" | "ohmarchy") => { scene.pinnedLook = face; });
+      .toEqual(["paper", "mono"]);
+    await act(async () => { menuEntry(view.el, Copy.faceMono)!.click(); });
+    expect(applyAll).toHaveBeenCalledWith("mono");
+    scene.pinLook.mockImplementation((face: "paper" | "mono") => { scene.pinnedLook = face; });
     const selects = (label: string) => [...view.el.querySelectorAll("button")].find((button) => button.textContent === label);
     act(() => local!.click());
     expect(scene.pinLook).toHaveBeenCalledWith("paper");
     view.render(h(SettingsScreen));
-    act(() => menuEntry(view.el, Copy.faceOhmarchy)!.click());
-    expect(scene.pinLook).toHaveBeenLastCalledWith("ohmarchy");
+    act(() => menuEntry(view.el, Copy.faceMono)!.click());
+    expect(scene.pinLook).toHaveBeenLastCalledWith("mono");
     expect(applyAll).toHaveBeenCalledTimes(1);
     view.render(h(SettingsScreen));
     await act(async () => { selects("All devices")!.click(); });
     expect(applyAll).toHaveBeenCalledTimes(2);
-    expect(applyAll).toHaveBeenLastCalledWith("ohmarchy");
+    expect(applyAll).toHaveBeenLastCalledWith("mono");
   } finally {
     view.unmount();
   }
@@ -292,7 +292,7 @@ it("ignores a second Look press while an account selection is still saving", asy
   const view = mount(h(SettingsScreen));
   try {
     openSection(view, Copy.settingsGeneral);
-    const tile = menuEntry(view.el, Copy.faceOhmarchy)!;
+    const tile = menuEntry(view.el, Copy.faceMono)!;
     act(() => { tile.click(); tile.click(); });
     expect(applyAll).toHaveBeenCalledTimes(1);
     await act(async () => { finish(true); });
@@ -634,7 +634,7 @@ describe("a mailbox whose new mail is not being fetched, on its card", () => {
 
 /** The Look (#421's rule): a phone on its own keeps its look to itself, so nothing says or offers "all devices". */
 describe("the Look on a standalone phone", () => {
-  const look = async (standalone: boolean, account: "paper" | "ohmarchy" | null) => {
+  const look = async (standalone: boolean, account: "paper" | "mono" | null) => {
     holdStandaloneDoor(ownEngine());
     cloudAccount([]);
     (scene.session as { standalone: boolean }).standalone = standalone;
@@ -651,7 +651,7 @@ describe("the Look on a standalone phone", () => {
     return said;
   };
 
-  it.each([null, "ohmarchy"] as const)("account look %s: no Apply on all devices, and the line says this device only", async (account) => {
+  it.each([null, "mono"] as const)("account look %s: no Apply on all devices, and the line says this device only", async (account) => {
     const said = await look(true, account);
     expect(said.applyAll).toBe(false);
     expect(said.text).toContain("Applies on this device only.");
@@ -660,7 +660,7 @@ describe("the Look on a standalone phone", () => {
 
   it("CONTROL: signed in to an account, the press is offered and a stored look says all devices", async () => {
     expect((await look(false, null)).applyAll).toBe(true);
-    expect((await look(false, "ohmarchy")).text).toContain("Applies on all your devices.");
+    expect((await look(false, "mono")).text).toContain("Applies on all your devices.");
   });
 });
 

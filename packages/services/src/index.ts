@@ -104,7 +104,7 @@ export {
 // Consent: the sent-mail seed, the dormancy cutline, and putting an account back to unscreened.
 export {
   DEFAULT_RESURFACE_TIME, RESURFACE_TIME_RE,
-  SEED_MAX_ADDRESSES, SEED_SCAN_LIMIT, SUPPORTED_LOCALES, SUPPORTED_THEME_FACES,
+  SEED_MAX_ADDRESSES, SEED_SCAN_LIMIT, SUPPORTED_LOCALES, SUPPORTED_THEME_FACES, THEME_FACE_ALIAS, MONO_STORED_FACE, themeFaceOf,
   buildSeedReview, confirmSeed, consentSettings, setAutoSuggest, setAutoAct, setBlockAutoUnsubscribe,
   setBlockRemoteImages, setBlockTrackingPixels, setDormancyDays, setFoldersEnabled,
   acknowledgeScreener, setDraftReplies, setLocale, setMailboxFoldersEnabled, setMailboxSignature, setResurfaceTime, setSubjectHeading, setThemeFace,

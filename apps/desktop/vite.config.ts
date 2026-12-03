@@ -860,9 +860,11 @@ export default defineConfig({
       { find: /^(?:.*\/)?api-client$/, replacement: r("./src/no-api-client.ts") },
 
       { find: "@ohmail/tokens/omarchy-rule", replacement: r("../../packages/tokens/omarchy/rule.ts") },
+
+      { find: "@ohmail/tokens/mono-palettes", replacement: r("../../packages/tokens/src/design/mono-palettes.ts") },
       { find: "@ohmail/tokens/tokens.css", replacement: r("../../packages/tokens/src/tokens.css") },
       { find: "@ohmail/tokens/faces.css", replacement: r("../../packages/tokens/src/faces.css") },
-      { find: "@ohmail/tokens/ohmarchy.css", replacement: r("../../packages/tokens/src/ohmarchy.css") },
+      { find: "@ohmail/tokens/mono.css", replacement: r("../../packages/tokens/src/mono.css") },
       // The design's sheets and values (the kit's), ABOVE the bare name: `find` matches as a path prefix.
       { find: "@ohmail/tokens/design.css", replacement: r("../../packages/tokens/src/design/tokens.css") },
       { find: "@ohmail/tokens/design/motion.css", replacement: r("../../packages/tokens/src/design/motion.css") },
@@ -1136,7 +1138,7 @@ export default defineConfig({
 
            The HOST arm stays an ES module deliberately: it is served over HTTP to a real
            browser, nothing loads it as a classic script, and `mapping.js` is not in its graph
-           (zero `OHMARCHY_MAP` in `dist-host`) — so it never had this defect to fix. */
+           (zero `MONO_MAP` in `dist-host`) — so it never had this defect to fix. */
         ...(HOST_CLIENT ? {} : { format: "iife" as const }),
       },
     },

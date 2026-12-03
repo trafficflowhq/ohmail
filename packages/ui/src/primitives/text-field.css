@@ -11,13 +11,13 @@
  * ── THE BOX ──────────────────────────────────────────────────────────────────────────────────
  *
  * Canvas ground on a panel: the field sits a step BELOW the surface it stands on, in both schemes
- * and on both faces (paper: off-white in white; dark: the deeper warm grey; ohmarchy: the theme's
+ * and on both faces (paper: off-white in white; dark: the deeper warm grey; mono: the theme's
  * own canvas), which is the recess the Blanc prototype gave every input. The 1px `--hair` edge is
  * the affordance the empty state was missing — it is there before a character is typed, and it is
  * the same edge the keycaps and the signature block already wear. Radius from the card band
  * (`--r-card × 12/14`), the value the settings fields have carried since they were drawn.
  *
- * Focus is a RING, not a heavier edge: `--focus-w` at `--focus` (paper 1.5px accent, ohmarchy 2px
+ * Focus is a RING, not a heavier edge: `--focus-w` at `--focus` (paper 1.5px accent, mono 2px
  * in the theme's focus colour), offset 0, with the hair edge withdrawn under it so the two do not
  * stack into a smudged 2.5px line. Read-only recedes one ink step and keeps its edge — "held", the
  * same word the compose header uses mid-send. Disabled goes to `--ink3` on the `--tint` ground with

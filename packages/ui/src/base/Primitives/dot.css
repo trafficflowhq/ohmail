@@ -75,18 +75,18 @@
     }
   }
 
-  /* An app's own dot: that app's colour whichever app is open. In ohmarchy both wear the theme's. */
-  :root:not([data-face="ohmarchy"]) .oh-dot[data-product] {
+  /* An app's own dot: that app's colour whichever app is open. In mono both wear the theme's. */
+  :root:not([data-face="mono"]) .oh-dot[data-product] {
     background: var(--oh-dot-light);
   }
-  :root:not([data-face="ohmarchy"])[data-scheme="dark"] .oh-dot[data-product] {
+  :root:not([data-face="mono"])[data-scheme="dark"] .oh-dot[data-product] {
     background: var(--oh-dot-dark);
   }
-  :root[data-face="ohmarchy"] .oh-dot[data-product] {
+  :root[data-face="mono"] .oh-dot[data-product] {
     background: var(--hot);
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-face="ohmarchy"], [data-scheme]) .oh-dot[data-product] {
+    :root:not([data-face="mono"], [data-scheme]) .oh-dot[data-product] {
       background: var(--oh-dot-dark);
     }
   }

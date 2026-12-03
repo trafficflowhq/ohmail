@@ -19,6 +19,8 @@ export interface RowProps {
   readonly model: PaneModel;
   readonly verbs: PaneVerbs;
   readonly connect: ConnectWire | None;
+  /** The host confirmed the account whose rows these are: an edit's or a reconnect's sign-in by code may run. */
+  readonly deviceReady?: boolean;
   readonly factor: FactorSlot | None;
   readonly holdEdit?: ConnectAsk["holdLeave"];
   readonly calendar: CalendarHalfSlot | None;
@@ -100,6 +102,12 @@ export function formOf(
 ): "edit" | "reconnect" | null {
   if (connect === NONE) return null;
   if (m.status === "disabled") return null;
-  if (m.authKind === "oauth") return verbs.reconnect ? "reconnect" : null;
+  // A sign-in that ended (an expired or revoked grant is stored as auth) is answered by signing in again.
+  if (m.authKind === "oauth") {
+    const needsSignIn =
+      m.syncBlockedReason === "awaiting_credentials" ||
+      (m.status === "error" && (m.errorCode === "auth" || m.errorCode === "imap_auth"));
+    if (needsSignIn) return verbs.reconnect ? "reconnect" : null;
+  }
   return verbs.edit ? "edit" : null;
 }

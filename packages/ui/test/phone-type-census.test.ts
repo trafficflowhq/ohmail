@@ -67,7 +67,7 @@ const EXCLUDED_TREES = ["apps/webapp/app/(marketing)/", "apps/webapp/app/(produc
  * that one spelling and saw it wherever it appeared — including, in principle, inside a comment
  * or a string. It also treated every specifier as a relative path and silently CONTINUED when the
  * file did not exist, so the three token stylesheets imported by package name
- * (`@ohmail/tokens/tokens.css`, `faces.css`, `ohmarchy.css`) were dropped without a word. They
+ * (`@ohmail/tokens/tokens.css`, `faces.css`, `mono.css`) were dropped without a word. They
  * carry no offending size today, which is exactly how a hole like that stays open.
  *
  * `ts.createSourceFile` answers both: an ImportDeclaration is an import wherever it sits and a

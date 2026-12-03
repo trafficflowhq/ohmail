@@ -75,7 +75,13 @@ describe("a letter whose send waits, and a new letter asked for", () => {
     await pause(300);
     await railWrite();
     await pause(300);
-    expect(subjectField()?.value, "the waiting letter left the screen, or a blank letter took its place").toBe("Plans typed");
+    // The waiting letter is the message of the column it started, under its subject; no blank letter took its place.
+    expect(subjectField(), "a blank letter took the waiting letter's place").toBeNull();
+    expect(
+      [...document.querySelectorAll("h1, h2, h3")].map((h) => (h.textContent ?? "").trim()),
+      "the waiting letter left the screen",
+    ).toContain("Plans typed");
+    expect(document.querySelector(`[role="textbox"][aria-label="${en.write.out.text}"]`)?.textContent).toContain("Shall we meet?");
     expect(said(), "the letter does not say why no new letter opened").toContain(en.compose.waitingNotSaved);
     expect(said().indexOf(en.compose.waitingNotSaved), "the wait sentence stands before the send line's words").toBeLessThan(
       said().findIndex((line) => line.includes(en.compose.statusQueued ?? "\u0000")) === -1

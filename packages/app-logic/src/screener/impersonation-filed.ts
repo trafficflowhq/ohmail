@@ -19,14 +19,17 @@ import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope
  * as its ISO instant. A timestamp, no mail in it, so it survives sign-out.
  */
 export const IMPERSONATION_SEEN_PREFIX = "ohmail.screener.impersonationSeen.";
-export const impersonationSeenKey = (scope: StorageScope): string => `${IMPERSONATION_SEEN_PREFIX}${scopeSuffix(scope)}`;
+export const impersonationSeenKey = (scope: StorageScope): string =>
+  `${IMPERSONATION_SEEN_PREFIX}${scopeSuffix(scope)}`;
 
 export interface ImpersonationFiledNotice {
-  /** The filings the line counts, newest first. */
+  /** The filings the line counts, newest first; while the review is open, the batch it opened on that are still filed. */
   items: AutoFiledItemWire[];
   /** The list is open (Review). */
   open: boolean;
   toggle: () => void;
+  /** Closes the review, so a letter opened from it is not left behind the dialog. */
+  close: () => void;
   /** A Put back is in flight; a second one is refused rather than queued. */
   busy: boolean;
   /** What the last Put back answered when it did not simply take the letters back. */
@@ -92,6 +95,9 @@ export function useImpersonationFiled(
   );
   const [seen, setSeen] = useState<string>(() => readImpersonationSeen(owner.current));
   const [open, setOpen] = useState(false);
+  // The batch the line announced, taken when the review opens: marking it seen empties `unseen`, and older filings
+  // still in Spam are not this batch, so the review's count stays the line's.
+  const [batch, setBatch] = useState<readonly string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<"requested" | "failed" | null>(null);
   const alive = useRef(true);
@@ -135,8 +141,18 @@ export function useImpersonationFiled(
     () => (items === null || blocked ? [] : unseenImpersonations(items, seen)),
     [blocked, items, seen],
   );
+  // An opened batch whose letters have all left Spam (put back, or moved elsewhere) is over: without
+  // this the review would stay "open" on an empty batch and hide every later filing.
+  const batchSpent =
+    open && batch !== null && items !== null && !items.some((item) => batch.includes(item.messageId));
+  useEffect(() => {
+    if (!batchSpent) return;
+    setOpen(false);
+    setBatch(null);
+  }, [batchSpent]);
   if (items === null || blocked) return { notice: null, autoFiledSpam };
-  const shown = open ? items.filter((item) => item.why === "impersonation") : unseen;
+  const shown =
+    open && batch !== null && !batchSpent ? items.filter((item) => batch.includes(item.messageId)) : unseen;
   if (shown.length === 0) return { notice: null, autoFiledSpam };
 
   const putBack = (ids: readonly string[]): void => {
@@ -157,8 +173,14 @@ export function useImpersonationFiled(
         if (alive.current) setBusy(false);
       });
   };
+  const close = (): void => {
+    setOpen(false);
+    setBatch(null);
+  };
   const toggle = (): void => {
-    setOpen((current) => !current);
+    if (open) return close();
+    setBatch(unseen.map((item) => item.messageId));
+    setOpen(true);
   };
   const markSeen = (): void => {
     const newest = newestSeen(unseen, seen);
@@ -167,6 +189,6 @@ export function useImpersonationFiled(
   };
   return {
     autoFiledSpam,
-    notice: { items: shown, open, toggle, busy, said, putBack, markSeen },
+    notice: { items: shown, open, toggle, close, busy, said, putBack, markSeen },
   };
 }

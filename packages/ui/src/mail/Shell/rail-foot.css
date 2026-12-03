@@ -84,7 +84,7 @@
     color: var(--ink2);
   }
 
-  :root[data-face="ohmarchy"] .oh-railfoot {
+  :root[data-face="mono"] .oh-railfoot {
     --oh-railfoot-gap: var(--s2);
     --oh-railfoot-between: 0;
     --oh-railfoot-in: var(--s1) var(--s1) var(--s1) var(--s3);

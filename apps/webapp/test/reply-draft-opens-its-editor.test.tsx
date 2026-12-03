@@ -9,6 +9,7 @@ import { navigate, replySend } from "./_handoff-steps.js";
 import { writeReplyDraft } from "@ohmail/app-logic/writing/mail-send";
 import {
   act, FORWARD_PARTS, fillForward, forwardDock, message, mountShell, NOW, press, pressRestart, replyDraft, replySurface, stubDom, unmountAll, waitFor,
+  waitingEdit,
   type DraftShell,
 } from "./_draft-shell.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
@@ -291,6 +292,10 @@ describe("a reply draft open here while another device changes it", () => {
     expect({ refused: sends(s).map((m) => [m.draftId, m.ifContentRevision]), theirs: s.store.get<EngineDraft>("draft", "d1")?.body })
       .toEqual({ refused: [["d1", "rev-d1"]], theirs: OTHER });
     await rounds(10);
+    // The reply that was not sent is a message of the thread, which says the draft changed elsewhere: its Edit
+    // puts the words back in their editor, where Send is pressed again.
+    await press(waitingEdit(s.el), "Edit on the reply that was not sent");
+    await waitFor(() => replySurface(s.el) != null, "the reply editor again");
     await press(sendButton(s), "Send again");
     await rounds(40);
     expect(sends(s).slice(1).map((m) => [m.draftId, m.ifContentRevision === s.versions.get(mine.id) || m.ifContentRevision === undefined]))

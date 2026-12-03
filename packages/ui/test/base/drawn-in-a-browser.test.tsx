@@ -94,7 +94,7 @@ afterAll(async () => {
 interface Drawn {
   entry?: Entry;
   device?: Device;
-  face?: "paper" | "ohmarchy";
+  face?: "paper" | "mono";
   scheme?: "light" | "dark";
   lang?: string;
   /** The person asked for less motion. */
@@ -207,7 +207,7 @@ async function opened<T>(
 it.each([
   ["paper", "desktop", true],
   ["paper", "phone", false],
-  ["ohmarchy", "desktop", false],
+  ["mono", "desktop", false],
 ] as const)(
   "keeps a Settings summary readable and truncates long detail in %s on %s",
   async (face, device, singleLine) => {
@@ -244,8 +244,8 @@ describe("the product's mark", () => {
   it.each([
     ["paper", "desktop", 200],
     ["paper", "phone", 128],
-    ["ohmarchy", "desktop", 96],
-    ["ohmarchy", "phone", 72],
+    ["mono", "desktop", 96],
+    ["mono", "phone", 72],
   ] as const)(
     "in %s on a %s: a stop that is a doorbell stands exactly where the plain stop stands, a quarter of the letters high, hot; a finger reaches it as far as the smallest control",
     async (face, device, size) => {
@@ -329,7 +329,7 @@ describe("a ring", () => {
 });
 
 describe("what an open fold says where it holds nothing", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: a quiet line as high as a tag's, in the second ink, starting where the design starts it",
     async (face) => {
       const seen = await drawn(
@@ -368,7 +368,7 @@ describe("what an open fold says where it holds nothing", () => {
       );
       expect(seen.high[0]).toBe(seen.high[1]);
       expect([seen.under, seen.quiet]).toEqual([true, true]);
-      /* Paper: under the tags' names. Ohmarchy: at a smaller entry's own lead, as its sheet has it. */
+      /* Paper: under the tags' names. Mono: at a smaller entry's own lead, as its sheet has it. */
       expect(seen.lead).toBe(face === "paper" ? seen.tagName : seen.tagLead);
     },
   );
@@ -549,7 +549,7 @@ describe("what a press inside a dialog came to", () => {
 });
 
 describe("the padding on a standing notice", () => {
-  it.each(["paper", "ohmarchy"] as const)("matches above and below its words in %s", async (face) => {
+  it.each(["paper", "mono"] as const)("matches above and below its words in %s", async (face) => {
     for (const device of ["desktop", "phone"] as const) {
       const place = device === "desktop" ? "rail" : "bar";
       for (const line of [
@@ -622,7 +622,7 @@ describe("a notice's answer that is under way", () => {
 describe("how far a walk is, at a page's top", () => {
   it.each([
     ["paper", "desktop", 1],
-    ["ohmarchy", "desktop", 1],
+    ["mono", "desktop", 1],
     ["paper", "phone", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: small dots a step apart, done in ink, the one it is in hot, those ahead hollow; the numeral before them",
@@ -687,7 +687,7 @@ describe("what stands in a page's material", () => {
   it.each([
     ["paper", "light"],
     ["paper", "dark"],
-    ["ohmarchy", "light"],
+    ["mono", "light"],
   ] as const)(
     "in %s %s: a field and a second button standing bare stand on the page's ground as the page's own do; on a sheet they stand on the sheet's",
     async (face, scheme) => {
@@ -735,10 +735,10 @@ describe("what stands in a page's material", () => {
         { entry: "mail", face, scheme },
       );
       expect(seen.soft).not.toBe(seen.softSheet);
-      /* A second button stands on the page's ground in both faces. A field does on paper; ohmarchy's page is a
+      /* A second button stands on the page's ground in both faces. A field does on paper; mono's page is a
          window in the sheet's own tone, and a field on it is boxed in the soft sheet's, as the design draws it. */
       expect([seen.other, seen.later]).toEqual([seen.soft, seen.soft]);
-      expect(seen.bare).toBe(face === "ohmarchy" ? seen.softSheet : seen.soft);
+      expect(seen.bare).toBe(face === "mono" ? seen.softSheet : seen.soft);
       expect([seen.onSheet, seen.sheetButton]).toEqual([seen.softSheet, seen.softSheet]);
     },
     60_000,
@@ -929,9 +929,9 @@ describe("a page before the app", () => {
 
   it("starts higher where two sheets stand beside its sentence (the delete page): 96 under the top on a desktop, in both faces", async () => {
     /* The reference: doors.css, `[data-device="desktop"] .dr[data-page="deleteaccount"]{--ob-lead:96px}`; the delete
-       page at 1440 in paper (its sentence at 160, the top line 64) and in ohmarchy (the lead 96 over the window's 0;
+       page at 1440 in paper (its sentence at 160, the top line 64) and in mono (the lead 96 over the window's 0;
        without it the trail's own 16). */
-    for (const face of ["paper", "ohmarchy"] as const) {
+    for (const face of ["paper", "mono"] as const) {
       const high = await drawn(page({ high: true }), read, { face });
       expect(high.say.top - high.top.bottom, face).toBeCloseTo(96, 1);
       const own = await drawn(page(), read, { face });
@@ -958,11 +958,11 @@ describe("a page before the app", () => {
 
   it("sets its sentence a step smaller on a phone where it carries a whole address, and nowhere else", async () => {
     /* The reference: doors.css, `[data-device="phone"] .dr[data-page="deleteaccount"] .sentence.xl{font-size:var(--t-head)}`:
-       24 in paper and 19 in ohmarchy on the phone; the display size elsewhere. */
+       24 in paper and 19 in mono on the phone; the display size elsewhere. */
     const paper = await drawn(page({ smaller: true }), read, { device: "phone" });
     expect(paper.size).toBe(24);
-    const ohmarchy = await drawn(page({ smaller: true }), read, { device: "phone", face: "ohmarchy" });
-    expect(ohmarchy.size).toBe(19);
+    const mono = await drawn(page({ smaller: true }), read, { device: "phone", face: "mono" });
+    expect(mono.size).toBe(19);
     const own = await drawn(page(), read, { device: "phone" });
     expect(own.size).toBeGreaterThan(24);
     const desk = await drawn(page({ smaller: true }), read);
@@ -977,7 +977,7 @@ describe("a page before the app", () => {
     expect([desk.back.left, desk.back.top, desk.back.width, desk.back.height]).toEqual([150, 12, 40, 40]);
     expect(desk.back.ground).toBe("rgba(0, 0, 0, 0)");
     expect(desk.icon.left).toBe(desk.say.left);
-    const desk2 = await drawn(page(), read, { face: "ohmarchy" });
+    const desk2 = await drawn(page(), read, { face: "mono" });
     expect(desk2.back.left - desk2.say.left).toBeCloseTo(-6, 1);
     for (const device of ["phone", "fold"] as const) {
       const touch = await drawn(page(), read, { device });
@@ -1573,7 +1573,7 @@ describe("text not kept here, first in a letter", () => {
 });
 
 describe("a column's handle", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s draws its short line with rounded ends",
     async (face) => {
       const seen = await drawn(
@@ -1638,7 +1638,7 @@ describe("the reading column's way back to its start", () => {
     };
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "at a phone's width, in %s, stands over the panel where the sheet draws it",
     async (face) => {
       const seen = await drawn(column(true), read, { entry: "mail", device: "phone", face });
@@ -1657,7 +1657,7 @@ describe("the reading column's way back to its start", () => {
     expect(seen.jump.bottom).toBeCloseTo(seen.column.bottom - seen.s3, 1);
   }, 60_000);
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in a wide column with a panel, in %s, stands over the panel at the letters' right corner",
     async (face) => {
       const seen = await drawn(column(true), read, { entry: "mail", device: "desktop", face });
@@ -1693,16 +1693,16 @@ describe("a panel verb that gave up its word", () => {
   };
 
   /* The reference: app.css, `.fs[data-panel="both"] .panel .cap.hasic.quiet` (and the unfolded phone's) outrank
-     `.panel .cap.slim.quiet{padding:0}`, so a quiet verb that gave up its word keeps its signed padding; ohmarchy's own
+     `.panel .cap.slim.quiet{padding:0}`, so a quiet verb that gave up its word keeps its signed padding; mono's own
      `.cap.slim.quiet{padding:0}` comes later on touch away from the unfolded phone. Read on the reference's read slot
      (device=fold&open=lt-order) and on the same verb made slim in each look: padding, width, the sign from its left. */
   it.each([
     ["paper", "fold", "0px 6px 0px 5px", 40, 9.5],
     ["paper", "desktop", "0px 9px 0px 7px", 40, 9],
     ["paper", "phone", "0px 9px 0px 7px", 44, 11],
-    ["ohmarchy", "fold", "0px 6px 0px 5px", 40, 9.5],
-    ["ohmarchy", "desktop", "0px 6px", 32, 8],
-    ["ohmarchy", "phone", "0px", 44, 12],
+    ["mono", "fold", "0px 6px 0px 5px", 40, 9.5],
+    ["mono", "desktop", "0px 6px", 32, 8],
+    ["mono", "phone", "0px", 44, 12],
   ] as const)(
     "keeps the padding the sheet draws for its sign alone: %s on the %s",
     async (face, device, padding, width, sign) => {
@@ -1817,7 +1817,7 @@ describe("a row's verbs, beside its option", () => {
     };
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s, its own button stands over the room the row keeps, and the row stays under the pointer on it",
     async (face) => {
       const seen = await drawn(listed({ own: { label: "Discard" } }), read, {
@@ -1911,8 +1911,8 @@ describe("an empty place's way on, as a link", () => {
   it.each([
     ["paper", "light"],
     ["paper", "dark"],
-    ["ohmarchy", "light"],
-    ["ohmarchy", "dark"],
+    ["mono", "light"],
+    ["mono", "dark"],
   ] as const)(
     "in %s %s, draws as the button in every state: the same box, the same styles",
     async (face, scheme) => {
@@ -1935,7 +1935,7 @@ describe("an empty place's way on, as a link", () => {
 });
 
 describe("an empty place's one answer, in ink where the place says so", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: said to be the view's one capsule it stands on the solid ground in the ground's own ink; left unsaid it is a second button",
     async (face) => {
       const got = await drawn(
@@ -1982,7 +1982,7 @@ describe("an empty place's one answer, in ink where the place says so", () => {
 describe("the square a camera stands in", () => {
   it.each([
     ["paper", "phone"],
-    ["ohmarchy", "phone"],
+    ["mono", "phone"],
     ["paper", "desktop"],
   ] as const)(
     "in %s on a %s: a square as wide as its room up to its own measure, four corners a fifth in from its edges, and the hot dot in its upper right only while the camera looks",
@@ -2068,7 +2068,7 @@ describe("the square a camera stands in", () => {
 describe("a plan among the plans, on a sheet of settings", () => {
   it.each([
     ["paper", "desktop"],
-    ["ohmarchy", "desktop"],
+    ["mono", "desktop"],
     ["paper", "phone"],
   ] as const)(
     "in %s on a %s: each plan is a line of the sheet as high as the sheet's lines, its mark 18 wide and filled only on the taken plan, its figure ending the line; beside a pointer what it holds stands on the name's line, under a finger under it",
@@ -2175,9 +2175,9 @@ describe("a section of Settings in its list, to a screen reader", () => {
     );
   it.each([
     ["paper", "desktop"],
-    ["ohmarchy", "desktop"],
+    ["mono", "desktop"],
     ["paper", "phone"],
-    ["ohmarchy", "phone"],
+    ["mono", "phone"],
   ] as const)(
     "in %s on a %s: a button named by its section alone, its value and detail its description, the open one the current page",
     async (face, device) => {
@@ -2200,9 +2200,9 @@ describe("a section of Settings in its list, to a screen reader", () => {
 describe("a setting's line, to a screen reader", () => {
   it.each([
     ["paper", "desktop"],
-    ["ohmarchy", "desktop"],
+    ["mono", "desktop"],
     ["paper", "phone"],
-    ["ohmarchy", "phone"],
+    ["mono", "phone"],
   ] as const)(
     "in %s on a %s: a group named by its label alone, around its value and its control",
     async (face, device) => {
@@ -2231,7 +2231,7 @@ describe("a setting's line, to a screen reader", () => {
 });
 
 /** Each look a sheet of Settings is drawn in, at the web door's two Text sizes. */
-const SETTINGS_LOOKS = (["paper", "ohmarchy"] as const).flatMap((face) =>
+const SETTINGS_LOOKS = (["paper", "mono"] as const).flatMap((face) =>
   (["light", "dark"] as const).flatMap((scheme) =>
     ([1, 1.25] as const).map((zoom) => [face, scheme, zoom] as const),
   ),
@@ -2441,7 +2441,7 @@ describe("a rule whose place has a long name, under a finger", () => {
   it.each([
     ["paper", 1],
     ["paper", 1.5],
-    ["ohmarchy", 1.5],
+    ["mono", 1.5],
   ] as const)(
     "in %s on a phone at Text size %s: the place's name folds inside the sentence's column and nothing leaves the window",
     async (face, zoom) => {
@@ -2508,7 +2508,7 @@ describe("a tag's line", () => {
     </SettingsSheet>
   );
   it.each(
-    (["paper", "ohmarchy"] as const).flatMap((face) =>
+    (["paper", "mono"] as const).flatMap((face) =>
       (["light", "dark"] as const).flatMap((scheme) =>
         ([1, 1.25, 1.5] as const).map((zoom) => [face, scheme, zoom] as const),
       ),
@@ -2940,11 +2940,11 @@ describe("a look's picture", () => {
       ([1, 1.25] as const).map((zoom) => [scheme, zoom] as const),
     ),
   )(
-    "in %s at Text size %s: each face's picture wears that face's own tokens, and draws the same on a Paper page and on an Ohmarchy page",
+    "in %s at Text size %s: each face's picture wears that face's own tokens, and draws the same on a Paper page and on a Mono page",
     async (scheme, zoom) => {
-      for (const face of ["paper", "ohmarchy"] as const) {
-        const [onPaper, onOhmarchy] = await Promise.all(
-          (["paper", "ohmarchy"] as const).map((page) =>
+      for (const face of ["paper", "mono"] as const) {
+        const [onPaper, onMono] = await Promise.all(
+          (["paper", "mono"] as const).map((page) =>
             drawn(<LookPicture face={face} scheme={scheme} title="Ohbox" rows={ROWS} />, read, {
               entry: "mail",
               face: page,
@@ -2954,9 +2954,9 @@ describe("a look's picture", () => {
           ),
         );
         /* Read on a page of the picture's own face, the tokens are that face's. */
-        const own = face === "paper" ? onPaper! : onOhmarchy!;
+        const own = face === "paper" ? onPaper! : onMono!;
         expect(own.seen, `${face} ${scheme}: the picture against its face's tokens`).toEqual(own.tokens);
-        expect(onOhmarchy!.nodes, `${face} ${scheme}: the same on both pages`).toEqual(onPaper!.nodes);
+        expect(onMono!.nodes, `${face} ${scheme}: the same on both pages`).toEqual(onPaper!.nodes);
       }
     },
     60_000,
@@ -2986,8 +2986,8 @@ describe("a look's picture", () => {
   });
 });
 
-/** Paper and Ohmarchy, with a pointer and under a finger, at the default Text size and at the largest. */
-const ASK_LOOKS = (["paper", "ohmarchy"] as const).flatMap((face) =>
+/** Paper and Mono, with a pointer and under a finger, at the default Text size and at the largest. */
+const ASK_LOOKS = (["paper", "mono"] as const).flatMap((face) =>
   (["desktop", "phone"] as const).flatMap((device) =>
     ([1, 1.5] as const).map((zoom) => [face, device, zoom] as const),
   ),
@@ -3056,7 +3056,7 @@ describe("a letter being written", () => {
     });
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: a list between lines of text has no gap of its own over or under it, so an empty line is the only air; before a quote it keeps the blocks' own gap",
     async (face) => {
       const L = letterText;
@@ -3302,7 +3302,7 @@ describe("a letter being written", () => {
         ],
       };
     };
-    for (const face of ["paper", "ohmarchy"] as const) {
+    for (const face of ["paper", "mono"] as const) {
       const got = await drawn(
         <Composer {...frame}>
           <div className={L.text} id="text">
@@ -3570,7 +3570,7 @@ describe("a place's sections in its list's head", () => {
     };
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s with a pointer: the name keeps a place's first line, the sections stand beside it a size smaller, and in a narrow list they go under it while the name's line stays",
     async (face) => {
       const at = { entry: "mail", face } as const;
@@ -3605,10 +3605,10 @@ describe("a place's sections in its list's head", () => {
 
   it.each([
     ["paper", "phone", 1],
-    ["ohmarchy", "phone", 1],
+    ["mono", "phone", 1],
     ["paper", "fold", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: under a finger the sections are the head's second line, as wide as the list, each a finger high and inside it",
     async (face, device, zoom) => {
@@ -3698,7 +3698,7 @@ describe("the reading column's head, a sentence that is the control", () => {
     </div>
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s with a pointer: it stands on the conversation's head's ground and sides, the sentence in the subject's face, who it is a step under it, why a size smaller under that",
     async (face) => {
       const got = await drawn(
@@ -3730,9 +3730,9 @@ describe("the reading column's head, a sentence that is the control", () => {
 
   it.each([
     ["paper", 1],
-    ["ohmarchy", 1],
+    ["mono", 1],
     ["paper", 1.5],
-    ["ohmarchy", 1.5],
+    ["mono", 1.5],
   ] as const)(
     "in %s on a phone at Text size %s: a long sentence breaks between its two parts and every word and control stays inside the head",
     async (face, zoom) => {
@@ -3768,7 +3768,7 @@ describe("words that are pressed, under a finger at Text size 1.5", () => {
     ["paper", 1, "News"],
     ["paper", 1.5, "Choose"],
     ["paper", 1.5, "Aussortiert"],
-    ["ohmarchy", 1.5, "Belege"],
+    ["mono", 1.5, "Belege"],
   ] as const)(
     "in %s at Text size %s the place %s stands whole inside its chip, the chip inside its row, and the list does not scroll sideways",
     async (face, zoom, word) => {
@@ -3852,7 +3852,7 @@ describe("words that are pressed, under a finger at Text size 1.5", () => {
     60_000,
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s on a phone a refusal with its way folds its sentence inside the line, the way whole beside or under it",
     async (face) => {
       const got = await drawn(
@@ -3887,7 +3887,7 @@ describe("words that are pressed, under a finger at Text size 1.5", () => {
 });
 
 describe("two folders of one name on the shelf", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: the hint stands after the name, smaller and quieter, and on the open folder in the open folder's own ink; a long one is cut with the name inside the rail",
     async (face) => {
       const got = await drawn(
@@ -4389,7 +4389,7 @@ it("names both timed resize edges and shows their keyboard focus", async () => {
   );
 });
 
-it.each(["paper", "ohmarchy"] as const)(
+it.each(["paper", "mono"] as const)(
   "joins an open event to its card with a flat fill in %s",
   async (face) => {
     const paint = await drawn(
@@ -4440,7 +4440,7 @@ it.each(["paper", "ohmarchy"] as const)(
     expect(paint.fill).toBe(paint.open);
     expect(paint.join).toBe("round");
     expect(paint.ends).toBe(0);
-    if (face === "ohmarchy") {
+    if (face === "mono") {
       expect(paint.stops).toEqual([paint.mark, paint.hot]);
       expect(paint.acrossGap).toBe(true);
     } else {
@@ -4450,7 +4450,7 @@ it.each(["paper", "ohmarchy"] as const)(
 );
 
 describe("an agenda row the keys are on", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s it wears the ground a row under the pointer wears, and a row at rest does not",
     async (face) => {
       const row = { mark: { kind: "outlined" } as const, title: "Brennofen ausräumen", time: "10:00" };
@@ -4522,8 +4522,8 @@ describe("people to tick, on a phone", () => {
   it.each([
     ["paper", 1],
     ["paper", 1.5],
-    ["ohmarchy", 1],
-    ["ohmarchy", 1.5],
+    ["mono", 1],
+    ["mono", 1.5],
   ] as const)(
     "in %s at Text size %s: the count, the field and the press for all stay inside the sheet, the field and the press under the count; a person's address stands under the name inside the row, whole, and the tick stays at the row's end",
     async (face, zoom) => {
@@ -4608,7 +4608,7 @@ describe("a row of a stream, a row's own button and a row's place as a word", ()
     when: "gestern 09:12",
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: a stream's unread row is set bold in the ink as every unread row and draws no dot on its circle",
     async (face) => {
       const got = await drawn(
@@ -4638,7 +4638,7 @@ describe("a row of a stream, a row's own button and a row's place as a word", ()
 
   it.each([
     ["paper", "desktop"],
-    ["ohmarchy", "desktop"],
+    ["mono", "desktop"],
     ["paper", "phone"],
   ] as const)(
     "in %s on a %s: a row's own button that is a word alone keeps 12 at both its sides, one with a sign 8 before the sign; the room the row keeps for it is the button's own box",
@@ -4756,9 +4756,9 @@ describe("words too long for their room in a menu", () => {
   it.each([
     ["paper", "phone", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1.5],
     ["paper", "desktop", 1],
-    ["ohmarchy", "desktop", 1],
+    ["mono", "desktop", 1],
   ] as const)(
     "in %s on a %s at Text size %s: a menu item's words too long for the menu take a second line inside it, its key and its note stay whole, and an item that fits keeps its one line and its height",
     async (face, device, zoom) => {
@@ -4843,11 +4843,11 @@ describe("a short choice beside a long note in a menu", () => {
   it.each([
     ["paper", "desktop", undefined, "en", "context"],
     ["paper", "desktop", [1024, 768], "de", "context"],
-    ["ohmarchy", "desktop", [1024, 768], "en", "context"],
-    ["ohmarchy", "desktop", undefined, "de", "plain"],
+    ["mono", "desktop", [1024, 768], "en", "context"],
+    ["mono", "desktop", undefined, "de", "plain"],
     ["paper", "phone", undefined, "en", "plain"],
     ["paper", "phone", undefined, "de", "context"],
-    ["ohmarchy", "phone", undefined, "de", "context"],
+    ["mono", "phone", undefined, "de", "context"],
   ] as const)(
     "in %s on a %s (window %s, %s, %s menu): each choice keeps its whole word on one line, the note takes what is left, and the keys stand in one column",
     async (face, device, window, lang, kind) => {
@@ -5073,7 +5073,7 @@ describe("a waiting sender's row", () => {
     60_000,
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s a sender taken for junk recedes to the second ink, and the row that is open never does",
     async (face) => {
       const seen = await drawn(
@@ -5105,10 +5105,10 @@ describe("a waiting sender's row", () => {
   it.each([
     ["paper", "phone", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1],
+    ["mono", "phone", 1.5],
     ["paper", "fold", 1.5],
-    ["ohmarchy", "fold", 1.5],
+    ["mono", "fold", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: under a finger a press inside the next row reaches that row, never the place above",
     async (face, device, zoom) => {
@@ -5153,11 +5153,11 @@ describe("a waiting sender's row", () => {
 
   it.each([
     ["paper", "phone", 1],
-    ["ohmarchy", "phone", 1],
+    ["mono", "phone", 1],
     ["paper", "fold", 1],
-    ["ohmarchy", "fold", 1],
+    ["mono", "fold", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: under a finger the place answers over at least the height a finger needs",
     async (face, device, zoom) => {
@@ -5184,7 +5184,7 @@ describe("a waiting sender's row", () => {
     60_000,
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: under a finger a row with labels draws no address beside them, however wide; with a pointer it does where there is room",
     async (face) => {
       const wide = (
@@ -5456,10 +5456,10 @@ describe("the parts a screen stands side by side, under a finger", () => {
   it.each([
     ["paper", "phone", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1],
+    ["mono", "phone", 1.5],
     ["paper", "fold", 1.5],
-    ["ohmarchy", "fold", 1.5],
+    ["mono", "fold", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: a press inside a control's own box is that control's, never its neighbour's (a marked button, the find field's parts, a row, a heading that shuts, a slot on a line of settings and in a rule, the Move menu's lines)",
     async (face, device, zoom) => {
@@ -5512,10 +5512,10 @@ describe("the parts a screen stands side by side, under a finger", () => {
   it.each([
     ["paper", "phone", 1],
     ["paper", "phone", 1.5],
-    ["ohmarchy", "phone", 1],
-    ["ohmarchy", "phone", 1.5],
+    ["mono", "phone", 1],
+    ["mono", "phone", 1.5],
     ["paper", "fold", 1.5],
-    ["ohmarchy", "fold", 1.5],
+    ["mono", "fold", 1.5],
   ] as const)(
     "in %s on a %s at Text size %s: a press inside a control's own box is that control's where a word that acts stands over a slot, and where two slots stand one under the other",
     async (face, device, zoom) => {
@@ -5585,7 +5585,7 @@ describe("the rail's folders, many of them", () => {
     </div>
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: the rail scrolls up and down with the wheel while the pointer stands over the open tree, at any point",
     async (face) => {
       const got = await opened(rail, { entry: "mail", face }, async (tab) => {
@@ -5617,7 +5617,7 @@ describe("the rail's folders, many of them", () => {
     60_000,
   );
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: a new folder's name is typed into a line of the rail, its folder sign where a folder's stands, in line with the folders",
     async (face) => {
       const got = await drawn(

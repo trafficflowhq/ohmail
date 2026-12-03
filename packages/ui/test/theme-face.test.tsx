@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * The FACE half of the ThemeProvider (paper/ohmarchy, OHMARCHY-PLAN.md §3a): the resolution
+ * The FACE half of the ThemeProvider (paper/mono, MONO-PLAN.md §3a): the resolution
  * order the provider promises — device pin, then adopted account face, then the Linux-device
  * detection, then paper — plus the `data-face` stamp contract (absent = paper) and the
  * pre-paint init script executing the same order.
@@ -81,8 +81,8 @@ describe("the axis is OPT-IN per host", () => {
     // The landing and the admin mount this provider with no face controls (review-caught):
     // with the axis off, nothing detects, nothing stamps, storage is not even read.
     stubPlatform("Linux x86_64", LINUX_UA);
-    window.localStorage.setItem("ohmail.face", "ohmarchy");
-    window.localStorage.setItem("ohmail.face.account", "ohmarchy");
+    window.localStorage.setItem("ohmail.face", "mono");
+    window.localStorage.setItem("ohmail.face.account", "mono");
     mount(false);
     expect(seen?.face).toBe("paper");
     expect(document.documentElement.dataset.face).toBeUndefined();
@@ -90,7 +90,7 @@ describe("the axis is OPT-IN per host", () => {
   it("the init script without `faces` stamps the theme only", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     window.localStorage.setItem("ohmail.theme", "dark");
-    window.localStorage.setItem("ohmail.face", "ohmarchy");
+    window.localStorage.setItem("ohmail.face", "mono");
     (0, eval)(themeInitScript());
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.dataset.face).toBeUndefined();
@@ -105,11 +105,11 @@ describe("face resolution order", () => {
     expect(document.documentElement.dataset.face).toBeUndefined();
   });
 
-  it("a Linux device with no choice anywhere defaults to ohmarchy, device-only", () => {
+  it("a Linux device with no choice anywhere defaults to mono, device-only", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     mount();
-    expect(seen?.face).toBe("ohmarchy");
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(seen?.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBe("mono");
     // detection is a default, not a choice — nothing is stored anywhere
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(seen?.facePreference).toBeNull();
@@ -126,16 +126,16 @@ describe("face resolution order", () => {
 
   it("the account mirror applies where no pin exists", () => {
     stubPlatform("MacIntel", MAC_UA);
-    window.localStorage.setItem("ohmail.face.account", "ohmarchy");
+    window.localStorage.setItem("ohmail.face.account", "mono");
     mount();
-    expect(seen?.face).toBe("ohmarchy");
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(seen?.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBe("mono");
   });
 
   it("the device pin beats the account", () => {
     stubPlatform("MacIntel", MAC_UA);
     window.localStorage.setItem("ohmail.face", "paper");
-    window.localStorage.setItem("ohmail.face.account", "ohmarchy");
+    window.localStorage.setItem("ohmail.face.account", "mono");
     mount();
     expect(seen?.face).toBe("paper");
   });
@@ -143,9 +143,9 @@ describe("face resolution order", () => {
   it("setFace persists the pin and stamps; null clears both", () => {
     stubPlatform("MacIntel", MAC_UA);
     mount();
-    act(() => controls!.setFace("ohmarchy"));
-    expect(window.localStorage.getItem("ohmail.face")).toBe("ohmarchy");
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    act(() => controls!.setFace("mono"));
+    expect(window.localStorage.getItem("ohmail.face")).toBe("mono");
+    expect(document.documentElement.dataset.face).toBe("mono");
     act(() => controls!.setFace(null));
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(document.documentElement.dataset.face).toBeUndefined();
@@ -157,9 +157,9 @@ describe("face resolution order", () => {
         <Probe />
       </ThemeProvider>,
     );
-    window.localStorage.setItem("ohmail.face.account", "ohmarchy");
+    window.localStorage.setItem("ohmail.face.account", "mono");
     const first = renderFace();
-    expect(seen?.face).toBe("ohmarchy");
+    expect(seen?.face).toBe("mono");
     act(() => controls!.setFace("paper", true));
     expect(seen?.face).toBe("paper");
     first.unmount();
@@ -171,9 +171,9 @@ describe("face resolution order", () => {
   it("adoptAccountFace mirrors for the next boot; null clears the mirror", () => {
     stubPlatform("MacIntel", MAC_UA);
     mount();
-    act(() => controls!.adoptAccountFace("ohmarchy"));
-    expect(window.localStorage.getItem("ohmail.face.account")).toBe("ohmarchy");
-    expect(seen?.face).toBe("ohmarchy");
+    act(() => controls!.adoptAccountFace("mono"));
+    expect(window.localStorage.getItem("ohmail.face.account")).toBe("mono");
+    expect(seen?.face).toBe("mono");
     act(() => controls!.adoptAccountFace(null));
     expect(window.localStorage.getItem("ohmail.face.account")).toBeNull();
     expect(seen?.face).toBe("paper");
@@ -190,22 +190,22 @@ describe("themeInitScript's face half", () => {
 
   it("stamps the device pin", () => {
     stubPlatform("MacIntel", MAC_UA);
-    window.localStorage.setItem("ohmail.face", "ohmarchy");
+    window.localStorage.setItem("ohmail.face", "mono");
     run();
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(document.documentElement.dataset.face).toBe("mono");
   });
 
   it("falls back to the account mirror", () => {
     stubPlatform("MacIntel", MAC_UA);
-    window.localStorage.setItem("ohmail.face.account", "ohmarchy");
+    window.localStorage.setItem("ohmail.face.account", "mono");
     run();
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(document.documentElement.dataset.face).toBe("mono");
   });
 
   it("falls back to the Linux detection, and paper stamps nothing", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     run();
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(document.documentElement.dataset.face).toBe("mono");
     delete document.documentElement.dataset.face;
     stubPlatform("MacIntel", MAC_UA);
     run();
@@ -234,7 +234,7 @@ describe("themeInitScript's face half", () => {
     (window.localStorage as any).getItem = () => { throw new Error("blocked"); };
     try {
       run();
-      expect(document.documentElement.dataset.face).toBe("ohmarchy");
+      expect(document.documentElement.dataset.face).toBe("mono");
     } finally {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window.localStorage as any).getItem = original;

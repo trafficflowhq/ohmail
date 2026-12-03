@@ -272,12 +272,12 @@ describe("the reuse sweeps as the web's notice in the frame", () => {
  * ONE LINE HIGH. The notice stood above the shell as a bold title, a list and a paragraph, the
  * whole top of the window on boot. Laid out in Chromium under the window's sheets: the sentence,
  * Details and OK on one row, the box one line high, from the desktop's 390 px minimum window to
- * 1440 px, in English and German, on paper and in the ohmarchy look. A sentence cut short on a
+ * 1440 px, in English and German, on paper and in the mono look. A sentence cut short on a
  * narrow window is read whole once Details is open.
  */
 describe("the reuse notice in the window", () => {
   const SHEETS = [
-    "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/ohmarchy.css",
+    "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/mono.css",
     "packages/ui/src/base.css", "apps/webapp/app/app.css",
   ].map((p) => readFileSync(resolve(process.cwd(), p), "utf8")).join("\n");
   let browser: Awaited<ReturnType<typeof import("@playwright/test")["chromium"]["launch"]>> | null = null;
@@ -315,7 +315,7 @@ describe("the reuse notice in the window", () => {
       expect(html).toContain("acct-note");
       await pressDetails();
       const opened = host.innerHTML;
-      for (const face of ["", "ohmarchy"]) {
+      for (const face of ["", "mono"]) {
         for (const width of [390, 560, 1024, 1440]) {
           const at = `${locale} ${face || "paper"} ${width}`;
           const boxes = await lay(html, width, face);

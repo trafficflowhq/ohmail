@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { dialect } from "./dialect/index.js";
 // The calendar's tables by name: this sweep is outside the phone's engine, whose schema has none.
@@ -93,6 +94,7 @@ import {
   webauthnChallenges,
   webauthnCredentials,
 } from "./schema-cloud.js";
+import { GOOGLE_MAIL_SIGN_IN_EVENT } from "./google-mail-seats.js";
 import { setAccountLookupKey } from "./bound.js";
 import type { LedgerTx, Tx } from "./change-log.js";
 import { recordErasedBearers } from "./erased-bearers.js";
@@ -931,6 +933,16 @@ async function sweepAccount(
       let late = false;
       for (const [key, select] of lateRows) late = (await reopen(key, select)) || late;
       if (late) throw SLICE_FINISHED;
+    }
+    // A Gmail grant is a project-lifetime seat. Keep its count after erasure, without retaining
+    // the keyed address digest that could be guessed from a person's address.
+    const seatEvents = await tx.select({ id: authEvents.id }).from(authEvents).where(and(
+      eq(authEvents.accountId, accountId), sql`${authEvents.event} like ${`${GOOGLE_MAIL_SIGN_IN_EVENT}:%`}`,
+    ));
+    for (const event of seatEvents) {
+      await tx.update(authEvents).set({
+        accountId: null, event: `${GOOGLE_MAIL_SIGN_IN_EVENT}:erased:${randomUUID()}`,
+      }).where(eq(authEvents.id, event.id));
     }
     const ownAudit = eq(authEvents.accountId, accountId);
     await reopen("auth_events", () => tx.select({ id: authEvents.id }).from(authEvents).where(ownAudit).limit(1));

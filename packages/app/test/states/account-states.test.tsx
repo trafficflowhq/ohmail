@@ -35,7 +35,7 @@ async function page(query: string, lang: Lang = "en") {
   const drawn = drawnAt(words, lang);
   if (drawn === null) throw new Error(`the page draws no state at ${query}`);
   const look = {
-    face: words.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+    face: words.get("face") === "mono" ? "mono" : "paper",
     scheme: words.get("scheme") === "dark" ? "dark" : "light",
   } as const;
   render(
@@ -95,9 +95,9 @@ describe("the page draws every key its subjects open", () => {
     expect(drawnAt(new URLSearchParams("device=fold&screen=settings&sec=devices"), "en")?.id).toBe(
       "devices.rest",
     );
-    expect(
-      drawnAt(new URLSearchParams("face=ohmarchy&scheme=dark&screen=settings&sec=account"), "en")?.id,
-    ).toBe("account.rest");
+    expect(drawnAt(new URLSearchParams("face=mono&scheme=dark&screen=settings&sec=account"), "en")?.id).toBe(
+      "account.rest",
+    );
     // A key whose look is part of the state stays that state.
     expect(
       drawnAt(new URLSearchParams("device=phone&nat=hostsignout&screen=settings&sec=account"), "en")?.id,

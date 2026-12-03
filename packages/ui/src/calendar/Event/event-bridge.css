@@ -62,17 +62,17 @@
     stroke-linecap: butt;
     stroke-linejoin: round;
   }
-  :root[data-face="ohmarchy"] .oh-bridge-edge {
+  :root[data-face="mono"] .oh-bridge-edge {
     stroke: var(--oh-bridge-gradient);
   }
   /* One face keeps the sides straight, as it keeps square corners. */
   .oh-bridge-form[data-form="straight"] {
     display: none;
   }
-  :root[data-face="ohmarchy"] .oh-bridge-form[data-form="liquid"] {
+  :root[data-face="mono"] .oh-bridge-form[data-form="liquid"] {
     display: none;
   }
-  :root[data-face="ohmarchy"] .oh-bridge-form[data-form="straight"] {
+  :root[data-face="mono"] .oh-bridge-form[data-form="straight"] {
     display: inline;
   }
 }

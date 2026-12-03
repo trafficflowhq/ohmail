@@ -70,10 +70,10 @@
 :root[data-device="phone"] .sc-tools {
   padding-inline-end: var(--s2);
 }
-:root[data-device="phone"][data-face="ohmarchy"] .sc-scroll {
+:root[data-device="phone"][data-face="mono"] .sc-scroll {
   margin-block-start: var(--ringw);
 }
-:root[data-device="phone"][data-face="ohmarchy"] .sc-tools {
+:root[data-device="phone"][data-face="mono"] .sc-tools {
   padding-inline: var(--s2);
 }
 .sc-sentence-tools {

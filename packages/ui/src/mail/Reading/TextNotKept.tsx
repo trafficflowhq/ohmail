@@ -38,8 +38,12 @@ export type TextNotKeptProps =
       more?: Act;
     }
   | {
-      /** One fine line under what is shown. `live`: it says what is happening now. */
+      /**
+       * One fine line under what is shown. `live`: it says what is happening now. `loading`: the text is on its
+       * way, and the line wears the dot that breathes until it is here.
+       */
       kind: "fine";
+      loading?: boolean;
       line: string;
       live?: boolean;
     };
@@ -52,7 +56,7 @@ export function TextNotKept(props: TextNotKeptProps) {
   if (props.kind === "refused") return <WarnRow way={props.way}>{props.warn}</WarnRow>;
   if (props.kind === "fine")
     return props.live ? (
-      <LiveFine line={props.line} />
+      <LiveFine line={props.line} loading={props.loading} />
     ) : (
       <p className="oh-text oh-notkept-fine">{props.line}</p>
     );
@@ -61,10 +65,11 @@ export function TextNotKept(props: TextNotKeptProps) {
 }
 
 /** The fine line that says what is happening now: a region, said when it appears. */
-function LiveFine({ line }: { line: string }) {
+function LiveFine({ line, loading }: { line: string; loading?: boolean }) {
   const held = useSaidOnArrival(true) ? true : undefined;
   return (
-    <p className="oh-text oh-notkept-fine" role="status">
+    <p className="oh-text oh-notkept-fine" role="status" data-loading={loading ? "" : undefined}>
+      {loading ? <i className="oh-notkept-dot" aria-hidden="true" /> : null}
       <span aria-hidden={held}>{line}</span>
     </p>
   );

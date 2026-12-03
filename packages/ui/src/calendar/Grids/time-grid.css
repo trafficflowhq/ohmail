@@ -11,10 +11,10 @@
   .oh-tg[data-dense] {
     --t-ev: var(--t-meta);
   }
-  :root[data-face="ohmarchy"] .oh-tg {
+  :root[data-face="mono"] .oh-tg {
     --oh-tg-gutter: 62px;
   }
-  :root[data-face="ohmarchy"][data-device="fold"] .oh-tg {
+  :root[data-face="mono"][data-device="fold"] .oh-tg {
     --oh-tg-gutter: 56px;
   }
   /* The unfolded phone: the days after the hinge start after it. */

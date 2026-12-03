@@ -41,8 +41,8 @@
     height: 72px;
     touch-action: pan-y;
   }
-  /* ohmarchy's rows in a window stand a step further from the column's edges. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-erow {
+  /* mono's rows in a window stand a step further from the column's edges. */
+  :root[data-face="mono"][data-device="desktop"] .oh-erow {
     --oh-erow-pad: 0 14px 0 var(--s2);
   }
   .oh-erow-mark {
@@ -122,17 +122,17 @@
     color: var(--ink2);
     text-overflow: ellipsis;
   }
-  /* Ohmarchy: the second voices a size smaller and quieter, as on the mail row; louder under the
+  /* Mono: the second voices a size smaller and quieter, as on the mail row; louder under the
      pointer, and in ink on the open row. */
-  :root[data-face="ohmarchy"] .oh-erow-second {
+  :root[data-face="mono"] .oh-erow-second {
     font-size: var(--t-meta);
   }
-  :root[data-face="ohmarchy"] .oh-erow-second,
-  :root[data-face="ohmarchy"] .oh-erow-time {
+  :root[data-face="mono"] .oh-erow-second,
+  :root[data-face="mono"] .oh-erow-time {
     color: var(--ink3);
   }
-  :root[data-face="ohmarchy"] .oh-erow:is(:hover, [data-cursor]) .oh-erow-second,
-  :root[data-face="ohmarchy"] .oh-erow:is(:hover, [data-cursor]) .oh-erow-time {
+  :root[data-face="mono"] .oh-erow:is(:hover, [data-cursor]) .oh-erow-second,
+  :root[data-face="mono"] .oh-erow:is(:hover, [data-cursor]) .oh-erow-time {
     color: var(--ink2);
   }
   /* On now: bold, and until when in the hot ink. */
@@ -175,8 +175,8 @@
     box-shadow: var(--oh-erow-open);
     color: var(--ink);
   }
-  :root[data-face="ohmarchy"] .oh-erow[data-open] .oh-erow-second,
-  :root[data-face="ohmarchy"] .oh-erow[data-open] .oh-erow-time {
+  :root[data-face="mono"] .oh-erow[data-open] .oh-erow-second,
+  :root[data-face="mono"] .oh-erow[data-open] .oh-erow-time {
     color: var(--ink);
   }
   /* A row that carries controls of its own keeps them on its second line's end. */

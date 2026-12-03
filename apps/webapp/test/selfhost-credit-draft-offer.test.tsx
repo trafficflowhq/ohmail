@@ -55,7 +55,7 @@ describe("the draft offer", () => {
     const text = await draftOffer({ locale: "en" });
     expect(text).toContain(`${DRAFT_REPLY_COST_CREDITS} credits`);
     await unmountWritings();
-    expect(await draftOffer({ locale: "de", managed: true })).toContain(`${DRAFT_REPLY_COST_CREDITS} Punkte`);
+    expect(await draftOffer({ locale: "de", managed: true })).toContain(`${DRAFT_REPLY_COST_CREDITS} Credits`);
   });
 
   it.each(["en", "de"] as const)("%s: an account the Screener already knows has no credits is told so, not offered a price", async (locale) => {

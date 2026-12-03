@@ -4,9 +4,8 @@
  * sources, so the list lives in the one package every client imports; the
  * web shell re-exports it. It is exactly `messages/en.json` → `providers`,
  * same order plus the generic IMAP entry (a parity check bites both ways).
- * Every `note` is the app-password path, written to be true today. OAuth is
- * Microsoft-only and gated live by `GET …/oauth/microsoft/availability` —
- * no button that cannot work; Gmail stays app-password only.
+ * Every `note` is the app-password path, written to be true today. Google and Microsoft sign-in
+ * are offered by the shared connect flow when the deployment has the corresponding OAuth door.
  *
  * A LEAF: this file imports nothing, and it is an entry of its own,
  * `@ohmail/client-engine/providers`, where the connect form takes it. So a
@@ -66,8 +65,7 @@ export const PROVIDERS: ProviderPreset[] = [
       "Verification first, or the App Passwords page says it is not available. Give the App Password " +
       "any name, then paste its 16 letters here, with or without the spaces. Some work, school and " +
       "Advanced Protection accounts, and accounts that sign in with security keys only, cannot create App " +
-      "Passwords; ohmail cannot connect those yet: ask your administrator to allow App Passwords, or " +
-      "connect another address.",
+      "Passwords. Ask your administrator to allow App Passwords, or use Sign in with Google if this server offers it.",
     helpUrl: "https://myaccount.google.com/apppasswords",
     helpLabel: "Google App Passwords",
     prereqUrl: "https://myaccount.google.com/signinoptions/twosv",
@@ -229,7 +227,7 @@ export const passwordLabelKey = (p: ProviderPreset): "passwordApp" | "passwordPl
  * WHY A PROVIDER REFUSED A SIGN-IN — the engine's closed set (`googleAuthHint`, core), mirrored here
  * because this package may not import core. A root census holds the two lists equal.
  */
-export const AUTH_HINTS = ["app_password_required", "web_login", "imap_disabled", "invalid"] as const;
+export const AUTH_HINTS = ["app_password_required", "web_login", "imap_disabled", "invalid", "workspace_blocked"] as const;
 export type AuthHint = (typeof AUTH_HINTS)[number];
 
 /** A refusal's `authHint`, if it is one of {@link AUTH_HINTS}; anything else is no hint. */

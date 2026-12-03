@@ -93,7 +93,9 @@ const SAME_IN_BOTH: Record<string, string> = {
   /* Brand and interface names. */
   doorCloud: "a product name",
   facePaper: "the name of a face, not a word",
-  faceOhmarchy: "the name of a face, not a word",
+  faceMono: "the name of a face, not a word",
+  palette: "Palette is the same word in German",
+  paletteStandard: "Standard is the same word in German",
   actionTag: "the verb and the noun are both Tag in German (ohbox.actionTag)",
   tagsTitle: "the web client's German calls the group Tags too (rail.tags)",
   /* Two-letter interface conventions German shares. */
@@ -120,7 +122,7 @@ const SAME_IN_BOTH: Record<string, string> = {
  * WHERE THE PHONE AND THE WEB CLIENT SAY THE SAME THING, THEY SAY IT IN THE SAME WORDS.
  *
  * Only keys whose ENGLISH is already held equal to `messages/en.json` by `folders-parity`,
- * `action-parity` or `ohmarchy-face` appear here — the German half of an equality that already
+ * `action-parity` or `mono-face` appear here — the German half of an equality that already
  * exists, never a new claim that two surfaces ought to match.
  */
 const SAME_AS_WEBAPP: Record<string, string> = {
@@ -176,11 +178,14 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   face: "settings.face",
   faceHint: "settings.faceHint",
   facePaper: "settings.facePaper",
-  faceOhmarchy: "settings.faceOhmarchy",
+  faceMono: "settings.faceMono",
   faceScopeAll: "settings.faceScopeAll",
   faceScopeDevice: "settings.faceScopeDevice",
   faceApplyAll: "settings.faceApplyAll",
   faceFailed: "settings.faceFailed",
+  palette: "settingsGeneral.palette",
+  paletteChoice: "settingsGeneral.paletteChoice",
+  paletteStandard: "settingsGeneral.paletteStandard",
   theme: "settings.theme",
   themeLight: "settings.themeLight",
   themeAuto: "settings.themeAuto",

@@ -273,36 +273,36 @@
     --oh-menu-item-h: var(--h-l);
   }
 
-  :root[data-face="ohmarchy"] .oh-menu {
+  :root[data-face="mono"] .oh-menu {
     --oh-menu-pad: var(--s1);
   }
-  :root[data-face="ohmarchy"] .oh-menu[data-kind="ask"]:not([data-fit-content]) {
+  :root[data-face="mono"] .oh-menu[data-kind="ask"]:not([data-fit-content]) {
     --oh-menu-pad: var(--s3);
   }
-  :root[data-face="ohmarchy"] .oh-menu[data-kind="card"] {
+  :root[data-face="mono"] .oh-menu[data-kind="card"] {
     --oh-menu-width: 372px;
     --oh-menu-pad: var(--s3);
   }
-  :root[data-face="ohmarchy"][data-device="phone"] .oh-menu[data-kind="card"]:not([data-anchored]) {
+  :root[data-face="mono"][data-device="phone"] .oh-menu[data-kind="card"]:not([data-anchored]) {
     --oh-menu-width: auto;
   }
-  :root[data-face="ohmarchy"] .oh-menu-item {
+  :root[data-face="mono"] .oh-menu-item {
     --oh-menu-item-gap: var(--s2);
   }
-  :root[data-face="ohmarchy"] .oh-menu-item:hover,
-  :root[data-face="ohmarchy"] .oh-menu-item:focus-visible {
+  :root[data-face="mono"] .oh-menu-item:hover,
+  :root[data-face="mono"] .oh-menu-item:focus-visible {
     background: var(--off);
   }
-  :root[data-face="ohmarchy"] .oh-menu-item:disabled:hover {
+  :root[data-face="mono"] .oh-menu-item:disabled:hover {
     background: transparent;
   }
-  :root[data-face="ohmarchy"] .oh-menu-item:hover > .oh-key,
-  :root[data-face="ohmarchy"] .oh-menu-item:focus-visible > .oh-key,
-  :root[data-face="ohmarchy"] .oh-menu-item:hover > .oh-menu-item-note,
-  :root[data-face="ohmarchy"] .oh-menu-item:focus-visible > .oh-menu-item-note {
+  :root[data-face="mono"] .oh-menu-item:hover > .oh-key,
+  :root[data-face="mono"] .oh-menu-item:focus-visible > .oh-key,
+  :root[data-face="mono"] .oh-menu-item:hover > .oh-menu-item-note,
+  :root[data-face="mono"] .oh-menu-item:focus-visible > .oh-menu-item-note {
     color: var(--ink2);
   }
-  :root[data-face="ohmarchy"][data-touch="0"] .oh-menu-item > .oh-icon {
+  :root[data-face="mono"][data-touch="0"] .oh-menu-item > .oh-icon {
     --oh-menu-icon: 16px;
     width: var(--oh-menu-icon);
     height: var(--oh-menu-icon);

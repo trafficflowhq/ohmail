@@ -919,8 +919,15 @@ export function releaseCommit(reader: EntityReader, intent: ReleaseIntent): Engi
   if (intent.dest === "screener") {
     const holding = holdingRules(reader, intent.address, from);
     if (holding.some((r) => r.kind !== "sender")) return [];
-    // A DELETE takes every row under its key: one per key, or the second answers 404.
-    return oneRowPerKey(holding).map((r) => ({ kind: "rule_delete", ruleId: r.id }));
+    if (holding.length === 0) return [{
+      kind: "rule_create", ruleKind: "sender", match: senderKey(intent.address), destination: FOLDER_OF_VIEW.screener,
+      applyRetro: false,
+    }];
+    // A sender rule pointing at the gate means "keep asking me". It is the existing correspondent override.
+    return oneRowPerKey(holding).map((r) => ({
+      kind: "rule_update", ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+      release: { messageIds: [...intent.messageIds], from, to: FOLDER_OF_VIEW.screener },
+    }));
   }
   const rules = releaseRules(reader, intent.address, from, FOLDER_OF_VIEW[intent.dest]);
   return rules.kind === "stands" ? [] : rules.mutations;

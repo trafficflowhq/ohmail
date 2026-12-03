@@ -10,7 +10,8 @@ import { typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
 import { readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import {
-  act, message, mountShell, NOW, press, replyDraft, stubDom, unmountAll, waitFor, type DraftShell,
+  act, cancelWaitingSend, message, mountShell, NOW, press, replyDraft, sendSaid, stubDom, unmountAll, waitFor,
+  waitingTryAgain, type DraftShell,
 } from "./_draft-shell.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { readReplyDraft, replyDraftKey } from "@ohmail/app-logic/writing/mail-send";
@@ -90,15 +91,18 @@ const inToolbar = (bar: string, name: string): HTMLButtonElement | undefined =>
     .flatMap((t) => [...t.querySelectorAll<HTMLButtonElement>("button")]).find((b) => b.getAttribute("aria-label") === name);
 const replySend = (_el?: HTMLElement): HTMLButtonElement | undefined => inToolbar("Actions", "Send");
 /** What the open reply's line says of its send. */
-const sendLine = (): string => openRegion()?.querySelector('[role="status"]')?.textContent ?? "";
+const sendLine = (): string => sendSaid();
 /**
- * THE CANCEL OF A WAITING SEND: Write's reply offers no Cancel press while its send waits (Send and Discard are held);
- * its leave key is the same act today's Cancel was (`closeReply`: the waiting send withdrawn, the words kept), pressed
- * where the keys are, in the reply's text.
+ * THE CANCEL OF A WAITING SEND: a reply whose send waits is a message of the thread, which says it has not gone; its
+ * Edit takes the send back (the same act the reply's leave key was while a waiting send kept its editor: the waiting
+ * send withdrawn, the words kept), and the editor that then stands again is left by its leave key
+ * (`cancelWaitingSend`). A reply whose editor stands (its send refused at the door) is left by that key at once.
  */
 async function cancelReply(): Promise<void> {
+  const text = replySurface();
+  if (text === null) { await cancelWaitingSend(document, cancelReply); return; }
   await act(async () => {
-    replySurface()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    text.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
   await settleEditor();
 }
@@ -110,6 +114,14 @@ const letterSubject = (_el?: HTMLElement): HTMLTextAreaElement | null =>
   document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Subject"]');
 const composeSend = (_el?: HTMLElement): HTMLButtonElement | undefined => inToolbar("Send or discard", "Send");
 const toasts = (): string => [...document.querySelectorAll('.fr-report [role="status"]')].map((n) => n.textContent ?? "").join(" | ");
+/**
+ * A SEND THAT WENT IS SAID ONCE, where the person is: from the press on a reply or a letter is a message of its
+ * thread, and that message says "Sent" and its time; with its thread no longer on screen the frame's report says
+ * "Sent" instead.
+ */
+const saidSent = (): boolean =>
+  [...document.querySelectorAll('[role="status"]')].some((n) => /^Sent · \d/.test(n.textContent ?? ""))
+  || toasts().includes(en.reply.toastSent);
 const online = async (): Promise<void> => { await act(async () => { window.dispatchEvent(new Event("online")); }); };
 const rounds = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
@@ -218,7 +230,7 @@ describe("a reply sent while offline", () => {
 
     s.offline.on = false;
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(12);
     expect(sends(s), "the reply went more than once, or not at all").toHaveLength(1);
     expect((sends(s)[0] as { body?: string }).body).toBe("Sent while offline");
@@ -239,7 +251,7 @@ describe("a reply sent while offline", () => {
     await offlineReplySent(s, ["First words", "First words and more words"]);
     s.offline.on = false;
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(12);
     expect(sends(s)).toHaveLength(1);
     expect((sends(s)[0] as { body?: string }).body).toBe("First words and more words");
@@ -270,7 +282,7 @@ describe("a reply sent while offline", () => {
     await replyOn(s, "m1", "Sent while online");
     await waitFor(() => unsent(s).length === before + 1, "the pause's row on the account", PAUSE_ROUNDS);
     await act(async () => { replySend(s.el)!.click(); });
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(12);
     expect(sends(s)).toHaveLength(1);
     expect(unsent(s)).toHaveLength(before);
@@ -320,7 +332,7 @@ describe("a letter sent while offline", () => {
 
     s.offline.on = false;
     await online();
-    await waitFor(() => toasts().includes(en.compose.toastSent), "Message sent.");
+    await waitFor(saidSent, "the letter said sent");
     await rounds(12);
     expect(sends(s)).toHaveLength(1);
     expect(unsent(s), "the sent letter is still listed as not sent").toHaveLength(before);
@@ -348,7 +360,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     await waitFor(() => createsOf(s, "m2").length === 1, "the second reply's create waiting", PAUSE_ROUNDS);
     s.offline.on = false;
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await waitFor(() => unsent(s).some((d) => d.inReplyToMessageId === "m2"), "the second reply's row landed");
     const row = unsent(s).find((d) => d.inReplyToMessageId === "m2")!.id;
     await rounds(12);
@@ -377,7 +389,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     await waitFor(() => sendLine().includes(en.reply.statusQueued), "Not sent yet");
     s.offline.on = false;
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(40);
     const letters = unsent(s).filter((d) => d.subject === "Written offline");
     expect({ letters: letters.length, held: readComposeRow(storageOwner()) === (letters[0]?.id ?? "none") },
@@ -402,7 +414,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     s.saveGate.wait = null;
     await act(async () => { land(); await flushed; });
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(40);
     expect({ sends: sends(s).length, left: unsent(s).length - before }, "the create that landed beside the send stayed in Drafts")
       .toEqual({ sends: 1, left: 0 });
@@ -499,7 +511,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     await act(async () => { replySend(s.el)!.click(); });
     await waitFor(() => sendLine().includes(en.reply.statusQueued), "Not sent yet");
     await reconnect(s);
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(40);
     expect(sends(s).map((m) => (m as { draftId?: string | null }).draftId ?? null)).toEqual(["d-phone"]);
     expect(rowsOf(s, "m1"), "the reply typed offline was lost").toEqual(["Laptop words, written offline"]);
@@ -524,7 +536,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     s.saveGate.wait = null;
     await act(async () => { land(); await flushed; });
     await online();
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(40);
     expect(sends(s).map((m) => (m as { draftId?: string | null }).draftId ?? null)).toEqual(["d-phone"]);
     expect(rowsOf(s, "m1"), "the reply typed offline was deleted").toEqual(["Laptop words, written offline"]);
@@ -545,7 +557,7 @@ describe("a create that waited offline lands on the reconnect", () => {
     await act(async () => { replySend(s.el)!.click(); });
     await waitFor(() => sendLine().includes(en.reply.statusQueued), "Not sent yet");
     await reconnect(s);
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(40);
   };
   const openListed = async (s: DraftShell, words: string): Promise<void> => {
@@ -797,7 +809,8 @@ describe("a first save named by its key while it waits — at the gate, behind a
     s.refuseSend.on = false;
     s.serverGone.add(local);
     for (let i = 0; i < 2; i++) {
-      const btn = replySend(s.el);
+      // The reply that was not sent is a message of the thread, and its Try again is the press that sends it again.
+      const btn = replySend(s.el) ?? waitingTryAgain();
       if (!btn) break;
       await act(async () => { btn.click(); });
       await rounds(40);
@@ -1045,8 +1058,12 @@ describe("a first save named by its key while it waits — at the gate, behind a
       await act(async () => { typeInto(letterText()! as never, "A letter"); });
       await settleEditor();
     }, () => composeSend(s.el), en.compose.statusQueued, async () => {
-      /* Today's Cancel and its question's "Discard message" are Write's one verb that throws the letter away:
-         Discard, in the letter's "Send or discard" bar (it asks nothing first and offers Undo). */
+      /* The letter whose send waits is the message of the column it started: its Edit takes the send back and the
+         letter stands again, where Discard, in its "Send or discard" bar, throws it away (it asks nothing first and
+         offers Undo). */
+      await press([...document.querySelectorAll<HTMLButtonElement>('[role="status"] button')]
+        .find((b) => (b.textContent ?? "").trim() === en.write.status.edit) ?? null, "Edit on the letter that waits");
+      await waitFor(() => inToolbar("Send or discard", "Discard") != null, "the letter again");
       await press(inToolbar("Send or discard", "Discard") ?? null, "Discard");
     });
     await landed();
@@ -1084,7 +1101,7 @@ describe("a first save named by its key while it waits — at the gate, behind a
     await rounds(20);
     expect(rowsOf(s, "m1"), "the reply's row and the second create's copy both stand").toEqual(["Dear Ann, yes, Thursday at ten works"]);
     await act(async () => { replySend(s.el)!.click(); });
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.");
+    await waitFor(saidSent, "the reply said sent");
     await rounds(20);
     expect({ sends: sendsOf(s).map((x) => x.body), rows: rowsOf(s, "m1") })
       .toEqual({ sends: ["Dear Ann, yes, Thursday at ten works"], rows: [] });
@@ -1158,7 +1175,7 @@ describe("a reply's creates replayed by a reload are judged from the boot, befor
     await act(async () => { await s.engine.flushPending(); });
     await rounds(20);
     await act(async () => { replySend(s.el)!.click(); });
-    await waitFor(() => toasts().includes(en.reply.toastSent), "Reply sent.", 200);
+    await waitFor(saidSent, "the reply said sent", 200);
     await rounds(40);
     await act(async () => { await s.engine.flushPending(); });
     await rounds(40);

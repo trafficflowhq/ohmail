@@ -63,27 +63,22 @@ describe("a calendar chip with the keys on it wears the focus ring", () => {
     expect(new Set(chipNames).size).toBe(36);
   });
 
-  it.each(["paper", "ohmarchy"] as Face[])(
-    "in %s, with the keys and with the pointer over it",
-    async (face) => {
-      const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
-      try {
-        await page.setContent(
-          await pageOf("calendar", chipKeys, { face, scheme: "light", device: "desktop" }),
-        );
-        const faults: string[] = [];
-        for (const name of chipNames) {
-          await page.keyboard.press("Tab");
-          const keys = await page.evaluate(ringOfFocused);
-          faults.push(faultOf(name, "keys", keys) ?? "");
-          if (keys.name !== name) break;
-          await page.locator(":focus").hover();
-          faults.push(faultOf(name, "keys and pointer", await page.evaluate(ringOfFocused)) ?? "");
-        }
-        expect(faults.filter(Boolean)).toEqual([]);
-      } finally {
-        await page.close();
+  it.each(["paper", "mono"] as Face[])("in %s, with the keys and with the pointer over it", async (face) => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.setContent(await pageOf("calendar", chipKeys, { face, scheme: "light", device: "desktop" }));
+      const faults: string[] = [];
+      for (const name of chipNames) {
+        await page.keyboard.press("Tab");
+        const keys = await page.evaluate(ringOfFocused);
+        faults.push(faultOf(name, "keys", keys) ?? "");
+        if (keys.name !== name) break;
+        await page.locator(":focus").hover();
+        faults.push(faultOf(name, "keys and pointer", await page.evaluate(ringOfFocused)) ?? "");
       }
-    },
-  );
+      expect(faults.filter(Boolean)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
 });

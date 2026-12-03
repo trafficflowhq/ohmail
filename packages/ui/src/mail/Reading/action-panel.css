@@ -124,24 +124,24 @@
     background: var(--hover-ground);
   }
 
-  /* Over Ohmarchy's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
+  /* Over Mono's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
   :root .oh-actionpanel-verb[data-kind="ink"] > .oh-key {
     background: var(--oh-actionpanel-key);
     color: var(--on-solid);
   }
 
-  :root:not([data-face="ohmarchy"]) .oh-actionpanel-verb[data-shortcut-send] > .oh-key {
+  :root:not([data-face="mono"]) .oh-actionpanel-verb[data-shortcut-send] > .oh-key {
     opacity: 0;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    :root:not([data-face="ohmarchy"], [data-device="phone"])
+    :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
       .oh-actionpanel-verb[data-shortcut-send] {
       position: relative;
     }
 
-    :root:not([data-face="ohmarchy"], [data-device="phone"])
+    :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
       .oh-actionpanel-verb[data-shortcut-send]
       > .oh-key {
@@ -161,7 +161,7 @@
       word-spacing: -0.2em;
     }
 
-    :root:not([data-face="ohmarchy"], [data-device="phone"])
+    :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
       .oh-actionpanel-verb[data-shortcut-send]
       > :is(.oh-icon, .oh-actionpanel-label) {
@@ -239,13 +239,13 @@
   }
 
   /* A quiet verb that gave up its word keeps the padding of a verb with its sign (the sheet's signed verb outranks its
-     slim one), as wide as a control; ohmarchy on touch, away from the unfolded phone, draws it bare. */
+     slim one), as wide as a control; mono on touch, away from the unfolded phone, draws it bare. */
   .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted]) {
     width: var(--oh-actionpanel-slim, var(--oh-actionpanel-bare));
     padding: var(--oh-actionpanel-pad-signed);
   }
 
-  :root[data-face="ohmarchy"][data-touch="1"]:not([data-device="fold"])
+  :root[data-face="mono"][data-touch="1"]:not([data-device="fold"])
     .oh-actionpanel-verb[data-short][data-signed]:not([data-kind], [data-counted]) {
     padding: 0;
   }
@@ -305,7 +305,7 @@
     --oh-actionpanel-gap-ink-signed: 5px;
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-bar {
+  :root[data-face="mono"] .oh-actionpanel-bar {
     --oh-actionpanel-in: 5px;
     --oh-actionpanel-between: var(--s1);
     --oh-actionpanel-apart: 2px;
@@ -326,42 +326,42 @@
     --oh-actionpanel-over: 1;
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb {
+  :root[data-face="mono"] .oh-actionpanel-verb {
     font-size: var(--t-meta);
   }
 
   /* The verbs of one segment share their rings. */
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb[data-segment]:not([data-apart]) {
+  :root[data-face="mono"] .oh-actionpanel-verb[data-segment]:not([data-apart]) {
     margin-left: var(--oh-actionpanel-joined);
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb:not([data-kind])[aria-pressed="true"] {
+  :root[data-face="mono"] .oh-actionpanel-verb:not([data-kind])[aria-pressed="true"] {
     position: relative;
     z-index: var(--oh-actionpanel-over);
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb[data-hot-icon] > .oh-icon {
+  :root[data-face="mono"] .oh-actionpanel-verb[data-hot-icon] > .oh-icon {
     color: var(--hot);
   }
 
-  /* ohmarchy's count is set in the text's own weight. */
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb[data-counted] {
+  /* mono's count is set in the text's own weight. */
+  :root[data-face="mono"] .oh-actionpanel-verb[data-counted] {
     font-weight: var(--w-text);
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb > .oh-key {
+  :root[data-face="mono"] .oh-actionpanel-verb > .oh-key {
     --oh-key-pad: 0 3px;
 
     min-width: 16px;
   }
 
-  :root[data-face="ohmarchy"] .oh-actionpanel-verb[data-kind="ink"] > .oh-key {
+  :root[data-face="mono"] .oh-actionpanel-verb[data-kind="ink"] > .oh-key {
     box-shadow: var(--oh-actionpanel-key-ring);
     color: inherit;
   }
 
-  /* With a pointer ohmarchy's panel is lower and its signs smaller. */
-  :root[data-face="ohmarchy"][data-touch="0"] .oh-actionpanel-bar {
+  /* With a pointer mono's panel is lower and its signs smaller. */
+  :root[data-face="mono"][data-touch="0"] .oh-actionpanel-bar {
     --oh-actionpanel-h: 30px;
     --oh-actionpanel-bare: 30px;
     --oh-actionpanel-slim: var(--h-m);
@@ -371,7 +371,7 @@
     --oh-actionpanel-pad-soft-signed: 0 var(--s2);
   }
 
-  :root[data-face="ohmarchy"][data-touch="0"] .oh-actionpanel-verb > .oh-icon {
+  :root[data-face="mono"][data-touch="0"] .oh-actionpanel-verb > .oh-icon {
     width: 16px;
     height: 16px;
   }

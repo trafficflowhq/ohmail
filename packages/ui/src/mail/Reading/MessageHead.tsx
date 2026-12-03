@@ -58,6 +58,8 @@ export interface MessageHeadProps {
   unread?: boolean;
   /** What was kept out of the letter, as its one chip. */
   note?: ReactNode;
+  /** A message on its way: what its send says, in the stamp's place (it has no stamp yet), with its way back. */
+  state?: ReactNode;
   /** The sender identity check sentence, when the mail carries one. */
   senderCheck?: string;
   amount?: string;
@@ -158,6 +160,7 @@ export function MessageHead({
   sender,
   unread,
   note,
+  state,
   senderCheck,
   amount,
   delivery,
@@ -187,6 +190,7 @@ export function MessageHead({
       <span className="oh-messagehead-tools">
         {amount ? <span className="oh-text oh-messagehead-when">{amount}</span> : null}
         {note ? <span className="oh-messagehead-noted">{note}</span> : null}
+        {state ? <span className="oh-messagehead-state">{state}</span> : null}
         {menu ? (
           <Button
             kind="quiet"

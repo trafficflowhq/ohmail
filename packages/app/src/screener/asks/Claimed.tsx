@@ -11,6 +11,7 @@ import { Rows as KitRows } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
 import { useLocale, useText } from "../../text/index.js";
+import { useScreenerAbove } from "../contract.js";
 
 const domainOf = (from: string | null): string => {
   const at = (from ?? "").lastIndexOf("@");
@@ -21,7 +22,16 @@ export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
   const t = useText("screener");
   const locale = useLocale();
   const { commands } = useFrame();
+  const above = useScreenerAbove();
   const count = notice.items.length;
+  /* The Screener's address carries no open letter: the letter opens as its sender on the Spam shelf, with the review
+     closed first so nothing is left standing over it. */
+  const openLetter = (id: string): void => {
+    const row = above.model.spam.find((r) => r.sender.held.some((m) => m.id === id));
+    notice.close();
+    if (row) above.select("spam", row.sender.id);
+    commands.go({ place: "screener", sub: "spam" });
+  };
   const now = new Date();
   return (
     <Dialog
@@ -75,7 +85,7 @@ export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
                   },
                 }}
                 mark={{ id: i.messageId }}
-                onOpen={() => commands.open(i.messageId)}
+                onOpen={() => openLetter(i.messageId)}
               />
             );
           })}

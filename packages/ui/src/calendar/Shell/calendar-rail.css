@@ -8,23 +8,23 @@
     margin-bottom: var(--s1);
   }
   /* Without the switch over it, it is the first control and stands on the sheets' top line. */
-  :root[data-face="ohmarchy"] .oh-rail:has(> .oh-calrail-new:first-child) {
+  :root[data-face="mono"] .oh-rail:has(> .oh-calrail-new:first-child) {
     --oh-rail-in: 10px 10px 10px;
   }
   :root[data-icons="1"] .oh-calrail-new > .oh-button {
     --oh-button-pad: 0 var(--s5) 0 var(--s4);
   }
-  :root[data-face="ohmarchy"] .oh-calrail-new {
+  :root[data-face="mono"] .oh-calrail-new {
     align-self: stretch;
     margin-bottom: 0;
   }
-  :root[data-face="ohmarchy"] .oh-calrail-new > .oh-button {
+  :root[data-face="mono"] .oh-calrail-new > .oh-button {
     --oh-button-pad: 0 var(--s2) 0 var(--s3);
     flex: 1;
     justify-content: flex-start;
     height: 36px;
   }
-  :root[data-face="ohmarchy"] .oh-calrail-new > .oh-button > .oh-key {
+  :root[data-face="mono"] .oh-calrail-new > .oh-button > .oh-key {
     margin-left: auto;
   }
   /* The calendars lie under their line without a gap, an account's name over its own. */
@@ -56,7 +56,7 @@
   .oh-calrail-account + .oh-calrail-account {
     margin-top: var(--s2);
   }
-  :root[data-face="ohmarchy"] .oh-calrail-caption {
+  :root[data-face="mono"] .oh-calrail-caption {
     --oh-calrail-caption-pad: 0 var(--s2) 4px var(--s4);
   }
 }

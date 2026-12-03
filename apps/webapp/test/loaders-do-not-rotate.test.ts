@@ -7,12 +7,12 @@ import { relative, resolve } from "node:path";
  *
  * The product has ONE loader, `@ohmail/ui`'s `Spinner`, and its sheet states the rule: a
  * segment travels the frame's perimeter while the frame itself holds still. The frame's corner
- * radius is the pill token, so under paper the rect IS a circle and under ohmarchy it is a
+ * radius is the pill token, so under paper the rect IS a circle and under mono it is a
  * square — and a SQUARE THAT ROTATES reads as a spinning box, not as waiting. That is why the
  * primitive moves a dash offset along a `pathLength="100"` path instead of turning anything.
  *
  * The attachment strip had kept a second loader of its own: a bordered 10px ring under
- * `@keyframes att-spin { to { transform: rotate(360deg) } }`. Square under ohmarchy, rotating,
+ * `@keyframes att-spin { to { transform: rotate(360deg) } }`. Square under mono, rotating,
  * beside a sentence that already said what it was doing. The strip now renders the primitive.
  *
  * This census refuses the shape rather than the file: any `@keyframes` whose body turns

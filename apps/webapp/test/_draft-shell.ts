@@ -775,6 +775,34 @@ export const forwardText = (root: ParentNode = document): HTMLElement | null =>
   openRegion(root)?.querySelector<HTMLElement>('[role="textbox"][aria-label="Forward body"]') ?? null;
 /** The open forward: the region while its text stands in it. */
 export const forwardDock = (root: ParentNode = document): HTMLElement | null => (forwardText(root) ? openRegion(root) : null);
+/**
+ * What the open letter says of a send: every status of its region. A reply's own line while its editor stands; once
+ * Send is pressed the reply is a message of the thread, and its chip and its line say it there.
+ */
+export const sendSaid = (root: ParentNode = document): string =>
+  [...(openRegion(root)?.querySelectorAll('[role="status"]') ?? [])].map((n) => n.textContent ?? "").join(" ");
+/** Edit, on the line of a message of the thread that has not gone: the way back to its words. */
+export const waitingEdit = (root: ParentNode = document): HTMLButtonElement | null =>
+  [...(openRegion(root)?.querySelectorAll<HTMLButtonElement>('[role="status"] button') ?? [])]
+    .find((b) => (b.textContent ?? "").trim() === messages.write.status.edit) ?? null;
+/** Try again, on the line of a message of the thread that was not sent: the same send, pressed again. */
+export const waitingTryAgain = (root: ParentNode = document): HTMLButtonElement | null =>
+  [...(openRegion(root)?.querySelectorAll<HTMLButtonElement>('[role="status"] button') ?? [])]
+    .find((b) => (b.textContent ?? "").trim() === messages.write.status.tryAgain) ?? null;
+/**
+ * THE CANCEL OF A WAITING SEND, as a person makes it now: the message that waits in the thread says it has not
+ * gone, and its Edit takes the send back (the same withdrawal the reply's leave key made while a waiting send kept
+ * its editor). Answered at once, the editor stands again with the words, and `leave` (the editor's leave key, by the
+ * suite's own press) keeps them as the draft; owed (the server cannot be asked), the message stays and nothing more
+ * is pressed.
+ */
+export async function cancelWaitingSend(root: ParentNode, leave: () => Promise<void>): Promise<void> {
+  await press(waitingEdit(root), "Edit on the message that waits");
+  for (let i = 0; i < 12; i++) {
+    if (replyText(root) ?? forwardText(root)) { await leave(); return; }
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+  }
+}
 /** A verb of the open letter's panel (Send while a reply or forward stands; Reply, Forward otherwise), by its name. */
 export const actionIn = (root: ParentNode, name: string): HTMLButtonElement | null =>
   [...(openRegion(root)?.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="Actions"] button') ?? [])]

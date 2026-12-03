@@ -90,7 +90,7 @@
  * panel is cut on one straight line, the reading the stream's card scroll already ships.
  * Guarded structurally by thread-column-shadow.test.ts in the webapp suite.
  *
- * Ohmarchy (`--teach` 1) frames every tile in a ring, so there the top is cut on the tiles' ring
+ * Mono (`--teach` 1) frames every tile in a ring, so there the top is cut on the tiles' ring
  * line: scrolled text never runs over the other columns' top edge or under the focus ring. */
 .read-col:has(> .conv){background:none;border-radius:0;box-shadow:none;margin:calc(-1 * var(--gap-edge));padding:var(--gap-edge);
   -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--gap-edge));

@@ -78,6 +78,22 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.0" date="2026-12-03">
+      <description>
+        <ul>
+          <li>One mailbox action opens every provider</li>
+          <li>Answer one occurrence of a recurring invitation</li>
+          <li>Ask me again for a sender</li>
+          <li>Gmail connects with an App Password first; Sign in with Google is on paid plans</li>
+          <li>Language choice stays out of setup content</li>
+          <li>Mailbox filing recovers after a server renumbers a folder</li>
+          <li>The second look is called mono, with its own colour palettes</li>
+          <li>Existing provider Junk mail keeps its Spam placement</li>
+          <li>Set the name people see on outgoing mail</li>
+          <li>Writing and sending in the conversation, with Undo send</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.24" date="2026-12-02">
       <description>
         <ul>
@@ -585,56 +601,6 @@
           <li>Worker health reports a complete mailbox outage</li>
           <li>Workers report database outages at startup</li>
           <li>Mail sync starts after installation and upgrade</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.14" date="2026-11-30">
-      <description>
-        <ul>
-          <li>Mail shows its opening screen sooner after billing</li>
-          <li>The browser handles sign-out and expiry correctly</li>
-          <li>Calendar keeps account retries and search navigation clear</li>
-          <li>Calendar opens the date you choose</li>
-          <li>CalDAV calendars recover sooner after a failed check</li>
-          <li>Changed</li>
-          <li>Calendar keeps its visible dates</li>
-          <li>Calendar retries pick up after provider interruptions</li>
-          <li>Open a recipient’s menu while writing</li>
-          <li>Test connection counts folders on a server without encryption</li>
-          <li>Escape closes the contact review</li>
-          <li>Use an OpenAI-compatible local model</li>
-          <li>Open mail, calendar and drafts in their own windows</li>
-          <li>Reopen local draft edits after another device deletes the draft</li>
-          <li>Drafts keeps unconfirmed send actions within reach</li>
-          <li>The forward editor stays open after a double-click on the warning</li>
-          <li>Mail menus stay clear of notices</li>
-          <li>Manual mailbox setup is easier to finish</li>
-          <li>Mail actions follow the letter you choose</li>
-          <li>Organizing setup shows which mailbox will change</li>
-          <li>Undo is available when only some screened mail moves</li>
-          <li>Cc, Bcc and keyboard controls work in phone Write</li>
-          <li>Mail widgets for Android</li>
-          <li>Phone mail menus keep your draft or letter in place</li>
-          <li>Mailbox providers fit on a phone</li>
-          <li>Filing mail from the reader works on phone-sized screens</li>
-          <li>Fixed</li>
-          <li>More reliable composing and sending</li>
-          <li>Reopen a draft when the original message moves</li>
-          <li>Repeat clicks respect your text size</li>
-          <li>Recovering a reply draft with attachments</li>
-          <li>Restore unsent draft edits across tabs</li>
-          <li>The Screener explains when unsubscribe depends on the sender</li>
-          <li>Screening previews explain mailbox folder blocks</li>
-          <li>Search keeps the scope you choose</li>
-          <li>Search labels Screener results correctly</li>
-          <li>Send Later shows the time before you book it</li>
-          <li>Sent messages leave Drafts right away</li>
-          <li>The list of your mailboxes in setup wraps</li>
-          <li>Setup shows a new mailbox as connected</li>
-          <li>Timed events across several days</li>
-          <li>The trial ended notice says until when ohmail keeps organizing</li>
-          <li>Undo leaves phone actions within reach</li>
-          <li>Worker health reports a complete mailbox outage</li>
         </ul>
       </description>
     </release>

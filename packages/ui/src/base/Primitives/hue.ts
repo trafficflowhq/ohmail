@@ -27,6 +27,6 @@ export const hueStyle = (hue: number): CSSProperties =>
     "--oh-hue-bg": `oklch(${v("av-bg")} ${hue})`,
     "--oh-hue-fg": `oklch(${v("av-fg")} ${hue})`,
     "--oh-hue-dot": tagDot(hue),
-    /* The tint ohmarchy mixes into a circle: no token carries it yet. */
+    /* The tint mono mixes into a circle: no token carries it yet. */
     "--oh-hue-tint": `oklch(0.62 0.13 ${hue})`,
   }) as CSSProperties;

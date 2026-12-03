@@ -6,10 +6,9 @@ import { LocaleShell } from "./LocaleShell";
 import { AppearanceBoot, DeferredProductStyles, ProductStyles, Providers } from "./providers";
 import { SELF_HOST_BUILD } from "../self-host-marketing";
 import { faceMirrorOwner } from "../shell/face-mirror";
-import { FIRST_PAGE_OWNER_HEADER, RESUME_COOKIE } from "../session-gate";
+import { FIRST_PAGE_OWNER_HEADER, RESUME_COOKIE, claimsSession } from "../session-gate";
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 import { DEFAULT_LOCALE, localeFromProductRequest } from "../shell/locale";
-import { SESSION_COOKIE } from "../session-gate";
 import { loadCatalog } from "../../i18n/catalog";
 import { firstScreenCatalog } from "../../i18n/first-screen";
 import { showMailboxOpening } from "./mailbox/show-opening";
@@ -122,8 +121,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
    * adopted by the mail shell, so Accept-Language never changes an existing account's language.
    */
   const h = await headers();
-  const signedIn = (h.get("cookie") ?? "").split(";").some((part) => part.trim().startsWith(`${SESSION_COOKIE}=`));
-  const locale = localeFromProductRequest(h.get("cookie"), h.get("accept-language"), signedIn);
+  const locale = localeFromProductRequest(h.get("cookie"), h.get("accept-language"), claimsSession(h.get("cookie")));
   /* The first screen's cut, not the catalogue: this document is `no-store` and re-sent on every
      load, while the rest is a hashed chunk `LocaleShell` loads once and the browser keeps. */
   const messages = firstScreenCatalog(await loadCatalog(locale));

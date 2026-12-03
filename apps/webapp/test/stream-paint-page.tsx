@@ -10,7 +10,7 @@ import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
 
 const query = new URLSearchParams(location.search);
-const face = query.get("face") === "ohmarchy" ? "ohmarchy" : "paper";
+const face = query.get("face") === "mono" ? "mono" : "paper";
 const look = { face, scheme: "dark" } as const;
 document.documentElement.dataset.face = face;
 document.documentElement.dataset.theme = look.scheme;

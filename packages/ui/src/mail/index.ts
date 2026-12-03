@@ -119,8 +119,10 @@ export type { RecipientSuggest, RecipientSuggestion } from "./Editor/recipient-t
 export type { Landing } from "./Editor/recipient-drag.js";
 export { SendStatus } from "./Editor/SendStatus.js";
 export type { SendStatusProps } from "./Editor/SendStatus.js";
-export { SendStateChip } from "./Editor/SendStateChip.js";
-export type { SendStateChipProps, SendStateChipState } from "./Editor/SendStateChip.js";
+export { SendStateChip, UndoSend } from "./Editor/SendStateChip.js";
+export type { SendStateChipProps, SendStateChipState, UndoSendProps } from "./Editor/SendStateChip.js";
+export { ComposerLine } from "./Editor/ComposerLine.js";
+export type { ComposerLineProps } from "./Editor/ComposerLine.js";
 
 export { SettingArea } from "./Settings/SettingArea.js";
 export type { SettingAreaProps } from "./Settings/SettingArea.js";

@@ -32,7 +32,7 @@ const OWNER = "ohmail.face.account.owner";
 beforeEach(() => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
   document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
-  localStorage.setItem(MIRROR, "ohmarchy");
+  localStorage.setItem(MIRROR, "mono");
   localStorage.setItem(OWNER, ACCOUNT);
 });
 
@@ -73,7 +73,7 @@ it("applies a new scheme while the browser's controls stay available", () => {
 });
 
 it("uses the confirmed account's saved face in the document head", () => {
-  expect(firstFace(ACCOUNT)).toBe("ohmarchy");
+  expect(firstFace(ACCOUNT)).toBe("mono");
 });
 
 it("starts the signed-out Linux sign-in document on paper with a previous account in storage", () => {
@@ -97,9 +97,9 @@ it("leaves the new account's saved face alone when the previous page adopts its 
   document.cookie = "tf_owner=another-account; Path=/";
   localStorage.setItem(OWNER, "another-account");
   act(() => { adopt("paper"); });
-  expect(localStorage.getItem(MIRROR)).toBe("ohmarchy");
+  expect(localStorage.getItem(MIRROR)).toBe("mono");
   act(() => { adopt(null); });
-  expect(localStorage.getItem(MIRROR)).toBe("ohmarchy");
+  expect(localStorage.getItem(MIRROR)).toBe("mono");
 });
 
 it("discards the account marker when the account changes during the face write", () => {
@@ -121,7 +121,7 @@ it.each(["face", "account"])("discards the stamp when the %s changes as the stam
   const setItem = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
     if (key === OWNER) {
-      if (changed === "face") setItem.call(this, MIRROR, "ohmarchy");
+      if (changed === "face") setItem.call(this, MIRROR, "mono");
       else document.cookie = `tf_owner=${OTHER}; Path=/`;
     }
     setItem.call(this, key, value);
@@ -145,7 +145,7 @@ it("adopts a confirmed owner's face only when the live browser account matches",
   expect(look.accountFace).toBeNull();
 
   // A late adoption also must stay off the page while this confirmation is out of scope.
-  act(() => { look.adoptAccountFace("ohmarchy"); });
+  act(() => { look.adoptAccountFace("mono"); });
   expect(document.documentElement.dataset.face).toBeUndefined();
   expect(look.accountFace).toBeNull();
 
@@ -153,8 +153,8 @@ it("adopts a confirmed owner's face only when the live browser account matches",
     document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
     postSessionChange();
   });
-  expect(look.accountFace).toBe("ohmarchy");
-  expect(document.documentElement.dataset.face).toBe("ohmarchy");
+  expect(look.accountFace).toBe("mono");
+  expect(document.documentElement.dataset.face).toBe("mono");
 });
 
 it("keeps the remembered face during session confirmation and saves the confirmed account's new choice", () => {
@@ -166,19 +166,19 @@ it("keeps the remembered face during session confirmation and saves the confirme
     return null;
   }
   localStorage.setItem(MIRROR, "paper");
-  localStorage.setItem("ohmail.face", "ohmarchy");
+  localStorage.setItem("ohmail.face", "mono");
   render(<Providers rememberedOwner={null} deferLinuxFace><Probe /></Providers>);
   expect(look.face).toBe("paper");
-  act(() => { look.adoptAccountFace("ohmarchy"); });
+  act(() => { look.adoptAccountFace("mono"); });
   expect(localStorage.getItem(MIRROR)).toBe("paper");
 
   act(() => { confirm(ACCOUNT); });
-  act(() => { look.adoptAccountFace("ohmarchy"); });
-  expect(document.documentElement.dataset.face).toBe("ohmarchy");
-  expect(localStorage.getItem(MIRROR)).toBe("ohmarchy");
+  act(() => { look.adoptAccountFace("mono"); });
+  expect(document.documentElement.dataset.face).toBe("mono");
+  expect(localStorage.getItem(MIRROR)).toBe("mono");
   expect(localStorage.getItem(OWNER)).toBe(ACCOUNT);
   delete document.documentElement.dataset.face;
-  expect(firstFace(ACCOUNT)).toBe("ohmarchy");
+  expect(firstFace(ACCOUNT)).toBe("mono");
 });
 
 it("leaves a different account's remembered face unused while the session is pending", () => {
@@ -191,5 +191,5 @@ it("leaves a different account's remembered face unused while the session is pen
   localStorage.setItem(OWNER, OTHER);
   render(<Providers rememberedOwner={ACCOUNT} deferLinuxFace><Probe /></Providers>);
   expect(look.face).toBe("paper");
-  expect(localStorage.getItem(MIRROR)).toBe("ohmarchy");
+  expect(localStorage.getItem(MIRROR)).toBe("mono");
 });

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL }
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, carryBinding, onServerPool, readFlightOf,
-  mailboxes, mailboxCredentials, mailboxFolders, calConnections, folderState, messages, accountSettings, messageFailures,
+  mailboxes, mailboxCredentials, mailboxFolders, folderState, messages, accountSettings, messageFailures,
   isMailboxDisabledReason, isMailboxSyncBlockReason,
   isOrganizerRole, isOrganizerKind, isOrganizerState,
   hasCapability, CAPABILITY_REQUESTS,
@@ -15,6 +15,7 @@ import {
   OrganizedElsewhereError, auditAction, auditLog,
   type AccessVerdict, type LedgerTx, type MailboxErrorCode, type MailboxSyncBlockReason, type Tx, type OrganizerIntent,
 } from "@trafficflow/db";
+import * as mailSchema from "@trafficflow/db";
 import { holderIsLive } from "@trafficflow/core/reader-refusal";
 import { agreeRecordPayload } from "@trafficflow/core/adapters/drizzle-repo";
 import { bridgeDb, bridgeTx, withAccountTx, type Db, type ServiceContext } from "./context.js";
@@ -45,6 +46,23 @@ import type { FetchingDTO } from "./dto/types.js";
 import { DEFAULT_DORMANCY_DAYS, createLogger, providerAuthservIds, type ScreeningScope } from "@trafficflow/core/mail";
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
+
+const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
+  if (!("displayName" in patch)) return patch;
+  const raw = patch.displayName;
+  if (raw === null) return patch;
+  if (typeof raw !== "string") {
+    throw new ServiceError("validation_failed", 400, "displayName must be a string or null");
+  }
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) {
+    throw new ServiceError("validation_failed", 400, "displayName must be one line of text");
+  }
+  const displayName = raw.replace(/\s+/g, " ").trim();
+  if (Array.from(displayName).length > 100) {
+    throw new ServiceError("validation_failed", 400, "displayName can hold up to 100 characters");
+  }
+  return { ...patch, displayName: displayName === "" ? null : displayName };
+};
 
 /**
  * Where the Agree press reports a settings doorbell that failed after its commit. Module scope and
@@ -295,7 +313,8 @@ export interface CreateMailboxBody {
   provider: string;
   address: string;
   displayName?: string;
-  authKind?: "password" | "oauth";
+  /** OAuth rows are written only by {@link connectOAuth}, after a provider grant. */
+  authKind?: "password";
   /**
    * `port`/`secure` are OPTIONAL, and their absence is a request: the probe walks the standard
    * ladder (993 implicit TLS, then 143 STARTTLS) and what gets STORED is the combination it
@@ -740,7 +759,7 @@ const LOCAL_PROBE_REFUSAL: Partial<Record<MailboxErrorCode, string>> = {
  * import the IMAP adapter (`mailbox-takeover.no-imap.test.ts`); `test/gmail-setup-copy.test.ts`
  * holds the two lists equal.
  */
-export type GoogleAuthHint = "app_password_required" | "web_login" | "imap_disabled" | "invalid";
+export type GoogleAuthHint = "app_password_required" | "web_login" | "imap_disabled" | "invalid" | "workspace_blocked";
 
 /**
  * GOOGLE'S REFUSED SIGN-IN, by why (`googleAuthHint`, core). Gmail takes only an App Password, so
@@ -751,17 +770,21 @@ export const GOOGLE_AUTH_REFUSAL: Record<GoogleAuthHint, string> = {
   app_password_required: "Google refused your Google password: Gmail signs in only with an App Password. "
     + "Turn on 2-Step Verification, then create an App Password with any name and paste its 16 letters here, "
     + "with or without the spaces. Some work, school and Advanced Protection accounts, and accounts that "
-    + "sign in with security keys only, cannot create App Passwords; ohmail cannot connect those yet: ask "
-    + "your administrator to allow App Passwords, or connect another address.",
+    + "sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App Passwords, "
+    + "or use Sign in with Google if this server offers it.",
   invalid: "Google did not accept that password. Gmail needs an App Password, not your Google password: "
     + "create one and paste its 16 letters here. Changing your Google password ends every App Password, "
     + "so a new one is needed after that. Some work, school and Advanced Protection accounts, and accounts "
-    + "that sign in with security keys only, cannot create App Passwords; ohmail cannot connect those yet: "
-    + "ask your administrator to allow App Passwords, or connect another address.",
+    + "that sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App Passwords, "
+    + "or use Sign in with Google if this server offers it.",
   web_login: "Google wants this sign-in confirmed in a web browser first. Sign in to Gmail in a browser "
     + "once, then try again here. The password may be right.",
   imap_disabled: "Google says IMAP is turned off for this account. An administrator turns it on in the "
     + "Google Admin console; then try again. The password may be right.",
+  workspace_blocked: "Google refused this App Password. On a work or school Google account this usually means its "
+    + "administrator allows only Sign in with Google for mail apps, or has turned App Passwords off. Check the 16 "
+    + "letters; if they are right, ask your administrator to allow App Passwords, or use Sign in with Google if this "
+    + "server offers it.",
 };
 
 const probeRefused = (
@@ -1576,8 +1599,14 @@ export class MailboxService {
     if (!body.provider || !address) {
       throw new ServiceError("validation_failed", 400, "provider and address are required", { field: "provider" });
     }
-    const authKind = body.authKind ?? "password";
-    if (authKind !== "oauth" && !body.imap?.pass) {
+    if (body.authKind !== undefined && body.authKind !== "password") {
+      throw new ServiceError(
+        "validation_failed", 400,
+        "OAuth mailbox connections must use the provider sign-in.", { field: "authKind" },
+      );
+    }
+    const authKind = "password" as const;
+    if (!body.imap?.pass) {
       throw new ServiceError("validation_failed", 400, "imap credentials are required", { field: "imap" });
     }
 
@@ -1952,6 +1981,8 @@ export class MailboxService {
     // in {@link probedImapMeta}, mutation-checked at the API layer.
     const kp = this.requireKeyProvider();
 
+    patch = validatedDisplayName(patch);
+
     // Widened deliberately: the type forbids it, the wire does not.
     if ((patch.status as string | undefined) === "error") {
       throw new ServiceError(
@@ -2296,7 +2327,10 @@ export class MailboxService {
       .limit(1);
     const meta = (cred?.meta ?? {}) as { authType?: unknown; provider?: unknown };
     if (!cred || meta.authType !== "oauth2" || meta.provider !== "google") return null;
-    const calendars = await t.select({ addresses: calConnections.organizerAddresses }).from(calConnections)
+    // The device stores (desktop and phone) carry no calendar connections, so no grant is shared there.
+    const calConnections = (mailSchema as Partial<typeof mailSchema>).calConnections;
+    const calendars = calConnections === undefined ? [] : await t
+      .select({ addresses: calConnections.organizerAddresses }).from(calConnections)
       .where(and(eq(calConnections.accountId, ctx.accountId), eq(calConnections.provider, "google")));
     const mine = address.trim().toLowerCase();
     const shared = calendars.some(({ addresses }) =>

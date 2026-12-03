@@ -195,18 +195,25 @@ describe("a mail link over a letter being written", () => {
     expect({ shown: subject(s)?.value, seeded: s.mailto.seeded }).toEqual({ shown: "Plans for Friday, changed", seeded: 1 });
   }, 60_000);
 
+  /* THE SEND IN THE THREAD (owner, 2.1.0): a send that came back unverified stands as its message, with its two
+     answers, and no editor stays open beside it, so no words can be typed after it there; the case before typed into
+     the composer that stayed. What a link owes it is the same: nothing of the letter is lost, its state is still
+     said, and the link is taken once. The title is the ledger's (tools/never-red.tsv). */
   it("a link over words typed after a send came back unverified keeps them on screen and says so", async () => {
     const s = await mountShell("#/drafts", [message("m1")], [letter("d-a", "Plans for Friday", "Shall we meet at noon?")]);
     await composerOn(s, "d-a", "Plans for Friday");
     Object.assign(s.refuseSend, { on: true, unverified: true });
     await press(composeSend(s.el)!, "Send A");
     await waitFor(() => composeLine(s.el).includes(en.compose.statusUnverified), "A unverified", 240);
-    await setSubject(s, "Plans for Friday, at one");
+    expect(subject(s), "an editor stayed open beside the unverified send").toBeNull();
     await rounds(100);
     await s.mailto.open(LINK);
-    await waitFor(() => toasts().includes(blockedReopen), "the refusal said", 240);
+    await waitFor(() => subject(s)?.value === LINK.subject, "the link's letter", 240);
     await rounds(10);
-    expect({ shown: subject(s)?.value, seeded: s.mailto.seeded }).toEqual({ shown: "Plans for Friday, at one", seeded: 1 });
+    const row = s.store.get<EngineDraft>("draft", "d-a");
+    expect({ words: `${row?.subject}|${(row?.body ?? "").trim()}`, seeded: s.mailto.seeded })
+      .toEqual({ words: "Plans for Friday|Shall we meet at noon?", seeded: 1 });
+    expect(said()).toContain(en.compose.statusUnverified);
   }, 60_000);
 
   /* THE DESKTOP'S LAUNCH: its mirror is rebuilt at each start, so the drafts arrive with the first sync. */
@@ -255,8 +262,20 @@ describe("a mail link over a letter being written", () => {
     await waitFor(() => sendPendingInDurableOutbox(s.engine, "compose"), "A waits on the outbox");
     await s.mailto.open(LINK);
     await rounds(40);
-    expect({ shown: subject(s)?.value, frozen: subject(s)?.readOnly, seeded: s.mailto.seeded, hash: window.location.hash })
-      .toEqual({ shown: "Plans for Friday, typed offline", frozen: true, seeded: 1, hash: "#/compose" });
+    /* THE SEND IN THE THREAD (owner, 2.1.0): the waiting letter stands as its message, not as a read-only editor. Its
+       words are shown, none of it can be edited, and the link is taken once without replacing it. */
+    const region = s.el.querySelector<HTMLElement>(LETTER);
+    const words = region?.querySelector<HTMLElement>(`[role="textbox"][aria-label="${en.write.out.text}"]`);
+    expect({
+      shown: region?.querySelector("h2")?.textContent,
+      words: words?.textContent,
+      frozen: subject(s) === null && words?.getAttribute("contenteditable") === "false"
+        && region?.querySelector('[contenteditable="true"], input, textarea') === null,
+      seeded: s.mailto.seeded,
+      hash: window.location.hash,
+    }).toEqual({
+      shown: "Plans for Friday, typed offline", words: "Shall we meet at noon?", frozen: true, seeded: 1, hash: "#/compose",
+    });
     expect(composeLine(s.el)).toContain(en.compose.waitingNotSaved);
   }, 60_000);
 

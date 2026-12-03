@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/trafficflowhq/ohmail/releases/latest"><img src="https://img.shields.io/badge/download-v2.0.24-F0EBE3?style=flat&amp;labelColor=12100E" alt="Latest release" /></a>
+  <a href="https://github.com/trafficflowhq/ohmail/releases/latest"><img src="https://img.shields.io/badge/download-v2.1.0-F0EBE3?style=flat&amp;labelColor=12100E" alt="Latest release" /></a>
   <a href="https://github.com/trafficflowhq/ohmail/releases"><img src="https://img.shields.io/github/downloads/trafficflowhq/ohmail/total?style=flat&amp;labelColor=12100E&amp;color=F0EBE3" alt="Total downloads across all releases" /></a>
   <a href="https://github.com/trafficflowhq/ohmail"><img src="https://img.shields.io/github/stars/trafficflowhq/ohmail?style=flat&amp;label=%E2%98%85&amp;labelColor=12100E&amp;color=F0EBE3" alt="GitHub stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-F0EBE3?style=flat&amp;labelColor=12100E" alt="License: AGPL-3.0" /></a>
@@ -31,7 +31,7 @@
 <p align="center">
   <sub>Choose a face</sub><br/>
   <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/toggle-oh-on-dark.svg"><img src="docs/assets/readme/toggle-oh-on-light.svg" alt="oh, the face shown" width="77" height="40" /></picture></a><a
-    href="README.ohmarchy.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/toggle-ohmarchy-off-dark.svg"><img src="docs/assets/readme/toggle-ohmarchy-off-light.svg" alt="ohmarchy: open this README in the ohmarchy face" width="101" height="40" /></picture></a>
+    href="README.mono.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/toggle-mono-off-dark.svg"><img src="docs/assets/readme/toggle-mono-off-light.svg" alt="mono: open this README in the mono face" width="101" height="40" /></picture></a>
 </p>
 
 <p align="center">
@@ -139,7 +139,7 @@ Run the whole stack on your own box with Docker Compose.
 
 </details>
 
-ohmail also has an ohmarchy look, after [Omarchy](https://omarchy.org). On Linux the app starts in it, and on Omarchy it follows your theme.
+ohmail also has a second look, mono: tiling and keyboard-first, in a choice of colour palettes such as Tokyo Night, Everforest, Gruvbox, Nord and Rosé Pine, picked under Settings › General. On Linux the app starts in it, and the desktop app on Omarchy follows your system theme instead.
 
 ## Works with your mailbox
 

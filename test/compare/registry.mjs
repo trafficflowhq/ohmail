@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 /** Address parameters that say how a page is framed or stepped, not which state it is. */
 const NOT_THE_STATE = new Set(["bare", "fast", "keys"]);
 /** The seven links every screen has: one named state in every theme, scheme and size. */
-export const LINKS = ["desktop", "phone", "fold", "landscape", "ohmarchy", "dark", "ohmarchy_dark"];
+export const LINKS = ["desktop", "phone", "fold", "landscape", "mono", "dark", "mono_dark"];
 
 /**
  * A state's key: its address's query with the parameters sorted and the framing ones left out.

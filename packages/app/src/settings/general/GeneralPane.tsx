@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Seg, design, hueStyle } from "@ohmail/ui/base";
 import { LookPicture, SettingLine, SettingsSheet, SettingTile, SettingTiles } from "@ohmail/ui/mail";
+import { MONO_PALETTES } from "@ohmail/tokens/mono-palettes";
 import { useText, type Text } from "../../text/index.js";
 import type { GeneralModel, LookFace, ServerSwitch, ThemeChoice } from "./model.js";
 import { GENERAL_NAMESPACE } from "./namespace.js";
+import { PaletteSwatches } from "./PaletteSwatches.js";
 import "./subject-picture.css";
 
 export interface GeneralPaneProps {
@@ -108,8 +110,20 @@ function AppearanceSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Tex
       </SettingLine>
       <SettingTiles label={g("lookChoice")}>
         {tile("paper", t("facePaper"))}
-        {tile("ohmarchy", t("faceOhmarchy"), g("followsOmarchy"))}
+        {tile("mono", t("faceMono"), look.follows ? g("followsOmarchy") : undefined)}
       </SettingTiles>
+      {look.face === "mono" && !look.follows && look.palette ? (
+        <>
+          <SettingLine label={g("palette")} value={paletteName(look.palette.value, g)} />
+          <PaletteSwatches
+            label={g("paletteChoice")}
+            standard={g("paletteStandard")}
+            value={look.palette.value}
+            scheme={look.scheme}
+            onChange={look.palette.set}
+          />
+        </>
+      ) : null}
       <SettingLine label={t("textSize")} narrow="under">
         <Seg
           label={t("textSizeAria")}
@@ -123,6 +137,11 @@ function AppearanceSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Tex
       </SettingLine>
     </SettingsSheet>
   );
+}
+
+/** The chosen palette's name: Standard's in the reader's language, a theme's own name otherwise. */
+function paletteName(slug: string | null, g: Text): string {
+  return MONO_PALETTES.find((p) => p.slug === slug)?.name ?? g("paletteStandard");
 }
 
 function MessagesSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text }) {

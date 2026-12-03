@@ -53,7 +53,11 @@ const INPUT: ConnectInput = {
   imap: { host: "mail.lichtgrat.example", port: 1143, user: "me@lichtgrat.example", pass: PASS, allowInsecure: true },
   smtp: { host: "smtp.lichtgrat.example", user: "me@lichtgrat.example", pass: PASS },
 };
-const PATCH: ConnectPatch = { imap: { pass: PASS, host: "new.example" }, smtp: { pass: PASS, port: 2525 } };
+const PATCH: ConnectPatch = {
+  displayName: "Ava Test",
+  imap: { pass: PASS, host: "new.example" },
+  smtp: { pass: PASS, port: 2525 },
+};
 const ID = "0d3a8f1e-52c4-4c0e-9a7b-1f2e3d4c5b6a" as MailboxId;
 
 async function wire() {
@@ -121,7 +125,11 @@ describe("each call reaches its route with the body the shipped forms sent", () 
     mockAnswer = { id: "another-mailbox", address: "other@example.org" };
     const { edit } = await wire();
     expect(await edit(ID, PATCH)).toEqual({ ok: true, value: null });
-    expect(mockSent).toEqual([{ route: "update", id: ID, body: { imap: { pass: MARKER, host: "new.example" }, smtp: { pass: MARKER, port: 2525 } } }]);
+    expect(mockSent).toEqual([{ route: "update", id: ID, body: {
+      displayName: "Ava Test",
+      imap: { pass: MARKER, host: "new.example" },
+      smtp: { pass: MARKER, port: 2525 },
+    } }]);
   });
 
   it("an edit of the password alone sends no outgoing block", async () => {
@@ -233,19 +241,30 @@ describe("which sign-in this server runs", () => {
   it("is what the server said, and only an explicit yes opens a door", async () => {
     const { signIn } = await wire();
     const SHUT = { redirect: false, device: false };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true }, google: SHUT });
+    const GSHUT = { ...SHUT, gate: "open" };
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: true }, google: GSHUT });
     mockAvailability = { available: "yes", device: 1 };
     mockGoogle = { available: "yes" };
-    expect(await signIn.ways()).toEqual({ microsoft: SHUT, google: SHUT });
+    expect(await signIn.ways()).toEqual({ microsoft: SHUT, google: GSHUT });
     mockAvailability = { available: true };
     mockGoogle = { available: true };
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false }, google: { redirect: true, device: false } });
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: true, device: false }, google: { redirect: true, device: false, gate: "open" } });
+  });
+
+  it("carries who may start a new Google sign-in; a gate it does not know is shown to nobody new", async () => {
+    const { signIn } = await wire();
+    for (const gate of ["open", "paid_plan", "full"] as const) {
+      mockGoogle = { available: true, gate };
+      expect((await signIn.ways()).google).toEqual({ redirect: true, device: false, gate });
+    }
+    mockGoogle = { available: true, gate: "someday" };
+    expect((await signIn.ways()).google).toEqual({ redirect: true, device: false, gate: "full" });
   });
 
   it("unread or unreadable is shut", async () => {
     const { signIn } = await wire();
     mockThrow = new TypeError("no network");
-    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false }, google: { redirect: false, device: false } });
+    expect(await signIn.ways()).toEqual({ microsoft: { redirect: false, device: false }, google: { redirect: false, device: false, gate: "full" } });
   });
 
   it("runs no sign-in by code from this wire yet: the Mailboxes pane holds that ceremony until it is replaced", async () => {

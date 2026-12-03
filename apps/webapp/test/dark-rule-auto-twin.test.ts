@@ -101,8 +101,8 @@ describe("every dark rule has its Auto twin", () => {
   it("reads the dark rules of the three stylesheet roots (positive control)", () => {
     const dark = all.filter((r) => r.selectors.some((s) => s.includes(STAMP)));
     const files = new Set(dark.map((r) => relative(REPO, r.file)));
-    // The token layer, the ohmarchy face, the avatar and the shell each carry dark rules.
-    for (const f of ["packages/tokens/src/tokens.css", "packages/tokens/src/ohmarchy.css",
+    // The token layer, the mono face, the avatar and the shell each carry dark rules.
+    for (const f of ["packages/tokens/src/tokens.css", "packages/tokens/src/mono.css",
       "packages/ui/src/primitives/avatar.css", "apps/webapp/app/app.css"]) {
       expect(files.has(f), `no dark rule read in ${f}`).toBe(true);
     }
@@ -125,11 +125,11 @@ describe("every dark rule has its Auto twin", () => {
 
   it("the twin shape: the stamp on the root, on an attached compound, and a subtree stamp", () => {
     expect(autoTwin('[data-theme="dark"]')).toBe(':root:not([data-theme="light"]):not([data-theme="dark"])');
-    expect(autoTwin('[data-face="ohmarchy"][data-theme="dark"]'))
-      .toBe('[data-face="ohmarchy"]:not([data-theme="light"]):not([data-theme="dark"])');
+    expect(autoTwin('[data-face="mono"][data-theme="dark"]'))
+      .toBe('[data-face="mono"]:not([data-theme="light"]):not([data-theme="dark"])');
     expect(autoTwin('[data-theme="dark"] .sync-bar a:hover'))
       .toBe(':root:not([data-theme="light"]):not([data-theme="dark"]) .sync-bar a:hover');
-    expect(autoTwin('[data-face="ohmarchy"] [data-theme="dark"]')).toBeNull();
+    expect(autoTwin('[data-face="mono"] [data-theme="dark"]')).toBeNull();
   });
 
   it("no dark rule in the shipped stylesheets is missing its Auto twin", () => {

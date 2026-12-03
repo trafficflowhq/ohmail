@@ -290,6 +290,8 @@ describe("a reply's send, with the send held on the wire", () => {
   });
 
   for (const [w, hgt] of [[1440, 900], [390, 844]] as const) {
+    // The case keeps the title its row in tools/old-tests.tsv names it by. A send is no longer handed to the notice
+    // slot: from the press on the reply is a message of its thread, which says it is on its way.
     it(`at ${w} wide the send's line stands in the notice slot while it is on its way, and one send answers the letter`, async () => {
       sized(w, hgt);
       const s = await mountShell("#/ohbox/m/m1", [message("m1")]);
@@ -298,10 +300,18 @@ describe("a reply's send, with the send held on the wire", () => {
       await waitFor(() => within(reader()).queryByRole("textbox", { name: "Reply body" }) !== null, "the editor in the reader");
       await act(async () => { typeInto(within(reader()).getByRole("textbox", { name: "Reply body" }), "Noted, thanks"); });
       const release = holdTheSend(s);
-      await press(within(reader()).getByRole("button", { name: "Send" }), "Send");
+      // On a phone the reply's sheet carries its own Send in its foot; from a desk's width Send is the panel's.
+      const send = w === 390
+        ? within(within(reader()).getByRole("region", { name: /^Reply to / })).getByRole("button", { name: "Send" })
+        : within(reader()).getByRole("button", { name: "Send" });
+      await press(send, "Send");
       await waitFor(() => sends(s).length === 1, "the send on the wire");
-      const onItsWay = (): boolean => within(reader()).queryByRole("button", { name: "Send", busy: true }) !== null;
-      await waitFor(onItsWay, "the Send button reports the reply is on its way");
+      // From the press on the reply is a message of the thread, which says its send; its editor is gone.
+      const onItsWay = (): boolean =>
+        within(reader()).queryAllByRole("status").some((n) => n.textContent === messages.write.status.shortSending);
+      await waitFor(onItsWay, "the message in the thread says it is on its way");
+      expect(within(reader()).queryByRole("textbox", { name: "Reply body" }), "the editor stood beside its message").toBeNull();
+      expect(within(reader()).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Noted, thanks");
       await act(async () => { release(); });
       await waitFor(() => !onItsWay(), "the send answered");
       await rounds(10);

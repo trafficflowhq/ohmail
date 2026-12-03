@@ -44,11 +44,12 @@ export const NO_SPECIAL_FOLDERS: SpecialFolderMap = { junkFolder: null, trashFol
  * Load the map once per reconcile pass. Absence of the method — a fake, an older repo — reads
  * as "neither exists": the verdict falls back to Quarantine and a delete cannot have been
  * accepted by the API in the first place (it refuses up front on a NULL `trash_folder`).
- * `sentFolder` is null here — the reconciler overlays the adapter's answer where it has one.
+ * The stored `sentFolder` is retained. The reconciler overlays the adapter's answer where it has one.
  */
 export async function specialFoldersOf(repo: WorkerRepo, mailboxId: string): Promise<SpecialFolderMap> {
   if (typeof repo.getMailboxSpecialFolders !== "function") return NO_SPECIAL_FOLDERS;
-  return { ...(await repo.getMailboxSpecialFolders(mailboxId)), sentFolder: null };
+  const folders = await repo.getMailboxSpecialFolders(mailboxId);
+  return { ...folders, sentFolder: folders.sentFolder ?? null };
 }
 
 /**

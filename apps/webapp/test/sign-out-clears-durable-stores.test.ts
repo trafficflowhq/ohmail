@@ -106,7 +106,7 @@ const SWEPT = [
 const SURVIVES_SIGN_OUT = new Set([
   "ohmail.locale", // the language this browser reads in; not account data
   "ohmail.theme", // light/dark; not account data
-  "ohmail.face", // this DEVICE's paper/ohmarchy pin ("only this device"); not account data
+  "ohmail.face", // this DEVICE's paper/mono pin ("only this device"); not account data
   "ohmail.layout", // this device's layout pin — ohmail.face's contract, other axis
   "ohmail.textSize", // Settings → Text size, per device: a fact about this screen, not the account
   "ohmail.demo-ribbon", // landing-page demo affordance
@@ -351,7 +351,7 @@ describe("sign-out clears the durable decision stores", () => {
 
     // A signed-out session's explicit scope goes, and the device's face pin survives.
     const { forgetThisBrowser } = await import("../app/sign-out");
-    localStorage.setItem("ohmail.face", "ohmarchy");
+    localStorage.setItem("ohmail.face", "mono");
     localStorage.setItem("ohmail.face.scope", "device");
     localStorage.setItem("ohmail.ui.calendar.dayAgendaClosed", "1");
 
@@ -359,7 +359,7 @@ describe("sign-out clears the durable decision stores", () => {
 
     expect(result.inventoryComplete).toBe(true);
     expect(localStorage.getItem("ohmail.face.scope")).toBeNull();
-    expect(localStorage.getItem("ohmail.face")).toBe("ohmarchy");
+    expect(localStorage.getItem("ohmail.face")).toBe("mono");
     expect(localStorage.getItem("ohmail.ui.calendar.dayAgendaClosed")).toBe("1");
   });
 
@@ -591,7 +591,8 @@ describe("sign-out clears the durable decision stores", () => {
 
   it("a stored ceremony is bound to its ACCOUNT, so a reused tab cannot render another's code", () => {
     const device = readFileSync(`${APP}/(product)/mailbox/device-sign-in.ts`, "utf8");
-    const pane = readFileSync(`${APP_PARTS}/mailboxes/pane/OutlookConnect.tsx`, "utf8");
+    const form = readFileSync(`${APP_PARTS}/mailboxes/connect/ConnectForm.tsx`, "utf8");
+    const signIn = readFileSync("packages/app-logic/src/mailboxes/connect/use-sign-in.ts", "utf8");
     const part = readFileSync(`${APP_PARTS}/mailboxes/pane/pane.tsx`, "utf8");
     expect(device, "the stored record must carry its owner").toMatch(/account: string;/);
     const recall = device.slice(device.indexOf("function recall"), device.indexOf("function displayCode"));
@@ -604,8 +605,22 @@ describe("sign-out clears the durable decision stores", () => {
     const session = readFileSync(`${APP_PARTS}/host/session.ts`, "utf8");
     expect(part).toContain("deviceReady={confirmedAccountForScope(host) !== null}");
     expect(session).toMatch(/const owner = mirrorOwnerOf\(engine\) \?\? session\.scope;\s*return session\.account === owner \? owner : null;/);
-    expect(pane).toMatch(/const code =\s*resting && deviceReady && microsoft\.device && signIn !== NONE && signIn\.code !== NONE/);
-    expect(pane).toContain("useEffect(() => code?.resume?.(), [code]);");
+    expect(form).toContain("form.code?.kind === \"shown\" || form.code?.kind === \"checking\"");
+    expect(signIn).toContain("door.signIn.code.resume();");
+    /* THE CONFIRMED-ACCOUNT GATE, on every form that can run a code: setup (the stage's MailboxStep), and the edit
+       and reconnect in a Mailboxes row, through the pane. The behaviour is held by setup-device-sign-in.test.tsx (the
+       stage over the web's own ceremony), packages/app form.test.tsx, stage.test.tsx and pane.test.tsx. */
+    expect(signIn).toContain("const shown = ready ? codeDoor : null;");
+    expect(signIn).toContain('if (by.by === "code" && !ready) return;');
+    expect(signIn).toMatch(/if \(!resumes \|\| !ready\) return;\s*if \(door\.signIn === NONE/);
+    const stage = readFileSync(`${APP_PARTS}/mailboxes/first-run/stage.tsx`, "utf8");
+    expect(stage).toContain("deviceReady: confirmedAccountForScope(host) !== null");
+    expect(readFileSync(`${APP_PARTS}/mailboxes/pane/MailboxesPane.tsx`, "utf8")).toContain(
+      "deviceReady={props.deviceReady}",
+    );
+    expect(readFileSync(`${APP_PARTS}/mailboxes/pane/RowLines.tsx`, "utf8")).toContain(
+      "deviceReady: props.deviceReady,",
+    );
   });
 
   it("the record is only ever WRITTEN with a real owner, so the restore cannot delete a live one", () => {
@@ -621,11 +636,15 @@ describe("sign-out clears the durable decision stores", () => {
 
   it("a TERMINAL poll failure is shown outside the ceremony block it destroys", () => {
     const device = readFileSync(`${APP}/(product)/mailbox/device-sign-in.ts`, "utf8");
-    const pane = readFileSync(`${APP_PARTS}/mailboxes/pane/OutlookConnect.tsx`, "utf8");
+    const form = readFileSync(`${APP_PARTS}/mailboxes/connect/ConnectForm.tsx`, "utf8");
     expect(device).toContain('finish(entry, { kind: "ended", why: "refused", refusal });');
     expect(device).toMatch(/function finish\(\{ account, family \}: ActiveCeremony, value: CodeCeremony\): void \{\s*retireWork\(\);\s*forget\(\);\s*publish\(\{ account, family, value \}\);/);
-    expect(pane).toContain('if (code !== null && (result?.kind === "checking" || result?.kind === "shown"))');
-    expect(pane).toContain('{result?.kind === "ended" && !offer ? <DeviceSignIn result={result}');
+    expect(form).toContain('if (form.code?.kind === "shown" || form.code?.kind === "checking")');
+    expect(form).toContain('{form.code?.kind === "ended" ? <DeviceSignIn result={form.code}');
+    /* …and over the provider choice, where a code resumed after a reload ends before any tile was picked. */
+    expect(readFileSync(`${APP_PARTS}/mailboxes/connect/ProviderChoice.tsx`, "utf8")).toContain(
+      '{form.code?.kind === "ended" ? <DeviceSignIn result={form.code} stop={form.stopCode} /> : null}',
+    );
   });
 
   /**

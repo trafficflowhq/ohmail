@@ -1,11 +1,11 @@
 /**
- * THE PAPER BYTE-STABILITY PIN (OHMARCHY-PLAN.md §3a: "paper = today's values EXACTLY").
+ * THE PAPER BYTE-STABILITY PIN (MONO-PLAN.md §3a: "paper = today's values EXACTLY").
  *
  * Paper is the ABSENT state of `data-face`, so the whole proof reduces to two structural
  * facts about the files this slice adds beside tokens.css:
  *
- *  1. `src/ohmarchy.css` can never match a paper document — every selector in it requires
- *     `[data-face="ohmarchy"]`. A paper page therefore computes exactly what it computed
+ *  1. `src/mono.css` can never match a paper document — every selector in it requires
+ *     `[data-face="mono"]`. A paper page therefore computes exactly what it computed
  *     before the file existed.
  *  2. `src/faces.css` declares at `:root` ONLY the new slot names, never an existing
  *     tokens.css slot — so nothing a paper component already reads changes value — and each
@@ -18,7 +18,7 @@
  * change the paper face; see faces.css's header and the lane-C note in the project's design notes).
  *
  * Mutation-proven at authoring time: adding `--accent: red` to faces.css's :root went red on
- * the only-new-slots assertion; adding a bare `:root{...}` rule to ohmarchy.css went red on
+ * the only-new-slots assertion; adding a bare `:root{...}` rule to mono.css went red on
  * the scoping assertion; changing `--r-ctl` to 9px went red against the spec column.
  */
 import { readFileSync } from "node:fs";
@@ -28,10 +28,10 @@ import { describe, expect, it } from "vitest";
 const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
 const facesCss = readFileSync(here("../src/faces.css"), "utf8");
-const ohmarchyCss = readFileSync(here("../src/ohmarchy.css"), "utf8");
+const monoCss = readFileSync(here("../src/mono.css"), "utf8");
 const tokensCss = readFileSync(here("../src/tokens.css"), "utf8");
 const spec = JSON.parse(
-  readFileSync(here("../spec/ohmarchy.tokens.json"), "utf8"),
+  readFileSync(here("../spec/mono.tokens.json"), "utf8"),
 ) as {
   slots: { new_slots: Record<string, { paper: string }> };
 };
@@ -68,15 +68,15 @@ const NEW_SLOTS = [
   "--type-up", "--input-floor",
 ];
 
-describe("ohmarchy.css cannot touch a paper document", () => {
-  it("every selector requires [data-face=\"ohmarchy\"]", () => {
-    const sels = selectors(ohmarchyCss);
+describe("mono.css cannot touch a paper document", () => {
+  it("every selector requires [data-face=\"mono\"]", () => {
+    const sels = selectors(monoCss);
     expect(sels.length).toBeGreaterThan(0);
     for (const sel of sels) {
       // Every comma-separated alternative must carry the face guard.
       for (const alt of sel.split(",")) {
-        expect(alt, `unguarded selector in ohmarchy.css: "${alt.trim()}"`).toContain(
-          '[data-face="ohmarchy"]',
+        expect(alt, `unguarded selector in mono.css: "${alt.trim()}"`).toContain(
+          '[data-face="mono"]',
         );
       }
     }

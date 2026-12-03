@@ -253,7 +253,7 @@ const calendar: CalendarEntry = {
 };
 const place = q.get("place");
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 const made = fakeHost({

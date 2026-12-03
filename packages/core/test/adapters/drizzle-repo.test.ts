@@ -109,6 +109,13 @@ describe("DrizzleRepo (RepoPort + WorkerRepo, real Postgres)", () => {
       .rejects.toThrow(/not a member/);
   });
 
+  it("reads a sent folder filled after the first cycle on the same repository instance", async () => {
+    const repo = makeDrizzleRepo(db);
+    expect((await repo.getMailboxSpecialFolders(mailboxId)).sentFolder).toBeNull();
+    await db.update(mailboxes).set({ sentFolder: "Sent Later" }).where(eq(mailboxes.id, mailboxId));
+    expect((await repo.getMailboxSpecialFolders(mailboxId)).sentFolder).toBe("Sent Later");
+  });
+
   const letter = (name: string, uid: number, over: Partial<InsertMessageInput> = {}): InsertMessageInput => ({
     senderCheck: null, accountId: ACCT, mailboxId,
     canonical: { messageIdHeader: `${name}@x`, bodyHash: name },

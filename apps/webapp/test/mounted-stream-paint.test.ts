@@ -28,7 +28,7 @@ async function greenAcross(page: Page, y: number): Promise<number> {
   }, [b64, WIDTH] as const);
 }
 
-async function streamPaint(face: "paper" | "ohmarchy") {
+async function streamPaint(face: "paper" | "mono") {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
     const errors: string[] = [];
@@ -63,8 +63,8 @@ async function streamPaint(face: "paper" | "ohmarchy") {
 }
 
 describe("the mounted stream's paint at the window edge", () => {
-  it("Ohmarchy clips the scrolled letter under the list's top line", async () => {
-    const paint = await streamPaint("ohmarchy");
+  it("Mono clips the scrolled letter under the list's top line", async () => {
+    const paint = await streamPaint("mono");
     expect(paint.inside).toBeGreaterThan(400);
     expect(paint.above).toBe(0);
   }, 60_000);

@@ -20,16 +20,16 @@
     --oh-switcher-cal: var(--oh-switcher-cal-pd);
   }
 
-  :root[data-face="ohmarchy"] .oh-switcher,
-  :root[data-face="ohmarchy"] .oh-switcher-round,
-  :root[data-face="ohmarchy"] .oh-switcher-entry {
+  :root[data-face="mono"] .oh-switcher,
+  :root[data-face="mono"] .oh-switcher-round,
+  :root[data-face="mono"] .oh-switcher-entry {
     --oh-switcher-mail: var(--oh-switcher-mail-ol);
     --oh-switcher-cal: var(--oh-switcher-cal-ol);
   }
 
-  :root[data-face="ohmarchy"][data-scheme="dark"] .oh-switcher,
-  :root[data-face="ohmarchy"][data-scheme="dark"] .oh-switcher-round,
-  :root[data-face="ohmarchy"][data-scheme="dark"] .oh-switcher-entry {
+  :root[data-face="mono"][data-scheme="dark"] .oh-switcher,
+  :root[data-face="mono"][data-scheme="dark"] .oh-switcher-round,
+  :root[data-face="mono"][data-scheme="dark"] .oh-switcher-entry {
     --oh-switcher-mail: var(--oh-switcher-mail-od);
     --oh-switcher-cal: var(--oh-switcher-cal-od);
   }
@@ -42,9 +42,9 @@
       --oh-switcher-cal: var(--oh-switcher-cal-pd);
     }
 
-    :root[data-face="ohmarchy"]:not([data-scheme]) .oh-switcher,
-    :root[data-face="ohmarchy"]:not([data-scheme]) .oh-switcher-round,
-    :root[data-face="ohmarchy"]:not([data-scheme]) .oh-switcher-entry {
+    :root[data-face="mono"]:not([data-scheme]) .oh-switcher,
+    :root[data-face="mono"]:not([data-scheme]) .oh-switcher-round,
+    :root[data-face="mono"]:not([data-scheme]) .oh-switcher-entry {
       --oh-switcher-mail: var(--oh-switcher-mail-od);
       --oh-switcher-cal: var(--oh-switcher-cal-od);
     }
@@ -301,24 +301,24 @@
     outline-offset: -2px;
   }
 
-  :root[data-face="ohmarchy"] .oh-switcher,
-  :root[data-face="ohmarchy"] .oh-switcher-round {
+  :root[data-face="mono"] .oh-switcher,
+  :root[data-face="mono"] .oh-switcher-round {
     background: var(--off);
     box-shadow: none;
   }
 
-  :root[data-face="ohmarchy"] .oh-switcher-knob {
+  :root[data-face="mono"] .oh-switcher-knob {
     --oh-switcher-boxed: inset 0 0 0 1px var(--ink);
 
     background: var(--sheet);
     box-shadow: var(--oh-switcher-boxed);
   }
 
-  :root[data-face="ohmarchy"] .oh-switcher-half[aria-current="true"] {
+  :root[data-face="mono"] .oh-switcher-half[aria-current="true"] {
     color: var(--ink);
   }
 
-  :root[data-face="ohmarchy"] .oh-switcher-round[data-absent] {
+  :root[data-face="mono"] .oh-switcher-round[data-absent] {
     background: none;
     outline-width: 1px;
     outline-offset: -1px;
@@ -328,7 +328,7 @@
     --heading-switch-start: var(--flush);
   }
 
-  :root[data-face="ohmarchy"] [data-heading-overlay] {
+  :root[data-face="mono"] [data-heading-overlay] {
     --heading-switch-start: calc(var(--flush) + var(--s2));
   }
 

@@ -73,6 +73,18 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.palette", store: "localStorage", owner: "web",
+    at: ["packages/ui/src/theme/ThemeProvider.tsx"],
+    holds: "the Mono palette chosen on this device",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.palette.css", store: "localStorage", owner: "web",
+    at: ["packages/ui/src/theme/mono-palette.ts", "apps/desktop/src/boot-stamp.ts"],
+    holds: "the chosen Mono palette's style rule, for the first paint",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.face.scope", store: "localStorage", owner: "web",
     at: ["packages/ui/src/theme/ThemeProvider.tsx"],
     holds: "whether the device face was chosen explicitly for this device",
@@ -358,6 +370,12 @@ export const STORED_KEYS = [
     key: "ohmail.signed-out", store: "channel", owner: "web",
     at: ["apps/webapp/app/signed-out-signal.ts"],
     holds: "the same word, on a broadcast channel",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.sends-elsewhere", store: "channel", owner: "web",
+    at: ["apps/webapp/app/sends-elsewhere.ts"],
+    holds: "the channel, per account, on which tabs say a send waits in them and a sign-out asks them to send it first",
     words: false, erased: "never", mark: "kept",
   },
   {

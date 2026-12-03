@@ -215,9 +215,9 @@ const rulesTouched = (writes: ReleaseRequest[], id: string) =>
 const moves = (writes: ReleaseRequest[]) => writes.filter(({ path }) => path.endsWith("/move"));
 const createAddressRule = {
   method: "POST", path: "/api/rules",
-  body: { kind: "sender", match: PRESSED, destination: "INBOX", applyRetro: true },
+  body: { kind: "sender", match: PRESSED, destination: "INBOX", applyRetro: false },
 };
-const retarget = (id: string) => ({ method: "PATCH", path: `/api/rules/${id}`, body: { destination: "INBOX" } });
+const retarget = (id: string) => ({ method: "PATCH", path: `/api/rules/${id}`, body: { destination: "INBOX", applyRetro: false } });
 const withRelease = (
   write: { method: string; path: string; body: Record<string, unknown> }, id: string, from: Folder,
 ) => ({
@@ -326,11 +326,16 @@ describe("Not spam → back to Waiting", () => {
     await s.segment(s.copy.segSpam);
     await s.open("p1");
     await s.press(s.copy.place.toWaiting);
-    expect(lastToast()).toBe(fill(en.screener.toastNotSpamWaiting, { sender: PRESSED }));
+    expect(lastToast()).toBe(fill(en.screener.toastAskAgain, { sender: PRESSED }));
     await commit();
 
-    expect(ruleWrites(s.writes)).toEqual([{ method: "DELETE", path: "/api/rules/r-own" }]);
-    expect(moves(s.writes)).toEqual([move("p1", "ohmail/Screener")]);
+    expect(ruleWrites(s.writes)).toEqual([{
+      method: "PATCH", path: "/api/rules/r-own", body: {
+        destination: "ohmail/Screener", applyRetro: false,
+        release: { messageIds: ["p1"], from: SPAM, to: "ohmail/Screener" },
+      },
+    }]);
+    expect(moves(s.writes)).toEqual([move("p1", "ohmail/Screener", true)]);
   });
 
   it("the German catalogue says the refusal too", async () => {
@@ -378,7 +383,10 @@ describe("Not spam → Ohbox on a sender marked spam this session (the pinned re
     expect(lastToast()).toBe(fill(en.screener.toastNotSpamOhboxAddress, { sender: PRESSED, domain: DOMAIN }));
     await commit();
 
-    expect(ruleWrites(s.writes)).toEqual([withRelease(createAddressRule, "h1", SPAM)]);
+    expect(ruleWrites(s.writes)).toEqual([withRelease({
+      ...createAddressRule,
+      body: { ...createAddressRule.body, applyRetro: true },
+    }, "h1", SPAM)]);
     expect(rulesTouched(s.writes, "r-promoted"), "the domain spam rule was rewritten by one sender's rescue").toEqual([]);
     expect(moves(s.writes)).toEqual([]);
     expect(s.mail.get("h1")?.folder).toBe("INBOX");
@@ -392,7 +400,9 @@ describe("Not spam → Ohbox on a sender marked spam this session (the pinned re
     expect(lastToast()).toBe(fill(en.screener.toastNotSpamOhbox, { sender: PRESSED }));
     await commit();
 
-    expect(ruleWrites(s.writes)).toEqual([withRelease(retarget("r-promoted"), "h1", SPAM)]);
+    expect(ruleWrites(s.writes)).toEqual([withRelease({
+      ...retarget("r-promoted"), body: { destination: "INBOX" },
+    }, "h1", SPAM)]);
     expect(moves(s.writes)).toEqual([]);
     expect(s.mail.get("h1")?.folder).toBe("INBOX");
     expect(decided(s.standing, PRESSED)).toBe("INBOX");
@@ -453,7 +463,7 @@ describe("releaseRules, the one ladder all three presses and the phone's mirror 
     const both = [rule("r-own", "sender", PRESSED, SCREENED), rule("r-dom", "domain", DOMAIN, SCREENED)];
     const store = await mirror(screenedMail(), both);
     expect(releaseRules(store, PRESSED, SCREENED, "INBOX")).toEqual({
-      kind: "retarget", mutations: [{ kind: "rule_update", ruleId: "r-own", destination: "INBOX" }],
+      kind: "retarget", mutations: [{ kind: "rule_update", ruleId: "r-own", destination: "INBOX", applyRetro: false }],
     });
     const s = await mount(screenedMail(), both);
     await s.segment(s.copy.segScreened);

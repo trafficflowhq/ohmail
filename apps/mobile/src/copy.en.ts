@@ -312,7 +312,6 @@ const TABLE = {
   settingsLookScope: "Apply look to",
   settingsLookAllDevices: "All devices",
   settingsLookThisDevice: "This device",
-  settingsLookFollowsOmarchy: "follows Omarchy",
   settingsMailboxServer: "Your server",
   settingsMailboxSynced: (when: string) => `Synced ${when}`,
   settingsMailboxMessages: (count: number, formatted: string) => count === 1 ? "1 message" : `${formatted} messages`,
@@ -492,27 +491,32 @@ const TABLE = {
     `${account} refused your ${account} password: ${provider} signs in only with an App Password. Turn on 2-Step `
     + "Verification, then create an App Password with any name and paste its 16 letters here, with or without the "
     + "spaces. Some work, school and Advanced Protection accounts, and accounts that sign in with security keys "
-    + "only, cannot create App Passwords; ohmail cannot connect those yet: ask your administrator to allow App "
-    + "Passwords, or connect another address.",
+    + "only, cannot create App Passwords. Ask your administrator to allow App Passwords, or use Sign in with "
+    + "Google if this server offers it.",
   standaloneAuthInvalid: (provider: string, account: string) =>
     `${account} did not accept that password. ${provider} needs an App Password, not your ${account} password: `
     + `create one and paste its 16 letters here. Changing your ${account} password ends every App Password, so a `
     + "new one is needed after that. Some work, school and Advanced Protection accounts, and accounts that sign "
-    + "in with security keys only, cannot create App Passwords; ohmail cannot connect those yet: ask your "
-    + "administrator to allow App Passwords, or connect another address.",
+    + "in with security keys only, cannot create App Passwords. Ask your administrator to allow App Passwords, or "
+    + "use Sign in with Google if this server offers it.",
   standaloneAuthWebLogin: (provider: string, account: string) =>
     `${account} wants this sign-in confirmed in a web browser first. Sign in to ${provider} in a browser once, `
     + "then try again here. The password may be right.",
   standaloneAuthImapDisabled: (_provider: string, account: string) =>
     `${account} says IMAP is turned off for this account. An administrator turns it on in the ${account} Admin `
     + "console; then try again. The password may be right.",
+  standaloneAuthWorkspaceBlocked: (_provider: string, account: string) =>
+    `${account} refused this App Password. On a work or school ${account} account this usually means its `
+    + `administrator allows only Sign in with ${account} for mail apps, or has turned App Passwords off. Check the `
+    + `16 letters; if they are right, ask your administrator to allow App Passwords, or use Sign in with ${account}`
+    + " if this server offers it.",
   /* The provider's note before the press, and its two links, from the table (the web's `note_<id>`). */
   standaloneProviderNote: (provider: string, account: string) =>
     `${provider} signs in only with an App Password, not your ${account} password. Turn on 2-Step Verification `
     + "first, or the App Passwords page says it is not available. Give the App Password any name, then paste its "
     + "16 letters here, with or without the spaces. Some work, school and Advanced Protection accounts, and "
-    + "accounts that sign in with security keys only, cannot create App Passwords; ohmail cannot connect those "
-    + "yet: ask your administrator to allow App Passwords, or connect another address.",
+    + "accounts that sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App "
+    + "Passwords, or use Sign in with Google if this server offers it.",
   standaloneProviderHelpLink: (account: string) => `${account} App Passwords`,
   standalonePrereqLink: "Turn on 2-Step Verification",
   standaloneNoEncryption:
@@ -1288,6 +1292,7 @@ const TABLE = {
     `Newest letter ${date} · ${held} held, all shown. Allowing releases every one of them to the chosen view.`,
   allowLabel: "Allow — release held mail to",
   notSpamLabel: "Not spam — move all held mail to",
+  askAgainLabel: "Ask me again",
   spamNote:
     "Detection reads structure — sender, headers, link targets. Content is not sent anywhere.",
   waitingEmptyTitle: "Nobody is waiting.",
@@ -1803,9 +1808,9 @@ const TABLE = {
   languageFailed: "Couldn't save that — try again.",
 
   /**
-   * Settings → Look — the FACE and its scope (OHMARCHY-PLAN.md §3a). Every line is the webapp
+   * Settings → Look — the FACE and its scope (MONO-PLAN.md §3a). Every line is the webapp
    * catalogue's own (`settings.face*` in `apps/webapp/messages/en.json`), held byte-equal by
-   * `ohmarchy-face.test.ts` for the reason the folders copy is: one product, one sentence per
+   * `mono-face.test.ts` for the reason the folders copy is: one product, one sentence per
    * decision, and a person who read it on a laptop must not meet a paraphrase on their phone.
    *
    * `faceScopeDevice` is the honest one on a phone: the scope line says which state this device
@@ -1813,9 +1818,12 @@ const TABLE = {
    * this device only.
    */
   face: "Look",
-  faceHint: "ohmarchy — a tiling, keyboard-first look inspired by Omarchy.",
+  faceHint: "mono — a tiling, keyboard-first look in a choice of colour palettes.",
   facePaper: "oh",
-  faceOhmarchy: "ohmarchy",
+  faceMono: "mono",
+  palette: "Palette",
+  paletteChoice: "mono palette",
+  paletteStandard: "Standard",
   faceScopeAll: "Applies on all your devices.",
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",
@@ -2221,7 +2229,8 @@ const TABLE = {
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
     `Released ${n} held message${n === 1 ? "" : "s"} to ${dest} — this sender is allowed there from now on; the rule for ${domain} still screens everyone else there.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nothing changed — the rule for ${domain} decides mail from ${sender}. Change it on the web under Settings → Rules.`,
+    `Nothing changed — the rule for ${domain} decides mail from ${sender}. Keep it or narrow it first under Settings → Rules.`,
+  liveAskAgain: (sender: string) => `Ask me again — ${sender} is back in Waiting.`,
   liveReleaseFailed: (sender: string) =>
     `That release could not be saved — mail from ${sender} is where it was.`,
   livePileAdded: (title: string) => `${title} — added.`,

@@ -167,7 +167,7 @@ export function mailServer() {
   let screening: { dormancyDays: number; screeningBaselineAt: string | null; screeningScope: string } | undefined =
     { dormancyDays: 21, screeningBaselineAt: null, screeningScope: "window" };
   /**
-   * The account's appearance face (OHMARCHY-PLAN.md §3a). `undefined` stands for an API deployed
+   * The account's appearance face (MONO-PLAN.md §3a). `undefined` stands for an API deployed
    * before the field existed — the answer then OMITS it, which is the shape such a server really
    * serves and the one the phone's read has to treat as "no preference".
    *
@@ -184,7 +184,7 @@ export function mailServer() {
   let seedReview: unknown = { candidates: [], excluded: [], scannedMessages: 0, truncated: false };
   /**
    * The account ACCEPTS a face write and leaves the row as it was — a policy the client cannot
-   * see, answered 200. The only thing separating "the account adopted ohmarchy" from "it did
+   * see, answered 200. The only thing separating "the account adopted mono" from "it did
    * not" is then whether the client reads the echo or the argument it sent.
    */
   let declineFace = false;

@@ -12,11 +12,11 @@
     --oh-today-hot: var(--oh-today-hot-pd);
     --oh-today-ink: var(--oh-today-ink-pd);
   }
-  :root[data-face="ohmarchy"] .oh-today {
+  :root[data-face="mono"] .oh-today {
     --oh-today-hot: var(--oh-today-hot-ol);
     --oh-today-ink: var(--oh-today-ink-ol);
   }
-  :root[data-face="ohmarchy"][data-scheme="dark"] .oh-today {
+  :root[data-face="mono"][data-scheme="dark"] .oh-today {
     --oh-today-hot: var(--oh-today-hot-od);
     --oh-today-ink: var(--oh-today-ink-od);
   }
@@ -25,7 +25,7 @@
       --oh-today-hot: var(--oh-today-hot-pd);
       --oh-today-ink: var(--oh-today-ink-pd);
     }
-    :root[data-face="ohmarchy"]:not([data-scheme]) .oh-today {
+    :root[data-face="mono"]:not([data-scheme]) .oh-today {
       --oh-today-hot: var(--oh-today-hot-od);
       --oh-today-ink: var(--oh-today-ink-od);
     }

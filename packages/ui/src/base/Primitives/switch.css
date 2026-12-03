@@ -60,11 +60,11 @@
     min-height: var(--h-s);
   }
 
-  :root[data-face="ohmarchy"] .oh-switch {
+  :root[data-face="mono"] .oh-switch {
     --oh-switch-ring: var(--oh-ring-ctl);
     --oh-switch-knob-ring: var(--oh-ring-ctl);
   }
-  :root[data-face="ohmarchy"] .oh-switch:is([aria-checked="true"], [data-on]) {
+  :root[data-face="mono"] .oh-switch:is([aria-checked="true"], [data-on]) {
     --oh-switch-knob-ring: none;
   }
 }

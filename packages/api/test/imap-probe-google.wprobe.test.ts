@@ -105,3 +105,22 @@ describe("an App Password pasted in its groups connects, in one login", () => {
     expect(v).toEqual({ verdict: "refuse", code: "auth" });
   }, 20_000);
 });
+
+describe("an App Password Google refuses on a work or school address", () => {
+  // Built at run time, as APP above: sixteen letters this fake does not accept.
+  const OTHER = ["zxcv", "asdf", "qwer", "tyui"].join("");
+  const dialAs = (user: string, pass: string) => probe({
+    accountId: "a", address: user, imap: { host: "imap.gmail.com", port: 993, secure: true, user, pass },
+  });
+
+  it("is `workspace_blocked`, joined or in its groups", async () => {
+    for (const pass of [OTHER, OTHER.match(/.{4}/g)!.join(" ")]) {
+      expect(await dialAs("someone@example.test", pass)).toEqual({ verdict: "refuse", code: "auth", authHint: "workspace_blocked" });
+    }
+  }, 20_000);
+
+  it("control: the same App Password refused on a gmail.com address keeps Google's own reason", async () => {
+    const v = await dialAs("do-not-reply@gmail.com", OTHER);
+    expect(v).toEqual({ verdict: "refuse", code: "auth", authHint: byCase.get("google_password")!.hint });
+  }, 20_000);
+});

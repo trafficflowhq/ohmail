@@ -28,7 +28,7 @@ import {
   signInSaid,
   type SaidContext,
 } from "./refusal.js";
-import { wayOf } from "./sign-in.js";
+import { PASSWORD_FIRST, wayOf } from "./sign-in.js";
 import {
   hostsNow,
   initialState,
@@ -54,7 +54,10 @@ export function contextOf(state: ConnectState, facts: ConnectFacts, afterFactor:
     preset: preset?.id ?? null,
     manual: preset?.manual === true,
     ports: edits || (preset?.manual === true && newServerPortFields(facts.purpose)),
-    signInArmed: wayOf(preset?.id ?? null, facts.ways, facts.code, false) !== null,
+    // A password-first tile (Gmail) words its own App Password refusals, its sign-in standing below them.
+    signInArmed:
+      !(preset !== null && PASSWORD_FIRST.has(preset.id)) &&
+      wayOf(preset?.id ?? null, facts.ways, facts.code, false) !== null,
     afterFactor,
     factor: facts.factor,
   };

@@ -71,6 +71,42 @@
     margin-top: var(--s4);
   }
 
+  /* The text is on its way: one calm line, with a dot that breathes until it is here. */
+  .oh-notkept-fine[data-loading] {
+    --oh-notkept-dot: 8px;
+    --oh-notkept-breath: 1600ms;
+
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    margin-top: var(--s1);
+  }
+
+  .oh-notkept-dot {
+    flex: none;
+    width: var(--oh-notkept-dot);
+    height: var(--oh-notkept-dot);
+    border-radius: var(--r-pill);
+    background: var(--ink3);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-notkept-dot {
+      animation: oh-notkept-breathe var(--oh-notkept-breath) var(--e-std) infinite;
+    }
+  }
+
+  @keyframes oh-notkept-breathe {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
   .oh-notkept-source {
     --oh-notkept-lh: 1.5;
     --oh-notkept-out: calc(var(--s2) * -1) 0 var(--s3);

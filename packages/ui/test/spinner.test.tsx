@@ -6,7 +6,7 @@
  * box with one accent edge spun by `transform: rotate`, which is a circle's trick (a spinning
  * ring reads as one) and a square's defect (a spinning box reads as a box spinning). The mark is
  * now an SVG frame whose corner radius is the pill token — a circle under paper, a square under
- * ohmarchy — and the motion is the dash offset moving ALONG the path: the box never rotates on
+ * mono — and the motion is the dash offset moving ALONG the path: the box never rotates on
  * either face. Pinned in two halves: the component's markup (two rects, one path space), and the
  * stylesheet (the radius token, the dash animation, and NO rotation anywhere in it).
  */
@@ -46,7 +46,7 @@ describe("Spinner — the markup", () => {
 });
 
 describe("spinner.css — the shape is the radius token, the motion is along the path", () => {
-  it("the frame's corners are --r-pill: a circle under paper, a square under ohmarchy", () => {
+  it("the frame's corners are --r-pill: a circle under paper, a square under mono", () => {
     expect(css).toMatch(/\.spin rect\{[^}]*rx:var\(--r-pill\)/);
   });
 

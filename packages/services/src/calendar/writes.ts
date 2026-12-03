@@ -793,7 +793,9 @@ async function recordOnEvent(
   if (cal.provider === "caldav" && selected.partial) throw readOnly("this calendar copy is incomplete");
   const own = await ownOrganizerAddresses(tx, accountId, cal.principal, cal.organizerAddresses);
   const selectedDay = writeRowOf(selected) === "day";
-  const exceptionAnswer = o.resendOf !== undefined && cal.provider === "microsoft" && selectedDay && act.kind === "calendar_event_answer";
+  // A changed invitation occurrence is answered through its reviewed child copy. Every provider
+  // has a one-occurrence writer, so this path is not limited to Outlook retries.
+  const exceptionAnswer = selectedDay && act.kind === "calendar_event_answer" && exceptionBaseOf(act.base) !== null;
   if (act.kind === "calendar_event_answer") {
     if (oauthIdentityAmbiguous(cal.provider, cal.organizerAddresses)) throw readOnly("the calendar's own attendee could not be verified");
     if (selectedDay && !exceptionAnswer) throw readOnly("this occurrence cannot be answered separately");

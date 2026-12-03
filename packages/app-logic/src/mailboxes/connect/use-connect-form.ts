@@ -25,7 +25,7 @@ import {
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
 import { senderNameOf } from "./sender-name.js";
-import { codeElsewhere, wayOf } from "./sign-in.js";
+import { codeElsewhere, newWaysOf, wayOf } from "./sign-in.js";
 import { NAME_REFUSED } from "./standalone-said.js";
 import {
   hostsNow,
@@ -36,7 +36,7 @@ import {
   type Parked,
   type TypedField,
 } from "./state.js";
-import type { CodeCeremony, SignInProvider } from "./types.js";
+import type { CodeCeremony, SignInGate, SignInProvider } from "./types.js";
 import { useMachine, type Machine } from "./use-machine.js";
 import { useSignInPress, useSignInReturn, useWays } from "./use-sign-in.js";
 
@@ -70,6 +70,11 @@ export interface ConnectForm {
   readonly signInInstead: boolean;
   /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
   readonly insteadProvider: SignInProvider | null;
+  /**
+   * Under a new connection's password fields: who may start the tile's own sign-in here (`open`, `paid_plan`, `admin_required`, `full`),
+   * or `null` where it is not run here. `paid_plan` draws it unavailable with the way to upgrade; `full` hides it.
+   */
+  readonly insteadGate: SignInGate | null;
   readonly signInReturnedWithoutConnection: boolean;
   /** A sign-in by code, as the shell says to draw it. */
   readonly code: CodeCeremony | null;
@@ -130,19 +135,21 @@ function foundFor(
 function pressOf(verb: Parked["verb"], machine: Machine, facts: ConnectFacts): Parked | null {
   const { typed, consents } = machine.held.current;
   const pass = machine.password.current?.take();
-  if (pass === undefined || secretIsEmpty(pass)) return null;
+  const usablePass = pass !== undefined && !secretIsEmpty(pass) ? pass : undefined;
   const hosts = hostsNow(typed, facts);
   const claims = claimsOf(consents, hosts);
   if (verb === "edit") {
     if (facts.subject === null) return null;
-    const body = patchOf(typed, pass, claims);
-    const sent = Object.freeze({ imap: hosts.imap, smtp: body.smtp ? hosts.smtp : null });
+    const body = patchOf(typed, usablePass, claims, facts.subject.displayName);
+    if (body.imap === undefined && body.smtp === undefined && body.displayName === undefined) return null;
+    const sent = Object.freeze({ imap: body.imap ? hosts.imap : null, smtp: body.smtp ? hosts.smtp : null });
     return Object.freeze({ verb, subject: facts.subject.id, mode: null, body, sent });
   }
+  if (usablePass === undefined) return null;
   const preset = presetOf(typed, facts);
   if (preset === null || facts.purpose === "edit" || facts.purpose === "reconnect") return null;
   const mode = verb === "connect" ? MODE_OF[facts.purpose] : null;
-  const body = inputOf(typed, preset, pass, claims, newServerPortFields(facts.purpose));
+  const body = inputOf(typed, preset, usablePass, claims, newServerPortFields(facts.purpose));
   return Object.freeze({ verb, subject: null, mode, body, sent: Object.freeze({ ...hosts }) });
 }
 
@@ -168,10 +175,15 @@ function askingOf(machine: Machine): ConnectForm["asking"] {
   };
 }
 
-/** Whether the form holds enough to press: an edit its password; a new connection its tile, address, servers and password. */
+/** Whether the form holds enough to press: an edit its changed name or password; a new connection its required fields. */
 function readyOf(machine: Machine, facts: ConnectFacts, door: ConnectFormInput["door"]): boolean {
+  if (facts.purpose === "edit" || facts.purpose === "reconnect") {
+    if (door.edit === NONE || facts.subject === null) return false;
+    const nameChanged =
+      senderNameOf(machine.state.typed.displayName ?? "") !== senderNameOf(facts.subject.displayName ?? "");
+    return machine.passwordInput.filled || nameChanged;
+  }
   if (!machine.passwordInput.filled) return false;
-  if (facts.purpose === "edit" || facts.purpose === "reconnect") return door.edit !== NONE;
   const { typed } = machine.state;
   const preset = presetOf(typed, facts);
   if (preset === null || !filled(typed.address)) return false;
@@ -196,12 +208,13 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const machine = useMachine(input, facts);
   const { state, dispatch } = machine;
   const preset = presetOf(state.typed, facts);
+  const fresh = newWaysOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword);
   /* On an edit the mailbox's own way in decides; on a new connection, the tile's. */
   const way = edits
     ? subject?.signsIn === "provider"
       ? wayOf(subject.provider, ways, runsCode, false)
       : null
-    : wayOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword);
+    : fresh.way;
 
   /* THE ADDRESS FIRST: its domain preselects a tile the person can change. An edit has no tile. */
   const lookup = door.discover;
@@ -215,8 +228,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     choose: (id) => dispatch({ kind: "provider", id, byHand: false }),
   });
   const signInReturnedWithoutConnection = useSignInReturn(input, machine);
-  /* The tile's own sign-in, where the password way was taken on it: what a refused password there is answered by. */
-  const instead = !edits && state.typed.byPassword ? wayOf(preset?.id ?? null, ways, runsCode, false) : null;
+  const instead = edits ? null : fresh.instead;
   const signIn = useSignInPress(input, machine, way, instead);
 
   const press = (verb: Parked["verb"]): void => {
@@ -237,7 +249,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const gate = state.gate;
   const hosts = hostsNow(state.typed, facts);
   const submit = (): void => {
-    if (way !== null) return signIn.signIn();
+    if (way !== null && purpose !== "edit") return signIn.signIn();
     // A name that cannot be stored sends nothing and says so; only the mount that asks for one can hold one.
     if (senderNameOf(state.typed.displayName ?? "") === undefined)
       return dispatch({ kind: "said", shown: { said: NAME_REFUSED, calm: false } });
@@ -260,6 +272,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     signInInstead:
       instead !== null && state.shown !== null && !state.shown.calm && state.lastReason === "auth",
     insteadProvider: instead?.provider ?? null,
+    insteadGate: edits ? null : fresh.gate,
     signInReturnedWithoutConnection,
     code: signIn.code,
     hosts,

@@ -772,18 +772,20 @@ describe("the lifecycle notices — every kind, both locales, and no price anywh
   });
 
   it("offers the Microsoft sign-in for Microsoft 365 work or school mail only, and no notice names a personal Microsoft mailbox", () => {
-    const personal = /hotmail|outlook\.com|live\.com|\bmsn\b|(?<!connect )outlook(?! verbinden)/i;
+    const personal = /hotmail|outlook\.com|live\.com|\bmsn\b/i;
     for (const locale of locales) {
       for (const kind of kinds) {
         for (const noMailbox of [true, false]) {
           const out = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind, locale, noMailbox });
           expect(`${out.text}\n${out.html}`, `${kind}/${locale}/${noMailbox}`).not.toMatch(personal);
+          expect(`${out.text}\n${out.html}`, `${kind}/${locale}/${noMailbox}`).not.toMatch(/Connect Outlook|Outlook verbinden/);
+          expect(`${out.text}\n${out.html}`, `${kind}/${locale}/${noMailbox}`).not.toMatch(/(?:button|Button)[^\n.]{0,48}\bOutlook\b/i);
         }
       }
       const trial = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind: "trial_two_days", locale, noMailbox: true });
       expect(trial.text).toMatch(locale === "de"
-        ? /Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen unter Einstellungen › Postfächer mit „Outlook verbinden“/
-        : /Microsoft 365 work or school account, connect it in Settings › Mailboxes with Connect Outlook instead/);
+        ? /Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen über Einstellungen › Postfächer › Postfach hinzufügen › Outlook \/ Microsoft 365/
+        : /Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook \/ Microsoft 365 instead/);
     }
   });
 
@@ -898,8 +900,8 @@ describe("the connect reminder — once per trial, both languages, advice by log
         : /Outlook\.com or Hotmail address, reply to this mail/);
       for (const provider of ["microsoft", "other"] as const) {
         expect(renderAs(locale, provider).text, provider).toMatch(locale === "de"
-          ? /Microsoft-365-Postfach deiner Arbeit oder Schule[^\n]*„Outlook verbinden“/
-          : /Microsoft 365 work or school account[^\n]*Connect Outlook/);
+          ? /Microsoft-365-Postfach deiner Arbeit oder Schule[^\n]*Postfach hinzufügen › Outlook \/ Microsoft 365/
+          : /Microsoft 365 work or school account[^\n]*Add a mailbox › Outlook \/ Microsoft 365/);
       }
       // A personal Microsoft mailbox is never promised a sign-in it may not have yet.
       for (const provider of providers) {

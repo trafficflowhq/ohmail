@@ -68,10 +68,10 @@
   .oh-notice-related {
     margin-top: var(--s1);
   }
-  :root[data-face="ohmarchy"] .oh-notice[data-place="rail"] {
+  :root[data-face="mono"] .oh-notice[data-place="rail"] {
     --oh-notice-ring: var(--oh-ring-btn);
   }
-  :root[data-face="ohmarchy"] .oh-notice[data-place="rail"]:not([data-progress]) {
+  :root[data-face="mono"] .oh-notice[data-place="rail"]:not([data-progress]) {
     --oh-notice-pad: 10px var(--s3);
   }
 }

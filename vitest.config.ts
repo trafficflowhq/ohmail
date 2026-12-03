@@ -175,9 +175,11 @@ export default defineConfig({
       /* Before the bare entry: a string `find` matches by PREFIX, so `@ohmail/tokens` alone
          would rewrite this subpath to `src/index.tsomarchy-rule`. */
       { find: "@ohmail/tokens/omarchy-rule", replacement: r("./packages/tokens/omarchy/rule.ts") },
+      { find: "@ohmail/tokens/mono-palettes", replacement: r("./packages/tokens/src/design/mono-palettes.ts") },
+      { find: "@ohmail/tokens/mono-palette-sets", replacement: r("./packages/tokens/src/design/mono-palette-sets.ts") },
       { find: "@ohmail/tokens/tokens.css", replacement: r("./packages/tokens/src/tokens.css") },
       { find: "@ohmail/tokens/faces.css", replacement: r("./packages/tokens/src/faces.css") },
-      { find: "@ohmail/tokens/ohmarchy.css", replacement: r("./packages/tokens/src/ohmarchy.css") },
+      { find: "@ohmail/tokens/mono.css", replacement: r("./packages/tokens/src/mono.css") },
       // The next design's values. The bare subpath is anchored: as a prefix it would also take its two stylesheets.
       { find: "@ohmail/tokens/design/motion.css", replacement: r("./packages/tokens/src/design/motion.css") },
       { find: "@ohmail/tokens/design/fonts.css", replacement: r("./packages/tokens/src/design/fonts.css") },
@@ -376,10 +378,13 @@ export default defineConfig({
     // enough and how the gap was measured.
     // The third applies this checkout's own GreenMail (`scripts/lane-greenmail.sh`) to the
     // environment before any test module reads it; without `.lane-greenmail.env` it does nothing.
+    // The fourth stands every suite without the wait of Undo send (a pressed send goes at once, drawn as it is
+    // after its window); the window's own tests put the product's five seconds back.
     setupFiles: [
       "./test/setup/no-external-network.ts",
       "./test/setup/prosemirror-geometry.ts",
       "./test/setup/lane-greenmail.ts",
+      "./test/setup/send-undo-window.ts",
     ],
     // ONE `initdb`, BEFORE ANY TEST FILE. The sidecar suite stands the real engine up in the test
     // body, and PGlite's `initdb` inside WASM measured 9.7 s of every 10 s standup — 625 s for one

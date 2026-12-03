@@ -164,7 +164,7 @@ const NO_FIXTURES_REFUSAL = "ohmail Desktop carries no sample mail";
 /**
  * THE OMARCHY PALETTE MAP — present in the window, absent from the served client.
  *
- * `packages/tokens/omarchy/mapping.js` registers `window.OHMARCHY_MAP`, and the window reaches it
+ * `packages/tokens/omarchy/mapping.js` registers `window.MONO_MAP`, and the window reaches it
  * through `src/omarchy.ts`. The served host client never imports it: measured 2 occurrences in
  * `dist/` and 0 in `dist-host/`, which is the pairing this file's own law asks for — the window
  * cannot lose the theme feed to a tree-shake without failing here, and the phone page cannot start
@@ -179,7 +179,7 @@ const NO_FIXTURES_REFUSAL = "ohmail Desktop carries no sample mail";
  * (`scripts/smoke.mjs`), which is where a behavioural claim belongs. This one is a byte claim and
  * is only ever evidence that the module reached the right artifact and only the right artifact.
  */
-const OMARCHY_MAP_MARKER = "OHMARCHY_MAP";
+const OMARCHY_MAP_MARKER = "MONO_MAP";
 
 /**
  * PDF.js: the library and worker at the artifact root must match the installed pin. Neither
@@ -302,7 +302,7 @@ if (wantsEngine) {
       "the window bundle carries no Omarchy palette map — nothing but " +
         "packages/tokens/omarchy/mapping.js puts that name in a bundle, so either src/omarchy.ts " +
         "stopped reaching it or a build change tree-shook it out. The app would ship with the " +
-        "ohmarchy look unable to follow a desktop theme, and nothing else would say so.",
+        "mono look unable to follow a desktop theme, and nothing else would say so.",
     );
   }
 

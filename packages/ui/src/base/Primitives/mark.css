@@ -15,7 +15,7 @@
     --dot-size: 0.25em;
     margin: var(--oh-mark-gap);
   }
-  :root[data-face="ohmarchy"] .oh-mark {
+  :root[data-face="mono"] .oh-mark {
     --oh-mark-track: -0.04em;
   }
 }

@@ -321,7 +321,7 @@ function TwoColumns({ tall = false }: { tall?: boolean }) {
 
 /** General's two look tiles, the page's own face chosen first, each picture in the page's scheme. */
 function Tiles({ tag = "follows Omarchy" }: { tag?: string }) {
-  const [face, setFace] = useState<"paper" | "ohmarchy">("paper");
+  const [face, setFace] = useState<"paper" | "mono">("paper");
   const scheme = document.documentElement.dataset.scheme === "dark" ? "dark" : "light";
   const rows = [
     { who: "Giulia Ferrari", address: "giulia@terracotta-milano.example", time: "09:12" },
@@ -333,8 +333,8 @@ function Tiles({ tag = "follows Omarchy" }: { tag?: string }) {
         <SettingTile name="oh" on={face === "paper"} onPress={() => setFace("paper")}>
           <LookPicture face="paper" scheme={scheme} title="Ohbox" rows={rows} />
         </SettingTile>
-        <SettingTile name="ohmarchy" tag={tag} on={face === "ohmarchy"} onPress={() => setFace("ohmarchy")}>
-          <LookPicture face="ohmarchy" scheme={scheme} title="Ohbox" rows={rows} />
+        <SettingTile name="mono" tag={tag} on={face === "mono"} onPress={() => setFace("mono")}>
+          <LookPicture face="mono" scheme={scheme} title="Ohbox" rows={rows} />
         </SettingTile>
       </SettingTiles>
     </div>

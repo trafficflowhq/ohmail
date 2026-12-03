@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import { editorOf, typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
-import { act, message, mountShell as mountDraftShell, press, stubDom, unmountAll, type DraftShell } from "./_draft-shell.js";
+import {
+  act, cancelWaitingSend, message, mountShell as mountDraftShell, press, stubDom, unmountAll, type DraftShell,
+} from "./_draft-shell.js";
 import writeEn from "../../../packages/app/messages/write.en.json" with { type: "json" };
 import { ohboxRow, openLetter, openSubject as subjectShown, readingColumn, reportSays, replyEditor } from "./ohbox/_finders.js";
 
@@ -266,11 +268,15 @@ describe("Cancel returns to the message and strands nothing", () => {
     expect(send, "the reply editor offers no Send").toBeTruthy();
     await act(async () => { send!.click(); });
     await waitFor(
-      () => shell!.engine.waitingSends().length > 0 && (reply()?.textContent ?? "").includes(WRITE_EN.write.status.queued),
+      () => shell!.engine.waitingSends().length > 0
+        && (readingColumn(document)?.textContent ?? "").includes(WRITE_EN.write.status.queued),
       "the send never reached the queued state this case is about",
     );
 
-    await cancelReply();
+    /* The reply whose send waits is a message of the thread, which says so: its Edit withdraws the send (the
+       withdrawal the dock's Cancel made), and the editor that stands again is backed out of as before. */
+    expect(replySurface(), "the editor stood beside the message that waits").toBeNull();
+    await cancelWaitingSend(document, cancelReply);
     await waitFor(() => replySurface() === null, "closing the dock left the editor open");
     await waitFor(
       () => withdrawals.length > 0,
@@ -336,10 +342,13 @@ describe("an open reply keeps the keyboard", () => {
   /* The park's own answer, said by the frame's report — the rail's "Parked" pile carries the same word. */
   const parked = (): boolean => reportSays().includes("Parked");
 
-  /** The reply's subject: one line of its head, always drawn (the studio's; today's opened it from a button). */
+  /** The reply's subject: a row of its head once Change recipients has opened the rows (folded, the head is one line). */
   const subjectField = (): HTMLInputElement | null => reply()?.querySelector<HTMLInputElement>('input[aria-label="Subject"]') ?? null;
-  /** Focus the subject as a press does. */
+  /** Open the rows, then focus the subject as a press does. */
   const intoSubject = async (): Promise<HTMLInputElement> => {
+    const change = [...(reply()?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+      .find((b) => (b.textContent ?? "").trim() === "Change recipients");
+    if (change) await act(async () => { change.click(); });
     const field = subjectField();
     expect(field, "the reply drew no subject").not.toBeNull();
     await act(async () => { field!.focus(); field!.click(); });

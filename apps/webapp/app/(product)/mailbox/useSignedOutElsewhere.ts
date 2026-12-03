@@ -9,6 +9,7 @@ import { forgetThisTab, forgetUnsentWordsOf, ownsPendingSignOut, signOutPresses 
 import type { OwnerResolver } from "../../shell/engine";
 import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { readIsolatedScope } from "../../pending-sign-out-storage";
+import { standForSends } from "../../sends-elsewhere";
 import { sessionIsDead, subscribeSessionTruth } from "@ohmail/app-logic/session/session-truth";
 
 /**
@@ -185,6 +186,12 @@ export function useSignedOutElsewhere(demo: boolean, resolveOwner: OwnerResolver
       stopSignOut();
     };
   }, [demo, owner, leave, exitForJar, pendingPressHere, exitReason]);
+
+  // This tab's waiting sends go first at a sign-out pressed in another tab, and it hears theirs (`sends-elsewhere.ts`).
+  useEffect(() => {
+    if (demo || owner === null || exitReason !== null) return;
+    return standForSends(owner);
+  }, [demo, owner, exitReason]);
 
   // A death is posted only once the jar has stopped naming the account (the refusal cleared it).
   useEffect(() => {

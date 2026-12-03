@@ -29,26 +29,43 @@ try {
 
 /* …and the FACE/LAYOUT halves of the same contract (review-caught: the axis went opt-in and
    the desktop is a host that DID wire the controls — the shared Settings Look row — and
-   carries the Omarchy live feed, whose CSS is scoped to [data-face="ohmarchy"]). The
+   carries the Omarchy live feed, whose CSS is scoped to [data-face="mono"]). The
    provider re-resolves after mount; this stamp only kills the pre-paint flash. Each storage
    read sits in its own try so a blocked jar still reaches the Linux detection. */
 {
   let face: string | null = null;
+  /* "ohmarchy" is the look's former stored name: read as Mono, and the provider writes the new
+     value after mount. */
   try { face = localStorage.getItem("ohmail.face"); } catch { /* blocked — fall through */ }
-  if (face !== "paper" && face !== "ohmarchy") {
+  if (face === "ohmarchy") face = "mono";
+  if (face !== "paper" && face !== "mono") {
     try { face = localStorage.getItem("ohmail.face.account"); } catch { /* fall through */ }
+    if (face === "ohmarchy") face = "mono";
   }
-  if (face !== "paper" && face !== "ohmarchy") {
+  if (face !== "paper" && face !== "mono") {
     face = /Linux/.test(navigator.platform ?? "") && !/Android|CrOS/.test(navigator.userAgent ?? "")
-      ? "ohmarchy" : "paper";
+      ? "mono" : "paper";
   }
-  if (face === "ohmarchy") document.documentElement.dataset.face = "ohmarchy";
+  if (face === "mono") document.documentElement.dataset.face = "mono";
   /* …and the THEME ITSELF, from the last launch. The feed cannot answer before the window
      paints — its command is a round trip to the shell — so without this the first frames wear
      the static face block, whose light side is a warm cream, and a dark desktop opens on a pale
      flash. The cached set carries all three scheme states, so the stamp above decides which one
      shows, and the feed's first pull then fades whatever actually changed. */
-  if (face === "ohmarchy") paintCachedOmarchyPalette();
+  if (face === "mono") paintCachedOmarchyPalette();
+  /* …or, where Mono does not follow the desktop theme (no Omarchy set was ever kept), the Mono
+     palette chosen last, as `ThemeProvider` keeps its rule for exactly this stamp. */
+  if (face === "mono" && !document.documentElement.hasAttribute("data-omarchy")) {
+    try {
+      const css = localStorage.getItem("ohmail.palette.css");
+      if (css) {
+        const style = document.createElement("style");
+        style.id = "ohmail-mono-palette";
+        style.textContent = css;
+        document.head.appendChild(style);
+      }
+    } catch { /* blocked — Mono's own pair stands */ }
+  }
   let layout: string | null = null;
   try { layout = localStorage.getItem("ohmail.layout"); } catch { /* blocked */ }
   if (layout === "zero") document.documentElement.dataset.layout = "zero";

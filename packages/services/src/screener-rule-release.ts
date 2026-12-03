@@ -9,6 +9,7 @@ import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import type { MessageService } from "./message-service.js";
 
 const HOLDING = new Set(["ohmail/Screened", "ohmail/Quarantine"]);
+const GATE = "ohmail/Screener";
 const FILED = new Set(CONSENTING_DESTINATIONS.map(canonicalDestination));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,8 +19,9 @@ function readRelease(raw: unknown): ScreenerRuleRelease {
       || release.messageIds.some((id) => typeof id !== "string" || !UUID.test(id))
       || (release.existingRuleId !== undefined
         && (typeof release.existingRuleId !== "string" || !UUID.test(release.existingRuleId)))
-      || !((HOLDING.has(release.from ?? "") && FILED.has(release.to ?? ""))
-        || (FILED.has(release.from ?? "") && HOLDING.has(release.to ?? "")))) {
+      || !((HOLDING.has(release.from ?? "") && (FILED.has(release.to ?? "") || release.to === GATE))
+        || (FILED.has(release.from ?? "") && (HOLDING.has(release.to ?? "") || release.to === GATE))
+        || (release.from === GATE && (FILED.has(release.to ?? "") || HOLDING.has(release.to ?? ""))))) {
     throw new ServiceError("validation_failed", 400, "invalid Screener release");
   }
   return {
@@ -30,6 +32,7 @@ function readRelease(raw: unknown): ScreenerRuleRelease {
 
 type RuleEdit =
   | { ruleId: string; destination?: string; enabled?: boolean }
+  | { ruleId: string; delete: true }
   | { sender: string; destination: string };
 
 /** Book the held placements and the rule edit under a single account-bound commit. */
@@ -42,7 +45,7 @@ export async function withScreenerRuleRelease<T>(
   write: (inside: ServiceContext) => Promise<T>,
 ): Promise<T> {
   const release = readRelease(raw);
-  if (HOLDING.has(release.from)
+  if (HOLDING.has(release.from) && !("delete" in edit)
     && (edit.destination !== release.to || ("enabled" in edit && edit.enabled === false))) {
     throw new ServiceError("validation_failed", 400, "the rule and the release must name the same destination");
   }
@@ -63,8 +66,14 @@ export async function withScreenerRuleRelease<T>(
         kind: rules.kind, match: rules.match, destination: rules.destination,
         subject: rules.subjectContains, body: rules.bodyContains, enabled: rules.enabled,
       }).from(rules).where(and(eq(rules.accountId, accountId), eq(rules.id, edit.ruleId))), { mode: "update" });
-      if (!rule || rule.kind !== "sender" || !rule.enabled || rule.subject?.trim() || rule.body?.trim()
-          || canonicalDestination(rule.destination) !== release.from) {
+      const reverse = "delete" in edit;
+      const valid = reverse
+        ? rule && rule.kind === "sender" && rule.enabled && !rule.subject?.trim() && !rule.body?.trim()
+          && FILED.has(release.from) && (HOLDING.has(release.to) || release.to === GATE)
+          && canonicalDestination(rule.destination) === release.from
+        : rule && rule.kind === "sender" && rule.enabled && !rule.subject?.trim() && !rule.body?.trim()
+          && canonicalDestination(rule.destination) === release.from;
+      if (!valid) {
         throw new ServiceError("conflict", 409, "the sender rule has changed");
       }
       sender = ruleMatchKey(rule.match);

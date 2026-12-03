@@ -85,8 +85,8 @@ export const EXEMPT: Record<string, Exemption[]> = {
   ],
   "packages/ui/src/theme/ThemeProvider.tsx": [
     { text: "(prefers-color-scheme: dark)", why: "a media query the browser evaluates" },
-    { text: "if(f!==\"paper\"&&f!==\"ohmarchy\")f=(/Linux/.test(navigator.platform||\"\")&&!/Android|CrOS/.test(navigator.userAgent||\"\"))?\"ohmarchy\":\"paper\";", why: "the same script, the platform default" },
-    { text: "if(f===\"ohmarchy\")try{document.documentElement.dataset.face=\"ohmarchy\"}catch(e){}", why: "the same script, the face stamp" },
+    { text: "if(f!==\"paper\"&&f!==\"mono\")f=(/Linux/.test(navigator.platform||\"\")&&!/Android|CrOS/.test(navigator.userAgent||\"\"))?\"mono\":\"paper\";", why: "the same script, the platform default" },
+    { text: "if(f===\"mono\")try{document.documentElement.dataset.face=\"mono\"}catch(e){}", why: "the same script, the face stamp" },
     { text: "var l=null;try{l=localStorage.getItem({})}catch(e){}", why: "the same script, the layout read" },
     { text: "if(l===\"zero\")try{document.documentElement.dataset.layout=\"zero\"}catch(e){}})()", why: "the same script, the layout stamp and its close" },
   ],
@@ -133,12 +133,12 @@ export const EXEMPT: Record<string, Exemption[]> = {
   "packages/ui/src/calendar/Letter/TodayList.tsx": [
     { text: "--oh-today-hot-pl", why: "a CSS custom property's name — the calendar's colour inside mail, paper light, set as a style" },
     { text: "--oh-today-hot-pd", why: "the same, paper dark" },
-    { text: "--oh-today-hot-ol", why: "the same, ohmarchy light" },
-    { text: "--oh-today-hot-od", why: "the same, ohmarchy dark" },
+    { text: "--oh-today-hot-ol", why: "the same, mono light" },
+    { text: "--oh-today-hot-od", why: "the same, mono dark" },
     { text: "--oh-today-ink-pl", why: "a CSS custom property's name — the ink on the calendar's colour, paper light, set as a style" },
     { text: "--oh-today-ink-pd", why: "the same, paper dark" },
-    { text: "--oh-today-ink-ol", why: "the same, ohmarchy light" },
-    { text: "--oh-today-ink-od", why: "the same, ohmarchy dark" },
+    { text: "--oh-today-ink-ol", why: "the same, mono light" },
+    { text: "--oh-today-ink-od", why: "the same, mono dark" },
   ],
   "packages/ui/src/mail/Shell/Sheet.tsx": [
     { text: "[data-reading-scroll]", why: "a CSS selector — `querySelector` finds the box a reading column's sheets scroll in, for a part that does not draw the column" },

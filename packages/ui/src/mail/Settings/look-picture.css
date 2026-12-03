@@ -158,14 +158,14 @@
     color: var(--av-open-fg);
   }
 
-  /* Ohmarchy: its circle tinted into the sheet, a smaller square dot, the time in the third ink at rest. */
-  .oh-lookpic[data-face="ohmarchy"] {
+  /* Mono: its circle tinted into the sheet, a smaller square dot, the time in the third ink at rest. */
+  .oh-lookpic[data-face="mono"] {
     --oh-lookpic-dot: 8px;
     --oh-lookpic-dot-at: -4px;
     --oh-lookpic-time: var(--ink3);
   }
 
-  .oh-lookpic[data-face="ohmarchy"] .oh-lookpic-circle {
+  .oh-lookpic[data-face="mono"] .oh-lookpic-circle {
     background: color-mix(in oklch, var(--oh-hue-tint) 14%, var(--sheet));
   }
 }

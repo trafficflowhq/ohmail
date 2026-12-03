@@ -13,7 +13,7 @@ import { fakeAddress, fakeAppearance, fakeWindow } from "../../../packages/app/t
 
 const query = new URLSearchParams(location.search);
 const locale = query.has("recipients") ? "de" : "en";
-const face = query.get("face") === "ohmarchy" ? "ohmarchy" : "paper";
+const face = query.get("face") === "mono" ? "mono" : "paper";
 const scheme = query.get("scheme") === "light" ? "light" : "dark";
 const look = { face, scheme } as const;
 document.documentElement.dataset.face = face;

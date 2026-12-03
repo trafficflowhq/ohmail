@@ -26,8 +26,8 @@ function useMenuSummary(id: SettingsPaneId): PaneSummary | null {
   const t = textOf("settings");
   if (id === "general") {
     const face = theme
-      ? theme.face === "ohmarchy"
-        ? t("faceOhmarchy")
+      ? theme.face === "mono"
+        ? t("faceMono")
         : textOf("settingsMenu")("faceOh")
       : undefined;
     const mode =

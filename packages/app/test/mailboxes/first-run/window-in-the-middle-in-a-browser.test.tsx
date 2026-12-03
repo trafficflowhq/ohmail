@@ -1,5 +1,5 @@
 /**
- * THE FIRST RUN'S PAGE IN OHMARCHY STANDS IN THE MIDDLE OF THE WINDOW. Ohmarchy draws a page as a window of its own
+ * THE FIRST RUN'S PAGE IN MONO STANDS IN THE MIDDLE OF THE WINDOW. Mono draws a page as a window of its own
  * measure (the kit's Page sets 720 wide, 1120 with two columns); the stage that holds it puts it in the middle, as the
  * doors' stage does. The first run once drew it in the top left corner of the window, the rest of the window empty.
  * Laid out in Chromium under every sheet the product page loads and the first run's own.
@@ -21,7 +21,7 @@ afterAll(async () => {
 
 const OWN = ["packages/app/src/mailboxes/first-run/placement.css"];
 
-async function placed(face: "paper" | "ohmarchy", columns: 1 | 2) {
+async function placed(face: "paper" | "mono", columns: 1 | 2) {
   const html = renderToStaticMarkup(
     <div className="oh-root" style={{ position: "fixed", inset: 0 }}>
       <Stage open label="Setup">
@@ -59,9 +59,9 @@ async function placed(face: "paper" | "ohmarchy", columns: 1 | 2) {
 
 describe("the first run's page", () => {
   it.each([1, 2] as const)(
-    "in Ohmarchy on a desktop, %i column(s), stands in the middle of the window",
+    "in Mono on a desktop, %i column(s), stands in the middle of the window",
     async (columns) => {
-      const at = await placed("ohmarchy", columns);
+      const at = await placed("mono", columns);
       expect(at.width).toBe(columns === 2 ? 1120 : 720);
       expect(Math.abs(at.left - at.right)).toBeLessThanOrEqual(1);
       expect(Math.abs(at.top - at.bottom)).toBeLessThanOrEqual(1);

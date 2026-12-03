@@ -214,7 +214,7 @@ for (const { width, height, zoom, face, modes } of [
   { width: 1440, height: 900, modes: ["reply", "reply-all", "forward", "new"] },
   { width: 390, height: 844, modes: ["reply", "reply-all", "forward", "new"] },
   { width: 390, height: 500, modes: ["forward", "new"] },
-  ...["paper", "ohmarchy"].map((face) => ({ width: 1440, height: 700, zoom: "1.5", face, modes: ["reply"] })),
+  ...["paper", "mono"].map((face) => ({ width: 1440, height: 700, zoom: "1.5", face, modes: ["reply"] })),
 ].map((config) => ({ zoom: "1", face: "paper", ...config }))) {
   for (const mode of modes) {
     it(`keeps the writing tools and caret visible in a long ${mode} at ${width}x${height} on ${face}`, async () => {

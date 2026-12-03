@@ -28,7 +28,7 @@ const said = (rows: { where: string; token: string; kind: string }[]) => rows.ma
 
 /** A product of two tokens and one icon, and the sheet that says the same. */
 const small = () => {
-  const perFace = <T,>(v: T) => ({ paper: structuredClone(v), ohmarchy: structuredClone(v) });
+  const perFace = <T,>(v: T) => ({ paper: structuredClone(v), mono: structuredClone(v) });
   const face = { light: { ink: "#12100E", row: "calc(72px + 16px)", "ico-w": "1.8", "ico-cap": "round", "ico-join": "round" } };
   const stroke = { width: 1.8, cap: "round", join: "round" };
   return {
@@ -90,13 +90,13 @@ describe("the comparison", () => {
   it("reports a value that differs, a token only one side has, and an icon redrawn", () => {
     const inputs = small();
     inputs.sheet.faces.paper.light.ink = "#000000";
-    (inputs.sheet.faces.ohmarchy.light as Record<string, unknown>).fresh = "1px";
+    (inputs.sheet.faces.mono.light as Record<string, unknown>).fresh = "1px";
     inputs.sheet.motion.slick.tokens["d-move"] = { value: "300ms", as: "calc(300ms * var(--m-time))" };
     inputs.sheetIcons.icons[0].svg = '<path d="M4 4h12"/>';
     inputs.sheetIcons.icons.push({ name: "reply", svg: '<path d="M1 1"/>' });
     expect(said(compare(inputs).open)).toEqual([
       "faces.paper.light ink differs",
-      "faces.ohmarchy.light fresh sheet-only",
+      "faces.mono.light fresh sheet-only",
       "motion.slick d-move differs",
       "icons send differs",
       "icons reply sheet-only",
@@ -195,9 +195,9 @@ describe("the comparison", () => {
   it("takes a declared whole part for that part alone, never for a token of a part both have", () => {
     const inputs = small();
     (inputs.sheet as Record<string, unknown>).accents = { plum: {} };
-    (inputs.sheet.faces.ohmarchy.light as Record<string, unknown>).fresh = "1px";
+    (inputs.sheet.faces.mono.light as Record<string, unknown>).fresh = "1px";
     inputs.declared.push(...readDeclared(["accents.*", "readSquare.*", "faces.*"].map((where) => `${where}\t*\tsheet-only\tleft out`).join("\n")));
-    expect(said(compare(inputs).open)).toEqual(["faces.ohmarchy.light fresh sheet-only", "faces.* * stale-declared"]);
+    expect(said(compare(inputs).open)).toEqual(["faces.mono.light fresh sheet-only", "faces.* * stale-declared"]);
   });
 });
 

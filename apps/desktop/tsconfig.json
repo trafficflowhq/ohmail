@@ -62,6 +62,8 @@
       "@tiptap/pm/view": ["./node_modules/@tiptap/pm/view"],
       "@tiptap/pm/history": ["./node_modules/@tiptap/pm/history"],
       "@ohmail/tokens/omarchy-rule": ["../../packages/tokens/omarchy/rule.ts"],
+      "@ohmail/tokens/mono-palettes": ["../../packages/tokens/src/design/mono-palettes.ts"],
+      "@ohmail/tokens/mono-palette-sets": ["../../packages/tokens/src/design/mono-palette-sets.ts"],
       "@ohmail/tokens/design": ["../../packages/tokens/src/design/tokens.ts"],
       "@ohmail/tokens": ["../../packages/tokens/src/index.ts"],
       "@ohmail/testing/adapter": ["../../packages/testing/src/adapter.ts"],

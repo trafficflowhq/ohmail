@@ -60,7 +60,7 @@ it("opens a server-confirmed mailbox in its saved face while consent is still pe
   const fetch = globalThis.fetch;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
     String(input).endsWith("/consent") ? new Promise<Response>(() => {}) : fetch(input, init));
-  localStorage.setItem("ohmail.face.account", "ohmarchy");
+  localStorage.setItem("ohmail.face.account", "mono");
   localStorage.setItem("ohmail.face.account.owner", ACCOUNT);
   const firstContent: (string | undefined)[] = [];
   const observer = new MutationObserver(() => {
@@ -76,7 +76,7 @@ it("opens a server-confirmed mailbox in its saved face while consent is still pe
       </NextIntlClientProvider>,
     );
     await tick(1_000);
-    expect(firstContent).toEqual(["ohmarchy"]);
+    expect(firstContent).toEqual(["mono"]);
   } finally {
     observer.disconnect();
   }

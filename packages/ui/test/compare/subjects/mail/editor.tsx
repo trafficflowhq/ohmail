@@ -105,11 +105,11 @@ const letter = (look: Look, more: Partial<ComposerProps> & { head: ReactNode }):
   };
 };
 
-/** How tall the reading column stands in ohmarchy beside the phone, where a new message's text fills it. */
+/** How tall the reading column stands in mono beside the phone, where a new message's text fills it. */
 const COLUMN: Partial<Record<Look["device"], number>> = { desktop: 772, fold: 653, foldl: 545 };
 /** A new message alone in its column: the column lays its sheets out as a column. */
 const column = (look: Look, node: ReactNode) => {
-  const tall = look.face === "ohmarchy" ? COLUMN[look.device] : undefined;
+  const tall = look.face === "mono" ? COLUMN[look.device] : undefined;
   return tall ? <div style={{ display: "flex", flexDirection: "column", height: tall }}>{node}</div> : node;
 };
 

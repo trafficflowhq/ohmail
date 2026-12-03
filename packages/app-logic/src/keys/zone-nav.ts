@@ -157,7 +157,7 @@ function railHidden(): boolean {
 }
 
 /**
- * THE DRAWER SUMMON — `h` keeps its one meaning (OHMARCHY-PLAN §12: "toward the rail", which where the rail is a
+ * THE DRAWER SUMMON — `h` keeps its one meaning (MONO-PLAN §12: "toward the rail", which where the rail is a
  * drawer means drawer-in). Below 1024px the full rail is a summoned drawer in both layouts (classic's ≡; zero's ribbon,
  * off canvas under 392px), so "step into the rail" where the full rail is not standing means SUMMON it, not focus a
  * translated button nobody can see. A module-level seam the shell registers (`shell-keys.tsx`); with none registered
@@ -206,13 +206,13 @@ export function useZoneIs(z: Zone): boolean {
 }
 
 /**
- * FOCUS-BORDER-AS-CURSOR, THE MECHANISM (ohmarchy Phase 1) — the derived zone, REFLECTED ONTO THE DOCUMENT so CSS can
+ * FOCUS-BORDER-AS-CURSOR, THE MECHANISM (mono Phase 1) — the derived zone, REFLECTED ONTO THE DOCUMENT so CSS can
  * paint which tile the keys land in. The deep prototype does exactly this (`document.documentElement.dataset.tile`),
  * and the shipping shell adopts the same surface: `:root[data-zone="rail"|"list"|"reader"|"none"]`. `data-zone` is
  * FOCUS STATE, not appearance — it names where the keys land, which is one fact in every theme. How LOUDLY a theme
- * paints it is the appearance side, and that rides the contract's tokens alone (OHMARCHY-CONTRACT.md: teaching
+ * paints it is the appearance side, and that rides the contract's tokens alone (MONO-CONTRACT.md: teaching
  * intensity is the `--teach` token, focus loudness `--focus-w`/`--focus-offset`, all defined in the token
- * stylesheet's face blocks) — paper's quiet reading is `zone-cursor.css`; the ohmarchy face re-resolves the same
+ * stylesheet's face blocks) — paper's quiet reading is `zone-cursor.css`; the mono face re-resolves the same
  * rules through its own token values.
  */
 
@@ -516,7 +516,7 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
 
   /**
    * Two bindings per contested chord, gated to disjoint zones, so the `?` sheet shows the label for the zone the
-   * reader is actually in — the dedup keeps the enabled one. h / l ARE THE ARROWS' LATERAL TWINS (the ohmarchy
+   * reader is actually in — the dedup keeps the enabled one. h / l ARE THE ARROWS' LATERAL TWINS (the mono
    * keymap, Phase 1): The prototype's one-table grammar reads "h / l · ← / →: move tile focus", and the letters ride
    * HERE, beside the arrows they alias, rather than in a second table — same zone gates, same handlers, so the pair
    * cannot drift. Only the LATERAL axis gets letters: j/k already walk the list from the views' own bindings (view

@@ -46,6 +46,37 @@
     align-items: center;
     gap: var(--s3);
   }
+  /* The stage's corner (`PageCorner`) at the very end of the top line: the aside keeps the right, the corner follows. */
+  .oh-page-corner {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .oh-page-top:has(> .oh-page-corner) > .oh-page-aside {
+    margin-inline-start: auto;
+  }
+  /* The parts' places when the line is a grid (a phone's, below); a row of the line ignores them. */
+  .oh-page-top > .oh-page-back {
+    grid-area: back;
+  }
+  .oh-page-top > .oh-page-aside {
+    grid-area: aside;
+    justify-self: end;
+  }
+  .oh-page-top > .oh-page-corner {
+    grid-area: corner;
+    justify-self: end;
+  }
+  /* A quiet choice in the corner: its own height where the line sets one, its reach where it is set smaller. */
+  .oh-page-corner .oh-seg[data-quiet] .oh-seg-item {
+    position: relative;
+    height: var(--oh-page-corner-h, var(--h-s));
+  }
+  .oh-page-corner .oh-seg[data-quiet] .oh-seg-item::after {
+    content: "";
+    position: absolute;
+    inset: var(--oh-page-corner-reach, 0);
+  }
   .oh-page-body {
     --oh-page-body-pad: 0 var(--oh-page-pad) var(--s7);
     --oh-page-rows: minmax(var(--oh-page-lead), auto) auto auto auto auto;
@@ -115,8 +146,8 @@
     --oh-soft: var(--soft-sheet);
     --oh-field-ground: var(--soft-sheet);
   }
-  /* ohmarchy's page is a window in the sheet's tone: a field on it is boxed in the soft sheet's, as on a sheet. */
-  :root[data-face="ohmarchy"] .oh-page {
+  /* mono's page is a window in the sheet's tone: a field on it is boxed in the soft sheet's, as on a sheet. */
+  :root[data-face="mono"] .oh-page {
     --oh-field-ground: var(--soft-sheet);
   }
   .oh-page-line {
@@ -216,6 +247,24 @@
     --oh-page-lead: 0px;
     --oh-page-top: 52px;
   }
+  /*
+   * ON A PHONE THE LINE HAS ROOM BESIDE THE WAY BACK FOR ONE THING, NOT TWO: a corner stands under an aside that holds
+   * only quiet things (the steps), smaller, in the line's own height. Its choices reach a finger's size over the steps
+   * above them. An aside with a control of its own (a menu, a link) keeps the corner beside it, in one row.
+   */
+  :root[data-device="phone"]
+    .oh-page-top:has(> .oh-page-corner):has(> .oh-page-aside:not(:empty)):not(
+      :has(> .oh-page-aside :is(.oh-button, .oh-control, [href]))
+    ) {
+    --oh-page-corner-h: var(--s5);
+    --oh-page-corner-reach: calc(var(--s3) * -1) calc(var(--s1) * -1) calc(var(--s2) * -1);
+    display: grid;
+    grid-template:
+      "back aside" auto
+      "back corner" auto / minmax(0, 1fr) auto;
+    align-content: center;
+    gap: var(--s1) var(--s4);
+  }
   :root[data-device="phone"] .oh-page-body {
     --oh-page-body-pad: 0 var(--oh-page-pad);
     --oh-page-rows: auto auto auto auto minmax(var(--s5), 1fr) auto;
@@ -273,12 +322,12 @@
     flex: 1 1 100%;
   }
 
-  /* ohmarchy: a window of its own measure in the middle, ringed. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-page {
+  /* mono: a window of its own measure in the middle, ringed. */
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-page {
     --oh-page-ring: 0 0 0 var(--ringw) var(--focus);
     box-shadow: var(--oh-page-ring);
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page {
+  :root[data-face="mono"][data-device="desktop"] .oh-page {
     --oh-page-pad: var(--s6);
     --oh-page-lead: 0px;
     width: min(100%, 720px);
@@ -286,10 +335,10 @@
     min-height: 420px;
     max-height: 100%;
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page[data-columns="2"] {
+  :root[data-face="mono"][data-device="desktop"] .oh-page[data-columns="2"] {
     width: min(100%, 1120px);
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page-say > .oh-sentence {
+  :root[data-face="mono"][data-device="desktop"] .oh-page-say > .oh-sentence {
     max-width: none;
     text-wrap: wrap;
   }
@@ -299,7 +348,7 @@
     --oh-page-lead: 96px;
   }
 
-  :root[data-device="fold"][data-face="ohmarchy"] .oh-page[data-fold-inset] {
+  :root[data-device="fold"][data-face="mono"] .oh-page[data-fold-inset] {
     width: calc(100% - var(--s3) * 2);
     height: calc(100% - var(--s3) * 2);
   }
@@ -397,8 +446,8 @@
   .oh-page[data-list-below] .oh-page-acts {
     margin-top: var(--s4);
   }
-  /* ohmarchy's window of its own measure stands in the middle of the window, as its other pages do. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page[data-list-below] {
+  /* mono's window of its own measure stands in the middle of the window, as its other pages do. */
+  :root[data-face="mono"][data-device="desktop"] .oh-page[data-list-below] {
     margin-inline: auto;
   }
   :root[data-device="phone"] .oh-page[data-list-below] {

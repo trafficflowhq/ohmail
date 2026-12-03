@@ -266,9 +266,17 @@ describe("a Reply Run step is discharged by a DELIVERED reply, or not at all", (
       .toBe(stepSubject);
     expect(progress()).toBe(stepProgress);
 
-    // The words are still on screen…
+    // The words are still on screen: from the press on the reply is a message of the thread, which says it was not
+    // sent and keeps the sentence as it was written…
+    expect(
+      reading().getByRole("textbox", { name: messages.write.out.text }).textContent,
+      "the typed reply was discarded by a failed send",
+    ).toContain(TYPED);
+    // …and its Edit puts it back in the editor.
     // The DOCUMENT'S text — `.value` on a `contenteditable` is `undefined`, which would read
     // as "the reply was discarded" in the very assertion checking that it was not.
+    await act(async () => { reading().getByRole("button", { name: messages.write.status.edit }).click(); });
+    await waitFor(() => editor() !== null, "the reply editor again");
     expect(editorOf(editor()!).getText(), "the typed reply was discarded by a failed send")
       .toBe(TYPED);
     // …and in the per-message scratch buffer, so a reload does not lose them either.

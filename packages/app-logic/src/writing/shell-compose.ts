@@ -24,6 +24,7 @@ import {
   forwardPress,
   forwardSubject,
   MutationRejectedError,
+  isOwnOutbound,
   isProtectedMessage,
   pressVerdict,
   replySubject,
@@ -37,6 +38,7 @@ import {
   type OhmailEngine,
   type SendAndDonePlan,
   type TriagePileEntry,
+  type WaitingSend as AskingSend,
 } from "@ohmail/client-engine";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftOverCeiling, repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
@@ -122,6 +124,7 @@ import {
   replyDockState,
   replyLanesOf,
   SEND_IN_FLIGHT_PHASES,
+  sendKeyOf,
   sendLockOwed,
   sendPendingInDurableOutbox,
   sendPendingInOutbox,
@@ -132,6 +135,7 @@ import {
   useMailSend,
   writeReplyDraft,
   writeReplyMeta,
+  type CancelSaid,
   type LaneEnvelope,
   type LanePromotionPlan,
   type OutcomeDetail,
@@ -267,6 +271,46 @@ function laneWordsAfterRow(
 }
 
 /** A send from the row its lane's refused send left (`replyRows`), or the send as built. */
+/** How long a delivered message says "Sent" in the thread before the conversation's own copy takes its place. */
+export const SENT_CARD_MS = 2_400;
+
+/**
+ * A send as it was pressed, for the thread to draw: its words as their editor held them (the signature is sealed
+ * into what goes, not drawn here), who it goes to, and when it was pressed.
+ */
+export interface OutgoingPress {
+  /** `Date.now()` at the press. */
+  readonly at: number;
+  readonly body: string;
+  readonly html: string | null;
+  readonly subject: string | null;
+  readonly to: readonly EmailAddress[];
+  readonly cc: readonly EmailAddress[];
+  readonly mailboxId: string | null;
+  /** `Date.now()` at the confirmation; absent until it is delivered. */
+  readonly sentAt?: number;
+}
+
+/** {@link OutgoingPress} with what its send says now. */
+export interface OutgoingSend extends OutgoingPress {
+  readonly lane: string;
+  readonly send: SendState;
+}
+
+/** A mail server's clock may run a little behind the device's. */
+const COPY_SKEW_MS = 5_000;
+
+/**
+ * THE CONVERSATION'S OWN COPY OF A MESSAGE STILL DRAWN AS ON ITS WAY: the account's own mail in it, dated from the
+ * press on. While the message on its way stands in the thread (it says "Sent" for a moment after it went), its copy
+ * is not drawn beside it: one message, never two.
+ */
+export function copiesOfPressed(messages: readonly EngineMessage[], pressedAt: number): string[] {
+  return messages
+    .filter((m) => isOwnOutbound(m) && m.date != null && Date.parse(m.date) >= pressedAt - COPY_SKEW_MS)
+    .map((m) => m.id);
+}
+
 function withLaneRow(row: string | null, base: string | null, m: MailSendMutation): MailSendMutation {
   return row === null ? m : { ...m, draftId: row, ...(base !== null ? { ifContentRevision: base } : {}) };
 }
@@ -338,6 +382,11 @@ export interface ShellComposeInput {
    * Absent: never, and every send waits in its editor as before.
    */
   mayHandOffFor?: (mailboxId: string | null) => boolean;
+  /**
+   * UNDO SEND: how long a Send pressed here waits before it goes (`UNDO_SEND_MS`), with Undo to take it
+   * back. Absent: none, and a send goes at once. A send with a time (Send later) never waits.
+   */
+  undoSendMs?: number;
   /** Whose compose, reply and send keys these are: the shell's storage scope, read once as it mounts. */
   scope: StorageScope;
 }
@@ -348,7 +397,7 @@ export type ShellCompose = ReturnType<typeof useShellCompose>;
 export function useShellCompose({
   engine, reader, t, words, toast, attachmentLimit, draftReplyWire, route, isComposeVisible, go, draftsAvailable = true, showLetter, openWithReply, consent, facts, mailboxes,
   drafts, ownAddresses, fallbackMailboxId, replyTo, setReplyTo, fr, setFr, setFrDone, setFrValues,
-  mailtoDraft, onMailtoDraftSeeded, presented, mutateAndReport: dispatchFiling, toastWithUndo, mayHandOffFor, scope,
+  mailtoDraft, onMailtoDraftSeeded, presented, mutateAndReport: dispatchFiling, toastWithUndo, mayHandOffFor, undoSendMs, scope,
 }: ShellComposeInput) {
   // Draft replies can outlive this frame. A replaced engine gets a new owner even in the same account.
   const draftFrame = useRef<{
@@ -413,6 +462,66 @@ export function useShellCompose({
    * for its files, which no row stores.
    */
   const handedPress = useRef(new Map<string, { m: MailSendMutation; row: string | null }>());
+  /**
+   * THE MESSAGE ON ITS WAY, per lane, as it was pressed: what the thread draws as a message of its own from the
+   * press on (`OutgoingSend`), while its send waits, goes, and for a moment after it went. A send that was not
+   * delivered keeps it until the person edits or sends again. Drawn only while the lane's send says something
+   * ({@link outgoingOf}); a lane that fell idle any other way drops it there.
+   */
+  const [outgoing, setOutgoing] = useState<Readonly<Record<string, OutgoingPress>>>({});
+  const sentCards = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const dropOutgoing = useStableCallback((lane: string) => {
+    const timer = sentCards.current.get(lane);
+    if (timer !== undefined) clearTimeout(timer);
+    sentCards.current.delete(lane);
+    setOutgoing((was) => {
+      if (!(lane in was)) return was;
+      const { [lane]: _gone, ...rest } = was;
+      return rest;
+    });
+  });
+  const noteOutgoing = useStableCallback((
+    lane: string, m: MailSendMutation, parent: EngineMessage | null, written: RichValue,
+  ) => {
+    if (undoSendMs === undefined || m.sendAt) return;
+    const timer = sentCards.current.get(lane);
+    if (timer !== undefined) clearTimeout(timer);
+    sentCards.current.delete(lane);
+    const press: OutgoingPress = {
+      // The words as their editor holds them: the message is drawn as it was written, line for line.
+      at: Date.now(), body: written.text, html: written.html === "" ? null : written.html, subject: m.subject ?? null,
+      to: m.to ?? (parent && m.inReplyTo !== null ? [parent.from] : []), cc: m.cc ?? [],
+      mailboxId: m.mailboxId ?? parent?.mailboxId ?? null,
+    };
+    setOutgoing((was) => ({ ...was, [lane]: press }));
+  });
+  /**
+   * A DOOR OPENS THE LANE'S EDITOR (Reply, Forward, a Drafts row, a report's Open): a message of the thread whose
+   * send has ended gives the editor its place. One that went still said so there, and the next reply takes its
+   * place at once; one that was not sent, or is not confirmed, is the words in their editor again, with what
+   * happened over them. A send still on its way, or waiting, keeps its message.
+   */
+  const leaveThread = useStableCallback((lane: string) => {
+    const press = outgoing[lane];
+    if (press === undefined) return;
+    const phase = mailSend.stateOf(lane).phase;
+    if (press.sentAt !== undefined || phase === "failed" || phase === "unverified") dropOutgoing(lane);
+  });
+  /** Delivered: the message says so for a moment, then the conversation's own copy stands in its place. */
+  const outgoingSent = useStableCallback((lane: string) => {
+    if (!(lane in outgoing)) return;
+    setOutgoing((was) => (lane in was ? { ...was, [lane]: { ...was[lane]!, sentAt: Date.now() } } : was));
+    const old = sentCards.current.get(lane);
+    if (old !== undefined) clearTimeout(old);
+    sentCards.current.set(lane, setTimeout(() => dropOutgoing(lane), SENT_CARD_MS));
+  });
+  useEffect(() => {
+    const timers = sentCards.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
   /**
    * THE ONE RESTORE: what a dock opening on `id` in `mode` gets back from its lane's handed-off press,
    * or `null`. Body, subject and signature are the lane's scratch, so the signature is never doubled;
@@ -783,6 +892,7 @@ export function useShellCompose({
     const open = (body: RichValue): void => {
       // The mode travels with the open, never separately: a Reply press while a reply-all
       // editor is up on the same message is an explicit narrowing, and vice versa.
+      leaveThread(messageId);
       setReplyAll(all);
       setReplyMode("reply");
       setReplyTo(messageId);
@@ -929,6 +1039,7 @@ export function useShellCompose({
       setForwardGate(press.ask === null && held != null
         ? null
         : { id: messageId, ask: press.ask ?? "sensitive", confirmed: press.ask === null, seed: held ? null : m });
+      leaveThread(inlineForwardKey(messageId));
       setReplyAll(false);
       setReplyMode("forward");
       setReplyTo(messageId);
@@ -1010,6 +1121,147 @@ export function useShellCompose({
     })();
   });
 
+  /** What an Undo that took nothing back says: the same sentences a Cancel says there. */
+  const sayUndoRefused = (said: CancelSaid): void => {
+    if (said === "already_sent") toast(t("compose.cancelAlreadySent"));
+    else if (said === "elsewhere") toast(t("compose.cancelElsewhere"));
+    else if (said === "unknown") toast(t("compose.cancelUnknown"));
+    else if (said === "unreachable") toast(t("compose.cancelUnreachable"));
+  };
+  /**
+   * UNDO SEND on the reply or forward to this letter, inside its window: the send is taken back with
+   * nothing sent, and the reply stands as it was written, its words a draft to keep again in the row
+   * the send named or made. The dock is not closed: Undo returns the person to their text.
+   */
+  const undoReplySend = useStableCallback((messageId: string) => {
+    const forward = replyToRef.current === messageId && replyModeRef.current === "forward";
+    const lane = forward ? inlineForwardKey(messageId) : messageId;
+    // The row the send names or made, read before the Undo ends it (`closeReply`'s rule).
+    const made = standingSendRow(engine, lane);
+    void (async () => {
+      const said = await mailSend.undo(lane);
+      if (said !== "close") { sayUndoRefused(said); return; }
+      if (made != null) takeWithdrawnRow(lane, made);
+      replyAutosave.notSent(lane);
+      replyAutosave.cancelled(lane);
+      handedPress.current.delete(lane);
+      dropOutgoing(lane);
+      // The reply is where the person was: open on that letter, its words as they were written.
+      if (replyToRef.current !== messageId) {
+        if (forward) openForward(messageId);
+        else openReply(messageId, replyAll);
+      }
+    })();
+  });
+  /** UNDO SEND on the new letter: taken back inside its window, the letter as it was written. */
+  const undoComposeSend = useStableCallback(() => {
+    void (async () => {
+      const said = await mailSend.undo(COMPOSE_SEND_KEY);
+      if (said !== "close") { sayUndoRefused(said); return; }
+      handedPress.current.delete(COMPOSE_SEND_KEY);
+      autosave.notSent();
+      dropOutgoing(COMPOSE_SEND_KEY);
+    })();
+  });
+  /**
+   * EDIT, on a message that was not sent (or waits offline): the message leaves the thread and its words stand in
+   * their editor again. A send that only waits is taken back first, as Undo takes it: only a send the engine took
+   * back gives its words back, and one that may have left stays, and says so.
+   */
+  const editOutgoing = useStableCallback((lane: string) => {
+    const phase = mailSend.stateOf(lane).phase;
+    // The row the waiting send names or made, read before the Cancel ends it (`closeReply`'s rule).
+    const made = phase === "queued" && lane !== COMPOSE_SEND_KEY ? standingSendRow(engine, lane) : undefined;
+    void (async () => {
+      if (phase === "queued") {
+        const said = await mailSend.takeBack(lane);
+        if (said !== "close") { sayUndoRefused(said); return; }
+        if (lane === COMPOSE_SEND_KEY) autosave.notSent();
+        else {
+          // Its words are a draft again in that row, never a second one beside it.
+          if (made != null) takeWithdrawnRow(lane, made);
+          replyAutosave.notSent(lane);
+          replyAutosave.cancelled(lane);
+        }
+        handedPress.current.delete(lane);
+      } else if (phase === "sending" || phase === "sent") return;
+      dropOutgoing(lane);
+      if (lane === COMPOSE_SEND_KEY) return;
+      const forward = lane.startsWith("fwd:");
+      const messageId = forward ? lane.slice("fwd:".length) : lane;
+      if (replyToRef.current !== messageId || (replyModeRef.current === "forward") !== forward) {
+        if (forward) openForward(messageId);
+        else openReply(messageId, replyAll);
+      }
+    })();
+  });
+  /** The page is being left while this lane's send waits out its window: it goes now. */
+  const sendOutgoingNow = useStableCallback((lane: string) => mailSend.sendNow(lane));
+  /**
+   * A SEND THAT ASKS FIRST (the engine's `asks`: it never left its undo window's hold, and its press is too old to
+   * go by itself) has three answers. SEND: it goes now, once, under its key, and its ending is said as any waiting
+   * send's is. EDIT: it is taken back as an Undo takes one (only a send the engine took back gives its words back)
+   * and its words stand in their editor again: the reply or forward under its letter, the new letter in the
+   * composer or from its row. DISCARD: taken back, and its words go with it, through the Drafts list's own discard
+   * where it has a row there.
+   */
+  const sendAsking = useStableCallback((key: string) => { void mailSend.sendAsked(key); });
+  /** The lane an asking send was pressed on: its press's own record, else what its message says. */
+  const askingLane = (w: AskingSend): string =>
+    recordForEndedSend(w.key, scope)?.lane ?? sendKeyOf(w.mutation as unknown as MailSendMutation);
+  const editAsking = useStableCallback((w: AskingSend) => {
+    const lane = askingLane(w);
+    const m = w.mutation as unknown as MailSendMutation;
+    // Read before the take-back ends them: the row the send names or made, and whether the composer holds this letter.
+    const made = lane === COMPOSE_SEND_KEY ? undefined : standingSendRow(engine, lane);
+    const inComposer = lane === COMPOSE_SEND_KEY && mailSend.pressHere(lane)
+      && (mailSend.restoredPending(lane) || mailSend.stateOf(lane).phase === "queued");
+    void (async () => {
+      const said = await mailSend.withdrawKey(w.key, true);
+      if (said !== "close") { sayUndoRefused(said); return; }
+      handedPress.current.delete(lane);
+      dropOutgoing(lane);
+      if (lane !== COMPOSE_SEND_KEY) {
+        // Its words are a draft again in that row, never a second one beside it (`editOutgoing`'s rule).
+        if (made != null) takeWithdrawnRow(lane, made);
+        replyAutosave.notSent(lane);
+        replyAutosave.cancelled(lane);
+        openNotSent(lane, undefined, m, true);
+        return;
+      }
+      autosave.notSent();
+      if (inComposer) { go("compose"); return; }
+      const row = drafts.find((d) => d.id === (w.draftId ?? m.draftId));
+      if (row !== undefined && !composerHoldsOther(row.id)) openDraft(row, m.attachments);
+      else go("drafts");
+    })();
+  });
+  const discardAsking = useStableCallback((w: AskingSend) => {
+    const listed = w.draftId ?? w.paintId;
+    if (listed !== null) { void discardDraft(listed); return; }
+    const lane = askingLane(w);
+    void (async () => {
+      const said = await mailSend.withdrawKey(w.key, true);
+      if (said !== "close") { sayUndoRefused(said); return; }
+      // Words alone, in no row: a reply's are forgotten with its send, as its own Discard forgets them.
+      if (lane !== COMPOSE_SEND_KEY) {
+        replyAutosave.forget(lane);
+        clearReplyLane(lane, scope);
+      }
+      toast(t("drafts.discardedNotSent"));
+    })();
+  });
+  /** The message on its way on this lane, with what its send says; null: none is drawn. */
+  const outgoingOf = useStableCallback((lane: string): OutgoingSend | null => {
+    const press = outgoing[lane];
+    if (press === undefined) return null;
+    // The composer holds another letter now: that press is not the letter on screen, and shows nothing over it.
+    if (lane === COMPOSE_SEND_KEY && !mailSend.pressHere(lane)) return null;
+    if (press.sentAt !== undefined) return { ...press, lane, send: { phase: "sent" } };
+    const send = mailSend.stateOf(lane);
+    return send.phase === "idle" || send.phase === "duplicate" ? null : { ...press, lane, send };
+  });
+
   /**
    * Reply is a toggle on the verbs that say "Reply" — the pill and `r`/`⇧R`.
    * Pressing the verb that opened the editor closes it; the draft survives,
@@ -1023,6 +1275,12 @@ export function useShellCompose({
     // The MODE is part of the editor's identity: Reply pressed while the FORWARD dock is up on
     // the same message is a switch to the reply, not a close — only the same verb on the same
     // message in the same mode toggles.
+    if (replyTo === messageId && replyMode === "reply" && outgoing[messageId] !== undefined) {
+      // The reply this letter has open is the message in the thread. Not sent, Reply is the way back to its words
+      // (its Edit); on its way, waiting or not confirmed it stays as it is, and nothing is opened over its send.
+      if (mailSend.stateOf(messageId).phase === "failed") editOutgoing(messageId);
+      return;
+    }
     if (replyTo === messageId && replyAll === all && replyMode === "reply") {
       setReplyTo(null);
       return;
@@ -1421,6 +1679,7 @@ export function useShellCompose({
   ) => {
     // Delivered: nothing is owed back to a door any more.
     handedPress.current.delete(key);
+    outgoingSent(key);
     if (key === COMPOSE_SEND_KEY) {
       // A delivered letter ends its purchase. Closing the editor has its own path for keeping a proposal.
       if (aboutThisCompose && draftReply?.messageId === NEW_LETTER) draftReply.cancel();
@@ -1885,6 +2144,9 @@ export function useShellCompose({
       if (detail.line === true) markNotSentRow(key, detail.ended, leftRow);
       else sayUnshownEnding(key, detail.ended, leftRow);
     }
+    // Ended away from its thread, where the report said it: the message it was leaves the thread too, so every
+    // door back (the report's Open, Drafts, Reply) opens the words in their editor with what happened over them.
+    if (!accepted && detail?.shown === false) dropOutgoing(key);
     if (!accepted && phase === "failed") handBackLane(key);
     // The row a refusal left is the lane's own: the Drafts door to it gets the press back too.
     const owed = handedPress.current.get(key);
@@ -1892,6 +2154,7 @@ export function useShellCompose({
     // Withdrawn before the wire (a Cancel answered late, or pressed in another window): the words are a
     // draft again, in the row the send named or made, which its ending names.
     if (!accepted && phase === "idle") {
+      dropOutgoing(key);
       handedPress.current.delete(key);
       if (leftRow !== undefined && key !== COMPOSE_SEND_KEY) takeWithdrawnRow(key, leftRow.rowId);
       replyAutosave.cancelled(key);
@@ -1950,8 +2213,8 @@ export function useShellCompose({
     !draftsAvailable,
     () => composeRowRef.current(),
   );
-  const showSend = useStableCallback((lane: string, seen?: () => boolean) =>
-    mailSend.showing(lane, seen ?? (lane === COMPOSE_SEND_KEY ? composeVisible : undefined)),
+  const showSend = useStableCallback((lane: string, seen?: () => boolean, says?: "ending") =>
+    mailSend.showing(lane, seen ?? (lane === COMPOSE_SEND_KEY ? composeVisible : undefined), says),
   );
   /**
    * The body comes from REACT STATE, not from `readReplyDraft`. Private mode refuses the
@@ -2293,15 +2556,15 @@ export function useShellCompose({
       const fwdBase = fwdRow !== null ? replyBaseOf(fwdLane, fwdRow) : null;
       // The words this press sends are not saved again, and a create still in the air is undone.
       const unsealFwd = replyAutosave.seal(fwdLane);
-      const fwdHandOff = mayHandOffFor?.(from.mailboxId ?? parent.mailboxId) === true
+      // Shown in the thread from the press on (`noteOutgoing`): nothing is handed to the sidebar's foot.
+      const fwdHandOff = undoSendMs === undefined && mayHandOffFor?.(from.mailboxId ?? parent.mailboxId) === true
         ? handOffDock(fwdLane, messageId, "forward") : undefined;
       const atPress = { row: replyRows.current.get(fwdLane)?.row ?? null, seed: null };
       noteReplyPress(messageId);
-      const went = mailSend.send(
-        // The signature seals into the forward's note, and the server appends the quoted
-        // original AFTER the body it is handed (`send-service.ts`) — so the block the editor
-        // showed sits ABOVE the quoted history in what the recipient reads.
-        withLaneRow(fwdRow, fwdBase, withSignature(forwardSend(parent, {
+      // The signature seals into the forward's note, and the server appends the quoted
+      // original AFTER the body it is handed (`send-service.ts`) — so the block the editor
+      // showed sits ABOVE the quoted history in what the recipient reads.
+      const fwdPressed = withLaneRow(fwdRow, fwdBase, withSignature(forwardSend(parent, {
           clock: words.clock(),
           body: replyBody.text,
           html: replyBody.html ? replyBody.html : null,
@@ -2314,12 +2577,15 @@ export function useShellCompose({
           confirmed: fwdGate?.confirmed === true && parent.sensitivity?.no_forward === true,
           // The kept files, only once one was removed — the plan the dock's rows were drawn from.
           ...(replyForward?.wire !== undefined ? { forwardParts: replyForward.wire } : {}),
-        }), sigText, sigHtml)),
+        }), sigText, sigHtml));
+      const went = mailSend.send(
+        fwdPressed,
         withDone({
           surface: "inline" as const,
           // The row this lane holds or last wrote: one sent elsewhere refuses the press.
           heldRow: replyRows.current.get(fwdLane)?.row ?? readReplyMeta(fwdLane, scope).row?.id ?? null,
           ...(fwdHandOff ? { handOff: fwdHandOff } : {}),
+          ...(undoSendMs !== undefined ? { undoMs: undoSendMs } : {}),
         }),
       );
       // The send carries the words: a create the pause left on the outbox goes, as a reply's does.
@@ -2328,6 +2594,7 @@ export function useShellCompose({
         replyAutosave.sending(fwdLane);
         handedPress.current.delete(fwdLane);
         pressRows.current.set(fwdLane, atPress);
+        noteOutgoing(fwdLane, fwdPressed, parent, replyBody);
       } else unsealFwd();
       return;
     }
@@ -2353,12 +2620,12 @@ export function useShellCompose({
     // The text this press sends is not saved again, and a create still in the air is undone.
     const unseal = replyAutosave.seal(messageId);
     // Healthy: the dock closes once the send is on disk, and the sidebar's foot finishes it.
-    const replyHandOff = mayHandOffFor?.(from.mailboxId ?? parentMailbox) === true
+    const replyHandOff = undoSendMs === undefined && mayHandOffFor?.(from.mailboxId ?? parentMailbox) === true
       ? handOffDock(messageId, messageId, "reply") : undefined;
     const atPress = { row: replyRows.current.get(messageId)?.row ?? null, seed: replySeedDrafts.current.get(messageId) ?? null };
     // The reader brings the sent copy into view, whichever door pressed (`sent-reveal.ts`).
     noteReplyPress(messageId);
-    const went = mailSend.send(withSignature({
+    const replyPressed = withSignature<MailSendMutation>({
       kind: "mail_send",
       inReplyTo: messageId,
       // THE ROW A REFUSED SEND LEFT, when this lane took one: sent again rather than made again.
@@ -2392,9 +2659,11 @@ export function useShellCompose({
       // `In-Reply-To`/`References` from the parent row whatever the subject says.
       ...(replySubjectEdit !== null ? { subject: replySubjectEdit } : {}),
       ...replyEnvelopeOnWire(plan),
-    }, sigText, sigHtml), withDone({
+    }, sigText, sigHtml);
+    const went = mailSend.send(replyPressed, withDone({
       heldRow: heldReplyRow(messageId) ?? replyRows.current.get(messageId)?.row ?? readReplyMeta(messageId, scope).row?.id ?? null,
       ...(replyHandOff ? { handOff: replyHandOff } : {}),
+      ...(undoSendMs !== undefined ? { undoMs: undoSendMs } : {}),
     }));
     // The send carries the words and makes its own row: a create the pause left on the outbox goes.
     // A new press owes back nothing of the last; its own hand-off keeps it (`handOffDock`).
@@ -2402,6 +2671,7 @@ export function useShellCompose({
       replyAutosave.sending(messageId);
       handedPress.current.delete(messageId);
       pressRows.current.set(messageId, atPress);
+      noteOutgoing(messageId, replyPressed, parent ?? null, replyBody);
     } else {
       // Refused at the door: nothing was sent, and the lane's waiting create is still its row.
       unseal();
@@ -2844,6 +3114,7 @@ export function useShellCompose({
         return;
       }
       if (parent && !parked) {
+        leaveThread(parent.id);
         /* The lane's handed-off press comes back with its own refused row only: any other reply
            draft opened into the dock is another message, and keeps its own audience. */
         const owed = handedPress.current.get(parent.id);
@@ -3579,7 +3850,7 @@ export function useShellCompose({
     /* HEALTHY, AND NOT SEND LATER: the composer lets go once the send is on disk and the sidebar's foot
        finishes it. The form, the buffer and the session stay bound to this message until it settles.
        Its press is kept for the files a door back to its row would otherwise lose (`handedPress`). */
-    const handOff = !sendAt && mayHandOffFor?.(composeMailbox ?? null) === true
+    const handOff = !sendAt && undoSendMs === undefined && mayHandOffFor?.(composeMailbox ?? null) === true
       ? (m: MailSendMutation): void => {
         handedPress.current.set(COMPOSE_SEND_KEY, { m, row: null });
         composeHandedOff.current = true;
@@ -3591,7 +3862,10 @@ export function useShellCompose({
     const firstSave = autosave.firstSave();
     const pressed = row !== null ? { ...plan.mutation, draftId: row }
       : firstSave !== null ? { ...plan.mutation, draftCreateKey: firstSave.key, draftCreateAt: firstSave.at } : plan.mutation;
-    if (mailSend.send(withWhen(withSignature(pressed, sigText, sigHtml)), handOff ? { handOff } : undefined)) {
+    const pressOpts = { ...(handOff ? { handOff } : {}), ...(undoSendMs !== undefined ? { undoMs: undoSendMs } : {}) };
+    const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
+    if (mailSend.send(composePressed, pressOpts)) {
+      noteOutgoing(COMPOSE_SEND_KEY, composePressed, null, { text: compose.body, html: compose.html ?? "" });
       lastComposePress.current = pressed;
       autosave.sending(firstSave?.key);
       handedPress.current.delete(COMPOSE_SEND_KEY);
@@ -4051,6 +4325,14 @@ export function useShellCompose({
     detachCompose,
     detachingCompose,
     closeReply,
+    undoReplySend,
+    undoComposeSend,
+    editOutgoing,
+    sendOutgoingNow,
+    sendAsking,
+    editAsking,
+    discardAsking,
+    outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,
     composeHeldBySend,

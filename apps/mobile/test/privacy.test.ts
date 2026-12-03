@@ -299,7 +299,7 @@ const ENGINE_SEAM = new Set([
    * request is `session.bearer.fetch(`${session.profile.origin}/…`)`, so the only server it
    * can ask is the one the user paired with. It reads three fields (`foldersEnabledAt`; the
    * `signatures` map the composer's block renders from — mail 0075; and `themeFace`, the
-   * account's appearance face — OHMARCHY-PLAN.md §3a) and writes two, one axis per call:
+   * account's appearance face — MONO-PLAN.md §3a) and writes two, one axis per call:
    * `foldersEnabled` (the "Use folders" switch, FOLDERS-SPEC.md §6) and `themeFace`
    * ("apply on all devices" for the face).
    */

@@ -396,12 +396,16 @@ export function rememberOwner(accountId = ACCOUNT): void {
 async function shellModules() {
   const { CloudShell } = await import("../../app/(product)/mailbox/CloudShell.js");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
+  /* The frame's text reader, beside the intl provider as `LocaleShell` stands it, and from the same module graph as the
+     shell: a case that resets its modules re-imports the shell, and a reader imported once at the top would be another
+     instance whose provider the shell never sees. */
+  const { TextProvider } = await import("@ohmail/app/text");
   const { THEME_DOOR } = await import("../../app/shell/face-mirror.js");
   const { prepareWriting } = await import("@ohmail/app/mail");
   await prepareWriting();
   await import("../../../../packages/app/src/settings/place.js");
   await import("../../../../packages/app/src/settings/SettingsReading.js");
-  return { CloudShell, ThemeProvider, ToastHost, THEME_DOOR };
+  return { CloudShell, TextProvider, ThemeProvider, ToastHost, THEME_DOOR };
 }
 
 /**
@@ -439,7 +443,7 @@ async function mountNow(
   hydration?: { from: string; onError: (error: unknown) => void },
   page?: { edgeOwner: string; drawMail: "now" },
 ): Promise<HTMLElement> {
-  const { CloudShell, ThemeProvider, ToastHost, THEME_DOOR } = await shellModules();
+  const { CloudShell, TextProvider, ThemeProvider, ToastHost, THEME_DOOR } = await shellModules();
   caseLive();
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -449,10 +453,15 @@ async function mountNow(
     messages,
     timeZone: "UTC",
     now: new Date(ISO),
-    children: h(ThemeProvider, {
-      // The product door's persistence, through the same durable door its providers pass.
-      storage: THEME_DOOR,
-      children: h(ToastHost, { children: wrap?.(shell) ?? shell }),
+    children: h(TextProvider, {
+      locale: "en",
+      messages: messages as never,
+      timeZone: "UTC",
+      children: h(ThemeProvider, {
+        // The product door's persistence, through the same durable door its providers pass.
+        storage: THEME_DOOR,
+        children: h(ToastHost, { children: wrap?.(shell) ?? shell }),
+      }),
     }),
   });
   if (hydration !== undefined) {

@@ -109,7 +109,7 @@ describe("the rail's digits", () => {
     await page.setContent(pageOf({ html, root }));
     /* The face that prints keys on its controls, with a mouse: where an entry's own key stands at rest. */
     await page.evaluate(() => {
-      document.documentElement.dataset.face = "ohmarchy";
+      document.documentElement.dataset.face = "mono";
       document.documentElement.dataset.touch = "0";
     });
     const keys = (place: string) =>

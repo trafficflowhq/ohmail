@@ -190,6 +190,7 @@ apps/mobile/test/mail-row-swipe-surface.test.ts	source-text	reads source as text
 apps/mobile/test/mailbox-read.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/mark-all-read-live.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/message-actions.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/mono-face.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/narrow-cover-attach-hint-and-more.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/narrow-reader-and-sheets.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/network-readers-shape.test.ts	source-text	reads source as text (kt, swift, ts)	layer 2	phone-screens	
@@ -205,7 +206,6 @@ apps/mobile/test/offline-send-waits.test.ts	source-text	reads source as text (ts
 apps/mobile/test/ohbox-delete-undo-keeps-the-open-row.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/ohbox-open-row-keeps-its-place.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/ohbox-where.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/ohmarchy-face.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/organizer-session.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/organizer-state-every-phone-line.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/paired-claim-stopped-holder.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
@@ -769,6 +769,7 @@ apps/webapp/test/ohbox-where-line.test.tsx	source-text	the where-line over the O
 apps/webapp/test/ohbox/not-organizing-yet-handed.test.ts	source-text	reads source as text (tsx)	layer 2	removals	
 apps/webapp/test/ohbox/ohbox-round4.test.tsx	behaviour	a settled reply marks its parent read and the same slide moves it to Earlier	layer 2: red when a settled reply marks its parent unread	ohbox	held:apps/webapp/test/ohbox/ohbox-read-slide.test.tsx#a settled reply marks the answered message read, and the same slide carries it down
 apps/webapp/test/ohbox/ohbox-selection.test.tsx	source-text	reads source as text (css, ts, tsx)	layer 2	removals	
+apps/webapp/test/ohmarchy-offer-waits-for-a-mailbox.test.tsx	duplicate	the renamed file holds every case of this one	layer 2: every case passed in the renamed test file	removals	held:apps/webapp/test/mono-offer-waits-for-a-mailbox.test.tsx#the mono offer > is not shown while no mailbox is connected
 apps/webapp/test/onboarding-claims.test.ts	data	reads data files (reads)	none	removals	
 apps/webapp/test/onboarding.test.ts	source-text	reads source as text (ts, tsx)	layer 2	doors	
 apps/webapp/test/one-composer-per-draft.test.tsx	source-text	reads source as text (ts)	layer 2	write	
@@ -956,7 +957,7 @@ apps/webapp/test/write/letter.test.tsx	data	through apps/webapp/test/_write-1-wr
 apps/webapp/test/write/reply.test.tsx	data	through apps/webapp/test/_write-1-writing.tsx, apps/webapp/test/_write-1-send-text.ts: reads data files (json): the app's English catalogues, merged as the mail ground reads them	none	write	
 apps/webapp/test/zero-layout-purity.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/zone-links-are-anchors.test.ts	source-text	walks source files	layer 2	removals	
-apps/webapp/test/zone-ring.test.ts	source-text	reads source as text (css, mjs)	layer 2: red with the focus ring taken off the column with the keys, worn in paper, or cut by what holds the column	removals	held:packages/app/test/frame/focus-ring-in-a-browser.test.tsx#in ohmarchy, the keys in the list: the list's edge is the focus colour, and the letter wears no ring
+apps/webapp/test/zone-ring.test.ts	source-text	reads source as text (css, mjs)	layer 2: red with the focus ring taken off the column with the keys, worn in paper, or cut by what holds the column	removals	held:packages/app/test/frame/focus-ring-in-a-browser.test.tsx#in mono, the keys in the list: the list's edge is the focus colour, and the letter wears no ring
 apps/worker/test/ai-circuit-composition.test.ts	source-text	walks source files	layer 1	worker	
 apps/worker/test/ai-provider-config.test.ts	source-text	reads source as text (ts)	layer 1	worker	
 apps/worker/test/ai-usage-composition.test.ts	source-text	reads source as text (ts): the worker's source	layer 1	worker	
@@ -1402,8 +1403,9 @@ packages/tokens/test/design-not-yet-imported.test.ts	source-text	nothing imports
 packages/tokens/test/design-omarchy-slots.test.ts	data	reads data files (json)	none	tokens	
 packages/tokens/test/design-one-source.test.ts	source-text	reads source as text (css, ts)	layer 5	tokens	
 packages/tokens/test/faces-paper-purity.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	tokens	
-packages/tokens/test/ohmarchy-regeneration.test.ts	source-text	reads source as text (css, mjs)	layer 5	tokens	
-packages/tokens/test/ohmarchy-spec-identity.test.ts	source-text	reads source as text (js)	layer 5	tokens	
+packages/tokens/test/mono-palettes-regeneration.test.ts	source-text	reads source as text (ts, json, toml)	layer 5	tokens	
+packages/tokens/test/mono-regeneration.test.ts	source-text	reads source as text (css, mjs)	layer 5	tokens	
+packages/tokens/test/mono-spec-identity.test.ts	source-text	reads source as text (js)	layer 5	tokens	
 packages/tokens/test/omarchy-counterpart.test.ts	source-text	reads source as text (ts)	layer 5	tokens	
 packages/tokens/test/omarchy-mapping.test.ts	source-text	reads source as text (js)	layer 5	tokens	
 packages/tokens/test/omarchy-settings.test.ts	data	reads data files (toml)	none	tokens	

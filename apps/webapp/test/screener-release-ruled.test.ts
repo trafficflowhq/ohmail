@@ -301,10 +301,8 @@ describe("releasing a sender a RULE holds in Spam", () => {
     // The rule change waits out the Undo offer, and is written when it closes.
     expect(w.deletes, "the rule was removed before the Undo offer closed").toEqual([]);
     await tick(9000);
-    expect(w.deletes, "the holding rule was not deleted").toEqual([`rule ${SPAM_RULE}`]);
-    expect(w.patches, "back-to-Waiting retargeted a rule instead of deleting it").toEqual([]);
-    // Only the quarantined message needs a physical move to the gate; the INBOX mail presents
-    // there by the cutline the moment the sender is undecided again.
+    expect(w.deletes, "the holding rule was deleted instead of pinned").toEqual([]);
+    expect(w.patches).toEqual([`rule ${SPAM_RULE} → ${GATE}`]);
     expect(w.posts).toEqual([`move ${QUARANTINED} → ${GATE}`]);
 
     expect(rowIds(c), "the sender is still listed in Spam").not.toContain(REP);

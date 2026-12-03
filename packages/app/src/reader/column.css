@@ -23,7 +23,16 @@
   min-width: 0;
   max-width: 100%;
 }
-:root[data-face="ohmarchy"] .rd-column {
+
+/* "Loading the full message": what is kept of the text stands as it was written, quieter, and fades out after five
+   lines, over the one line that says what happens. */
+.rd-column [data-read-body]:has(> [data-loading]) > :not([data-loading]) {
+  max-height: calc(5 * var(--t-read) * var(--lh-read));
+  overflow: hidden;
+  color: var(--ink2);
+  mask-image: linear-gradient(var(--ink) 30%, transparent);
+}
+:root[data-face="mono"] .rd-column {
   --oh-sheet-run-start: var(--s3);
 }
 

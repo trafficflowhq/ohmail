@@ -230,7 +230,7 @@
 
   /* A low room (one column under 480 high: a phone held on its side, the Duo folded on its side): where the frame
      asks for it (`upright`), the dock stands upright beside the column, as beside two columns, Write first, then
-     every place that fits, Search last. It floats on nothing there: in ohmarchy too it wears no ring. The window's
+     every place that fits, Search last. It floats on nothing there: in mono too it wears no ring. The window's
      height alone never turns it: the room is the frame's to read. */
   :root[data-device="phone"] .oh-dock[data-upright] {
     --oh-dock-badge-edge: 0 0 0 2px var(--ground);
@@ -351,25 +351,25 @@
     color: var(--on-nav-on);
   }
 
-  /* Ohmarchy: quieter badges, lighter words. */
-  :root[data-face="ohmarchy"] .oh-dock-count {
+  /* Mono: quieter badges, lighter words. */
+  :root[data-face="mono"] .oh-dock-count {
     font-weight: var(--w-text);
   }
 
-  :root[data-face="ohmarchy"] .oh-dock-entry[aria-current="page"] > .oh-dock-count {
+  :root[data-face="mono"] .oh-dock-entry[aria-current="page"] > .oh-dock-count {
     font-weight: var(--w-bold);
   }
 
-  :root[data-face="ohmarchy"] .oh-dock-write {
+  :root[data-face="mono"] .oh-dock-write {
     font-weight: var(--w-mid);
   }
 
   /* On a phone the capsule and the discs wear a ring; upright the rail is a sheet. */
-  :root[data-face="ohmarchy"][data-device="phone"] .oh-dock {
+  :root[data-face="mono"][data-device="phone"] .oh-dock {
     --oh-dock-float: 0 0 0 2px var(--ink2);
   }
 
-  :root[data-face="ohmarchy"][data-device="fold"] .oh-dock {
+  :root[data-face="mono"][data-device="fold"] .oh-dock {
     --oh-dock-pad: var(--s2) 0;
     --oh-dock-between: 0;
 
@@ -379,7 +379,7 @@
     box-shadow: 0 0 0 var(--ringw) var(--ring);
   }
 
-  :root[data-face="ohmarchy"][data-device="fold"][data-icons="0"] .oh-dock {
+  :root[data-face="mono"][data-device="fold"][data-icons="0"] .oh-dock {
     --oh-dock-pad: var(--s2) var(--s1);
     --oh-dock-entry-in: 0 6px 0 14px;
     --oh-dock-write-in: 0 var(--s2);

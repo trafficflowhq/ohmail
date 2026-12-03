@@ -49,7 +49,7 @@
     margin-top: var(--s1);
   }
   /* The tags around it stand on the card's soft sheet in the sheet's own fill, in both faces. */
-  :root[data-face="ohmarchy"] .oh-invcard .oh-invcard-tag {
+  :root[data-face="mono"] .oh-invcard .oh-invcard-tag {
     background: var(--oh-tag-ground);
   }
   /* The answer stands on the card as the one decision of the letter: a full row's height. */
@@ -65,7 +65,7 @@
     height: var(--h-m);
   }
   /* In a letter the answers stay bold in both faces; the open event's card keeps its face's own weight. */
-  :root[data-face="ohmarchy"] .oh-invcard-answers .oh-seg-item {
+  :root[data-face="mono"] .oh-invcard-answers .oh-seg-item {
     font-weight: var(--w-bold);
   }
   .oh-invcard-foot {

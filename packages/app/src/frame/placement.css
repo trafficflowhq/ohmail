@@ -110,9 +110,8 @@
   min-height: 0;
 }
 
-/* The empty Ohmarchy tile's ring sits outside the reading column's grid cell. */
-:root[data-face="ohmarchy"]:not([data-device="phone"])
-  .fr-reading:not([data-over]):has(> [data-blank-column]) {
+/* The empty Mono tile's ring sits outside the reading column's grid cell. */
+:root[data-face="mono"]:not([data-device="phone"]) .fr-reading:not([data-over]):has(> [data-blank-column]) {
   --fr-blank-ring-outset: calc(var(--ringw) * -1);
 
   margin: var(--fr-blank-ring-outset) var(--fr-blank-ring-outset) 0;
@@ -319,6 +318,21 @@
   z-index: var(--oh-layer-top);
   overflow: auto;
   background: var(--ground);
+}
+
+/* The first setup's language choice: a quiet control at the end of each step's top line (`PageCorner`). */
+.fr-language-switch {
+  color: var(--ink3);
+  opacity: 0.72;
+  transition:
+    color var(--d-hover) var(--e-std),
+    opacity var(--d-hover) var(--e-std);
+}
+
+.fr-language-switch:hover,
+.fr-language-switch:focus-within {
+  color: var(--ink);
+  opacity: 1;
 }
 
 /* Window feedback during boot and feedback inside the active setup dialog. */

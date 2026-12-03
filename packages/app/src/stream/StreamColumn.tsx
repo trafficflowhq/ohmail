@@ -50,7 +50,6 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
     locale,
     now,
     lineStamp,
-    commands,
     reader,
     reply,
     replyHost,
@@ -65,7 +64,7 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
   const pull = useGroundPull();
   const open = useStableCallback(model.open);
   const closeAddress = useStableCallback((id: string) => {
-    if (model.addressedId === id) commands.open(null);
+    if (model.addressedId === id) state.commands.open(null);
   });
   if (model.mayState && model.items.length === 0) return <BlankColumn>{blank("blank.clear")}</BlankColumn>;
   // On a phone the opening slice can paint early if it is where the visit starts.
@@ -138,6 +137,7 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
                 addressed={model.addressedId === m.id}
                 opened={model.openId === m.id}
                 active={model.actionId === m.id}
+                marked={state.markedId === m.id}
                 preview={(near.has(m.id) || model.actionId === m.id) && model.hasPreviewMarkup(m.id)}
                 scroller={model.scroller}
                 open={open}
@@ -214,7 +214,9 @@ function useStreamColumnModel({
   useHoldForReply(model, reply);
   const [replyCard, setReplyCard] = useState<HTMLDivElement | null>(null);
   const replyHost = !phone || inline ? (reply?.messageId ?? null) : null;
-  const actionId = replyHost ?? model.actionId;
+  /* From a desk's width the panel stays where it is and acts on the card at the reading line. On a phone there is no
+     standing panel: the one card opened in place carries it, and the keys are that card's. */
+  const actionId = replyHost ?? (phone ? (model.openId ?? model.actionId) : model.actionId);
   useSelectionBar(inline && reader !== NONE);
   useOptionalKeyBindings(
     inline && replyHost === null
@@ -290,6 +292,8 @@ function useStreamColumnModel({
     actionId,
     panelId,
     panelVisible,
+    /* The panel's message wears the column's marker, so it is plain which one the panel acts on. */
+    markedId: panelVisible ? panelId : null,
     canAnswerFromPanel,
     keyboardOpened,
     whole,

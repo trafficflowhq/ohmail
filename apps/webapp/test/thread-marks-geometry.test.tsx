@@ -115,7 +115,7 @@ const STREAM_CASES = [1440, 1024, 390] as const;
 async function streamRead(viewport: number, theme: "light" | "dark", panels: number, placed = true, extra = "") {
   const page = await browser!.newPage({ viewport: { width: viewport, height: 800 }, reducedMotion: "reduce" });
   try {
-    await show(page, streamHtml ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx"), `?geometry=news&face=ohmarchy&scheme=${theme}`);
+    await show(page, streamHtml ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx"), `?geometry=news&face=mono&scheme=${theme}`);
     const stream = page.getByRole("region", { name: "News stream" });
     const phone = viewport < 700;
     const card = stream.locator('[data-stream-item="news-0"]');
@@ -200,14 +200,14 @@ describe("a letter answered in its reading stream", () => {
         } else {
           expect(one.panels[0]!.left, "the single letter starts at the folded card's edge").toBeCloseTo(rest.resting.left, 1);
           expect(one.panels[0]!.right, "the single letter ends at the folded card's edge").toBeCloseTo(rest.resting.right, 1);
-          // The studio's Ohmarchy seam: 18px on either side of the 16px mark ring.
+          // The studio's Mono seam: 18px on either side of the 16px mark ring.
           expect(two.ringBox!.right - two.ringBox!.left, "the mark ring width").toBeCloseTo(16, 1);
           expect(two.ring! - two.list!.right - 2, "list ring → mark ring").toBeCloseTo(18, 1);
           expect(two.panels[0]!.left - 2 - two.ringBox!.right, "mark ring → paper ring").toBeCloseTo(18, 1);
         }
       }, 60_000);
 
-  // Keep the original case name for the test ledger. These exact positions are the studio's Ohmarchy frame.
+  // Keep the original case name for the test ledger. These exact positions are the studio's Mono frame.
   it("at 1440 the paper stands where the Ohbox's does (x692, 736 wide), the cards where they stood (x736)", async () => {
     const r = await streamRead(1440, "light", 2);
     expect([r.panels[0]!.left, r.panels[0]!.right - r.panels[0]!.left], "the Ohbox's paper box").toEqual([726, 702]);

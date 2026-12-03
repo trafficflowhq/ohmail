@@ -102,6 +102,12 @@ declare module "./deps.js" {
      */
     googleMail?: {
       readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string; readonly onboarding: boolean;
+      /**
+       * How many Google users this client may still be granted by, over its whole life: the cap
+       * Google sets on a project not verified for Gmail's scope. The managed host sets it; absent ⇒
+       * no count (an operator's own project, whose limit Google keeps).
+       */
+      readonly seatCap?: number;
     };
     /**
      * The BROWSER ORIGIN this deployment's app is served from, for the one route that has to build

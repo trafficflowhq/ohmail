@@ -38,7 +38,8 @@ export function sendLine(send: SendState, longAt: boolean): { tone: SendTone; ke
          * both of `claimDue`'s arms require a non-null `drafts.send_key`, which a manual send has never
          * had. The key stays in the catalogue for the surface that can honestly use it.
          */
-        ? { tone: "pending", key: send.accepted === true ? "statusSendingLong" : "statusQueued" }
+        /* A send the engine holds for the person's word is not being tried: it says that it waits for them. */
+        ? { tone: "pending", key: send.accepted === true ? "statusSendingLong" : send.asks === true ? "statusAsks" : "statusQueued" }
         : send.phase === "unverified"
           ? { tone: "warn", key: "statusUnverified" }
           : send.phase === "failed"

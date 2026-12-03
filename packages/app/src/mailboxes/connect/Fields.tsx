@@ -213,6 +213,10 @@ export function Head({
           })}
         </SettingNote>
       ) : null}
+      {/* Gmail's App Password is the way for everyone: it comes first and says so, its guide under it. */}
+      {form.preset?.id === "gmail" && form.way === null ? (
+        <SettingNote>{[{ strong: text("mailboxes")("googleAppPasswordFirst") }]}</SettingNote>
+      ) : null}
       {form.preset ? (
         <ProviderNote preset={form.preset} picker={picker} instead={instead} help={form.way === null} />
       ) : null}
@@ -221,24 +225,40 @@ export function Head({
 }
 
 /** An edit's fields: the password, then the corrections, each of which may stay blank. */
-function EditFields({ d }: { d: Drawn }): ReactNode {
+function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): ReactNode {
   const { form, words, say } = d;
   return (
     <>
-      <PasswordField label={say(words.password)} handle={form.password} onChange={form.passwordChanged} />
-      <ServerFields
-        form={form}
-        labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
-        ports={{ imap: say(EDIT_WORDS.imapPort), smtp: say(EDIT_WORDS.smtpPort), keep: say(EDIT_WORDS.keep) }}
-      />
-      {words.user ? (
+      {words.name ? (
         <Field
-          label={say(words.user)}
-          value={form.state.typed.user}
-          placeholder={say(EDIT_WORDS.keep)}
-          onChange={(v) => form.type("user", v)}
+          label={say(words.name.label)}
+          hint={say(words.name.hint)}
+          value={form.state.typed.displayName ?? ""}
+          onChange={(v) => form.type("displayName", v)}
         />
       ) : null}
+      {nameOnly ? null : (
+        <>
+          <PasswordField label={say(words.password)} handle={form.password} onChange={form.passwordChanged} />
+          <ServerFields
+            form={form}
+            labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
+            ports={{
+              imap: say(EDIT_WORDS.imapPort),
+              smtp: say(EDIT_WORDS.smtpPort),
+              keep: say(EDIT_WORDS.keep),
+            }}
+          />
+          {words.user ? (
+            <Field
+              label={say(words.user)}
+              value={form.state.typed.user}
+              placeholder={say(EDIT_WORDS.keep)}
+              onChange={(v) => form.type("user", v)}
+            />
+          ) : null}
+        </>
+      )}
     </>
   );
 }
@@ -284,6 +304,8 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
 export function Credentials({ d }: { d: Drawn }): ReactNode {
   const { form, subject, words, say, text } = d;
   const mailboxes = text("mailboxes");
+  // An edit of a mailbox that signs in at its provider changes its name only; its sign-in is a reconnect's.
+  if (subject?.signsIn === "provider" && form.facts.purpose === "edit") return <EditFields d={d} nameOnly />;
   if (form.way !== null) {
     const google = form.way.provider === "google";
     return (
@@ -310,18 +332,61 @@ export function Credentials({ d }: { d: Drawn }): ReactNode {
     );
   }
   if (subject === null && form.preset === null) return null;
+  const google = subject === null && form.preset?.id === "gmail";
   return (
     <FieldStack>
       {subject !== null ? <EditFields d={d} /> : <NewFields d={d} />}
       <Consents lines={form.lines} tick={form.tick} words={mailboxes} />
-      {/* Gmail's two ways stand side by side: the App Password was chosen, and Google's own sign-in stays one press away. */}
-      {subject === null && form.insteadProvider === "google" ? (
+      {google ? <GoogleBelow d={d} /> : null}
+    </FieldStack>
+  );
+}
+
+/**
+ * GMAIL'S SECOND WAY, BELOW THE APP PASSWORD: Google's own sign-in, as the server allows a new one. Open: one press
+ * away, with the warning Google shows for now. Paid plans only: shown, unavailable, with the plans where the mount has
+ * them, or asks the administrator where no billing program is configured. Full, or not run here: nothing.
+ */
+function GoogleBelow({ d }: { d: Drawn }): ReactNode {
+  const { form, ask, text } = d;
+  const mailboxes = text("mailboxes");
+  if (form.insteadGate === "open" && form.insteadProvider === "google")
+    return (
+      <div className="mbx-connect-part">
         <SettingActs>
           <Button kind="quiet" disabled={form.busy !== null || form.state.leaving} onPress={form.signIn}>
             {mailboxes("googleContinueInstead")}
           </Button>
         </SettingActs>
-      ) : null}
-    </FieldStack>
-  );
+        <SettingNote>{mailboxes("googleUnverifiedNote")}</SettingNote>
+      </div>
+    );
+  if (form.insteadGate === "paid_plan")
+    return (
+      <div className="mbx-connect-part">
+        <SettingActs>
+          <Button kind="quiet" disabled>
+            {mailboxes("googleContinueInstead")}
+          </Button>
+          {ask.plans ? (
+            <Button kind="quiet" size="s" onPress={ask.plans}>
+              {mailboxes("googleUpgrade")}
+            </Button>
+          ) : null}
+        </SettingActs>
+        <SettingNote>{mailboxes("googlePaidOnly")}</SettingNote>
+      </div>
+    );
+  if (form.insteadGate === "admin_required")
+    return (
+      <div className="mbx-connect-part">
+        <SettingActs>
+          <Button kind="quiet" disabled>
+            {mailboxes("googleContinueInstead")}
+          </Button>
+        </SettingActs>
+        <SettingNote>{mailboxes("googleAdminRequired")}</SettingNote>
+      </div>
+    );
+  return null;
 }

@@ -67,9 +67,9 @@ export const KEYS = [
   "device=phone&screen=states",
   "device=fold&screen=states",
   "device=foldl&screen=states",
-  "face=ohmarchy&screen=states",
+  "face=mono&screen=states",
   "scheme=dark&screen=states",
-  "face=ohmarchy&scheme=dark&screen=states",
+  "face=mono&scheme=dark&screen=states",
   "screen=states&show=full",
   "kind=connection&screen=states&show=offline",
   "kind=reports&say=Parked&screen=states",
@@ -299,12 +299,12 @@ function railOf(s: Scene, key: Key): Part {
   const foot = firstFoot < 0 ? [] : nodes.slice(firstFoot);
   const body = nodes.filter((n) => n !== nav && !foot.includes(n));
   const corner: [number, number] = [write.box[0], write.box[1]];
-  /* The foot starts at its first node, or at the top of a box the rail paints around the foot (ohmarchy's). */
+  /* The foot starts at its first node, or at the top of a box the rail paints around the foot (mono's). */
   const first = foot.length ? Math.min(...foot.map((n) => n.box[1])) : navBox[1] + navBox[3];
   const around = (nav.surfaces ?? [])
     .map((x) => x.box)
     .filter((b) => b[1] <= first && b[1] + b[3] >= first && b[3] < navBox[3] / 2);
-  /* A pixel over it too: the edge a foot draws on its top line (ohmarchy's) stands just over its box. */
+  /* A pixel over it too: the edge a foot draws on its top line (mono's) stands just over its box. */
   const footTop = Math.min(first, ...around.map((b) => b[1])) - (foot.length ? 1 : 0);
   return {
     scene: scene([nav, ...body.map((n) => move(n, corner)), ...foot]),

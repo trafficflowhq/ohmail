@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * THE ACCOUNT'S LOOK, FOLLOWED FROM THE BOOT: the paper or ohmarchy face the account holds, adopted on this device from
+ * THE ACCOUNT'S LOOK, FOLLOWED FROM THE BOOT: the paper or mono face the account holds, adopted on this device from
  * the consent read the ground already makes, and mirrored for the next boot's pre-paint stamp. Moved from the web
  * shell as it stood (`FaceRow.tsx`, `useFaceFollowsAccount`, and its one caller's fold of the account write in
  * `AppShell.tsx`). What it read of the web shell beside the theme is read here from the frame: the words from the
@@ -51,7 +51,11 @@ export const FaceHoldContext = createContext<AccountLook | undefined>(undefined)
 export const useAccountLook = () => useContext(FaceHoldContext);
 
 /** What the ground's consent read says about the look. */
-type ConsentFace = { themeFace: FaceName | null; themeFaceKnown: boolean; standalone: boolean };
+type ConsentFace = {
+  themeFace: FaceName | null;
+  themeFaceKnown: boolean;
+  standalone: boolean;
+};
 
 /** What is followed where the host stands no theme: nothing to adopt into, and nothing pinned. */
 const NO_THEME: Pick<

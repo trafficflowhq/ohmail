@@ -3,7 +3,7 @@
  * its model from the real behaviour hook over a plain world (the reference's people, letters and nine conversations,
  * one table with the reader's states page: `reader-world.ts`), the shell's words beside it. The address carries the
  * reference's words (`open=none`, `show=pick`, `show=end`, `show=menu`, `state=clear`, `device=phone`,
- * `face=ohmarchy`, `scheme=dark`, `hold=1`, `show=allfiles`) and `lang`. Both columns are drawn: the host hands the
+ * `face=mono`, `scheme=dark`, `hold=1`, `show=allfiles`) and `lang`. Both columns are drawn: the host hands the
  * reader (`readerEntry` with the body's own renderer, over a fake engine holding the page's letters, their files and
  * the account's tags and mailboxes), which draws the open conversation and, while none is open, the blank the list
  * hands it. What the rail lists is the frame's fed model. `hold=1` is the read rule held: the open letter stays as
@@ -522,7 +522,7 @@ function Page() {
 }
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 document.documentElement.setAttribute("data-face", look.face);

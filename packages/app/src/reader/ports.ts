@@ -112,7 +112,21 @@ export interface ReaderReply {
    * `keysHere`: the reading column has the keys, so the reply binds its own while it stands, as the letter does
    * (absent: it binds none, and its text's own keys still send and leave).
    */
-  readonly Sheet: ComponentType<{ readonly letters: readonly string[]; readonly keysHere?: boolean }>;
+  readonly Sheet: ComponentType<{
+    readonly letters: readonly string[];
+    readonly keysHere?: boolean;
+    /** At the foot of a reading column, the conversation scrolling above it; left out: in the order of its place. */
+    readonly docked?: boolean;
+  }>;
+  /**
+   * The messages these letters have on their way (a send that waits, goes, went a moment ago or was not delivered),
+   * each a sheet at the conversation's end. Absent: none is drawn.
+   */
+  readonly Sent?: ComponentType<{ readonly letters: readonly string[] }>;
+  /**
+   * The conversation's own copies of the messages `Sent` still draws: not drawn beside them. Absent: none.
+   */
+  readonly useSentCopies?: (messages: readonly EngineMessage[]) => ReadonlySet<string>;
   /** `from`: the press came from a letter's own menu: "answer THIS letter", which opens and never closes an editor. */
   readonly useOpen: () => (messageId: string, how: "reply" | "reply_all" | "forward", from?: "menu") => void;
   /** The letter the open reply answers, including while the person reads on to another letter. */

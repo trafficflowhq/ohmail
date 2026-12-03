@@ -44,9 +44,12 @@ describe("a release over two twins holding the sender at Screened", () => {
     expect(releaseCommit(store, intent("ohbox"))).toEqual([{ kind: "rule_update", ruleId: "b", destination: "INBOX" }]);
   });
 
-  it("back to Waiting deletes once per key", async () => {
+  it("back to Waiting retargets once per key", async () => {
     const store = await mirror([ruleRow("a", "promoted"), ruleRow("b", "manual")]);
-    expect(releaseCommit(store, intent("screener"))).toEqual([{ kind: "rule_delete", ruleId: "b" }]);
+    expect(releaseCommit(store, intent("screener"))).toEqual([{
+      kind: "rule_update", ruleId: "b", destination: "ohmail/Screener", applyRetro: false,
+      release: { messageIds: [], from: "ohmail/Screened", to: "ohmail/Screener" },
+    }]);
   });
 
   it("two spellings of one address are one key, and a lone rule is one write (the positive arm)", async () => {

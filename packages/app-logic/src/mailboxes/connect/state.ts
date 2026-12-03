@@ -29,6 +29,7 @@ export interface ConnectFacts {
     readonly id: MailboxId;
     readonly address: string;
     readonly provider: string;
+    readonly displayName?: string | null;
     readonly signsIn: "password" | "provider";
   } | null;
   /** The second factor's dialog can be asked. */
@@ -146,9 +147,12 @@ export const EMPTY_TYPED: ConnectTyped = Object.freeze({
 });
 
 /** The form as it opens: the kept words where a caller kept them, nothing ticked, nothing parked. */
-export function initialState(kept: ConnectTyped | null, _facts: ConnectFacts): ConnectState {
+export function initialState(kept: ConnectTyped | null, facts: ConnectFacts): ConnectState {
+  const typed =
+    kept ??
+    (facts.subject === null ? EMPTY_TYPED : { ...EMPTY_TYPED, displayName: facts.subject.displayName ?? "" });
   return {
-    typed: kept ?? EMPTY_TYPED,
+    typed,
     consents: NO_CONSENTS,
     gate: GATED_IDLE,
     seq: 0,

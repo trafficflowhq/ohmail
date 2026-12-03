@@ -17,7 +17,7 @@ import "./mapping.js";
 import { parseColorsToml, type OmarchyPalette } from "./colors-toml.js";
 import { counterpartPalette } from "./counterpart.js";
 import { applySettings, parseSystem, type OmarchySystemRaw } from "./settings.js";
-import type { OhmarchyMap, OhmarchyMapResult } from "./mapping.js";
+import type { MonoMap, MonoMapResult } from "./mapping.js";
 
 /**
  * The mapping, off the global its UMD body registers (the file carries no ESM exports so it
@@ -25,8 +25,8 @@ import type { OhmarchyMap, OhmarchyMapResult } from "./mapping.js";
  * above is the side effect that defines it; this accessor is the one place the global is
  * named, typed by `mapping.d.ts`.
  */
-export function omarchyMap(): OhmarchyMap {
-  return globalThis.OHMARCHY_MAP;
+export function omarchyMap(): MonoMap {
+  return globalThis.MONO_MAP;
 }
 
 /** What the desktop shell hands the window: the theme's own file, and the system facts. */
@@ -42,12 +42,12 @@ export interface OmarchyThemeRaw extends OmarchySystemRaw {
  *  that fails them is unreadable-by-contrast, and the honest answer for it is the same as for
  *  one that does not parse: keep the last good theme.
  *  A tag's ink is asked on the chip's own ground — its wash over the tile and over the canvas. */
-export function clearsFloors(map: OhmarchyMap, t: Record<string, string>): boolean {
+export function clearsFloors(map: MonoMap, t: Record<string, string>): boolean {
   return floorMissed(map, t) === null;
 }
 
 /** The first slot under its floor, `"?"` for a slot the contrast math cannot read, or null. */
-function floorMissed(map: OhmarchyMap, t: Record<string, string>): string | null {
+function floorMissed(map: MonoMap, t: Record<string, string>): string | null {
   const panel = t["--panel"];
   try {
     const floors: [string, string, number][] = [
@@ -68,7 +68,7 @@ function floorMissed(map: OhmarchyMap, t: Record<string, string>): string | null
 }
 
 /** A chip's `rgba(r,g,b,a)` wash composited over one ground, as the law's own `mix` paints it. */
-function washOver(map: OhmarchyMap, wash: string, ground: string): string {
+function washOver(map: MonoMap, wash: string, ground: string): string {
   const m = String(wash).match(/^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/);
   if (!m) throw new Error("not a chip wash: " + wash);
   const rgb = "#" + [m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
@@ -84,7 +84,7 @@ function washOver(map: OhmarchyMap, wash: string, ground: string): string {
  * designed response, and `notes` says which fired. Unreadable material answers `null` — and
  * so does a palette the walks could not save, because a floor is a promise about the OUTPUT.
  */
-export function mapOmarchyTheme(raw: OmarchyThemeRaw): OhmarchyMapResult | null {
+export function mapOmarchyTheme(raw: OmarchyThemeRaw): MonoMapResult | null {
   const out = mapNative(raw);
   return "refused" in out ? null : out.mapped;
 }
@@ -109,14 +109,14 @@ export function omarchyRefusal(raw: OmarchyThemeRaw): OmarchyRefusal | null {
   return "refused" in out ? out.refused : null;
 }
 
-function mapNative(raw: OmarchyThemeRaw): { mapped: OhmarchyMapResult } | { refused: OmarchyRefusal } {
+function mapNative(raw: OmarchyThemeRaw): { mapped: MonoMapResult } | { refused: OmarchyRefusal } {
   const palette = parseColorsToml(raw.colorsToml);
   if (palette === null) return { refused: "no-palette" };
   const map = omarchyMap();
   const c = map.withAnsiRoles(palette.colors);
   if (!(c.hyprland_active_border || c.active_border_color || c.accent)) return { refused: "missing-accent" };
   if (!c.red) return { refused: "missing-red" };
-  let mapped: OhmarchyMapResult;
+  let mapped: MonoMapResult;
   try {
     mapped = map.mapTheme(palette);
   } catch {
@@ -144,7 +144,7 @@ function floorRefusal(slot: string): OmarchyRefusal {
  * true of every stock theme, which authors both, and NOT true by construction of a derived
  * pair whose two surfaces are mixes of one colour toward one pole.
  */
-export function clearsCounterpartFloors(map: OhmarchyMap, t: Record<string, string>): boolean {
+export function clearsCounterpartFloors(map: MonoMap, t: Record<string, string>): boolean {
   if (!clearsFloors(map, t)) return false;
   try {
     return map.contrast(t["--canvas"], t["--panel"]) >= 1.06;
@@ -156,13 +156,13 @@ export function clearsCounterpartFloors(map: OhmarchyMap, t: Record<string, stri
 /** Both schemes of one live theme: the one it states, and the one it does not. */
 export interface OmarchyThemeMapping {
   /** The theme's own scheme — exactly what `mapOmarchyTheme` answers. */
-  native: OhmarchyMapResult;
+  native: MonoMapResult;
   /**
    * The scheme the theme does not have, or `null` when the derivation missed a floor. Null is
    * "keep what you have" again: the caller emits nothing for that scheme and the static
-   * `ohmarchy.css` block stands, which is readable and on-brand — never a half-mapped set.
+   * `mono.css` block stands, which is readable and on-brand — never a half-mapped set.
    */
-  counterpart: OhmarchyMapResult | null;
+  counterpart: MonoMapResult | null;
   /** The theme's own mode, so a caller knows which scheme `native` belongs to. */
   mode: "light" | "dark";
   /** The parsed palette, for a caller that wants the counterpart's own material. */
@@ -182,7 +182,7 @@ export function mapOmarchyThemePair(raw: OmarchyThemeRaw): OmarchyThemeMapping |
   if (native === null) return null;
   const map = omarchyMap();
   const other = counterpartPalette(palette);
-  let counterpart: OhmarchyMapResult | null = null;
+  let counterpart: MonoMapResult | null = null;
   if (other !== null) {
     try {
       const mapped = map.mapTheme(other);

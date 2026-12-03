@@ -1,0 +1,52 @@
+/* Mono's palettes: a quiet row of swatches under the look tiles. The swatch's two colours are the palette's own data,
+   carried as custom properties; everything else is the page's tokens. */
+@layer oh {
+  .palette-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    padding: var(--s1) 0 var(--s3);
+  }
+
+  .palette-swatch {
+    /* The swatch's own edge, and the chosen one's ring as a chosen tile wears it, a step off the swatch. */
+    --swatch-edge: inset 0 0 0 var(--oh-hair) var(--hair);
+    --swatch-ring: var(--swatch-edge), 0 0 0 var(--oh-focus) var(--sheet), 0 0 0 var(--s1) var(--solid);
+
+    position: relative;
+    display: grid;
+    place-items: end start;
+    width: var(--s5);
+    height: var(--s5);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-sq);
+    background: var(--swatch-panel);
+    box-shadow: var(--swatch-edge);
+    cursor: pointer;
+    transition: box-shadow var(--d-fade) var(--e-std);
+  }
+
+  .palette-swatch-accent {
+    width: 45%;
+    height: 45%;
+    margin: var(--s1);
+    border-radius: var(--r-pill);
+    background: var(--swatch-accent);
+  }
+
+  .palette-swatch[aria-checked="true"] {
+    box-shadow: var(--swatch-ring);
+  }
+
+  .palette-swatch:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .palette-swatch {
+      transition: none;
+    }
+  }
+}

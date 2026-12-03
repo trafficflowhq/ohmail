@@ -288,7 +288,7 @@ it.each([["desktop", false], ["phone", true]] as const)(
   },
 );
 
-const looks = (["paper", "ohmarchy"] as const).flatMap((face) =>
+const looks = (["paper", "mono"] as const).flatMap((face) =>
   (["light", "dark"] as const).flatMap((colorScheme) =>
     [false, true].map((phone) => ({ face, colorScheme, phone })),
   ),

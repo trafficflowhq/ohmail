@@ -596,7 +596,6 @@ packages/app-logic/src/reading/reading-along.ts	prettier	1	lift-a
 packages/app-logic/src/reading/row-thread.ts	prettier	1	lift-a
 packages/app-logic/src/reading/thread-walk-channel.ts	prettier	1	lift-a
 packages/app-logic/src/screener/ai-refusal-copy.ts	prettier	1	ruling:composition-lift
-packages/app-logic/src/screener/impersonation-filed.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/junk-window.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/screener/junk-window.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/screener/junk-window.ts	no-restricted-globals	1	ruling:composition-lift
@@ -1061,7 +1060,6 @@ packages/organizer/test/delete-survivor.pg.test.ts	prettier	1	ruling:organizer-c
 packages/organizer/test/empty-source-refused.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/erasure-mid-ingest.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/external-move.e2e.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/filing-batch.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/first-sync-stop-persists.test.ts	eslint:unused-directive	1	worker
 packages/organizer/test/first-sync-stop-persists.test.ts	ohmail/no-inline-config	1	ruling:organizer-cut
 packages/organizer/test/first-sync-stop-persists.test.ts	prettier	1	ruling:organizer-cut
@@ -1300,7 +1298,7 @@ packages/tokens/src/design/tokens.ts	max-lines	1	tokens
 packages/tokens/src/design/tokens.ts	prettier	1	tokens
 packages/tokens/src/faces.css	prettier	1	tokens
 packages/tokens/src/index.ts	prettier	1	tokens
-packages/tokens/src/ohmarchy.css	prettier	1	tokens
+packages/tokens/src/mono.css	prettier	1	tokens
 packages/tokens/src/tokens.css	prettier	1	tokens
 packages/tokens/src/tokens.ts	max-lines	1	tokens
 packages/tokens/src/tokens.ts	prettier	1	tokens
@@ -1313,8 +1311,8 @@ packages/tokens/test/design-omarchy-slots.test.ts	prettier	1	tokens
 packages/tokens/test/design-one-source.test.ts	prettier	1	tokens
 packages/tokens/test/design-source-is-values.test.ts	prettier	1	tokens
 packages/tokens/test/faces-paper-purity.test.ts	prettier	1	tokens
-packages/tokens/test/ohmarchy-regeneration.test.ts	prettier	1	tokens
-packages/tokens/test/ohmarchy-spec-identity.test.ts	prettier	1	tokens
+packages/tokens/test/mono-regeneration.test.ts	prettier	1	tokens
+packages/tokens/test/mono-spec-identity.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-counterpart.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-mapping.test.ts	prettier	1	tokens
 packages/tokens/test/omarchy-settings.test.ts	prettier	1	tokens

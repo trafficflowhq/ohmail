@@ -484,7 +484,7 @@ export interface World {
     remember: (kind: ScreenerAcknowledgement) => void;
   } | null;
   /**
-   * THE APPEARANCE FACE'S ACCOUNT SCOPE (OHMARCHY-PLAN.md §3a). The DEVICE scope is not here —
+   * THE APPEARANCE FACE'S ACCOUNT SCOPE (MONO-PLAN.md §3a). The DEVICE scope is not here —
    * it is `usePrefs().facePin`, which needs no session and works with the radio off; this half
    * is the account's synced answer and the one press that writes it.
    *
@@ -500,7 +500,7 @@ export interface World {
      * Has the account's face been read at all this session? `account: null` means two things
      * until this is true — "no preference" and "nobody asked yet" — and the account-wide write
      * must not fire on the second: with no device pin the control shows paper, and pressing
-     * "apply on all devices" would PATCH paper over an ohmarchy the account really holds while
+     * "apply on all devices" would PATCH paper over a mono the account really holds while
      * its read was slow or failing. The webapp carries the same fact as `themeFaceKnown`.
      * True once an answer has been adopted — a successful read, or a write's own echo. A read
      * the coordinator refused does not count: the conservative direction, since the gated act
@@ -649,6 +649,7 @@ const NO_ACTIONS: WorldActions = {
   setScope: () => undefined,
   allow: () => undefined,
   notSpam: () => undefined,
+  askAgain: () => undefined,
   addToPile: () => undefined,
   pileToggle: () => undefined,
   resurfaceToggle: () => undefined,
@@ -1795,6 +1796,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
           setScope: (row, scope) => setScopes((held) => ({ ...held, [row.routeKey]: scope })),
           allow: (row, dest) => void acts.release(row, dest, "screened"),
           notSpam: (row, dest) => void acts.release(row, dest, "spam"),
+          askAgain: (row, segment) => void acts.askAgain(row, segment),
           addToPile: (kind, item) => {
             if (item.messageId) void acts.setPile(item.messageId, kind);
           },

@@ -117,12 +117,12 @@ describe("the declared list", () => {
 
   it("hands the rows not declared yet with the app's value, one row a value", () => {
     const at = (look: string, app: string): Row => ({ ...ROW, look, app });
-    expect(asDeclared([at("1440-paper-light", "Arimo (system)"), at("2000-paper-light", "Arimo (system)"), at("1440-ohmarchy-dark", "DejaVu Sans Mono (system)")], "2026-11-17")).toEqual([
+    expect(asDeclared([at("1440-paper-light", "Arimo (system)"), at("2000-paper-light", "Arimo (system)"), at("1440-mono-dark", "DejaVu Sans Mono (system)")], "2026-11-17")).toEqual([
       {
         subject: "frame", reason: "", since: "2026-11-17", removedBy: "",
         rows: [
           { element: "Ohbox.label", property: "face", looks: ["1440-paper-light", "2000-paper-light"], app: "Arimo (system)" },
-          { element: "Ohbox.label", property: "face", looks: ["1440-ohmarchy-dark"], app: "DejaVu Sans Mono (system)" },
+          { element: "Ohbox.label", property: "face", looks: ["1440-mono-dark"], app: "DejaVu Sans Mono (system)" },
         ],
       },
     ]);
@@ -248,9 +248,9 @@ describe("a finder", () => {
 });
 
 describe("the looks", () => {
-  it("are the ruling's eight: 390, 1440 and 2000 wide in paper light and dark, ohmarchy dark at 1440 and 2000", () => {
+  it("are the ruling's eight: 390, 1440 and 2000 wide in paper light and dark, mono dark at 1440 and 2000", () => {
     expect(LOOKS.map((l) => l.name).sort()).toEqual([
-      "1440-ohmarchy-dark", "1440-paper-dark", "1440-paper-light", "2000-ohmarchy-dark",
+      "1440-mono-dark", "1440-paper-dark", "1440-paper-light", "2000-mono-dark",
       "2000-paper-dark", "2000-paper-light", "390-paper-dark", "390-paper-light",
     ]);
   });

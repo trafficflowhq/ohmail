@@ -57,8 +57,8 @@ export function smokeFailure(event) {
   }
 }
 
-/** The corner each face gives a round part: the oh face draws it round, Ohmarchy square. */
-export const PILL_CORNER = { paper: "999px", ohmarchy: "0px" };
+/** The corner each face gives a round part: the oh face draws it round, Mono square. */
+export const PILL_CORNER = { paper: "999px", mono: "0px" };
 
 /**
  * The reader's action panel and its verbs keep the corner of the face, in the sheets as this build ordered them: a

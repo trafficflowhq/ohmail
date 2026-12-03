@@ -85,6 +85,7 @@ export interface PersistedFolderCursor {
    */
   budgetStop?: FolderBudgetStop;
 }
+
 /**
  * One message this mailbox already stores, as the adapter's known-set needs it.
  *
@@ -983,6 +984,7 @@ function rowToStored(r: typeof messages.$inferSelect): StoredMessage {
     bodyHash: r.bodyHash,
     subject: r.subject,
     fromAddress: r.fromAddress,
+    ...(r.deletedAt != null ? { deletedAt: r.deletedAt } : {}),
     // Mail 0164, off the same row: an arrival of a letter marked missing clears the mark.
     ...(r.serverMissingAt != null ? { serverMissing: true as const } : {}),
   };
@@ -2513,6 +2515,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       desiredFolder: r.desiredFolder,
       observedFolder: r.observedFolder,
       lastSetBy: r.lastSetBy as FolderAttribution,
+      ...(r.decidedAt != null ? { decidedAt: r.decidedAt } : {}),
     };
   }
 

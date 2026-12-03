@@ -17,6 +17,8 @@ export interface ConnectSubject {
   readonly id: MailboxId;
   readonly address: string;
   readonly provider: string;
+  /** The name this mailbox carries on outgoing mail, when the mailbox list answered it. */
+  readonly displayName?: string | null;
   /** How it signs in: with a password the form takes, or at its provider. */
   readonly signsIn: "password" | "provider";
 }
@@ -77,6 +79,8 @@ export interface ConnectGuard {
 
 export interface ConnectAsk {
   readonly purpose: ConnectPurpose;
+  /** A hosted device-code ceremony may run only after this frame's account matches its storage scope. */
+  readonly deviceReady?: boolean;
   onDone(result: ConnectResult): void;
   /** The Mailboxes list takes over display and polling once the device sign-in starts. */
   onCodeStarted?(): void;
@@ -88,6 +92,8 @@ export interface ConnectAsk {
   /** "Do this later", where the mount has such a way. */
   readonly later?: () => void;
   readonly setup?: { restart: () => void; close: () => void };
+  /** The plans, where the mount has a page for them: a way that needs a paid plan offers it. */
+  readonly plans?: () => void;
   /** A mail to support, where the mount has one: the provider's id and the last refusal's code, nothing typed. */
   readonly help?: (facts: { readonly provider: string | null; readonly reason: string | null }) => void;
 }

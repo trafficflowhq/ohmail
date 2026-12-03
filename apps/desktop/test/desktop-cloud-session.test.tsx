@@ -720,7 +720,7 @@ describe("the reuse sweeps a new sign-in is told of", () => {
  */
 describe("the refused card in the window", () => {
   const SHEETS = [
-    "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/ohmarchy.css",
+    "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/mono.css",
     "packages/ui/src/base.css", "packages/ui/src/primitives/button.css", "packages/ui/src/primitives/text-field.css",
     "packages/ui/src/primitives/toast.css", "packages/ui/src/primitives/spinner.css",
     "apps/webapp/app/app.css", "apps/webapp/app/zero-layout.css",

@@ -124,8 +124,8 @@
     --oh-doorbell-lead: var(--s2);
     margin: var(--oh-calhead-bell);
   }
-  /* Stand-in: the sheet gives ohmarchy this edge in a window, and the tokens do not carry it yet. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-calhead {
+  /* Stand-in: the sheet gives mono this edge in a window, and the tokens do not carry it yet. */
+  :root[data-face="mono"][data-device="desktop"] .oh-calhead {
     --flush: 26px;
   }
   /* The Agenda's control is ink while its panel stands. */
@@ -138,11 +138,11 @@
   :root[data-touch="1"] .oh-calhead-part[data-part="agenda"] > .oh-button[aria-pressed="true"] {
     --oh-button-pad: 6px;
   }
-  :root[data-face="ohmarchy"] .oh-calhead-part[data-part="agenda"] > .oh-button[aria-pressed="true"] {
+  :root[data-face="mono"] .oh-calhead-part[data-part="agenda"] > .oh-button[aria-pressed="true"] {
     --oh-button-pad: 3px;
     box-shadow: none;
   }
-  :root[data-face="ohmarchy"][data-touch="1"]
+  :root[data-face="mono"][data-touch="1"]
     .oh-calhead-part[data-part="agenda"]
     > .oh-button[aria-pressed="true"] {
     --oh-button-pad: 7px;

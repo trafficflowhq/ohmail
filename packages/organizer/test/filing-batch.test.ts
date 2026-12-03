@@ -3,9 +3,17 @@ import type { NativeLocator } from "@trafficflow/core";
 // The SAME module `sync.ts` imports these from — a second copy of the class would make every
 // `instanceof` answer false and this file would be testing nothing.
 import {
-  FILING_BATCH_MAX, MessageGoneError, type MailboxAdapter, type MoveManyResult, type UidsHeldAnswer,
+  FILING_BATCH_MAX,
+  MessageGoneError,
+  type MailboxAdapter,
+  type MoveManyResult,
+  type UidsHeldAnswer,
 } from "@trafficflow/core/adapters/imap";
-import type { WorkerRepo, PendingFolderState, PendingFlagState } from "@trafficflow/core/adapters/drizzle-repo";
+import type {
+  WorkerRepo,
+  PendingFolderState,
+  PendingFlagState,
+} from "@trafficflow/core/adapters/drizzle-repo";
 import { reconcileMailbox, RECONCILE_MOVES_PER_CYCLE } from "../src/sync.js";
 import { FIXTURE_LEASE } from "./_door.js";
 
@@ -51,28 +59,46 @@ interface Recorded {
   refound: string[];
   /** The limit the reconciler asked the repo for — the per-cycle budget. */
   askedLimit: number | undefined;
+  /** Filing refusals deferred by the reconciler. */
+  deferred: Array<{ messageId: string; attempts: number; nextAttemptAt: Date; errorClass: string }>;
 }
 
 function blank(): Recorded {
   return {
-    batches: [], singles: [], locators: [], folderStates: [], flagStates: [], audits: [],
-    adopted: [], dropped: [], husked: [], refound: [], askedLimit: undefined,
+    batches: [],
+    singles: [],
+    locators: [],
+    folderStates: [],
+    flagStates: [],
+    audits: [],
+    adopted: [],
+    dropped: [],
+    husked: [],
+    refound: [],
+    askedLimit: undefined,
+    deferred: [],
   };
 }
 
-function repoOf(rec: Recorded, pending: PendingFolderState[], opts: {
-  auditMany?: boolean;
-  /** Message ids whose DISAPPEARANCE is durably on record — `primaryInstanceVanished` truth. */
-  vanished?: ReadonlySet<string>;
-  pendingFlags?: PendingFlagState[];
-  /** This mailbox's Trash path, so a restore OUT of it can be told from a delete INTO it. */
-  trashFolder?: string;
-  /** Message ids whose gone locator is their ONLY recorded instance — `onlyInstanceAt` truth. */
-  onlyInstance?: ReadonlySet<string>;
-} = {}): WorkerRepo {
+function repoOf(
+  rec: Recorded,
+  pending: PendingFolderState[],
+  opts: {
+    auditMany?: boolean;
+    /** Message ids whose DISAPPEARANCE is durably on record — `primaryInstanceVanished` truth. */
+    vanished?: ReadonlySet<string>;
+    pendingFlags?: PendingFlagState[];
+    /** This mailbox's Trash path, so a restore OUT of it can be told from a delete INTO it. */
+    trashFolder?: string;
+    /** Message ids whose gone locator is their ONLY recorded instance — `onlyInstanceAt` truth. */
+    onlyInstance?: ReadonlySet<string>;
+  } = {},
+): WorkerRepo {
   const pushAudit = (action: string, payload: unknown) => {
-    const messageId = payload && typeof payload === "object" && "messageId" in payload
-      ? String((payload as { messageId: unknown }).messageId) : null;
+    const messageId =
+      payload && typeof payload === "object" && "messageId" in payload
+        ? String((payload as { messageId: unknown }).messageId)
+        : null;
     rec.audits.push({ action, messageId });
     if ((payload as { refound?: boolean } | null)?.refound === true) rec.refound.push(messageId!);
   };
@@ -82,7 +108,9 @@ function repoOf(rec: Recorded, pending: PendingFolderState[], opts: {
       return limit != null ? pending.slice(0, limit) : pending;
     },
     listPendingFlagStates: async () => opts.pendingFlags ?? [],
-    updateLocator: async (messageId: string, locator: NativeLocator) => { rec.locators.push({ messageId, locator }); },
+    updateLocator: async (messageId: string, locator: NativeLocator) => {
+      rec.locators.push({ messageId, locator });
+    },
     upsertFolderState: async (messageId: string, s: { desiredFolder: string; observedFolder: string }) => {
       rec.folderStates.push({ messageId, desired: s.desiredFolder, observed: s.observedFolder });
     },
@@ -92,42 +120,77 @@ function repoOf(rec: Recorded, pending: PendingFolderState[], opts: {
     // proven in `junk-filing.test.ts` and `folder-completion-cas.pg.test.ts`. `true` because a
     // stub has no competing writer; the decline arm is a real-Postgres claim.
     completeFolderState: async (
-      messageId: string, c: { expectDesiredFolder: string; observedFolder: string },
+      messageId: string,
+      c: { expectDesiredFolder: string; observedFolder: string },
     ) => {
       rec.folderStates.push({ messageId, desired: c.expectDesiredFolder, observed: c.observedFolder });
       return true;
     },
     completeFlagState: async (
-      messageId: string, c: { expectDesiredSeen: boolean; observedSeen: boolean },
+      messageId: string,
+      c: { expectDesiredSeen: boolean; observedSeen: boolean },
     ) => {
       rec.flagStates.push({ messageId, desired: c.expectDesiredSeen, observed: c.observedSeen });
       return true;
     },
     primaryInstanceVanished: async (messageId: string) => opts.vanished?.has(messageId) ?? false,
-    ...(opts.onlyInstance === undefined ? {} : {
-      onlyInstanceAt: async (messageId: string) => opts.onlyInstance?.has(messageId) ?? false,
-    }),
-    ...(opts.trashFolder === undefined ? {} : {
-      getMailboxSpecialFolders: async () => ({ junkFolder: null, trashFolder: opts.trashFolder ?? null }),
-    }),
+    ...(opts.onlyInstance === undefined
+      ? {}
+      : {
+          onlyInstanceAt: async (messageId: string) => opts.onlyInstance?.has(messageId) ?? false,
+        }),
+    ...(opts.trashFolder === undefined
+      ? {}
+      : {
+          getMailboxSpecialFolders: async () => ({ junkFolder: null, trashFolder: opts.trashFolder ?? null }),
+        }),
     adoptFolderState: async (
-      messageId: string, st: { desiredFolder: string; observedFolder: string }, expectDesiredFolder: string,
+      messageId: string,
+      st: { desiredFolder: string; observedFolder: string },
+      expectDesiredFolder: string,
     ) => {
-      rec.adopted.push({ messageId, desired: st.desiredFolder, observed: st.observedFolder, expectDesiredFolder });
+      rec.adopted.push({
+        messageId,
+        desired: st.desiredFolder,
+        observed: st.observedFolder,
+        expectDesiredFolder,
+      });
       return true;
     },
     dropGoneFromTrash: async (_a: string, _m: string, _trash: string, gone: Recorded["dropped"]) => {
       rec.dropped.push(...gone);
       return gone.map((g) => g.messageId);
     },
-    huskBody: async (_a: string, messageId: string) => { rec.husked.push(messageId); return true; },
+    huskBody: async (_a: string, messageId: string) => {
+      rec.husked.push(messageId);
+      return true;
+    },
     forgetInstanceAt: async () => null,
-    letterIdentities: async (_a: string, ids: readonly string[]) => new Map(ids.map((id) => [id, {
-      messageIdHeader: `${id}@x.example`, dedupKey: `fp1:${id}`,
-      legacy: { messageIdHeader: `${id}@x.example`, bodyHash: "h", subject: "s", fromAddress: "a@x.example" },
-    }])),
-    recordAudit: async (_a: string, action: string, payload: unknown) => { pushAudit(action, payload); },
-    deferFolderReconcile: async () => {},
+    letterIdentities: async (_a: string, ids: readonly string[]) =>
+      new Map(
+        ids.map((id) => [
+          id,
+          {
+            messageIdHeader: `${id}@x.example`,
+            dedupKey: `fp1:${id}`,
+            legacy: {
+              messageIdHeader: `${id}@x.example`,
+              bodyHash: "h",
+              subject: "s",
+              fromAddress: "a@x.example",
+            },
+          },
+        ]),
+      ),
+    recordAudit: async (_a: string, action: string, payload: unknown) => {
+      pushAudit(action, payload);
+    },
+    deferFolderReconcile: async (
+      messageId: string,
+      next: { attempts: number; nextAttemptAt: Date; errorClass: string },
+    ) => {
+      rec.deferred.push({ messageId, ...next });
+    },
     deferFlagReconcile: async () => {},
     // The reconciler's completion writes are ONE GROUP (`fencedGroup`), so an unfenced caller
     // opens a transaction around them. Running the callback against this same object is all a
@@ -141,9 +204,9 @@ function repoOf(rec: Recorded, pending: PendingFolderState[], opts: {
   // Present or absent on purpose: `recordAudits` fans out to whichever shape the deployment has,
   // and both must write the same rows.
   if (opts.auditMany !== false) {
-    stub.recordAuditMany = async (
-      _a: string, rows: ReadonlyArray<{ action: string; payload: unknown }>,
-    ) => { for (const r of rows) pushAudit(r.action, r.payload); };
+    stub.recordAuditMany = async (_a: string, rows: ReadonlyArray<{ action: string; payload: unknown }>) => {
+      for (const r of rows) pushAudit(r.action, r.payload);
+    };
   }
   return stub as unknown as WorkerRepo;
 }
@@ -160,9 +223,12 @@ function rows(tag: string, from: string, to: string, count: number, firstUid = 1
 }
 
 /** An adapter that batches everything, mapping each source uid to `9:<uid>` at the destination. */
-function batchingAdapter(rec: Recorded, over: Partial<{
-  answer: (locators: readonly NativeLocator[], to: string) => MoveManyResult | Error;
-}> = {}): MailboxAdapter {
+function batchingAdapter(
+  rec: Recorded,
+  over: Partial<{
+    answer: (locators: readonly NativeLocator[], to: string) => MoveManyResult | Error;
+  }> = {},
+): MailboxAdapter {
   return {
     moveMany: async (locators: readonly NativeLocator[], to: string): Promise<MoveManyResult> => {
       rec.batches.push({ from: locators[0]!.folder, to, refs: locators.map((l) => l.ref) });
@@ -182,7 +248,13 @@ function batchingAdapter(rec: Recorded, over: Partial<{
 }
 
 const run = async (repo: WorkerRepo, adapter: MailboxAdapter) =>
-  reconcileMailbox({ writeAuthority: FIXTURE_LEASE, repo, adapter, accountId: "acct-1", mailboxId: "mb-1" } as never);
+  reconcileMailbox({
+    writeAuthority: FIXTURE_LEASE,
+    repo,
+    adapter,
+    accountId: "acct-1",
+    mailboxId: "mb-1",
+  } as never);
 
 describe("reconcileFolders — filing is batched by (source → destination)", () => {
   it("groups by source and destination and never exceeds one chunk per call", async () => {
@@ -315,13 +387,17 @@ describe("reconcileFolders — filing is batched by (source → destination)", (
     const rec = blank();
     const pending = rows("a", "ohmail/Screener", "INBOX", 3);
     const missing = pending[1]!.nativeLocator!;
-    await run(repoOf(rec, pending), batchingAdapter(rec, {
-      answer: (locators, to) => {
-        const moved = new Map<string, NativeLocator>();
-        for (const l of locators) if (l.ref !== missing.ref) moved.set(l.ref, LOC(to, `9:${l.ref.split(":")[1]}`));
-        return { outcome: "batched", moved, gone: [missing] };
-      },
-    }));
+    await run(
+      repoOf(rec, pending),
+      batchingAdapter(rec, {
+        answer: (locators, to) => {
+          const moved = new Map<string, NativeLocator>();
+          for (const l of locators)
+            if (l.ref !== missing.ref) moved.set(l.ref, LOC(to, `9:${l.ref.split(":")[1]}`));
+          return { outcome: "batched", moved, gone: [missing] };
+        },
+      }),
+    );
 
     expect(rec.locators.map((l) => l.messageId)).toEqual(["a-0", "a-2"]);
     expect(rec.folderStates.map((f) => f.messageId)).toEqual(["a-0", "a-2"]);
@@ -361,14 +437,21 @@ describe("reconcileFolders — filing is batched by (source → destination)", (
    */
   it("never hands a same-folder row to the batch or to move", async () => {
     const rec = blank();
-    const pending: PendingFolderState[] = [{
-      messageId: "already-there", desiredFolder: "ohmail/News", observedFolder: "INBOX",
-      lastSetBy: "us", nativeLocator: LOC("ohmail/News", "1:5"),
-    }];
+    const pending: PendingFolderState[] = [
+      {
+        messageId: "already-there",
+        desiredFolder: "ohmail/News",
+        observedFolder: "INBOX",
+        lastSetBy: "us",
+        nativeLocator: LOC("ohmail/News", "1:5"),
+      },
+    ];
     await run(repoOf(rec, pending), batchingAdapter(rec));
     expect(rec.batches).toEqual([]);
     expect(rec.singles, "a same-folder row was sent to the server").toEqual([]);
-    expect(rec.folderStates).toEqual([{ messageId: "already-there", desired: "ohmail/News", observed: "ohmail/News" }]);
+    expect(rec.folderStates).toEqual([
+      { messageId: "already-there", desired: "ohmail/News", observed: "ohmail/News" },
+    ]);
     expect(rec.audits).toEqual([{ action: "reconcile.move.same_folder", messageId: "already-there" }]);
   });
 });
@@ -438,20 +521,22 @@ describe("reconcileFolders — the per-cycle filing budget", () => {
 describe("reconcileFolders — a gone message with its disappearance on record is voided", () => {
   /** An adapter whose batch reports `missing` gone and moves the rest; Trash answers `trash` when asked. */
   const goneFromBatch = (
-    rec: Recorded, missing: NativeLocator,
+    rec: Recorded,
+    missing: NativeLocator,
     trash: UidsHeldAnswer = { k: "held", uidValidity: "1", present: new Set() },
-  ) => ({
-    ...batchingAdapter(rec, {
-      answer: (locators, to) => {
-        const moved = new Map<string, NativeLocator>();
-        for (const l of locators) {
-          if (l.ref !== missing.ref) moved.set(l.ref, LOC(to, `9:${l.ref.split(":")[1]}`));
-        }
-        return { outcome: "batched", moved, gone: [missing] };
-      },
-    }),
-    uidsHeld: async () => trash,
-  }) as MailboxAdapter;
+  ) =>
+    ({
+      ...batchingAdapter(rec, {
+        answer: (locators, to) => {
+          const moved = new Map<string, NativeLocator>();
+          for (const l of locators) {
+            if (l.ref !== missing.ref) moved.set(l.ref, LOC(to, `9:${l.ref.split(":")[1]}`));
+          }
+          return { outcome: "batched", moved, gone: [missing] };
+        },
+      }),
+      uidsHeld: async () => trash,
+    }) as MailboxAdapter;
 
   /**
    * A RESTORE OUT OF TRASH WHOSE COPY THE SERVER PURGED never completes (`observed := desired` would
@@ -481,19 +566,24 @@ describe("reconcileFolders — a gone message with its disappearance on record i
     const rec = blank();
     const pending = rows("r", "Trash", "INBOX", 1);
     const adapter = {
-      move: async () => { throw new MessageGoneError(pending[0]!.nativeLocator!, false, "8"); },
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!, false, "8");
+      },
       setFlags: async () => {},
     } as unknown as MailboxAdapter;
     await run(repoOf(rec, pending, { vanished: new Set(["r-0"]), trashFolder: "Trash" }), adapter);
 
     expect(rec.dropped, "a renumbered folder was read as the copy gone").toEqual([]);
-    expect(rec.adopted).toEqual([{ messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" }]);
+    expect(rec.adopted).toEqual([
+      { messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" },
+    ]);
     expect(rec.audits.map((a) => a.action)).toEqual(["reconcile.move.voided"]);
   });
 
   it("CONTROL — the move's reading alone proves nothing: unless Trash answers whole without the copy, it goes back", async () => {
     const answers: UidsHeldAnswer[] = [
-      { k: "unanswered" }, { k: "renumbered", uidValidity: "2" },
+      { k: "unanswered" },
+      { k: "renumbered", uidValidity: "2" },
       { k: "held", uidValidity: "1", present: new Set([1]) },
     ];
     for (const trash of answers) {
@@ -504,7 +594,9 @@ describe("reconcileFolders — a gone message with its disappearance on record i
         goneFromBatch(rec, pending[0]!.nativeLocator!, trash),
       );
       expect(rec.dropped, `Trash answered ${trash.k} and the letter left Trash`).toEqual([]);
-      expect(rec.adopted).toEqual([{ messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" }]);
+      expect(rec.adopted).toEqual([
+        { messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" },
+      ]);
     }
   });
 
@@ -517,7 +609,9 @@ describe("reconcileFolders — a gone message with its disappearance on record i
     );
 
     expect(rec.dropped, "the letter is in Trash under another UID").toEqual([]);
-    expect(rec.adopted).toEqual([{ messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" }]);
+    expect(rec.adopted).toEqual([
+      { messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" },
+    ]);
     expect(rec.audits.map((a) => a.action)).toEqual(["reconcile.move.voided"]);
   });
 
@@ -549,8 +643,10 @@ describe("reconcileFolders — a gone message with its disappearance on record i
     expect(rec.folderStates).toContainEqual({ messageId: "a-1", desired: "INBOX", observed: "INBOX" });
     expect(rec.audits).toContainEqual({ action: "reconcile.move.voided", messageId: "a-1" });
     // …and the voided row earns no `reconcile.move` audit — it did not move.
-    expect(rec.audits.filter((a) => a.action === "reconcile.move").map((a) => a.messageId))
-      .toEqual(["a-0", "a-2"]);
+    expect(rec.audits.filter((a) => a.action === "reconcile.move").map((a) => a.messageId)).toEqual([
+      "a-0",
+      "a-2",
+    ]);
   });
 
   it("batch path: a gone member that may be MID-MOVE stays pending — changesSince owns it", async () => {
@@ -566,7 +662,9 @@ describe("reconcileFolders — a gone message with its disappearance on record i
     const rec = blank();
     const pending = rows("a", "ohmail/Screener", "INBOX", 1);
     const adapter = {
-      move: async () => { throw new MessageGoneError(pending[0]!.nativeLocator!); },
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!);
+      },
       setFlags: async () => {},
     } as unknown as MailboxAdapter;
     await run(repoOf(rec, pending, { vanished: new Set(["a-0"]) }), adapter);
@@ -580,7 +678,9 @@ describe("reconcileFolders — a gone message with its disappearance on record i
     const rec = blank();
     const pending = rows("a", "ohmail/Screener", "INBOX", 1);
     const adapter = {
-      move: async () => { throw new MessageGoneError(pending[0]!.nativeLocator!); },
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!);
+      },
       setFlags: async () => {},
     } as unknown as MailboxAdapter;
     await run(repoOf(rec, pending), adapter);
@@ -592,12 +692,19 @@ describe("reconcileFolders — a gone message with its disappearance on record i
   it("a pending \\Seen on a vanished message is voided too — the flag twin of the same wedge", async () => {
     const rec = blank();
     const flag: PendingFlagState = {
-      messageId: "f-0", desiredSeen: true, observedSeen: false,
-      lastSetBy: "us", nativeLocator: LOC("INBOX", "1:9"),
+      messageId: "f-0",
+      desiredSeen: true,
+      observedSeen: false,
+      lastSetBy: "us",
+      nativeLocator: LOC("INBOX", "1:9"),
     };
     const adapter = {
-      move: async () => { throw new Error("unreachable: no pending folder rows"); },
-      setFlags: async () => { throw new MessageGoneError(flag.nativeLocator!); },
+      move: async () => {
+        throw new Error("unreachable: no pending folder rows");
+      },
+      setFlags: async () => {
+        throw new MessageGoneError(flag.nativeLocator!);
+      },
     } as unknown as MailboxAdapter;
 
     await run(repoOf(blank(), [], { pendingFlags: [flag] }), adapter);
@@ -622,7 +729,10 @@ describe("reconcileFolders — a gone message whose only copy the move found abs
   it("batch path: the only copy absent ⇒ the completion write and the void, no refusal", async () => {
     const rec = blank();
     const pending = rows("g", "Sent", "Trash", 1);
-    await run(repoOf(rec, pending, { onlyInstance: new Set(["g-0"]) }), goneFromBatch(rec, pending[0]!.nativeLocator!));
+    await run(
+      repoOf(rec, pending, { onlyInstance: new Set(["g-0"]) }),
+      goneFromBatch(rec, pending[0]!.nativeLocator!),
+    );
 
     expect(rec.folderStates).toEqual([{ messageId: "g-0", desired: "Trash", observed: "Trash" }]);
     expect(rec.audits).toEqual([{ action: "reconcile.move.voided", messageId: "g-0" }]);
@@ -632,7 +742,10 @@ describe("reconcileFolders — a gone message whose only copy the move found abs
   it("CONTROL — batch path: another copy on record keeps the row for ingest", async () => {
     const rec = blank();
     const pending = rows("g", "Sent", "Trash", 1);
-    await run(repoOf(rec, pending, { onlyInstance: new Set() }), goneFromBatch(rec, pending[0]!.nativeLocator!));
+    await run(
+      repoOf(rec, pending, { onlyInstance: new Set() }),
+      goneFromBatch(rec, pending[0]!.nativeLocator!),
+    );
 
     expect(rec.folderStates).toEqual([]);
     expect(rec.audits).toEqual([]);
@@ -642,7 +755,9 @@ describe("reconcileFolders — a gone message whose only copy the move found abs
     const rec = blank();
     const pending = rows("g", "INBOX", "ohmail/News", 1);
     const adapter = {
-      move: async () => { throw new MessageGoneError(pending[0]!.nativeLocator!, true); },
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!, true);
+      },
       setFlags: async () => {},
     } as unknown as MailboxAdapter;
     await run(repoOf(rec, pending, { onlyInstance: new Set(["g-0"]) }), adapter);
@@ -655,7 +770,9 @@ describe("reconcileFolders — a gone message whose only copy the move found abs
     const rec = blank();
     const pending = rows("g", "INBOX", "ohmail/News", 1);
     const adapter = {
-      move: async () => { throw new MessageGoneError(pending[0]!.nativeLocator!); },
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!);
+      },
       setFlags: async () => {},
     } as unknown as MailboxAdapter;
     await run(repoOf(rec, pending, { onlyInstance: new Set(["g-0"]) }), adapter);
@@ -672,10 +789,12 @@ describe("reconcileFolders — a gone message whose only copy the move found abs
  * stays in Trash with its text; unanswered, nothing is written.
  */
 describe("reconcileFolders — a delete whose source is gone looks for its letter in Trash first", () => {
-  const deletes = (n = 1) => rows("d", "INBOX", "Trash", n).map((p) => ({ ...p, trashedFrom: "INBOX", serverMissing: false }));
+  const deletes = (n = 1) =>
+    rows("d", "INBOX", "Trash", n).map((p) => ({ ...p, trashedFrom: "INBOX", serverMissing: false }));
   type Answer = Awaited<ReturnType<NonNullable<MailboxAdapter["findLetters"]>>>;
-  const read = (v: Record<string, { k: "absent" | "undecided" } | { k: "found"; locator: NativeLocator }>): Answer =>
-    ({ k: "read", uidValidity: "5", verdicts: new Map(Object.entries(v)) });
+  const read = (
+    v: Record<string, { k: "absent" | "undecided" } | { k: "found"; locator: NativeLocator }>,
+  ): Answer => ({ k: "read", uidValidity: "5", verdicts: new Map(Object.entries(v)) });
   const ANSWERS: Record<string, Answer> = {
     found: read({ "d-0": { k: "found", locator: LOC("Trash", "5:77") } }),
     absent: read({ "d-0": { k: "absent" } }),
@@ -684,11 +803,23 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
   };
   /** The batch reports every member gone, or the single move throws the absence. */
   const adapters = (rec: Recorded, answer: Answer, asked: string[][]) => {
-    const findLetters = async (_f: string, asks: ReadonlyArray<{ key: string }>) => { asked.push(asks.map((a) => a.key)); return answer; };
+    const findLetters = async (_f: string, asks: ReadonlyArray<{ key: string }>) => {
+      asked.push(asks.map((a) => a.key));
+      return answer;
+    };
     return {
-      batch: { ...batchingAdapter(rec, { answer: (ls) => ({ outcome: "batched", moved: new Map(), gone: [...ls] }) }), findLetters } as MailboxAdapter,
+      batch: {
+        ...batchingAdapter(rec, {
+          answer: (ls) => ({ outcome: "batched", moved: new Map(), gone: [...ls] }),
+        }),
+        findLetters,
+      } as MailboxAdapter,
       single: {
-        move: async (l: NativeLocator) => { throw new MessageGoneError(l, true); }, setFlags: async () => {}, findLetters,
+        move: async (l: NativeLocator) => {
+          throw new MessageGoneError(l, true);
+        },
+        setFlags: async () => {},
+        findLetters,
       } as unknown as MailboxAdapter,
     };
   };
@@ -710,7 +841,9 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     it(`${path}: absent from Trash, the delete of a gone letter closes as before`, async () => {
       const rec = blank();
       await run(repoOf(rec, deletes(), opts), adapters(rec, ANSWERS.absent!, [])[path]);
-      expect(rec.adopted).toEqual([{ messageId: "d-0", desired: "INBOX", observed: "INBOX", expectDesiredFolder: "Trash" }]);
+      expect(rec.adopted).toEqual([
+        { messageId: "d-0", desired: "INBOX", observed: "INBOX", expectDesiredFolder: "Trash" },
+      ]);
       expect(rec.husked).toEqual(["d-0"]);
       expect(rec.locators).toEqual([]);
     });
@@ -728,7 +861,13 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     it(`${path}: unanswered, nothing is written and the row stays due`, async () => {
       const rec = blank();
       await run(repoOf(rec, deletes(), opts), adapters(rec, ANSWERS.unanswered!, [])[path]);
-      expect([rec.locators, rec.folderStates, rec.adopted, rec.husked, rec.audits]).toEqual([[], [], [], [], []]);
+      expect([rec.locators, rec.folderStates, rec.adopted, rec.husked, rec.audits]).toEqual([
+        [],
+        [],
+        [],
+        [],
+        [],
+      ]);
     });
 
     // A move whose FETCH was throttled reads its letter as gone; only a SEARCH of the folder decides.
@@ -743,12 +882,19 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
       it(`${path}: absent from Trash and ${read} in its folder, the delete is ${outcome}`, async () => {
         const rec = blank();
         const asked: number[][] = [];
-        const adapter = { ...adapters(rec, ANSWERS.absent!, [])[path], uidsHeld: async (_f: string, _v: string, uids: readonly number[]) => {
-          asked.push([...uids]); return held;
-        } } as MailboxAdapter;
+        const adapter = {
+          ...adapters(rec, ANSWERS.absent!, [])[path],
+          uidsHeld: async (_f: string, _v: string, uids: readonly number[]) => {
+            asked.push([...uids]);
+            return held;
+          },
+        } as MailboxAdapter;
         await run(repoOf(rec, deletes(), opts), adapter);
-        expect(rec.husked, "a letter its folder may still hold was emptied").toEqual(outcome === "kept" ? [] : ["d-0"]);
-        if (outcome === "kept") expect([rec.locators, rec.folderStates, rec.adopted, rec.audits]).toEqual([[], [], [], []]);
+        expect(rec.husked, "a letter its folder may still hold was emptied").toEqual(
+          outcome === "kept" ? [] : ["d-0"],
+        );
+        if (outcome === "kept")
+          expect([rec.locators, rec.folderStates, rec.adopted, rec.audits]).toEqual([[], [], [], []]);
         expect(asked).toEqual([[1]]);
       });
     }
@@ -756,19 +902,42 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     it(`${path}: undecided and still in its folder, nothing is written; the retried move lands in Trash`, async () => {
       const rec = blank();
       let throttled = true;
-      const twice = path === "batch"
-        ? batchingAdapter(rec, { answer: (ls) => (throttled ? ((throttled = false), { outcome: "batched", moved: new Map(), gone: [...ls] }) : undefined) as never })
-        : { move: async (l: NativeLocator, to: string) => {
-          if (throttled) { throttled = false; throw new MessageGoneError(l, true); }
-          return LOC(to, `9:${l.ref.split(":")[1]}`);
-        }, setFlags: async () => {} } as unknown as MailboxAdapter;
+      const twice =
+        path === "batch"
+          ? batchingAdapter(rec, {
+              answer: (ls) =>
+                (throttled
+                  ? ((throttled = false), { outcome: "batched", moved: new Map(), gone: [...ls] })
+                  : undefined) as never,
+            })
+          : ({
+              move: async (l: NativeLocator, to: string) => {
+                if (throttled) {
+                  throttled = false;
+                  throw new MessageGoneError(l, true);
+                }
+                return LOC(to, `9:${l.ref.split(":")[1]}`);
+              },
+              setFlags: async () => {},
+            } as unknown as MailboxAdapter);
       const adapter = {
-        ...twice, findLetters: async () => ANSWERS.undecided!,
-        uidsHeld: async (_f: string, uidValidity: string, uids: readonly number[]) => ({ k: "held", uidValidity, present: new Set(uids) }),
+        ...twice,
+        findLetters: async () => ANSWERS.undecided!,
+        uidsHeld: async (_f: string, uidValidity: string, uids: readonly number[]) => ({
+          k: "held",
+          uidValidity,
+          present: new Set(uids),
+        }),
       } as MailboxAdapter;
       const repo = repoOf(rec, deletes(), opts);
       await run(repo, adapter);
-      expect([rec.locators, rec.folderStates, rec.adopted, rec.husked, rec.audits]).toEqual([[], [], [], [], []]);
+      expect([rec.locators, rec.folderStates, rec.adopted, rec.husked, rec.audits]).toEqual([
+        [],
+        [],
+        [],
+        [],
+        [],
+      ]);
       await run(repo, adapter);
       expect(rec.locators).toEqual([{ messageId: "d-0", locator: LOC("Trash", "9:1") }]);
       expect(rec.folderStates).toEqual([{ messageId: "d-0", desired: "Trash", observed: "Trash" }]);
@@ -780,17 +949,28 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     const rec = blank();
     const asked: string[][] = [];
     const answer = read({
-      "d-0": { k: "found", locator: LOC("Trash", "5:70") }, "d-1": { k: "found", locator: LOC("Trash", "5:71") }, "d-2": { k: "undecided" },
+      "d-0": { k: "found", locator: LOC("Trash", "5:70") },
+      "d-1": { k: "found", locator: LOC("Trash", "5:71") },
+      "d-2": { k: "undecided" },
     });
     const adapter = {
       ...batchingAdapter(rec, { answer: () => ({ outcome: "moved_unmapped", moved: new Map(), gone: [] }) }),
-      findLetters: async (_f: string, asks: ReadonlyArray<{ key: string }>) => { asked.push(asks.map((a) => a.key)); return answer; },
+      findLetters: async (_f: string, asks: ReadonlyArray<{ key: string }>) => {
+        asked.push(asks.map((a) => a.key));
+        return answer;
+      },
     } as MailboxAdapter;
     await run(repoOf(rec, deletes(3), { trashFolder: "Trash" }), adapter);
     expect(asked).toEqual([["d-0", "d-1", "d-2"]]);
-    expect(rec.locators.map((l) => [l.messageId, l.locator.ref])).toEqual([["d-0", "5:70"], ["d-1", "5:71"]]);
+    expect(rec.locators.map((l) => [l.messageId, l.locator.ref])).toEqual([
+      ["d-0", "5:70"],
+      ["d-1", "5:71"],
+    ]);
     expect(rec.refound).toEqual(["d-0", "d-1"]);
-    expect(rec.folderStates.map((f) => f.messageId), "an undecided member was written").toEqual(["d-0", "d-1"]);
+    expect(
+      rec.folderStates.map((f) => f.messageId),
+      "an undecided member was written",
+    ).toEqual(["d-0", "d-1"]);
     expect(rec.singles).toEqual([]);
   });
 
@@ -798,9 +978,14 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     const rec = blank();
     // The undecided delete's completion: Trash/Trash with the origin's gone locator; then Restore.
     const pending = [{ ...rows("r", "Trash", "INBOX", 1)[0]!, nativeLocator: LOC("INBOX", "1:1") }];
-    await run(repoOf(rec, pending, { vanished: new Set(["r-0"]), trashFolder: "Trash" }), batchingAdapter(rec));
+    await run(
+      repoOf(rec, pending, { vanished: new Set(["r-0"]), trashFolder: "Trash" }),
+      batchingAdapter(rec),
+    );
     expect(rec.folderStates, "the letter was settled in INBOX, where no copy is").toEqual([]);
-    expect(rec.adopted).toEqual([{ messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" }]);
+    expect(rec.adopted).toEqual([
+      { messageId: "r-0", desired: "Trash", observed: "Trash", expectDesiredFolder: "INBOX" },
+    ]);
     expect(rec.audits.map((a) => a.action)).toEqual(["reconcile.move.voided"]);
     expect([rec.batches, rec.singles]).toEqual([[], []]);
   });
@@ -810,11 +995,73 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     let asked = 0;
     const adapter = {
       ...batchingAdapter(rec, { answer: () => ({ outcome: "moved_unmapped", moved: new Map(), gone: [] }) }),
-      findLetters: async () => { asked++; return { k: "unanswered" as const }; },
+      findLetters: async () => {
+        asked++;
+        return { k: "unanswered" as const };
+      },
     } as MailboxAdapter;
     await run(repoOf(rec, rows("u", "ohmail/Screener", "INBOX", 5), { trashFolder: "Trash" }), adapter);
     expect(asked).toBe(0);
     expect(rec.folderStates).toEqual([]);
+  });
+
+  it("a repeated source re-find keeps the locator and climbs the filing backoff", async () => {
+    const rec = blank();
+    const pending = rows("source", "ohmail/Screener", "INBOX", 1);
+    const adapter = {
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!, false, "2");
+      },
+      setFlags: async () => {},
+      findLetters: async (folder: string) => ({
+        k: "read" as const,
+        verdicts: new Map(
+          folder === "ohmail/Screener"
+            ? [["source-0", { k: "found" as const, locator: LOC("ohmail/Screener", "2:9") }]]
+            : [["source-0", { k: "absent" as const }]],
+        ),
+      }),
+    } as unknown as MailboxAdapter;
+    await run(repoOf(rec, pending), adapter);
+    pending[0]!.attempts = 1;
+    await run(repoOf(rec, pending), adapter);
+    expect(rec.locators).toEqual([
+      { messageId: "source-0", locator: LOC("ohmail/Screener", "2:9") },
+      { messageId: "source-0", locator: LOC("ohmail/Screener", "2:9") },
+    ]);
+    expect(rec.deferred.map((d) => [d.attempts, d.errorClass])).toEqual([
+      [1, "stale_locator"],
+      [2, "stale_locator"],
+    ]);
+    expect(rec.deferred[0]!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
+    expect(rec.deferred[1]!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 4 * 60_000);
+  });
+
+  it("refuses a re-find that proves copies in both source and destination", async () => {
+    const rec = blank();
+    const pending = rows("duplicate", "ohmail/Screener", "INBOX", 1);
+    const adapter = {
+      move: async () => {
+        throw new MessageGoneError(pending[0]!.nativeLocator!, false, "2");
+      },
+      setFlags: async () => {},
+      findLetters: async (folder: string) => ({
+        k: "read" as const,
+        verdicts: new Map([
+          [
+            "duplicate-0",
+            {
+              k: "found" as const,
+              locator: LOC(folder, folder === "INBOX" ? "14:9" : "2:9"),
+            },
+          ],
+        ]),
+      }),
+    } as unknown as MailboxAdapter;
+    await run(repoOf(rec, pending), adapter);
+    expect(rec.locators).toEqual([]);
+    expect(rec.folderStates).toEqual([]);
+    expect(rec.deferred.map((d) => [d.attempts, d.errorClass])).toEqual([[1, "unconfirmed"]]);
   });
 });
 
@@ -830,41 +1077,57 @@ describe("a person's own folder, in the filing pass's failure lines", () => {
     const { createLogger } = await import("@trafficflow/core");
     const lines: string[] = [];
     await reconcileMailbox({
-      writeAuthority: FIXTURE_LEASE, repo, adapter, accountId: "acct-1", mailboxId: "mb-1",
+      writeAuthority: FIXTURE_LEASE,
+      repo,
+      adapter,
+      accountId: "acct-1",
+      mailboxId: "mb-1",
       log: createLogger({ service: "worker", level: "debug", sink: (l) => lines.push(l) }),
     } as never);
     return lines;
   };
   const events = (lines: readonly string[]) => lines.map((l) => (JSON.parse(l) as { event: string }).event);
-  const naming = (lines: readonly string[]) => lines.filter((l) => l.includes("Zx7731q") || l.includes("Brünnhilde"));
+  const naming = (lines: readonly string[]) =>
+    lines.filter((l) => l.includes("Zx7731q") || l.includes("Brünnhilde"));
   /** The write after a landed move fails the way a dropped database connection does. */
-  const failingBookkeeping = (repo: WorkerRepo): WorkerRepo => Object.assign(repo, {
-    completeFolderState: async () => { throw new Error("Connection terminated unexpectedly"); },
-  });
+  const failingBookkeeping = (repo: WorkerRepo): WorkerRepo =>
+    Object.assign(repo, {
+      completeFolderState: async () => {
+        throw new Error("Connection terminated unexpectedly");
+      },
+    });
   /** One letter at a time: an adapter with no batch method. */
   const oneByOne = (move: MailboxAdapter["move"]): MailboxAdapter =>
     ({ move, setFlags: async () => {} }) as unknown as MailboxAdapter;
 
   it("a batch that landed and could not be written down", async () => {
     const rec = blank();
-    const lines = await logged(failingBookkeeping(repoOf(rec, rows("b", "INBOX", FOLDER, 2))), batchingAdapter(rec));
+    const lines = await logged(
+      failingBookkeeping(repoOf(rec, rows("b", "INBOX", FOLDER, 2))),
+      batchingAdapter(rec),
+    );
     expect(events(lines)).toContain("reconcile_move_batch_uncommitted");
     expect(naming(lines), "a line named the person's folder").toEqual([]);
   });
 
   it("one letter that landed and could not be written down", async () => {
     const rec = blank();
-    const lines = await logged(failingBookkeeping(repoOf(rec, rows("s", "INBOX", FOLDER, 1))),
-      oneByOne(async (l, to) => LOC(to, `9:${l.ref.split(":")[1]}`)));
+    const lines = await logged(
+      failingBookkeeping(repoOf(rec, rows("s", "INBOX", FOLDER, 1))),
+      oneByOne(async (l, to) => LOC(to, `9:${l.ref.split(":")[1]}`)),
+    );
     expect(events(lines)).toContain("reconcile_move_uncommitted");
     expect(naming(lines), "a line named the person's folder").toEqual([]);
   });
 
   it("one letter whose way there met a transport failure", async () => {
     const rec = blank();
-    const lines = await logged(repoOf(rec, rows("t", "INBOX", FOLDER, 1)), oneByOne(async () => {
-      throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:993"), { code: "ECONNREFUSED" });
-    }));
+    const lines = await logged(
+      repoOf(rec, rows("t", "INBOX", FOLDER, 1)),
+      oneByOne(async () => {
+        throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:993"), { code: "ECONNREFUSED" });
+      }),
+    );
     expect(events(lines)).toContain("reconcile_move_transport_failure");
     expect(naming(lines), "a line named the person's folder").toEqual([]);
   });

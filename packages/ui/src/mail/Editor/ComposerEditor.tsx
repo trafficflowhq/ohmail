@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ComposerMarks, type ComposerMarksProps } from "./ComposerMarks.js";
-import { AfterComposerTextSlot } from "./AfterComposerText.js";
+import { AfterComposerTextSlot, AfterComposerTextTarget } from "./AfterComposerText.js";
 import "./composer.css";
 
 interface ComposerEditorProps {
@@ -8,6 +8,8 @@ interface ComposerEditorProps {
   tabs?: ReactNode;
   children: ReactNode;
   afterText?: ReactNode;
+  /** The line under the text, over the foot: the signature's name. What the editor says of its text stands at its end. */
+  meta?: ReactNode;
   footer?: ReactNode;
   placeholder?: string;
   preview?: string;
@@ -20,6 +22,7 @@ export function ComposerEditor({
   tabs,
   children,
   afterText,
+  meta,
   footer,
   placeholder,
   preview,
@@ -27,10 +30,10 @@ export function ComposerEditor({
 }: ComposerEditorProps) {
   return (
     <div className="oh-composer-editor" data-signature={signature ? "" : undefined}>
-      {marks && <ComposerMarks {...marks} />}
-      {tabs}
-      <div className="oh-composer-scroll">
-        <AfterComposerTextSlot>
+      <AfterComposerTextSlot>
+        {marks && <ComposerMarks {...marks} />}
+        {tabs}
+        <div className="oh-composer-scroll">
           <div className="oh-composer-text" data-preview={preview === undefined ? undefined : ""}>
             {preview !== undefined && <div className="oh-composer-preview">{preview}</div>}
             {placeholder && (
@@ -38,10 +41,14 @@ export function ComposerEditor({
             )}
             {children}
           </div>
-        </AfterComposerTextSlot>
-        {afterText}
-      </div>
-      {footer}
+          {afterText}
+        </div>
+        <div className="oh-composer-meta">
+          {meta}
+          <AfterComposerTextTarget />
+        </div>
+        {footer}
+      </AfterComposerTextSlot>
     </div>
   );
 }

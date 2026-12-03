@@ -19,7 +19,7 @@
    there, otherwise whole wherever it fits — sliding up over its anchor rather than capping
    beside it — and only a panel taller than the viewport itself scrolls inside. `overflow` is the
    hook's inline `auto`, never `hidden`, and nothing in here sets a height. Both faces: the
-   radius, the lift and the gutters are tokens; under ohmarchy this is a ringed square tile. */
+   radius, the lift and the gutters are tokens; under mono this is a ringed square tile. */
 :root[data-device="phone"] .senderm-veil {
   position: fixed;
   inset: 0;
