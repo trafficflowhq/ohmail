@@ -3646,7 +3646,10 @@ async function refindFiling(deps: SyncDeps, p: PendingPhysical): Promise<Refound
   }
   const identity = (await repo.letterIdentities(accountId, [p.messageId])).get(p.messageId);
   if (identity === undefined) return { k: "unanswered" };
-  const folders = [...new Set([p.physical, p.nativeLocator.folder])];
+  // Search the intended destination, the folder state observed, and the stale locator's folder.
+  // The observed folder can outlive a deleted or renamed locator folder, and an absent folder is
+  // a local answer for that one path, not a reason to skip the other proof locations.
+  const folders = [...new Set([p.physical, p.observedFolder, p.nativeLocator.folder])];
   let found: { place: "source" | "destination"; locator: NativeLocator } | null = null;
   for (const folder of folders) {
     let answer: FindLettersAnswer;
@@ -3656,6 +3659,7 @@ async function refindFiling(deps: SyncDeps, p: PendingPhysical): Promise<Refound
       rethrowRefusal(err);
       return { k: "unanswered" };
     }
+    if (answer.k === "absent") continue;
     if (answer.k !== "read") return { k: "unanswered" };
     const verdict = answer.verdicts.get(p.messageId);
     if (verdict?.k === "found") {
