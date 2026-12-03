@@ -79,6 +79,22 @@ const create = (w: World, over: Partial<CalendarEventFields> = {}, eventId: stri
 const update = (w: World, change: Partial<CalendarEventFields>, base = w.updatedAt, after?: string): CalendarEventAct =>
   ({ kind: "calendar_event_update", eventId: w.eventId, base, ...(after === undefined ? {} : { after }), scope: { kind: "record" }, change });
 
+async function changedInvitation(w: World, providerId = "changed", version = '"v2"') {
+  await db.update(calConnections).set({ principal: ME }).where(eq(calConnections.id, w.connectionId));
+  await db.update(calEvents).set({ repeatRule: "FREQ=DAILY;COUNT=3" }).where(eq(calEvents.id, w.eventId));
+  const at = String(Date.UTC(2026, 10, 20, 9));
+  const [day] = await db.insert(calEvents).values({
+    accountId: w.accountId, calendarId: w.calendarId, providerId, versionTag: version, uid: "uid-1",
+    recurrenceId: at, occurrenceAt: new Date(Number(at)), title: "Moved lesson", organizer: ORGANIZER, myAnswer: "none",
+    startKind: "instant", startLocal: "20261120T110000Z", endKind: "instant", endLocal: "20261120T120000Z",
+    startsAt: new Date("2026-11-20T11:00:00Z"), endsAt: new Date("2026-11-20T12:00:00Z"),
+  }).returning({ id: calEvents.id, updatedAt: calEvents.updatedAt });
+  await db.insert(calAttendees).values([w.eventId, day!.id].map((eventId) => ({
+    accountId: w.accountId, eventId, address: ME, role: "required", answer: "none",
+  })));
+  return { at, day: day!, master: (await db.select({ updatedAt: calEvents.updatedAt }).from(calEvents).where(eq(calEvents.id, w.eventId)))[0]! };
+}
+
 const weeklyOriginal = (start: string, end: string, rule: string, changed: readonly string[] = []) => [
   "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN",
   "BEGIN:VEVENT", "UID:weekly@example.test", "DTSTAMP:20261101T000000Z",
@@ -1318,6 +1334,44 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
         exception: { id: day!.id, providerId: "replacement-day", version: '"day-v2"', occurrence: at },
         answerDispatch: { phase: "ready" },
       },
+    });
+  });
+
+  it("refuses an occurrence answer on the series row when that day has its own copy", async () => {
+    const w = await world({ organizer: ORGANIZER, myAnswer: "none" });
+    const { at } = await changedInvitation(w);
+    const act: CalendarEventAct = {
+      kind: "calendar_event_answer", eventId: w.eventId, base: w.updatedAt, answer: "accepted", scope: { kind: "occurrence", at },
+    };
+    expect(await refusal(recordCalendarWrite(ctx(w.accountId), "series-day", act))).toBe("409 calendar_read_only");
+    expect(await rowsOf(w.accountId)).toEqual([]);
+  });
+
+  it("refuses a stale exception answer after the child copy changes", async () => {
+    const w = await world({ organizer: ORGANIZER, myAnswer: "none" });
+    const { at, day, master } = await changedInvitation(w);
+    const base = `${day.updatedAt.toISOString()}/${master.updatedAt.toISOString()}`;
+    await db.update(calEvents).set({ updatedAt: new Date(day.updatedAt.getTime() + 1_000) }).where(eq(calEvents.id, day.id));
+    const act: CalendarEventAct = {
+      kind: "calendar_event_answer", eventId: day.id, base, answer: "accepted", scope: { kind: "occurrence", at },
+    };
+    const answer = (await recordCalendarWrite(ctx(w.accountId), "stale-child", act)).answer.write!;
+    expect(answer).toMatchObject({ state: "refused", reason: "version_stale" });
+  });
+
+  it("records a reviewed exception answer on the Google path", async () => {
+    const provider = "google" as const;
+    const w = await world({ provider, organizer: ORGANIZER, myAnswer: "none" });
+    const { at, day, master } = await changedInvitation(w);
+    const act: CalendarEventAct = {
+      kind: "calendar_event_answer", eventId: day.id, base: `${day.updatedAt.toISOString()}/${master.updatedAt.toISOString()}`,
+      answer: "accepted", scope: { kind: "occurrence", at },
+    };
+    const answer = (await recordCalendarWrite(ctx(w.accountId), "google-child", act)).answer.write!;
+    expect(answer).toMatchObject({ state: "pending", reason: null });
+    expect((await rowsOf(w.accountId)).find((row) => row.key === "google-child")?.payload).toMatchObject({
+      act: { eventId: day.id, scope: { kind: "occurrence", at } },
+      exception: { id: day.id, providerId: "changed", occurrence: at },
     });
   });
 
