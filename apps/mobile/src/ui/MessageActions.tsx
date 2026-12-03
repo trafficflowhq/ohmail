@@ -3247,14 +3247,17 @@ export function ComposeSheet({
                   <Button label={Copy.replyRunExit} icon="x" variant="quiet" onPress={run.exit} />
                 </> : !compactVerbs ? <>{laterButton}{discardButton}</> : <>
                   {doneButton}
-                  <View ref={moreRef} collapsable={false}>
-                    <Tap accessibilityRole="button" accessibilityLabel={Copy.tabMore}
-                      accessibilityState={{ expanded: menuKind === "more" }}
-                      onPress={() => inline ? showInlineMore() : anchorTo(() => setTools("more"), undefined, menuHost)}
-                      style={{ width: 38, minHeight: 38, alignItems: "center", justifyContent: "center" }}>
-                      <Txt variant="button">⋯</Txt>
-                    </Tap>
-                  </View>
+                  {/* Where Discard is all "⋯" would hold, it stands beside Send itself. */}
+                  {!inline && !laterOffered ? discardButton : (
+                    <View ref={moreRef} collapsable={false}>
+                      <Tap accessibilityRole="button" accessibilityLabel={Copy.tabMore}
+                        accessibilityState={{ expanded: menuKind === "more" }}
+                        onPress={() => inline ? showInlineMore() : anchorTo(() => setTools("more"), undefined, menuHost)}
+                        style={{ width: 38, minHeight: 38, alignItems: "center", justifyContent: "center" }}>
+                        <Txt variant="button">⋯</Txt>
+                      </Tap>
+                    </View>
+                  )}
                 </>}
               </View>
             </GlassPill>

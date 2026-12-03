@@ -1,7 +1,7 @@
 /**
- * DRAFT REPLY IN ONE PRESS: the kit's draft control at the reply's foot, its price said on it before the press where
- * drafting is charged, the press buying and placing the draft (the composition's `press`: one key per press, a retry
- * reuses it). While the reply holds the person's own words, and the host has a door for it, the control drafts from
+ * DRAFT REPLY: the kit's draft control at the reply's foot, its price said on it before the press where drafting is
+ * charged. Its press opens the ways to draft, in the kit's menu: the draft first (the composition's `press`: one key per
+ * press, a retry reuses it), then Use full conversation, which asks before it shares; its key drafts at once. While the reply holds the person's own words, and the host has a door for it, the control drafts from
  * them ("Draft from your text"); where it has none the word is not drawn and the plain control stands. An empty
  * balance the host knows of is said before the press. A draft that lands over typed words takes their place on
  * screen; the person's own text stays one tab away (the tabs over the text), kept by the composition (`own`) until
@@ -13,7 +13,7 @@ import { useState, type ReactNode } from "react";
 import { ariaShortcut, useModGlyph, useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { DRAFT_REPLY_KEY } from "../keys.js";
 import { isRichEmpty, type RichValue } from "@ohmail/app-logic/writing/rich-text";
-import { Button, Dialog } from "@ohmail/ui/base";
+import { Button, Dialog, Menu, MenuItem } from "@ohmail/ui/base";
 import { DraftControl, DraftTabs, GroupHeading } from "@ohmail/ui/mail";
 import { useOptionalReport } from "../../frame/commands.js";
 import { useText, type Text } from "../../text/index.js";
@@ -63,6 +63,32 @@ export interface DraftOffer {
   readonly preview?: string;
 }
 
+/** The control's press opens the ways to draft: the draft first, then the one that shares the whole conversation. */
+function DraftWays(p: {
+  readonly at: HTMLElement | null;
+  readonly label: string;
+  readonly full: string;
+  readonly onClose: () => void;
+  readonly onDraft: () => void;
+  readonly onFull: () => void;
+}) {
+  if (p.at === null) return null;
+  const take = (way: () => void) => () => {
+    p.onClose();
+    way();
+  };
+  return (
+    <Menu open portal anchor={p.at} label={p.label} onClose={p.onClose} anchored up right>
+      <MenuItem icon="spark" onPress={take(p.onDraft)}>
+        {p.label}
+      </MenuItem>
+      <MenuItem icon="history" onPress={take(p.onFull)}>
+        {p.full}
+      </MenuItem>
+    </Menu>
+  );
+}
+
 /** The reply's draft offer; null where the host hands no draft wire (nothing is drawn). */
 export function useDraftOffer(messageId: string, forward: boolean, keysHere: boolean): DraftOffer | null {
   const t = useText("write");
@@ -70,6 +96,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
   const w = useWriting();
   const beside = useWriteBeside();
   const [sharing, setSharing] = useState(false);
+  const [ways, setWays] = useState<HTMLElement | null>(null);
   const { control, noCredits } = w.draftReplyChrome;
   const here = control.messageId === messageId;
   const drafting = here && control.phase === "running";
@@ -135,19 +162,17 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
           cost={cost}
           busy={drafting || waiting}
           disabled={waiting}
-          onPress={draft}
+          menu={{ expanded: ways !== null }}
+          onPress={setWays}
         />
-        <span className="oh-draft-full-context">
-          <Button
-            kind="quiet"
-            size="s"
-            opens="dialog"
-            disabled={drafting || waiting}
-            onPress={() => setSharing(true)}
-          >
-            {t("draft.fullTitle")}
-          </Button>
-        </span>
+        <DraftWays
+          at={ways}
+          label={label}
+          full={t("draft.fullTitle")}
+          onClose={() => setWays(null)}
+          onDraft={draft}
+          onFull={() => setSharing(true)}
+        />
         <Dialog
           open={sharing}
           title={t("draft.fullTitle")}

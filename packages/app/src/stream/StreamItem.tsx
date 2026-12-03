@@ -81,6 +81,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       className={text === null ? "st-item st-pend" : "st-item"}
       data-stream-item={m.id}
       data-held={whole && active ? "" : undefined}
+      data-markable={phone ? undefined : ""}
       data-marked={props.marked ? "" : undefined}
       data-expanded={whole || conversation !== undefined ? "" : undefined}
       data-unseen={m.unread ? "" : undefined}

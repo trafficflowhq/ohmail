@@ -2210,7 +2210,8 @@ export const DE: Deck = {
   sigLabel: "Signatur",
   sigRemove: "Signatur entfernen",
   sigAria: "Signatur",
-  sigEditAsText: "Als Text bearbeiten",
+  sigEdit: "Bearbeiten",
+  sigEditName: "Signatur bearbeiten",
   sigDoneEditing: "Fertig",
 
   tagPlaceholder: "Diese Nachricht taggen …",

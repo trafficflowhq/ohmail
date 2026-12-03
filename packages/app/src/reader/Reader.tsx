@@ -151,6 +151,10 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const subject = baseSubject(shownSubject);
   const letters = messages.map((m) => m.id);
   const current = walk.here < 0 ? latest : walk.here;
+  /* On a phone the subject stands in the bar, beside the way back, so the letter has the height under it. */
+  const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
+  const people = facesOf(threaded ? view.people : []);
+  const told = !phone || step !== null || threaded || opened.labels.length > 0 || Boolean(mailbox);
   return (
     <div
       className="rd-column"
@@ -170,24 +174,27 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         manualScrollAnchor={threaded}
         label={text("reader")("pane")}
         back={back}
+        title={barSubject}
         top={phone ? squares : undefined}
         gutter={!phone && !narrow ? squares : undefined}
         head={
-          <RunReadingHead
-            run={step}
-            under={view.under}
-            squares={narrow ? squares : undefined}
-            subject={eachSubject ? undefined : shownSubject}
-            {...facesOf(threaded ? view.people : [])}
-            tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
-            mailbox={
-              mailbox ? (
-                <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>
-                  {mailbox}
-                </DeliveryLabel>
-              ) : undefined
-            }
-          />
+          told ? (
+            <RunReadingHead
+              run={step}
+              under={view.under}
+              squares={narrow ? squares : undefined}
+              subject={eachSubject || phone ? undefined : shownSubject}
+              {...people}
+              tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
+              mailbox={
+                mailbox ? (
+                  <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>
+                    {mailbox}
+                  </DeliveryLabel>
+                ) : undefined
+              }
+            />
+          ) : undefined
         }
         dock={<InlineReply reply={reply} letters={letters} keysHere={keysHere} docked />}
         foot={

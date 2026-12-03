@@ -43,7 +43,6 @@ export function readerHeadingCases(
 ) {
   it.each([
     { width: 1440, height: 900, device: "desktop", face: "paper", scheme: "light" },
-    { width: 390, height: 844, device: "phone", face: "paper", scheme: "dark" },
     { width: 720, height: 540, device: "fold", face: "mono", scheme: "light" },
   ])(
     "morphs and reverses the heading as a thread scrolls on $device",
@@ -98,6 +97,43 @@ export function readerHeadingCases(
     },
     30_000,
   );
+
+  it("on a phone the subject stands in the bar beside the way back and stays there as the thread scrolls", async () => {
+    const { browser, html } = open();
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.route(`${origin}/**`, (route) =>
+        route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+      );
+      await page.goto(
+        `${origin}/?open=rd-a&read=1&screen=reading&motion=full&device=phone&face=paper&scheme=dark`,
+      );
+      const port = page.locator("[data-reading-scroll]");
+      /* The bar stands before the letters: its heading is the first of that name. */
+      const heading = page.getByRole("heading", { name: "Open studio: the plan", level: 2 }).first();
+      await heading.waitFor();
+      /* The column's arrival has ended: what is measured is where the bar rests. */
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+      );
+      const back = page.getByRole("button", { name: /^Back$|Ohbox/ }).first();
+      const at = async (top: number) => {
+        await port.evaluate(async (el, top) => {
+          el.scrollTop = top;
+          await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+        }, top);
+        return { heading: (await heading.boundingBox())!, back: (await back.boundingBox())! };
+      };
+      const start = await at(0);
+      expect(start.heading.y).toBeLessThan(start.back.y + start.back.height);
+      expect(start.heading.x).toBeGreaterThanOrEqual(start.back.x + start.back.width);
+      /* Over the letters, not in them: the column under the bar holds no second subject heading. */
+      expect(await port.locator(".oh-readinghead-subject").count()).toBe(0);
+      expect(await at(315)).toEqual(start);
+    } finally {
+      await page.close();
+    }
+  });
 
   it("crossfades the expanded and compact subjects when motion is reduced", async () => {
     const { browser, html, baseCss } = open();

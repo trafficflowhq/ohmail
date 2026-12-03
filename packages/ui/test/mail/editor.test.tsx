@@ -520,8 +520,8 @@ describe("Composer", () => {
     expect(screen.getByRole("textbox", { name: "Signature" }).textContent).toBe("Mila Brunner");
   });
 
-  it("draws a formatted signature as it will be sent, with no field to type in: the way to its words is a press of its own", () => {
-    const [onText, onOff, onSigned] = [vi.fn(), vi.fn(), vi.fn()];
+  it("draws a formatted signature as it will be sent, with no field to type in and no second way to its words", () => {
+    const [onOff, onSigned] = [vi.fn(), vi.fn()];
     const signature = {
       label: "Signature",
       text: "Mila Brunner\nLichtgrat",
@@ -535,28 +535,22 @@ describe("Composer", () => {
         Lichtgrat
       </p>
     );
-    const asText = { word: "Edit as text", label: "Edit as text: its formatting goes", onPress: onText };
-    const { rerender } = render(<Composer {...frame({ signature: { ...signature, formatted, asText } })} />);
+    const { rerender } = render(<Composer {...frame({ signature: { ...signature, formatted } })} />);
     /* Nothing here takes keys: no key can cost the formatting. */
     expect(screen.queryByRole("textbox", { name: "Signature" })).toBeNull();
     const signed = screen.getByRole("group", { name: "Signature" });
     expect(within(signed).getByText("Mila Brunner")).toBeTruthy();
-    const way = screen.getByRole("button", { name: "Edit as text: its formatting goes" });
-    expect(way.textContent).toBe("Edit as text");
-    fireEvent.click(way);
-    expect(onText).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Edit as text/ })).toBeNull();
     expect(onSigned).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove signature" }));
     expect(onOff).toHaveBeenCalledTimes(1);
-    /* The app answers the press with the words alone: the field, as it was. */
+    /* Handed the words alone: the field, as it was. */
     rerender(<Composer {...frame({ signature })} />);
     expect(screen.getByRole("textbox", { name: "Signature" }).textContent).toBe("Mila Brunner\nLichtgrat");
-    expect(screen.queryByRole("button", { name: /Edit as text/ })).toBeNull();
-    /* While the letter goes or is held, the formatted signature stands and its way to the words is not offered. */
-    for (const fixed of [{ going: true }, { signature: { ...signature, formatted, asText, locked: true } }]) {
-      rerender(<Composer {...frame({ signature: { ...signature, formatted, asText }, ...fixed })} />);
+    /* While the letter goes or is held, the formatted signature stands and takes no keys. */
+    for (const fixed of [{ going: true }, { signature: { ...signature, formatted, locked: true } }]) {
+      rerender(<Composer {...frame({ signature: { ...signature, formatted }, ...fixed })} />);
       expect(within(screen.getByRole("group", { name: "Signature" })).getByText("Mila Brunner")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /Edit as text/ })).toBeNull();
       expect(screen.queryByRole("textbox", { name: "Signature" })).toBeNull();
     }
   });
@@ -580,25 +574,34 @@ describe("Composer", () => {
     expect(onSigned.mock.calls).toEqual([[""], [""]]);
   });
 
-  it("puts the keys in the field that Edit as text opens: the press that took the button away does not drop them", () => {
-    const signature = { label: "Signature", text: "Mila Brunner\nLichtgrat" };
-    const formatted = <p>Mila Brunner</p>;
+  it("puts the keys in the field that one press on Edit opens, the caret after its words", () => {
+    const signature = {
+      label: "Signature",
+      text: "Mila Brunner\nLichtgrat",
+      remove: { label: "Remove signature" },
+    };
     const Held = () => {
-      const [text, setText] = useState(false);
+      const [open, setOpen] = useState(false);
       return (
         <Composer
           {...frame({
-            signature: text
-              ? signature
-              : { ...signature, formatted, asText: { word: "Edit as text", onPress: () => setText(true) } },
+            signature: {
+              ...signature,
+              fold: {
+                open,
+                edit: "Edit",
+                done: "Done",
+                editName: "Edit signature",
+                onToggle: () => setOpen((o) => !o),
+              },
+            },
           })}
         />
       );
     };
     render(<Held />);
-    const way = screen.getByRole("button", { name: "Edit as text" });
-    way.focus();
-    fireEvent.click(way);
+    expect(screen.queryByRole("textbox", { name: "Signature" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit signature" }));
     const field = screen.getByRole("textbox", { name: "Signature" });
     expect(document.activeElement).toBe(field);
     /* The caret stands after the words, where a person goes on writing. */
@@ -606,6 +609,10 @@ describe("Composer", () => {
     expect(caret.isCollapsed).toBe(true);
     expect(field.contains(caret.anchorNode)).toBe(true);
     expect(caret.anchorOffset).toBeGreaterThan(0);
+    /* The line, open, offers the way back and the way off, and no second way to edit. */
+    expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove signature" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Edit as text/ })).toBeNull();
   });
 
   it("leaves the keys where they are when a field stands from the start, or comes without that press", () => {
@@ -617,21 +624,12 @@ describe("Composer", () => {
     expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "Signature" }));
   });
 
-  it("forgets the press when the app does not answer it with the field: a field that comes later takes no keys", () => {
-    const signature = { label: "Signature", text: "Mila Brunner" };
-    const formatted = <p>Mila Brunner</p>;
-    /* The app asks before it gives the formatting up: the press alone changes nothing. */
-    const asText = { word: "Edit as text", onPress: vi.fn() };
-    const { rerender } = render(<Composer {...frame({ signature: { ...signature, formatted, asText } })} />);
-    const way = screen.getByRole("button", { name: "Edit as text" });
-    way.focus();
-    fireEvent.click(way);
-    expect(asText.onPress).toHaveBeenCalledTimes(1);
-    /* The person says no: the formatted signature stands as it stood. */
-    rerender(<Composer {...frame({ signature: { ...signature, formatted, asText } })} />);
-    expect(document.activeElement).toBe(way);
-    /* Later the plain field arrives by another way than that press: the keys stay where they are. */
-    rerender(<Composer {...frame({ signature })} />);
+  it("leaves the keys where they are when the signature stands open without Edit's press", () => {
+    const signature = { label: "Signature", text: "" };
+    const fold = { open: false, edit: "Edit", done: "Done", editName: "Edit signature" };
+    const { rerender } = render(<Composer {...frame({ signature: { ...signature, fold } })} />);
+    /* Written down to nothing elsewhere, it is opened by the app, not by a press: the keys stay where they are. */
+    rerender(<Composer {...frame({ signature: { ...signature, fold: { ...fold, open: true } } })} />);
     expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "Signature" }));
   });
 

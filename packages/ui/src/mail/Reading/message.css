@@ -166,6 +166,9 @@
   transition: box-shadow var(--d-pop) var(--e-std);
 }
 
+/* The card the panel holds stands off the ground as the marked one does, so its shadow fits the column's room. */
 [data-stream-item][data-held] .oh-message {
-  box-shadow: var(--float);
+  box-shadow:
+    0 0 0 var(--ringw) var(--ring),
+    var(--lift);
 }
