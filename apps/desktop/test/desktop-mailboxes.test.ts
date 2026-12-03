@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, within } from "@testing-library/react";
 import { IntlProvider, createTranslator } from "use-intl";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
+import { TextProvider } from "@ohmail/app/text";
 import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
 
 import { DesktopFrame, type DesktopFrameProps } from "../src/DesktopFrame.js";
@@ -364,7 +365,12 @@ async function paint(door: string | null, extra: DoorFact = {}): Promise<void> {
         locale: extra.locale ?? "en",
         messages: (extra.locale === "de" ? messagesDe : messages) as never,
         timeZone: "UTC",
-        children: h(ThemeProvider, { storageKey: "ohmail.theme", children: h(ToastHost, null, pane) }),
+        children: h(TextProvider, {
+          locale: extra.locale ?? "en",
+          messages: (extra.locale === "de" ? messagesDe : messages) as never,
+          timeZone: "UTC",
+          children: h(ThemeProvider, { storageKey: "ohmail.theme", children: h(ToastHost, null, pane) }),
+        }),
       }),
     );
   });
@@ -403,6 +409,22 @@ async function render(door: string | null, extra: DoorFact = {}, at = "#/setting
   }
   if (at !== "#/settings/mailboxes") return mountPoint;
   return within(mountPoint).findByRole("region", { name: catalogue.settings.mailboxes });
+}
+
+/**
+ * Watch for the reach poll's first answer to LAND and be drawn: the pane notes each landing on the console as it sets it
+ * (`ohmail reach poll:`), so the waiter waits for that note and lets React draw it, and says nothing about WHAT landed.
+ * The poll is a fetch: the first case of a cold run draws the pane before the bridge's reply arrives. Call before the
+ * render, await the answer after it.
+ */
+function watchReach(): () => Promise<void> {
+  const notes = vi.spyOn(console, "info");
+  return async () => {
+    await vi.waitFor(() => {
+      if (!notes.mock.calls.some((call) => call[0] === "ohmail reach poll:")) throw new Error("no reach landing yet");
+    });
+    await act(async () => {});
+  };
 }
 
 /** A button by its label, so a second control cannot be mistaken for the one under test. */
@@ -511,7 +533,10 @@ describe("the desktop mailbox pane and a mail server it cannot reach", () => {
       }],
     }), { status: 200, headers: { "content-type": "application/json" } });
 
+    /* The verdict is the poll's answer, drawn when the bridge replies: the claims read the pane once it has landed. */
+    const landed = watchReach();
     const el = await render("local");
+    await landed();
     const text = el.textContent ?? "";
 
     /* THE READ HAPPENED. This is what closes `pressed()`'s exemption: without this assertion,
@@ -4159,7 +4184,9 @@ describe("the compact card — the role chip, its description, the quiet verb an
         unreachableSince: new Date(Date.now() - 20 * 60_000).toISOString(),
       }],
     }), { status: 200, headers: { "content-type": "application/json" } });
+    const landed = watchReach();
     const el = await render("local");
+    await landed();
     const c = cell(el);
     expect(c).not.toBeNull();
     // The VERDICT is the live node's whole text; the duration stands beside it in the cell.

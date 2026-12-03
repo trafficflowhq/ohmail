@@ -141,7 +141,7 @@ export type { WaitRowProps } from "./Feedback/WaitRow.js";
 export { RefusalLine } from "./Feedback/RefusalLine.js";
 export type { RefusalLineProps } from "./Feedback/RefusalLine.js";
 
-export { Page } from "./Pages/Page.js";
+export { Page, PageCorner } from "./Pages/Page.js";
 export type { PageLinePart, PageProps } from "./Pages/Page.js";
 export { CameraSquare } from "./Pages/CameraSquare.js";
 export type { CameraSquareProps } from "./Pages/CameraSquare.js";

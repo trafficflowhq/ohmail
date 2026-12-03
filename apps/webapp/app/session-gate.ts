@@ -61,6 +61,18 @@ export const DOOR_ROUTE = "/login";
 export const RESUME_COOKIE = "tf_resume";
 
 /**
+ * Whether a request's cookie header claims a session: the access token or the resume marker, by its exact name
+ * (presence only; nothing here can vouch for either). The product document keeps such a page off the browser's
+ * language, so Accept-Language never changes an existing account's language before its own preference is read.
+ */
+export function claimsSession(cookie: string | null | undefined): boolean {
+  return (cookie ?? "").split(";").some((part) => {
+    const name = part.trim().split("=", 1)[0];
+    return name === SESSION_COOKIE || name === RESUME_COOKIE;
+  });
+}
+
+/**
  * A SIGN-IN ENDED ON THIS BROWSER SECONDS AGO: the client writes it beside the shared signed-out note
  * (`signed-out-note.ts`), host-only, for the note's 15 s, holding only the reason's word. The refusal
  * emptied the jar, so without it a tab opened next met the landing instead of the sign-in form.

@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
-import { TextProvider } from "@ohmail/app/text";
 import {
   ACCOUNT,
   act,
@@ -77,11 +76,7 @@ async function mountedMailboxes(
   };
 
   window.location.hash = "#/settings/mailboxes";
-  const frame = await mountCloudShell((shell) => (
-    <TextProvider locale="en" messages={messages} timeZone="UTC">
-      {shell}
-    </TextProvider>
-  ));
+  const frame = await mountCloudShell();
   await tick(3000);
   expect(window.location.hash).toBe("#/settings/mailboxes");
   const pane = within(within(frame).getByRole("region", { name: settings.mailboxes }));

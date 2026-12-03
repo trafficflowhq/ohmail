@@ -22,6 +22,8 @@ export interface SegProps<V extends string> {
   disabled?: boolean;
   /** How close the segments stand on touch. Left out: measured, closer while the row is wider than its line. */
   fit?: SegFit;
+  /** A quiet text-only choice, with no selected fill. */
+  quiet?: boolean;
 }
 
 const FITS = ["wide", "tight", "tighter"] as const;
@@ -46,10 +48,25 @@ export function useSegFit(fit: SegFit | undefined, again: unknown) {
 }
 
 /** A few choices on one track. A choice takes effect at once. Not for moving between places. */
-export function Seg<V extends string>({ label, options, value, onChange, disabled, fit }: SegProps<V>) {
+export function Seg<V extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  fit,
+  quiet = false,
+}: SegProps<V>) {
   const [track, fits] = useSegFit(fit, options);
   return (
-    <span ref={track} className="oh-seg" role="group" aria-label={label} data-fit={fits}>
+    <span
+      ref={track}
+      className="oh-seg"
+      role="group"
+      aria-label={label}
+      data-fit={fits}
+      data-quiet={quiet ? "" : undefined}
+    >
       {options.map((option) => (
         <button
           key={option.value}

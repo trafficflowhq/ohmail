@@ -227,6 +227,7 @@ export interface ColumnsProps {
 export interface StageProps {
   readonly open: boolean;
   readonly label: string;
+  readonly showLanguage?: boolean;
   readonly children: ReactNode;
 }
 export type { RailEntryModel, RailFootModel, RailModel } from "./rail-model.js";

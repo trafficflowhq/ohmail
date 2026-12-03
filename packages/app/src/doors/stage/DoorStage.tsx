@@ -13,6 +13,7 @@ import type { LayoutPlan } from "../../frame/contract.js";
 import { layoutPlan } from "../../frame/layout-plan.js";
 import { attributesOf, ROOT_ATTRIBUTES } from "../../frame/root-attributes.js";
 import type { HostLanguage } from "../../host/device.js";
+import { PageCorner } from "@ohmail/ui/base";
 import { LanguageSwitch } from "../../language-switch.js";
 /* The names both designs define, declared again under `.oh-root` with the new design's values: a door's page is an
    `.oh-root` on a document that loads today's tokens too, and stands in no frame that would bring this sheet. */
@@ -88,25 +89,20 @@ export function DoorStage({
   }, []);
   const hasLanguage = language !== null && language.setLocale !== undefined;
   return (
-    <div
-      className="oh-root way-stage"
-      style={hasLanguage ? { gridTemplateRows: "minmax(0, 1fr) auto", placeItems: "stretch" } : undefined}
-    >
+    <div className="oh-root way-stage">
       <Plan.Provider value={plan}>
-        {hasLanguage ? (
-          <div
-            style={{ minHeight: 0, width: "100%", display: "grid", placeItems: "center", overflow: "hidden" }}
-          >
-            {children}
-          </div>
-        ) : (
-          children
-        )}
-        {hasLanguage ? (
-          <div style={{ justifySelf: "center", marginBottom: "var(--s4)" }}>
-            <LanguageSwitch language={language} />
-          </div>
-        ) : null}
+        {/* The language choice stands in the page's own top line, at its end: never over a heading or the steps. */}
+        <PageCorner.Provider
+          value={
+            hasLanguage ? (
+              <div className="way-language">
+                <LanguageSwitch language={language} />
+              </div>
+            ) : null
+          }
+        >
+          {children}
+        </PageCorner.Provider>
       </Plan.Provider>
     </div>
   );
