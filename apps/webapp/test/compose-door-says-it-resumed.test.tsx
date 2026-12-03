@@ -19,7 +19,8 @@ import { settleFirstPaint } from "./_first-paint.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import {
   actionIn, DraftServer, letterVerb, message, messageRow, mountShell as mountWithDraftServer,
-  NOW, openRegion, press as pressInShell, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
+  NOW, forwardDock, forwardText, openForward, openRegion, press as pressInShell, replyText, storeWith, stubDom,
+  typeForwardTo, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { holdTheWire, letter, navigate } from "./_handoff-steps.js";
@@ -498,6 +499,89 @@ async function attach(shell: DraftShell, region = openRegion(shell.el)!) {
     "the attachment tile",
   );
 }
+
+it.each(["reply", "new letter"])("holds a saved %s with a missing file in a fresh browser", async (kind) => {
+  onTestFinished(unmountAll);
+  stubDom();
+  const server = new DraftServer();
+  const letters = [message("m1")];
+  const isReply = kind === "reply";
+  const start = await mountWithDraftServer(isReply ? "#/ohbox" : "#/compose", letters, [], { server });
+  const originalEditor = () => within(start.el).getByRole("region", { name: messages.write.letter });
+  if (isReply) {
+    await openReply(start);
+    await act(async () => { typeInto(replyText(start.el)!, "Thursday works"); });
+  } else {
+    await act(async () => {
+      fireEvent.change(within(originalEditor()).getByRole("combobox", { name: messages.write.to }), {
+        target: { value: RECIPIENT },
+      });
+      fireEvent.change(within(originalEditor()).getByRole("textbox", { name: "Subject" }), {
+        target: { value: "Thursday works" },
+      });
+    });
+  }
+  await waitFor(() => server.rows.size === 1, "the account saved the draft", REPLY_SAVE_ROUNDS);
+  const row = [...server.rows.keys()][0]!;
+  await attach(start, isReply ? openRegion(start.el)! : originalEditor());
+  await waitFor(() => server.rows.get(row)?.attachmentNames?.[0] === "notes.txt", "the account saved the file selection", REPLY_SAVE_ROUNDS);
+  await unmountAll();
+
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  resetComposerForTest();
+  stubDom();
+  const back = await mountWithDraftServer("#/drafts", letters, [], { server });
+  await waitFor(() => draftRow(back, row) !== null, "the saved draft in the fresh browser");
+  await pressInShell(draftRow(back, row), "the saved draft");
+  const editor = () => within(back.el).queryByRole("region", { name: messages.write.letter });
+  const region = () => isReply ? openRegion(back.el) : editor();
+  await waitFor(() => isReply ? replyText(back.el) !== null : editor() !== null, "the recovered editor");
+  const send = () => within(region()!).getAllByRole<HTMLButtonElement>("button", { name: "Send" });
+  expect(region()?.textContent).toContain("Attach notes.txt again before sending.");
+  expect(send().every((button) => button.disabled)).toBe(true);
+  if (isReply) {
+    await attach(back, region()!);
+  } else {
+    await pressInShell(within(region()!).getByRole("button", { name: "Remove missing attachments" }), "remove missing attachments");
+    await waitFor(() => server.rows.get(row)?.attachmentNames?.length === 0, "the account saved the removal", REPLY_SAVE_ROUNDS);
+  }
+  expect(region()?.textContent).not.toContain("Attach notes.txt again before sending.");
+  expect(send().some((button) => !button.disabled)).toBe(true);
+}, 30_000);
+
+it("names a forward's missing picked file when it is reopened in a fresh browser", async () => {
+  onTestFinished(unmountAll);
+  stubDom();
+  const server = new DraftServer();
+  const start = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts: true });
+  await openForward(start);
+  await waitFor(() => forwardDock(start.el) !== null, "the forward editor");
+  await typeForwardTo(start, `${RECIPIENT}, `);
+  await act(async () => { typeInto(forwardText(start.el)!, "Thursday works"); });
+  await waitFor(() => server.rows.size === 1, "the forward saved to Drafts", REPLY_SAVE_ROUNDS);
+  const row = [...server.rows.keys()][0]!;
+  await attach(start, forwardDock(start.el)!);
+  await waitFor(() => server.rows.get(row)?.attachmentNames?.includes("notes.txt") === true, "the account saved the file selection", REPLY_SAVE_ROUNDS);
+  await unmountAll();
+
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  resetComposerForTest();
+  stubDom();
+  const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts: true });
+  await waitFor(() => back.engine.confirmedDraft(row)?.status === "draft", "the saved forward in the fresh browser");
+  await openForward(back);
+  await waitFor(() => forwardText(back.el)?.textContent?.includes("Thursday works") === true, "the reopened forward editor");
+  // The original's files ride the server; only the file picked on the other device needs attaching again.
+  await waitFor(() => forwardDock(back.el)?.textContent?.includes("Attach notes.txt again before sending.") === true,
+    "the missing picked file named");
+  expect(forwardDock(back.el)?.textContent).not.toMatch(/Attach [^.]*plan\.pdf/);
+  expect(actionIn(back.el, "Send")?.disabled, "Send went without the picked file").toBe(true);
+  await pressInShell(within(forwardDock(back.el)!).getByRole("button", { name: "Remove missing attachments" }), "remove missing attachments");
+  expect(forwardDock(back.el)?.textContent).not.toContain("Attach notes.txt again before sending.");
+  expect(actionIn(back.el, "Send")?.disabled).toBe(false);
+}, 30_000);
 
 it.each(["Reply", "Drafts"])("warns about a missing reply attachment after reload through %s", async (door) => {
   onTestFinished(unmountAll);

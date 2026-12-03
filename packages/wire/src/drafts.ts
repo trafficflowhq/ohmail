@@ -36,6 +36,8 @@ export interface DraftDTO {
   forwardParts: string[] | null;
   /** The remaining message attachments, in their order on the draft. */
   forwardSources?: DraftForwardSource[];
+  /** Picked filenames for recovery. The draft does not store their bytes. */
+  attachmentNames?: string[];
   subject: string;
   /**
    * The text/plain body, authoritative for a plain draft.
@@ -132,6 +134,7 @@ export interface EngineDraft {
   /** The original's files the person kept, beside a forward; `null` or absent: every file. */
   forwardParts?: string[] | null;
   forwardSources?: DraftForwardSource[];
+  attachmentNames?: string[];
   subject: string;
   /**
    * The draft's plain text, or `null` when THIS MIRROR DOES NOT HOLD IT.

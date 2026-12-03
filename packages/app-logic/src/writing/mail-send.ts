@@ -1083,6 +1083,8 @@ export interface ReplyEditorMeta {
   row?: { id: string; at: string; holds?: string; pending?: string; made?: true; rev?: string };
   /** What the editor showed while it held text — see {@link LaneEnvelope}. */
   envelope?: LaneEnvelope;
+  /** The recipient fields exactly as the editor showed them, including a half-typed address. */
+  envelopeText?: { to: string; cc: string; bcc: string };
   /** The keys of the creates the lane claims (`draft-creates.ts`), at most eight: keys only, never words. */
   creates?: string[];
   /** A forward lane's kept files once one was removed (`forward-files.ts`); absent: every file. */
@@ -1148,6 +1150,15 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     const sig = parsed.sig;
     const row = parsed.row;
     const envelope = envelopeOf(parsed.envelope);
+    const envelopeText = typeof parsed.envelopeText === "object" && parsed.envelopeText !== null
+      && typeof (parsed.envelopeText as Record<string, unknown>).to === "string"
+      && typeof (parsed.envelopeText as Record<string, unknown>).cc === "string"
+      && typeof (parsed.envelopeText as Record<string, unknown>).bcc === "string"
+      ? {
+        to: (parsed.envelopeText as Record<string, string>).to,
+        cc: (parsed.envelopeText as Record<string, string>).cc,
+        bcc: (parsed.envelopeText as Record<string, string>).bcc,
+      } : undefined;
     const parts = parsed.forwardParts;
     const forwardSources = sourcesFromDraft(parsed.forwardSources);
     const recovery = readComposeDraftRecovery(parsed.recovery);
@@ -1158,6 +1169,7 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     return {
       ...(typeof parsed.subject === "string" ? { subject: parsed.subject } : {}),
       ...(envelope !== null ? { envelope } : {}),
+      ...(envelopeText !== undefined ? { envelopeText } : {}),
       ...(Array.isArray(parts) && parts.length <= 100 && parts.every((id) => typeof id === "string")
         ? { forwardParts: [...parts] } : {}),
       ...(forwardSources ? { forwardSources } : {}),
@@ -1189,7 +1201,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
   const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
     && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
     && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined
-    && meta.recipientText === undefined;
+    && meta.recipientText === undefined && meta.envelopeText === undefined;
   const key = replyMetaKey(lane, owner);
   const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
   if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");
@@ -1309,6 +1321,7 @@ export async function promoteOrphanedReplyLane(
   save: (m: {
     kind: "draft_save"; draftId: string | null; mailboxId: string;
     inReplyToMessageId?: string; forwardOfMessageId?: string; forwardParts?: string[];
+    attachmentNames?: string[];
     ifContentRevision?: string;
     subject: string; body: string; html?: string | null; replyAlternate?: DraftReplyAlternate | null;
     to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
@@ -1322,9 +1335,11 @@ export async function promoteOrphanedReplyLane(
   // the message it answers — that would thread a forward onto its original as a reply.
   const forward = lane !== parentId;
   // A forward lane's kept files ride its promoted row, so it still sends only those.
-  const kept = forward ? readReplyMeta(lane, owner).forwardParts : undefined;
+  const meta = readReplyMeta(lane, owner);
+  const kept = forward ? meta.forwardParts : undefined;
   const alternate = forward ? undefined : alternateOf(readReplyVersions(lane, owner));
   if (alternate && draftOverCeiling(alternate.text, alternate.html)) return null;
+  const names = meta.recovery?.missingAttachmentNames;
   const result = await save({
     kind: "draft_save", draftId: plan.rowId,
     ...(plan.revision ? { ifContentRevision: plan.revision } : {}),
@@ -1332,6 +1347,7 @@ export async function promoteOrphanedReplyLane(
     ...(forward ? { forwardOfMessageId: parentId } : { inReplyToMessageId: parentId }),
     ...(kept ? { forwardParts: kept } : {}),
     ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
+    ...(names?.length ? { attachmentNames: [...names] } : {}),
     subject: plan.subject, body: body.text,
     html: body.html ? body.html : null,
     to: plan.to.map((a) => ({ ...a })), cc: plan.cc.map((a) => ({ ...a })), bcc: plan.bcc.map((a) => ({ ...a })),
