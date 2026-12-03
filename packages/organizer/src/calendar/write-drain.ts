@@ -601,11 +601,13 @@ async function carryOut(
       return await writer.answer(input.connection, { id: claim.write.calendarProviderId }, {
         id: dispatch.source, version: claim.write.baseVersionTag ?? "", text: null, occurrence,
         ...(occurrence && { recurringSeries: true }),
+        ...(claim.exception && claim.exception !== "stale" ? { exception: claim.exception } : {}),
       }, { as: claim.event?.ownInvitee ?? "", reply: REPLY[reply.answer], dispatch }, input.signal);
     } catch {
       return refused("unknown");
     }
   }
+  if (claim.exception === "stale") return refused("version_stale");
   if (!writable && !progress) return refused("read_only");
   const part = claim.payload.part;
   // A press's parts go only as the door records them: no part of a press is sent out of its press (a change of a day and the days
@@ -622,11 +624,12 @@ async function carryOut(
       return claim.finalMove ? moveRefusal("move_unresolved") : retryTransfer;
     }
   }
-  if (claim.exception === "stale") return refused("version_stale");
   const submitted = claim.payload.act;
   const paired = submitted.kind === "calendar_event_create" ? null : exceptionBaseOf(submitted.base);
-  const reviewedAnswer = word === "microsoft" && submitted.kind === "calendar_event_answer" &&
-    submitted.scope.kind === "occurrence" && claim.payload.resendsReply;
+  // An occurrence answer whose payload names a reviewed exception is valid for every
+  // provider. The writer receives the series plus that exact child target.
+  const reviewedAnswer = submitted.kind === "calendar_event_answer" &&
+    submitted.scope.kind === "occurrence" && claim.payload.exception !== undefined;
   if ((!claim.exception && (paired || submitted.eventId !== claim.write.eventId)) ||
     (claim.exception && (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedAnswer)))) return refused("content_refused");
   const act = claim.exception && claim.write.eventId && submitted.kind !== "calendar_event_create"

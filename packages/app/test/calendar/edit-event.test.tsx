@@ -3625,7 +3625,7 @@ describe("an invitation already answered", () => {
     expect(scope?.textContent).toContain("Change your answer to Maybe");
   });
 
-  it.each(["Yes", "Maybe"])("withholds a single answer of %s on a changed occurrence", async (answer) => {
+  it.each(["Yes", "Maybe"])("offers a single answer of %s on a changed occurrence", async (answer) => {
     const series = daily({ myAnswer: "none" });
     const world = openDay(series);
     const changed = meeting({
@@ -3640,9 +3640,22 @@ describe("an invitation already answered", () => {
       endsAt: new Date(at + 7_200_000).toISOString(),
     });
     act(() => world.put("calendar_event", changed.id, changed));
+    const press = vi.fn(async () => ({ key: "answer" }));
+    world.port.press = press;
     fireEvent.click(await screen.findByRole("button", { name: answer }));
+    const thisEvent = await screen.findByRole("menuitem", { name: "This event" });
+    expect(thisEvent).toBeTruthy();
     expect(await screen.findByRole("menuitem", { name: "All events" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "This event" })).toBeNull();
+    fireEvent.click(thisEvent);
+    await waitFor(() =>
+      expect(press).toHaveBeenCalledWith({
+        kind: "calendar_event_answer",
+        eventId: changed.id,
+        base: `${changed.updatedAt}/${series.updatedAt}`,
+        scope: { kind: "occurrence", at: String(at) },
+        answer: answer === "Yes" ? "accepted" : "tentative",
+      }),
+    );
   });
 
   it("shows an answer to one day on that day while it waits, and the other days as the series stands", async () => {
