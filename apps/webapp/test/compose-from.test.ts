@@ -1209,6 +1209,17 @@ const key = async (k: string, init: KeyboardEventInit = {}): Promise<void> => {
 
 /** The reply's From line, and the sentence that says a substitution (Write's words). */
 const replyFrom = (): HTMLElement | null => fromLine();
+/**
+ * A reply at rest names who it goes to and nothing else: the address it answers from stands behind Change
+ * recipients with the lines, and at rest only where it is not the letter's own mailbox (a substitution is said
+ * before any press). This opens the lines the way a person does.
+ */
+async function changeRecipients(): Promise<void> {
+  expect(fromLine(), "a reply at rest already showed the address it answers from").toBeNull();
+  const change = named<HTMLButtonElement>("button", "Change recipients");
+  expect(change, "the reply's recipients cannot be changed at all").not.toBeNull();
+  await act(async () => { change!.click(); });
+}
 const replySub = (): HTMLElement | null => {
   const said = fromState();
   return said && /is disconnected/.test(said.textContent ?? "") ? said : null;
@@ -1228,6 +1239,7 @@ describe("ACCEPTANCE: a reply says which address is answering", () => {
     await mountShell(TWO_CONNECTED);
     await openFirstMessage();
     await key("r");
+    await changeRecipients();
 
     const line = replyFrom();
     expect(line, "the reply editor says nothing about which address is answering").not.toBeNull();
@@ -1320,6 +1332,7 @@ describe("ACCEPTANCE: a reply lets you choose which address answers (R9-7)", () 
     await mountShell(TWO_CONNECTED);
     await openFirstMessage();
     await key("r");
+    await changeRecipients();
 
     const select = replyFromSelect();
     expect(select, "no From selector with two mailboxes to choose from").not.toBeNull();
@@ -1341,6 +1354,7 @@ describe("ACCEPTANCE: a reply lets you choose which address answers (R9-7)", () 
     await mountShell(TWO_CONNECTED);
     await openFirstMessage();
     await key("r");
+    await changeRecipients();
     // Untouched, the mailbox the message arrived in leads and nothing is announced.
     expect(fromValue()).toBe(LICHTGRAT);
     expect(replySub(), "an untouched reply announced a substitution").toBeNull();
@@ -1386,12 +1400,14 @@ describe("ACCEPTANCE: a reply lets you choose which address answers (R9-7)", () 
     await mountShell(TWO_CONNECTED);
     await openFirstMessage();
     await key("r");
+    await changeRecipients();
     await pickFrom(MILABRUNNER);
     expect(fromValue()).toBe(MILABRUNNER);
 
     await key("Escape"); // close — nulls replyTo, which resets the pick
     await key("j");      // move to another message
     await key("r");      // a fresh reply
+    await changeRecipients();
 
     expect(
       fromValue(),
@@ -1536,12 +1552,10 @@ describe("ACCEPTANCE: composing to a domain you own switches the From (R10-4)", 
     await mountShell(TWO_CONNECTED);
     await openFirstMessage();
     await key("r");
-    expect(fromValue()).toBe(LICHTGRAT);
 
     // Open the editable envelope and address it at the account's OTHER domain.
-    const head = named<HTMLButtonElement>("button", "Change recipients");
-    expect(head, "the reply's recipients cannot be edited at all").not.toBeNull();
-    await act(async () => { head!.click(); });
+    await changeRecipients();
+    expect(fromValue()).toBe(LICHTGRAT);
     const to = named<HTMLInputElement>("input", "To");
     expect(to, "the reply recipient row did not open").not.toBeNull();
     await setValue(to!, window.HTMLInputElement.prototype, "jan@milabrunner.example", "input");

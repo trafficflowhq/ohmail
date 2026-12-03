@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 /**
- * A LETTER OR A REPLY WHOSE SEND WAITS CAN BE TAKEN BACK, OVER THE NEW SHELL's DOOR (the switch's point 66, PART B; by
- * RULING-JOIN J-1 what the act does is today's). A send pressed while the letter's first save hangs waits ("Not sent
- * yet."): it is queued, not on the wire. Today's composer kept its Cancel live and withdrew the queued send before
- * anything else; today's reply dock's Cancel did the same and kept the words as one draft. Write's Discard is that
- * press while the send waits: pressable, and its press is the composition's own (the letter's discard, the reply's
- * close), each of which asks the send machine's withdraw first. Nothing of the machine is under test here: what it
- * answers is what the person is told. While the send is on the wire, Discard stays held, as before.
+ * A LETTER OR A REPLY WHOSE SEND WAITS CAN BE TAKEN BACK. A send pressed while the letter's first save hangs waits
+ * ("Not sent yet."): it is queued, not on the wire. From the press on the letter or the reply is a message of its
+ * thread, which says that it waits; its Edit withdraws the queued send before anything else and puts the words back
+ * in their editor (the same withdrawal Cancel and then Discard made while a waiting send kept its editor). From
+ * there the letter's Discard throws it away, and the reply's leave key keeps its words as one draft. Nothing of the
+ * machine is under test here: what it answers is what the person is told. While the send is on the wire, no way
+ * back is offered, as before.
  */
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -83,6 +83,13 @@ async function sendWaits(s: DraftShell, open: () => Promise<void>, send: () => H
   };
 }
 
+/** Edit, on the line of the message that has not gone. */
+const editOnMessage = (): HTMLButtonElement | null =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="status"] button')]
+    .find((b) => (b.textContent ?? "").trim() === en.write.status.edit) ?? null;
+
+// The describe and its cases keep the titles their rows in tools/old-tests.tsv name them by. The press that takes a
+// waiting send back is Edit on the message it became (this file's head says how); Discard follows for a letter.
 describe("a send that waits can be taken back by Discard", () => {
   it("a letter: Discard is pressable while its send waits, and its press withdraws the send first: nothing goes, nothing is left", async () => {
     const s = await mountShell("#/ohbox", [message("m1")], [], { outboxReplayDeadlineMs: 50 });
@@ -94,9 +101,12 @@ describe("a send that waits can be taken back by Discard", () => {
       await act(async () => { typeInto(letterText()! as never, "A letter that waits"); });
       await settleEditor();
     }, () => verb("Send or discard", "Send"), en.compose.statusQueued);
+    // The waiting letter is the message of its column: its bar is gone with its editor, and Edit is the way back.
+    expect(verb("Send or discard", "Send"), "Send stood beside the message that waits").toBeUndefined();
+    await press(editOnMessage(), "Edit on the letter that waits");
+    await waitFor(() => letterText() != null, "the letter again, its send withdrawn");
     const discard = verb("Send or discard", "Discard")!;
-    expect(discard.disabled, "Discard is held while the send only waits").toBe(false);
-    expect(verb("Send or discard", "Send")!.disabled, "Send stays held while its send waits").toBe(true);
+    expect(discard.disabled, "Discard is held on a letter whose send was taken back").toBe(false);
     await press(discard, "Discard");
     await rounds(20);
     await landed();
@@ -116,10 +126,16 @@ describe("a send that waits can be taken back by Discard", () => {
       await waitFor(() => replyText() != null, "the reply editor");
       await act(async () => { typeInto(replyText()!, "Words that wait"); });
     }, () => verb("Actions", "Send"), en.reply.statusQueued);
-    const discard = verb("Actions", "Discard")!;
-    expect(discard.disabled, "Discard is held while the send only waits").toBe(false);
-    await press(discard, "Discard");
-    await waitFor(() => replyText() == null, "the reply closed once its send was withdrawn");
+    // The waiting reply is a message of the thread: Edit withdraws its send and the editor stands again with the
+    // words, which its leave key keeps as the draft.
+    expect(replyText(), "the editor stood beside the message that waits").toBeNull();
+    await press(editOnMessage(), "Edit on the reply that waits");
+    await waitFor(() => replyText() != null, "the reply editor again, its send withdrawn");
+    expect(replyText()!.textContent).toBe("Words that wait");
+    await act(async () => {
+      replyText()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => replyText() == null, "the reply closed");
     await landed();
     expect({
       sends: sends(s).length,
@@ -141,6 +157,7 @@ describe("a send that waits can be taken back by Discard", () => {
     await act(async () => { verb("Send or discard", "Send")!.click(); });
     await waitFor(() => sends(s).length === 1, "the send on the wire");
     expect(verb("Send or discard", "Discard")?.disabled ?? true, "Discard pressable while the letter is on the wire").toBe(true);
+    expect(editOnMessage(), "Edit offered on a message that is on the wire").toBeNull();
     sendGate.wait = null;
     await act(async () => { release(); });
     await rounds(20);

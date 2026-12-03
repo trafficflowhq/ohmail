@@ -251,13 +251,14 @@ export function useStream(input: StreamInput): StreamModel {
     toolbar,
     standingId: input.openId === null ? (current ?? standingId) : null,
     actionVisit: openId !== null || hadCursor,
-    actionId: openId ?? selected,
+    actionId: selected ?? openId,
     canDeleteKey: (id) =>
       id === selected &&
       !read.flying() &&
       !read.judging() &&
       (!sameAddress || scroll.settledCursorInReadView(id)),
-    canAnswerKey: (id) => id === openId && scroll.settledInReadView(id),
+    // The answer keys are the panel's, and the panel's card is the one at the reading line.
+    canAnswerKey: (id) => id === (selected ?? openId) && scroll.settledInReadView(id),
     addressedId: openId,
     openedLocally,
     openedInPlace,

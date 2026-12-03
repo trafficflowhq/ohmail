@@ -362,6 +362,7 @@
       "sending": "Sending your message.",
       "sendingLong": "Still sending.",
       "queued": "Not sent yet. ohmail is still trying.",
+      "asks": "Not sent. It waits for your choice.",
       "unverified": "We're not sure this was sent. It isn't in your Sent folder.",
       "failed": "Not sent. Sending did not work, but your draft is kept, so try again.",
       "mailboxDisabled": "Not sent. That address is disconnected and cannot send.",
@@ -393,7 +394,9 @@
       "shortSending": "Sending…",
       "shortSent": "Sent",
       "shortOffline": "Offline – queued",
-      "shortFailed": "Not sent"
+      "shortFailed": "Not sent",
+      "shortHeld": "Unconfirmed",
+      "edit": "Edit"
     },
     "marks": {
       "bar": "Formatting",
@@ -429,7 +432,10 @@
       "remove": "Remove signature",
       "formatted": "Signature as it is sent",
       "editAsText": "Edit as text",
-      "editAsTextHint": "Edit as text: its formatting is removed"
+      "editAsTextHint": "Edit as text: its formatting is removed",
+      "edit": "Edit",
+      "done": "Done",
+      "editName": "Edit signature"
     },
     "keys": {
       "undoTyping": "Undo typing",
@@ -538,6 +544,36 @@
       "filesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
       "unavailable": "Send later isn't available for messages with attachments or forwards yet.",
       "filesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it."
+    },
+    "dock": {
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "aside": "Minimize"
+    },
+    "undo": {
+      "word": "Undo",
+      "key": "Undo send"
+    },
+    "out": {
+      "you": "You",
+      "to": "to",
+      "cc": "cc",
+      "text": "Your message"
+    },
+    "asks": {
+      "title": "{count, plural, one {A message was not sent} other {# messages were not sent}}",
+      "line": "{count, plural, one {It did not leave when you pressed Send, and it has waited since.} other {They did not leave when you pressed Send, and they have waited since.}}",
+      "show": "{count, plural, one {Show it} other {Show them}}",
+      "what": "Your message",
+      "toAbout": "To {name}: {subject}",
+      "to": "To {name}",
+      "about": "{subject}",
+      "unnamed": "It names nobody and has no subject yet.",
+      "why": "You pressed Send on {when}. It never left this device, so nothing was sent.",
+      "send": "Send",
+      "edit": "Edit",
+      "discard": "Discard",
+      "later": "Not now"
     }
   }
 }

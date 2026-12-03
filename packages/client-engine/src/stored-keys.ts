@@ -361,6 +361,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.sends-elsewhere", store: "channel", owner: "web",
+    at: ["apps/webapp/app/sends-elsewhere.ts"],
+    holds: "the channel, per account, on which tabs say a send waits in them and a sign-out asks them to send it first",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.signed-out-reason", store: "sessionStorage", owner: "web",
     at: ["apps/webapp/app/(product)/resume/signed-out-note.ts"],
     holds: "why this tab was signed out, for its next page",

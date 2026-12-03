@@ -40,6 +40,11 @@ interface ReadingProps {
   head?: ReactNode;
   /** A heading above the scrollport, kept visible while the sheets scroll. */
   fixedHead?: ReactNode;
+  /**
+   * What stands at the column's foot, over the panel: the reply being written. The sheets scroll above it, and the
+   * panel takes a row of its own under it.
+   */
+  dock?: ReactNode;
   /** What floats over the column's foot: the action panel. */
   foot?: ReactNode;
   /** Align the action panel with the phone reading column's leading edge. */
@@ -95,7 +100,7 @@ export function Sheet(props: SheetProps) {
       </div>
     );
   }
-  const { back, top, gutter, head, fixedHead, foot, jump, scroller, scrollLabel, children } = props;
+  const { back, top, gutter, head, fixedHead, dock, foot, jump, scroller, scrollLabel, children } = props;
   return (
     <div
       ref={props.ref}
@@ -140,6 +145,7 @@ export function Sheet(props: SheetProps) {
           <div className="oh-sheet-run">{children}</div>
         </div>
       </div>
+      {dock ? <div className="oh-sheet-dock">{dock}</div> : null}
       {foot ? (
         <div className="oh-sheet-foot">
           {jump}

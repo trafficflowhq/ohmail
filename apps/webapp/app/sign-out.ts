@@ -1,7 +1,9 @@
+import { sendsGoFirst, sendWaits } from "@ohmail/app-logic/doors/app-update";
 import { forgetNewNoticeChoices } from "@ohmail/app-logic/notices/browser-channels";
 import { clearAllMirrors, mirrorDbName } from "@ohmail/client-engine";
 import { auth } from "./api-client";
 import { signOutTrouble } from "./sign-out-trouble";
+import { sendsElsewhereGoFirst } from "./sends-elsewhere";
 import { clearBootCaches, dropLocalStorageKeys, dropLocalStorageKeysWhere, type LocalSweep } from "@ohmail/app-logic/session/boot-cache";
 import {
   COMPOSE_DRAFT_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_SESSION_PREFIX, forgetComposeRows,
@@ -490,6 +492,24 @@ export async function signOut(
   owner?: string,
   opts: { mayProceed?: () => boolean; expectedFamily?: string; pending?: PendingSignOut | null } = {},
 ): Promise<SignOutResult | null> {
+  /*
+   * A SEND THAT STILL WAITS GOES FIRST. The wipe below takes the account's outbox, and from the marker on every
+   * request is refused: a letter inside its undo window would be wiped unsent, with nothing said. So the press is
+   * held, as a restart is held for a waiting send: the send machine ends every open window and hands its sends to
+   * the server, and the sign-out goes on once it has answered (bounded: `sendsGoFirst`). Held only while a send
+   * waits here or other tabs can be asked, so every other sign-out is pending from the press with no await before
+   * it. The finisher asks nothing: its jar is already pending and holds no send machine. A send waiting in ANOTHER tab of the account is held the
+   * same way, in parallel and under the same bound (`sends-elsewhere.ts`): a tab standing for the account asks the
+   * account's other tabs at the press and waits a short while for their answers, and a tab whose send waits sends
+   * it before the wipe; that tab leaves at the post below.
+   */
+  if (opts.mayProceed === undefined) {
+    const asker = owner ?? readOwner();
+    const elsewhere = asker === null ? null : sendsElsewhereGoFirst(asker);
+    if (sendWaits() || elsewhere !== null) {
+      await Promise.all([sendWaits() ? sendsGoFirst() : undefined, elsewhere]);
+    }
+  }
   /*
    * PENDING FROM THE PRESS, before any await: from here every gate reads a sign-out (the edge sends a
    * new tab to the sign-in page, the manage hand-off, the sync gate, this client's verdict, a tab booting

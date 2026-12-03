@@ -21,11 +21,11 @@ import {
 import { classifyWindowSyncFailure, type WindowSyncFailure } from "../window-sync-failure.js";
 import {
   BACKLOG_PUBLISH_PAGES, LAST_DRAIN_AT_META, noAnswerWithin, SNAPSHOT_REFUSAL_HOLD_BASE_MS,
-  SNAPSHOT_REFUSAL_HOLD_CAP_MS, STORE_POLICY_GENERATION, STORE_POLICY_GENERATION_META,
+  SEND_ASKS_AFTER_MS, SNAPSHOT_REFUSAL_HOLD_CAP_MS, STORE_POLICY_GENERATION, STORE_POLICY_GENERATION_META,
 } from "./options.js";
 import {
-  andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, outboxDraftDelivery, pastCreateDedupe, type PersistedOutboxEntry,
-  persistedWired,
+  andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, neverLifted, outboxDraftDelivery, pastCreateDedupe,
+  type PersistedOutboxEntry, persistedWired,
 } from "./outbox-record.js";
 import { EngineTrash } from "./trash.js";
 
@@ -299,8 +299,9 @@ export abstract class EngineLifecycle extends EngineTrash {
     // verb never leaves the queue at all — it keeps its place in user order for the drive that
     // does take it, and nothing downstream has to know it was skipped.
     const ready = this.now().getTime();
+    this.holdAsking(ready);
     const batch = this.queue
-      .filter((p) => (p.nextAt ?? 0) <= ready)
+      .filter((p) => (p.nextAt ?? 0) <= ready && !this.inUndoWindow(p, ready) && p.asks !== true)
       .filter((p) => p.restored === true || !OhmailEngine.ownerSettled(p.mutation))
       .sort(byAtN);
     if (batch.length === 0) return;
@@ -489,6 +490,8 @@ export abstract class EngineLifecycle extends EngineTrash {
           id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true, withdrawOwed: true,
           attempts: e.attempts ?? 0, ...(e.nextAt !== undefined ? { nextAt: e.nextAt } : {}),
           ...(persistedWired(e) ? { wired: true as const } : {}),
+          // A send taken back inside its window stays known as one that never left this disk.
+          ...(e.undoUntil !== undefined ? { undoUntil: e.undoUntil } : {}),
           ...(isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
           ...(this.ownerName !== null ? { owner: this.ownerName } : {}),
         });
@@ -531,8 +534,17 @@ export abstract class EngineLifecycle extends EngineTrash {
       if (effects.length > 0) this.overlays.set(e.id, effects);
       else this.unpaintedRestored.add(e.id);
     } catch { /* a malformed or out-of-vocabulary mutation paints nothing; the wire decides */ }
+    /* A SEND LEFT INSIDE ITS UNDO WINDOW IS A WAITING SEND: the session that offered Undo is gone,
+       so its window is not carried over, only the fact that the send never left its hold
+       ({@link PersistedOutboxEntry.undoUntil}), as a stamp already ended. The row replays under its
+       own key like every restored send, once and never lost, while its press is recent. One pressed
+       longer ago than {@link SEND_ASKS_AFTER_MS} does not go by itself: it asks ({@link holdAsking}). */
+    const restoredAt = this.now().getTime();
+    const held = neverLifted(e) && !persistedWired(e);
     this.queue.push({
       id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true,
+      ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt) } : {}),
+      ...(held && restoredAt - e.at > SEND_ASKS_AFTER_MS ? { asks: true as const } : {}),
       // A `v: 1` record carries none of these; `?? 0` is what makes it a valid `v: 2` in memory
       // and gives it the full ceiling rather than retiring it on arrival.
       attempts: e.attempts ?? 0,

@@ -1,0 +1,315 @@
+/**
+ * THE SEND FRAMES HARNESS: the real shell over a memory mirror and a scriptable server, in a real browser with the
+ * app's stylesheets, so writing and sending render as a person sees them: the docked reply, the new letter, the
+ * send in the thread with its Undo, a send that fails, the stream's pill. `?lang=de` and `?scheme=dark` pick the
+ * words and the scheme; `window.__sf` is the rig. Nothing here reaches a network.
+ */
+import type { EngineMessage, EngineMutation } from "@ohmail/wire";
+import { createElement as h } from "react";
+import { createRoot } from "react-dom/client";
+import { NextIntlClientProvider } from "next-intl";
+import {
+  MemoryMirrorStore,
+  MutationRejectedError,
+  OhmailEngine,
+  mutationEffects,
+  type SyncChange,
+} from "@ohmail/client-engine";
+import { ThemeProvider, ToastHost } from "@ohmail/ui";
+import { AppShell } from "../_todays-shell.js";
+import en from "../../messages/en.json";
+import de from "../../messages/de.json";
+import "../../app/app.css";
+import "../../app/zero-layout.css";
+
+const NOW = new Date("2026-12-02T09:24:00.000Z");
+const ME = "mila@lichtgrat.example";
+let seq = 0;
+
+const q = new URLSearchParams(location.search);
+const lang = q.get("lang") === "de" ? "de" : "en";
+const scheme = q.get("scheme") === "dark" ? "dark" : "light";
+document.documentElement.dataset.theme = scheme;
+document.documentElement.lang = lang;
+
+const person = (name: string, address: string) => ({ name, address });
+const GIULIA = person("Giulia Ferrari", "giulia@terraglaze.example");
+const MILA = person("Mila Arnold", ME);
+
+const msg = (id: string, o: Partial<EngineMessage> = {}): EngineMessage =>
+  ({
+    id,
+    accountId: "a1",
+    mailboxId: "mb1",
+    threadId: `t-${id}`,
+    messageIdHeader: `<${id}@mail.example>`,
+    folder: "INBOX",
+    subject: `A letter about ${id}`,
+    from: GIULIA,
+    to: [MILA],
+    cc: [],
+    date: "2026-12-02T08:29:00.000Z",
+    unread: false,
+    labels: [],
+    snippet: "",
+    hasAttachments: false,
+    attachmentCount: 0,
+    updatedAt: "2026-12-02T08:29:00.000Z",
+    ...o,
+  }) as unknown as EngineMessage;
+
+const GLAZE = "Glaze delivery for the December evening";
+const BODIES: Record<string, string> = {
+  g1: "Buongiorno Mila\n\nThe three kilos of sage green are packed and the matte white follows next week. We can deliver Thursday before noon or Friday after two, whichever suits the atelier better.\n\nThe invoice goes out with the second parcel, as last time.\n\nA presto,\nGiulia",
+  g2: "Thank you, Giulia. I am checking with Ben who is at the atelier on Thursday and will confirm today.\n\nMila",
+  g3: "Perfect. One more thing: the sage green was mixed a little thicker this time, so it may need two or three percent of water before it goes on. A test tile will tell you.\n\nDo you still want the two flat brushes for the wax resist? I have them here.\n\nGiulia",
+};
+const news = (id: string, from: string, subject: string, day: number, text: string): EngineMessage => {
+  BODIES[id] = text;
+  return msg(id, {
+    folder: "ohmail/News",
+    from: person(from, `hello@${id}.example`),
+    subject,
+    snippet: text.slice(0, 120),
+    date: new Date(Date.UTC(2026, 11, day, 7, 10 + day)).toISOString(),
+  });
+};
+const receipt = (id: string, from: string, subject: string, day: number, text: string): EngineMessage => {
+  BODIES[id] = text;
+  return msg(id, {
+    folder: "ohmail/Receipts",
+    from: person(from, `billing@${id}.example`),
+    subject,
+    snippet: text.slice(0, 120),
+    date: new Date(Date.UTC(2026, 10, 20 + day, 10, day)).toISOString(),
+  });
+};
+const LOREM =
+  "This week we look at slow firing and what it does to a celadon. Three studios sent their curves and we print them side by side, with the tiles they came with.\n\nAlso inside: a visit to the clay pit near Einsiedeln, the autumn reading list, and the dates of the spring market.\n\nAs always, reply to this mail if you want your own kiln log in the next issue.";
+
+const rows: EngineMessage[] = [
+  msg("g1", { threadId: "t-glaze", subject: GLAZE, date: "2026-12-01T09:12:00.000Z", snippet: BODIES.g1 }),
+  msg("g2", {
+    threadId: "t-glaze",
+    subject: `Re: ${GLAZE}`,
+    from: MILA,
+    to: [GIULIA],
+    folder: "Sent" as EngineMessage["folder"],
+    date: "2026-12-01T10:40:00.000Z",
+    snippet: BODIES.g2,
+  }),
+  msg("g3", { threadId: "t-glaze", subject: `Re: ${GLAZE}`, date: "2026-12-02T08:29:00.000Z", snippet: BODIES.g3 }),
+  msg("s1", {
+    from: person("Ben Arnold", "ben@lichtgrat.example"),
+    subject: "Kiln element held through four firings",
+    date: "2026-12-01T16:02:00.000Z",
+    snippet: "Short note from the atelier.",
+  }),
+  news("n1", "Makers Dozen", "Twelve studios, one glaze", 1, LOREM),
+  news("n2", "Tonwerk Journal", "Slow firing, measured", 2, LOREM),
+  news("n3", "Kiln Letter", "What a celadon wants", 3, LOREM),
+  news("n4", "Erdton Atelier", "The spring market dates", 4, LOREM),
+  news("n5", "Roestsonntag", "Sunday roast, issue 48", 5, LOREM),
+  receipt(
+    "r1",
+    "Terraglaze",
+    "Invoice 2026-118",
+    1,
+    "Invoice 2026-118\n\nSage green, 3 kg\nMatte white, 1 kg\n\nTotal CHF 184.50",
+  ),
+  receipt("r2", "Postverlag", "Your order has shipped", 2, "Order 77120 left the warehouse today.\n\nTotal CHF 42.00"),
+  receipt("r3", "Stadtwerk", "Electricity, November", 3, "Your November statement is ready.\n\nTotal CHF 96.20"),
+];
+BODIES.s1 = "The new element has held through four firings now. Nothing to do on your side.\n\nBen";
+
+type Outcome = "sent" | "failed" | "offline" | "held";
+interface Rig {
+  ready: boolean;
+  /** How the next send ends at the server. */
+  outcome: Outcome;
+  /** Sends the server took, by key. */
+  delivered: string[];
+  /** Hold the drafter's answer, so "Drafting" stands. */
+  draftHangs: boolean;
+  go: (hash: string) => void;
+}
+declare global {
+  interface Window {
+    __sf: Rig;
+  }
+}
+const rig: Rig = {
+  ready: false,
+  outcome: (q.get("out") as Outcome | null) ?? "sent",
+  delivered: [],
+  draftHangs: true,
+  go: (hash) => {
+    location.hash = hash;
+  },
+};
+window.__sf = rig;
+
+const create = (e: unknown, type = "message"): SyncChange =>
+  ({
+    type,
+    op: "create",
+    id: (e as { id: string }).id,
+    seq: ++seq,
+    updatedAt: NOW.toISOString(),
+    entity: e,
+  }) as SyncChange;
+
+const store = new MemoryMirrorStore();
+const engine = new OhmailEngine({
+  store,
+  now: () => new Date(),
+  adapter: {
+    sync: async () => ({
+      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      cursor: store.getCursor(),
+      hasMore: false,
+      serverTime: new Date().toISOString(),
+    }),
+    withdrawSend: async () => ({ outcome: "withdrawn" as const }),
+    mutate: async (m: EngineMutation, o: { idempotencyKey: string }) => {
+      if (m.kind === "mail_send") {
+        if (rig.outcome === "offline")
+          throw new MutationRejectedError("network failure: TypeError: Failed to fetch", {
+            code: "network",
+            retryable: true,
+          });
+        await new Promise((r) => setTimeout(r, 900));
+        if (rig.outcome === "failed")
+          throw new MutationRejectedError("smtp timeout", { status: 502, code: "send_failed", retryable: false });
+        if (rig.outcome === "held")
+          throw new MutationRejectedError("not confirmed", {
+            status: 409,
+            code: "send_unverified",
+            retryable: false,
+          });
+        rig.delivered.push(o.idempotencyKey);
+        return { changes: [], seq: null, providerMessageId: `<sent-${o.idempotencyKey}@mail.example>` };
+      }
+      const changes = mutationEffects(store, m, { now: () => new Date(), uuid: () => `id-${++seq}` }).map((e) => ({
+        type: e.type,
+        op: e.entity === null ? "delete" : e.move ? "move" : "update",
+        id: e.id,
+        seq: ++seq,
+        updatedAt: new Date().toISOString(),
+        entity: e.entity,
+        ...(e.move ? { move: e.move } : {}),
+      })) as SyncChange[];
+      await store.applyChanges(changes);
+      return { changes, seq: changes[changes.length - 1]?.seq ?? null };
+    },
+    fetchBody: async (id: string) => {
+      if (q.get("body") === "slow" && id === "g3") await new Promise((r) => setTimeout(r, 60_000));
+      return {
+        text: BODIES[id] ?? "",
+        html: null,
+        loadedRemoteContent: false,
+        unsubscribe: "no_header",
+        unsubscribeUrl: null,
+      };
+    },
+    listMessages: async () => ({ items: [], nextCursor: null }),
+    timeline: async () => ({ total: rows.length, months: [], undated: 0 }),
+    listAttachments: async () => [],
+    listTrash: async () => ({ items: [], nextCursor: null }),
+  },
+} as never);
+
+const SIGNATURE = "Mila Arnold\nLichtgrat Atelier · Tössfeldstrasse 14 · Winterthur";
+const consentTransport = {
+  foldersStorable: true,
+  state: async () => ({
+    seedConfirmedAt: "2026-09-01T00:00:00.000Z",
+    screeningResetAt: null,
+    dormancyDays: 90,
+    foldersEnabledAt: null,
+    signatures: { mb1: SIGNATURE },
+  }),
+  setAutoSuggest: async () => ({ autoSuggestAt: null }),
+  setDormancyDays: async () => ({}),
+  setBlockRemoteImages: async () => ({ blockRemoteImagesAt: null }),
+  setBlockTrackingPixels: async () => ({ loadTrackingPixelsAt: null }),
+  setBlockAutoUnsubscribe: async () => ({ blockAutoUnsubscribeAt: null }),
+  setFoldersEnabled: async () => ({ foldersEnabledAt: null }),
+  setMailboxFoldersEnabled: async () => ({ folderMailboxesOff: {} }),
+  setMailboxSignature: async () => ({ signatures: { mb1: SIGNATURE } }),
+};
+const roster = async () => [
+  {
+    id: "mb1",
+    address: ME,
+    status: "connected",
+    errorCode: null,
+    disabledReason: null,
+    syncBlockedReason: null,
+    syncBlockedSince: null,
+    lastSyncAt: "2026-12-02T09:20:00.000Z",
+    createdAt: "2026-09-01T00:00:00.000Z",
+    organizerRole: "organizer" as const,
+    organizedBy: null,
+    organizeConsentedAt: "2026-09-01T00:00:00.000Z",
+  },
+];
+/** A drafter that takes the press and, while `draftHangs`, never answers: the control says it is drafting. */
+const draftReplyWire = {
+  configured: () => true,
+  create: () =>
+    new Promise<never>((_, refuse) => {
+      if (!rig.draftHangs) refuse(new Error("the harness drafts nothing"));
+    }),
+  read: async () => {
+    throw new Error("the harness holds no draft");
+  },
+  fromText: () =>
+    new Promise<never>((_, refuse) => {
+      if (!rig.draftHangs) refuse(new Error("the harness drafts nothing"));
+    }),
+};
+
+async function boot(): Promise<void> {
+  await store.load();
+  await store.applyChanges([
+    create({ id: "mb1", address: ME, name: "Mila Arnold" }, "mailbox"),
+    // The people who write here are known: their mail stands in the Ohbox, not at the Screener.
+    ...[GIULIA.address, "ben@lichtgrat.example"].map((match, i) =>
+      create(
+        {
+          id: `rule-${i}`,
+          kind: "sender",
+          match,
+          destination: "INBOX",
+          enabled: true,
+          createdAt: "2026-09-01T00:00:00.000Z",
+        },
+        "rule",
+      ),
+    ),
+    ...rows.map((m) => create(m)),
+  ]);
+  const messages = lang === "de" ? de : en;
+  createRoot(document.getElementById("app")!).render(
+    h(NextIntlClientProvider, {
+      locale: lang,
+      messages,
+      timeZone: "Europe/Zurich",
+      now: NOW,
+      children: h(ThemeProvider, {
+        children: h(ToastHost, {
+          children: h(AppShell as never, {
+            demo: false,
+            engine,
+            consentTransport,
+            mailboxFacts: roster,
+            draftReplyWire,
+          } as never),
+        }),
+      }),
+    } as never),
+  );
+  rig.ready = true;
+}
+void boot();

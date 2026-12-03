@@ -1,0 +1,8 @@
+/* The docked reply's composer: no box of its own, and out of the way while the reply is put aside as a line. */
+.write-dock {
+  display: contents;
+}
+
+.write-dock[hidden] {
+  display: none;
+}

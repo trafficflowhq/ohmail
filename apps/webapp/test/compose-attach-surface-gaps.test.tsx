@@ -244,7 +244,8 @@ describe("an attached picture shows itself and opens in the preview", () => {
       await chord(editor, "metaKey");
       await chord(editor, "ctrlKey");
       await flushSend();
-      expect(host!.textContent, where).not.toMatch(/Sent to /);
+      // A send is a message of its thread from the press on ("Sending…", then "Sent" and its time): none stands.
+      expect(host!.textContent, where).not.toMatch(/Sending…|Sent · \d/);
       expect(dialog(), where).not.toBeNull();
       expect(hasFile(), where).not.toBeNull();
       expect(editor.closest("[inert]"), where).not.toBeNull();
@@ -258,7 +259,7 @@ describe("an attached picture shows itself and opens in the preview", () => {
       await chord(editor, "metaKey");
       await chord(editor, "ctrlKey");
       await flushSend();
-      expect(host!.textContent, where).toContain(where === "reply" ? "Sent to Giulia Ferrari" : "Sent to ");
+      expect(host!.textContent, where).toMatch(/Sent · \d/);
       expect(host!.querySelector(".oh-composer"), where).toBeNull();
     }
   });
@@ -272,7 +273,8 @@ describe("an attached picture shows itself and opens in the preview", () => {
     const flushSend = async () => {
       for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     };
-    const sentCount = () => (host!.textContent.match(/Sent to /g) ?? []).length;
+    // The letter that went is the message of the column it started, and says "Sent" and its time there, once.
+    const sentCount = () => (host!.textContent.match(/Sent · \d/g) ?? []).length;
     await mountShell({ size: 25 * MIB });
     await goCompose();
     const to = within(host!).getByRole("combobox", { name: "To" });
@@ -309,7 +311,8 @@ describe("an attached picture shows itself and opens in the preview", () => {
     await chord(editor, "ctrlKey");
     await flushSend();
     expect(sentCount(), "the chord did not send once the preview had closed").toBe(1);
-    expect(compose.queryByRole("region", { name: "New message" }), "the letter stayed open after sending").toBeNull();
+    // The letter is the message of its column now: its editor is gone.
+    expect(compose.queryByRole("textbox", { name: "Message" }), "the letter's editor stayed open after sending").toBeNull();
   });
 
   describe("a preview opened by the mouse gives the cursor back to the editor", () => {
@@ -371,6 +374,8 @@ describe("an attached picture shows itself and opens in the preview", () => {
       for (let i = 0; i < 100 && document.activeElement !== editor; i += 1) {
         await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
       }
+      // The subject is a row of the reply's head once Change recipients has opened the rows.
+      await act(async () => { within(host!).getByRole("button", { name: "Change recipients" }).click(); });
       const subject = within(host!).getByRole("textbox", { name: "Subject" });
       await act(async () => { subject.focus(); });
       expect(document.activeElement, "the subject did not open for editing").toBe(subject);

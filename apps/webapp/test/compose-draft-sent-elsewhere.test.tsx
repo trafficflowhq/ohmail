@@ -6,6 +6,7 @@
  * "Saved to your drafts after a moment" while saving nothing, Send did nothing in silence, and Cancel
  * said the letter stays in Drafts. Every word typed after the send was lost on reload.
  */
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import { fireEvent, isInaccessible, within } from "@testing-library/react";
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -369,6 +370,8 @@ describe("Compose after the letter went from another device", () => {
   }, 60_000);
 
   it("Send as a new letter, handed off: no toast says the words are in Drafts, and the composer stays bound until it settles", async () => {
+    // The hand-off is the flow sends had before they were drawn in their thread: it stays behind one switch, off here.
+    setSendsInThreadForTest(false);
     server = new DraftServer([letter()]);
     shell = await mountShell("#/drafts", [message("m1")], [], { server, handOff: true });
     await openFridayDraft();

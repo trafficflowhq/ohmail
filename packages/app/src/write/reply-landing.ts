@@ -7,7 +7,7 @@ import {
 } from "@ohmail/app-logic/session/programmatic-scroll";
 
 /**
- * THE REPLY COMES TO THE PERSON when it opens: the conversation above it can be taller than the column, and the text's
+ * THE REPLY WRITTEN IN PLACE (a stream's card answered where it stands) COMES TO THE PERSON when it opens: the conversation above it can be taller than the column, and the text's
  * focus does not scroll (`scrollIntoView: false`), so a reply opened under a long letter would stand below the fold.
  * Its sheet (the composer's own, handed by its ref) is brought into view by its bottom edge, where its last line and
  * the foot are. While the conversation or editor is still settling, keep that landing until the person takes over.
@@ -19,7 +19,9 @@ export function useReplyViewport(sheet: RefObject<HTMLElement | null>): void {
     if (!editor) return;
     const port = editor.closest<HTMLElement>("[data-reading-scroll]");
     const run = editor.closest(".oh-sheet-run");
-    if (!port?.closest("[data-writing-keyboard]")) scrollIntoViewProgrammatically(editor, { block: "end" });
+    /* Docked at the column's foot it is in view already, and the conversation above it is the dock's to hold. */
+    if (!port) return;
+    if (!port.closest("[data-writing-keyboard]")) scrollIntoViewProgrammatically(editor, { block: "end" });
     if (!port || !run || typeof ResizeObserver !== "function") return;
 
     let settling = Boolean(port.closest("[data-read-column]"));

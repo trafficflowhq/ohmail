@@ -1,0 +1,120 @@
+/**
+ * THE DOCK'S MEASURES. A reply stands at the foot of its reading column and the conversation scrolls above it. Its
+ * text starts at six lines, grows with what is written to the larger of eight lines and 40 % of the column, and
+ * never takes the conversation under 200 px; expanded it takes the column but for a 148 px strip. Where the column
+ * is under 640 px high, and on a phone, it is compact: five lines once open, 112 px of conversation kept, a 64 px
+ * strip when expanded, its own Send in its foot (the panel's row goes to the conversation), and a press in the
+ * conversation puts it aside as one line.
+ *
+ * The column is measured, never guessed: the three values are written on the composer (`--oh-dock-min`,
+ * `--oh-dock-cap`, `--oh-dock-wide`) and the form on the reading sheet (`data-dock`), where the kit lays them out.
+ */
+import { useLayoutEffect, useState, type RefObject } from "react";
+import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+
+const FULL = { lines: 6, keep: 200, peek: 148 } as const;
+const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
+const CAP_LINES = 8;
+const CAP_SHARE = 0.4;
+/** A reading column lower than this is compact. */
+export const COMPACT_BELOW = 640;
+
+export type DockForm = "full" | "compact" | "line";
+
+/** What the text may take, in px: its cap as it grows, and its height when expanded. */
+export function dockRoom(
+  o: { readonly pane: number; readonly chrome: number; readonly line: number },
+  compact: boolean,
+): { readonly lines: number; readonly cap: number; readonly wide: number } {
+  const m = compact ? COMPACT : FULL;
+  const least = m.lines * o.line;
+  const grows = Math.max(CAP_LINES * o.line, o.pane * CAP_SHARE);
+  return {
+    lines: m.lines,
+    cap: Math.round(Math.max(least, Math.min(grows, o.pane - o.chrome - m.keep))),
+    wide: Math.round(Math.max(least, o.pane - o.chrome - m.peek)),
+  };
+}
+
+/**
+ * Measure the reading column the composer stands in, while it stands. `aside`: the reply is put aside as a line.
+ * Answers whether the dock is compact; `null` before the first measure.
+ */
+export function useDock(
+  composer: RefObject<HTMLElement | null>,
+  phone: boolean,
+  aside: boolean,
+): boolean | null {
+  const [compact, setCompact] = useState<boolean | null>(phone ? true : null);
+  useLayoutEffect(() => {
+    const el = composer.current;
+    const sheet = el?.closest<HTMLElement>('.oh-sheet[data-kind="reading"]');
+    const win = el?.ownerDocument.defaultView;
+    if (!el || !sheet || !win) return undefined;
+    let frame = 0;
+    const measure = (): void => {
+      frame = 0;
+      const pane = sheet.clientHeight;
+      if (pane === 0) return;
+      const small = phone || pane < COMPACT_BELOW;
+      setCompact(small);
+      sheet.dataset.dock = aside ? "line" : small ? "compact" : "full";
+      const text = el.querySelector<HTMLElement>(".oh-composer-scroll");
+      const thread = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-body");
+      if (!text || !thread) return;
+      const line = parseFloat(win.getComputedStyle(text).lineHeight) || 27;
+      /* Everything of the column that is neither the conversation nor the text. */
+      const chrome = pane - thread.clientHeight - text.clientHeight;
+      const room = dockRoom({ pane, chrome, line }, small);
+      el.style.setProperty("--oh-dock-min", String(room.lines));
+      el.style.setProperty("--oh-dock-cap", `${room.cap}px`);
+      el.style.setProperty("--oh-dock-wide", `${room.wide}px`);
+    };
+    const schedule = (): void => {
+      if (!frame) frame = win.requestAnimationFrame(measure);
+    };
+    measure();
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    watch?.observe(sheet);
+    watch?.observe(el);
+    return () => {
+      if (frame) win.cancelAnimationFrame(frame);
+      watch?.disconnect();
+      delete sheet.dataset.dock;
+    };
+  }, [composer, phone, aside]);
+  return compact;
+}
+
+const AT_END = 56;
+
+/**
+ * THE CONVERSATION STAYS AT ITS END while the dock stands and grows: it is brought there when the reply opens, and
+ * kept there while the person has not scrolled away from it. Every move is the app's own stamped scroll, which the
+ * read rule never takes for the person's.
+ */
+export function useThreadAtEnd(composer: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = composer.current;
+    const port = el
+      ?.closest('.oh-sheet[data-kind="reading"]')
+      ?.querySelector<HTMLElement>("[data-reading-scroll]");
+    if (!el || !port || typeof ResizeObserver !== "function") return undefined;
+    let atEnd = true;
+    const toEnd = (): void => scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
+    const onScroll = (): void => {
+      atEnd = port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
+    };
+    toEnd();
+    port.addEventListener("scroll", onScroll, { passive: true });
+    const watch = new ResizeObserver(() => {
+      if (atEnd) toEnd();
+    });
+    watch.observe(el);
+    watch.observe(port);
+    return () => {
+      port.removeEventListener("scroll", onScroll);
+      watch.disconnect();
+    };
+  }, [composer]);
+}

@@ -28,9 +28,15 @@ const sends = (s: DraftShell): Array<Extract<EngineMutation, { kind: "mail_send"
   s.sent.filter((m): m is Extract<EngineMutation, { kind: "mail_send" }> => m.kind === "mail_send");
 const repliesTo = (s: DraftShell, id: string): EngineDraft[] =>
   s.store.list<EngineDraft>("draft").filter((d) => d.inReplyToMessageId === id);
+/**
+ * The press that sends the reply: Send while its editor stands; on a reply that was not sent (a message of the
+ * thread from the press on, which says so) its Try again, the same send pressed again.
+ */
 const sendButton = (el: HTMLElement): HTMLButtonElement | null => {
   const reader = openRegion(el);
-  return reader === null ? null : within(reader).queryByRole("button", { name: "Send" });
+  if (reader === null) return null;
+  return within(reader).queryByRole("button", { name: "Send" })
+    ?? within(reader).queryByRole("button", { name: messages.write.status.tryAgain });
 };
 const says = (el: HTMLElement, word: string): boolean => {
   const reader = openRegion(el);

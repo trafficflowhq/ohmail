@@ -39,10 +39,21 @@ async function replyOpen(s: DraftShell): Promise<void> {
   await act(async () => { typeInto(replyBody()!, "Thursday works"); });
 }
 
+/**
+ * The reply's head is one line (To and the names) until Change recipients is pressed, which opens From, To, Cc Bcc
+ * and the subject as the rows a new message has. This presses it, as a person who wants the subject does.
+ */
+async function changeRecipients(): Promise<void> {
+  const change = [...document.querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => (b.textContent ?? "").trim() === "Change recipients");
+  if (change) await act(async () => { change.click(); });
+}
+
 describe("Escape in the reply's subject", () => {
   it("hands the keys to the reply's text; the reply stays open with its subject as changed", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
     await replyOpen(s);
+    await changeRecipients();
     await waitFor(() => subject() != null, "the reply's subject line");
     const field = subject()!;
     await act(async () => {

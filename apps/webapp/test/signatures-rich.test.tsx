@@ -8,7 +8,7 @@ import { publicPath } from "../../../test/support/public-root.mjs";
 import { readChangelogText } from "../../../scripts/changelog-fold.mjs";
 import { fireEvent, screen } from "@testing-library/react";
 import writeEn from "../../../packages/app/messages/write.en.json";
-import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
+import { mountWriting, openSignature, rounds, unmountWritings } from "./_write-1-writing.js";
 
 /**
  * ═══ A SIGNATURE WITH FORMATTING IN IT — the pane that writes it, the block that shows it ════
@@ -56,6 +56,16 @@ afterEach(() => { vi.restoreAllMocks(); });
 const SIG = writeEn.write.signature;
 const W_TEXT = { mb1: TEXT["mb-one"] } as const;
 const W_HTML = { mb1: HTML["mb-one"] } as const;
+/**
+ * Under the text the signature is folded to one line (its name, its first words, Edit) until Edit is pressed. These
+ * cases read the block itself, so each letter is mounted and its signature opened as a person opens it.
+ */
+const mountOpened: typeof mountWriting = async (options) => {
+  const w = await mountWriting(options);
+  await settleEditor();
+  await openSignature();
+  return w;
+};
 const plainField = (): HTMLElement | null => screen.queryByRole("textbox", { name: SIG.label });
 const formattedBlock = (): HTMLElement | null => screen.queryByRole("group", { name: SIG.label });
 
@@ -63,7 +73,7 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
   afterEach(unmountWritings);
 
   it("renders the stored MARKUP as formatting, not as tags, while following", async () => {
-    await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
+    await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
     const block = formattedBlock()!;
     expect(block, "no block for a sender with a stored signature").not.toBeNull();
@@ -78,7 +88,7 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
   });
 
   it("keeps today's textarea, byte for byte, for a signature with NO markup", async () => {
-    await mountWriting({ view: true, signatures: { mb1: TEXT["mb-two"] }, signaturesHtml: W_HTML_OTHER });
+    await mountOpened({ view: true, signatures: { mb1: TEXT["mb-two"] }, signaturesHtml: W_HTML_OTHER });
     const text = plainField()!;
     expect(text, "a plain signature lost its textarea").not.toBeNull();
     expect(text.textContent).toBe("— Team Two");
@@ -93,14 +103,14 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
    * (Over Write: the composition hands Write an empty markup map where its host hands none.)
    */
   it("falls back to the textarea when the shell supplies no markup map", async () => {
-    await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: {} });
+    await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: {} });
     const text = plainField()!;
     expect(text, "no markup map should mean the plain block, not an empty one").not.toBeNull();
     expect(text.textContent).toBe("Anna\nohmail");
   });
 
   it("the strike still strikes, on the formatted shape too", async () => {
-    const w = await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
+    const w = await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: SIG.remove })); });
     await rounds(2);
@@ -114,7 +124,7 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
    * words. What is shown is what ships, in both states and across the step between them.
    */
   it("edit-as-text reports the derived words and hands over to the plain textarea", async () => {
-    const w = await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
+    const w = await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
     const edit = screen.queryByRole("button", { name: SIG.editAsTextHint });
     expect(edit, "a formatted block offers no way to edit it").not.toBeNull();
@@ -125,7 +135,7 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
   });
 
   it("renders the plain textarea once the block is edited, whatever the mailbox stores", async () => {
-    await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
+    await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
     // The block edited: through its own press, then written over (Write's letter takes its state from the person).
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: SIG.editAsTextHint })); });

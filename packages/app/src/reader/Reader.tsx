@@ -29,7 +29,7 @@ import { RunReadingHead } from "./actions/ReplyRun.js";
 import { Blank, GoneLetter, type ReadingBack } from "./blank/Blank.js";
 import { Contact } from "./contact/Screening.js";
 import { Letter } from "./Letter.js";
-import { InlineReply } from "./parts.js";
+import { InlineReply, SentReplies, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
 import { Squares } from "./Squares.js";
 import { readSubjectDisplay } from "./subject-display.js";
@@ -122,26 +122,23 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const {
     commands,
     host,
-    shown: { presentedIds, subject: shownSubject },
+    shown: { subject: shownSubject },
     messages,
     newestFirst,
     opened,
     state,
-    offMirrorRow,
-    storeBody,
-    visit,
-    column,
     reply,
     replyVerbs,
     step,
     walk,
     verbs,
     person,
-    onPerson,
     closeCard,
     scroller,
   } = view;
   const back = phone ? readerBack(from, text("reader")("back"), commands) : undefined;
+  /* A message still drawn as on its way stands for its own copy until it has said that it went. */
+  const copies = useSentCopies(reply, messages);
   const calendarAction = useCalendarAction(opened, host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
   if (opened === null && state === "gone") return <GoneLetter back={back} />;
@@ -152,6 +149,8 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const latest = newestFirst ? 0 : messages.length - 1;
   const eachSubject = readSubjectDisplay(host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
+  const letters = messages.map((m) => m.id);
+  const current = walk.here < 0 ? latest : walk.here;
   return (
     <div
       className="rd-column"
@@ -190,6 +189,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             }
           />
         }
+        dock={<InlineReply reply={reply} letters={letters} keysHere={keysHere} docked />}
         foot={
           <ActionBar
             key={openId}
@@ -207,34 +207,51 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         }
         jump={squares && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
       >
-        {messages.map((m, index) => (
-          <ConversationLetter
-            key={m.id}
-            message={m}
-            onBodyLayout={walk.refreshLayout}
-            showSubject={eachSubject || (threaded && separateSubject(m, subject, phone && index === latest))}
-            compactSubject={eachSubject}
-            offMirrorBody={offMirrorRow?.body ?? storeBody?.body}
-            retryBody={offMirrorRow?.retry ?? storeBody?.retry}
-            opened={m.id === openId}
-            current={index === (walk.here < 0 ? latest : walk.here)}
-            previewSelection={`${route.place}:${openId}`}
-            unread={m.id === openId && visit !== null ? visit.unread : m.unread}
-            subject={phone && threaded && index === latest ? m.subject || shownSubject : undefined}
-            look={column.wiring?.look ?? "dot"}
-            reading={!column.wiring?.previewing}
-            presented={presentedIds.has(m.id)}
-            narrow={narrow}
-            onPerson={onPerson}
-            card={person?.slot ?? null}
-          />
-        ))}
-        <InlineReply reply={reply} letters={messages.map((m) => m.id)} keysHere={keysHere} />
+        {messages.map((m, index) =>
+          copies.has(m.id) ? null : (
+            <ConversationLetter
+              key={m.id}
+              message={m}
+              {...letterProps(view, { place: route.place, openId, narrow }, m, index === current)}
+              showSubject={
+                eachSubject || (threaded && separateSubject(m, subject, phone && index === latest))
+              }
+              compactSubject={eachSubject}
+              subject={phone && threaded && index === latest ? m.subject || shownSubject : undefined}
+            />
+          ),
+        )}
+        <SentReplies reply={reply} letters={letters} />
       </Sheet>
       <Contact person={person} onClose={closeCard} />
       {readerWindow.menu}
     </div>
   );
+}
+
+/** What every letter of the column is handed of the column's own state. */
+function letterProps(
+  view: ReturnType<typeof useConversationColumn>,
+  at: { readonly place: string; readonly openId: string; readonly narrow: boolean },
+  m: EngineMessage,
+  current: boolean,
+) {
+  const { walk, offMirrorRow, storeBody, visit, column, person } = view;
+  return {
+    onBodyLayout: walk.refreshLayout,
+    offMirrorBody: offMirrorRow?.body ?? storeBody?.body,
+    retryBody: offMirrorRow?.retry ?? storeBody?.retry,
+    opened: m.id === at.openId,
+    current,
+    previewSelection: `${at.place}:${at.openId}`,
+    unread: m.id === at.openId && visit !== null ? visit.unread : m.unread,
+    look: column.wiring?.look ?? ("dot" as const),
+    reading: !column.wiring?.previewing,
+    presented: view.shown.presentedIds.has(m.id),
+    narrow: at.narrow,
+    onPerson: view.onPerson,
+    card: person?.slot ?? null,
+  };
 }
 
 function threadSquares(

@@ -26,6 +26,8 @@ interface StreamItemProps {
   addressed: boolean;
   opened: boolean;
   active: boolean;
+  /** The column's action panel acts on this item: its sheet wears the column's marker. */
+  marked: boolean;
   preview: boolean;
   markUnread: StreamModel["markUnread"];
   scroller: StreamModel["scroller"];
@@ -79,6 +81,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       className={text === null ? "st-item st-pend" : "st-item"}
       data-stream-item={m.id}
       data-held={whole && active ? "" : undefined}
+      data-marked={props.marked ? "" : undefined}
       data-expanded={whole || conversation !== undefined ? "" : undefined}
       data-unseen={m.unread ? "" : undefined}
       tabIndex={whole ? 0 : undefined}

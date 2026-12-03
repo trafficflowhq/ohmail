@@ -267,6 +267,16 @@ async function typeRecipient(label: string, text: string): Promise<void> {
 const subjectInput = (): HTMLInputElement | null =>
   reply()?.querySelector<HTMLInputElement>('input[aria-label="Subject"]') ?? null;
 
+/**
+ * The reply's head is one line (To and the names) until Change recipients is pressed, which opens From, To, Cc Bcc
+ * and the subject as the rows a new message has. This presses it where the head is still folded.
+ */
+async function openTheRows(): Promise<void> {
+  const change = [...(reply()?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+    .find((b) => b.textContent?.trim() === "Change recipients");
+  if (change) await act(async () => { change.click(); });
+}
+
 /** The folded people's press (today's head button): "Change recipients". */
 const changePeople = (): HTMLButtonElement | null =>
   [...(reply()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.trim() === "Change recipients") ?? null;
@@ -400,6 +410,8 @@ describe("the reply's subject edits in place — and threading never depends on 
     /* Today's "calm plain text, a button that swaps in an input" was its markup (retired with today's reply by its
        row): Write draws the subject as one line of the head, a field the person writes in place. The claim stands:
        the line holds the FULL subject, the prefix exposed. */
+    expect(subjectInput(), "the folded head already drew a subject line").toBeNull();
+    await openTheRows();
     const input = subjectInput();
     expect(input, "the reply renders no subject line").not.toBeNull();
     const derived = input!.value;
@@ -440,6 +452,7 @@ describe("the reply's subject edits in place — and threading never depends on 
     await act(async () => { typeInto(editor, "Passt."); });
     await settle();
 
+    await openTheRows();
     const input = subjectInput()!;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
@@ -452,6 +465,7 @@ describe("the reply's subject edits in place — and threading never depends on 
     expect(replyText(), "the editor did not close").toBeNull();
     await key("r");
     await replyEditor();
+    await openTheRows();
     const shown = subjectInput()?.value;
     expect(shown, "the reopened reply lost its retitled subject").toBe("Kept across a close");
   });
@@ -469,6 +483,7 @@ describe("the reply's subject edits in place — and threading never depends on 
 
     await mountShell();
     const editor = await replyEditor();
+    await openTheRows();
     const shown = subjectInput()!.value;
     await act(async () => { typeInto(editor, "Passt."); });
     await settle();
