@@ -1,4 +1,4 @@
 [
-  { "language": "en-US", "text": "Browse and edit your calendars, respond to invitations, and get event reminders." },
-  { "language": "de-DE", "text": "Kalender ansehen und bearbeiten, auf Einladungen antworten und Terminerinnerungen erhalten." }
+  { "language": "en-US", "text": "ohcal 2.1.1 keeps calendars and invitations in sync.\n\n- Answers stay with the event after sync.\n- Shared calendars support clearer editing.\n- Alerts and refreshes are steadier." },
+  { "language": "de-DE", "text": "ohcal 2.1.1 hält Kalender und Einladungen synchron.\n\n- Antworten bleiben nach der Synchronisierung beim Termin.\n- Gemeinsame Kalender lassen sich klarer bearbeiten.\n- Hinweise und Aktualisierungen sind zuverlässiger." }
 ]

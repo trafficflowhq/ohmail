@@ -109,7 +109,7 @@ test("the Android workflow's ohmail tag step selects the existing mail build", (
   assert.equal(readFileSync(exported, "utf8"), "OHMAIL_VARIANT=ohmail\n");
 });
 
-test("the calendar Android tag must be a main merge at the matching ohmail tag", (t) => {
+test("the calendar Android tag must be a main merge with the ohmail release tree", (t) => {
   const dir = fixture(t, "calendar-tag-");
   copyReleaseConfig(dir);
   const git = (...args) => ok(run("git", args, dir, {
@@ -122,12 +122,14 @@ test("the calendar Android tag must be a main merge at the matching ohmail tag",
   git("commit", "-qm", "main input");
   const initial = git("rev-parse", "HEAD");
   git("switch", "-qc", "change");
-  git("commit", "--allow-empty", "-qm", "changes");
+  writeFileSync(join(dir, "release-marker"), "branch-only\n");
+  git("add", "release-marker");
+  git("commit", "-qm", "changes");
   const side = git("rev-parse", "HEAD");
   const sideMerge = git("commit-tree", git("rev-parse", "HEAD^{tree}"), "-p", side, "-p", initial, "-m", "branch merge");
   git("update-ref", "refs/heads/change", sideMerge);
   git("switch", "-q", "main");
-  git("merge", "--no-ff", "-qm", "promotion", "change");
+  git("merge", "--no-ff", "-s", "ours", "-qm", "promotion", "change");
   const merged = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/main", merged);
   const mailTag = "v" + mail.version;
@@ -139,10 +141,10 @@ test("the calendar Android tag must be a main merge at the matching ohmail tag",
       GITHUB_REF_NAME: calendarTag, GITHUB_OUTPUT: join(dir, "output"), GITHUB_ENV: join(dir, "variant"),
     });
   };
-  ok(check(merged, merged));
+  ok(check(merged, initial));
   assert.notEqual(check(sideMerge, sideMerge).status, 0, "a merge outside the first-parent chain");
   assert.notEqual(check(initial, initial).status, 0, "a main commit without two parents");
-  assert.notEqual(check(merged, initial).status, 0, "a main merge tagged at a different ohmail release");
+  assert.notEqual(check(merged, sideMerge).status, 0, "a release tag with a different tree");
 });
 
 test("the Android tag checks both fixture artifacts, verifies the APK and preserves the ohmail mapping", (t) => {
