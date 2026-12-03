@@ -42,6 +42,8 @@ export interface ReplyDraftForm {
   forwardOf?: string | null;
   /** A forward's kept files once one was removed; `null`: every file. */
   forwardParts?: readonly string[] | null;
+  /** Picked filenames retained by the draft row for recovery on another device. */
+  attachmentNames?: readonly string[];
 }
 
 export interface ReplyRowDoors {
@@ -71,6 +73,7 @@ export function saveReplyDraft(
     ...(f.forwardOf
       ? { forwardOfMessageId: f.forwardOf, ...(f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}) }
       : { inReplyToMessageId: f.lane }),
+    ...(f.attachmentNames?.length ? { attachmentNames: [...f.attachmentNames] } : {}),
     subject: f.subject, body: f.body, html: f.html || null,
     to: f.to, cc: f.cc, bcc: f.bcc,
     ...(f.replyAlternate !== undefined ? { replyAlternate: f.replyAlternate } : {}),
@@ -78,7 +81,7 @@ export function saveReplyDraft(
 }
 
 /** What a row holds, in the fields the editor writes. */
-export type ReplyRowFields = Pick<ReplyDraftForm, "mailboxId" | "subject" | "body" | "html" | "to" | "cc" | "bcc" | "forwardOf" | "forwardParts" | "replyAlternate">;
+export type ReplyRowFields = Pick<ReplyDraftForm, "mailboxId" | "subject" | "body" | "html" | "to" | "cc" | "bcc" | "forwardOf" | "forwardParts" | "replyAlternate" | "attachmentNames">;
 
 export interface ReplyAutosave {
   readonly saveRefused: boolean;
@@ -137,6 +140,7 @@ function signatureOf(f: ReplyDraftForm): string {
     f.mailboxId, f.subject, f.body, f.html, who(f.to), who(f.cc), who(f.bcc),
     f.replyAlternate ? [f.replyAlternate.shown, f.replyAlternate.text, f.replyAlternate.html] : null,
     ...(f.forwardOf ? [f.forwardOf, f.forwardParts ? [...f.forwardParts].sort() : null] : []),
+    ...(f.attachmentNames?.length ? [[...f.attachmentNames].sort()] : []),
   ]);
 }
 
@@ -198,6 +202,7 @@ export function accountSigOf(engine: OhmailEngine, id: string): string | null {
   return signatureOf({
     ...d, body: d.body ?? "", html: d.html ?? "", lane: "", threadId: null, subjectEdited: false,
     forwardOf: d.forwardOfMessageId ?? null, forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
+    attachmentNames: d.attachmentNames,
   });
 }
 
@@ -348,7 +353,11 @@ export function useReplyAutosave(
         claim(lane, key, { sig, binding: on, sends: at, held: false, seq });
       }
       const stated = row !== null ? doorsRef.current.baseOf(lane, row) : null;
-      const result = await engine.mutate(saveReplyDraft(f, row, stated), key !== undefined ? { key } : {});
+      const hadFiles = row !== null && engine.read().get<EngineDraft>("draft", row)?.attachmentNames?.length;
+      const result = await engine.mutate({
+        ...saveReplyDraft(f, row, stated),
+        ...(f.attachmentNames?.length || hadFiles ? { attachmentNames: [...(f.attachmentNames ?? [])] } : {}),
+      }, key !== undefined ? { key } : {});
       // Read before the claim is let go: a create's claim stands in the lane's meta, and its release can take the meta.
       const unit = laneStands(lane);
       inAir.current.delete(lane);

@@ -1689,6 +1689,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(words.forwardOfMessageId === undefined && was?.forwardOfMessageId ? { forwardOfMessageId: was.forwardOfMessageId } : {}),
       ...(words.forwardSources === undefined && was?.forwardSources ? { forwardSources: was.forwardSources } : {}),
       ...(words.replyAlternate === undefined && was?.replyAlternate ? { replyAlternate: was.replyAlternate } : {}),
+      ...(words.attachmentNames === undefined && was?.attachmentNames ? { attachmentNames: was.attachmentNames } : {}),
     });
     const q: PendingMutation = {
       id: this.uuid(), key: this.uuid(), mutation: create, at: p.at, n: p.n, restored: true,
