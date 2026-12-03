@@ -140,7 +140,7 @@ describe("the rich editor", () => {
     expect(historyHelpShortcuts).toEqual(historyChords());
   });
 
-  it("edits directly from the collapsed quote and resets without changing untouched output", async () => {
+  it("edits the quote once it is shown and resets without changing untouched output", async () => {
     const history = {
       load: async () => [{ id: "earlier-message", text: "Earlier message" }],
       show: "Show quoted history",
@@ -152,7 +152,10 @@ describe("the rich editor", () => {
     const draft = { text: "My reply", html: "" };
     const m = mount(rich, draft, history);
     expect(screen.queryByText("Earlier message")).toBeNull();
-    fireEvent.click(mark(history.edit));
+    // Collapsed, the quoted history is one control by its name; its own edit stands once it is shown.
+    expect(screen.queryByRole("button", { name: history.edit })).toBeNull();
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
     expect(surface().contains(await screen.findByText("Earlier message"))).toBe(true);
     expect(m.said).toEqual([]);
     type(m, "A shorter quote. ");
@@ -164,7 +167,8 @@ describe("the rich editor", () => {
 
     cleanup();
     const reopened = mount(rich, changed, history);
-    fireEvent.click(mark(history.edit));
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
     expect(await screen.findByText(/A shorter quote/)).toBeTruthy();
     await act(async () => {
       fireEvent.click(mark(history.restore));
@@ -313,7 +317,7 @@ describe("the rich editor", () => {
     expect((result.match(/data-quoted-history=/g) ?? []).length).toBe(1);
   });
 
-  it("places the history controls between the body and signature", async () => {
+  it("places the history controls in the line under the text", async () => {
     const history = {
       load: async () => ["Original"],
       show: "Show history",
@@ -323,10 +327,13 @@ describe("the rich editor", () => {
       unavailable: "Unavailable",
     };
     mount(rich, { text: "Note", html: "" }, history);
-    fireEvent.click(mark(history.edit));
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
     const restore = await screen.findByRole("button", { name: history.restore });
-    const body = surface().parentElement!.parentElement!;
-    expect(body.nextElementSibling?.contains(restore)).toBe(true);
+    // Under everything that scrolls with the text (the text, the signature, the files), over the foot.
+    const scroller = surface().closest(".oh-composer-scroll")!;
+    expect(scroller.nextElementSibling?.contains(restore)).toBe(true);
+    expect(scroller.contains(restore)).toBe(false);
   });
 
   it("reports a plain note with no markup, and a marked one with it", () => {

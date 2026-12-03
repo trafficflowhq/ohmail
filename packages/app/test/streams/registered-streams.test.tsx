@@ -761,8 +761,9 @@ describe("News and Receipts on their own seats, over the mail ground", () => {
     ).toEqual([]);
   });
 
+  // The panel acts on the letter at the reading line: scrolling on from an addressed letter moves it too.
   it.each([
-    ["addressed letter", "letter-7"],
+    ["addressed letter", "letter-4"],
     ["plain revisit", "letter-4"],
   ])("Move uses the panel's letter after scrolling from %s", async (start, target) => {
     laidOutTime();

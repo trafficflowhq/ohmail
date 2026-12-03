@@ -165,6 +165,14 @@ interface PersistedOutboxEntry {
    * never dropped unanswered. In place on `v: 3`.
    */
   withdrawOwed?: boolean;
+  /**
+   * THE SEND'S UNDO WINDOW, as the session that pressed it held it ({@link PendingMutation.undoUntil}).
+   * Written with the row and gone from it once the send is lifted, so beside `wired: false` it says the
+   * send never left its window's hold. The restore reads it for that alone: the window itself is not
+   * carried over, and such a row is sent by the next start, once, under its key, unless its press is
+   * older than {@link SEND_ASKS_AFTER_MS}; then it waits for the person's word. In place on `v: 3`.
+   */
+  undoUntil?: number;
 }
 
 export type DraftDeliveryReceipt = { id: string; seq: number };
@@ -280,6 +288,14 @@ function persistedWired(e: { mutation: { kind: string }; wired?: boolean }): boo
   return e.mutation.kind === "mail_send" && e.wired !== false;
 }
 
+/**
+ * A SEND THAT NEVER LEFT ITS UNDO WINDOW'S HOLD: it still carries the window's stamp, which the lift
+ * removes, and no wire fact. Nothing of it has left this disk, whatever the clock says.
+ */
+function neverLifted(p: { mutation: { kind: string }; undoUntil?: number; wired?: boolean }): boolean {
+  return p.mutation.kind === "mail_send" && p.undoUntil !== undefined && p.wired !== true;
+}
+
 /** A confirmed unsubscribe may travel on the live request only. */
 function filingMutation(mutation: EngineMutation): EngineMutation {
   if (mutation.kind !== "screener_decide" || !("unsubscribeIds" in mutation)) return mutation;
@@ -305,6 +321,7 @@ function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
     ...(p.draftDelivery !== undefined ? { draftDelivery: p.draftDelivery } : {}),
     ...(p.mutation.kind === "mail_send" ? { wired: p.wired === true } : {}),
     ...(p.withdrawOwed === true ? { withdrawn: true, withdrawOwed: true } : {}),
+    ...(p.undoUntil !== undefined ? { undoUntil: p.undoUntil } : {}),
   };
 }
 
@@ -584,6 +601,8 @@ export interface WaitingSend {
   /** Epoch ms of the press. */
   readonly at: number;
   readonly mutation: Extract<EngineMutation, { kind: "mail_send" }>;
+  /** It waits for the person's word and no road sends it ({@link PendingMutation.asks}). */
+  readonly asks?: true;
 }
 
 export const NO_WAITING: readonly WaitingSend[] = Object.freeze([]);
@@ -606,6 +625,6 @@ export interface AbandonedMutation {
 
 export {
   andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED, OUTBOX_EXPIRED_MESSAGE,
-  outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy,
+  neverLifted, outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy,
   retiresAbandoned, supersedeKey, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 };

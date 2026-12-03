@@ -36,14 +36,34 @@ export function InlineReply({
   reply,
   letters,
   keysHere,
+  docked,
 }: {
   reply: ReaderParts["reply"];
   letters: readonly string[];
   keysHere: boolean;
+  /** At the reading column's foot (the conversation's reader); left out: in the order of its place (a stream's card). */
+  docked?: boolean;
 }) {
   return reply === "none" ? null : (
     <div className="rd-reply" {...{ [KEY_WRITING]: "" }}>
-      <reply.Sheet letters={letters} keysHere={keysHere} />
+      <reply.Sheet letters={letters} keysHere={keysHere} docked={docked} />
     </div>
   );
+}
+
+/** The messages on their way, at the conversation's end. */
+export function SentReplies({ reply, letters }: { reply: ReaderParts["reply"]; letters: readonly string[] }) {
+  return reply === "none" || reply.Sent === undefined ? null : <reply.Sent letters={letters} />;
+}
+
+const NO_COPIES: ReadonlySet<string> = new Set();
+const noCopies = (): ReadonlySet<string> => NO_COPIES;
+
+/** The conversation's own copies of the messages still drawn as on their way: left out while those stand. */
+export function useSentCopies(
+  reply: ReaderParts["reply"],
+  messages: readonly EngineMessage[],
+): ReadonlySet<string> {
+  const use = reply === "none" ? noCopies : (reply.useSentCopies ?? noCopies);
+  return use(messages);
 }

@@ -57,6 +57,16 @@ async function chord(at: HTMLElement): Promise<void> {
   await settleEditor();
 }
 
+/**
+ * The reply's head is one line (To and the names) until Change recipients is pressed, which opens From, To, Cc Bcc
+ * and the subject as the rows a new message has. This presses it, as a person who wants the subject does.
+ */
+async function changeRecipients(): Promise<void> {
+  const change = [...document.querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => (b.textContent ?? "").trim() === "Change recipients");
+  if (change) await act(async () => { change.click(); });
+}
+
 describe("the send chord from a reply's people", () => {
   it("a forward with nobody in To: Ctrl+Enter in To says why and sends nothing; the forward stays", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
@@ -83,6 +93,7 @@ describe("the send chord from a reply's people", () => {
     await waitFor(() => replyBody() != null, "the reply editor");
     await act(async () => { typeInto(replyBody()!, "Thursday works"); });
     await rounds(4);
+    await changeRecipients();
     await waitFor(() => subject() != null, "the reply's subject line");
     const field = subject()!;
     field.focus();

@@ -1,6 +1,8 @@
-/* Draft stands at the foot's far end, in the box its text lands in: its price where the foot has room, then the control. */
+/* Draft stands at the foot's far end, in the box its text lands in. Its price never stands: it is said beside the
+   control at the moment a draft is about to be made or is being made. */
 @layer oh {
   .oh-draft {
+    position: relative;
     flex: 0 1 auto;
     display: inline-flex;
     align-items: center;
@@ -11,11 +13,39 @@
   }
 
   .oh-draft-cost {
-    display: none;
+    position: absolute;
+    top: 50%;
+    right: 100%;
     color: var(--ink2);
     font-size: var(--t-meta);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    opacity: 0;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  .oh-draft:hover > .oh-draft-cost,
+  .oh-draft:has(> .oh-draft-control:focus-visible) > .oh-draft-cost,
+  .oh-draft[data-busy] > .oh-draft-cost {
+    opacity: 1;
+  }
+
+  /* Under a finger nothing hovers: the price is said in the line while it drafts, and not before. */
+  :root[data-touch="1"] .oh-draft-cost {
+    display: none;
+  }
+
+  :root[data-touch="1"] .oh-draft[data-busy] > .oh-draft-cost {
+    position: static;
+    display: inline;
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-draft-cost {
+      transition: opacity var(--d-fade) var(--e-std);
+    }
   }
 
   .oh-draft-full-context {
@@ -96,12 +126,7 @@
     color: var(--ink);
   }
 
-  /* The price where the foot is wide; fewer words where it is narrow; a line of its own on the narrowest. */
-  @container (min-width: 520px) {
-    .oh-draft-cost {
-      display: inline;
-    }
-  }
+  /* Fewer words where the foot is narrow; a line of its own on the narrowest. */
 
   @container (min-width: 315px) and (max-width: 371px) {
     .oh-draft-word[data-short] {

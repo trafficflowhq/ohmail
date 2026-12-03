@@ -1,5 +1,8 @@
 import { useLayoutEffect, type RefObject } from "react";
 
+/** The scroll, in px, over which the edge under the head comes in once the sheets pass under it. */
+const UNDER_IN = 12;
+
 /** Keep the full heading in flow. The scroller clips away the excess above its sticky position. */
 export function useReadingHeadMotion(
   header: RefObject<HTMLElement | null>,
@@ -21,11 +24,19 @@ export function useReadingHeadMotion(
 
     let travel = 0;
     let progress = -1;
+    let under = -1;
     let frame = 0;
     const setPixels = (property: string, value: number) => head.style.setProperty(property, `${value}px`);
     const paint = () => {
       frame = 0;
       const next = port && travel > 0 ? Math.min(1, Math.max(0, port.scrollTop / travel)) : 0;
+      /* The edge under the head is drawn only for what has gone under it: nothing while the head still travels
+         with the sheets, then in over the next few pixels. At rest the first sheet stands whole under the head. */
+      const gone = port ? Math.min(1, Math.max(0, (port.scrollTop - travel) / UNDER_IN)) : 0;
+      if (gone !== under) {
+        under = gone;
+        head.style.setProperty("--oh-head-under", String(under));
+      }
       if (next === progress) return;
       progress = next;
       head.style.setProperty("--oh-head-progress", String(progress));
@@ -91,6 +102,7 @@ export function useReadingHeadMotion(
       head.ownerDocument.fonts?.removeEventListener("loadingdone", measure);
       head.removeAttribute("data-morph");
       head.removeAttribute("data-back");
+      head.style.removeProperty("--oh-head-under");
       if (byline) byline.inert = false;
     };
   }, [header, subject, names, hasSquares]);

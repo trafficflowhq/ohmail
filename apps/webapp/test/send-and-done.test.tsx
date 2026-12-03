@@ -184,10 +184,10 @@ describe("the second action is offered exactly where the engine offers a plan", 
     await act(async () => { doneButton()!.click(); });
     await settle();
 
-    /* The editor is still open on the same message — the closing beat has not run out — and
-       the message is read, unpinned and unbooked now. Nothing is left to finish, so the
-       second action is gone from the row it was pressed on. */
-    expect(replyFor()).toBe(messageId);
+    /* From the press on the reply is a message of the thread and its editor is gone; the message it answered is
+       read, unpinned and unbooked now. Nothing is left to finish, so the second action is offered nowhere. */
+    expect(messageId).not.toBe("");
+    expect(replyFor(), "the editor stood beside the message it became").toBe("");
     expect(doneButton(), "the finished message still offered Send + Done").toBeNull();
   });
 });
@@ -262,18 +262,31 @@ describe("the press sends, then files, and says so once", () => {
     await key("r");
     await drain();
     await type("Donnerstag passt.");
+    /* The row as the reader found it, as the list says it: read or unread, and its place among the rows. */
+    const rowSays = (): Record<string, string | null> => {
+      const row = openRow(host!);
+      return {
+        state: row?.getAttribute("aria-description") ?? null,
+        at: row?.getAttribute("aria-posinset") ?? null,
+        of: row?.getAttribute("aria-setsize") ?? null,
+      };
+    };
+    const found = rowSays();
+    expect(found.state, "the letter the case answers is not an unread one").toContain("Unread");
     await act(async () => { doneButton()!.click(); });
     await settle();
     expect(doneButton()).toBeNull();
+    expect(rowSays().state, "the press did not finish the row").toContain("Read");
 
     const undo = undoPress()!;
     await act(async () => { undo.click(); });
     await settle();
 
     expect(reports("Undone")).toHaveLength(1);
-    /* The row is back where it was, which is exactly what the offer returning says: the
-       engine's rule answers a plan again only for a message that is not finished. */
-    expect(doneButton(), "Undo did not restore the row").not.toBeNull();
+    /* The row is back where the reader found it. (The offer returning said the same while the reply's editor
+       stood through its closing beat; from the press on the reply is a message of the thread, so the row is
+       read as the list says it.) */
+    expect(rowSays(), "Undo did not restore the row").toEqual(found);
   });
 });
 

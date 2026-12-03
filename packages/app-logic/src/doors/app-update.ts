@@ -260,6 +260,36 @@ export const setSendWaits = (waits: boolean): void => {
 export const sendWaits = (): boolean => waiting.get();
 export const subscribeSendWaits = (tell: (waits: boolean) => void): (() => void) => waiting.subscribe(tell);
 
+/**
+ * WHAT A DOOR THAT ENDS THE SESSION ASKS FIRST, while a send waits. Signing out wipes this browser's copy of
+ * the account, its outbox included: a send still inside its undo window would be wiped unsent, with nothing
+ * said. So that door is held as a restart is held, and for the length of one act: the one send machine ends
+ * every open window and hands its sends to the server (`sendAllNow`), and the door goes on once it has
+ * answered. The wait is bounded: a send that cannot go now (no connection) waits as it did before.
+ */
+export const SENDS_GO_FIRST_MS = 10_000;
+let sendAllNow: (() => Promise<void>) | null = null;
+
+/** The one send machine's own "send everything that waits, now", while its relay stands; null with it gone. */
+export const setSendsGoFirst = (run: (() => Promise<void>) | null): void => {
+  sendAllNow = run;
+};
+
+/** Every waiting send is handed to the server, or the ceiling is over. Never throws: the door goes on. */
+export async function sendsGoFirst(ceilingMs = SENDS_GO_FIRST_MS): Promise<void> {
+  const run = sendAllNow;
+  if (run === null) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ceiling = new Promise<void>((over) => {
+    timer = setTimeout(over, ceilingMs);
+  });
+  try {
+    await Promise.race([run().catch(() => undefined), ceiling]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** An editor holds files (or a pick is still being read) until the returned call; idempotent. */
 export function holdFilesForRestart(): () => void {
   const holder = {};

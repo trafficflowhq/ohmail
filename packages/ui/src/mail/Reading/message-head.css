@@ -138,6 +138,13 @@
     display: contents;
   }
 
+  .oh-messagehead-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    color: var(--ink);
+  }
+
   :where(.oh-control).oh-messagehead-stamp:hover {
     color: var(--ink);
   }

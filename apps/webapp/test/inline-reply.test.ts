@@ -278,23 +278,25 @@ describe("Reply opens inside the message", () => {
       .toBeTruthy();
   });
 
+  // The case keeps the title its row in tools/old-tests.tsv names it by. The reply is in view because it is docked
+  // at the foot of the reading column, outside the port that scrolls; nothing scrolls it there.
   it("and it brings itself into view, because the mail above it can be taller than the pane", async () => {
-    // THE GUARD for the one thing the pane's copy costs. It is no longer a 190px quote: on a
-    // deep thread the conversation is as tall as it is, inside the column that scrolls, so an
-    // editor that did not scroll itself into view could open below the fold — and an editor
-    // nobody can see is the rejected compose dialog, wearing different clothes.
-    // Drop the reply scroll in the shared Write `Reply.tsx` and this goes red.
+    // THE GUARD for the one thing the pane's copy costs: on a deep thread the conversation is as tall as it is, and
+    // an editor nobody can see is the rejected compose dialog, wearing different clothes. The reply is docked at
+    // the foot of the reading column, outside the port the conversation scrolls in, so nothing above it can push it
+    // under the fold. Draw the reply inside the port again and this goes red.
     await mountShell();
     scrolled.length = 0;
     scrolledArgs.length = 0;
     await key("r");
     const box = replySheet()!;
-    expect(scrolled, "the editor did not scroll itself into view").toContain(box);
-    // it is the editor's BOTTOM edge — the Send/Cancel row — that must land on screen, not
-    // merely its nearest edge (on a tall editor that was its head, leaving the actions below the
-    // fold). Change `block: "end"` back to `"nearest"` and this goes red.
-    const at = scrolled.lastIndexOf(box);
-    expect(scrolledArgs[at]?.block, "the editor did not scroll its actions row into view").toBe("end");
+    const port = host!.querySelector<HTMLElement>(`${OPEN} [data-reading-scroll]`);
+    expect(port, "the conversation has no port of its own to scroll in").not.toBeNull();
+    expect(port!.contains(box), "the reply opened inside the column that scrolls").toBe(false);
+    // DOM order is reading order: the conversation, then the reply under it.
+    expect(port!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Docked, it is never scrolled to as if it could be under the fold.
+    expect(scrolled).not.toContain(box);
   });
 
   it("it no longer apologises for a conversation it is not showing", async () => {
@@ -429,6 +431,13 @@ async function settle(): Promise<void> {
  * (`SENT_BEAT_MS`). Only for cases that assert the editor is GONE — that is the one thing the
  * beat delays.
  */
+/**
+ * A sent reply says so where it stands: from the press on it is a message of its thread, whose head says "Sent" and
+ * its time. No report says it a second time.
+ */
+const saidSent = (): boolean =>
+  [...host!.querySelectorAll(`${OPEN} [role="status"]`)].some((n) => /^Sent · \d/.test(n.textContent ?? ""));
+
 async function settleClosed(): Promise<void> {
   await settle();
   const { SENT_BEAT_MS } = await import("@ohmail/app-logic/writing/mail-send");
@@ -483,7 +492,8 @@ describe("sending the reply", () => {
     await settleClosed();
 
     expect(editorsInMessage()).toHaveLength(0);
-    expect(host!.querySelector(".oh-report-said")?.textContent).toBe("Sent");
+    expect(saidSent(), "the message in the thread does not say it went").toBe(true);
+    expect(host!.querySelector(".oh-report-said")?.textContent, "a report says it a second time").not.toBe("Sent");
   });
 
   it("⌘↩ with an empty editor sends nothing — the guard is not the button's", async () => {
@@ -519,7 +529,8 @@ describe("sending the reply", () => {
     await settleClosed();
 
     expect(editorsInMessage()).toHaveLength(0);
-    expect(host!.querySelector(".oh-report-said")?.textContent).toBe("Sent");
+    expect(saidSent(), "the message in the thread does not say it went").toBe(true);
+    expect(host!.querySelector(".oh-report-said")?.textContent, "a report says it a second time").not.toBe("Sent");
     // The scratch buffer goes with it — reopening must not resurrect a reply already sent.
     expect(replyBuffer(messageId)).toBeNull();
     // …and the copy that said sending was not connected is gone from the product.
@@ -606,7 +617,8 @@ describe("the outgoing reply is exactly what was typed", () => {
     await type(TYPED);
     await act(async () => { sendButton().click(); });
     await settle();
-    expect(host!.querySelector(".oh-report-said")?.textContent).toBe("Sent");
+    expect(saidSent(), "the message in the thread does not say it went").toBe(true);
+    expect(host!.querySelector(".oh-report-said")?.textContent, "a report says it a second time").not.toBe("Sent");
 
     const sends = seen.filter((m) => m.kind === "mail_send");
     expect(sends, "the send never reached the adapter").toHaveLength(1);

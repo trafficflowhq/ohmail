@@ -13,7 +13,9 @@ import messages from "../messages/en.json";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
 import { composeOrigin, composeSessionId, handOffComposer, readComposeDraft, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
-import { COMPOSE_SEND_KEY, composeBufferFingerprint, rememberQueuedSend, sentCopyNotesKey } from "@ohmail/app-logic/writing/mail-send";
+import {
+  COMPOSE_SEND_KEY, composeBufferFingerprint, rememberQueuedSend, sentCopyNotesKey, setSendsInThreadForTest,
+} from "@ohmail/app-logic/writing/mail-send";
 import { claimSendLock, SEND_LOCK_FORMAT, type SendLock } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { noticeRows } from "./_handoff-steps.js";
@@ -46,6 +48,20 @@ const subject = (): HTMLTextAreaElement | null =>
   q('[role="region"][aria-label="New message"] textarea[aria-label="Subject"]');
 const draftRow = (id: string): HTMLElement | null =>
   q('[data-rail-id="drafts"] [aria-current="page"]') ? q(`[role="option"][data-id="${id}"]`) : null;
+/**
+ * BACK TO THE LETTER: from the press on a letter is the message of the column it started, and a send that was not
+ * sent says so there with Edit, which puts the letter back as it was written. What the letter says of its own row
+ * (kept as a new draft, changed elsewhere, Send as new) is said in the letter. Nothing is pressed where the letter
+ * already stands (a send refused at the door never left it).
+ */
+async function backToTheLetter(): Promise<void> {
+  await waitFor(() => subject() !== null || editOnMessage() !== null, "the letter, or the message it became", 80);
+  if (subject() === null) await press(editOnMessage(), "Edit on the message that was not sent");
+  await waitFor(() => subject() !== null, "the letter again", 80);
+}
+const editOnMessage = (): HTMLButtonElement | null =>
+  [...shell.el.querySelectorAll<HTMLButtonElement>('[role="status"] button')]
+    .find((b) => (b.textContent ?? "").trim() === messages.write.status.edit) ?? null;
 const button = (label: string): HTMLButtonElement | null =>
   [...shell.el.querySelectorAll<HTMLButtonElement>('[role="region"][aria-label="New message"] button')]
     .find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label) ?? null;
@@ -603,6 +619,7 @@ describe("a draft changed on another device while it is open here", () => {
     await shell.editElsewhere(D, { body: "Written on the other device." });
     await typeSubject("Plans for Friday, typed here");
     await press(button("Send"), "Send");
+    await backToTheLetter();
     await waitFor(() => text().includes(compose.changedElsewhere ?? "\u0000"), "the fork said", 40).catch(() => undefined);
     await pause(200);
     await press(button("Send"), "Send again");
@@ -616,6 +633,8 @@ describe("a draft changed on another device while it is open here", () => {
   }, 30_000);
 
   it("Send handed off over the other version: the words typed since the last save become a new draft and stay in the buffer", async () => {
+    // The hand-off is the flow sends had before they were drawn in their thread: it stays behind one switch, off here.
+    setSendsInThreadForTest(false);
     shell = await mountShell("#/drafts", [], [letter()], { versions: true, handOff: true });
     await waitFor(() => draftRow(D) !== null, "the letter in Drafts");
     await press(draftRow(D), "open the letter");
@@ -634,6 +653,8 @@ describe("a draft changed on another device while it is open here", () => {
   }, 30_000);
 
   it("says once that it kept the words when the handed-off letter is reopened before a version refusal", async () => {
+    // The hand-off is the flow sends had before they were drawn in their thread: it stays behind one switch, off here.
+    setSendsInThreadForTest(false);
     shell = await mountShell("#/drafts", [], [letter()], { versions: true, handOff: true });
     await waitFor(() => draftRow(D) !== null, "the letter in Drafts");
     await press(draftRow(D), "open the letter");
@@ -673,6 +694,7 @@ describe("a draft changed on another device while it is open here", () => {
     await sync();
     await press(button("Send"), "Send");
     await waitFor(() => creates().length > 0, "the words on screen saved as a new draft", 120).catch(() => undefined);
+    await backToTheLetter();
     expect({ creates: creates(), buffer: readComposeDraft(OWNER).subject, says: text().includes(compose.changedElsewhere!) })
       .toEqual({ creates: [{ row: null, subject: "Plans for Friday, typed here" }], buffer: "Plans for Friday, typed here", says: true });
   }, 30_000);
@@ -686,6 +708,7 @@ describe("a draft changed on another device while it is open here", () => {
     shell.saveGate.wait = new Promise<void>((r) => { open = r; });
     await press(button("Send"), "Send");
     await waitFor(() => creates().length > 0, "the new draft on the wire", 120).catch(() => undefined);
+    await backToTheLetter();
     const waiting = { kept: text().includes(compose.changedElsewhere!), unsaved: text().includes(compose.changedElsewhereUnsaved ?? "\u0000") };
     shell.saveGate.wait = null;
     open();

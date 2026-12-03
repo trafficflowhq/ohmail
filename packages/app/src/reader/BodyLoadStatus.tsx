@@ -24,7 +24,7 @@ export function BodyLoadStatus({
   const dead = useSessionDead();
   const [attempt, setAttempt] = useState(0);
   const stalled = useBodyStalled(messageId, state === "loading", attempt);
-  if (state === "loading" && !stalled) return <TextNotKept kind="fine" line={tb("loading")} live />;
+  if (state === "loading" && !stalled) return <TextNotKept kind="fine" line={tb("loading")} live loading />;
   const recover = host.session.recover;
   return dead ? (
     <TextNotKept

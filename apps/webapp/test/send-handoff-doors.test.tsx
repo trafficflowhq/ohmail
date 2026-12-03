@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { typeInto } from "./fixtures/rich-editor-driver";
@@ -22,6 +23,9 @@ import { letter as letterEditor } from "./_writing-shell.js";
  */
 
 beforeEach(() => {
+  // This suite pins the flow sends had before they were drawn in their thread (a healthy send leaves its editor and
+  // the sidebar's foot finishes it). That flow stays whole behind one switch, off here; the suite leaves with it.
+  setSendsInThreadForTest(false);
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   setOnline(true);
 });
@@ -295,7 +299,10 @@ describe("a refused handed-off reply, by every door back", () => {
     expect(d.getAttribute("aria-label") ?? "", "the next reply is addressed as the last one was").toContain("Reply to The colleague");
     expect(d.textContent ?? "").not.toContain("teammate@example.invalid");
     expect(replyFiles().length, "the next reply carries the last one's file").toBe(0);
-    // The From line names the address it goes from: the first mailbox's (`mb1`), not the last reply's (`mb2`).
+    // The From line stands with the rows behind Change recipients, and names the address it goes from: the first
+    // mailbox's (`mb1`), not the last reply's (`mb2`).
+    expect(fromButton(), "a reply from the letter's own mailbox said its address before the rows were opened").toBeUndefined();
+    await press([...d.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Change recipients") ?? null, "Change recipients");
     expect(fromButton()?.getAttribute("aria-label"), "the next reply sends from the last one's address")
       .toBe(`From ${ROSTER[0]!.address}: choose another address`);
   }, 60_000);

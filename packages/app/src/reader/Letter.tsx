@@ -114,7 +114,7 @@ export function Letter({
     live,
     notice,
     tinted,
-    kept,
+    textFirst,
     copy,
     views,
     history,
@@ -195,9 +195,9 @@ export function Letter({
         files={files}
       >
         <div data-read-body="">
-          {kept ? null : textState}
+          {textFirst ? null : textState}
           {text}
-          {kept ? textState : null}
+          {textFirst ? textState : null}
         </div>
       </Message>
     </div>
@@ -252,6 +252,9 @@ function useLetterContent(
   // The list treats a pin as unread until Done. The sheet follows the message’s actual read flag.
   const tinted = look === "tint" && (readIsItsRelease(message) ? message.unread : unread);
   const kept = body.state === "withheld" && loaded === null;
+  /* What is said of the text stands under it where the text is kept elsewhere, and while it is on its way: what is
+     kept of it then stands first, quieter, over the one line that says so. */
+  const textFirst = kept || body.state === "snippet" || body.state === "loading";
   const copy = parts.sentCopy === NONE ? null : parts.sentCopy(message.id);
   const views = controls.filter((c) => c.id !== "history");
   const history = controls.find((c) => c.id === "history");
@@ -276,7 +279,7 @@ function useLetterContent(
     live,
     notice,
     tinted,
-    kept,
+    textFirst,
     copy,
     views,
     history,

@@ -22,6 +22,8 @@
  *   identity until the composer has seeded it, because the composer takes each link once by identity.
  * - MAY A SEND LEAVE ITS EDITOR AT ONCE is the connection's health read at the press. Without it every send would
  *   wait in its editor.
+ * - UNDO SEND is on for every host: a pressed send waits its window (`UNDO_SEND_MS`) on the device before it goes, drawn in the
+ *   thread it belongs to from the press on, and nothing of it is handed to the sidebar's foot.
  *
  * NOT HERE, and whose: the Reply Run (no place offers it on the ground yet: its cursor is none and its setters hold
  * nothing; its state becomes this mount's own with the place that draws the run); whether the account's balance was
@@ -42,6 +44,7 @@ import { useComposerLists, type ComposerLists } from "@ohmail/app-logic/writing/
 import type { ComposerPlace } from "@ohmail/app-logic/writing/composer-types";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { useMayHandOffFor } from "@ohmail/app-logic/writing/send-handoff";
+import { sendsInThread, undoSendWindow } from "@ohmail/app-logic/writing/mail-send";
 import type { ShellComposeInput } from "@ohmail/app-logic/writing/shell-compose";
 import {
   MAIL_HOME,
@@ -306,6 +309,7 @@ export function useWritingInputs(): WritingInputs {
     mailtoDraft: link,
     onMailtoDraftSeeded: seeded,
     mayHandOffFor,
+    undoSendMs: sendsInThread() ? undoSendWindow() : undefined,
     scope,
   };
   return { composer, engine, scope, replyTo, facts, lists, t };

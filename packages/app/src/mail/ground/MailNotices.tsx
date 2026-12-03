@@ -10,7 +10,8 @@
  * the update notice (`update-notice.ts`); the three lines of the one send machine (`send-notices.ts`): what could
  * not be saved or has not gone through (`unsaved`), a letter not sent, on its way or just sent (`notSent`,
  * `sending`), and each letter that went out without its copy in Sent (`sentCopy`, until its Dismiss), read off the
- * composer's one record, so this piece stands inside the composer's mount.
+ * composer's one record, so this piece stands inside the composer's mount; and the letters that ask before they go
+ * (`AskingSends.tsx`: a send left inside its undo window too long ago to go by itself).
  *
  * The slot's ranks decide what is drawn first.
  */
@@ -18,6 +19,7 @@ import { dismissDurabilityLost } from "@ohmail/app-logic/storage/durable";
 import { useDurabilityLost } from "@ohmail/app-logic/storage/durability-lost";
 import { useNotice, type FrameNotice } from "../../frame/index.js";
 import { useText } from "../../text/index.js";
+import { useAskingNotice } from "./AskingSends.js";
 import { useSendingNotices, useUnsavedNotice } from "./send-notices.js";
 import { updateNotice, useRestartHold, useUpdateOffer } from "./update-notice.js";
 
@@ -45,9 +47,13 @@ function useUpdateNotice(): FrameNotice | null {
 }
 
 export function MailNotices(): null {
-  const notices = [useNotKeptNotice(), useUpdateNotice(), useUnsavedNotice(), ...useSendingNotices()].filter(
-    (notice): notice is FrameNotice => notice !== null,
-  );
+  const notices = [
+    useNotKeptNotice(),
+    useUpdateNotice(),
+    useUnsavedNotice(),
+    useAskingNotice(),
+    ...useSendingNotices(),
+  ].filter((notice): notice is FrameNotice => notice !== null);
   useNotice(notices);
   return null;
 }

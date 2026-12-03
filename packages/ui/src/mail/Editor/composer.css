@@ -1,12 +1,17 @@
-/* A letter being written: a sheet with the ink ring, and in it the editor as one box: the marks on a quiet strip at its
-   top, the text under them, the signature, the files, and the foot. The box's line darkens while it has the keys. */
+/* A letter being written: a sheet that stands a little off the ground, with no frame: the kit's quiet shadow and one
+   hairline. In it the marks on a quiet strip, the text in the sheet's own column, the signature's line, the files, and
+   the foot. A signature being written in Settings keeps its box and the line that darkens with the keys. */
 @layer oh {
   .oh-composer,
   .oh-composer-editor[data-signature] {
-    --oh-composer-ring: inset 0 0 0 2px var(--ink);
-    --oh-composer-line: var(--oh-ring-ctl);
-    --oh-composer-line-on: inset 0 0 0 var(--oh-hair) var(--ink);
+    --oh-composer-ring: var(--lift), 0 0 0 var(--oh-hair) var(--line);
+    --oh-composer-line: none;
+    --oh-composer-line-on: none;
     --oh-composer-line-drop: inset 0 0 0 2px var(--ink);
+    --oh-composer-lh: calc(var(--t-read) * var(--lh-read));
+    --oh-composer-grow: 240ms;
+    --oh-composer-pull: 0 calc(var(--s2) * -1);
+    --oh-composer-pull-marks: 0 calc(var(--s2) * -1) var(--s2);
     --oh-composer-under: 0 var(--oh-hair) 0 var(--line);
     --oh-composer-gap: 2px;
     --oh-composer-hair-h: 18px;
@@ -17,12 +22,18 @@
     --oh-soft: var(--soft-sheet);
   }
 
+  .oh-composer-editor[data-signature] {
+    --oh-composer-line: var(--oh-ring-ctl);
+    --oh-composer-line-on: inset 0 0 0 var(--oh-hair) var(--ink);
+  }
+
   .oh-composer {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
+    min-width: 0;
     margin-top: var(--gap);
-    padding: var(--s5) var(--sheet-pad);
+    padding: var(--s4) var(--sheet-pad) var(--s2);
     border-radius: var(--r-sheet);
     background: var(--sheet);
     box-shadow: var(--oh-composer-ring);
@@ -90,6 +101,18 @@
     box-shadow: var(--oh-composer-under);
     color: var(--ink2);
     scrollbar-width: none;
+  }
+
+  /* In a letter the strip is a quiet row of its own, a little wider than the text it marks. */
+  .oh-composer > .oh-composer-editor {
+    overflow: visible;
+    border-radius: 0;
+  }
+
+  .oh-composer > .oh-composer-editor > .oh-composer-marks {
+    margin: var(--oh-composer-pull-marks);
+    border-radius: var(--r-row);
+    box-shadow: none;
   }
 
   .oh-composer-editor:focus-within > .oh-composer-marks,
@@ -195,6 +218,21 @@
     text-wrap-style: auto;
   }
 
+  /* A letter's text stands in the sheet's own column, where the sent message will stand: no line breaks anew when
+     the text becomes the message. */
+  .oh-composer > .oh-composer-editor .oh-composer-text {
+    padding: 0;
+  }
+
+  .oh-composer > .oh-composer-editor .oh-composer-text :is(.oh-lettertext, .oh-lettertext-plain),
+  .oh-composer > .oh-composer-editor .oh-composer-preview {
+    padding: 0;
+  }
+
+  .oh-composer > .oh-composer-editor .oh-composer-placeholder {
+    inset: 0 0 auto;
+  }
+
   /* The words for a text not yet written: on the text's first line, in the second ink, and never in a press's way.
      They are drawn from what is handed and written nowhere, so nothing that reads the page's text finds them. */
   .oh-composer-placeholder {
@@ -209,6 +247,82 @@
 
   .oh-composer-placeholder::before {
     content: attr(data-words);
+  }
+
+  /* The line under the text: the signature by its name, folded to its first words, and at its end what the editor
+     says of its text (the quoted history, by its name). Nothing on it: no line. */
+  .oh-composer-meta {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: var(--s4);
+    min-height: var(--h-s);
+    margin-top: var(--s1);
+    color: var(--ink2);
+    font-size: var(--t-meta);
+    line-height: var(--h-s);
+  }
+
+  .oh-composer-meta:not(:has(> .oh-composer-sigline, > .oh-composer-after-text > *)) {
+    display: none;
+  }
+
+  .oh-composer-sigline {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--s2);
+    min-width: 0;
+  }
+
+  .oh-composer-signame {
+    flex: none;
+    font-weight: var(--w-mid);
+  }
+
+  .oh-composer-sigwords {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A word that acts, in the line it belongs to. */
+  .oh-composer-word {
+    --oh-composer-word-offset: 0.2em;
+
+    flex: none;
+    border-radius: var(--r-sq);
+    color: var(--ink);
+    font-weight: var(--w-mid);
+    white-space: nowrap;
+    text-decoration: underline solid var(--oh-hair) var(--link-line);
+    text-underline-offset: var(--oh-composer-word-offset);
+  }
+
+  .oh-composer-word:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .oh-composer-word:disabled {
+    color: var(--on-off);
+  }
+
+  .oh-composer-after-text {
+    flex: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--s3);
+    margin-left: auto;
+  }
+
+  .oh-composer-after-text .oh-composer-word {
+    color: var(--ink2);
+  }
+
+  :root[data-device="phone"] .oh-composer-sigwords {
+    display: none;
   }
 
   .oh-composer-signature {
@@ -227,6 +341,14 @@
   .oh-composer-signed {
     max-width: var(--measure);
     white-space: pre-wrap;
+  }
+
+  /* In a letter the open signature stands in the text's column, on a quiet ground of its own. */
+  .oh-composer > .oh-composer-editor .oh-composer-signature {
+    margin-top: var(--s2);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-row);
+    background: var(--soft-sheet);
   }
 
   .oh-composer-signed[role="textbox"] {
@@ -305,6 +427,81 @@
     padding: var(--s1) var(--s2) var(--s2);
     color: var(--ink2);
     container-type: inline-size;
+  }
+
+  .oh-composer > .oh-composer-editor > .oh-composer-foot {
+    margin: var(--oh-composer-pull);
+    padding: var(--s1) 0 0;
+  }
+
+  /* Its own Send, where no panel stands under the sheet: the one ink capsule, at the foot's end. */
+  .oh-composer-send {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    margin-left: var(--s2);
+  }
+
+  /* A new letter has the column to itself: twelve lines where there is room for them, never under six, and the
+     text scrolls inside once the sheet reaches the panel. */
+  .oh-composer[data-fill] {
+    --oh-composer-letter-rest: 22rem;
+    --oh-composer-text-min: clamp(
+      calc(6 * var(--oh-composer-lh)),
+      calc(100cqh - var(--oh-composer-letter-rest)),
+      calc(12 * var(--oh-composer-lh))
+    );
+  }
+
+  /* THE DOCK: at the foot of a reading column the text starts at its least lines, grows with what is written to the
+     cap its column hands, and then scrolls inside. Expanded, it takes the column but for a strip of the conversation.
+     The app measures the column and writes the three (`--oh-dock-min`, `--oh-dock-cap`, `--oh-dock-wide`). */
+  .oh-composer[data-docked] {
+    --oh-dock-least: calc(var(--oh-dock-min, 6) * var(--oh-composer-lh));
+
+    margin-top: 0;
+    padding-top: var(--s3);
+  }
+
+  .oh-composer[data-docked] > .oh-composer-editor {
+    max-block-size: none;
+  }
+
+  .oh-composer[data-docked] .oh-composer-scroll {
+    min-block-size: var(--oh-dock-least);
+    max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
+    scrollbar-width: thin;
+  }
+
+  .oh-composer[data-docked] .oh-composer-text,
+  .oh-composer[data-docked] .oh-composer-text :is(.oh-lettertext, .oh-lettertext-plain) {
+    min-height: 0;
+  }
+
+  .oh-composer[data-docked][data-expanded] .oh-composer-scroll {
+    min-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));
+    max-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-composer[data-docked] .oh-composer-scroll {
+      transition:
+        min-block-size var(--oh-composer-grow) var(--e-out),
+        max-block-size var(--oh-composer-grow) var(--e-out);
+    }
+
+    /* The dock rises into its place when a reply opens. */
+    :root:not([data-rm="1"]) .oh-composer[data-docked][data-arrives] {
+      animation: oh-composer-rise calc(var(--d-fade) * 1.5) var(--e-out) both;
+    }
+  }
+
+  @keyframes oh-composer-rise {
+    from {
+      opacity: 0;
+      transform: translateY(var(--s3));
+    }
   }
 
   .oh-composer-foot > .oh-composer-hair {
@@ -403,9 +600,7 @@
 
   /* ohmarchy: hairlines inside, rings outside. The editor is a box of one line with its marks inside. */
   :root[data-face="ohmarchy"] :is(.oh-composer, .oh-composer-editor[data-signature]) {
-    --oh-composer-ring: 0 0 0 2px var(--focus);
-    --oh-composer-line: var(--oh-ring-btn);
-    --oh-composer-line-on: inset 0 0 0 var(--oh-hair) var(--hot);
+    --oh-composer-ring: 0 0 0 var(--ringw) var(--ring), 0 0 0 calc(var(--ringw) + var(--oh-hair)) var(--line);
     --oh-composer-under: 0 var(--oh-hair) 0 var(--line-soft);
     --oh-composer-over: 0 calc(var(--oh-hair) * -1) 0 var(--line-soft);
   }
@@ -428,6 +623,11 @@
 
   :root[data-face="ohmarchy"] .oh-composer-mark:is([aria-pressed="true"], [aria-expanded="true"]) {
     box-shadow: none;
+  }
+
+  :root[data-face="ohmarchy"] .oh-composer-editor[data-signature] {
+    --oh-composer-line: var(--oh-ring-btn);
+    --oh-composer-line-on: inset 0 0 0 var(--oh-hair) var(--hot);
   }
 
   :root[data-face="ohmarchy"] .oh-composer-foot {
@@ -505,6 +705,17 @@
   min-block-size: calc(var(--t-read) * var(--lh-read));
   overflow-anchor: none;
   max-block-size: var(--write-text-room);
+}
+
+/* Docked, the text keeps its own measures over the keyboard: the column it is measured in is the room that is left. */
+.oh-sheet[data-writing-keyboard] .oh-composer[data-docked] .oh-composer-scroll {
+  min-block-size: var(--oh-dock-least);
+  max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
+}
+
+.oh-sheet[data-writing-keyboard] .oh-composer[data-docked][data-expanded] .oh-composer-scroll {
+  min-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));
+  max-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));
 }
 
 .oh-sheet[data-writing-keyboard] .oh-composer-marks {

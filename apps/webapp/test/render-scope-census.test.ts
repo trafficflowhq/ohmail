@@ -75,6 +75,8 @@ const SHELL_FRAMES: readonly string[] = [
   `${GROUND_DIR}/update-notice.ts`, `${GROUND_DIR}/writing-inputs.ts`,
   /* The list "Show them" opens, which `MailNotices` draws, and its `useQueued`. */
   `${GROUND_DIR}/UnsavedList.tsx`,
+  /* The list of the letters that ask before they go, and the notice `MailNotices` feeds for it. */
+  `${GROUND_DIR}/AskingSends.tsx`,
   /* The consent row's call and the partition's derivation (frames of today's manifest, called by the ground). */
   "packages/app-logic/src/consent/consent-row.ts", "packages/app-logic/src/consent/partition.ts",
   /* Each place's seat, and the live hooks it and the ground call. */

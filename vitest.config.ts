@@ -376,10 +376,13 @@ export default defineConfig({
     // enough and how the gap was measured.
     // The third applies this checkout's own GreenMail (`scripts/lane-greenmail.sh`) to the
     // environment before any test module reads it; without `.lane-greenmail.env` it does nothing.
+    // The fourth stands every suite without the wait of Undo send (a pressed send goes at once, drawn as it is
+    // after its window); the window's own tests put the product's five seconds back.
     setupFiles: [
       "./test/setup/no-external-network.ts",
       "./test/setup/prosemirror-geometry.ts",
       "./test/setup/lane-greenmail.ts",
+      "./test/setup/send-undo-window.ts",
     ],
     // ONE `initdb`, BEFORE ANY TEST FILE. The sidecar suite stands the real engine up in the test
     // body, and PGlite's `initdb` inside WASM measured 9.7 s of every 10 s standup — 625 s for one

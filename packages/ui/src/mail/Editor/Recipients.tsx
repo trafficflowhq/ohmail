@@ -41,6 +41,8 @@ export interface RecipientsProps {
   folded?: { label: string; names: string; change: { label: string; onPress?: () => void } };
   /** The way to the lines that are not shown yet, at the first line's end: "Cc Bcc". */
   more?: { label: string; onPress?: () => void };
+  /** What ends the head's first line: the sheet's own controls (a docked reply's Expand). */
+  tools?: ReactNode;
   /** The people a line can take while it is typed in: its place to type is then a combobox, and they stand under the line. */
   suggest?: RecipientSuggest;
   /** What was refused, as one line under the people: "Not an address: petra@makersfest". Said with each refused person. */
@@ -85,6 +87,7 @@ export interface RecipientsProps {
  */
 export function Recipients(props: RecipientsProps) {
   const { from, lines, folded, more, refusal, subject, reply, locked } = props;
+  const tools = props.tools ? <span className="oh-recipients-tools">{props.tools}</span> : null;
   const { onType, onCommit, onRemove, onPerson, onMove } = props;
   const said = useId();
   const root = useRef<HTMLDivElement | null>(null);
@@ -116,9 +119,9 @@ export function Recipients(props: RecipientsProps) {
       data-drag={drag.lifted ? "" : undefined}
       {...drag.root}
     >
-      {from ? <FromLine from={from} /> : null}
+      {from ? <FromLine from={from} tools={tools} /> : null}
       {folded ? (
-        <FoldedLine folded={folded} />
+        <FoldedLine folded={folded} tools={from ? null : tools} />
       ) : (
         lines.map((line, l) => (
           <div
@@ -163,6 +166,7 @@ export function Recipients(props: RecipientsProps) {
                 onPaste={props.onPaste}
               />
             </span>
+            {l === 0 && !from ? tools : null}
           </div>
         ))
       )}
@@ -213,7 +217,7 @@ function typedKey(
   }
 }
 
-function FromLine({ from }: { from: NonNullable<RecipientsProps["from"]> }) {
+function FromLine({ from, tools }: { from: NonNullable<RecipientsProps["from"]>; tools: ReactNode }) {
   const own = useId();
   return (
     <div className="oh-recipients-line" data-line="from" data-long={from.long ? "" : undefined}>
@@ -241,11 +245,12 @@ function FromLine({ from }: { from: NonNullable<RecipientsProps["from"]> }) {
           {from.stamp.hint}
         </span>
       ) : null}
+      {tools}
     </div>
   );
 }
 
-function FoldedLine({ folded }: { folded: NonNullable<RecipientsProps["folded"]> }) {
+function FoldedLine({ folded, tools }: { folded: NonNullable<RecipientsProps["folded"]>; tools: ReactNode }) {
   return (
     <div className="oh-recipients-line" data-line="folded">
       <b className="oh-recipients-label">{folded.label}</b>
@@ -255,6 +260,7 @@ function FoldedLine({ folded }: { folded: NonNullable<RecipientsProps["folded"]>
           {folded.change.label}
         </Button>
       </span>
+      {tools}
     </div>
   );
 }
@@ -267,8 +273,12 @@ function SubjectLine({
   const Subject = reply ? "input" : "textarea";
   return (
     <div className="oh-recipients-line" data-line="subject">
+      {/* Its word stands in the people's own label column; the field carries the same name for a screen reader. */}
+      <b className="oh-recipients-label" aria-hidden="true">
+        {subject.label}
+      </b>
       <Subject
-        className="oh-control oh-display oh-recipients-subject"
+        className="oh-control oh-recipients-subject"
         {...(reply ? { type: "text" } : { rows: 1, spellCheck: false })}
         aria-label={subject.label}
         placeholder={subject.placeholder}
