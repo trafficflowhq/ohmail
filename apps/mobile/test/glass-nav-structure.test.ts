@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { palettes } from "../src/theme/palette";
-import { ohmarchyPalettes } from "../src/theme/ohmarchy";
+import { monoPalettes } from "../src/theme/mono";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel: string): string => fs.readFileSync(path.join(HERE, "..", rel), "utf8");
@@ -157,11 +157,11 @@ describe("the glass pair is the prototype's, in both faces", () => {
     expect(palettes.dark.glass).toBe("rgba(40, 33, 29, 0.78)");
     expect(palettes.dark.glassBrd).toBe("rgba(243, 238, 230, 0.1)");
   });
-  it("ohmarchy: its own float at the paper alphas — the material is the rule, the hue the face's", () => {
-    expect(ohmarchyPalettes.light.glass).toBe("rgba(255,252,240,0.8)");
-    expect(ohmarchyPalettes.dark.glass).toBe("rgba(26,27,38,0.78)");
-    expect(ohmarchyPalettes.light.glassBrd).toBe("rgba(16,15,15,0.1)");
-    expect(ohmarchyPalettes.dark.glassBrd).toBe("rgba(169,177,214,0.1)");
+  it("mono: its own float at the paper alphas — the material is the rule, the hue the face's", () => {
+    expect(monoPalettes.light.glass).toBe("rgba(255,252,240,0.8)");
+    expect(monoPalettes.dark.glass).toBe("rgba(26,27,38,0.78)");
+    expect(monoPalettes.light.glassBrd).toBe("rgba(16,15,15,0.1)");
+    expect(monoPalettes.dark.glassBrd).toBe("rgba(169,177,214,0.1)");
   });
 });
 

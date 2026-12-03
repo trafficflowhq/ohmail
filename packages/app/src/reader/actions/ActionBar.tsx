@@ -16,7 +16,7 @@ import { useOwnGone } from "../../frame/own-gone.js";
 import { useResurfaceTime } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
 import { useCardKeys, useLetterKeys, useReaderKeys, type DeleteKeyTarget, type PanelMenu } from "../keys.js";
-import { useReplyVerbs } from "../parts.js";
+import { useParts, useReplyVerbs } from "../parts.js";
 import { ReplyPanel } from "./ReplyRun.js";
 import { ActionMenus, useActionMenu, useReaderMore } from "./ActionMenus.js";
 import { useSendRepeatGuard } from "./use-send-repeat-guard.js";
@@ -75,6 +75,9 @@ export function ActionBar({
   onCalendar,
 }: ActionBarProps) {
   const t = useText("reader");
+  /* Where the thread draws a send as a message of its own, that message says it: no second word beside the panel. */
+  const { reply: replyPart } = useParts();
+  const threadSaysSends = replyPart !== "none" && replyPart.Sent !== undefined;
   const words = actionWords(t, useText("message"));
   const ohbox = useText("ohbox");
   const screening = useText("screening");
@@ -139,7 +142,7 @@ export function ActionBar({
         if (!event.defaultPrevented) catchSendRepeat(event);
       }}
     >
-      {showPanel && verbs.pendingReplyCopy ? (
+      {showPanel && verbs.pendingReplyCopy && !threadSaysSends ? (
         <div className="oh-text" role="status" title={t("replyCopyWaiting")}>
           {t("replyCopySending")}
         </div>

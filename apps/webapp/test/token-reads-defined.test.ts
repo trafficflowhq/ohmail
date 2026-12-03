@@ -9,17 +9,17 @@ import { describe, expect, it } from "vitest";
  * three warnings rendered in muted secondary ink and nothing said so. A read is DEFINED when a
  * stylesheet in the domain declares the name or the code sets it (a `"--x"` literal); a name only
  * the tokens declare must sit in paper's base block, which every theme and face inherits, or ride
- * the ohmarchy face alone with a fallback at every read. KNOWN_UNDEFINED is a ratchet: it may only fall.
+ * the mono face alone with a fallback at every read. KNOWN_UNDEFINED is a ratchet: it may only fall.
  */
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..");
 const DOMAIN = ["apps/webapp/app", "packages/app-logic/src", "packages/app/src/keys", "packages/letter-body/src", "packages/ui/src", "packages/tokens/src"];
 const TOKENS = "packages/tokens/src/tokens.css";
-const FACE = "packages/tokens/src/ohmarchy.css";
+const FACE = "packages/tokens/src/mono.css";
 const DESIGN_TOKENS = "packages/tokens/src/design/tokens.css";
 
 /** Reads with no declaration anywhere, before this census existed. Each is a gap row, never a new entry. */
 const KNOWN_UNDEFINED = new Set([
-  "--bg", "--bg2", "--line", "--mono",
+  "--bg", "--bg2", "--mono",
 ]);
 
 const walk = (dir: string, out: string[] = []): string[] => {

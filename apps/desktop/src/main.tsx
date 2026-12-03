@@ -37,7 +37,7 @@ import "../../webapp/app/zero-layout.css";
 import { bridgeAvailable, bridgeFetch, connectLocalEngine, engineStatus } from "./bridge-fetch.js";
 import { startNetworkReturnRelay } from "./network-return.js";
 import { startWindowAttentionRelay } from "./window-attention.js";
-import { omarchySchemeSource, startOmarchyFeed } from "./omarchy.js";
+import { omarchyFollowSource, omarchySchemeSource, startOmarchyFeed } from "./omarchy.js";
 import { configureSchemeTransitions } from "./scheme-platform.js";
 import { startLeaveSave, startUpdateCadence } from "./update-cadence.js";
 import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
@@ -117,7 +117,7 @@ installFileDropGuard(window);
 /* THE OMARCHY THEME FEED, armed here for the same reason the two arms above are: it is a
    capability of the WINDOW, not of any one view. On an Omarchy desktop the shell answers the
    active theme's raw material and pushes a fresh set whenever `omarchy theme set` completes;
-   `omarchy.ts` maps it and holds the tokens where the ohmarchy face wears them. Everywhere
+   `omarchy.ts` maps it and holds the tokens where the mono face wears them. Everywhere
    else — and outside the app — the start is one refused ask and silence. Not awaited: the
    theme feed must never hold the first paint, and its failure mode is "static defaults",
    which is not a failure a person should wait on. */
@@ -155,7 +155,7 @@ startWindowAttentionRelay({
 /* THE PRE-PAINT STAMP IS NOT HERE ANY MORE. This file is loaded as a MODULE script, and module
    scripts are DEFERRED — the theme, face and cached-palette stamps ran after the document had
    parsed, so the first frame was the app's own default face rather than the person's (measured
-   on the Omarchy guest: 278 ms of the paper canvas before the ohmarchy one). They live in
+   on the Omarchy guest: 278 ms of the paper canvas before the mono one). They live in
    `boot-stamp.ts`, which the document head loads as a blocking script ahead of this bundle.
    What stays here is everything that cannot be paint-blocking: the columns stamp reaches React
    through `persisted-ui.ts`, and a framework in the head would cost every launch more than the
@@ -216,6 +216,7 @@ const paint = (bootFailure: unknown): void =>
           faces
           storage={THEME_DOOR}
           systemScheme={omarchySchemeSource}
+          monoFollows={omarchyFollowSource}
         >
           <portalRenderer.Provider value={createPortal}>
             <FrameReports>

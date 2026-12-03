@@ -44,12 +44,19 @@ export const PROVIDER_ORIGIN: Readonly<Record<SignInProvider, string>> = Object.
   google: "https://accounts.google.com",
 });
 
-/** Is Google's mailbox sign-in armed here? Fails closed, as the Microsoft door: only an explicit yes opens it. */
-async function readGoogleDoor(): Promise<boolean> {
+const GATES: ReadonlySet<string> = new Set(["open", "paid_plan", "admin_required", "full"]);
+
+/**
+ * Is Google's mailbox sign-in armed here, and who may start a new one? Fails closed, as the Microsoft door: only an
+ * explicit yes opens it. A gate this client does not know reads as `full`: shown to nobody new.
+ */
+async function readGoogleDoor(): Promise<{ redirect: boolean; gate: "open" | "paid_plan" | "admin_required" | "full" }> {
   try {
-    return (await mailboxApi.googleAvailability()).available === true;
+    const answer = await mailboxApi.googleAvailability();
+    const gate = answer.gate === undefined ? "open" : GATES.has(answer.gate) ? answer.gate : "full";
+    return { redirect: answer.available === true, gate };
   } catch {
-    return false;
+    return { redirect: false, gate: "full" };
   }
 }
 
@@ -183,7 +190,7 @@ function signInOf(o: WebConnectWire): ProviderSignInWire {
       const [door, google] = await Promise.all([readMicrosoftDoor(), readGoogleDoor()]);
       return {
         microsoft: { redirect: door.available === true, device: door.device === true },
-        google: { redirect: google, device: false },
+        google: { redirect: google.redirect, device: false, gate: google.gate },
       };
     },
     /**
@@ -264,6 +271,7 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
         const dto = await mailboxApi.create({
           provider: input.provider,
           address: input.address,
+          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           imap: { ...opened(input.imap), user: input.imap.user ?? input.address } as Parameters<typeof mailboxApi.create>[0]["imap"],
           ...(input.smtp ? { smtp: opened(input.smtp) } : {}),
         }).catch((thrown: unknown) => {
@@ -282,9 +290,13 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
       // An id that percent-encoding would change reaches no path.
       if (mailboxIdOfAnswer(mailboxId) === null) return refused;
       return answered(async () => {
-        await mailboxApi.update(mailboxId, { imap: opened(patch.imap), ...(patch.smtp ? { smtp: opened(patch.smtp) } : {}) } as Parameters<typeof mailboxApi.update>[1]);
+        await mailboxApi.update(mailboxId, {
+          ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
+          ...(patch.imap ? { imap: opened(patch.imap) } : {}),
+          ...(patch.smtp ? { smtp: opened(patch.smtp) } : {}),
+        } as Parameters<typeof mailboxApi.update>[1]);
         return null;
-      }, patch.imap.pass);
+      }, patch.imap?.pass);
     },
     discover: (domain, signal) => mailboxApi.discover({ domain }, signal).catch(() => null),
     signIn: signInOf(o),

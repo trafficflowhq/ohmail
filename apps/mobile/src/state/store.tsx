@@ -1,6 +1,6 @@
 /**
  * App-local preferences — the one piece of client state that is not the mirror: the light/dark
- * preference and the face pin (paper / ohmarchy, "only this device"). Both are DEVICE-LOCAL and
+ * preference and the face pin (paper / mono, "only this device"). Both are DEVICE-LOCAL and
  * both survive relaunch, in one record, because persisting one while the other reset is an
  * incoherence. The scheme stays device-only for the reason the face does not: a face is a taste
  * that follows the person, a scheme belongs to the machine in front of you.
@@ -10,6 +10,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { FaceName } from "../theme/face";
+import type { MonoPaletteSlug } from "./appearance-store";
 import type { ThemePref } from "./model";
 import type { SecureKV } from "./servers";
 import { appearanceStore, DEFAULT_APPEARANCE, type StoredAppearance } from "./appearance-store";
@@ -29,6 +30,8 @@ export interface Prefs {
   facePin: FaceName | null;
   /** Pin this device's face, or pass `null` to hand it back to the account. Instant, local. */
   setFacePin: (face: FaceName | null) => void;
+  palette: MonoPaletteSlug | null;
+  setPalette: (palette: MonoPaletteSlug | null) => void;
   faceOnlyHere?: true;
   pinLook: (face: FaceName) => void;
   /** The account's look as last adopted here, kept across launches (`face-scope.ts`). */
@@ -77,15 +80,16 @@ export function PrefsProvider({ kv, children }: { kv?: SecureKV; children: React
   /* Stable identity: the face scope machine in the world layer closes over this to drop the pin
      after a confirmed account write, and it is rebuilt per SESSION, not per render. */
   const setFacePin = useCallback((face: FaceName | null) => store.setFacePin(face), [store]);
+  const setPalette = useCallback((palette: MonoPaletteSlug | null) => store.setPalette(palette), [store]);
   const pinLook = useCallback((face: FaceName) => store.setFacePin(face, true), [store]);
 
   const value = useMemo<Prefs>(
     () => ({
-      themePref: state.themePref, setTheme, facePin: state.facePin, setFacePin, faceOnlyHere: state.faceOnlyHere, pinLook,
+      themePref: state.themePref, setTheme, facePin: state.facePin, setFacePin, palette: state.palette, setPalette, faceOnlyHere: state.faceOnlyHere, pinLook,
       faceMirror, setFaceMirror,
       pictureQuality, setPictureQuality, impersonationSeen, setImpersonationSeen,
     }),
-    [state, setTheme, setFacePin, pinLook, faceMirror, setFaceMirror, pictureQuality, setPictureQuality, impersonationSeen, setImpersonationSeen],
+    [state, setTheme, setFacePin, setPalette, pinLook, faceMirror, setFaceMirror, pictureQuality, setPictureQuality, impersonationSeen, setImpersonationSeen],
   );
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }

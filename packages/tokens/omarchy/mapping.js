@@ -1,9 +1,9 @@
-/* ohmarchy — the palette/settings mapping, colors.toml → ohmail token slots.
-   OHMARCHY-PLAN.md §3c's contract, authored by Phase 3-zero. This file IS the
-   mapping table: OHMARCHY-TOKENS.md documents it, the gallery runs it live,
+/* mono — the palette/settings mapping, colors.toml → ohmail token slots.
+   MONO-PLAN.md §3c's contract, authored by Phase 3-zero. This file IS the
+   mapping table: MONO-TOKENS.md documents it, the gallery runs it live,
    validate-mapping.mjs proves it against all 22 real fixtures. One source.
 
-   Works as a plain <script> (window.OHMARCHY_MAP) and under node
+   Works as a plain <script> (window.MONO_MAP) and under node
    (module.exports). No dependencies.
 
    Every rule below is mechanical: colors.toml key → slot, a derivation
@@ -22,7 +22,7 @@
      clean-archive check before first push. */
   const api = factory();
   if (typeof module === "object" && module !== null && typeof module.exports === "object") module.exports = api;
-  root.OHMARCHY_MAP = api;
+  root.MONO_MAP = api;
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
 
@@ -67,7 +67,7 @@
   }
 
   /* ── the tag ramp: nearest-hue assignment ────────────────────────────────
-     ohmail carries ten tag hue pairs, named for paper's colors. ohmarchy
+     ohmail carries ten tag hue pairs, named for paper's colors. mono
      assigns each pair the theme's chromatic color nearest its paper hue
      angle; reuse is allowed (a 6-color theme covers 10 slots honestly
      rather than inventing hues the theme does not have). */
@@ -197,7 +197,7 @@
     }
     if (!pool.length) note("--tg-*", "achromatic palette: tag hues collapse to the ink ramp (matches the theme's own terminal)");
 
-    /* The ring ladder — ohmarchy's lifts are borders, not shadows.
+    /* The ring ladder — mono's lifts are borders, not shadows.
        lift-0 control ring: fg @ .40 (shell.toml normal border);
        lift-1 resting tile: Hyprland's inactive border, verbatim;
        lift-2 raised object: the theme's own muted border color;
@@ -239,7 +239,7 @@
          site's 0.15s color ease), replacing paper's springs */
       "--spring": "cubic-bezier(0.23,1,0.32,1)",
       "--swift": "cubic-bezier(0.33,1,0.68,1)",
-      /* the new slots (paper defaults live in ohmarchy.tokens.json) */
+      /* the new slots (paper defaults live in mono.tokens.json) */
       "--r-ctl": "0", "--r-card": "0", "--r-overlay": "0", "--r-pill": "0", "--r-avatar": "0",
       "--focus-w": "2px", "--focus-offset": "0px",
       /* the gaps are between tile BOXES; Hyprland's 10 and 10 are measured to the

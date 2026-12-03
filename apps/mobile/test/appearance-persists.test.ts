@@ -25,6 +25,7 @@ import {
   type StoredAppearance,
 } from "../src/state/appearance-store";
 import type { SecureKV } from "../src/state/servers";
+import { faceOf } from "../src/theme/face";
 
 /** A keystore that answers when told to, so a boot read can be held open across a press. */
 function heldKV(): { kv: SecureKV; answer: (raw: string | null) => void; written: string[] } {
@@ -67,7 +68,7 @@ const last = <T,>(xs: T[]): T => xs[xs.length - 1]!;
 
 describe("the record", () => {
   it("round-trips both axes together", () => {
-    const row: StoredAppearance = { themePref: "dark", facePin: "ohmarchy" };
+    const row: StoredAppearance = { themePref: "dark", facePin: "mono", palette: null };
     expect(decodeAppearance(encodeAppearance(row))).toEqual(row);
   });
 
@@ -78,6 +79,7 @@ describe("the record", () => {
     expect(decodeAppearance('{"themePref":"chartreuse","facePin":"lace"}')).toEqual({
       themePref: "system",
       facePin: null,
+      palette: null,
     });
   });
 });
@@ -86,19 +88,19 @@ describe("what a relaunch shows", () => {
   it("keeps an intentionally pinned device look with its scope across a relaunch", async () => {
     const { kv } = memoryKV();
     const store = appearanceStore(kv, () => {});
-    store.setFacePin("ohmarchy", true);
+    store.setFacePin("mono", true);
     store.setTheme("dark");
     const read: StoredAppearance[] = [];
     await appearanceStore(kv, (next) => read.push(next)).boot();
-    expect(last(read)).toEqual({ themePref: "dark", facePin: "ohmarchy", faceOnlyHere: true });
+    expect(last(read)).toEqual({ themePref: "dark", facePin: "mono", palette: null, faceOnlyHere: true });
   });
 
   it("a stored appearance comes back — the scheme AND the pin", async () => {
     const seen: StoredAppearance[] = [];
-    const { kv } = memoryKV(encodeAppearance({ themePref: "dark", facePin: "ohmarchy" }));
+    const { kv } = memoryKV(encodeAppearance({ themePref: "dark", facePin: "mono", palette: null }));
     const store = appearanceStore(kv, (next) => seen.push(next));
     await store.boot();
-    expect(last(seen)).toEqual({ themePref: "dark", facePin: "ohmarchy" });
+    expect(last(seen)).toEqual({ themePref: "dark", facePin: "mono", palette: null });
   });
 
   it("every write carries BOTH axes, so they cannot drift apart", async () => {
@@ -110,13 +112,15 @@ describe("what a relaunch shows", () => {
     expect(decodeAppearance(rows.get(APPEARANCE_KEY) ?? null)).toEqual({
       themePref: "light",
       facePin: null,
+      palette: null,
     });
 
     /* The face press must not overwrite the scheme with a stale copy of it. */
-    store.setFacePin("ohmarchy");
+    store.setFacePin("mono");
     expect(decodeAppearance(rows.get(APPEARANCE_KEY) ?? null)).toEqual({
       themePref: "light",
-      facePin: "ohmarchy",
+      facePin: "mono",
+      palette: null,
     });
   });
 
@@ -128,10 +132,10 @@ describe("what a relaunch shows", () => {
 
     store.setTheme("light");
     /* The keystore answers a moment later with the PREVIOUS launch's choice. */
-    answer(encodeAppearance({ themePref: "dark", facePin: "ohmarchy" }));
+    answer(encodeAppearance({ themePref: "dark", facePin: "mono", palette: null }));
     await booting;
 
-    expect(last(seen)).toEqual({ themePref: "light", facePin: null });
+    expect(last(seen)).toEqual({ themePref: "light", facePin: null, palette: null });
   });
 
   it("a store handed back publishes nothing more", async () => {
@@ -140,7 +144,7 @@ describe("what a relaunch shows", () => {
     const store = appearanceStore(kv, (next) => seen.push(next));
     const booting = store.boot();
     store.dispose();
-    answer(encodeAppearance({ themePref: "dark", facePin: null }));
+    answer(encodeAppearance({ themePref: "dark", facePin: null, palette: null }));
     await booting;
     expect(seen).toEqual([]);
   });
@@ -151,7 +155,7 @@ describe("what a relaunch shows", () => {
     await store.boot();
     expect(seen).toEqual([]);
     store.setTheme("dark");
-    expect(last(seen)).toEqual({ themePref: "dark", facePin: null });
+    expect(last(seen)).toEqual({ themePref: "dark", facePin: null, palette: null });
   });
 
   it("an unreadable keystore is 'no stored appearance', not a crash at launch", async () => {
@@ -168,5 +172,55 @@ describe("what a relaunch shows", () => {
     );
     await expect(store.boot()).resolves.toBeUndefined();
     expect(seen).toEqual([]);
+  });
+});
+
+describe("the look's former stored name", () => {
+  it("reads a pin stored as the former name as Mono, and the next write stores mono", () => {
+    const row = decodeAppearance(JSON.stringify({ themePref: "dark", facePin: "ohmarchy", faceOnlyHere: true }));
+    expect(row).toEqual({ themePref: "dark", facePin: "mono", palette: null, faceOnlyHere: true });
+    expect(JSON.parse(encodeAppearance(row!)).facePin).toBe("mono");
+  });
+
+  it("reads the account's former name as Mono on the wire", () => {
+    expect(faceOf("ohmarchy")).toBe("mono");
+    expect(faceOf("mono")).toBe("mono");
+    expect(faceOf("tiling")).toBeNull();
+  });
+});
+
+describe("mono's palette, kept on this device", () => {
+  it("comes back after a relaunch, beside the scheme and the pin", async () => {
+    const { kv } = memoryKV();
+    const store = appearanceStore(kv, () => {});
+    await store.boot();
+    store.setFacePin("mono", true);
+    store.setPalette("everforest");
+    store.setTheme("dark");
+    const read: StoredAppearance[] = [];
+    await appearanceStore(kv, (next) => read.push(next)).boot();
+    expect(last(read)).toEqual({ themePref: "dark", facePin: "mono", palette: "everforest", faceOnlyHere: true });
+  });
+
+  it("is not dropped by a later look press, and that press keeps no stale 'only here'", async () => {
+    const { kv, rows } = memoryKV();
+    const store = appearanceStore(kv, () => {});
+    await store.boot();
+    store.setFacePin("mono", true);
+    store.setPalette("gruvbox");
+    store.setFacePin("paper");
+    expect(decodeAppearance(rows.get(APPEARANCE_KEY) ?? null)).toEqual({
+      themePref: "system",
+      facePin: "paper",
+      palette: "gruvbox",
+    });
+  });
+
+  it("reads a slug this build does not carry as Standard", () => {
+    expect(decodeAppearance(JSON.stringify({ themePref: "light", facePin: null, palette: "no-such-theme" }))).toEqual({
+      themePref: "light",
+      facePin: null,
+      palette: null,
+    });
   });
 });

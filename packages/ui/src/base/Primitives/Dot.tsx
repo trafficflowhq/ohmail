@@ -16,7 +16,7 @@ export interface DotProps {
   press?: { label: string; onPress: () => void };
 }
 
-/* An app's own colour in both schemes, as the tokens hold it. Ohmarchy has one accent, the theme's. */
+/* An app's own colour in both schemes, as the tokens hold it. Mono has one accent, the theme's. */
 const own = (product: "mail" | "cal"): CSSProperties => {
   const { light, dark } = design.accents[design.productAccent[product]].paper;
   return { "--oh-dot-light": light.hot, "--oh-dot-dark": dark.hot } as CSSProperties;

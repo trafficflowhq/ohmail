@@ -106,10 +106,11 @@ export interface ConnectInput {
 /** What a passed test proved: the host that answered, the login it took, the folders, the sending leg. */
 export type ConnectProbed = FirstRunProbeOk;
 
-/** Corrections to a connected mailbox. A blank is left out: it keeps the stored value. The password always rides. */
+/** Corrections to a connected mailbox. A blank is left out: it keeps the stored value. Credentials ride when changed. */
 export interface ConnectPatch {
-  readonly imap: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
+  readonly imap?: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
   readonly smtp?: { host?: string; port?: number; user?: string; pass: Secret; allowInsecure?: true };
+  readonly displayName?: string | null;
 }
 
 export interface Connected {
@@ -129,7 +130,15 @@ export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 export interface SignInDoor {
   readonly redirect: boolean;
   readonly device: boolean;
+  /**
+   * Who may start a NEW sign-in here, where the server says: everyone (`open`), paid plans only (`paid_plan`: the
+   * way is shown, unavailable, with the way to upgrade), or nobody any more (`full`: not shown). Absent is `open`.
+   * Signing in again on a mailbox that already signs in this way is never gated.
+   */
+  readonly gate?: SignInGate;
 }
+
+export type SignInGate = "open" | "paid_plan" | "admin_required" | "full";
 
 /** Which ceremonies this shell can run for a provider. Unread is shut; a provider a shell does not name is shut. */
 export type SignInWays = Readonly<{ microsoft: SignInDoor; google?: SignInDoor }>;

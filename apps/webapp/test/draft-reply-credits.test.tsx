@@ -79,7 +79,7 @@ afterEach(() => {
 describe("a draft that failed after the charge says what happened to the credits", () => {
   it.each([
     ["en", 503, "ai_draft_failed", "The draft stopped. Your credits were used."],
-    ["de", 422, "ai_draft_declined", "Der Entwurf wurde abgebrochen. Deine Punkte wurden verbraucht."],
+    ["de", 422, "ai_draft_declined", "Der Entwurf wurde abgebrochen. Deine Credits wurden verbraucht."],
   ] as const)("renders the credits-used sentence in %s and starts a fresh attempt on the next press",
     async (locale, status, code, sentence) => {
       const h = mount(locale);
@@ -152,7 +152,7 @@ describe("a draft that failed after the charge says what happened to the credits
     act(() => { h.control.confirm(); });
     await flush();
 
-    expect(notice()).toBe("Das hat nicht geklappt. Deine Punkte kommen zurück.");
+    expect(notice()).toBe("Das hat nicht geklappt. Deine Credits kommen zurück.");
     expect(notice()).not.toContain("the draft could not be written");
   });
 
@@ -217,8 +217,8 @@ describe("a declined draft says it was declined", () => {
     ["en", "returned", "The model declined to draft this reply. Your credits are back."],
     ["en", "owed", "The model declined to draft this reply. Your credits will be returned."],
     ["de", undefined, "Das Modell hat es abgelehnt, diese Antwort zu entwerfen."],
-    ["de", "returned", "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Punkte sind zurück."],
-    ["de", "owed", "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Punkte kommen zurück."],
+    ["de", "returned", "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits sind zurück."],
+    ["de", "owed", "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits kommen zurück."],
   ] as const)("%s, credits %s", async (locale, credits, sentence) => {
     const h = mount(locale);
     fetchMock.mockRejectedValueOnce(declined(credits));

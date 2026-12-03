@@ -1,7 +1,7 @@
 //! THE OMARCHY FEED'S MACHINERY — detection, the raw read, and the quiet-debounced watch.
 //!
 //! On an Omarchy system (and honestly detected as one, never guessed from "Linux") the
-//! desktop's own theme is a live source for the ohmarchy face: `omarchy theme set` restages
+//! desktop's own theme is a live source for the mono face: `omarchy theme set` restages
 //! `~/.local/state/omarchy/current/theme/` and this module notices, gathers the RAW material,
 //! and hands it up. `omarchy.rs` is the thin Tauri layer over it — the command and the event.
 //!

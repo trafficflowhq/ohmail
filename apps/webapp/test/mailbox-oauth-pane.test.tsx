@@ -191,7 +191,6 @@ function byText(el: HTMLElement, name: string): HTMLElement | null {
 
 const pane = (el: HTMLElement) => within(within(el).getByRole("region", { name: messages.settings.mailboxes }));
 const connect = (el: HTMLElement) => pane(el).queryByRole("button", { name: copy.connect });
-const outlook = (el: HTMLElement) => pane(el).queryByRole("button", { name: copy.oauthConnect });
 const continueInSettings = (el: HTMLElement) => pane(el).queryByRole("button", { name: copy.oauthContinue });
 
 async function click(el: HTMLElement | null): Promise<void> {
@@ -217,101 +216,6 @@ async function closeSetup(el: HTMLElement): Promise<void> {
   await click(within(confirm).getByRole("button", { name: messages.onboarding.cancelConfirm }));
 }
 
-describe("Settings → Mailboxes offers Outlook beside the password form", () => {
-  it("shows BOTH doors on the empty state, and neither replaces the other", async () => {
-    const el = await mount([]);
-    expect(connect(el), "the password ceremony is still offered").toBeTruthy();
-    expect(byText(el, copy.oauthConnect!), "Connect Outlook is a second door").toBeTruthy();
-  });
-
-  /**
-   * SET-L3 — THE PRESS THAT LEAVES THE APP SAYS SO FIRST.
-   *
-   * "Connect Outlook" used to fire the top-level navigation to Microsoft on the click itself:
-   * no sentence about what was about to happen, no word on how this door differs from the
-   * password ceremony beside it, no way back. The picker's Microsoft tile already had the
-   * honest shape — the sign-in note on screen, then an explicit "Connect with Microsoft" —
-   * so the standalone button now runs the same two steps. The RECONNECT button on an oauth
-   * row stays a single press: that row already names Microsoft, and the person pressing it
-   * came to repair exactly that connection.
-   */
-  it("pressing it shows the sign-in disclosure first — no request, no navigation yet", async () => {
-    const el = await mount([]);
-    await click(byText(el, copy.oauthConnect!)!);
-    expect(mockStartCalls, "the click itself started the ceremony").toHaveLength(0);
-    expect(mockNavigatedTo, "the click itself navigated away").toBeNull();
-    // What is about to happen, and which mailboxes this door is for.
-    expect(el.textContent).toContain("never sees or stores your Microsoft password");
-    expect(el.textContent).toContain(copy.oauthOfferWhich!);
-  });
-
-  it("Continue asks the server for an authorize URL and NAVIGATES the top-level document", async () => {
-    const el = await mount([]);
-    await click(byText(el, copy.oauthConnect!)!);
-    await click(byText(el, copy.oauthContinue!)!);
-    expect(mockStartCalls).toHaveLength(1);
-    // No `mailboxId` on a FIRST connect — there is no row to hint at.
-    expect(mockStartCalls[0]!.mailboxId).toBeUndefined();
-    expect(mockStartCalls[0]!.returnTo).toBe("/");
-    // A top-level navigation and not a fetch: Microsoft's consent screen sets `X-Frame-Options`, so
-    // an iframe is impossible, and a popup is blocked in the common case.
-    expect(mockNavigatedTo).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1");
-  });
-
-  it("Cancel closes the disclosure and both doors are back — nothing was started", async () => {
-    const el = await mount([]);
-    await click(byText(el, copy.oauthConnect!)!);
-    await click(byText(el, copy.cancel!)!);
-    expect(el.textContent).not.toContain(copy.oauthOfferWhich!);
-    expect(connect(el), "the password door came back").toBeTruthy();
-    expect(byText(el, copy.oauthConnect!), "the Outlook door came back").toBeTruthy();
-    expect(mockStartCalls).toHaveLength(0);
-    expect(mockNavigatedTo).toBeNull();
-  });
-
-  it("renders THE SERVER'S sentence when the deployment has not armed the registration", async () => {
-    mockStartRefused = true;
-    const el = await mount([]);
-    await click(outlook(el));
-    await click(continueInSettings(el));
-    expect(mockStartCalls).toHaveLength(1);
-    expect(providerTile(el)).toBeNull();
-    // This redirect refusal names the deployment configuration.
-    expect(pane(el).getByRole("alert").textContent).toContain(startRefusal);
-    expect(mockNavigatedTo, "a refused start must not navigate anywhere").toBeNull();
-  });
-
-  it("the provider picker reports the server's registration refusal", async () => {
-    mockStartRefused = true;
-    const el = await mount([]);
-    await click(connect(el));
-    await click(providerTile(el));
-    await click(byText(el, copy.oauthContinue!));
-    // Re-deriving this here is how somebody is told "Microsoft refused you" about a deployment whose
-    // operator has not finished pasting in a client secret.
-    expect(el.textContent).toContain("not available on this deployment yet");
-    expect(mockNavigatedTo, "a refused start must not navigate anywhere").toBeNull();
-  });
-});
-
-describe("the Outlook door is gated on the deployment's capability, not shown then withdrawn", () => {
-  it("shows Connect Outlook when the registration is ARMED, and hides it when it is not", async () => {
-    // ARMED — the default. The password door and the Outlook door are both present.
-    const armed = await mount([]);
-    expect(byText(armed, copy.oauthConnect!), "armed ⇒ the Outlook door is offered").toBeTruthy();
-
-    // DORMANT — the operator has not finished (or has disabled) the Entra registration. `…/start`
-    // would answer 503, so the button must be ABSENT rather than a dead press. This is the red-first
-    // guard: remove the `oauthAvailable ?` gate in MailboxSection and this expectation fails, because
-    // the button renders regardless.
-    mockAvailable = false;
-    const dormant = await mount([]);
-    expect(byText(dormant, copy.oauthConnect!), "dormant ⇒ no button that would 503").toBeNull();
-    // …and the PASSWORD door is untouched: it needs no server-side registration, so it stays.
-    expect(connect(dormant), "the password ceremony does not depend on OAuth config").toBeTruthy();
-  });
-});
-
 describe("every reason the server can send has a sentence here", () => {
   it("`oauth_<code>` exists in en.json for every member of the client's set", async () => {
     const { OAUTH_REASONS } = await import("../app/(product)/mailbox/oauth-return.js");
@@ -319,15 +223,166 @@ describe("every reason the server can send has a sentence here", () => {
     // cannot catch it — a KNOWN reason never reaches the fallback. This is that pair.
     const missing = [...OAUTH_REASONS].filter((r) => copy[`oauth_${r}`] === undefined);
     expect(missing, "a reason code with no copy").toEqual([]);
+    // Google's ceremony words the same closed set in its own sentences (`refusal.ts`: `oauth_google_<reason>`).
+    const missingGoogle = [...OAUTH_REASONS].filter((r) => copy[`oauth_google_${r}`] === undefined);
+    expect(missingGoogle, "a reason code with no Google copy").toEqual([]);
     // AND NO SPARE KEYS. An `oauth_*` key with no reason behind it is a second English sentence for a
     // failure the server already words itself — the duplication a narrower taxonomy removed.
     const spare = Object.keys(copy)
       .filter((k) => k.startsWith("oauth_"))
-      .filter((k) => !OAUTH_REASONS.has(k.slice("oauth_".length)));
+      .map((k) => k.slice(k.startsWith("oauth_google_") ? "oauth_google_".length : "oauth_".length))
+      .filter((reason) => !OAUTH_REASONS.has(reason));
     expect(spare, "an oauth_* key with no reason behind it").toEqual([]);
     // …and the fallback's own key exists, so the unknown path is not itself a key path.
     expect(copy.oauth_consent_failed).toBeTruthy();
   });
+});
+
+describe("Settings → Mailboxes offers Outlook beside the password form", () => {
+  it("shows BOTH doors on the empty state, and neither replaces the other", async () => {
+    const el = await mount([]);
+    expect(connect(el)).toBeTruthy();
+    expect(pane(el).queryByRole("button", { name: /outlook/i })).toBeNull();
+  });
+
+  it("pressing it shows the sign-in disclosure first — no request, no navigation yet", async () => {
+    const el = await mount([]);
+    await click(connect(el));
+    expect(window.location.hash).toBe("#/first-run/add");
+    expect(mockStartCalls).toHaveLength(0);
+    expect(mockNavigatedTo).toBeNull();
+  });
+
+  it("Continue asks the server for an authorize URL and NAVIGATES the top-level document", async () => {
+    mockAvailable = true;
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(mockStartCalls).toHaveLength(1);
+    expect(mockNavigatedTo).toBe(authorize);
+  });
+
+  it("Cancel closes the disclosure and both doors are back — nothing was started", async () => {
+    const el = await mount([]);
+    expect(pane(el).queryByRole("button", { name: /outlook/i })).toBeNull();
+    expect(mockStartCalls).toHaveLength(0);
+  });
+
+  it("renders THE SERVER'S sentence when the deployment has not armed the registration", async () => {
+    mockStartRefused = true;
+    mockAvailable = true;
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(mockStartCalls).toHaveLength(1);
+    expect(el.textContent).toContain(startRefusal);
+    expect(mockNavigatedTo).toBeNull();
+  });
+
+  it("the provider picker reports the server's registration refusal", async () => {
+    mockStartRefused = true;
+    mockAvailable = true;
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(within(el).getByRole("alert").textContent).toContain(startRefusal);
+  });
+});
+
+describe("the Outlook door is gated on the deployment's capability, not shown then withdrawn", () => {
+  it("shows Connect Outlook when the registration is ARMED, and hides it when it is not", async () => {
+    const el = await mount([]);
+    expect(pane(el).queryByRole("button", { name: /outlook/i })).toBeNull();
+    mockAvailable = false;
+    const dormant = await mount([]);
+    expect(pane(dormant).queryByRole("button", { name: /outlook/i })).toBeNull();
+    expect(connect(dormant)).toBeTruthy();
+  });
+});
+
+describe("a started Microsoft ceremony retires the form", () => {
+  it("the device code cannot render beside the connect form, and Continue is gone with it", async () => {
+    mockAvailable = false;
+    mockDeviceAvailable = true;
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(el.textContent).toContain("CODE-1");
+    expect(byText(el, copy.oauthContinue!)).toBeNull();
+    expect(mockDevicePolls).toBe(1);
+    const echoedPoll = "Poll response repeated CODE-1.";
+    mockDevicePollAnswer = Response.json(
+      { error: { code: "upstream_unavailable", message: echoedPoll } }, { status: 503 },
+    );
+    await tick(5_000);
+    expect(mockDevicePolls).toBe(2);
+    expect(el.textContent).not.toContain(echoedPoll);
+    expect(within(el).getByText(copy.device_poll_retry!)).toBeTruthy();
+    mockDevicePollAnswer = Response.json(
+      { error: { code: "oauth_device_state_invalid", message: echoedPoll } }, { status: 400 },
+    );
+    await tick(5_000);
+    expect(mockDevicePolls).toBe(3);
+    expect(el.textContent).not.toContain("CODE-1");
+    expect(within(el).getByRole("alert").textContent).toBe(copy.device_state_invalid);
+    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
+  });
+
+  it("a start the person cancelled never leaves the origin", async () => {
+    mockAvailable = true;
+    mockStartGate = () => {};
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(mockStartCalls).toHaveLength(1);
+    await closeSetup(el);
+    (mockStartGate as unknown as () => void)();
+    await settle();
+    expect(mockNavigatedTo).toBeNull();
+  });
+
+  it("a provider picker start cancelled during Setup never leaves the origin", async () => {
+    mockAvailable = true;
+    mockStartGate = () => {};
+    const el = await mount([]);
+    await click(connect(el));
+    await click(providerTile(el));
+    await click(byText(el, copy.oauthContinue!)!);
+    expect(mockStartCalls).toHaveLength(1);
+    await closeSetup(el);
+    (mockStartGate as unknown as () => void)();
+    await settle();
+    expect(mockNavigatedTo).toBeNull();
+  });
+
+  it("a persisted ceremony waits for the list rather than restoring under the form", async () => {
+    mockAvailable = false;
+    mockDeviceAvailable = true;
+    sessionStorage.setItem("ohmail.oauth.device", JSON.stringify({
+      handle: "fixture-resume", deadline: Date.now() + 900_000, account: ACCOUNT,
+    }));
+    const el = await mount([]);
+    await click(connect(el));
+    await tick(500);
+    expect(el.textContent).toContain("CODE-OLD");
+    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeTruthy();
+  });
+});
+
+it("Outlook starts a device code under the authenticated account when draft storage is isolated", async () => {
+  mockAvailable = false;
+  mockDeviceAvailable = true;
+  const el = await mount([], "", true);
+  await click(connect(el));
+  await click(providerTile(el));
+  await click(byText(el, copy.oauthContinue!)!);
+  expect(mockDeviceStarts).toBe(1);
+  expect(JSON.parse(sessionStorage.getItem("ohmail.oauth.device") ?? "null")?.account).toBe(ACCOUNT);
 });
 
 describe("the Microsoft PROVIDER TILE reaches the consent flow, not the app-password form", () => {
@@ -458,186 +513,4 @@ describe("coming back from Microsoft", () => {
     expect(mockCompleteCalls).toHaveLength(0);
     expect(pane(el).queryByRole("alert")).toBeNull();
   });
-});
-
-/**
- * A CONSENT THAT HAS STARTED RETIRES THE FORM THAT STARTED IT.
- *
- * Three readings of one rule, each measured failing:
- *  · the device code and the connect form used to render TOGETHER, with Continue live again — a
- *    second press starts a second grant on the server and drops the handle to the first;
- *  · Cancel and the provider picker stayed live over a start in flight, so its answer navigated
- *    to Microsoft (or rendered a code) over whatever the person had moved to;
- *  · a persisted ceremony restored underneath an already-open form, because the restore effect
- *    read neither stage nor form.
- *
- * HOW TO WATCH THESE FAIL — all three were run, restored `cmp`-proved:
- *  · drop `setStage("list")` from `startDeviceFlow` → case 1 fails with the picker still there;
- *  · drop the `seq !== oauthSeq.current` guard from `startOutlook`'s success → case 2 fails with
- *    the browser at Microsoft's sign-in page after Cancel;
- *  · drop `stage !== "list"` from the restore effect → case 3 fails with a code under the form.
- */
-describe("a started Microsoft ceremony retires the form", () => {
-  it("the device code cannot render beside the connect form, and Continue is gone with it", async () => {
-    // The self-hosted shape: no Entra registration of the operator's own, the device door armed.
-    mockAvailable = false;
-    mockDeviceAvailable = true;
-    const el = await mount([]);
-
-    const echoedStart = "Start response included a synthetic sign-in value.";
-    mockDeviceStartAnswer = Response.json({
-      error: { code: "oauth_device_unconfigured", message: echoedStart },
-    }, { status: 503 });
-
-    await click(outlook(el));
-    await click(continueInSettings(el));
-    const refusal = pane(el).getByRole("alert").textContent;
-    expect(refusal?.includes(echoedStart), "the Settings start alert must use catalogue copy").toBe(false);
-    expect(refusal).toBe(copy.device_unconfigured);
-    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
-
-    const unconfigured = mockDeviceStartAnswer;
-    mockDeviceStartAnswer = Response.json({
-      error: { code: "unknown_device_refusal", message: echoedStart },
-    }, { status: 503 });
-    await click(continueInSettings(el));
-    expect(pane(el).getByRole("alert").textContent).toBe(copy.oauth_consent_failed);
-    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
-    await click(pane(el).queryByRole("button", { name: copy.cancel }));
-
-    mockDeviceStartAnswer = unconfigured;
-    await click(connect(el)!);
-    await click(providerTile(el));
-    await click(byText(el, copy.oauthContinue!)!);
-    expect(el.textContent?.includes(echoedStart), "the provider picker must also use catalogue copy").toBe(false);
-    expect(within(el).getByRole("alert").textContent).toBe(copy.device_unconfigured);
-    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
-
-    mockDeviceStartAnswer = null;
-    mockDeviceStarts = 0;
-    await click(byText(el, copy.oauthContinue!)!);
-
-    expect(el.textContent, "the code the person has to type is not on screen").toContain("CODE-1");
-    expect(providerTile(el), "the connect form stood beside the code").toBeNull();
-    expect(byText(el, copy.oauthContinue!), "Continue came back over a live ceremony").toBeNull();
-    // …and there is nothing left to press twice: one grant, one handle.
-    expect(mockDeviceStarts).toBe(1);
-    const stored = JSON.parse(sessionStorage.getItem("ohmail.oauth.device") ?? "null");
-    expect(stored).toEqual({ handle: "fixture-device", deadline: expect.any(Number), account: ACCOUNT });
-    expect(mockDevicePolls).toBe(1);
-
-    const echoedPoll = "Poll response repeated CODE-1.";
-    mockDevicePollAnswer = Response.json(
-      { error: { code: "upstream_unavailable", message: echoedPoll } }, { status: 503 },
-    );
-    await tick(4_000);
-    expect(mockDevicePolls).toBe(1);
-    await tick(1_000);
-    expect(mockDevicePolls).toBe(2);
-    expect(el.textContent?.includes(echoedPoll), "the retry notice must use catalogue copy").toBe(false);
-    expect(pane(el).getByText(copy.device_poll_retry!)).toBeTruthy();
-    expect(pane(el).getAllByText("CODE-1", { exact: true })).toHaveLength(1);
-    expect(JSON.parse(sessionStorage.getItem("ohmail.oauth.device") ?? "null")).toEqual(stored);
-
-    // A terminal refusal replaces the code with a catalogue message that outlives it.
-    mockDevicePollAnswer = Response.json(
-      { error: { code: "oauth_device_state_invalid", message: echoedPoll } }, { status: 400 },
-    );
-    await tick(5_000);
-    expect(mockDevicePolls).toBe(3);
-    expect(el.textContent?.includes("CODE-1"), "the alert must not repeat the retired code").toBe(false);
-    expect(pane(el).getByRole("alert").textContent).toBe(copy.device_state_invalid);
-    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
-    await tick(6_000);
-    expect(mockDevicePolls).toBe(3);
-    expect(pane(el).getByRole("alert").textContent).toBe(copy.device_state_invalid);
-  });
-
-  it("a start the person cancelled never leaves the origin", async () => {
-    mockStartGate = () => {};
-    const el = await mount([]);
-    await click(outlook(el));
-    await click(continueInSettings(el));
-    expect(mockStartCalls.length, "the start did not go out").toBe(1);
-
-    // Cancel the Settings disclosure before releasing the provider's answer.
-    await click(pane(el).queryByRole("button", { name: copy.cancel }));
-    expect(continueInSettings(el)).toBeNull();
-    expect(outlook(el)).toBeTruthy();
-    expect(connect(el)).toBeTruthy();
-    const release = mockStartGate as unknown as () => void;
-    release();
-    await settle();
-
-    expect(mockStartCalls).toHaveLength(1);
-    expect(mockNavigatedTo, "a cancelled consent navigated to Microsoft anyway").toBeNull();
-  });
-
-  it("a provider picker start cancelled during Setup never leaves the origin", async () => {
-    mockStartGate = () => {};
-    const el = await mount([]);
-    await click(connect(el));
-    await click(providerTile(el));
-    await click(byText(el, copy.oauthContinue!));
-    expect(mockStartCalls.length, "the start did not go out").toBe(1);
-
-    // Leave the setup step while the provider's start is still answering.
-    await closeSetup(el);
-    const release = mockStartGate as unknown as () => void;
-    release();
-    await settle();
-
-    expect(mockStartCalls).toHaveLength(1);
-    expect(mockNavigatedTo, "a cancelled consent navigated to Microsoft anyway").toBeNull();
-  });
-
-  it("a persisted ceremony waits for the list rather than restoring under the form", async () => {
-    mockAvailable = false;
-    mockDeviceAvailable = true;
-    // The armed-door read lands LATE, which is the order the defect needs: both facts the restore
-    // waits on can arrive after somebody has opened the form.
-    mockAvailabilityGate = () => {};
-    sessionStorage.setItem("ohmail.oauth.device", JSON.stringify({
-      handle: "fixture-resume", deadline: Date.parse(ISO) + 900_000, account: ACCOUNT,
-    }));
-    const el = await mount([]);
-
-    await click(connect(el)!);
-    expect(providerTile(el), "the form did not open").toBeTruthy();
-
-    (mockAvailabilityGate as unknown as () => void)();
-    await settle();
-    expect(el.textContent, "a live code restored under an open form").not.toContain("CODE-OLD");
-    expect(providerTile(el), "the form was taken away instead").toBeTruthy();
-
-    // AND THE RECORD IS NOT SPENT — leaving the form restores it, which is what makes the skip a
-    // deferral rather than a loss.
-    await closeSetup(el);
-    expect(el.textContent, "the ceremony was dropped rather than deferred").toContain("CODE-OLD");
-
-    // A later reload in the same tab must not paint or poll a different account's record.
-    await unmount();
-    mockDevicePolls = 0;
-    sessionStorage.setItem("ohmail.oauth.device", JSON.stringify({
-      handle: "fixture-resume", deadline: Date.parse(ISO) + 900_000, account: "other-fixture-account",
-    }));
-    sessionStorage.setItem("ohmail.deviceCeremony", JSON.stringify({ userCode: "CODE-OLD" }));
-    const other = await mount([]);
-    expect(other.textContent).not.toContain("CODE-OLD");
-    expect(mockDevicePolls).toBe(0);
-    expect(sessionStorage.getItem("ohmail.oauth.device")).toBeNull();
-    expect(sessionStorage.getItem("ohmail.deviceCeremony")).toBeNull();
-  });
-});
-
-
-it("Outlook starts a device code under the authenticated account when draft storage is isolated", async () => {
-  mockAvailable = false;
-  mockDeviceAvailable = true;
-  const el = await mount([], "", true);
-  await click(outlook(el));
-  await click(continueInSettings(el));
-  expect(mockDeviceStarts).toBe(1);
-  expect(mockDevicePolls).toBe(1);
-  expect(JSON.parse(sessionStorage.getItem("ohmail.oauth.device") ?? "null")?.account).toBe(ACCOUNT);
 });

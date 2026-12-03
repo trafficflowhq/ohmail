@@ -79,17 +79,17 @@
     font-weight: var(--w-bold);
   }
 
-  :root[data-face="ohmarchy"] .oh-avatar:not([data-sign]) {
+  :root[data-face="mono"] .oh-avatar:not([data-sign]) {
     --oh-avatar-bg: color-mix(in oklch, var(--oh-hue-tint) 14%, var(--sheet));
   }
-  :root[data-face="ohmarchy"] .oh-avatar > .oh-dot {
+  :root[data-face="mono"] .oh-avatar > .oh-dot {
     --oh-avatar-dot: 8px;
     --oh-avatar-dot-at: -4px;
   }
-  :root[data-face="ohmarchy"] .oh-faces {
+  :root[data-face="mono"] .oh-faces {
     --oh-faces-step: 2px;
   }
-  :root[data-face="ohmarchy"] .oh-faces > .oh-avatar {
+  :root[data-face="mono"] .oh-faces > .oh-avatar {
     --oh-avatar-ring: var(--oh-ring-btn);
   }
 }

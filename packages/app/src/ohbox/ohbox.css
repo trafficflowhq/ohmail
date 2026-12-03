@@ -29,8 +29,8 @@
 .ob-list:has(> .ob-foot) .ob-scroll {
   padding-bottom: var(--s8);
 }
-/* Keep the desktop Ohmarchy jump button above the selection actions. */
-:root[data-face="ohmarchy"][data-device="desktop"] .ob-list:has(> .ob-foot) {
+/* Keep the desktop Mono jump button above the selection actions. */
+:root[data-face="mono"][data-device="desktop"] .ob-list:has(> .ob-foot) {
   --oh-jumpback-lift: calc(var(--h-m) + var(--s2));
 }
 .ob-wait {

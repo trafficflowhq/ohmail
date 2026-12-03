@@ -26,6 +26,7 @@ const PROVIDER_HINT: Readonly<Record<string, AuthHint>> = Object.freeze({
   standaloneAuthInvalid: "invalid",
   standaloneAuthWebLogin: "web_login",
   standaloneAuthImapDisabled: "imap_disabled",
+  standaloneAuthWorkspaceBlocked: "workspace_blocked",
 });
 
 /** The hint a refused open carries by its code: one of the four sign-ins that name the provider, else none. */

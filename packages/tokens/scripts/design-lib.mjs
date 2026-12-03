@@ -11,9 +11,14 @@ import { fileURLToPath } from "node:url";
 const sourceDir = fileURLToPath(new URL("../source/", import.meta.url));
 const readJson = (dir, name) => JSON.parse(readFileSync(`${dir}${name}`, "utf8"));
 
-/** source/tokens.json, source/motion.json and source/fonts.json, from `dir` (the package's own by default). */
+/** source/tokens.json, motion.json, fonts.json and mono-palettes.json, from `dir` (the package's own by default). */
 export function readSource(dir = sourceDir) {
-  return { tokens: readJson(dir, "tokens.json"), motion: readJson(dir, "motion.json"), fonts: readJson(dir, "fonts.json") };
+  return {
+    tokens: readJson(dir, "tokens.json"),
+    motion: readJson(dir, "motion.json"),
+    fonts: readJson(dir, "fonts.json"),
+    monoPalettes: readJson(dir, "mono-palettes.json"),
+  };
 }
 
 export class SourceError extends Error {}
@@ -48,13 +53,13 @@ export const ATTRIBUTES = ["face", "accent", "device", "pose", "icons", "touch",
 const BEFORE_ACCENTS = [
   ["faces.paper.light", {}],
   ["faces.paper.dark", { scheme: "dark" }],
-  ["faces.ohmarchy.light", { face: "ohmarchy" }],
-  ["faces.ohmarchy.dark", { face: "ohmarchy", scheme: "dark" }],
+  ["faces.mono.light", { face: "mono" }],
+  ["faces.mono.dark", { face: "mono", scheme: "dark" }],
   ["faces.paper.touch", { touch: "1" }],
-  ["faces.ohmarchy.touch", { face: "ohmarchy", touch: "1" }],
+  ["faces.mono.touch", { face: "mono", touch: "1" }],
   ["faces.paper.fold", { device: "fold" }],
   ["faces.paper.foldWords", { device: "fold", icons: "0" }],
-  ["faces.ohmarchy.fold", { face: "ohmarchy", device: "fold" }],
+  ["faces.mono.fold", { face: "mono", device: "fold" }],
 ];
 const AFTER_ACCENTS = [
   ["sqtone.pale", { sqtone: "pale" }],
@@ -67,13 +72,13 @@ const AFTER_ACCENTS = [
   ["calendar.paper.touch", { touch: "1" }],
   ["calendar.paper.phone", { device: "phone" }],
   ["calendar.paper.fold", { device: "fold" }],
-  ["calendar.ohmarchy.fold", { face: "ohmarchy", device: "fold" }],
+  ["calendar.mono.fold", { face: "mono", device: "fold" }],
   ["product.cal", { product: "cal" }],
-  ["calendar.ohmarchy.light", { face: "ohmarchy" }],
-  ["calendar.ohmarchy.dark", { face: "ohmarchy", scheme: "dark" }],
+  ["calendar.mono.light", { face: "mono" }],
+  ["calendar.mono.dark", { face: "mono", scheme: "dark" }],
 ];
 
-export const FACES = ["paper", "ohmarchy"];
+export const FACES = ["paper", "mono"];
 export const SCHEMES = ["light", "dark"];
 /** The accent whose colours are the faces' own blocks; it has no block of its own. */
 export const BASE_ACCENT = "base";
@@ -96,7 +101,7 @@ function accentBlocks(tokens) {
 
 const KNOWN = {
   top: ["sheet", "productAccent", "faces", "accents", "readSquare", "sqtone", "product", "avatarHues", "tagHues", "calendar"],
-  calendar: ["paper", "ohmarchy", "ring", "accents"],
+  calendar: ["paper", "mono", "ring", "accents"],
 };
 
 /** Every key of `obj` at `path` is the name of a block in `table`, or the source is refused. */

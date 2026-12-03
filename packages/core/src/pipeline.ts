@@ -31,6 +31,7 @@ import { classifyDedup, type DedupOutcome } from "./dedup.js";
 import { isMessageGone } from "./gone.js";
 // The door's refusal class, from the adapter's import-free types module (no `imapflow` behind it).
 import { WriteDeclinedError, type WriteDoor } from "./adapters/imap-types.js";
+import { nameRoleOf } from "./adapters/folder-roles.js";
 // The ref's epoch half, from the MODEL layer's own module rather than the adapter's — and as a
 // discriminated value, so the same-epoch test below cannot be satisfied by two refs that each
 // name no epoch (`{ folder: "", ref: "0:0" }` is the NULL-locator placeholder; two are not one).
@@ -491,6 +492,8 @@ export interface ExistingPlan {
   ownAuthored: boolean;
   state: FolderStateRow;
   action: ReconcileAction;
+  /** Provider Junk is a physical Spam mirror, so its raw path satisfies ohmail's Quarantine desire. */
+  junkMirror?: true;
   /**
    * The ARRIVAL's parsed body (mail 0065) — what {@link commitChange} restores a `junk_filed`/
    * `expunged` husk from when the message re-appears in a watched folder: the bytes are in hand
@@ -613,6 +616,8 @@ export interface PlanDeps {
    * narrows the `'us'` gate by one pass, `rule-retro`, on a press.
    */
   readerMode: boolean;
+  /** The cycle's resolved provider folder roles, read once and reused by every message plan. */
+  specialFolders?: { junkFolder: string | null; sentFolder?: string | null };
   classifier?: ClassifierPort;
   routing?: RoutingPort;
   /** The AI spend gate. Absent ⇒ unmetered; see {@link CreditGate}. */
@@ -1216,9 +1221,15 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   // A Sent folder the Sent-shaped names miss is known by the mailbox's record: read only when an
   // INBOX arrival meets a row stored elsewhere, outside those names.
   const knownFolder = existing === null ? null : canonicalDestination(existing.nativeLocator.folder);
+  const specialFolders = deps.specialFolders ?? (existing !== null && change.junk !== true
+    ? await repo.getMailboxSpecialFolders?.(mailboxId) ?? null
+    : null);
+  const junkFolder = specialFolders?.junkFolder ?? null;
+  const providerJunkArrival = change.junk === true || change.locator.folder === junkFolder
+    || nameRoleOf(change.locator.folder) === "junk";
   const sentFolder = knownFolder !== null && knownFolder !== "INBOX" && !isSentFolderPath(knownFolder)
     && change.ownAuthored !== true && canonicalDestination(change.locator.folder) === "INBOX"
-    ? (await repo.getMailboxSpecialFolders?.(mailboxId))?.sentFolder ?? null
+    ? specialFolders?.sentFolder ?? null
     : null;
   const outcome = classifyDedup({ change, dedupKey: key, existing, pendingMoveFolders, evidence, sentFolder });
 
@@ -1654,6 +1665,19 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   // Mail 0164: any arrival of a letter marked missing on the server is a copy seen again.
   const clears = existingMsg.serverMissing === true ? { clearsServerMissing: existingMsg.id } : {};
 
+  // A person-deleted row remains a tombstone when the provider re-presents its old bytes in Junk.
+  // Record that physical copy through the existing own-copy path, without clearing the tombstone
+  // or touching placement. Other folders use the normal re-appearance path below, which restores
+  // a row the reaper marked deleted after its last watched copy disappeared.
+  if (providerJunkArrival && existingMsg.deletedAt !== undefined) {
+    return {
+      outcome: "own_copy",
+      ownCopy: { messageId: existingMsg.id, arrivalLocator: change.locator },
+      ...(upgrade ? { upgrade } : {}),
+      ...clears,
+    };
+  }
+
   // The Sent twin of mail we already hold. No placement decision and no delta — see
   // `classifyDedup`'s `own_copy` note for the self-CC case this exists to stop. It DOES record its
   // physical instance now, which is what stops the locator being re-fetched every cycle on a
@@ -1673,6 +1697,31 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       observedFolder: change.locator.folder,
       lastSetBy: "us",
     };
+
+  // Provider Junk is the physical realization of ohmail Spam. A known live message arriving
+  // there changes the logical placement, while the raw provider path remains the observation.
+  // This is a mirror completion, not a user filing and not a raw-folder desire.
+  const pendingUserMove = providerJunkArrival && state.lastSetBy === "us"
+    && state.desiredFolder !== state.observedFolder
+    && canonicalDestination(state.desiredFolder) !== "ohmail/Quarantine";
+  const junkMoveEvidence = evidence.kind === "correlated_move" || evidence.kind === "verified_absence";
+  if (providerJunkArrival && junkMoveEvidence && outcome.kind !== "own_move" && !pendingUserMove) {
+    return {
+      outcome: "external_move",
+      existing: {
+        kind: "external_move",
+        messageId: existingMsg.id,
+        arrivalLocator: change.locator,
+        storedLocator: existingMsg.nativeLocator,
+        ownAuthored: change.ownAuthored === true,
+        state,
+        action: { type: "none" },
+        junkMirror: true,
+      },
+      ...(upgrade ? { upgrade } : {}),
+      ...clears,
+    };
+  }
 
   // The INBOX copy of a letter the row holds as its Sent copy — before the reconciler, like the
   // copy below: the server already holds it where it goes, so nothing is left to move.
@@ -1735,7 +1784,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
    * for a reader a divergence is the mailbox, the master. `none` when the message is where the
    * row says: a reader's steady state writes nothing.
    */
-  const action: ReconcileAction = deps.readerMode === true
+  const action: ReconcileAction = pendingUserMove
+    ? { type: "move", to: state.desiredFolder }
+    : deps.readerMode === true
     ? (canonicalDestination(change.locator.folder) === canonicalDestination(state.desiredFolder)
       ? { type: "none" }
       : {
@@ -2187,6 +2238,34 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
   // reconcile runner; `adopt_external` records the user-wins outcome + a corrective
   // move change; `none` converges.
   const e = plan.existing!;
+  if (e.junkMirror) {
+    const ownsSpam = canonicalDestination(e.state.desiredFolder) === "ohmail/Quarantine"
+      && e.state.lastSetBy === "us";
+    const sameFolderSameEpoch = canonicalDestination(e.storedLocator.folder)
+      === canonicalDestination(e.arrivalLocator.folder)
+      && sameEpoch(epochOfRef(e.storedLocator.ref), epochOfRef(e.arrivalLocator.ref));
+    if (sameFolderSameEpoch && await repo.primaryInstanceVanished(e.messageId)) {
+      await repo.updateLocator(e.messageId, e.arrivalLocator, e.storedLocator);
+    } else if (sameFolderSameEpoch) await repo.recordInstance(e.messageId, e.arrivalLocator);
+    else await repo.updateLocator(e.messageId, e.arrivalLocator, e.storedLocator);
+    const next: FolderStateRow = {
+      desiredFolder: "ohmail/Quarantine",
+      observedFolder: e.arrivalLocator.folder,
+      lastSetBy: ownsSpam ? "us" : "external",
+      satisfiedBy: e.arrivalLocator.folder,
+      ...(ownsSpam && e.state.decidedAt !== undefined ? { decidedAt: e.state.decidedAt } : {}),
+    };
+    const matched = await repo.adoptFolderState(
+      e.messageId, next, e.state.desiredFolder, ownsSpam ? e.state.decidedAt ?? null : null,
+    );
+    if (matched && e.state.desiredFolder !== next.desiredFolder) {
+      await repo.recordChange({
+        accountId, entityType: "message", entityId: e.messageId, op: "move",
+        meta: { from: e.state.desiredFolder, to: next.desiredFolder },
+      });
+    }
+    return { outcome: e.kind, messageId: e.messageId, action: { type: "none" } };
+  }
   // A withheld move does not repoint; a second physical copy is recorded, never repointed to.
   // `updateLocator` MOVES the one primary instance, so with two copies in the SAME folder only
   // one can be in the known-set — repointing hands the other back as an unknown UID: fetch and

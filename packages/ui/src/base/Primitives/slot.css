@@ -86,22 +86,22 @@
     transform: translateY(-50%);
   }
 
-  :root[data-face="ohmarchy"] .oh-slot {
+  :root[data-face="mono"] .oh-slot {
     --oh-slot-pad: 0.08em 0.4em;
     --oh-slot-ring: inset 0 0 0 var(--oh-hair) currentColor;
     color: var(--hot-ink);
   }
-  :root[data-face="ohmarchy"] .oh-slot[data-kind="fill"] {
+  :root[data-face="mono"] .oh-slot[data-kind="fill"] {
     --oh-slot-ring: none;
     color: var(--on-slot-fill);
   }
-  :root[data-face="ohmarchy"] .oh-slot[data-kind="done"] {
+  :root[data-face="mono"] .oh-slot[data-kind="done"] {
     --oh-slot-pad: 0;
     --oh-slot-ring: none;
     color: var(--ink);
   }
   /* In a list a proposal is boxed on the wash, so a column of them stays quiet. */
-  :root[data-face="ohmarchy"] .oh-slot[data-kind="fill"][data-listed] {
+  :root[data-face="mono"] .oh-slot[data-kind="fill"][data-listed] {
     --oh-slot-ring: inset 0 0 0 var(--oh-hair) var(--hot);
     background: var(--wash);
     color: var(--hot-ink);

@@ -101,7 +101,7 @@
       "tlsPorts": "Switches the incoming port between 993 and 143. Port 143 starts with STARTTLS.",
       "twoStep": "2-Step Verification on",
       "whereToMake": "Where to make one",
-      "appOnlyNote": "Some work, school and Advanced Protection accounts cannot create App Passwords, and ohmail cannot connect those yet.",
+      "appOnlyNote": "Some work, school and Advanced Protection accounts cannot create App Passwords. Ask your administrator to allow App Passwords, or use Sign in with Google if this server offers it.",
       "connect": "Connect",
       "opening": "Opening your mailbox"
     },
@@ -588,6 +588,7 @@
     "standaloneAuthImapDisabled": "{1} says IMAP is turned off for this account. Try again once an administrator has turned it on in the {1} Admin console. The password may be right.",
     "standaloneAuthInvalid": "{1} did not accept that password. {0} needs an App Password, not your {1} password, so create one and paste its 16 letters here. Changing your {1} password ends every App Password, so a new one is needed after that.",
     "standaloneAuthWebLogin": "{1} wants this sign-in confirmed in a web browser first. Sign in to {0} in a browser once, then try again here. The password may be right.",
+    "standaloneAuthWorkspaceBlocked": "{1} refused this App Password. On a work or school {1} account this usually means its administrator allows only Sign in with {1} for mail apps, or has turned App Passwords off. Check the 16 letters; if they are right, ask your administrator to allow App Passwords, or use Sign in with {1} if this server offers it.",
     "standaloneCertificateExpired": "That mail server’s certificate has expired, so we stopped before sending the password. Ask whoever runs the server to renew it.",
     "standaloneCertificateName": "That mail server’s certificate does not match the host you entered, so we stopped before sending the password. Check the IMAP host with your provider.",
     "standaloneCertificateNotYetValid": "That mail server’s certificate is not valid yet, so we stopped before sending the password. Check with whoever runs the server.",

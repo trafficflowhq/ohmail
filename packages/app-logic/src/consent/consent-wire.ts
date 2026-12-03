@@ -158,7 +158,7 @@ export function consentVia(
           : { signatures: { [mailboxId]: signature } },
       ),
     /**
-     * "APPLY FOR ALL DEVICES" FOR THE APPEARANCE FACE (OHMARCHY-PLAN.md §3a). The DEVICE scope
+     * "APPLY FOR ALL DEVICES" FOR THE APPEARANCE FACE (MONO-PLAN.md §3a). The DEVICE scope
      * needs no wire — it is the ThemeProvider's own pin. The ACCOUNT scope is one field on the
      * consent row; `AppShell` folds it to a nullable callback, null wherever no transport can
      * store one — the affordance is withheld STRUCTURALLY, and this is that null closing. No new
@@ -166,7 +166,8 @@ export function consentVia(
      * overwrite a dormancy window set moments ago. `paper` is STORED as `paper`, never collapsed
      * to NULL (`setThemeFace`): "no preference" and "asked for paper" differ.
      */
-    setThemeFace: (themeFace) => patch<{ themeFace: string | null }>({ themeFace }),
+    setThemeFace: (themeFace) =>
+      patch<{ themeFace: string | null }>({ themeFace: themeFace === "mono" ? "ohmarchy" : themeFace }),
     /**
      * THE RESURFACE TIME (mail 0110) — the same one-axis PATCH, so remembering a chosen hour
      * cannot overwrite a window set moments ago in a browser tab. `null` clears back to the

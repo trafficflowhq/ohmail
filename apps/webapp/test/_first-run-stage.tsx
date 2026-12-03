@@ -4,6 +4,8 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import type { FirstRunAbout, FirstRunGround, FirstRunRow } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { Frame } from "../../../packages/app/src/frame/Frame.js";
 import type { FrameHost } from "../../../packages/app/src/frame/contract.js";
+import { ConsentContext } from "../../../packages/app-logic/src/consent/consent-row.js";
+import type { HostLanguage } from "../../../packages/app/src/host/device.js";
 import { NONE, type ConnectWire, type FirstRunWire, type HostCapabilities } from "../../../packages/app/src/host/index.js";
 import { firstRunStage } from "../../../packages/app/src/mailboxes/first-run/stage.js";
 import type { FirstRunSlots } from "../../../packages/app/src/mailboxes/first-run/index.js";
@@ -90,6 +92,10 @@ export async function mountStage(opts: {
   factor?: FirstRunSlots["factor"];
   /** The language the stage speaks (default English). */
   locale?: "en" | "de";
+  /** Optional locale controls exposed by the host. */
+  language?: HostLanguage;
+  /** The consent row's live answer over the default (the live read answered). */
+  consent?: { onboardingKnown?: boolean };
   /** What the account stored of the window, only where something is stored. */
   screening?: FirstRunGround["screening"];
   /** The account's own facts (default: setup never left). */
@@ -133,6 +139,7 @@ export async function mountStage(opts: {
     scope: "acct-1",
     address,
     places: { ohbox: { id: "ohbox", body: "ohbox", rail: null, panes: { kind: "wide", Wide: opts.behind ?? (() => null) } } },
+    language: opts.language,
     stages: {
       firstRun: firstRunStage({
         factor: opts.factor ?? factorButtons({ asks: [] as never[] }),
@@ -157,7 +164,14 @@ export async function mountStage(opts: {
         messages={(opts.locale === "de" ? DE : { ...WORDS, ...frame, ...screener }) as never}
         timeZone="UTC"
       >
-        <Frame host={host} />
+        {/* The live consent read as the mail ground provides it: the frame reads whether setup was ever left. */}
+        <ConsentContext.Provider
+          value={{
+            onboardingKnown: opts.consent?.onboardingKnown ?? true,
+            onboardingCompletedAt: first.account.onboardingCompletedAt } as never}
+        >
+          <Frame host={host} />
+        </ConsentContext.Provider>
       </TextProvider>,
     ));
   });

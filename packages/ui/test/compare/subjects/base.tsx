@@ -273,8 +273,8 @@ const slot: KitSubject[] = [
 const ME = "Mila Brunner";
 /* The sheet's fields take typing; a field without a handler is the kit's read-only one. */
 const typed = () => {};
-/** What a part of a page before the app stands on: the ground on paper; ohmarchy's page is a window in the sheet's tone. */
-const onPage = (look: Look): "ground" | "sheet" => (look.face === "ohmarchy" ? "sheet" : "ground");
+/** What a part of a page before the app stands on: the ground on paper; mono's page is a window in the sheet's tone. */
+const onPage = (look: Look): "ground" | "sheet" => (look.face === "mono" ? "sheet" : "ground");
 const MASKED_FIELD_SAMPLE = "xxxxxxxxxxxxxxxx";
 
 const field: KitSubject[] = [
@@ -339,7 +339,7 @@ const field: KitSubject[] = [
   },
   /*
    * A plain mailbox's servers in the setup, as a page before the app holds them: a field on a page is the soft
-   * white on paper and the soft sheet's tone in ohmarchy (the page says so; here the stage does). Under a finger
+   * white on paper and the soft sheet's tone in mono (the page says so; here the stage does). Under a finger
    * the form carries its one switch.
    */
   {
@@ -350,7 +350,7 @@ const field: KitSubject[] = [
       <div
         style={
           {
-            "--oh-field-ground": face === "ohmarchy" ? "var(--soft-sheet)" : "var(--soft)",
+            "--oh-field-ground": face === "mono" ? "var(--soft-sheet)" : "var(--soft)",
           } as React.CSSProperties
         }
       >
@@ -650,7 +650,7 @@ const rest: KitSubject[] = [
   {
     key: "JumpBack/end",
     target: ".oh-jumpback",
-    /* In paper the reading column's sheet lies behind it; in ohmarchy the ground. */
+    /* In paper the reading column's sheet lies behind it; in mono the ground. */
     on: (look) => (look.face === "paper" ? "sheet" : "ground"),
     render: () => (
       <div style={{ position: "relative", width: 96, height: 96 }}>
@@ -1094,8 +1094,8 @@ const feedback: KitSubject[] = [
   {
     key: "NoticeSlot/several",
     place: "block",
-    /* On a foldable and in ohmarchy the notices stand over the reading column's sheet. */
-    on: (look) => (look.device !== "desktop" || look.face === "ohmarchy" ? "sheet" : "ground"),
+    /* On a foldable and in mono the notices stand over the reading column's sheet. */
+    on: (look) => (look.device !== "desktop" || look.face === "mono" ? "sheet" : "ground"),
     render: (look) => slotOf(look, false),
   },
   {
@@ -1243,7 +1243,7 @@ const pages: KitSubject[] = [
     key: "Page/refused",
     place: "window",
     target: ".oh-page",
-    /* The stage is the frame's: it centres ohmarchy's window, and keeps the window's edge around it on a folding phone. */
+    /* The stage is the frame's: it centres mono's window, and keeps the window's edge around it on a folding phone. */
     render: ({ face, device }) => (
       <div
         style={{
@@ -1251,7 +1251,7 @@ const pages: KitSubject[] = [
           height: "100vh",
           display: "grid",
           placeItems: "center",
-          padding: face === "ohmarchy" && device !== "desktop" && device !== "phone" ? "var(--edge)" : 0,
+          padding: face === "mono" && device !== "desktop" && device !== "phone" ? "var(--edge)" : 0,
         }}
       >
         <Page
@@ -1282,11 +1282,9 @@ const pages: KitSubject[] = [
     /* The app's own screen: its ground is the window's canvas. */
     on: "screen",
     target: ".oh-opening",
-    /* Ohmarchy's window stands inside the screen's edge: the frame's, drawn here by what holds the part. */
+    /* Mono's window stands inside the screen's edge: the frame's, drawn here by what holds the part. */
     render: ({ face }) => (
-      <div
-        style={{ boxSizing: "border-box", height: "100vh", padding: face === "ohmarchy" ? "var(--edge)" : 0 }}
-      >
+      <div style={{ boxSizing: "border-box", height: "100vh", padding: face === "mono" ? "var(--edge)" : 0 }}>
         <Opening kind="window" status={{ label: "Updating your local mail store", count: "3 of 7" }} />
       </div>
     ),

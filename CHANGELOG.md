@@ -21,6 +21,60 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.0] — 2026-12-03
+
+### One mailbox action opens every provider
+
+Settings now has one mailbox action. Add a mailbox opens the same provider choice used during setup, with Google and Microsoft sign-in first and their app-password options alongside the existing iCloud and IMAP paths.
+
+### Answer one occurrence of a recurring invitation
+
+Recurring invitations now offer This event as well as All events when the provider can answer one occurrence, including a moved occurrence. The selected answer is sent to that occurrence and remains there after calendar sync.
+
+### Ask me again for a sender
+
+Ask me again clears a sender's let-in, News, Receipts, Screened out, or Spam decision and returns only that sender's letters inside the current Screener window to Waiting. Older letters already outside that window stay filed. The choice is available from sender actions on desktop, web, and phone, plus the selection-bar batch menu, with one Undo restoring the prior filing.
+
+### Gmail connects with an App Password first; Sign in with Google is on paid plans
+
+On ohmail Cloud, Sign in with Google for Gmail and Google Workspace is part of the paid plans, and the App Password stays the recommended way for everyone. A trial account sees Sign in with Google, greyed out, with the way to upgrade. Mailboxes already connected with Google keep working. When Google refuses an App Password on a work or school account, ohmail now says that its administrator may allow only Sign in with Google, or has turned App Passwords off, instead of a generic refusal.
+
+A server you run yourself can offer Sign in with Google for Gmail with its own Google Cloud project: set `OHCAL_GOOGLE_CLIENT_ID`, `OHCAL_GOOGLE_CLIENT_SECRET` and `OHMAIL_GOOGLE_MAIL=1` ([self-host guide](docs/self-host/README.md#use-your-own-google-cloud-project)). It is not limited by plan there.
+
+### Language choice stays out of setup content
+
+The English and German choice now stands quietly at the end of the top line on signup, sign-in and a new account's first setup, with the current language underlined. It never covers a heading or the steps, takes no room from the page, and stays out of later setup runs and the sent-mail review.
+
+### Mailbox filing recovers after a server renumbers a folder
+
+Pending filing moves now recover when a mail server changes folder identifiers or completes the move before ohmail records it. The Mailboxes settings pane also has a clearer loading state and mailbox status actions.
+
+### The second look is called mono, with its own colour palettes
+
+The tiling, keyboard-first look is now called mono. A device or account that chose it before keeps it, with no change on screen. While mono is on, Settings › General shows a row of palettes under the looks: Standard and more than twenty others, such as Everforest, Gruvbox, Nord and Rosé Pine. A choice applies at once and is kept on this device. On the desktop app running on Omarchy, mono follows your system theme, and only there does the setting say so.
+
+### Existing provider Junk mail keeps its Spam placement
+
+Mail already known to ohmail that appears in a provider's Junk or Spam folder uses ohmail's Spam placement without resurrecting deleted mail or assigning the provider's raw folder name
+
+### Set the name people see on outgoing mail
+
+Settings now lets you set a sender name for each connected mailbox on the web and desktop apps. The phone app in standalone mode offers the same per-mailbox control. Messages sent without a name keep using the mailbox address alone.
+
+### Writing and sending in the conversation, with Undo send
+
+A reply is now written at the foot of the conversation, which scrolls above it. The editor starts at six lines, grows with what you write up to about 40% of the column and then scrolls inside, and Expand gives it the column for a long message. It has no frame. Change recipients opens From, To, Cc, Bcc and Subject; the signature is one quiet line with Edit; the quoted history is shown by its name. In a short window and on the phone the reply carries its own Send, and a press in the conversation puts it aside as one line with its text kept. A new message uses the same editor, with Cc Bcc opened only when you use them and the subject as a line of its own.
+
+When you press Send, your text becomes the message at the end of the conversation. It says Sending with Undo for five seconds, then Sent with the time. Undo, or `z`, takes the message back with nothing sent and your text is in the editor again. A message that was not sent, waits offline, or could not be confirmed says so on the message itself, with Try again and Edit. Nothing about a send appears in the sidebar any more.
+
+A message is sent once. If you reload or close ohmail during the five seconds, the message is kept. When ohmail starts again within ten minutes it is sent then. After longer than that it is not sent by itself: ohmail says that a message was not sent and offers Send, Edit and Discard for it. Leaving the page sends it right away where the browser allows it, and signing out sends a message that still waits, in that tab or in another one, before it signs you out. A message held like this says on itself that it waits for your choice. An update does not restart ohmail while a message still waits to go. Undo also has the server refuse that message, so a copy of it waiting in another window is not sent either.
+
+In News and Receipts the action bar acts on the message at the reading line. That message carries a marker on its edge and the list selection follows it. A press on a message makes it the action bar's until you scroll again.
+
+The price of a draft is shown beside Draft reply only while the pointer or the keys are on it and while it is drafting, and German says Credits. A message whose full text is still loading shows what is already there in a quieter tone with one line under it. The edge under a conversation's heading is drawn only once the conversation has scrolled under it.
+
+Web, desktop and phone.
+
 ## [2.0.24] — 2026-12-02
 
 ### First-run setup recovers from a slow start
@@ -22207,7 +22261,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.0.24...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.0
 [2.0.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.24
 [2.0.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.23
 [2.0.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.22

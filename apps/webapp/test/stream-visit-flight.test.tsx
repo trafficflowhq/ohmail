@@ -389,7 +389,7 @@ it("a key step onto a snippet earns no live glance until the next wheel lifts it
 it.each([
   ["News", "reads"],
   ["Receipts", "receipts"],
-] as const)("%s Later files the addressed card after scrolling to another", async (place, route) => {
+] as const)("%s Later files the card at the reading line after scrolling on from an addressed one", async (place, route) => {
   const v = visit(place);
   fireEvent.click(v.heading("r0"));
   fireEvent.click(v.heading("r1"));
@@ -402,8 +402,9 @@ it.each([
   await act(async () => {
     fireEvent.click(within(toolbar).getByRole("button", { name: "Later" }));
   });
+  // The panel stays where it is and acts on the card the stream has moved to; the address still names r0.
   expect(v.mail.mutations.filter((mutation) => mutation.kind === "triage_set")).toEqual([
-    expect.objectContaining({ messageId: "r0", state: "reply_later" }),
+    expect.objectContaining({ messageId: "r4", state: "reply_later" }),
   ]);
 });
 

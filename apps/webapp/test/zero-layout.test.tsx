@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * THE ZERO LAYOUT'S OWN CONTRACT (OHMARCHY-PLAN §3b, the §12 ladder) — the pieces the
+ * THE ZERO LAYOUT'S OWN CONTRACT (MONO-PLAN §3b, the §12 ladder) — the pieces the
  * walkthrough runs do not pin by name:
  *
  *  · `w` cycles classic ⇄ zero through the ONE provider (stamp + `ohmail.layout`), and the

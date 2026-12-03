@@ -114,6 +114,74 @@ describe.skipIf(!PG_UP)("decisions route the next arrival before any organizer p
     },
   );
 
+  it("deleting a sender rule can put its recent filed letters back under Waiting", async () => {
+    const w = await world();
+    const first = await w.ingest();
+    const decided = await w.press("/screener/:id", "POST", first.id, { decision: "yes" });
+    expect(decided.status).toBe(200);
+    const { createdRuleId } = await decided.json();
+    const recent = await w.ingest();
+    expect(await w.placed(recent.id)).toBe("INBOX");
+    const cleared = await w.press("/rules/:id", "DELETE", createdRuleId, {
+      release: { messageIds: [first.id, recent.id], from: "INBOX", to: GATE },
+    });
+    expect(cleared.status).toBe(204);
+    expect(await Promise.all([first.id, recent.id].map(w.placed))).toEqual([GATE, GATE]);
+  });
+
+  it("pins a sender to Waiting while Ask me again is active and restores the decision on Undo", async () => {
+    const w = await world();
+    const first = await w.ingest();
+    const decided = await w.press("/screener/:id", "POST", first.id, { decision: "yes" });
+    const { createdRuleId } = await decided.json();
+    const recent = await w.ingest();
+    const messageIds = [first.id, recent.id];
+    const reset = await w.press("/rules/:id", "PATCH", createdRuleId, {
+      destination: GATE, applyRetro: false,
+      release: { messageIds, from: "INBOX", to: GATE },
+    });
+    expect(reset.status).toBe(200);
+    expect(await Promise.all(messageIds.map(w.placed))).toEqual([GATE, GATE]);
+    expect((await w.ingest()).folder).toBe(GATE);
+
+    const restored = await w.press("/rules/:id", "PATCH", createdRuleId, {
+      destination: "INBOX", applyRetro: false, keepProvenance: true,
+      release: { messageIds, from: GATE, to: "INBOX" },
+    });
+    expect(restored.status).toBe(200);
+    expect(await Promise.all(messageIds.map(w.placed))).toEqual(["INBOX", "INBOX"]);
+    expect((await w.ingest()).folder).toBe("INBOX");
+  });
+
+  it.each([SCREENED, "ohmail/Quarantine"] as const)(
+    "resets a sender from %s to Waiting and restores it on Undo",
+    async (destination) => {
+      const w = await world();
+      const first = await w.ingest();
+      const decided = await w.press("/screener/:id", "POST", first.id, {
+        decision: "no", dest: destination === SCREENED ? "ohmail/Screened" : "ohmail/Quarantine",
+      });
+      const { createdRuleId } = await decided.json();
+      const recent = await w.ingest();
+      const messageIds = [first.id, recent.id];
+      expect(await Promise.all(messageIds.map(w.placed))).toEqual([destination, destination]);
+
+      const reset = await w.press("/rules/:id", "PATCH", createdRuleId, {
+        destination: GATE, applyRetro: false,
+        release: { messageIds, from: destination, to: GATE },
+      });
+      expect(reset.status).toBe(200);
+      expect(await Promise.all(messageIds.map(w.placed))).toEqual([GATE, GATE]);
+
+      const restored = await w.press("/rules/:id", "PATCH", createdRuleId, {
+        destination, applyRetro: false, keepProvenance: true,
+        release: { messageIds, from: GATE, to: destination },
+      });
+      expect(restored.status).toBe(200);
+      expect(await Promise.all(messageIds.map(w.placed))).toEqual([destination, destination]);
+    },
+  );
+
   it.each([
     ["yes", "INBOX"], ["no", SCREENED], ["yes", "ohmail/News"], ["yes", "ohmail/Receipts"],
   ])("uses the initial %s decision for the very next arrival in %s", async (decision, dest) => {

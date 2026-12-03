@@ -61,7 +61,7 @@ const doorsSheets = (): string =>
 const TODAY = [
   "packages/tokens/src/tokens.css",
   "packages/tokens/src/faces.css",
-  "packages/tokens/src/ohmarchy.css",
+  "packages/tokens/src/mono.css",
   ...sheetsUnder("packages/ui/src", (name) => name === "base"),
   "apps/webapp/app/app.css",
   "apps/webapp/app/zero-layout.css",
@@ -84,7 +84,7 @@ const ROOMS: readonly [Room, Room, Room] = [
 const WHOLE: readonly Room[] = [ROOMS[2], { name: "foldl", width: 841, height: 673, pointer: "coarse" }];
 
 /** A door's markup at a room, in a language, with the attributes its stage stamped on the root. */
-type Look = { face: "paper" | "ohmarchy"; scheme: "light" | "dark" };
+type Look = { face: "paper" | "mono"; scheme: "light" | "dark" };
 const PAPER: Look = { face: "paper", scheme: "light" };
 
 async function drawn(
@@ -507,8 +507,8 @@ describe("a second button and the setup's command have a ground of their own", (
   const LOOKS: readonly Look[] = [
     PAPER,
     { face: "paper", scheme: "dark" },
-    { face: "ohmarchy", scheme: "light" },
-    { face: "ohmarchy", scheme: "dark" },
+    { face: "mono", scheme: "light" },
+    { face: "mono", scheme: "dark" },
   ];
   /**
    * Every second button a page draws (the kit's kind `two`), and the setup's command block: its ground, the ground it

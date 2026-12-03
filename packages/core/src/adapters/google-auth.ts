@@ -18,18 +18,38 @@ export function isGoogleMailHost(host: string | null | undefined): boolean {
   return GOOGLE_MAIL_HOSTS.has(host.trim().toLowerCase().replace(/\.$/, ""));
 }
 
-/** The four refusals, in no order. `invalid` is the fallback: any other Google NO to a login. */
-export const GOOGLE_AUTH_HINTS = ["app_password_required", "web_login", "imap_disabled", "invalid"] as const;
+/**
+ * The refusals, in no order. `invalid` is the fallback: any other Google NO to a login.
+ * `workspace_blocked`: an App Password refused on a work or school domain. Google names no code for
+ * an administrator who allows only "Sign in with Google" for mail apps, or who turned App Passwords
+ * off; a 16-letter App Password refused on such a domain is that case far more often than a typo.
+ */
+export const GOOGLE_AUTH_HINTS = ["app_password_required", "web_login", "imap_disabled", "invalid", "workspace_blocked"] as const;
 export type GoogleAuthHint = (typeof GOOGLE_AUTH_HINTS)[number];
 
 /** Codes that say "the login itself was refused"; anything else named (THROTTLED, …) is not ours to word. */
 const LOGIN_REFUSED_CODES: ReadonlySet<string> = new Set(["", "ALERT", "WEBALERT", "AUTHENTICATIONFAILED", "AUTHORIZATIONFAILED"]);
 
+/** Google's own consumer domains: everything else on Google's hosts is a Workspace domain. */
+const CONSUMER_DOMAINS: ReadonlySet<string> = new Set(["gmail.com", "googlemail.com"]);
+
+/** Did this login present an App Password (16 letters, spaces ignored) for a Workspace address? */
+function workspaceAppPassword(login: { user?: string; pass?: string } | undefined): boolean {
+  if (!login || typeof login.user !== "string" || typeof login.pass !== "string") return false;
+  const at = login.user.lastIndexOf("@");
+  if (at < 0) return false;
+  const domain = login.user.slice(at + 1).trim().toLowerCase().replace(/\.$/, "");
+  return domain.length > 0 && !CONSUMER_DOMAINS.has(domain) && /^[A-Za-z]{16}$/.test(login.pass.replace(/\s+/g, ""));
+}
+
 /**
  * The hint for a refused sign-in on a Google host, or `null`. Walks `cause` to the first error that
  * carries imapflow's `authenticationFailed`, then reads its `serverResponseCode` and `responseText`.
+ * `login`, when given, lets a refused App Password on a Workspace address read as `workspace_blocked`.
  */
-export function googleAuthHint(err: unknown, host: string | null | undefined): GoogleAuthHint | null {
+export function googleAuthHint(
+  err: unknown, host: string | null | undefined, login?: { user?: string; pass?: string },
+): GoogleAuthHint | null {
   if (!isGoogleMailHost(host)) return null;
   let refused: Record<string, unknown> | null = null;
   for (let e: unknown = err, hops = 0; e !== null && typeof e === "object" && hops < 8; hops++) {
@@ -44,8 +64,8 @@ export function googleAuthHint(err: unknown, host: string | null | undefined): G
     return "imap_disabled";
   }
   if (code === "WEBALERT" || /\bweb\s*browser\b|\bweb\s+login\b/i.test(text)) return "web_login";
-  if (/application-specific\s+password|\bapp\s+password\b/i.test(text)) return "app_password_required";
-  return "invalid";
+  const hint = /application-specific\s+password|\bapp\s+password\b/i.test(text) ? "app_password_required" : "invalid";
+  return workspaceAppPassword(login) ? "workspace_blocked" : hint;
 }
 
 /**

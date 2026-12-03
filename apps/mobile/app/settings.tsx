@@ -97,6 +97,7 @@ import { AutoActPanel, readsOnly } from "../src/ui/AutoActPanel";
 import { AutoFiledPanel } from "../src/ui/AutoFiledPanel";
 import { ImpersonationFilingPanel } from "../src/ui/ImpersonationFilingPanel";
 import { IMAGE_QUALITY_LEVELS, type ImageQualityLevel } from "../src/compose/attach";
+import { MONO_PALETTES } from "@ohmail/tokens/mono-palettes";
 
 /** The dial's four names, read at render so they follow the app's language. */
 function pictureQualityLabel(level: ImageQualityLevel): string {
@@ -195,7 +196,7 @@ function SettingsBody({ inPane, section, mailbox, returnTo }: {
   const profileId = session && !session.standalone ? session.profile.id : null;
   const accessOfProfile = useCallback(() => (profileId ? accessFeedFor(profileId) : null), [profileId]);
   const access = useSyncExternalStore(onAccessFeed, accessOfProfile, accessOfProfile)?.answer;
-  const { themePref, setTheme, facePin, pinLook, pictureQuality, setPictureQuality } = usePrefs();
+  const { themePref, setTheme, facePin, pinLook, palette, setPalette, pictureQuality, setPictureQuality } = usePrefs();
   const wake = useWake();
   const notificationsOff = useSyncExternalStore(onOrganizerState, organizerNotificationsOffSaid, organizerNotificationsOffSaid);
   /*
@@ -265,6 +266,8 @@ function SettingsBody({ inPane, section, mailbox, returnTo }: {
             accountKnown={w.face.known}
             pending={w.face.pending}
             setPin={pinLook}
+            palette={palette}
+            setPalette={setPalette}
             applyAll={w.face.applyAll}
             standalone={w.standalone}
           />
@@ -475,7 +478,7 @@ function SettingsBody({ inPane, section, mailbox, returnTo }: {
   const phoneMenu = theme.mail && !inPane && !selected &&
     scaffoldPlan(posture, Platform.OS === "ios" ? "ios" : "android").nav === "dock";
   const format = new Intl.NumberFormat(locale).format;
-  const face = theme.face === "ohmarchy" ? words.faceOhmarchy : words.facePaper;
+  const face = theme.face === "mono" ? words.faceMono : words.facePaper;
   const mode = { system: words.themeAuto, light: words.themeLight, dark: words.themeDark }[themePref];
   const storage = access?.metered ? access.storage : undefined;
   const storageLevel = storage ? storageLevelOf(storage) : null;
@@ -660,13 +663,13 @@ function DiagnosticPanel() {
 }
 
 /**
- * The face and its two scopes — the phone's half of OHMARCHY-PLAN.md §3a.
+ * The face and its two scopes — the phone's half of MONO-PLAN.md §3a.
  * Signed in, the segmented control writes the account, as on the web and the
  * desktop (`face-scope.ts`'s `choose`); on the standalone door or with nothing
  * connected it is the device pin. The quiet line, "apply on all devices",
  * PATCHes the account (`{themeFace}` alone), adopts the echo and clears the pin. Apply-all is withheld, not disabled, when
  * nothing is connected, on the standalone door, or the face is not yet read ({@link World.face.known}):
- * pressing while unknown would PATCH paper over a real ohmarchy (the webapp
+ * pressing while unknown would PATCH paper over a real mono (the webapp
  * gates on `themeFaceKnown` too). A refused write leaves the real face shown.
  */
 /**
@@ -1281,6 +1284,8 @@ function FacePanel({
   accountKnown,
   pending,
   setPin,
+  palette,
+  setPalette,
   applyAll,
   standalone,
 }: {
@@ -1289,6 +1294,8 @@ function FacePanel({
   accountKnown: boolean;
   pending: boolean;
   setPin: (face: FaceName) => void;
+  palette: string | null;
+  setPalette: (palette: string | null) => void;
   applyAll: (face: FaceName) => Promise<boolean>;
   /** A phone on its own keeps its look to itself (#421): nothing leaves it, so no "all devices". */
   standalone: boolean;
@@ -1331,8 +1338,8 @@ function FacePanel({
       <View style={{ paddingTop: mailSize.inset, gap: mailSize.inset + mailSize.rowInset }}>
         {([
           { value: "paper", label: Copy.facePaper },
-          { value: "ohmarchy", label: Copy.faceOhmarchy, detail: Copy.settingsLookFollowsOmarchy },
-        ] as const).map(({ value, label, ...tile }) => (
+          { value: "mono", label: Copy.faceMono },
+        ] as const).map(({ value, label }) => (
           <Tap key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={sayScope}
             accessibilityState={{ selected: value === face }} disabled={pending}
             onPress={() => {
@@ -1347,17 +1354,54 @@ function FacePanel({
               padding: mailSize.inset, borderRadius: theme.radius.row, borderWidth: 2,
               backgroundColor: theme.c.tint2, borderColor: value === face ? theme.c.ink : "transparent",
             }}>
-            <SettingsLookPreview face={value} />
+            <SettingsLookPreview face={value} palette={palette} />
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: mailSize.inset,
               paddingHorizontal: mailSize.rowInset, paddingTop: mailSize.inset }}>
               <Txt variant="bodyMedium"><HeadingEnd variant="caption">{label}</HeadingEnd></Txt>
-              {"detail" in tile ? <Txt variant="caption" tone="ink2">{tile.detail}</Txt> : null}
             </View>
           </Tap>
         ))}
       </View>
+      {face === "mono" ? <PaletteRow palette={palette} setPalette={setPalette} /> : null}
       {failed ? <Txt variant="caption" tone="ink2" accessibilityLiveRegion="polite">{Copy.faceFailed}</Txt> : null}
     </>
+  );
+}
+
+/**
+ * mono's palettes, as web and desktop offer them under the looks while mono is worn: the chosen one named, then one
+ * row of swatches, each filled with its palette's panel and carrying its accent, the chosen one ringed. A choice
+ * applies at once and is kept on this device. The swatches are drawn in the scheme the phone shows, so each shows
+ * what choosing it paints.
+ */
+function PaletteRow({ palette, setPalette }: { palette: string | null; setPalette: (palette: string | null) => void }) {
+  const theme = useTheme();
+  const chosen = MONO_PALETTES.find((choice) => choice.slug === palette) ?? MONO_PALETTES[0]!;
+  return (
+    <View style={{ paddingTop: mailSize.inset, gap: mailSize.inset }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+        <Txt variant="bodyMedium">{Copy.palette}</Txt>
+        <Txt variant="caption" tone="ink2">{chosen.name ?? Copy.paletteStandard}</Txt>
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel={Copy.paletteChoice}
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: mailSize.inset }}>
+        {MONO_PALETTES.map((choice) => {
+          const checked = choice.slug === chosen.slug;
+          const swatch = choice[theme.scheme];
+          return (
+            <Tap key={choice.slug ?? ""} accessibilityRole="radio" accessibilityLabel={choice.name ?? Copy.paletteStandard}
+              accessibilityState={{ checked }} onPress={() => { if (!checked) setPalette(choice.slug); }}
+              style={{
+                width: mailSize.action, height: mailSize.action, borderRadius: theme.radius.row,
+                borderWidth: checked ? 2 : 1, borderColor: checked ? theme.c.ink : theme.c.hair,
+                backgroundColor: swatch.panel, justifyContent: "flex-end", alignItems: "flex-end", padding: mailSize.rowInset,
+              }}>
+              <View style={{ width: mailSize.dot, height: mailSize.dot, backgroundColor: swatch.accent }} />
+            </Tap>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 

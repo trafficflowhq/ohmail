@@ -32,6 +32,14 @@ afterEach(() => {
 });
 
 describe("the list", () => {
+  it("uses the mailbox row skeleton while the first read is outstanding", async () => {
+    const pane = fakePane({ list: [new Promise(() => {})], allowance: [ALLOWED] });
+    drawPane(pane.wire);
+    await settle();
+    expect(document.querySelector(".oh-rowsshape")).toBeTruthy();
+    expect(screen.queryByText(M.loading)).toBeNull();
+  });
+
   it("asks for counts once as the pane opens; the tick never asks for them", async () => {
     const pane = fakePane({
       list: [ok([row("mbx-a", A, { messageCount: 12 })]), ok([row("mbx-a", A)])],
@@ -250,6 +258,56 @@ describe("connecting goes to the first run's add run", () => {
     fireEvent.click(screen.getByRole("button", { name: M.connect }));
     expect(view.went).toEqual(["add"]);
     expect(pane.writes()).toEqual([]);
+  });
+
+  it("offers only Add a mailbox and Run setup again at the pane", async () => {
+    const pane = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [ALLOWED] });
+    drawPane(pane.wire, {
+      connect: fakeDoor({ ways: { microsoft: { redirect: true, device: false } } }).door,
+    });
+    await settle();
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(
+      expect.arrayContaining([M.connect, M.setupAgain]),
+    );
+    expect(screen.queryByRole("button", { name: /outlook/i })).toBeNull();
+  });
+
+  /* The row's reconnect is the one connect form: the host's confirmed-account gate reaches it through the pane. */
+  it("a reconnect by code in a row begins and shows a code only for the confirmed account", async () => {
+    const pane = fakePane({
+      list: [
+        ok([
+          row("mbx-b", B, { authKind: "oauth", provider: "microsoft", status: "error", errorCode: "auth" }),
+        ]),
+      ],
+      allowance: [ALLOWED],
+    });
+    const device = fakeDoor({ ways: { microsoft: { redirect: false, device: true } }, code: true });
+    const view = drawPane(pane.wire, { connect: device.door, deviceReady: false });
+    await settle();
+    fireEvent.click(rowButton(B));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.oauthReconnect }));
+    await settle();
+    expect(device.of("begin"), "an unconfirmed account began a code").toEqual([]);
+    expect(device.of("start")).toEqual([]);
+    view.redraw({ deviceReady: true });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.oauthReconnect }));
+    await settle();
+    expect(device.of("begin")).toHaveLength(1);
+    act(() =>
+      device.live.set({
+        kind: "shown",
+        code: "Mango",
+        openAt: "https://microsoft.com/devicelogin",
+        until: NOW + 600_000,
+      }),
+    );
+    expect(screen.getByText("Mango")).toBeTruthy();
+    view.redraw({ deviceReady: false });
+    expect(screen.queryByText("Mango"), "the code stayed up for an unconfirmed account").toBeNull();
+    expect(device.live.listeners(), "the code is still polled for an unconfirmed account").toBe(0);
   });
 
   it("Run setup again opens the run again", async () => {

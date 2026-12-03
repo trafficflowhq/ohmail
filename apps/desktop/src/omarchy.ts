@@ -120,6 +120,16 @@ export const omarchySchemeSource = {
   },
 };
 
+/**
+ * WHETHER MONO FOLLOWS THE DESKTOP THEME — true once a theme from the Omarchy system has been
+ * worn. That is the only place the "follows Omarchy" line shows, and while it holds no Mono
+ * palette is offered or painted (`MonoFollowSource` in @ohmail/ui).
+ */
+export const omarchyFollowSource = {
+  get: (): boolean => liveMode !== null,
+  subscribe: omarchySchemeSource.subscribe,
+};
+
 /** Handle one payload — from the pull or the push. Every failure keeps the standing set. */
 function handlePayload(payload: unknown): void {
   const raw = themeRawOfPayload(payload);
@@ -176,7 +186,7 @@ export async function startOmarchyFeed(): Promise<void> {
     handlePayload(await shell.invoke(OMARCHY_THEME_COMMAND));
   } catch {
     /* An older shell without the command, or a grant that dropped it: no feed, and the
-       static ohmarchy defaults stand — which is exactly what off-Omarchy looks like. */
+       static mono defaults stand — which is exactly what off-Omarchy looks like. */
   }
 }
 

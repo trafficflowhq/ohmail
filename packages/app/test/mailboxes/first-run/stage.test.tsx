@@ -20,7 +20,7 @@ import frame from "../../../messages/frame.en.json" with { type: "json" };
 import screener from "../../../messages/screener.en.json" with { type: "json" };
 import { fakeHost, NO_ENGINE } from "../../support/fake-host.js";
 import { fakeAddress, movable } from "../../support/fake-window.js";
-import { D, J, M, MARKER, O, P, WORDS, factorButtons, fakeDoor, id } from "../connect/support.js";
+import { D, J, M, MARKER, MICROSOFT, O, P, WORDS, factorButtons, fakeDoor, id } from "../connect/support.js";
 
 /**
  * THE FIRST RUN AS THE FRAME'S STAGE, over a fake host and a fake ground, driven by role and name. What it asks of the
@@ -97,6 +97,8 @@ function stage(o: {
   factor?: FirstRunSlots["factor"];
   connect?: ReturnType<typeof fakeDoor>["door"];
   calendar?: ReturnType<typeof setupPort>;
+  /** The session's account: the host confirms it when it is the scope's. */
+  account?: string | null;
 }) {
   const facts = movable(o.ground);
   const seen = { asks: [] as Parameters<NonNullable<Exclude<FirstRunSlots["factor"], typeof NONE>>>[0][] };
@@ -123,6 +125,7 @@ function stage(o: {
       : {}),
     service: "self",
     scope: "acct-1",
+    ...(o.account === undefined ? {} : { account: o.account }),
     stages: { firstRun: firstRunStage(slots) },
     address: fakeAddress(o.at ?? "#/first-run"),
   });
@@ -562,6 +565,77 @@ describe("the mailbox step is the one connect form, and the mode is the route's,
     await settle();
     expect(heading()).toContain(O.mailboxTitle);
     expect(screen.queryByLabelText(O.password)).toBeNull();
+  });
+});
+
+/**
+ * THE MICROSOFT SIGN-IN BY CODE STAYS IN SETUP. First setup, Run setup again and Add a mailbox are one way through:
+ * a code kept across a reload is offered again before the provider choice, and stays watched (the shell polls while
+ * somebody listens), on every one of the three routes, and only for the account the host has confirmed.
+ */
+describe("a sign-in by code stays on the setup stage", () => {
+  const DEVICE = { microsoft: { redirect: false, device: true } } as const;
+  const KEPT = {
+    kind: "shown",
+    code: "Mango",
+    openAt: "https://microsoft.com/devicelogin",
+    until: Date.now() + 600_000,
+  } as const;
+
+  for (const [at, rows, stays] of [
+    ["#/first-run", [], "#/first-run"],
+    ["#/first-run/again", [MAILBOX], "#/first-run/add"],
+    ["#/first-run/add", [MAILBOX], "#/first-run/add"],
+  ] as const) {
+    it(`${at}: the kept code is offered before the provider choice and stays watched`, async () => {
+      const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+      const s = stage({
+        verbs: verbs(),
+        ground: ground({ rows: [...rows] }),
+        at,
+        connect: device.door,
+        account: "acct-1",
+      });
+      await settle();
+      if (screen.queryByRole("button", { name: words(O.welcomeStart) })) press(words(O.welcomeStart));
+      await settle();
+      /* Run setup again reaches the mailbox step through its list: Start over, keep the mailbox, add one (the run's
+         own add, still on the stage). */
+      if (at === "#/first-run/again") {
+        press(words(O.restart));
+        await settle();
+        fireEvent.click(screen.getByRole("button", { name: words(O.restartKeep) }));
+        await settle();
+        fireEvent.click(screen.getByRole("button", { name: O.addMailbox }));
+        await settle();
+      }
+      expect(device.of("resume").length).toBeGreaterThan(0);
+      expect(screen.getByText("Mango")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: MICROSOFT }),
+        "the provider choice stood over the code",
+      ).toBeNull();
+      expect(device.live.listeners(), "nobody listens, so the shell stops polling").toBeGreaterThan(0);
+      expect(s.address.read(), "the code sent the person away from setup").toBe(stays);
+      act(() => device.live.set({ ...KEPT, until: KEPT.until - 5_000 }));
+      expect(screen.getByText("Mango")).toBeTruthy();
+      expect(device.of("stop")).toEqual([]);
+    });
+  }
+
+  it("an account the host has not confirmed is offered no kept code, and nothing watches it", async () => {
+    const device = fakeDoor({ ways: DEVICE, code: true, kept: KEPT });
+    stage({
+      verbs: verbs(),
+      ground: ground({ rows: [MAILBOX] }),
+      at: "#/first-run/add",
+      connect: device.door,
+      account: null,
+    });
+    await settle();
+    expect(device.of("resume")).toEqual([]);
+    expect(screen.queryByText("Mango")).toBeNull();
+    expect(device.live.listeners()).toBe(0);
   });
 });
 

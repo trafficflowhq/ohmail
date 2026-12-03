@@ -38,9 +38,9 @@
   --unread-wash: oklch(0.955 0.022 42);
   --mark-read: .46;
   --mark-mine: .66;
-  /* the warning ink ("stop and read"): the face's --danger where it has one (ohmarchy), else
+  /* the warning ink ("stop and read"): the face's --danger where it has one (mono), else
      paper's red, taken 15% toward body ink so it reads at least 4.5:1 on canvas, panel and float
-     in every theme (ohmarchy light's --danger alone reads 4.07 on its canvas). */
+     in every theme (mono light's --danger alone reads 4.07 on its canvas). */
   --danger-ink:  color-mix(in oklab, var(--danger, oklch(0.50 0.15 28)) 85%, var(--ink));
   /* tag hues — muted, warm-adjacent, never candy.
      The first three are the prototype's, named after the tags it demonstrated

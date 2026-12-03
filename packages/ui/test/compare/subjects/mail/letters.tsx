@@ -123,7 +123,7 @@ const LEDGER = [
 ].join("\n");
 
 /** How tall the reference's letter stands in each face. */
-const HEIGHT = { paper: 422, ohmarchy: 336 };
+const HEIGHT = { paper: 422, mono: 336 };
 
 /*
  * The letter itself is the app's: the document it hands the frame. Staged as the sheet makes its example

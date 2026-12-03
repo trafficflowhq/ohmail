@@ -42,7 +42,7 @@ export const NOTICE_RANK = {
   away: 82,
   noMail: 83,
   signInCopies: 84,
-  ohmarchy: 85,
+  mono: 85,
   caughtUp: 86,
   demo: 87, // *
   sending: 89, // *

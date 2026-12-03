@@ -6,8 +6,16 @@ import { createHash } from "node:crypto";
 
 const sha256 = (/** @type {string} */ text) => createHash("sha256").update(text).digest("hex");
 
+/**
+ * The name a reference gives each face of the product. The reference is a pinned capture of the sheet and
+ * keeps that capture's look name: mono's looks stay `ohmarchy-…` in every key, file and row here.
+ */
+export const REFERENCE_FACE = /** @type {const} */ ({ paper: "paper", mono: "ohmarchy" });
+/** The product's face a reference's look name stands for. @param {string} named */
+export const faceOf = (named) => (named === REFERENCE_FACE.mono ? "mono" : named);
+
 /** Every look a state can be drawn in, as `<face>-<scheme>-<device>`: two faces, two schemes, four sizes. */
-export const LOOKS = ["paper", "ohmarchy"].flatMap((face) =>
+export const LOOKS = Object.values(REFERENCE_FACE).flatMap((face) =>
   ["light", "dark"].flatMap((scheme) =>
     ["desktop", "phone", "fold", "foldl"].map((device) => `${face}-${scheme}-${device}`),
   ),

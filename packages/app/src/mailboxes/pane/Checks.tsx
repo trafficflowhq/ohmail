@@ -120,7 +120,7 @@ function Filings(props: RowProps): ReactNode {
   };
   return (
     <>
-      <h3 className="oh-text" ref={heading} tabIndex={-1}>
+      <h3 className="oh-text mbx-filings-title" ref={heading} tabIndex={-1}>
         {t("title", { mailbox: m.displayName?.trim() || displayAddress(m.address) })}
       </h3>
       {filings.read.k === "unread" && f ? (

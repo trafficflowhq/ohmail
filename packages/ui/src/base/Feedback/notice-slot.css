@@ -33,7 +33,7 @@
     --oh-menu-max: 380px;
     --oh-menu-width: auto;
   }
-  :root[data-face="ohmarchy"] .oh-button.oh-noticeslot-more {
+  :root[data-face="mono"] .oh-button.oh-noticeslot-more {
     --oh-noticeslot-pad: 0 var(--s2);
   }
   :root[data-touch="1"] .oh-button.oh-noticeslot-more {

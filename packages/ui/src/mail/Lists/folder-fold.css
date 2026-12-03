@@ -144,13 +144,13 @@
     color: var(--ink2);
   }
 
-  :root[data-face="ohmarchy"] .oh-folderfold {
+  :root[data-face="mono"] .oh-folderfold {
     --oh-folderfold-lead: var(--s3);
     --oh-folderfold-at: calc(var(--s4) + var(--s2));
     --oh-folderfold-none: calc(var(--s4) + var(--s2) + 28px);
   }
 
-  :root[data-face="ohmarchy"] .oh-folderfold-find {
+  :root[data-face="mono"] .oh-folderfold-find {
     gap: var(--s2);
   }
 }

@@ -407,8 +407,8 @@
     "since": "2026-11-17"
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=approve",
-    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&scheme=dark&screen=approve",
+    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -430,8 +430,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=authorize",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&scheme=dark&screen=authorize",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -445,8 +445,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=deleteaccount",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left. The privacy policy is a button that opens the policy's page; the reference stubs it as a slot that opens a menu, which a page must not claim.",
+    "key": "face=mono&scheme=dark&screen=deleteaccount",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left. The privacy policy is a button that opens the policy's page; the reference stubs it as a slot that opens a menu, which a page must not claim.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -464,7 +464,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=invite",
+    "key": "face=mono&scheme=dark&screen=invite",
     "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. The invite's tag keeps the catalogue's straight apostrophe in \"You're\", which the invite's kept test reads word for word (apps/webapp/test/join-invite-screen.test.tsx); the reference sets a typographic one. It is the only difference of the page's words (read before this row was written); declared on them, its blanks, buttons and refusals are compared.",
     "since": "2026-11-15",
     "nodes": [
@@ -479,8 +479,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=linkdesktop",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&scheme=dark&screen=linkdesktop",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -494,8 +494,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=nopage",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&scheme=dark&screen=nopage",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -509,7 +509,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=serversetup",
+    "key": "face=mono&scheme=dark&screen=serversetup",
     "reason": "The page names itself at its top where the design leaves the room empty (setup.title, \"Set up your ohmail server\", as the shipped page was titled): the setup's kept test reads it (apps/webapp/test/setup-screen.test.tsx). Declared on the top's words; the sentences, the blanks and the sheet are compared.",
     "since": "2026-11-15",
     "nodes": [
@@ -520,8 +520,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=signedout",
-    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&scheme=dark&screen=signedout",
+    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -543,7 +543,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=verify",
+    "key": "face=mono&scheme=dark&screen=verify",
     "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. The page says, as its note, why a mailed link asks for the password (verify.passwordHint: only you can confirm the address, the link on its own is not enough): without it the page reads as a phishing page, and the confirmation's kept test holds the sentence (apps/webapp/test/email-verification.test.ts); the reference has no note. Declared on the page's words; its blanks, buttons and refusals are compared. The password blank keeps its shipped name, \"Your password\" (verify.passwordLabel), said to a screen reader only: the kept sign-up run finds the blank by it, exactly (apps/webapp/test/signup-journey.e2e.test.ts); the reference names it \"Password\".",
     "since": "2026-11-15",
     "nodes": [
@@ -566,8 +566,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=wall",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left. The wall's ways out are a list whose items each hold their press, as a list must; the reference's list holds its buttons with no item. The self-host guide stands under the ways, as the shipped wall offers it; the reference has none.",
+    "key": "face=mono&scheme=dark&screen=wall",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left. The wall's ways out are a list whose items each hold their press, as a list must; the reference's list holds its buttons with no item. The self-host guide stands under the ways, as the shipped wall offers it; the reference has none.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -597,8 +597,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=approve",
-    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&screen=approve",
+    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -620,8 +620,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=authorize",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&screen=authorize",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -635,8 +635,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=deleteaccount",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left. The privacy policy is a button that opens the policy's page; the reference stubs it as a slot that opens a menu, which a page must not claim.",
+    "key": "face=mono&screen=deleteaccount",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left. The privacy policy is a button that opens the policy's page; the reference stubs it as a slot that opens a menu, which a page must not claim.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -654,7 +654,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=invite",
+    "key": "face=mono&screen=invite",
     "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. The invite's tag keeps the catalogue's straight apostrophe in \"You're\", which the invite's kept test reads word for word (apps/webapp/test/join-invite-screen.test.tsx); the reference sets a typographic one. It is the only difference of the page's words (read before this row was written); declared on them, its blanks, buttons and refusals are compared.",
     "since": "2026-11-15",
     "nodes": [
@@ -669,8 +669,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=linkdesktop",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&screen=linkdesktop",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -684,8 +684,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=nopage",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&screen=nopage",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -699,7 +699,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=serversetup",
+    "key": "face=mono&screen=serversetup",
     "reason": "The page names itself at its top where the design leaves the room empty (setup.title, \"Set up your ohmail server\", as the shipped page was titled): the setup's kept test reads it (apps/webapp/test/setup-screen.test.tsx). Declared on the top's words; the sentences, the blanks and the sheet are compared.",
     "since": "2026-11-15",
     "nodes": [
@@ -710,8 +710,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=signedout",
-    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left.",
+    "key": "face=mono&screen=signedout",
+    "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -733,7 +733,7 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=verify",
+    "key": "face=mono&screen=verify",
     "reason": "The small \"oh.\" a page opened cold carries where a way back would stand (decided by the inbox's recommendation); the reference has no picture of it yet and the studio is asked to draw it. The page says, as its note, why a mailed link asks for the password (verify.passwordHint: only you can confirm the address, the link on its own is not enough): without it the page reads as a phishing page, and the confirmation's kept test holds the sentence (apps/webapp/test/email-verification.test.ts); the reference has no note. Declared on the page's words; its blanks, buttons and refusals are compared. The password blank keeps its shipped name, \"Your password\" (verify.passwordLabel), said to a screen reader only: the kept sign-up run finds the blank by it, exactly (apps/webapp/test/signup-journey.e2e.test.ts); the reference names it \"Password\".",
     "since": "2026-11-15",
     "nodes": [
@@ -756,8 +756,8 @@
     ]
   },
   {
-    "key": "face=ohmarchy&screen=wall",
-    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (ohmarchy prints the keys); the buttons after it stand a hint's width further left. The wall's ways out are a list whose items each hold their press, as a list must; the reference's list holds its buttons with no item. The self-host guide stands under the ways, as the shipped wall offers it; the reference has none.",
+    "key": "face=mono&screen=wall",
+    "reason": "No key hint on a page without a field: Enter presses only the button that has the keys there, so the page prints no Enter on its one act (mono prints the keys); the buttons after it stand a hint's width further left. The wall's ways out are a list whose items each hold their press, as a list must; the reference's list holds its buttons with no item. The self-host guide stands under the ways, as the shipped wall offers it; the reference has none.",
     "since": "2026-11-15",
     "nodes": [
       {
@@ -2002,7 +2002,7 @@
     "since": "2026-11-17"
   },
   {
-    "key": "face=ohmarchy&screen=servers",
+    "key": "face=mono&screen=servers",
     "reason": "On a larger screen the reference stands Settings' own list beside the list of servers; the door's page draws the list alone, since the servers are the device's and stand where no account is open (ruled). The list stands on the door's page, before any mailbox is open: its way back is the arrow with its name where the reference writes the place it returns to (Ohbox), since Back goes to the open mailbox, opens one this phone can, or goes to the first screen; a paired computer or server is named by its address, which is what the door is told of it; under the open session no letters are counted, since the door's page holds no mail under the shell; a refusal says the detail native gave in its place, which the reference's sentence leaves out; and Stop and remove asks in the kit's dialog, its verb first and the safe answer where the keys land, where the reference draws the safe answer first.",
     "since": "2026-11-17"
   },
@@ -2012,7 +2012,7 @@
     "since": "2026-11-17"
   },
   {
-    "key": "face=ohmarchy&scheme=dark&screen=servers",
+    "key": "face=mono&scheme=dark&screen=servers",
     "reason": "On a larger screen the reference stands Settings' own list beside the list of servers; the door's page draws the list alone, since the servers are the device's and stand where no account is open (ruled). The list stands on the door's page, before any mailbox is open: its way back is the arrow with its name where the reference writes the place it returns to (Ohbox), since Back goes to the open mailbox, opens one this phone can, or goes to the first screen; a paired computer or server is named by its address, which is what the door is told of it; under the open session no letters are counted, since the door's page holds no mail under the shell; a refusal says the detail native gave in its place, which the reference's sentence leaves out; and Stop and remove asks in the kit's dialog, its verb first and the safe answer where the keys land, where the reference draws the safe answer first.",
     "since": "2026-11-17"
   },
@@ -3632,7 +3632,7 @@
   ]
  },
  {
-  "key": "face=ohmarchy&hold=1&open=ben-kiln&screen=ohbox",
+  "key": "face=mono&hold=1&open=ben-kiln&screen=ohbox",
   "reason": "a row is an option in a named listbox, named 'Sender: Subject' and saying its state in its description (what the shipped row says to a screen reader), where the simulator draws a list of buttons; the states page's people keep their first names where the reference's full names meet the push gate's guard list; the head's doorbell and Mark all read keep the shipped accessible names, the count in the name; the list's menu is named 'Ohbox actions'; the row's menu and the selection bar are the kit's one menu and panel: key hints as the product's key table writes them, the count named as the control that clears the pick; the rail, the landmarks, the mail/calendar switch, the palette and the scheme control are the frame's and cal-views' (today's fed rail names its landmark Main and a counted entry 'Ohbox 5'); the reading column, its blank and the agenda under it are the reader's and cal-views'; the column handle ('List width') is today's columns' and says its width, which the reference's draws none of",
   "since": "2026-11-15",
   "nodes": [
@@ -3828,7 +3828,7 @@
   ]
  },
  {
-  "key": "face=ohmarchy&hold=1&open=ben-kiln&scheme=dark&screen=ohbox",
+  "key": "face=mono&hold=1&open=ben-kiln&scheme=dark&screen=ohbox",
   "reason": "a row is an option in a named listbox, named 'Sender: Subject' and saying its state in its description (what the shipped row says to a screen reader), where the simulator draws a list of buttons; the states page's people keep their first names where the reference's full names meet the push gate's guard list; the head's doorbell and Mark all read keep the shipped accessible names, the count in the name; the list's menu is named 'Ohbox actions'; the row's menu and the selection bar are the kit's one menu and panel: key hints as the product's key table writes them, the count named as the control that clears the pick; the rail, the landmarks, the mail/calendar switch, the palette and the scheme control are the frame's and cal-views' (today's fed rail names its landmark Main and a counted entry 'Ohbox 5'); the reading column, its blank and the agenda under it are the reader's and cal-views'; the column handle ('List width') is today's columns' and says its width, which the reference's draws none of",
   "since": "2026-11-15",
   "nodes": [

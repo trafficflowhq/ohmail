@@ -91,8 +91,11 @@ export function useMachine(input: ConnectFormInput, facts: ConnectFacts): Machin
       }
       // A server's words that repeat what was sent are never drawn.
       if (!answer.ok) {
-        const sealed = run.act.body.imap.pass;
-        answer = { ok: false, refusal: withoutEcho(answer.refusal, (text) => echoes(sealed, text)) };
+        const sealed = run.act.body.imap?.pass;
+        answer =
+          sealed === undefined
+            ? answer
+            : { ok: false, refusal: withoutEcho(answer.refusal, (text) => echoes(sealed, text)) };
       }
       dispatch({ kind: "answered", seq: run.seq, answer });
     };

@@ -559,32 +559,32 @@
     animation: oh-ev-drop var(--d-in) var(--e-drop) both;
   }
 
-  /* Ohmarchy: every event that is on a calendar's ground is a 1 px box in its calendar's colour, and
+  /* Mono: every event that is on a calendar's ground is a 1 px box in its calendar's colour, and
      stays one under the pointer. What is dashed or struck takes a 2 px ring under the pointer. */
-  :root[data-face="ohmarchy"] .oh-ev {
+  :root[data-face="mono"] .oh-ev {
     --oh-ev-box: inset 0 0 0 1px var(--oh-cal-mark, var(--line));
     --oh-ev-firm: inset 0 0 0 2px var(--oh-ev-ring);
   }
-  :root[data-face="ohmarchy"] .oh-ev[data-size="block"] {
+  :root[data-face="mono"] .oh-ev[data-size="block"] {
     --oh-ev-pad: 4px 6px 3px;
   }
-  :root[data-face="ohmarchy"]
+  :root[data-face="mono"]
     .oh-ev[data-size="block"]:not(
       [data-open],
       [data-state="from-mail"],
       [data-state="draft"],
       [data-state="off"]
     ),
-  :root[data-face="ohmarchy"] .oh-ev[data-size="line"][data-run]:not([data-open]) {
+  :root[data-face="mono"] .oh-ev[data-size="line"][data-run]:not([data-open]) {
     box-shadow: var(--oh-ev-box);
   }
-  :root[data-face="ohmarchy"]
+  :root[data-face="mono"]
     .oh-ev[data-size="block"]:is([data-state="from-mail"], [data-state="draft"], [data-state="off"]):not(
       [data-open]
     ):hover {
     box-shadow: var(--oh-ev-firm);
   }
-  :root[data-face="ohmarchy"]
+  :root[data-face="mono"]
     .oh-ev[data-size="block"][data-lap]:is(
       [data-state="from-mail"],
       [data-state="draft"],

@@ -92,13 +92,13 @@ describe("ThemeProvider with a door", () => {
 
   it("every face and layout read goes through the door too, not the window's jar", () => {
     const jar = ownJar({
-      "ohmail.face": "ohmarchy",
+      "ohmail.face": "mono",
       "ohmail.face.account": "paper",
       "ohmail.layout": "zero",
     });
     const door = jarDoor(jar);
     render(<ThemeProvider faces storage={door}><Probe /></ThemeProvider>);
-    expect(theme().facePreference).toBe("ohmarchy");
+    expect(theme().facePreference).toBe("mono");
     expect(theme().accountFace).toBe("paper");
     expect(theme().layout).toBe("zero");
     for (const key of ["ohmail.face", "ohmail.face.account", "ohmail.layout"]) {
@@ -127,12 +127,12 @@ describe("ThemeProvider with NO door", () => {
     expect(theme().preference).toBe("system");
 
     act(() => { theme().setTheme("light"); });
-    act(() => { theme().setFace("ohmarchy"); });
+    act(() => { theme().setFace("mono"); });
     act(() => { theme().setLayout("zero"); });
     act(() => { theme().adoptAccountFace("paper"); });
     // The session still holds the choices…
     expect(theme().preference).toBe("light");
-    expect(theme().face).toBe("ohmarchy");
+    expect(theme().face).toBe("mono");
     expect(theme().layout).toBe("zero");
     // …and the jar was never touched: the seeded value is still exactly what was seeded.
     expect(window.localStorage.getItem("ohmail.theme")).toBe("dark");
@@ -161,7 +161,7 @@ describe("ThemeProvider with NO door", () => {
     render(<ThemeProvider faces storageKey={null} storage={door}><Probe /></ThemeProvider>);
     expect(theme().persistence).toBe("unpersisted");
     act(() => { theme().setTheme("dark"); });
-    act(() => { theme().setFace("ohmarchy"); });
+    act(() => { theme().setFace("mono"); });
     expect(theme().preference).toBe("dark");
     expect(jar.length, "storageKey null must reach no jar at all").toBe(0);
     expect(door.calls.filter((c) => c.startsWith("set"))).toEqual([]);

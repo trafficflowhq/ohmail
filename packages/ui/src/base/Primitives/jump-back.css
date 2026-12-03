@@ -61,10 +61,10 @@
     position: absolute;
     inset: var(--oh-jumpback-reach);
   }
-  :root[data-face="ohmarchy"] .oh-jumpback[data-lifted] {
+  :root[data-face="mono"] .oh-jumpback[data-lifted] {
     translate: 0 calc((var(--h-m) + var(--s2)) * -1);
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-jumpback[data-lifted] {
+  :root[data-face="mono"][data-device="desktop"] .oh-jumpback[data-lifted] {
     translate: none;
   }
 }

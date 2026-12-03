@@ -23,7 +23,7 @@ export function useOnboardingLook() {
 }
 
 export function OnboardingPage({
-  back, aside, children, actions, actionBelow, centered = false, row = false, showUnsaved = false,
+  back, aside, children, actions, actionBelow, centered = false, row = false, showUnsaved = false, showLanguage = false,
 }: {
   back?: () => void;
   aside?: ReactNode;
@@ -33,6 +33,7 @@ export function OnboardingPage({
   centered?: boolean;
   row?: boolean;
   showUnsaved?: boolean;
+  showLanguage?: boolean;
 }) {
   const locale = useLocale();
   const language = useLocaleControls();
@@ -45,7 +46,7 @@ export function OnboardingPage({
   return (
     <Screen style={{ backgroundColor: palette.stage }}>
       <View style={{ paddingTop: top }}>
-        <View style={row && back === undefined && aside === undefined ? undefined : styles.top}>
+        <View style={row && back === undefined && aside === undefined && !showLanguage ? undefined : styles.top}>
           {back !== undefined && !railBack ? (
             <Tap
               onPress={back}
@@ -56,27 +57,31 @@ export function OnboardingPage({
               <Icon name="back" size={22} color={palette.ink} />
             </Tap>
           ) : null}
-          {aside !== undefined ? <View style={styles.aside}>{aside}</View> : null}
-          {language !== null ? (
-            <View style={styles.language} accessibilityRole="toolbar" accessibilityLabel={Copy.language}>
-              {LOCALES.map((choice) => (
-                <Tap
-                  key={choice}
-                  onPress={() => {
-                    if (language.busy || choice === locale) return;
-                    setLanguageFailed(false);
-                    void language.setLocale(choice).catch(() => setLanguageFailed(true));
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: choice === locale, disabled: language.busy }}
-                  accessibilityLabel={choice === "de" ? Copy.languageGerman : Copy.languageEnglish}
-                  style={[styles.languageChoice, { backgroundColor: choice === locale ? palette.soft : "transparent" }]}
-                >
-                  <Txt variant="hint" style={{ color: choice === locale ? palette.ink : palette.ink2 }}>
-                    {choice === "de" ? Copy.languageGerman : Copy.languageEnglish}
-                  </Txt>
-                </Tap>
-              ))}
+          {aside !== undefined || (showLanguage && language !== null) ? (
+            <View style={styles.topAside}>
+              {aside !== undefined ? <View style={styles.aside}>{aside}</View> : null}
+              {showLanguage && language !== null ? (
+                <View style={styles.language} accessibilityRole="toolbar" accessibilityLabel={Copy.language}>
+                  {LOCALES.map((choice) => (
+                  <Tap
+                    key={choice}
+                    onPress={() => {
+                      if (language.busy || choice === locale) return;
+                      setLanguageFailed(false);
+                      void language.setLocale(choice).catch(() => setLanguageFailed(true));
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: choice === locale, disabled: language.busy }}
+                    accessibilityLabel={choice === "de" ? Copy.languageGerman : Copy.languageEnglish}
+                    style={({ pressed }) => [styles.languageChoice, { backgroundColor: choice === locale ? palette.soft : "transparent" }, pressed ? { opacity: 1 } : null]}
+                  >
+                    <Txt variant="hint" style={{ color: palette.ink3 }}>
+                      {choice.toUpperCase()}
+                    </Txt>
+                  </Tap>
+                  ))}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -194,8 +199,9 @@ export function useOnboardingButton(kind: "ink" | "quiet" | "soft" | "sheet" = "
 const styles = StyleSheet.create({
   top: { width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 24, height: 52, flexDirection: "row", alignItems: "center" },
   back: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: 1 },
-  aside: { marginLeft: "auto" },
-  language: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 2, padding: 2, borderRadius: 999 },
+  topAside: { marginLeft: "auto", maxWidth: "72%", flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  aside: { flexShrink: 1 },
+  language: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 2, padding: 2, borderRadius: 999 },
   languageChoice: { minHeight: 28, paddingHorizontal: 8, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   scroll: { flexGrow: 1, paddingLeft: 24, paddingRight: 24 },
   centered: { flexGrow: 1, justifyContent: "center", paddingVertical: 24 },

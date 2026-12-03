@@ -17,7 +17,7 @@ import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { fireEvent, screen } from "@testing-library/react";
 import en from "../messages/en.json";
 import { act } from "./_draft-shell.js";
-import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
+import { mountWriting, openSignature, rounds, unmountWritings } from "./_write-1-writing.js";
 
 /**
  * ═══ THE SIGNATURE ON AN OUTGOING MESSAGE — the model, the serialization, the block ═════════
@@ -175,6 +175,10 @@ const blockDrawn = (): HTMLElement | null => blockText() ?? screen.queryByRole("
 describe("SignatureBlock — a distinct, removable, editable block", () => {
   it("shows the resolved sender's text; × reports the strike; typing reports the edit", async () => {
     const w = await mountWriting({ view: true, signatures: { mb1: "Best regards\nAnna" } });
+    // Folded, the block is one line under the text: its name, its first words, and the press that opens it.
+    expect(blockDrawn()).toBeNull();
+    expect(await screen.findByText("Best regards · Anna")).toBeTruthy();
+    await openSignature();
     const text = await screen.findByRole("textbox", { name: SIG.label });
     expect(text, "no block for a sender with a stored signature").not.toBeNull();
     expect(text!.textContent).toBe("Best regards\nAnna");
@@ -186,6 +190,7 @@ describe("SignatureBlock — a distinct, removable, editable block", () => {
 
     // The edit, on a block standing again (the strike above took this one away).
     const again = await mountWriting({ view: true, signatures: { mb1: "Best regards\nAnna" } });
+    await openSignature();
     const typed = await screen.findByRole("textbox", { name: SIG.label });
     await act(async () => {
       typed.focus();
@@ -199,6 +204,7 @@ describe("SignatureBlock — a distinct, removable, editable block", () => {
 
   it("renders NOTHING when struck, when the sender stores nothing, and when nothing can name one", async () => {
     await mountWriting({ view: true, signatures: { mb1: "Best regards\nAnna" } });
+    await openSignature();
     const remove = await screen.findByRole("button", { name: SIG.remove });
     await act(async () => { fireEvent.click(remove); });
     await rounds(2);

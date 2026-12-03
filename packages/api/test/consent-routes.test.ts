@@ -964,7 +964,7 @@ describe("the onboarding-consent routes", () => {
   /**
    * THE APPEARANCE FACE (mail 0082) — `locale`'s wire discipline with the ONE inversion the
    * migration's header argues: **'paper' IS stored.** A Linux device with no choice anywhere
-   * defaults to the ohmarchy face, so an account-wide 'paper' is the instruction that overrides
+   * defaults to the mono face, so an account-wide 'paper' is the instruction that overrides
    * that detection — collapse it to NULL and the request stores nothing on exactly the class of
    * device it targets.
    *
@@ -983,7 +983,7 @@ describe("the onboarding-consent routes", () => {
     expect(freshBody.themeFace).toBeNull();
 
     const oh = await H(req("PATCH", "/consent/settings", {
-      bearer: s.token, body: JSON.stringify({ themeFace: "ohmarchy" }),
+      bearer: s.token, body: JSON.stringify({ themeFace: "mono" }),
     }), deps);
     expect(oh.status).toBe(200);
     expect(await oh.json()).toEqual({ themeFace: "ohmarchy" });

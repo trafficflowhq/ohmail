@@ -13,8 +13,8 @@ import { settleEditor } from "./_first-paint.js";
 import { activeFormatLocale, setActiveFormatZone } from "../app/shell/locale";
 import en from "../messages/en.json";
 import {
-  DraftServer, FORWARD_PARTS, NOW, act, message, mountShell, press, pressRestart, replyDraft,
-  stubDom, unmountAll, waitFor, type DraftShell,
+  DraftServer, FORWARD_PARTS, NOW, act, cancelWaitingSend, message, mountShell, press, pressRestart, replyDraft,
+  sendSaid, stubDom, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 
 /**
@@ -56,15 +56,19 @@ const actionIn = (root: ParentNode, name: string): HTMLButtonElement | undefined
 /** The open letter's own verb by its name (Reply, Forward), outside the reply's bar. */
 const letterVerb = (root: ParentNode, name: string): HTMLButtonElement | null =>
   [...(openRegion(root)?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.getAttribute("aria-label") === name) ?? null;
-const sendLine = (root: ParentNode = document): string => openRegion(root)?.querySelector('[role="status"]')?.textContent ?? "";
+const sendLine = (root: ParentNode = document): string => sendSaid(root);
 const reportWords = (sentence: string): string => sentence.replace(/\.$/, "");
 const toastsSay = (words: string): boolean =>
   [...document.querySelectorAll('.fr-report [role="status"]')].some((n) => n.textContent?.includes(reportWords(words)));
-/** Escape in the open reply's or forward's text: its leave key (today's Cancel, `closeReply`). */
+/**
+ * Escape in the open reply's or forward's text: its leave key (`closeReply`). A reply whose send waits is a message
+ * of the thread and has no text to leave: its Edit takes the send back first (`cancelWaitingSend`).
+ */
 async function leaveDock(root: ParentNode = document): Promise<void> {
   const text = replySurface(root) ?? forwardSurface(root);
+  if (text === null) { await cancelWaitingSend(root, () => leaveDock(root)); return; }
   await act(async () => {
-    text!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    text.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
   await settleEditor();
 }
@@ -750,9 +754,11 @@ describe("a reply, forward or letter whose Send made its row, cancelled while it
     await act(async () => { send.click(); });
     await waitFor(() => server.rows.size === 1 && (s.el.textContent ?? "").includes(en.compose.statusQueued), "the press's row, Not sent yet", PAUSE_ROUNDS);
     s.offline.on = true;
-    /* Today's Cancel and its question's "Discard message" are Write's one verb that throws the letter away:
-       Discard, in the letter's bar (it asks nothing first). */
-    await press(letterBar("Discard") ?? null, "Discard");
+    /* The letter whose send waits is the message of the column it started, and says it has not gone: its Edit
+       takes the send back (the Cancel of a waiting send). */
+    expect(letterBar("Discard"), "the letter's bar stood beside the message it became").toBeUndefined();
+    await press([...document.querySelectorAll<HTMLButtonElement>('[role="status"] button')]
+      .find((b) => (b.textContent ?? "").trim() === en.write.status.edit) ?? null, "Edit on the letter that waits");
     await waitFor(() => toastsSay(en.compose.cancelUnreachable), "the owed Cancel");
     s.withdrawAnswer.outcome = "withdrawn";
     s.offline.on = false;

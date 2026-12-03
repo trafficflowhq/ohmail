@@ -28,7 +28,7 @@ async function greenAcross(page: Page, y: number, x = 0, width = page.viewportSi
   }, [b64, width] as const);
 }
 
-async function streamPaint(face: "paper" | "ohmarchy") {
+async function streamPaint(face: "paper" | "mono") {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
   try {
     const errors: string[] = [];
@@ -63,8 +63,8 @@ async function streamPaint(face: "paper" | "ohmarchy") {
 }
 
 describe("the mounted stream's paint at the window edge", () => {
-  it("Ohmarchy clips the scrolled letter under the list's top line", async () => {
-    const paint = await streamPaint("ohmarchy");
+  it("Mono clips the scrolled letter under the list's top line", async () => {
+    const paint = await streamPaint("mono");
     expect(paint.inside).toBeGreaterThan(400);
     expect(paint.above).toBe(0);
   }, 60_000);
@@ -76,7 +76,7 @@ describe("the mounted stream's paint at the window edge", () => {
   }, 60_000);
 });
 
-for (const width of [390, WIDTH]) for (const [face, scheme] of [["paper", "light"], ["ohmarchy", "dark"]]) {
+for (const width of [390, WIDTH]) for (const [face, scheme] of [["paper", "light"], ["mono", "dark"]]) {
   const touch = width === 390;
   const relation = touch ? "above" : "under";
   it.each([["reads", "News"], ["receipts", "Receipts"]])(`%s scrolls ${relation} the ${face} action bar at ${width}px`, async (place, name) => {
@@ -136,7 +136,7 @@ describe("inline conversation geometry", () => {
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
       try {
         await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-        await page.goto(`${ORIGIN}/?face=ohmarchy&scheme=${scheme}`);
+        await page.goto(`${ORIGIN}/?face=mono&scheme=${scheme}`);
         const stream = page.getByRole("region", { name: "News stream", exact: true });
         const first = stream.locator('[data-stream-item="news-0"]');
         const neighbor = stream.locator('[data-stream-item="news-1"]');

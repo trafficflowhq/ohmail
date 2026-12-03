@@ -13,7 +13,19 @@
     "./omarchy-rule": "./omarchy/rule.ts",
     "./tokens.css": "./src/tokens.css",
     "./faces.css": "./src/faces.css",
-    "./ohmarchy.css": "./src/ohmarchy.css",
+    "./mono.css": "./src/mono.css",
+    "./mono-palettes": {
+      "types": "./src/design/mono-palettes.ts",
+      "ohmail-source": "./src/design/mono-palettes.ts",
+      "node": "./dist/design/mono-palettes.js",
+      "default": "./src/design/mono-palettes.ts"
+    },
+    "./mono-palette-sets": {
+      "types": "./src/design/mono-palette-sets.ts",
+      "ohmail-source": "./src/design/mono-palette-sets.ts",
+      "node": "./dist/design/mono-palette-sets.js",
+      "default": "./src/design/mono-palette-sets.ts"
+    },
     "./design": {
       "types": "./src/design/tokens.ts",
       "ohmail-source": "./src/design/tokens.ts",

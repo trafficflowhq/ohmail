@@ -2,8 +2,8 @@
  * omarchy/design-slots.ts: a live theme, mapped by the law, in the design's slot names.
  *
  * Three things are held. Every shipped theme still clears the contrast floors once it is renamed
- * and its washes are painted. Every colour the Ohmarchy face writes out is reached by a theme, or
- * stands on a list by name. And the design's own Ohmarchy blocks, which were written from two of
+ * and its washes are painted. Every colour the Mono face writes out is reached by a theme, or
+ * stands on a list by name. And the design's own Mono blocks, which were written from two of
  * the themes, are what the adapter makes of them, slot by slot, except for the slots listed
  * below. Those lists are records of where the design sheet and the law disagree today; they are
  * not tolerances. A slot leaves one when the sheet or the adapter's table is corrected.
@@ -22,7 +22,7 @@ const slugs = index.themes.map((theme) => theme.slug);
 const slotsOf = (slug: string) =>
   toDesignSlots(omarchyMap().mapTheme(JSON.parse(readFileSync(new URL(`${slug}.json`, fixtures), "utf8"))).tokens);
 const REFERENCE = [["flexoki-light", "light"], ["tokyo-night", "dark"]] as const;
-const clears = (slots: Record<string, string>) => clearsDesignFloors(slots, design.faces.ohmarchy);
+const clears = (slots: Record<string, string>) => clearsDesignFloors(slots, design.faces.mono);
 
 /* One step of one channel apart: the sheet rounded a mixed colour the other way. */
 const ROUNDED = { light: ["line-soft", "hover", "soft-sheet", "ring"], dark: ["line"] };
@@ -41,7 +41,7 @@ describe("a mapped theme in the design's slots", () => {
   it("names only slots the design declares, and the scheme", () => {
     for (const [slug] of REFERENCE) {
       const names = Object.keys(slotsOf(slug)).filter((n) => n !== "color-scheme");
-      expect(names.filter((n) => !(n.slice(2) in design.faces.ohmarchy.light)), slug).toEqual([]);
+      expect(names.filter((n) => !(n.slice(2) in design.faces.mono.light)), slug).toEqual([]);
     }
   });
 
@@ -78,7 +78,7 @@ describe("a mapped theme in the design's slots", () => {
   it("asks a colour the theme does not reach as the face's own, which is what the page shows", () => {
     /* Tokyo Night's label colour on Gruvbox's fill is under the floor; Gruvbox's own is not. */
     const { "--on-off": own, ...without } = slotsOf("gruvbox");
-    expect(own).not.toBe(design.faces.ohmarchy.dark["on-off"]);
+    expect(own).not.toBe(design.faces.mono.dark["on-off"]);
     expect(clears(without)).toBe(false);
     const { "--hot-ink": _same, ...flexoki } = slotsOf("flexoki-light");
     expect(clears(flexoki)).toBe(true);
@@ -95,12 +95,12 @@ describe("a mapped theme in the design's slots", () => {
   });
 });
 
-describe("the colours the Ohmarchy face writes out", () => {
+describe("the colours the Mono face writes out", () => {
   const source = readSource().tokens;
   const COLOUR = /#[0-9a-f]{3,8}\b|rgba?\(/i;
   const TONE = /^\d*\.\d+ \d*\.\d+$/;
   it.each(REFERENCE)("under %s each is reached by the theme, a tone, or named as waiting for a rule", (slug, scheme) => {
-    const written: SourceBlock = { ...source.faces.ohmarchy[scheme], ...source.calendar.ohmarchy[scheme] };
+    const written: SourceBlock = { ...source.faces.mono[scheme], ...source.calendar.mono[scheme] };
     const reached = new Set(Object.keys(slotsOf(slug)).map((n) => n.slice(2)));
     const left = Object.keys(written).filter((name) => !reached.has(name));
     expect(left.filter((name) => COLOUR.test(valueOf(written[name])))).toEqual(NO_RULE_YET[scheme]);
@@ -118,10 +118,10 @@ describe("the colours the Ohmarchy face writes out", () => {
   });
 });
 
-describe("the design's Ohmarchy blocks are the law's output for their two themes", () => {
+describe("the design's Mono blocks are the law's output for their two themes", () => {
   const far = (a: string, b: string) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))));
   it.each(REFERENCE)("%s is the %s block", (slug, scheme) => {
-    const sheet: Record<string, string> = design.faces.ohmarchy[scheme];
+    const sheet: Record<string, string> = design.faces.mono[scheme];
     const rounded: string[] = [];
     const different: string[] = [];
     for (const [slot, value] of Object.entries(slotsOf(slug))) {

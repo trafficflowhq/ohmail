@@ -1,7 +1,8 @@
 /* From, To, Cc, Bcc, Subject: a label, the value, and the place to type the next. */
 @layer oh {
   .oh-recipients {
-    --oh-recipients-label: 3.2em;
+    --oh-recipients-label: 4em;
+    --oh-recipients-tool-gap: 2px;
     --oh-recipients-chip: var(--h-s);
     --oh-recipients-chip-touch: 36px;
     --oh-recipients-type: 9em;
@@ -164,6 +165,26 @@
     text-overflow: ellipsis;
   }
 
+  /* The sheet's own controls end the head's first line. After the way to change the people they stand beside it. */
+  .oh-recipients-tools {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--oh-recipients-tool-gap);
+    margin-left: auto;
+    color: var(--ink2);
+  }
+
+  .oh-recipients-change + .oh-recipients-tools,
+  .oh-recipients-stamp + .oh-recipients-tools,
+  .oh-recipients-state + .oh-recipients-tools {
+    margin-left: 0;
+  }
+
+  .oh-recipients-tools > .oh-button:hover {
+    color: var(--ink);
+  }
+
   /* With a pointer the way to change them is its words; under a finger, its sign. */
   .oh-recipients-change > .oh-button > .oh-icon {
     display: none;
@@ -239,7 +260,7 @@
 
   .oh-recipients-refusal {
     --oh-recipients-refusal-gap: 6px;
-    --oh-recipients-refusal-in: calc(3.2 * var(--t-ui));
+    --oh-recipients-refusal-in: calc(4 * var(--t-ui));
 
     display: flex;
     align-items: flex-start;
@@ -316,73 +337,73 @@
     pointer-events: none;
   }
 
-  /* The subject: the letter's own heading, typed; it runs on to a second line instead of being cut. */
+  /* The subject: one more line of the head, its word in the people's label column. A new letter's runs on to a
+     second line instead of being cut; a reply's is one line. */
   .oh-recipients-line[data-line="subject"] {
-    margin-top: var(--s2);
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .oh-recipients-line[data-line="subject"] > .oh-recipients-label {
+    display: inline-flex;
+    align-items: center;
+    height: var(--h-s);
+    margin-right: var(--s1);
   }
 
   .oh-recipients-subject {
-    --oh-recipients-subject-in: calc(3.2 * var(--t-ui) + var(--s1) + var(--s1));
-    --oh-recipients-subject-pad: calc((var(--h-m) - 1.25em) / 2) 0 calc((var(--h-m) - 1.25em) / 2)
-      var(--oh-recipients-subject-in);
+    --oh-recipients-subject-pad: calc((var(--h-s) - var(--t-ui) * var(--oh-recipients-lh-subject)) / 2) 0;
 
     flex: 1;
     display: block;
     width: 100%;
     min-width: 0;
-    min-height: 0;
+    min-height: var(--h-s);
     height: auto;
     padding: var(--oh-recipients-subject-pad);
     overflow: hidden;
     color: var(--ink);
-    font-size: var(--t-title);
+    font-family: var(--f-text);
+    font-size: var(--t-ui);
+    font-weight: var(--w-bold);
     line-height: var(--oh-recipients-lh-subject);
+    letter-spacing: 0;
     resize: none;
     cursor: text;
     field-sizing: content;
   }
 
+  /* Its word stands beside it: the placeholder is kept for what reads it and not drawn a second time. */
   .oh-recipients-subject::placeholder {
-    color: var(--ink2);
+    color: transparent;
     opacity: 1;
   }
 
-  /* A reply's subject is one more line of its head, not a heading: the conversation's subject already stands above. */
-  .oh-recipients[data-reply] > .oh-recipients-line[data-line="subject"] {
-    margin-top: 0;
-  }
-
   .oh-recipients[data-reply] .oh-recipients-subject {
-    --oh-recipients-subject-pad: 0 0 0 calc(3.2em + var(--s1) + var(--s1));
+    --oh-recipients-subject-pad: 0;
 
     height: var(--h-s);
-    font-family: var(--f-text);
-    font-size: var(--t-ui);
-    line-height: var(--oh-lh);
-    font-weight: var(--w-mid);
-    font-variation-settings: normal;
-    letter-spacing: 0;
     text-overflow: ellipsis;
   }
 
-  /* ohmarchy: hairlines inside. The lines are parted by rules, and the one with the keys takes the hot one. */
-  :root[data-face="ohmarchy"] .oh-recipients {
+  /* mono: hairlines inside. The lines are parted by rules, and the one with the keys takes the hot one. */
+  :root[data-face="mono"] .oh-recipients {
     --oh-recipients-rule: 0 var(--oh-hair) 0 var(--line-soft);
     --oh-recipients-rule-on: 0 var(--oh-hair) 0 var(--hot);
 
     gap: 0;
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line {
     min-height: var(--h-m);
     box-shadow: var(--oh-recipients-rule);
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line:focus-within {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line:focus-within {
     box-shadow: var(--oh-recipients-rule-on);
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line[data-line="subject"] {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line[data-line="subject"] {
     margin-top: 0;
   }
 

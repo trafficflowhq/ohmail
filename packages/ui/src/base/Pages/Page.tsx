@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, type KeyboardEventHandler, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEventHandler,
+  type ReactNode,
+} from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Tag } from "../Primitives/Tag.js";
 import "./page.css";
@@ -49,7 +56,7 @@ export interface PageProps {
   stack?: boolean;
   /** On a phone the sentence is set a step smaller, where it carries a whole address that has to be read on one line. */
   smaller?: boolean;
-  /** Inset the Ohmarchy page on an unfolded phone. */
+  /** Inset the Mono page on an unfolded phone. */
   foldInset?: boolean;
   /**
    * A long list to choose from: the sentence, its line and the buttons stand at the top and stay in the window; the
@@ -58,6 +65,13 @@ export interface PageProps {
    */
   listBelow?: boolean;
 }
+
+/**
+ * WHAT THE STAGE A PAGE STANDS ON PUTS AT THE END OF ITS TOP LINE: a quiet control that belongs to the stage, not to
+ * any one page (a first setup's language choice). It stands in the top line's own row, after what stands at the
+ * right, so it never covers a heading or the steps and takes no line of its own. Nothing, everywhere else.
+ */
+export const PageCorner = createContext<ReactNode>(null);
 
 /**
  * A page that stands before the app: one sentence, the one thing it needs, one ink button. It is a
@@ -154,10 +168,7 @@ export function Page(props: PageProps) {
       data-fold-inset={foldInset ? "" : undefined}
       data-list-below={listBelow ? "" : undefined}
     >
-      <header className="oh-page-top">
-        <span className="oh-page-back">{back}</span>
-        <span className="oh-page-aside">{aside}</span>
-      </header>
+      <PageTop back={back} aside={aside} />
       <div ref={body} className="oh-page-body">
         <div className="oh-page-trail">{trail}</div>
         <div className="oh-page-say">
@@ -181,6 +192,18 @@ export function Page(props: PageProps) {
         {material && listBelow ? <div className="oh-page-material">{material}</div> : null}
       </div>
     </main>
+  );
+}
+
+/** The page's top line: the way back, what stands at its right, and the stage's corner where it puts one. */
+function PageTop({ back, aside }: { back: ReactNode; aside: ReactNode }) {
+  const corner = useContext(PageCorner);
+  return (
+    <header className="oh-page-top">
+      <span className="oh-page-back">{back}</span>
+      <span className="oh-page-aside">{aside}</span>
+      {corner === null || corner === undefined ? null : <span className="oh-page-corner">{corner}</span>}
+    </header>
   );
 }
 

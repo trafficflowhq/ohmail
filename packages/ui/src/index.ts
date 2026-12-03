@@ -8,10 +8,10 @@
  * `mo-canvas` class to get the ground styles.
  */
 import "@ohmail/tokens/tokens.css";
-/* faces.css adds the NEW slots' paper defaults; ohmarchy.css must come after tokens.css —
+/* faces.css adds the NEW slots' paper defaults; mono.css must come after tokens.css —
    its base selectors tie tokens.css's on specificity and win by order (both files say so). */
 import "@ohmail/tokens/faces.css";
-import "@ohmail/tokens/ohmarchy.css";
+import "@ohmail/tokens/mono.css";
 import "./base.css";
 import "./primitives/date-picker.css";
 
@@ -30,6 +30,7 @@ export type {
   /* What "the system" is, when the host knows better than the media query — the desktop's
      Omarchy feed answers this, and every other host omits it. */
   SystemSchemeSource,
+  MonoFollowSource,
   FaceName,
   LayoutName,
   ThemeContextValue,

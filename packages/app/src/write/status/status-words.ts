@@ -15,6 +15,8 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.sendingLong");
     case "statusQueued":
       return t("status.queued");
+    case "statusAsks":
+      return t("status.asks");
     case "statusUnverified":
       return t("status.unverified");
     case "statusFailed":

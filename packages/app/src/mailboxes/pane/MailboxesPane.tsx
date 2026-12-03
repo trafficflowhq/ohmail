@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Dialog } from "@ohmail/ui/base";
 import { ActionPanel, SettingNote } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
-import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { FILER_OF_SERVICE, webFilerOf } from "@ohmail/app-logic/mailboxes/pane/organizer";
 import { connectBlock, groupByAddress } from "@ohmail/app-logic/mailboxes/pane/rows";
@@ -127,6 +126,7 @@ function Listed(
           model={model}
           verbs={verbs}
           connect={connect}
+          deviceReady={props.deviceReady}
           factor={factor}
           holdEdit={props.holdEdit}
           calendar={props.calendar}
@@ -139,20 +139,8 @@ function Listed(
       ))}
       {model.list.allowanceRead && verbs.connect && block === null ? (
         <OutlookConnect
-          signIn={signIn}
-          resting={resting}
-          deviceReady={props.deviceReady === true}
           add={() => props.go("add")}
           again={verbs.setupAgain && rows !== null && rows.length > 0 ? () => props.go("again") : undefined}
-          connected={({ connected, created }) => {
-            model.lines.tell({
-              said: {
-                key: created ? "oauthConnected" : "oauthReconnected",
-                values: { address: displayAddress(connected.address ?? "") },
-              },
-            });
-            model.wrote();
-          }}
         />
       ) : null}
       {model.list.allowanceRead && verbs.connect && block !== null && block !== "at_limit" ? (

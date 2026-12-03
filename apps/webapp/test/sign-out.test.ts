@@ -733,7 +733,7 @@ describe("a one-account wipe takes only what its reach allows", () => {
   /** The face mirror and the push id as the product leaves them, naming `who`, or nobody (an older build's). */
   function seedNamed(who: string | null): string[] {
     for (const key of [...FACE, ...PUSH]) localStorage.removeItem(key);
-    for (const [key, value] of [[FACE[0], "ohmarchy"], [PUSH[0], "row-1"], [PUSH[1], "https://push.example/ep"]]) {
+    for (const [key, value] of [[FACE[0], "mono"], [PUSH[0], "row-1"], [PUSH[1], "https://push.example/ep"]]) {
       localStorage.setItem(key!, value!);
     }
     if (who !== null) for (const key of [FACE[1]!, PUSH[2]!]) localStorage.setItem(key, who);

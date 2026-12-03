@@ -505,12 +505,12 @@ describe("the frame", () => {
   });
 
   it("stamps the root's attributes and takes back only what it wrote", () => {
-    document.documentElement.setAttribute("data-face", "ohmarchy");
+    document.documentElement.setAttribute("data-face", "mono");
     const { view } = mount();
     expect(document.documentElement.getAttribute("data-product")).toBe("mail");
     expect(document.documentElement.getAttribute("data-scheme")).toBe("light");
     view.unmount();
-    expect(document.documentElement.getAttribute("data-face")).toBe("ohmarchy");
+    expect(document.documentElement.getAttribute("data-face")).toBe("mono");
     expect(document.documentElement.hasAttribute("data-product")).toBe(false);
     document.documentElement.removeAttribute("data-face");
   });

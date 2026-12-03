@@ -409,6 +409,10 @@ export function SenderDetail({
             else w.actions.notSpam(row, dest);
             onClose?.();
           }}
+          onAskAgain={() => {
+            void w.actions.askAgain(row, seg);
+            onClose?.();
+          }}
         />
       ) : null}
     </Screen>
@@ -746,7 +750,7 @@ function DecisionCapsule({
 }
 
 /** Screened-out and spam release their whole held bag — never a subset. */
-function ReleaseBar({ label, onRelease }: { label: string; onRelease: (dest: Place) => void }) {
+function ReleaseBar({ label, onRelease, onAskAgain }: { label: string; onRelease: (dest: Place) => void; onAskAgain: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const places: Place[] = ["ohbox", "reads", "receipts"];
@@ -770,6 +774,7 @@ function ReleaseBar({ label, onRelease }: { label: string; onRelease: (dest: Pla
       <Txt variant="caption" tone="ink3">
         {label}
       </Txt>
+      <Button label={Copy.askAgainLabel} onPress={onAskAgain} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {places.map((p) => (
           <Button key={p} label={destLabel(p)} onPress={() => onRelease(p)} />

@@ -464,6 +464,49 @@ describe("Composer", () => {
     expect(screen.getByRole("region", { name: "New message" }).getAttribute("aria-busy")).toBe("true");
   });
 
+  it("folds the signature to one line under the text until its Edit is pressed, then offers Done and the way off", () => {
+    const onOff = vi.fn();
+    function Folded() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Composer
+          {...frame({
+            signature: {
+              label: "Signature",
+              text: "Mila Brunner\nLichtgrat",
+              remove: { label: "Remove signature", onPress: onOff },
+              fold: {
+                open,
+                edit: "Edit",
+                done: "Done",
+                editName: "Edit signature",
+                onToggle: () => setOpen((was) => !was),
+              },
+            },
+          })}
+        />
+      );
+    }
+    render(<Folded />);
+    /* Folded: its name, its lines as one, and the press that opens it; no field and no way off. */
+    expect(screen.queryByRole("textbox", { name: "Signature" })).toBeNull();
+    expect(screen.getByText("Mila Brunner · Lichtgrat")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove signature" })).toBeNull();
+    const edit = screen.getByRole("button", { name: "Edit signature" });
+    expect(edit.textContent).toBe("Edit");
+    expect(edit.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(edit);
+    /* Open: the field with its words, the way back by its word, and the way off as a word of the same line. */
+    expect(screen.getByRole("textbox", { name: "Signature" }).textContent).toBe("Mila Brunner\nLichtgrat");
+    expect(screen.queryByText("Mila Brunner · Lichtgrat")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove signature" }));
+    expect(onOff).toHaveBeenCalledOnce();
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(done);
+    expect(screen.queryByRole("textbox", { name: "Signature" })).toBeNull();
+  });
+
   it("draws the signature as words alone while the letter is held by an earlier send, as while it goes", () => {
     const signature = { label: "Signature", text: "Mila Brunner", remove: { label: "Remove signature" } };
     const { rerender } = render(<Composer {...frame({ signature: { ...signature, locked: true } })} />);

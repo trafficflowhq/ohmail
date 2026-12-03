@@ -387,6 +387,7 @@ describe("a refused sign-in the engine stamped with why", () => {
   /* The deck key for each hint, in `AUTH_HINTS`' order. */
   const KEYS: Record<string, string> = Object.fromEntries(AUTH_HINTS.map((h, i) => [h, [
     "standaloneAuthAppOnly", "standaloneAuthWebLogin", "standaloneAuthImapDisabled", "standaloneAuthInvalid",
+    "standaloneAuthWorkspaceBlocked",
   ][i]!]));
 
   afterEach(() => { resetLocaleRegisterForTests(); });

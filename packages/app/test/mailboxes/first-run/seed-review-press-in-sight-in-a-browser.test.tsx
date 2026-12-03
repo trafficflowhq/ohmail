@@ -78,7 +78,7 @@ async function drawn(): Promise<string> {
 
 type Room = { device: "desktop" | "phone"; width: number; height: number };
 
-async function placed(face: "paper" | "ohmarchy", room: Room) {
+async function placed(face: "paper" | "mono", room: Room) {
   const html = await drawn();
   const root = `data-face="${face}" data-scheme="light" data-device="${room.device}" data-touch="${room.device === "phone" ? 1 : 0}"`;
   const tab = await browser!.newPage({ viewport: { width: room.width, height: room.height } });
@@ -117,7 +117,7 @@ async function placed(face: "paper" | "ohmarchy", room: Room) {
 const DESKTOP: Room = { device: "desktop", width: 1440, height: 900 };
 
 describe("the sent-mail review of three hundred people", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in a desktop window, in the %s face, shows its presses as it opens and keeps them while the list scrolls",
     async (face) => {
       const at = await placed(face, DESKTOP);

@@ -10,6 +10,8 @@ interface ButtonLook {
   size?: "s" | "l";
   /** The paper-colored secondary action for a page on the stage. */
   surface?: "sheet";
+  /** A long word on a narrow column wraps, and the button grows to hold it. Left out: one line. */
+  wrap?: boolean;
   /**
    * A mark after the word: the arrow of a control that opens a short menu, or the way off once what it opens
    * has been set. It is drawn, never said: the word and the control's state say what a press does.
@@ -98,6 +100,7 @@ export function Button(props: ButtonProps) {
     "data-kind": kind,
     "data-size": size,
     "data-surface": props.surface,
+    "data-wrap": props.wrap ? "" : undefined,
     "data-bare": children === undefined ? "" : undefined,
     "data-mark": mark ? "" : undefined,
     "aria-label": label,

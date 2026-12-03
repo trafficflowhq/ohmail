@@ -135,7 +135,11 @@ describe("a send that ends Not sent", () => {
     await replyOpen(s, "See you on Thursday");
     await act(async () => { replySend(s.el)!.click(); });
     await press(row(s.el, "m2"), "the next row");
-    await waitFor(() => toasts().includes(en.reply.toastSent), "the sent toast");
+    // Said once, where the person is: by the message it became while its thread is on screen ("Sent" and its
+    // time), by the frame's report once the reader has moved on.
+    const saidSent = (): boolean => toasts().includes(en.reply.toastSent)
+      || [...document.querySelectorAll('[role="status"]')].some((n) => /^Sent · \d/.test(n.textContent ?? ""));
+    await waitFor(saidSent, "the send said sent");
     expect(notSentToast(), "a delivered send was said as Not sent").toBe(false);
   }, 30_000);
 });
@@ -146,10 +150,13 @@ describe("a send past the draft limit", () => {
     await replyOpen(s, "See you on Thursday");
     Object.assign(s.refuseSend, { on: true, code: "draft_too_large", status: 413 });
     await act(async () => { replySend(s.el)!.click(); });
-    // A send leaves its editor at the press; its answer is said where the person is: under the editor while it
-    // stands, else in the frame's report.
-    const refusal = (): string => lineUnder(openRegion())?.textContent || held()?.textContent || "";
-    await waitFor(() => /^Not sent/.test(refusal()), "the refusal under the editor");
+    // A send leaves its editor at the press; its answer is said where the person is: on the message it became while
+    // its thread stands, else in the frame's report.
+    // The reply is a message of the thread from the press on: its chip says "Not sent" and its line the sentence.
+    const refusal = (): string =>
+      [...(openRegion()?.querySelectorAll('p[role="status"]') ?? [])].map((n) => n.textContent ?? "")
+        .find((line) => /^Not sent\./.test(line)) || held()?.textContent || "";
+    await waitFor(() => /^Not sent/.test(refusal()), "the refusal on the message");
     const line = refusal();
     expect(line).toMatch(/^Not sent\. It's too long to send — the limit is /);
     expect(line).not.toMatch(/kept|Try again/);

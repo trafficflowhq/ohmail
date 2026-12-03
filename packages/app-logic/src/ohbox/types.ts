@@ -51,6 +51,8 @@ export interface BulkVerbs {
   ) => { senders: number; messages: number; rules: number; blocked?: number };
   /** Commit the screening. `false` for the refusal, exactly as `run` — see there. */
   screen: (ids: string[], dest: ScreeningDest) => boolean;
+  askAgainPreview: (ids: string[]) => { senders: number; messages: number; rules: number; blocked?: number };
+  askAgain: (ids: string[]) => boolean;
 }
 
 /**
@@ -63,7 +65,8 @@ export interface BulkVerbs {
  * question. "More" asked nothing; it swapped the row for a different row in the same place with
  * no visible connection to the press. That is a menu, and it is `MoreMenu` now.
  */
-export type PickPanel = { kind: "move" | "screen" | "delete" } | { kind: "confirm"; dest: MoveTarget };
+export type PickPanel =
+  { kind: "move" | "screen" | "delete" } | { kind: "confirm"; dest: MoveTarget } | { kind: "confirmAgain" };
 
 /**
  * A reply that just landed, for the animate-to-Earlier gesture. The shell
@@ -267,6 +270,8 @@ export interface OhboxListModel {
   };
   /** Screen them: the pick clears when it went, and stays when it was refused at the press. */
   screenPicked: (dest: ScreeningDest) => void;
+  askAgainPreview: () => { senders: number; messages: number; rules: number; blocked?: number };
+  askAgainPicked: () => void;
   /** Mark every unread letter of the Ohbox read, where the shell has the verb. */
   markAllRead: ((ids: string[]) => void) | null;
   /** What the list hands the reading column for the open letter; null while nothing is open. */

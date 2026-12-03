@@ -241,6 +241,7 @@ export const webDeviceSignIn = {
     const account = owner();
     if (account === null || active?.account === account || starting !== null) return;
     if (active !== null) retireDeviceSignIn();
+    if (view !== null && (view.value.kind === "ended" || view.value.kind === "connected")) publish(null);
     const entry = recall(account);
     if (entry !== null) run(entry, { kind: "checking" });
   },

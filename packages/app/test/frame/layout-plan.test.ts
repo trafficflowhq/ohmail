@@ -143,7 +143,7 @@ describe("the root's attributes", () => {
       "data-rm": null,
     });
     expect(
-      attributesOf(layoutPlan(at(1440, "fine")), { face: "ohmarchy", scheme: "dark" }, at(1440, "fine")),
+      attributesOf(layoutPlan(at(1440, "fine")), { face: "mono", scheme: "dark" }, at(1440, "fine")),
     ).toEqual({
       "data-scheme": "dark",
       "data-device": "desktop",

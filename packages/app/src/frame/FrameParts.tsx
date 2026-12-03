@@ -4,6 +4,7 @@
  * screen and hands it down; what a shell stands above every pane wraps all of this.
  */
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
+import { ConsentContext, type ConsentRow } from "@ohmail/app-logic/consent";
 import {
   useCallback,
   useContext,
@@ -225,6 +226,7 @@ export function FrameParts({
   over,
 }: FramePartsProps) {
   const t = useText("frame");
+  const onboarding = useContext(ConsentContext);
   const { list, reading, wide, above } = panes;
   const staged = stage !== NONE;
   /* The rail reads its feed itself: a new feed (a fold opened in it) draws the rail again, never the panes. */
@@ -317,7 +319,7 @@ export function FrameParts({
       >
         {navigation("words", null, true)}
       </RailDrawer>
-      {renderStage(stage, pane, seedReview, inner.notices, slot, t("landmark.stage"))}
+      {renderStage(stage, pane, route, onboarding, seedReview, inner.notices, slot, t("landmark.stage"))}
       <Overs overs={host.features.overs} over={over} close={commands.over} />
     </>
   );
@@ -340,16 +342,38 @@ function renderReport(slot: FramePartsProps["slot"], className: string, hideKeye
   );
 }
 
+/**
+ * The language choice stands only in the account's FIRST setup: a run the address names (never the sent review, which
+ * stands with no stage in the address), while the live consent read says setup was never left. A resting row (no live
+ * answer yet) is no answer, so nothing is drawn before it.
+ */
+function firstSetupLanguage(
+  stage: FramePartsProps["stage"],
+  route: FramePartsProps["route"],
+  onboarding: ConsentRow | null,
+): boolean {
+  return (
+    stage !== NONE &&
+    stage.id === "firstRun" &&
+    route.stage !== null &&
+    onboarding !== null &&
+    onboarding.onboardingKnown &&
+    onboarding.onboardingCompletedAt === null
+  );
+}
+
 function renderStage(
   stage: FramePartsProps["stage"],
   pane: FramePartsProps["pane"],
+  route: FramePartsProps["route"],
+  onboarding: ConsentRow | null,
   seedReview: boolean,
   notices: NoticeStore,
   slot: FramePartsProps["slot"],
   label: string,
 ) {
   return (
-    <Stage open={stage !== NONE} label={label}>
+    <Stage open={stage !== NONE} label={label} showLanguage={firstSetupLanguage(stage, route, onboarding)}>
       {seedReview ? <SeedReviewNotice store={notices} /> : null}
       {stage !== NONE ? <stage.Body {...pane} keysHere /> : null}
       {stage !== NONE ? renderReport(slot, "fr-stage-report", true) : null}

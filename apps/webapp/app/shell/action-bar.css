@@ -627,7 +627,7 @@
  * Two mechanisms decided the same question, and they disagreed: when the measurement folded a
  * group the rungs still admitted, the rung's higher-specificity rule also hid the group's menu
  * twin, so Later, Park and Resurface stood in NEITHER place — in English, on a face whose font
- * runs wider than the reference (ohmarchy's mono), on exactly the messages whose rows were
+ * runs wider than the reference (mono's mono), on exactly the messages whose rows were
  * narrow enough for the two to disagree. Reported from real use as "the pill no longer shows
  * resurface / parked". A rung true for one font, one label set and one locale is false the
  * moment any of the three changes; the measurement is true for the row on screen.
@@ -722,7 +722,7 @@
    row IS an `.abar-row`, so folding the word hid it in the COPY as well: the next measurement
    read a base 69px narrower (331 against 356 of room), decided compact was unnecessary, put the
    word back, overflowed again, and folded again. The pill oscillated, and `fit-render` caught it
-   mid-cycle as a German row 33px past its box at 1440 and 90px past it on ohmarchy at 390.
+   mid-cycle as a German row 33px past its box at 1440 and 90px past it on mono at 390.
    A fold must never zero the width that decides the fold. */
 .abar-measure .abar-count-word { display: inline !important; }
 
@@ -810,7 +810,7 @@
    what the machine HAS — and it is the reason the rule exists. The width arm is a room
    question, and `fit-render` is what put it here: a 390px-wide DESKTOP window is a fine
    pointer, so the caps draw, and the German selection row then runs 9px past its box on paper
-   and 15px on ohmarchy with the compact floor already spent. A keycap is "for the second read,
+   and 15px on mono with the compact floor already spent. A keycap is "for the second read,
    never the first" (the block above), so on a row that cannot hold its verbs the hint is the
    thing that gives — before a verb, and before anything is pushed out of sight.
 

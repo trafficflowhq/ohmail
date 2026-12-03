@@ -4,6 +4,7 @@ import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { isProtonAddress } from "@ohmail/app-logic/mailboxes/connect/providers";
 import type { Drawn } from "./drawn.js";
 import type { ConnectFormProps } from "./contract.js";
+import { DeviceSignIn } from "./DeviceSignIn.js";
 import { WaysOut } from "./Lines.js";
 import { ProviderTiles } from "./ProviderTiles.js";
 
@@ -59,6 +60,9 @@ export function ProviderChoice({
   }
   return page(
     <>
+      {/* A sign-in by code that ended (refused, declined, expired) is said over the choice it handed back to: a code
+          resumed after a reload ends here, before any tile was picked. */}
+      {form.code?.kind === "ended" ? <DeviceSignIn result={form.code} stop={form.stopCode} /> : null}
       <ProviderTiles
         ref={tiles}
         form={form}

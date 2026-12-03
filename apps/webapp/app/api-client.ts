@@ -2511,7 +2511,7 @@ export const mailboxes = {
   /**
    * IS THE OUTLOOK DOOR ARMED ON THIS DEPLOYMENT — a boolean, and NOTHING about the registration.
    *
-   * The pane reads this before it renders "Connect Outlook" (and the per-row "Reconnect Microsoft"),
+   * The pane reads this before it renders the per-row "Reconnect Microsoft" action,
    * so a deployment whose operator has not finished setting the Entra application up shows no button
    * that would then answer 503. The server resolves availability from the SAME `resolveOAuthProviderConfig`
    * the admin console and `…/start` use — but returns only `available`: the client id, the tenant and
@@ -2576,7 +2576,9 @@ export const mailboxes = {
     ),
 
   /** Gmail by "Sign in with Google": the same three steps as Microsoft's, at Google's door. Only `available` crosses. */
-  googleAvailability: () => api<{ available: boolean }>("/mail/oauth/google/availability"),
+  /** `gate`: who may start a new sign-in (paid plans only, or nobody any more); absent from an older server. */
+  googleAvailability: () =>
+    api<{ available: boolean; gate?: "open" | "paid_plan" | "admin_required" | "full" }>("/mail/oauth/google/availability"),
   googleStart: (b: { mailboxId?: string; returnTo?: string } = {}) =>
     api<{ authorizeUrl: string; state: string }>("/mail/oauth/google/start", { method: "POST", body: b }),
   googleComplete: (b: { state: string; code: string }) =>
@@ -2970,7 +2972,7 @@ export interface ConsentStateWire {
    */
   locale?: string | null;
   /**
-   * THE ACCOUNT'S APPEARANCE FACE — `'paper' | 'ohmarchy'`, or `null` for "no account-wide
+   * THE ACCOUNT'S APPEARANCE FACE — `'paper' | 'mono'`, or `null` for "no account-wide
    * choice". Optional with `locale`'s collapse: an API too old to carry the field and an
    * account that never chose leave the reader in the same place — the DEVICE resolves its own
    * default (its pin, then the Linux detection, then paper; `ThemeProvider` owns the order).
@@ -3253,18 +3255,13 @@ export const consent = {
       method: "PATCH",
       body: { locale },
     }).then((r) => r.locale),
-  /**
-   * SET THE ACCOUNT-WIDE APPEARANCE FACE — "apply for all devices", the same route and the
-   * same echo rule as {@link setLocale}. `'paper'` stores and echoes `'paper'` (never
-   * collapsed to null — it is what overrides a Linux device's ohmarchy detection); `null`
-   * drops the account-wide choice and every device resolves its own default again.
-   */
+  /** SET THE ACCOUNT-WIDE APPEARANCE FACE — the UI alias is translated to the established wire word. */
   setThemeFace: (themeFace: string | null, expectedOwner?: string) =>
     api<{ themeFace: string | null }>("/consent/settings", {
       expectedOwner,
       method: "PATCH",
-      body: { themeFace },
-    }).then((r) => r.themeFace),
+      body: { themeFace: themeFace === "mono" ? "ohmarchy" : themeFace },
+    }).then((result) => result.themeFace),
   /**
    * SET THE ACCOUNT'S RESURFACE TIME — the same route and the same echo rule as
    * {@link setThemeFace}. `'HH:MM'` stores it; `null` clears it back to the product's 09:00, and

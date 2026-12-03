@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { NONE } from "@ohmail/app/host";
@@ -73,6 +74,9 @@ async function replyOn(s: DraftShell, id: string, words: string): Promise<void> 
 }
 
 beforeEach(() => {
+  // This suite pins the flow sends had before they were drawn in their thread (a healthy send leaves its editor and
+  // the sidebar's foot finishes it). That flow stays whole behind one switch, off here; the suite leaves with it.
+  setSendsInThreadForTest(false);
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   stubDom();
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => true });

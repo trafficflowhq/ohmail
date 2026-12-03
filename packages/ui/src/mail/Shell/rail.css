@@ -1,4 +1,4 @@
-/* The rail: the places scroll when they must; the switch, Write and the foot stay. On the ground in oh, a sheet of its own in ohmarchy. */
+/* The rail: the places scroll when they must; the switch, Write and the foot stay. On the ground in oh, a sheet of its own in mono. */
 @layer oh {
   .oh-rail {
     --oh-hover: var(--hover-ground);
@@ -64,7 +64,7 @@
     --oh-button-pad: 0 var(--s5) 0 var(--s4);
   }
 
-  :root[data-face="ohmarchy"] .oh-rail {
+  :root[data-face="mono"] .oh-rail {
     --oh-hover: var(--hover);
     --oh-rail-between: 0;
     --oh-rail-in: var(--s3) 10px 10px;
@@ -77,25 +77,25 @@
   }
 
   /* Without the switch over it the first control stands on the sheets' top line. */
-  :root[data-face="ohmarchy"] .oh-rail:not([data-switcher]) {
+  :root[data-face="mono"] .oh-rail:not([data-switcher]) {
     --oh-rail-in: 10px 10px 10px;
   }
 
-  :root[data-face="ohmarchy"] .oh-rail[data-focused],
-  :root[data-face="ohmarchy"][data-zone="rail"] .oh-rail {
+  :root[data-face="mono"] .oh-rail[data-focused],
+  :root[data-face="mono"][data-zone="rail"] .oh-rail {
     --oh-rail-ring: var(--focus);
   }
 
-  :root[data-face="ohmarchy"] .oh-rail-scroll {
+  :root[data-face="mono"] .oh-rail-scroll {
     gap: var(--gap);
   }
 
-  :root[data-face="ohmarchy"] .oh-rail-write {
+  :root[data-face="mono"] .oh-rail-write {
     align-self: stretch;
     margin-bottom: 0;
   }
 
-  :root[data-face="ohmarchy"] .oh-rail-write > .oh-button {
+  :root[data-face="mono"] .oh-rail-write > .oh-button {
     --oh-button-pad: 0 var(--s2) 0 var(--s3);
 
     flex: 1;
@@ -103,7 +103,7 @@
     height: 36px;
   }
 
-  :root[data-face="ohmarchy"] .oh-rail-write > .oh-button > .oh-key {
+  :root[data-face="mono"] .oh-rail-write > .oh-button > .oh-key {
     margin-left: auto;
   }
 }

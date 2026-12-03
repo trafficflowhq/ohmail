@@ -5,7 +5,7 @@ import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply"
  * from the English table in `copy.en.ts`, so shape is compiler-checked: a missing key, an extra
  * key or a differing parameter list is a build error; `test/copy-parity.test.ts` adds what a
  * type cannot see. The vocabulary is not invented here: `apps/webapp/messages/de.json` settled
- * it — Ohbox, News, Screener, Spam, Tag, oh and ohmarchy stay; Receipts is Belege, screened
+ * it — Ohbox, News, Screener, Spam, Tag, oh and mono stay; Receipts is Belege, screened
  * out is aussortiert, Park is Parken/Geparkt, Trash is the Papierkorb. Where the phone shares a
  * whole sentence with the web client, this deck carries its German byte for byte. Register: Du,
  * never Sie; plain statements, no slogans. Plurals are a ternary on the number.
@@ -222,7 +222,6 @@ export const DE: Deck = {
   settingsLookScope: "Aussehen anwenden auf",
   settingsLookAllDevices: "Alle Geräte",
   settingsLookThisDevice: "Dieses Gerät",
-  settingsLookFollowsOmarchy: "richtet sich nach Omarchy",
   settingsMailboxServer: "Dein Server",
   settingsMailboxSynced: (when: string) => `Synchronisiert ${when}`,
   settingsMailboxMessages: (count: number, formatted: string) => count === 1 ? "1 Nachricht" : `${formatted} Nachrichten`,
@@ -348,31 +347,33 @@ export const DE: Deck = {
     + "Schalte die Bestätigung in zwei Schritten ein, erstell dann ein App-Passwort mit einem beliebigen Namen und "
     + "füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen; die kann ohmail noch nicht verbinden. "
-    + "Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder verbinde eine andere "
-    + "Adresse.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
+    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneAuthInvalid: (provider: string, account: string) =>
     `${account} hat dieses Passwort nicht akzeptiert. ${provider} braucht ein App-Passwort, nicht dein `
     + `${account}-Passwort: Erstell eines und füg hier seine 16 Buchstaben ein. Wenn du dein ${account}-Passwort `
     + "änderst, enden alle App-Passwörter, danach brauchst du also ein neues. Bei manchen Arbeits- und "
     + "Schuladressen, mit Advanced Protection und bei einer Anmeldung nur mit Sicherheitsschlüsseln lassen sich "
-    + "keine App-Passwörter erstellen; die kann ohmail "
-    + "noch nicht verbinden. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu "
-    + "erlauben, oder verbinde eine andere Adresse.",
+    + "keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu "
+    + "erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneAuthWebLogin: (provider: string, account: string) =>
     `${account} möchte diese Anmeldung zuerst in einem Webbrowser bestätigt haben. Melde dich einmal im Browser bei `
     + `${provider} an und versuch es dann hier erneut. Das Passwort kann richtig sein.`,
   standaloneAuthImapDisabled: (_provider: string, account: string) =>
     `${account} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Eine Administratorin oder ein Administrator `
     + `schaltet es in der ${account} Admin-Konsole ein; versuch es danach erneut. Das Passwort kann richtig sein.`,
+  standaloneAuthWorkspaceBlocked: (_provider: string, account: string) =>
+    `${account} hat dieses App-Passwort abgelehnt. Bei einem Arbeits- oder Schulkonto von ${account} heißt das `
+    + `meist, dass deine Administration für Mail-Apps nur „Mit ${account} anmelden“ erlaubt oder App-Passwörter `
+    + "ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen "
+    + `Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, wenn dieser Server das anbietet.`,
   standaloneProviderNote: (provider: string, account: string) =>
     `${provider} meldet sich nur mit einem App-Passwort an, nicht mit deinem ${account}-Passwort. Schalte zuerst die `
     + "Bestätigung in zwei Schritten ein, sonst sagt die Seite App-Passwörter, dass sie nicht verfügbar sind. Gib dem "
     + "App-Passwort einen beliebigen Namen und füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen; die kann ohmail noch nicht verbinden. "
-    + "Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder verbinde eine andere "
-    + "Adresse.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
+    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
   standaloneProviderHelpLink: (account: string) => `${account} App-Passwörter`,
   standalonePrereqLink: "Bestätigung in zwei Schritten einschalten",
   standaloneNoEncryption:
@@ -931,6 +932,7 @@ export const DE: Deck = {
      "freigeben nach Belege" is not German. The label states the act; the picker states the place. */
   allowLabel: "Zulassen: zurückgehaltene Mails freigeben",
   notSpamLabel: "Kein Spam: alle zurückgehaltenen Mails verschieben",
+  askAgainLabel: "Noch einmal fragen",
   spamNote:
     "Die Erkennung liest die Struktur — Absender, Header, Linkziele. Inhalte werden nirgendwohin gesendet.",
   waitingEmptyTitle: "Es wartet niemand.",
@@ -1177,12 +1179,12 @@ export const DE: Deck = {
   draftAiLetterLeft: "Der Entwurf liegt in den Entwürfen.",
   draftAiFailedOpaque: "Der Entwurf wurde geschrieben, ließ sich aber nicht laden. Erneutes Drücken holt denselben — es wird kein zweiter gekauft.",
   draftAiFailedOpaqueEarly: "Auf dem Server ist etwas schiefgegangen, es wurde kein Entwurf erstellt. Erneutes Drücken wiederholt diese Anfrage, und sie wird nie doppelt berechnet.",
-  draftAiCreditsUsed: "Der Entwurf wurde abgebrochen. Deine Punkte wurden verbraucht.",
-  draftAiCreditsReturned: "Das hat nicht geklappt. Deine Punkte sind zurück.",
-  draftAiCreditsOwed: "Das hat nicht geklappt. Deine Punkte kommen zurück.",
+  draftAiCreditsUsed: "Der Entwurf wurde abgebrochen. Deine Credits wurden verbraucht.",
+  draftAiCreditsReturned: "Das hat nicht geklappt. Deine Credits sind zurück.",
+  draftAiCreditsOwed: "Das hat nicht geklappt. Deine Credits kommen zurück.",
   draftAiDeclined: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen.",
-  draftAiDeclinedCreditsReturned: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Punkte sind zurück.",
-  draftAiDeclinedCreditsOwed: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Punkte kommen zurück.",
+  draftAiDeclinedCreditsReturned: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits sind zurück.",
+  draftAiDeclinedCreditsOwed: "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits kommen zurück.",
   draftAiInsufficientCredits: "Auf diesem Account sind keine KI-Credits mehr übrig.",
   draftAiAiDisabled: "KI ist für diesen Account ausgeschaltet.",
   draftAiAiUnavailable: "KI ist gerade nicht verfügbar. Bitte versuche es noch einmal.",
@@ -1193,7 +1195,7 @@ export const DE: Deck = {
   draftAiGenerated: "Erstellter Entwurf",
   draftAiNeedWords: "Schreib zuerst ein paar Wörter.",
   draftAiReply: "Antwort entwerfen",
-  draftAiReplyPriced: `Antwort entwerfen · ${DRAFT_REPLY_COST_CREDITS} Guthabenpunkte`,
+  draftAiReplyPriced: `Antwort entwerfen · ${DRAFT_REPLY_COST_CREDITS} Credits`,
   draftAiConfirm: `${DRAFT_REPLY_COST_CREDITS} Credits verwenden`,
   draftAiOffer: `Der Entwurf kostet ${DRAFT_REPLY_COST_CREDITS} Credits. Du kannst ihn vor dem Senden bearbeiten.`,
   draftAiFullTitle: "Ganze Unterhaltung verwenden",
@@ -1331,9 +1333,12 @@ export const DE: Deck = {
   languageFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
 
   face: "Stil",
-  faceHint: "ohmarchy — ein Kachel-Stil, tastaturzentriert, inspiriert von Omarchy.",
+  faceHint: "mono — ein Kachel-Stil, tastaturzentriert, in mehreren Farbpaletten.",
   facePaper: "oh",
-  faceOhmarchy: "ohmarchy",
+  faceMono: "mono",
+  palette: "Palette",
+  paletteChoice: "mono-Palette",
+  paletteStandard: "Standard",
   faceScopeAll: "Gilt auf allen deinen Geräten.",
   faceScopeDevice: "Gilt nur auf diesem Gerät.",
   faceApplyAll: "Auf allen Geräten anwenden",
@@ -1599,7 +1604,8 @@ export const DE: Deck = {
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
     `${dest} — ${n === 1 ? "1 zurückgehaltene Nachricht" : `${n} zurückgehaltene Nachrichten`} freigegeben; dieser Absender ist dort ab jetzt zugelassen, die Regel für ${domain} sortiert alle anderen dort weiterhin aus.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nichts geändert: Die Regel für ${domain} entscheidet über Mails von ${sender}. Ändern kannst du sie im Web unter Einstellungen → Regeln.`,
+    `Nichts geändert: Die Regel für ${domain} entscheidet über Mails von ${sender}. Behalte oder grenze sie zuerst im Web unter Einstellungen → Regeln ein.`,
+  liveAskAgain: (sender: string) => `Noch einmal fragen — ${sender} steht wieder unter „Wartend“.`,
   liveReleaseFailed: (sender: string) =>
     `Diese Freigabe ließ sich nicht speichern. Mails von ${sender} liegen, wo sie lagen.`,
   livePileAdded: (title: string) => `${title} — hinzugefügt.`,

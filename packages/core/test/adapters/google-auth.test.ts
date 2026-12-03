@@ -26,9 +26,10 @@ const APP = ["qwer", "tyas", "dfgh", "zxcv"].join("");
 const GROUPED = APP.match(/.{4}/g)!.join(" ");
 
 describe("googleAuthHint over the corpus", () => {
-  it("the corpus names a hint from the closed set for each refusal, and covers all four", () => {
+  it("the corpus names a hint from the closed set for each refusal, and covers every hint Google's text decides", () => {
     expect(refusals.source.kind).toBe("synthetic");
-    expect(new Set(refusals.refusals.map((r) => r.hint))).toEqual(new Set(GOOGLE_AUTH_HINTS));
+    // `workspace_blocked` is read from the login, never from Google's text: no corpus line can name it.
+    expect(new Set(refusals.refusals.map((r) => r.hint))).toEqual(new Set(GOOGLE_AUTH_HINTS.filter((h) => h !== "workspace_blocked")));
   });
 
   for (const r of refusals.refusals) {
@@ -56,6 +57,25 @@ describe("googleAuthHint over the corpus", () => {
     expect(googleAuthHint(refusedLogin("THROTTLED", "Too many"), "imap.gmail.com")).toBeNull();
     expect(googleAuthHint(refusedLogin("UNAVAILABLE", "Try later"), "imap.gmail.com")).toBeNull();
     expect(googleAuthHint(Object.assign(new Error("x"), { code: "ECONNREFUSED" }), "imap.gmail.com")).toBeNull();
+  });
+
+  it("an App Password refused on a Workspace address is `workspace_blocked`; on gmail.com, or a typed Google password, it is not", () => {
+    const appText = refusals.refusals.find((x) => x.hint === "app_password_required")!;
+    const invalid = refusedLogin("AUTHENTICATIONFAILED", "Invalid credentials (Failure)");
+    const required = refusedLogin(appText.code, appText.text);
+    for (const err of [invalid, required]) {
+      expect(googleAuthHint(err, "imap.gmail.com", { user: "ada@example.test", pass: APP })).toBe("workspace_blocked");
+      expect(googleAuthHint(err, "imap.gmail.com", { user: "ada@example.test", pass: GROUPED })).toBe("workspace_blocked");
+      expect(googleAuthHint(err, "imap.gmail.com", { user: "ada@Example.Test.", pass: APP })).toBe("workspace_blocked");
+    }
+    expect(googleAuthHint(invalid, "imap.gmail.com", { user: "do-not-reply@gmail.com", pass: APP })).toBe("invalid");
+    expect(googleAuthHint(required, "imap.googlemail.com", { user: "do-not-reply@googlemail.com", pass: APP })).toBe("app_password_required");
+    expect(googleAuthHint(invalid, "imap.gmail.com", { user: "ada@example.test", pass: "not-an-app-password" })).toBe("invalid");
+    expect(googleAuthHint(invalid, "imap.gmail.com")).toBe("invalid");
+    // What Google's text names first stays named: IMAP off and a web sign-in are not the administrator's App Password rule.
+    const imapOff = refusals.refusals.find((x) => x.hint === "imap_disabled")!;
+    expect(googleAuthHint(refusedLogin(imapOff.code, imapOff.text), "imap.gmail.com", { user: "ada@example.test", pass: APP })).toBe("imap_disabled");
+    expect(googleAuthHint(invalid, "imap.example.test", { user: "ada@example.test", pass: APP })).toBeNull();
   });
 
   it("Dovecot's own refusal on its own host is null", () => {

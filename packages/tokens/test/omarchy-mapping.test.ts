@@ -1,5 +1,5 @@
 /**
- * The ohmarchy mapping's production-path proof — OHMARCHY-PLAN.md §3c's acceptance:
+ * The mono mapping's production-path proof — MONO-PLAN.md §3c's acceptance:
  * "all fixtures must pass through the production path in a test".
  *
  * Three claims, each of which has a way of silently rotting without it:
@@ -80,7 +80,7 @@ const DIM_GREY = [
 const fixtureOf = (slug: string): Fixture =>
   JSON.parse(readFileSync(join(omarchyDir, "fixtures", `${slug}.json`), "utf8")) as Fixture;
 
-describe("the ohmarchy mapping, production path", () => {
+describe("the mono mapping, production path", () => {
   it("carries all 22 themes — the fixture set is complete", () => {
     expect(slugs).toHaveLength(22);
     expect(slugs).toContain("rose-pine");
@@ -111,7 +111,7 @@ describe("the ohmarchy mapping, production path", () => {
       expect(mapped, slug).not.toBeNull();
       const t = mapped!.tokens;
       const panel = t["--panel"];
-      // The floors of OHMARCHY-TOKENS.md §1, verbatim.
+      // The floors of MONO-TOKENS.md §1, verbatim.
       expect(MAP.contrast(t["--ink"], panel), `${slug} ink`).toBeGreaterThanOrEqual(4.5);
       expect(MAP.contrast(t["--ink2"], panel), `${slug} ink2`).toBeGreaterThanOrEqual(4.5);
       expect(MAP.contrast(t["--ink3"], panel), `${slug} ink3`).toBeGreaterThanOrEqual(4.5);

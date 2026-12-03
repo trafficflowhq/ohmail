@@ -71,15 +71,15 @@
     left: 0;
   }
 
-  /* ohmarchy: a hairline under it; beside the list its line is the list head's whole height. */
-  :root[data-face="ohmarchy"] .oh-settingshead {
+  /* mono: a hairline under it; beside the list its line is the list head's whole height. */
+  :root[data-face="mono"] .oh-settingshead {
     --oh-settingshead-lead: var(--ringw);
     --oh-settingshead-lined: var(--oh-settingshead-cover), 0 var(--oh-hair) 0 var(--line);
 
     box-shadow: var(--oh-settingshead-lined);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-settingshead {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-settingshead {
     --oh-settingshead-line: var(--head);
     --oh-settingshead-pull: calc(var(--s2) * -1);
   }

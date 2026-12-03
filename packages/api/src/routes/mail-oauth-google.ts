@@ -4,9 +4,13 @@ import {
   grantsGoogleMail, oauthState, pkcePair, GMAIL_OAUTH_PRESET, OAuthConfigError, OAuthExchangeFailedError,
   OAuthProviderUnavailableError, silentLogger, type FetchLike,
 } from "@trafficflow/core";
-import { consumeOAuthCeremony, createOAuthCeremony, oauthCeremonySpentBy, pruneOAuthCeremonies } from "@trafficflow/db/cloud";
-import type { Tx } from "@trafficflow/db";
-import { ServiceError, withAccountTx } from "@trafficflow/services/mail";
+import {
+  consumeOAuthCeremony, createOAuthCeremony, googleMailSignInsUsed, googleMailSeatsTakenLocked,
+  oauthCeremonySpentBy, pruneOAuthCeremonies, recordGoogleMailSignIn,
+} from "@trafficflow/db/cloud";
+import { mailboxes, mailboxCredentials, type AccessVerdict, type Tx } from "@trafficflow/db";
+import { and, eq, sql } from "drizzle-orm";
+import { ServiceError, throttleKeysFor, withAccountTx } from "@trafficflow/services/mail";
 import { noteConnectAttempt } from "../connect-attempt-note.js";
 import { serviceContext } from "../context.js";
 import type { ApiDeps } from "../deps.js";
@@ -14,7 +18,7 @@ import { makeImapProbe } from "../imap-probe.js";
 import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
 import { appOrigin, bounceUrl, safeReturnPath, seeOther } from "./mailbox-oauth.js";
-import { mailbox, readBody } from "./shared.js";
+import { accessPortOf, mailbox, readBody } from "./shared.js";
 
 /**
  * GMAIL AND GOOGLE WORKSPACE BY "SIGN IN WITH GOOGLE" — the Microsoft door's three steps
@@ -32,6 +36,7 @@ const STATE = /^[A-Za-z0-9_-]{43}$/;
 /** Google's codes are short; the cap is a bound on a URL value, not the security control. */
 const CODE = /^[A-Za-z0-9._~/-]{1,2048}$/;
 const ERROR_MAX = 128;
+const RECONNECT_HINT = "ohmail_google_reconnect";
 
 const tokenFetch = (deps: ApiDeps): FetchLike => deps.oauthFetch ?? (globalThis.fetch as unknown as FetchLike);
 
@@ -54,6 +59,93 @@ const spentState = (): ServiceError => new ServiceError(
   { reason: "state_spent" },
 );
 
+/**
+ * WHO MAY SPEND A SEAT. Google lets a project that is not verified for Gmail's scope be granted by
+ * a fixed number of Google users over its whole life (`deps.googleMail.seatCap`, set by the managed
+ * host alone), so on a host with an entitlements program the sign-in is for paid accounts: the
+ * access verdict's own lifecycle, the one every plan surface reads. Paid is `active`, or a later
+ * state of an account that has paid (`formerlyPaid`); a trial, or a verdict without a lifecycle, is
+ * not. A host with no program (a self-hosted server, an unmetered one) has nobody to refuse: its
+ * operator's own Google project is the only limit.
+ */
+// This reads the same billing state the storage mails use.
+const paidForGoogleSeats = (v: AccessVerdict): boolean =>
+  v.ok && v.lifecycle !== undefined && v.lifecycle.state !== "trialing"
+  && (v.lifecycle.state === "active" || v.lifecycle.formerlyPaid);
+
+/** `true` where nothing is metered; otherwise the program's answer for this account. */
+async function mayStartGoogleMail(deps: ApiDeps, accountId: string): Promise<boolean> {
+  const composition = deps.services?.entitlementsPort;
+  if (composition === undefined) return deps.googleMail?.seatCap === undefined;
+  if (composition === "unmetered") return true;
+  const port = accessPortOf(deps);
+  if (port === undefined) return false;
+  return paidForGoogleSeats(await port.access(accountId));
+}
+
+function returnToWithReconnectHint(returnTo: string | null, address: string, deps: ApiDeps): string {
+  const path = returnTo ?? "/";
+  const key = throttleKeysFor(deps.keyProvider).address(address.trim().toLowerCase());
+  return `${path}?${RECONNECT_HINT}=${key}`;
+}
+
+function returnToParts(returnTo: string | null): { path: string | null; reconnectKey: string | null } {
+  if (returnTo === null) return { path: null, reconnectKey: null };
+  const url = new URL(returnTo, "https://ohmail.invalid");
+  const reconnectKey = url.searchParams.get(RECONNECT_HINT);
+  url.searchParams.delete(RECONNECT_HINT);
+  return { path: url.search ? `${url.pathname}${url.search}` : url.pathname, reconnectKey };
+}
+
+const paidPlanRequired = (billingConfigured: boolean): ServiceError => new ServiceError(
+  "payment_required", 402,
+  billingConfigured
+    ? "Signing in with Google is available on paid plans. Connect Gmail with an App Password, or upgrade."
+    : "Signing in with Google is unavailable on this server. Connect Gmail with an App Password or ask the administrator.",
+  { reason: "paid_plan_required" },
+);
+
+const seatsFull = (): ServiceError => new ServiceError(
+  "unavailable", 409,
+  "Signing in with Google is not available for new Gmail addresses right now. Connect Gmail with an App Password.",
+  { reason: "google_seats_full" },
+);
+
+/** Has this account already signed in with Google at this address? Then nothing new is spent. */
+async function ownGoogleMailbox(deps: ApiDeps, accountId: string, address: string): Promise<boolean> {
+  const rows = await (deps.db as unknown as Tx).select({ one: sql<number>`1` }).from(mailboxes).where(and(
+    eq(mailboxes.accountId, accountId),
+    eq(mailboxes.provider, "gmail"), eq(mailboxes.authKind, "oauth"),
+    sql`lower(${mailboxes.address}) = lower(${address})`,
+  )).innerJoin(mailboxCredentials, and(
+    eq(mailboxCredentials.mailboxId, mailboxes.id), eq(mailboxCredentials.transport, "imap"),
+  )).limit(1);
+  return rows.length > 0;
+}
+
+/** Is every seat taken? Never on a host that set no cap. */
+async function seatsTaken(deps: ApiDeps): Promise<boolean> {
+  const cap = deps.googleMail?.seatCap;
+  if (cap === undefined) return false;
+  return (await googleMailSignInsUsed(deps.db as unknown as Tx, deps.keyProvider)) >= cap;
+}
+
+/**
+ * What the provider screen draws: `open`, `paid_plan` (shown, greyed, with the way to upgrade),
+ * `admin_required` (shown, greyed, with the administrator route) or
+ * `full` (not shown). A read fault answers `open`: the start asks again and refuses on its own.
+ */
+async function signInGate(deps: ApiDeps, accountId: string): Promise<"open" | "paid_plan" | "admin_required" | "full"> {
+  try {
+    if (await seatsTaken(deps)) return "full";
+    if (deps.googleMail?.seatCap !== undefined && deps.services?.entitlementsPort === undefined) return "admin_required";
+    return (await mayStartGoogleMail(deps, accountId)) ? "open" : "paid_plan";
+  } catch (err) {
+    (deps.logger ?? silentLogger).warn?.("google_mail_gate_read_failed", { err });
+    return "open";
+  }
+}
+
 export const googleMailOAuthRoutes: Route[] = [
   {
     /** Is the Google door armed. Behind a session: config state is nobody else's business. */
@@ -61,7 +153,12 @@ export const googleMailOAuthRoutes: Route[] = [
     pattern: "/mail/oauth/google/availability",
     relay: false,
     cost: "read",
-    handler: async (_req, deps) => jsonResponse({ available: deps.googleMail?.onboarding === true }, { status: 200 }),
+    handler: async (req, deps) => {
+      const available = deps.googleMail?.onboarding === true;
+      if (!available) return jsonResponse({ available, gate: "open" }, { status: 200 });
+      const ctx = serviceContext(deps, req);
+      return jsonResponse({ available, gate: await signInGate(deps, ctx.accountId) }, { status: 200 });
+    },
   },
   {
     method: "POST",
@@ -81,19 +178,28 @@ export const googleMailOAuthRoutes: Route[] = [
         if (typeof body.mailboxId === "string" && body.mailboxId.length > 0) {
           loginHint = (await mailbox(deps).get(ctx, body.mailboxId)).address;
         }
+        // A new Gmail sign-in spends a seat; signing in again where this account already did spends none.
+        const again = loginHint !== undefined && await ownGoogleMailbox(deps, ctx.accountId, loginHint);
+        if (!again) {
+          if (!(await mayStartGoogleMail(deps, ctx.accountId))) {
+            throw paidPlanRequired(deps.services?.entitlementsPort !== undefined);
+          }
+        }
         const state = oauthState(randomBytes);
         const pkce = pkcePair(randomBytes);
         const sealed = await deps.keyProvider.encrypt(pkce.verifier);
         const returnTo = safeReturnPath(body.returnTo, appOrigin(deps));
+        const storedReturnTo = loginHint === undefined ? returnTo : returnToWithReconnectHint(returnTo, loginHint, deps);
         // Through the erasure fence, as the Microsoft start: sealed ceremony state never lands on an erased account.
         await withAccountTx(ctx, async (tx) => {
+          if (!again && await googleMailSeatsTakenLocked(tx as unknown as Tx, client.seatCap, deps.keyProvider)) throw seatsFull();
           await createOAuthCeremony(tx as unknown as Tx, {
             state,
             accountId: ctx.accountId,
             provider: GOOGLE_MAIL_PROVIDER,
             codeVerifierEnc: sealed.ciphertext,
             codeVerifierKeyVersion: sealed.keyVersion,
-            returnTo,
+            returnTo: storedReturnTo,
             now: deps.now(),
           });
         });
@@ -174,6 +280,9 @@ export const googleMailOAuthRoutes: Route[] = [
         }
         const client = deps.googleMail;
         if (!client) throw unconfigured();
+        // The plan again, before Google is asked: a ceremony started on a plan that has since lapsed, or
+        // one minted around the start's check, spends nothing. Signing in again is decided below, by address.
+        const paid = await mayStartGoogleMail(deps, ctx.accountId);
         const verifier = await deps.keyProvider.decrypt(row.codeVerifierEnc, row.codeVerifierKeyVersion);
 
         // (3) The exchange: client id + secret + verifier + the exact redirect.
@@ -202,7 +311,32 @@ export const googleMailOAuthRoutes: Route[] = [
           throw err;
         }
 
-        // (4) Gmail itself must be granted: Google's consent lets a person untick it.
+        // (4) The address is Google's verified one. The person never types it.
+        const address = googleAddressFromIdToken(tokens.idToken);
+        if (!address) {
+          throw new ServiceError("oauth_no_address", 502,
+            "Google did not say which Gmail address was signed in, so nothing was saved.", { reason: "no_address" });
+        }
+
+        const returnTo = returnToParts(row.returnTo);
+        const reconnectMismatch = returnTo.reconnectKey !== null
+          && returnTo.reconnectKey !== throttleKeysFor(deps.keyProvider).address(address.trim().toLowerCase());
+
+        // Google has now spent its lifetime grant. Record it before any plan, cap, probe or token
+        // refusal. The lock and the pre-insert count make the last free seat a single winner.
+        const seat = await withAccountTx(ctx, async (tx) => recordGoogleMailSignIn(
+          tx as unknown as Tx, ctx.accountId, address, deps.now(), client.seatCap, deps.keyProvider,
+        ));
+
+        if (reconnectMismatch) {
+          throw new ServiceError(
+            "validation_failed", 409,
+            "Google returned a different address from the mailbox you chose. Start again and choose that mailbox.",
+            { reason: "oauth_address_mismatch" },
+          );
+        }
+
+        // (5) Gmail itself must be granted: Google's consent lets a person untick it.
         if (!grantsGoogleMail(tokens.scope)) {
           throw new ServiceError("oauth_exchange_failed", 400,
             "ohmail needs the permission to read, send and organise your Gmail. Sign in again and keep that box ticked.",
@@ -213,11 +347,12 @@ export const googleMailOAuthRoutes: Route[] = [
             "Google did not grant lasting access, so this mailbox cannot be kept in sync. Sign in again.",
             { reason: "no_refresh_token" });
         }
-        // (5) The address is Google's verified one. The person never types it.
-        const address = googleAddressFromIdToken(tokens.idToken);
-        if (!address) {
-          throw new ServiceError("oauth_no_address", 502,
-            "Google did not say which Gmail address was signed in, so nothing was saved.", { reason: "no_address" });
+
+        // (5b) The seat. This address signed in here before: nothing new is spent, and existing
+        // connections keep working at the cap. A new one needs a paid plan and a free seat.
+        if (!(await ownGoogleMailbox(deps, ctx.accountId, address))) {
+          if (!paid) throw paidPlanRequired(deps.services?.entitlementsPort !== undefined);
+          if (seat.full) throw seatsFull();
         }
 
         // (6) Probe, then store: the service owns the order.
@@ -236,7 +371,7 @@ export const googleMailOAuthRoutes: Route[] = [
 
         await noteConnectAttempt(deps, { door: "oauth_complete" });
         return jsonResponse(
-          { mailbox: result.mailbox, created: result.created, returnTo: row.returnTo },
+          { mailbox: result.mailbox, created: result.created, returnTo: returnTo.path },
           { status: result.created ? 201 : 200 },
         );
       } catch (err) {

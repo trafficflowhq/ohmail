@@ -80,7 +80,7 @@ const parts = (
   </div>
 );
 
-type Face = "paper" | "ohmarchy";
+type Face = "paper" | "mono";
 
 const PROPS = [
   "border-top-left-radius",
@@ -148,7 +148,7 @@ const verbs = (seen: Record<string, string>[], id: string) =>
   seen.find((s) => s.key.includes("oh-actionpanel-verb") && s.key.endsWith(id))!;
 
 describe("the kit's shapes, whatever order a bundle puts its sheets in", () => {
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s, every control reads the same with the kit's first sheet first or last",
     async (face) => {
       const first = await read(face, false);
@@ -184,9 +184,9 @@ describe("the kit's shapes, whatever order a bundle puts its sheets in", () => {
   );
 
   it.each([false, true])(
-    "in Ohmarchy the same verbs and buttons are square (kit sheet last: %s)",
+    "in Mono the same verbs and buttons are square (kit sheet last: %s)",
     async (kitLast) => {
-      const seen = await read("ohmarchy", kitLast);
+      const seen = await read("mono", kitLast);
       for (const id of ["reply", "forward", "add", "again", "outlook"])
         expect(verbs(seen, id)["border-top-left-radius"], id).toBe("0px");
     },

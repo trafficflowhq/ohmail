@@ -84,7 +84,7 @@ describe("fonts/", () => {
 
 describe("the typefaces and the tokens agree", () => {
   const first = (stack: string) => stack.split(",")[0].replaceAll('"', "");
-  const read = new Set([design.faces.paper.light, design.faces.ohmarchy.light].flatMap((face) => [first(face["f-display"]), first(face["f-text"])]));
+  const read = new Set([design.faces.paper.light, design.faces.mono.light].flatMap((face) => [first(face["f-display"]), first(face["f-text"])]));
 
   it("every family a face asks for first is bundled, and every bundled family is asked for", () => {
     expect([...read].sort()).toEqual(fonts.map((family) => family.family).sort());

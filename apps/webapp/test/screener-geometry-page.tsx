@@ -29,7 +29,7 @@ const { host } = fakeHost({
   engine: screenerEngine(bodies).engine, service: "self", scope,
   places: { screener: screenerPlace }, window: screen, address: fakeAddress("#/screener/screened"),
   appearance: fakeAppearance({
-    face: query.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+    face: query.get("face") === "mono" ? "mono" : "paper",
     scheme: query.get("theme") === "dark" ? "dark" : "light",
   }),
 });

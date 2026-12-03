@@ -1205,7 +1205,7 @@
     "removedBy": "never: the shipped rows' names"
   },
   {
-    "keys": ["face=ohmarchy&open=scr-lena&screen=screener"],
+    "keys": ["face=mono&open=scr-lena&screen=screener"],
     "class": "kit-rows",
     "pairs": [
       {
@@ -1307,7 +1307,7 @@
     "removedBy": "never: the shipped rows' names"
   },
   {
-    "keys": ["face=ohmarchy&open=scr-lena&scheme=dark&screen=screener"],
+    "keys": ["face=mono&open=scr-lena&scheme=dark&screen=screener"],
     "class": "kit-rows",
     "pairs": [
       {
@@ -2767,8 +2767,8 @@
       "device=foldl&open=scr-lena&screen=screener",
       "device=phone&screen=screener",
       "did=1&screen=screener",
-      "face=ohmarchy&open=scr-lena&scheme=dark&screen=screener",
-      "face=ohmarchy&open=scr-lena&screen=screener",
+      "face=mono&open=scr-lena&scheme=dark&screen=screener",
+      "face=mono&open=scr-lena&screen=screener",
       "how=cloud&open=scr-jackpot&screen=screener&show=unsub",
       "how=computer&open=scr-jackpot&screen=screener&show=unsub",
       "oauth=1&screen=screener&state=reader",

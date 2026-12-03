@@ -1,5 +1,5 @@
 /**
- * The settings half of the ohmarchy mapping (OHMARCHY-TOKENS.md §5), proven against the
+ * The settings half of the mono mapping (MONO-TOKENS.md §5), proven against the
  * LITERAL strings the Omarchy 4.0.2 VM answered — not against strings shaped like them:
  *
  *   fc-match -f '%{family}' monospace          "JetBrainsMono Nerd Font,JetBrainsMono NF"
@@ -8,7 +8,7 @@
  *   shell.toml                                  fixtures/shell.example.toml (the generated file, verbatim)
  *
  * And the degradation contract: every unreadable fact leaves its slots at the static
- * ohmarchy values — the overlay may only ever REPLACE a default with a known system fact,
+ * mono values — the overlay may only ever REPLACE a default with a known system fact,
  * never invent one.
  */
 import { readFileSync } from "node:fs";

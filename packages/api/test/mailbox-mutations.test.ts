@@ -19,6 +19,19 @@ const IMAP = { host: "imap.example", port: 993, secure: true, user: "mila", pass
 const SMTP = { host: "smtp.example", port: 465, secure: true, user: "mila", pass: "mailbox-smtp-password" };
 
 describe("mailbox mutations (create / update / delete)", () => {
+  it("POST /mailboxes refuses the OAuth authKind hint", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const res = await H(req("POST", "/mailboxes", {
+      bearer: s.token,
+      headers: { "content-type": "application/json" },
+      body: body({ provider: "gmail", address: "trial@gmail.example", authKind: "oauth" }),
+    }), deps);
+
+    expect(res.status).toBe(400);
+    expect(await db.select().from(mailboxes)).toHaveLength(0);
+  });
+
   it("POST /mailboxes → 201; creds encrypted-at-rest + round-trip; no secret in the DTO", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
@@ -97,6 +110,30 @@ describe("mailbox mutations (create / update / delete)", () => {
       .where(and(eq(mailboxCredentials.mailboxId, id), eq(mailboxCredentials.transport, "imap"))))[0]!;
     expect(after.secretEnc).not.toBe(before.secretEnc);           // re-encrypted
     expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("after-change-password");
+  });
+
+  it("PATCH /mailboxes/:id stores a name without a password and validates its shape", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const created = await H(req("POST", "/mailboxes", {
+      bearer: s.token, headers: { "content-type": "application/json" },
+      body: body({ provider: "imap", address: "name-only@lichtgrat.example", imap: IMAP }),
+    }), deps);
+    const id = (await created.json()).id;
+
+    const saved = await H(req("PATCH", `/mailboxes/${id}`, {
+      bearer: s.token, headers: { "content-type": "application/json" },
+      body: body({ displayName: "  Ava   Test  " }),
+    }), deps);
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).displayName).toBe("Ava Test");
+
+    for (const displayName of [7, "x".repeat(101), "A\nB"] as unknown[]) {
+      const refused = await H(req("PATCH", `/mailboxes/${id}`, {
+        bearer: s.token, headers: { "content-type": "application/json" }, body: body({ displayName }),
+      }), deps);
+      expect(refused.status, JSON.stringify(displayName)).toBe(400);
+    }
   });
 
   it.each([

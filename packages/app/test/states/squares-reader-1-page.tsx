@@ -7,7 +7,7 @@
  * third unread), `open=` (the index of the first unread letter for cases that exercise a particular landing;
  * without it the link selects the newest), `firstUnread=` for an independent first unread index,
  * `whole=1` for the conversation without a chosen message, `device=`,
- * `face=ohmarchy`, `scheme=dark` and `motion=full` (the window as a person who did not ask for less motion has it).
+ * `face=mono`, `scheme=dark` and `motion=full` (the window as a person who did not ask for less motion has it).
  * Nothing leaves the page: the engine is the fake one.
  */
 import type { EngineMessage } from "@ohmail/wire";
@@ -280,7 +280,7 @@ const calendar: CalendarEntry = {
 };
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 document.documentElement.setAttribute("data-face", look.face);

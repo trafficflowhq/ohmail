@@ -1,6 +1,6 @@
 /* ═══ SETTINGS — one system for every pane, on every door ═══════════════════════════════════
    Anatomy, top to bottom: pane (a lift-1 panel) → optional title/lead → subheads → rows →
-   microcopy → fields → verdict → actions → note. Tokens only, so paper and ohmarchy both
+   microcopy → fields → verdict → actions → note. Tokens only, so paper and mono both
    resolve every rule; the pane is a CONTAINER, so the density ladder follows the pane's own
    width and not the viewport (the same pane sits in a 760px sheet on a laptop and in a 390px
    sheet on a phone, and in the Zero layout's narrower tiles).

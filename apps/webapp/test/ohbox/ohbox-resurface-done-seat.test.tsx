@@ -54,7 +54,7 @@ async function mountOhbox(rows: Row[]): Promise<void> {
     now: new Date("2026-08-02T09:00:00.000Z"),
     bulk: {
       run: (a: string, ids: string[]) => { bulkRuns.push([a, ids]); return true; },
-      tag: () => {}, screenPreview: () => ({ senders: 0, messages: 0, rules: 0 }), screen: () => true,
+      tag: () => {}, screenPreview: () => ({ senders: 0, messages: 0, rules: 0 }), screen: () => true, askAgainPreview: () => ({ senders: 0, messages: 0, rules: 0 }), askAgain: () => true,
     },
     onAction: ((a: string, m: { id: string }) => { dispatched.push([a, m.id]); }) as never,
   });

@@ -19,6 +19,8 @@ export type RowVerbs = Pick<
   | "marksOf"
   | "screenPreview"
   | "screenPicked"
+  | "askAgainPreview"
+  | "askAgainPicked"
   | "markAllRead"
   | "visit"
   | "actOn"
@@ -133,6 +135,11 @@ export function ohboxRowVerbs(
     if (bulk.screen(pickedIds, dest)) clearPicked();
     else setPickPanel(null);
   };
+  const askAgainPreview = () => bulk.askAgainPreview(pickedIds);
+  const askAgainPicked = (): void => {
+    if (bulk.askAgain(pickedIds)) clearPicked();
+    else setPickPanel(null);
+  };
 
   return {
     doneRow,
@@ -144,6 +151,8 @@ export function ohboxRowVerbs(
     marksOf,
     screenPreview,
     screenPicked,
+    askAgainPreview,
+    askAgainPicked,
     markAllRead: onMarkAllRead ?? null,
     visit: listVisit,
     actOn,

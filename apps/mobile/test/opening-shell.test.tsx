@@ -39,7 +39,7 @@ vi.mock("../src/ui/StorageNotice", () => ({ StorageNotice: () => null }));
 vi.mock("../src/theme/mail-fonts", () => ({ useMailFonts: () => false }));
 vi.mock("../src/theme", () => ({
   useTheme: () => ({
-    face: "ohmarchy",
+    face: "mono",
     scheme: scene.scheme,
     reduceMotion: true,
     space: { deckCompact: 10 },
@@ -93,10 +93,10 @@ describe("the phone opening shell", () => {
     }
   });
 
-  it.each(["light", "dark"] as const)("draws the Ohmarchy %s mail ground, sheet and rows", async (scheme) => {
+  it.each(["light", "dark"] as const)("draws the Mono %s mail ground, sheet and rows", async (scheme) => {
     vi.useFakeTimers();
     scene.scheme = scheme;
-    const face = design.faces.ohmarchy[scheme];
+    const face = design.faces.mono[scheme];
     const view = mount(h(BootShell, {}));
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(SKELETON_GRACE_MS + 1); });

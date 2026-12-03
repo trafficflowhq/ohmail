@@ -131,6 +131,7 @@
     "keySelResurface": "Auswahl später wieder auftauchen lassen",
     "keySelTag": "Auswahl taggen",
     "keySelScreen": "Absender der Auswahl screenen",
+    "keySelAskAgain": "Die Absender der Auswahl noch einmal fragen",
     "keySelMove": "Auswahl verschieben",
     "keySelUnread": "Auswahl als ungelesen markieren",
     "keySelDeleteAsk": "Auswahl löschen — fragt zuerst",
@@ -205,7 +206,14 @@
       "screenNothing": "Schon dort.",
       "screenTo": "Screenen nach",
       "screenOut": "Aussortieren",
-      "screenTitle": "{senders, plural, one {1 Absender} other {# Absender}} · {place}."
+      "screenTitle": "{senders, plural, one {1 Absender} other {# Absender}} · {place}.",
+      "askAgain": "Noch einmal fragen",
+      "askAgainTitle": "Noch einmal fragen für {senders, plural, one {1 Absender} other {# Absender}}.",
+      "askAgainConfirm": "{count, plural, one {1 aktuelle Nachricht kommt zurück zu Wartend} other {# aktuelle Nachrichten kommen zurück zu Wartend}}.",
+      "askAgainRules": "{count, plural, one {1 Absenderregel wird auf den Screener zurückgesetzt} other {# Absenderregeln werden auf den Screener zurückgesetzt}}.",
+      "askAgainBlocked": "{count, plural, one {1 Absender fällt unter eine umfassendere Regel} other {# Absender fallen unter umfassendere Regeln}}.",
+      "askAgainNothing": "In der Auswahl gibt es keinen entschiedenen Absender zum Zurücksetzen.",
+      "askAgainCommit": "Noch einmal fragen"
     },
     "blank": {
       "unread": "{count, plural, one {1 ungelesen} other {# ungelesen}}",

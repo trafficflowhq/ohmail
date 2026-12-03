@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
+import { accountSettings } from "@trafficflow/db";
 import { totpNow } from "@trafficflow/services";
 import { SoftwareAuthenticator } from "../../services/test/webauthn-authenticator.js";
 import { makeDeps, req, setCookieMap, cookieMaxAge, sweepPath } from "./helpers.js";
@@ -39,10 +40,10 @@ interface Enrollment {
 }
 
 /** `POST /auth/register` — the only way in. No DB writes from the test. */
-async function register(deps: ApiDeps, email: string): Promise<Enrollment> {
+async function register(deps: ApiDeps, email: string, locale?: string): Promise<Enrollment> {
   const res = await H(
     req("POST", "/auth/register", {
-      body: JSON.stringify({ email, password: PW, displayName: "Gil", inviteCode: "INVITE-OK" }),
+      body: JSON.stringify({ email, password: PW, displayName: "Gil", inviteCode: "INVITE-OK", ...(locale === undefined ? {} : { locale }) }),
     }),
     deps,
   );
@@ -98,6 +99,13 @@ async function loginWithPasskey(
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("HTTP-only onboarding: register → enrollment session → passkey → codes → login", () => {
+  it("does not store an unsupported signup locale", async () => {
+    const { db, deps } = await makeDeps();
+    const enrollment = await register(deps, "unsupported-locale@example.com", "fr");
+    expect(enrollment.res.status).toBe(201);
+    expect(await db.select({ locale: accountSettings.locale }).from(accountSettings)).toEqual([]);
+  });
+
   // THE GATE, as one uninterrupted sequence: register → enrollment session → enroll
   // passkey → enroll TOTP → recovery codes → logout → full login, with no seeded row.
   it("walks the whole ceremony over the wire: passkey → TOTP → recovery codes → logout → full login", async () => {

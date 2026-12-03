@@ -199,7 +199,7 @@ export function Doors({
         >
           {open === "cloud" ? (
             <DoorModal close={close}>
-              <Result probe={probeUnder("cloud", open, probe)} back={close} onScan={scan} onTypeToken={manual} />
+              <Result probe={probeUnder("cloud", open, probe)} back={close} onScan={scan} onTypeToken={manual} showLanguage={lead} />
             </DoorModal>
           ) : null}
         </Door>
@@ -240,6 +240,7 @@ export function Doors({
                   />
                 }
                 empty={!address.trim()}
+                showLanguage={lead}
               />
             </DoorModal>
           ) : null}
@@ -250,7 +251,7 @@ export function Doors({
         >
           {computer ? (
             <DoorModal close={close}>
-              <ComputerDoor back={close} scan={scan} />
+              <ComputerDoor back={close} scan={scan} lead={lead} />
             </DoorModal>
           ) : null}
         </Door>
@@ -300,11 +301,11 @@ function DoorModal({ close, children }: { close: () => void; children: ReactNode
   );
 }
 
-function ComputerDoor({ back, scan }: { back: () => void; scan: () => void }) {
+function ComputerDoor({ back, scan, lead = false }: { back: () => void; scan: () => void; lead?: boolean }) {
   const { palette } = useOnboardingLook();
   const supported = canPin();
   return (
-    <OnboardingPage back={back} actions={<OnboardingButton label={Copy.welcomeScan} onPress={scan} />}>
+    <OnboardingPage back={back} showLanguage={lead} actions={<OnboardingButton label={Copy.welcomeScan} onPress={scan} />}>
       <View style={{ gap: 16 }}>
         <OnboardingTitle text={Copy.phoneComputerSentence} />
         <OnboardingTag label={Copy.scanDevices} />
@@ -326,6 +327,7 @@ function Result({
   ask,
   address,
   empty,
+  showLanguage = false,
 }: {
   probe: Probe;
   back: () => void;
@@ -334,6 +336,7 @@ function Result({
   ask?: () => void;
   address?: ReactNode;
   empty?: boolean;
+  showLanguage?: boolean;
 }) {
   const { palette } = useOnboardingLook();
   const onboardingButton = useOnboardingButton();
@@ -350,6 +353,7 @@ function Result({
   return (
     <OnboardingPage
       back={back}
+      showLanguage={showLanguage}
       row={reached && !canOpenBrowser}
       actions={
         <>

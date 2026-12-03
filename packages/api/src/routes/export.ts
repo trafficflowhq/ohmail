@@ -4,6 +4,7 @@ import { accountSettings, mailboxes } from "@trafficflow/db";
 import { subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
 import { serializeOrganizerProfileCounted } from "@trafficflow/core/adapters/organizer-profile-store";
 import { calendarExport } from "@trafficflow/services/calendar";
+import { themeFaceOf } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { json } from "./shared.js";
 import type { Route } from "../router.js";
@@ -52,7 +53,7 @@ export const exportRoutes: Route[] = [
       const settings = {
         dormancyDays: s?.dormancyDays ?? null,
         locale: s?.locale ?? null,
-        themeFace: s?.themeFace ?? null,
+        themeFace: themeFaceOf(s?.themeFace),
         // The word as stated; the instant stays behind, as every consent's does.
         subjectHeading: subjectHeadingOf(s?.subjectHeading, s?.subjectHeadingAt),
         resurfaceTime: s?.resurfaceTime ?? null,

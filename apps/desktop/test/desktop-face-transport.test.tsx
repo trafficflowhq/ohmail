@@ -11,7 +11,7 @@ import { CONSENT_PATH, CONSENT_SETTINGS_PATH, consentOverBridge } from "../src/l
  *
  * ── WHAT WAS MISSING ────────────────────────────────────────────────────────────────────────
  *
- * The appearance face has two scopes (OHMARCHY-PLAN.md §3a): a DEVICE pin, which the theme
+ * The appearance face has two scopes (MONO-PLAN.md §3a): a DEVICE pin, which the theme
  * provider owns and which therefore worked in this window from the day the face shipped, and the
  * ACCOUNT's synced choice, which is one field on the consent row. `AppShell` folds the account
  * write to a NULLABLE callback and withholds the affordance where it is null — so on the hosted
@@ -131,7 +131,7 @@ function FaceHarness({ transport }: { transport: boolean }) {
     gate
       ? h(
           "button",
-          { onClick: () => { void consent.setThemeFace!("ohmarchy"); } },
+          { onClick: () => { void consent.setThemeFace!("mono"); } },
           "Apply for all devices",
         )
       : null,
@@ -196,13 +196,14 @@ describe("the hosted door can store the account's face", () => {
     expect(write?.method.toUpperCase()).toBe("PATCH");
     expect(write?.body, "one axis — the row's other settings are not this control's to move")
       .toEqual({ themeFace: "ohmarchy" });
+    // The account keeps the look's stored name; the desktop shows it as mono.
     expect(themeFace, "the account row holds it").toBe("ohmarchy");
-    expect(text(".probe-face")).toBe("ohmarchy");
+    expect(text(".probe-face")).toBe("mono");
   });
 
   it("…and shows the ACCOUNT's answer even when it disagrees with the press", async () => {
     /* The account accepts the request and leaves the row as it was. Answered 200, so there is no
-       error to catch, and the only thing separating "the account adopted ohmarchy" from "it did
+       error to catch, and the only thing separating "the account adopted mono" from "it did
        not" is whether the hook reads the echo or the argument it sent. */
     declineWrite = true;
     await mount(h(FaceHarness, { transport: true }));

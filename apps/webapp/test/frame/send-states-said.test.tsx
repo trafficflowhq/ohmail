@@ -6,6 +6,7 @@
  * reason under the editor, which goes the moment there is something to send. While the letter goes, Send says it is
  * busy. The reply in the reading column and the letter at the place that writes alike.
  */
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SyncChange } from "@ohmail/client-engine";
@@ -105,6 +106,8 @@ describe("Send with nothing to send, and Send at work", () => {
     expect(verb("Send or discard", "Send")!.getAttribute("aria-disabled")).toBeNull();
   }, 60_000);
 
+  // The two cases below keep the titles their rows in tools/old-tests.tsv name them by. While a send goes there is
+  // no Send to hold: the reply is a message of the thread (the letter, of its column) that says it is on its way.
   it("the reply: while it goes, Send is held and says it is busy", async () => {
     let release: () => void = () => {};
     const sendGate = { wait: new Promise<void>((r) => { release = r; }) as Promise<void> | null };
@@ -114,8 +117,11 @@ describe("Send with nothing to send, and Send at work", () => {
     await rounds(8);
     await act(async () => { verb("Actions", "Send")!.click(); });
     await waitFor(() => sends(s).length === 1, "the send on the wire");
-    const button = verb("Actions", "Send");
-    expect({ disabled: button?.disabled, busy: button?.getAttribute("aria-busy") }).toEqual({ disabled: true, busy: "true" });
+    // From the press on the reply is a message of the thread; the panel is the letter's again.
+    expect(statuses()).toContain(en.write.status.shortSending);
+    expect(replyText(), "the editor stood beside the message it became").toBeNull();
+    expect(verb("Actions", "Send"), "Send could be pressed a second time").toBeUndefined();
+    expect(verb("Actions", "Reply"), "the panel did not go back to the letter").toBeDefined();
     sendGate.wait = null;
     await act(async () => { release(); });
     await rounds(20);
@@ -131,8 +137,9 @@ describe("Send with nothing to send, and Send at work", () => {
     await rounds(8);
     await act(async () => { verb("Send or discard", "Send")!.click(); });
     await waitFor(() => sends(s).length === 1, "the send on the wire");
-    const button = verb("Send or discard", "Send");
-    expect({ disabled: button?.disabled, busy: button?.getAttribute("aria-busy") }).toEqual({ disabled: true, busy: "true" });
+    expect(statuses()).toContain(en.write.status.shortSending);
+    expect(letterText(), "the letter's editor stood beside the message it became").toBeNull();
+    expect(verb("Send or discard", "Send"), "Send could be pressed a second time").toBeUndefined();
     sendGate.wait = null;
     await act(async () => { release(); });
     await rounds(20);
@@ -140,6 +147,10 @@ describe("Send with nothing to send, and Send at work", () => {
 });
 
 describe("replying again to the same letter", () => {
+  // These cases read the sidebar's foot line of a handed-off send, the flow sends had before they were drawn in
+  // their thread: it stays behind one switch, off here. `send-undo-in-the-thread.test.tsx` reads replying again
+  // over the message in the thread.
+  beforeEach(() => setSendsInThreadForTest(false));
   async function sendReply(s: DraftShell): Promise<void> {
     await openReply(s);
     await act(async () => { typeInto(replyText()!, "See you on Thursday"); });

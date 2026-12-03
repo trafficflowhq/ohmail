@@ -84,7 +84,7 @@
   .oh-calrow[data-quiet]:focus-within .oh-calrow-name > .oh-calrow-ico {
     opacity: 1;
   }
-  :root[data-face="ohmarchy"] .oh-calrow {
+  :root[data-face="mono"] .oh-calrow {
     --oh-calrow-gap: var(--s2);
     --oh-calrow-pad: 0 var(--s2) 0 var(--s4);
   }

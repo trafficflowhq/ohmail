@@ -129,7 +129,7 @@ export function ohboxList(over: Partial<OhboxListInput>, opts: { seatWords?: boo
     onAction: () => {},
     onAddTag: () => {},
     onMarkAllRead: () => {},
-    bulk: { run: () => true, tag: () => {}, screenPreview: () => ({ senders: 1, messages: 2, rules: 0 }), screen: () => true },
+    bulk: { run: () => true, tag: () => {}, screenPreview: () => ({ senders: 1, messages: 2, rules: 0 }), screen: () => true, askAgainPreview: () => ({ senders: 0, messages: 0, rules: 0 }), askAgain: () => true },
     t: (key) => key,
     columnHidden: () => false,
     afterVerb: () => DEFAULT_AFTER_VERB,

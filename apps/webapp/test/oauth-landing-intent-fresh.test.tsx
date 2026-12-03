@@ -92,26 +92,12 @@ async function abandonedWizardStart(): Promise<void> {
   mockNavigatedTo = null;
 }
 
-/** The same tab, later: Settings → Mailboxes → Connect Outlook → Connect with Microsoft. */
+/** The same tab, later: the shared add-mailbox flow starts its Microsoft sign-in for Settings. */
 async function settingsStart(): Promise<void> {
-  window.history.replaceState(null, "", "/mailbox#/settings");
-  const { resetOAuthReturn } = await import("../app/(product)/mailbox/oauth-return.js");
-  resetOAuthReturn();
-  const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
-  host = document.createElement("div");
-  document.body.appendChild(host);
-  root = createRoot(host);
-  await act(async () => {
-    root!.render(h(NextIntlClientProvider, { locale: "en", messages, children: h(MailboxSection) }));
-  });
-  await settle();
-  await click(byText(host, copy.oauthConnect!)!);
-  await click(byText(host, copy.oauthContinue!)!);
+  window.history.replaceState(null, "", "/mailbox#/first-run/add");
+  const { startMicrosoftSignIn } = await import("../app/(product)/mailbox/microsoft-door.js");
+  await startMicrosoftSignIn({ landing: "settings", owner: () => "acct-1" });
   expect(mockNavigatedTo, "the Settings press did not leave for Microsoft").not.toBeNull();
-  await act(async () => { root!.unmount(); });
-  root = null;
-  host.remove();
-  host = null;
 }
 
 /** Microsoft sends the browser back; the shell's landing runs once for the load. */

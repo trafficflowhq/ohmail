@@ -153,11 +153,11 @@
     transform: rotate(180deg);
   }
 
-  :root[data-face="ohmarchy"] .oh-message {
+  :root[data-face="mono"] .oh-message {
     --oh-message-new: 0 0 0 var(--ringw) var(--new-ring), inset var(--new-bar) 0 0 0 var(--hot);
   }
 
-  :root[data-face="ohmarchy"][data-touch="0"] .oh-message {
+  :root[data-face="mono"][data-touch="0"] .oh-message {
     padding-top: var(--oh-message-top);
   }
 }

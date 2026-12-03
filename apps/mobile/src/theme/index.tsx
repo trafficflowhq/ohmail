@@ -4,7 +4,7 @@
  * for stray `#rrggbb`/`rgba(`/`oklch(`). The face is a second appearance dimension, orthogonal to light/dark: the
  * scheme picks a palette, the face picks which SET of palettes, radii, lifts and easings the theme is assembled from
  * — both sets have one shape and the swap happens here, so every component keeps reading `t.c`, `t.radius` and
- * `t.lift()` unchanged (the one-UI law expressed structurally, OHMARCHY-CONTRACT.md). The face arrives as a prop,
+ * `t.lift()` unchanged (the one-UI law expressed structurally, MONO-CONTRACT.md). The face arrives as a prop,
  * resolved above this provider (`./face.ts`) from the device pin and the account's synced answer — the account half
  * is a `GET /consent` field, and this module has no wire.
  */
@@ -12,17 +12,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AccessibilityInfo, Text, useColorScheme, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { DEFAULT_FACE, teachOf, type FaceName } from "./face";
 import { lift, liftIsRing, liftUp, type LiftLevel } from "./lift";
-import { ohmarchyEasing, ohmarchyRadius } from "./ohmarchy";
+import { monoEasing, monoRadius } from "./mono";
 import { paletteOf, type Palette, type SchemeName } from "./palette";
 import { type as typePresets } from "./type";
 import { HIT, layout, motion, radius, space, zLayer } from "./tokens";
 import { FIRST_READING, readProbe, textCapOf, textKeyOf } from "./text-scale";
 import { useTextEpoch } from "./text-epoch";
 import { MailThemeContext } from "./mail-context";
+import type { MonoPaletteSlug } from "../state/appearance-store";
 
 export * from "./face";
 export * from "./oklch";
-export * from "./ohmarchy";
+export * from "./mono";
 export * from "./palette";
 export * from "./lift";
 export * from "./type";
@@ -33,7 +34,7 @@ export type ThemePref = "system" | "light" | "dark";
 
 /**
  * The radius ladder as the THEME exposes it — the same keys, widened from paper's literal
- * numbers, because a face supplies its own values for them (`ohmarchyRadius`). The paper ladder
+ * numbers, because a face supplies its own values for them (`monoRadius`). The paper ladder
  * itself keeps its literal types in `./tokens`, where the fidelity test reads them.
  */
 export type ThemeRadius = Readonly<Record<keyof typeof radius, number>>;
@@ -58,7 +59,7 @@ export interface Theme {
   /** The face actually rendered right now. Always concrete — `paper` is the resting value. */
   face: FaceName;
   /**
-   * Teaching intensity, the contract's ONE JS-visible switch: 0 (paper, calm) / 1 (ohmarchy,
+   * Teaching intensity, the contract's ONE JS-visible switch: 0 (paper, calm) / 1 (mono,
    * loud). Derived from the face, so the two can never disagree.
    */
   teach: 0 | 1;
@@ -108,26 +109,28 @@ export function useTheme(): Theme {
 /**
  * The face's non-colour half, assembled once per face.
  *
- * Radius comes from the generated ladder; easing is the two curves ohmarchy really moves, spread
+ * Radius comes from the generated ladder; easing is the two curves mono really moves, spread
  * over paper's `motion` so the DURATIONS (and `reduceMotion`'s zeroing of them) stay one table —
  * a face changes how a transition eases, never how long the product waits.
  */
 function faceTokens(face: FaceName): { radius: ThemeRadius; motion: ThemeMotion } {
-  if (face !== "ohmarchy") return { radius, motion };
+  if (face !== "mono") return { radius, motion };
   return {
-    radius: ohmarchyRadius,
-    motion: { ...motion, easing: { spring: ohmarchyEasing.spring, swift: ohmarchyEasing.swift } },
+    radius: monoRadius,
+    motion: { ...motion, easing: { spring: monoEasing.spring, swift: monoEasing.swift } },
   };
 }
 
 export function ThemeProvider({
   pref,
   face = DEFAULT_FACE,
+  palette = null,
   children,
 }: {
   pref: ThemePref;
   /** The resolved appearance face — see `./face.ts`. Absent = paper, the resting value. */
   face?: FaceName;
+  palette?: MonoPaletteSlug | null;
   children: ReactNode;
 }) {
   const system = useColorScheme();
@@ -151,7 +154,7 @@ export function ThemeProvider({
       scheme,
       face,
       teach: teachOf(face),
-      c: paletteOf(scheme, face),
+      c: paletteOf(scheme, face, palette),
       type: typePresets,
       radius: faced.radius,
       space,
@@ -168,7 +171,7 @@ export function ThemeProvider({
       textCap,
       textKey,
     };
-  }, [scheme, face, reduceMotion, textCap, textKey]);
+  }, [scheme, face, palette, reduceMotion, textCap, textKey]);
 
   return (
     <ThemeContext.Provider value={value}>

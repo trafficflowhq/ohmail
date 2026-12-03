@@ -227,6 +227,8 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     ).toBeNull();
   });
 
+  // The case keeps the title its row in tools/old-tests.tsv names it by. The reader stays in the column the letter
+  // was written in, where the letter is now the message it became.
   it("a send that has not confirmed keeps the reader on the compose form", async () => {
     // The other side of "on the confirmation, not on the press". Navigating at press time would
     // take somebody away from a message that may still fail, and away from its text.
@@ -252,7 +254,10 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
 
     expect(sent, "the press never reached the send gate").toBe(true);
     expect(window.location.hash, "the shell navigated before the send confirmed").toBe("#/compose");
-    expect(compose(el).getByRole("textbox", { name: messages.write.text }).textContent).toContain("Donnerstag passt.");
+    // From the press on the letter is the message of the column it started: its words stand there, on their way,
+    // and the form they were written in is gone.
+    expect(compose(el).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Donnerstag passt.");
+    expect(compose(el).queryByRole("textbox", { name: messages.write.text })).toBeNull();
 
     release();
     await drain();

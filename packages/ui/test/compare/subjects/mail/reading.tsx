@@ -264,7 +264,7 @@ export const reading: KitSubject[] = [
   },
   /* A sender who waits, as the column's head: the sentence with its place, the address and what its check found,
      whom the decision is for, and why the place is advised. The reference's column has the keys: where a face rings
-     such a column (ohmarchy), the head stands in its column, whose ring runs along the head's own edges. The
+     such a column (mono), the head stands in its column, whose ring runs along the head's own edges. The
      reference's conversation is open at its latest letter: its column is scrolled and the head stays at the top,
      a pixel over the sheets' edge, so the specimen's column is scrolled as far too. */
   {
@@ -272,7 +272,7 @@ export const reading: KitSubject[] = [
     place: "block",
     target: ".oh-readinghead",
     render: (look) =>
-      look.face === "ohmarchy" ? (
+      look.face === "mono" ? (
         <div style={{ display: "flex", height: 240 }}>
           <Sheet kind="reading" focused head={sentenceHead}>
             <div style={{ height: 480 }} />

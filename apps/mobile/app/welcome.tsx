@@ -79,6 +79,7 @@ function WelcomeBody() {
     return (
       <OnboardingPage
         back={finishing ? undefined : back}
+        showLanguage
         actions={way === "server" && !waiting && (
           <OnboardingButton label={Copy.doorSelfGo} onPress={() => void signIn(address)} />
         )}
@@ -98,6 +99,7 @@ function WelcomeBody() {
     <OnboardingPage
       centered={!short}
       row={short}
+      showLanguage
       actionBelow={
         <OnboardingButton label={Copy.welcomeSignInSelfHosted} short kind="quiet" subtle onPress={() => setWay("server")} />
       }

@@ -76,7 +76,7 @@
     "stepUp",
     "deleteAccount"
   ],
-  "desktop": ["host", "aiProvider", "ohmarchy", "desktopScreener", "desktopDoor"],
+  "desktop": ["host", "aiProvider", "mono", "desktopScreener", "desktopDoor"],
   "phone": ["phoneDoor", "servers", "phoneSettings", "phoneRefusal"],
   "calendar": ["calendar"],
   "event": ["event"],

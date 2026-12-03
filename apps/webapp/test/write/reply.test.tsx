@@ -20,7 +20,7 @@ import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
 import { act, message, replyDraft, stubDom, waitFor } from "../_draft-shell.js";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
-import { mountWriting, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
+import { mountWriting, openSignature, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
 
 const W = en.write;
 
@@ -71,6 +71,17 @@ type RichBox = { editor?: { chain(): { selectAll(): { insertContent(w: string): 
  * contenteditable, as every host mounts it): the words go in where the person's typing puts them, over a whole
  * selection; a line of the head (a plain field) takes them as before.
  */
+/**
+ * The quoted history is one named control while it is collapsed (Show quoted history); its own Edit stands once it
+ * is shown. This is the two presses a person makes to write in it.
+ */
+async function editHistory(): Promise<void> {
+  expect(screen.queryByRole("button", { name: W.history.edit })).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.show })); });
+  const edit = await screen.findByRole("button", { name: W.history.edit });
+  await act(async () => { fireEvent.click(edit); });
+}
+
 async function write(name: string, words: string): Promise<void> {
   const box = (await screen.findByRole("textbox", { name })) as HTMLElement & RichBox;
   await act(async () => {
@@ -109,7 +120,7 @@ describe("the reply's sheet", () => {
     await act(async () => { fireEvent.click(sendButton()); });
     expect(sends(w)).toEqual([]);
     await write(W.reply.text, "Noon works for me.");
-    fireEvent.click(screen.getByRole("button", { name: W.history.edit }));
+    await editHistory();
     expect(await screen.findByText(/The earlier wording/)).toBeTruthy();
     w.sendGate.wait = new Promise(() => undefined);
     await act(async () => {
@@ -156,7 +167,7 @@ describe("the reply's sheet", () => {
     expect(screen.getByRole("group", { name: W.to }).textContent).toContain("The colleague");
     await person(W.cc, "lena@example.invalid");
     await write(W.reply.text, "Adding Lena.");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.edit })); });
+    await editHistory();
     const original = await screen.findByText(/The original wording/);
     const text = Array.from(original.childNodes).find((node) => node.textContent === "The original wording.")!;
     const start = box.editor.view.posAtDOM(text, 0);
@@ -295,7 +306,7 @@ describe("the reply's sheet", () => {
     expect(screen.queryByText("The original message is added when you send.")).toBeNull();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: W.subject }).readOnly).toBe(true);
     await write(W.reply.forwardText, "For your files.");
-    fireEvent.click(screen.getByRole("button", { name: W.history.edit }));
+    await editHistory();
     expect(await screen.findByText(/The earlier wording/)).toBeTruthy();
     expect(sendButton().disabled).toBe(true);
     await person(W.to, "lena@example.invalid");
@@ -656,6 +667,7 @@ async function checkDraftSpacing(scope: string, first: string, second: string): 
   expect(replyText().split("\n")).toEqual(first.split("\n"));
   await press(W.draft.again);
   expect(replyText().split("\n")).toEqual(second.split("\n"));
+  await openSignature();
   expect(screen.getByRole("textbox", { name: W.signature.label }).textContent).toBe(signature);
   await press(W.send);
   const [sent] = sends(w);
@@ -1231,6 +1243,10 @@ describe("the reply's signature, off with its Undo", () => {
     });
     await act(async () => w.now().openReply("m1"));
     await rounds(6);
+    // Folded, it is one line: its name and its first words, and no field.
+    expect(screen.queryByRole("textbox", { name: W.signature.label })).toBeNull();
+    expect(screen.getByText("Lena · Makers Fest")).toBeTruthy();
+    await openSignature();
     expect((screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement).textContent).toBe("Lena\nMakers Fest");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: W.signature.remove }));
@@ -1242,6 +1258,7 @@ describe("the reply's signature, off with its Undo", () => {
     expect(said?.options?.duration).toBe(UNDO_MS);
     await act(async () => said!.options!.onAction!());
     await rounds(4);
+    await openSignature();
     const back = screen.getByRole("textbox", { name: W.signature.label });
     expect(back.textContent).toBe("Lena\nMakers Fest");
     await unmountWritings();
@@ -1256,6 +1273,8 @@ describe("the reply's signature, off with its Undo", () => {
       signaturesHtml: { mb1: "<p><strong>Pat</strong></p><p></p><p>Workshop</p>" },
     });
     await act(async () => signed.now().openReply("m1"));
+    await rounds(6);
+    await openSignature();
     const box = await screen.findByRole("textbox", { name: W.signature.formatted }) as HTMLElement & { editor: TiptapEditor };
     expect(box.editor.getText().split("\n")).toEqual(["Pat", "", "", "", "Workshop"]);
   });
@@ -1269,6 +1288,7 @@ describe("the reply's signature, off with its Undo", () => {
     });
     await act(async () => w.now().openReply("m1"));
     await rounds(6);
+    await openSignature();
     const signed = screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement;
     await act(async () => {
       signed.focus();
@@ -1287,6 +1307,7 @@ describe("the reply's signature, off with its Undo", () => {
     await act(async () => said!.options!.onAction!());
     await rounds(4);
     expect(w.now().replySig).toEqual({ kind: "following" });
+    await openSignature();
     expect((screen.getByRole("textbox", { name: W.signature.label }) as HTMLElement).textContent).toBe("Lena\nMakers Fest");
   });
 });

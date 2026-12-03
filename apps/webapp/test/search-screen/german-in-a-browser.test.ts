@@ -102,7 +102,7 @@ describe("German on every Search state, at Text size 1.5", () => {
 describe.each([
   { face: "paper", scheme: "light" },
   { face: "paper", scheme: "dark" },
-  { face: "ohmarchy", scheme: "dark" },
+  { face: "mono", scheme: "dark" },
 ])("desktop $face $scheme", ({ face, scheme }) => {
   it("keeps the Search controls edge to edge above overflowing results", async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 540 }, reducedMotion: "reduce" });

@@ -494,7 +494,7 @@ const REFUSED_BY_CONSTRAINT: readonly string[] = [
   // hope about callers, which is why this classification and that constraint's
   // `SCHEMA_CHECK_MARKERS` entry landed in the same commit.
   "account_settings.locale",
-  // mail 0082 — CHECK `theme_face in ('paper','ohmarchy')`. `locale`'s bucket and `locale`'s
+  // mail 0082 — CHECK `theme_face in ('paper','mono')` (and the former name). `locale`'s bucket and `locale`'s
   // argument one row up, member for member: the value is chosen by the account owner out of two
   // literals this repo enumerated (the appearance faces), no mail server, sender or message
   // participates in choosing one, and `account_settings_theme_face_supported` is what makes the

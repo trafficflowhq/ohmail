@@ -12,10 +12,10 @@
  *          each option is a full-width row, and labels may wrap because a list row is prose.
  *
  * The switch is measured, not guessed: the row form's width depends on the labels, the locale
- * (German runs ~30% longer) and the face's font (ohmarchy's mono is wider still), so no static
+ * (German runs ~30% longer) and the face's font (mono's mono is wider still), so no static
  * breakpoint is true for all eight places this control stands. `SegmentedControl.tsx` reads
  * the segments' real widths against the parent's content box and flips the attribute. Tokens
- * only: paper draws capsules and a rounded list, ohmarchy draws squares and a square list. */
+ * only: paper draws capsules and a rounded list, mono draws squares and a square list. */
 .seg{display:inline-flex;width:max-content;max-width:100%;box-sizing:border-box;background:var(--tint2);border-radius:var(--r-pill);padding:2px}
 .seg button{padding:4px 12px;font-size:calc(11.5px + var(--type-up));color:var(--ink2);border-radius:var(--r-pill);border:0;cursor:pointer;
   background:none;font-family:inherit;line-height:1.5;white-space:nowrap;flex:none;
@@ -30,7 +30,7 @@
 /* ── the stacked form ── the options WRAP onto a second row, never one per line: a column of
    three read as an open menu, not as tabs. Each segment keeps its row padding; a label wider than
    the whole container wraps inside its segment. Off-band literals through ratios, never snapped:
-   10px and 8px under paper, 0 under ohmarchy. */
+   10px and 8px under paper, 0 under mono. */
 .seg[data-stack]{display:flex;flex-wrap:wrap;gap:1px;padding:3px;
   border-radius:calc(var(--r-card) * 10 / 14)}
 .seg[data-stack] button{flex:0 1 auto;max-width:100%;white-space:normal;border-radius:calc(var(--r-card) * 8 / 14)}

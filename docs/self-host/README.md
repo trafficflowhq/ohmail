@@ -293,6 +293,32 @@ To connect a calendar on the server's own network, set
 services). This lets every account on the server connect to services on that
 network, including without TLS; enable it only if you trust those accounts.
 
+## Use your own Google Cloud project
+
+Gmail connects with an App Password and needs no setup on the server. To also
+offer "Sign in with Google" for Gmail and Google Workspace, use your own
+Google Cloud project:
+
+1. In the Google Cloud console, create an OAuth client of type "Web
+   application". On the consent screen, add the scopes
+   `https://mail.google.com/`, `openid` and `email`.
+2. Add `https://<your origin>/api/mail/oauth/google/callback` as an
+   authorized redirect URI, with the origin of `OHMAIL_ORIGIN`.
+3. Put the client's id and secret in `.env`, and turn the sign-in on:
+
+   ```
+   OHCAL_GOOGLE_CLIENT_ID=<client id>
+   OHCAL_GOOGLE_CLIENT_SECRET=<client secret>
+   OHMAIL_GOOGLE_MAIL=1
+   ```
+
+   The compose file passes the id and secret to both `api` and `organizer`;
+   the organizer renews each mailbox's access.
+
+Until Google verifies your project for the Gmail scope, it shows an
+"unverified app" warning and allows at most 100 Google users over the
+project's life. That is usually enough for a family or a small team.
+
 ## Place suggestions in the calendar
 
 On a self-hosted server, the place field suggests places from your own calendar.

@@ -243,7 +243,10 @@ async function mountShell(): Promise<void> {
 
 /** The open message's panel in the split column — single message or conversation focus alike: its last letter. */
 const openPanel = (): HTMLElement => {
-  const p = [...host!.querySelectorAll<HTMLElement>(`${OPEN} article`)].at(-1) ?? null;
+  // The newest letter of the conversation: a message on its way (a reply or forward just pressed) is drawn after
+  // it and has no menu of its own.
+  const p = [...host!.querySelectorAll<HTMLElement>(`${OPEN} article`)]
+    .filter((a) => a.closest("[data-outgoing]") === null).at(-1) ?? null;
   expect(p, "an open message in the reading column").toBeTruthy();
   return p!;
 };
@@ -307,8 +310,10 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
 
     expect(sheet()).toBeNull();
     expect(window.location.hash).not.toBe("#/compose");
+    // The forward is a message of the thread from the press on, and says there that it went; no report says it again.
     const toast = said();
-    expect(toast).toContain("Forwarded");
+    expect(toast).toMatch(/Sent · \d/);
+    expect(toast).not.toContain("Forwarded");
     expect(toast).not.toContain("Reply");
     const after = openLetter();
     expect(after).toBe(before);
@@ -350,7 +355,7 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
     await act(async () => { send.click(); });
     await settleClosed();
     expect(sheet()).toBeNull();
-    expect(said()).toContain("Forwarded");
+    expect(said()).toMatch(/Sent · \d/);
   });
 
   /**

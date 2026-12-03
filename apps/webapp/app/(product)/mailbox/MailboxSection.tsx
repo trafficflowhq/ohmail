@@ -346,16 +346,6 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
    */
   const [oauthBusy, setOauthBusy] = useState<null | "starting">(null);
   /**
-   * THE OUTLOOK DISCLOSURE IS OPEN (SET-L3). "Connect Outlook" used to fire the top-level
-   * navigation to Microsoft on the click itself — no sentence about the redirect, no word on
-   * how this door differs from the password ceremony beside it. The picker's Microsoft tile
-   * already had the honest shape (the sign-in note on screen, then an explicit continue), so
-   * the standalone button now shows the same note plus the which-door sentence, and only the
-   * continue leaves the app. The RECONNECT on an oauth row stays one press: that row already
-   * names Microsoft, and the person pressing it came to repair exactly that connection.
-   */
-  const [outlookOffer, setOutlookOffer] = useState(false);
-  /**
    * THE LIVE DEVICE CEREMONY, or null. What is on screen and what the poll loop is polling.
    *
    * `state` is our own handle, never the device code — that never leaves the server. `userCode` and
@@ -759,8 +749,7 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
    * WHICH MICROSOFT DOORS THIS DEPLOYMENT HAS (`microsoft-door.ts`), read once on mount after the reads
    * above and failing closed. `available` is the redirect ceremony; `device` the device-code flow, on
    * servers whose operator has no Entra registration of their own. An install may have neither, either or
-   * both, and they are NOT two buttons: one "Connect Outlook" affordance is offered when either is armed,
-   * and `startOutlook` picks — the operator's OWN registration wins, because it does not put their users
+   * both, and `startOutlook` picks — the operator's OWN registration wins, because it does not put their users
    * behind a client id shared with every other install. A ceremony this tab was already running is picked
    * up by its own effect below: it needs both this read and the session's, whose order is not guaranteed.
    */
@@ -915,7 +904,6 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
         const started = await mailboxApi.deviceOAuthStart();
         if (!alive.current || seq !== oauthSeq.current) return;
         setOauthBusy(null);
-        setOutlookOffer(false);
         /* A STARTED FLOW RETIRES THE FORM. The code renders above the stage blocks and the form
            does not go away on its own, so the two used to stand together with Continue live
            again — and a second press starts a second ceremony on the server and drops the handle
@@ -1528,7 +1516,6 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
     setError(null);
     setNotice(null);
     setOrganizer(null);
-    setOutlookOffer(false);
     setEditing(m);
     setEdited(emptyEdit());
     /* EVERYTHING LEARNED ABOUT THE LAST HOST GOES WITH THE FORM. `emptyEdit()` resets the fields,
@@ -1569,7 +1556,7 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
 
   /**
    * THE MICROSOFT TILE CONNECTS BY SIGN-IN, on a deployment whose Entra registration is armed. Picking it and
-   * pressing Continue enters the SAME consent ceremony the standalone "Connect Outlook" button starts — no address,
+   * pressing Continue enters the consent ceremony — no address,
    * no host, no password, because Microsoft states the address in the token it issues. The app-password fields are
    * the SECONDARY path, for a work tenant that blocks the sign-in, reached by an explicit "use an app password
    * instead". When NEITHER door is armed the tile falls back to the app-password form as before, because that path
@@ -2383,61 +2370,11 @@ export function MailboxSection({ subscriptionPane = false }: { subscriptionPane?
                 <p className="acct-fine">{t("blocked_where")}</p>
               )}
             </>
-          ) : outlookOffer ? (
-            /* THE DISCLOSURE BEFORE THE REDIRECT (SET-L3). What is about to happen (a sign-in
-               at microsoft.com), which mailboxes this door is for, and where the other door is
-               — read BEFORE the app is left, because the click used to be the navigation. The
-               note is the same sentence the picker's Microsoft tile shows, so the two doors
-               describe the one ceremony identically. */
-            <div className="acct-confirm">
-              {/* WHICH DOOR THIS IS ABOUT TO BE — the disclosure has to describe the ceremony that
-                  will actually run, and the two are genuinely different experiences: one leaves the
-                  app for Microsoft's sign-in page, the other never leaves and hands you a code to
-                  type somewhere else. `startOutlook` picks the same way this sentence does (the
-                  operator's own registration first), so the promise and the behaviour are one
-                  expression apart, not two. */}
-              <p className="acct-lead">
-                {oauthAvailable ? t("microsoftOauthNote") : t("deviceOauthNote")}
-              </p>
-              <p className="acct-fine">{t("oauthOfferWhich")}</p>
-              <div className="acct-actions">
-                <Button
-                  variant="primary"
-                  icon="open"
-                  onClick={() => startOutlook()}
-                  disabled={oauthBusy !== null || finishing}
-                >
-                  {oauthBusy === "starting" ? t("working") : t("oauthContinue")}
-                </Button>
-                <Button onClick={() => { retireOauth(); setOutlookOffer(false); setError(null); }}>
-                  {t("cancel")}
-                </Button>
-              </div>
-            </div>
           ) : (
             <div className="acct-actions">
-              <Button variant="primary" icon="plus" onClick={() => { setError(null); setMsAppPassword(false); setStage("form"); }}>
+              <Button variant="primary" icon="plus" onClick={() => { setError(null); goFirstRun({ add: true }); }}>
                 {t("connect")}
               </Button>
-              {/* Connect Outlook — beside the password form, not instead of it. A SECOND door,
-                  not a provider inside the first: the password ceremony asks for an address, a
-                  host and a password, and this one asks for none — Microsoft states the address
-                  in the token, the host is fixed by the issuer, and there is no password to
-                  have. A modern Microsoft 365 tenant refuses basic IMAP outright, so for those
-                  accounts this is the only path. `secondary`: the generic path is still the one
-                  most mailboxes take. Gated on EITHER door being armed, so it is never a button
-                  whose press returns a raw 503 — and ONE button, because which ceremony runs is
-                  the server's business. The press opens the disclosure above, which names the
-                  ceremony; only its continue starts anything. */}
-              {oauthAvailable || deviceAvailable ? (
-                <Button
-                  icon="open"
-                  onClick={() => { setError(null); setOutlookOffer(true); }}
-                  disabled={oauthBusy !== null || finishing}
-                >
-                  {t("oauthConnect")}
-                </Button>
-              ) : null}
             </div>
           )}
           <SettingsNote icon="shield">{t("inPlace")}</SettingsNote>

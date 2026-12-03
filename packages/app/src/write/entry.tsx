@@ -6,7 +6,10 @@
 import type { PaneProps } from "../frame/contract.js";
 import { useReplyVerbs, useWriting } from "./above.js";
 import { lazyView } from "../frame/lazy-view.js";
-import { ReplySheet } from "./Reply.js";
+import type { EngineMessage } from "@ohmail/wire";
+import { inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
+import { copiesOfPressed } from "@ohmail/app-logic/writing/shell-compose";
+import { ReplySent, ReplySheet } from "./Reply.js";
 import { WritePartsContext } from "./parts.js";
 import type { WriteEntry, WriteParts } from "./ports.js";
 
@@ -22,12 +25,35 @@ export function writeEntry(parts: WriteParts): WriteEntry {
       </WritePartsContext.Provider>
     );
   }
-  function Sheet(props: { readonly letters: readonly string[]; readonly keysHere?: boolean }) {
+  function Sheet(props: {
+    readonly letters: readonly string[];
+    readonly keysHere?: boolean;
+    readonly docked?: boolean;
+  }) {
     return (
       <WritePartsContext.Provider value={parts}>
         <ReplySheet {...props} />
       </WritePartsContext.Provider>
     );
+  }
+  function Sent(props: { readonly letters: readonly string[] }) {
+    return (
+      <WritePartsContext.Provider value={parts}>
+        <ReplySent {...props} />
+      </WritePartsContext.Provider>
+    );
+  }
+  /** The conversation's own copies of the messages still drawn as on their way. */
+  function useSentCopies(messages: readonly EngineMessage[]): ReadonlySet<string> {
+    const writing = useWriting();
+    const copies = new Set<string>();
+    for (const m of messages) {
+      for (const lane of [m.id, inlineForwardKey(m.id)]) {
+        const out = writing.outgoing(lane);
+        if (out !== null) for (const id of copiesOfPressed(messages, out.at)) copies.add(id);
+      }
+    }
+    return copies;
   }
   /** Reply, Reply all and Forward open the one composition's reply on that letter. */
   function useOpen() {
@@ -49,12 +75,32 @@ export function writeEntry(parts: WriteParts): WriteEntry {
       writing.draftReply.open(messageId);
     };
   }
+  /**
+   * The letter the open reply answers, while it is being written. Once pressed, the reply is a message of the
+   * thread and the panel is the letter's again.
+   */
   function useTarget() {
-    return useWriting().reply?.messageId ?? null;
+    const writing = useWriting();
+    const reply = writing.reply;
+    if (!reply) return null;
+    const lane = reply.mode === "forward" ? inlineForwardKey(reply.messageId) : reply.messageId;
+    return writing.outgoing(lane) !== null ? null : reply.messageId;
   }
   function useSendPhase() {
     const writing = useWriting();
     return (lane: string) => writing.replySendState(lane).phase;
   }
-  return { Letter, reply: { Sheet, useTarget, useSendPhase, useOpen, useVerbs: useReplyVerbs, useDraft } };
+  return {
+    Letter,
+    reply: {
+      Sheet,
+      Sent,
+      useSentCopies,
+      useTarget,
+      useSendPhase,
+      useOpen,
+      useVerbs: useReplyVerbs,
+      useDraft,
+    },
+  };
 }

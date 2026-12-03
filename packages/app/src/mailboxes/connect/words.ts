@@ -109,7 +109,10 @@ const EDIT: FormWords = {
   codeElsewhere: null,
   signInInstead: null,
   test: null,
-  name: null,
+  name: {
+    label: word("mailboxes", "senderNameLabel"),
+    hint: word("mailboxes", "senderNameNote"),
+  },
 };
 
 /*

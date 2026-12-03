@@ -5,8 +5,8 @@
  * The window's stamps used to ride the app bundle, which the document loads as a MODULE script,
  * and module scripts are deferred: they ran after the document had parsed, one paint late.
  * Measured on the Omarchy guest against the released 0.19.1 AppImage (2026-09-17): the window
- * held #fafaf9 — the PAPER face's light canvas — for 278 ms before the ohmarchy face's own
- * canvas arrived, on a desktop where the app picks the ohmarchy face for itself.
+ * held #fafaf9 — the PAPER face's light canvas — for 278 ms before the mono face's own
+ * canvas arrived, on a desktop where the app picks the mono face for itself.
  *
  * Two properties are asked here, and each has a mutation that reddens it:
  *

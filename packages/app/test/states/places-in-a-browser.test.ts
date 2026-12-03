@@ -130,7 +130,7 @@ describe("the places' states, each drawn", () => {
   });
 
   it("keeps a scheduled reply's recipient, label and cancel button readable at enlarged German text size", async () => {
-    const key = "face=ohmarchy&open=draft-nadja&screen=drafts";
+    const key = "face=mono&open=draft-nadja&screen=drafts";
     const page = await browser!.newPage({ viewport: sizeOf.get(key)! });
     try {
       await openPlacesPage(page, `${key}&lang=de`);
@@ -213,7 +213,7 @@ describe("the places' states, each drawn", () => {
 describe.each([
   { face: "paper", scheme: "light" },
   { face: "paper", scheme: "dark" },
-  { face: "ohmarchy", scheme: "dark" },
+  { face: "mono", scheme: "dark" },
 ])("desktop $face $scheme", ({ face, scheme }) => {
   it("covers scrolled Calendar accounts across the Mail Settings header", async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 540 }, reducedMotion: "reduce" });

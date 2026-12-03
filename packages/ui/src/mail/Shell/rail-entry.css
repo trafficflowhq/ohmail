@@ -88,7 +88,7 @@
     margin-inline-start: var(--s1);
   }
 
-  :root[data-face="ohmarchy"] .oh-rail[data-drawer] .oh-railentry-name:not([data-wordmark])::after {
+  :root[data-face="mono"] .oh-rail[data-drawer] .oh-railentry-name:not([data-wordmark])::after {
     display: none;
   }
 
@@ -164,7 +164,7 @@
     display: none;
   }
 
-  :root[data-face="ohmarchy"][data-touch="0"] .oh-railentry-key[data-stands] {
+  :root[data-face="mono"][data-touch="0"] .oh-railentry-key[data-stands] {
     display: inline-flex;
   }
 
@@ -182,7 +182,7 @@
     display: none;
   }
 
-  /* Over Ohmarchy's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
+  /* Over Mono's own key (`:root[data-face] .oh-key`), whatever order the web loads the two sheets in. */
   :root .oh-railentry[aria-current="page"] .oh-key {
     --oh-railentry-on-ink: color-mix(in srgb, var(--on-solid) 22%, transparent);
 
@@ -330,7 +330,7 @@
     color: inherit;
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry {
+  :root[data-face="mono"] .oh-railentry {
     --oh-railentry-gap: var(--s2);
     --oh-railentry-lead: calc(var(--s4) + var(--oh-railentry-step) * var(--oh-railentry-depth));
     --oh-railentry-ground: var(--oh-hover, var(--hover));
@@ -340,12 +340,12 @@
     font-weight: var(--w-text);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry[aria-current="page"] {
+  :root[data-face="mono"] .oh-railentry[aria-current="page"] {
     font-weight: var(--w-bold);
   }
 
   /* The current place carries the square stop in its gutter. */
-  :root[data-face="ohmarchy"]
+  :root[data-face="mono"]
     .oh-railentry:is([data-kind="place"], [data-current-mark])[aria-current="page"]::before {
     content: "";
     position: absolute;
@@ -357,32 +357,32 @@
     background: var(--ink);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry-count {
+  :root[data-face="mono"] .oh-railentry-count {
     color: var(--ink3);
     font-weight: var(--w-text);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry[aria-current="page"] > .oh-railentry-count {
+  :root[data-face="mono"] .oh-railentry[aria-current="page"] > .oh-railentry-count {
     color: var(--ink);
     font-weight: var(--w-bold);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry-count[data-hot] {
+  :root[data-face="mono"] .oh-railentry-count[data-hot] {
     color: var(--hot-ink);
     font-weight: var(--w-bold);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry[data-kind="sub"] {
+  :root[data-face="mono"] .oh-railentry[data-kind="sub"] {
     --oh-railentry-lead: calc(var(--s5) + var(--oh-railentry-step) * var(--oh-railentry-depth));
   }
 
-  :root[data-face="ohmarchy"] .oh-railnote {
+  :root[data-face="mono"] .oh-railnote {
     --oh-railnote-lead: var(--s5);
 
     padding-right: var(--s2);
   }
 
-  :root[data-face="ohmarchy"] .oh-railfield {
+  :root[data-face="mono"] .oh-railfield {
     --oh-railentry-gap: var(--s2);
     --oh-railentry-ground: var(--oh-hover, var(--hover));
     --oh-railfield-lead: var(--s5);
@@ -390,7 +390,7 @@
     padding-right: var(--s2);
   }
 
-  :root[data-face="ohmarchy"] .oh-railentry[data-kind="tool"] {
+  :root[data-face="mono"] .oh-railentry[data-kind="tool"] {
     --oh-railentry-gap: 6px;
 
     padding-right: 0;

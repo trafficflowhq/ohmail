@@ -51,7 +51,7 @@ afterAll(async () => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-type Face = "paper" | "ohmarchy";
+type Face = "paper" | "mono";
 type Scheme = "light" | "dark";
 interface Case { face: Face; scheme: Scheme; width: number; height: number; rail?: number; list?: boolean; zero?: boolean }
 
@@ -60,7 +60,7 @@ interface Case { face: Face; scheme: Scheme; width: number; height: number; rail
 async function open(c: Case) {
   const ctx = await browser!.newContext({ viewport: { width: c.width, height: c.height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  const attrs = `${c.face === "ohmarchy" ? ' data-face="ohmarchy"' : ""} data-theme="${c.scheme}"${c.zero ? ' data-layout="zero"' : ""}`;
+  const attrs = `${c.face === "mono" ? ' data-face="mono"' : ""} data-theme="${c.scheme}"${c.zero ? ' data-layout="zero"' : ""}`;
   const rail = ` style="${c.rail === undefined ? "" : `--rail-w: ${c.rail}px;`}${c.list ? `--split-user: ${splitUserValue(520)};` : ""}"`;
   await page.setContent(`<!doctype html><html${attrs}${rail}><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head>
@@ -73,7 +73,7 @@ const inside = (inner: Box, outer: Box): boolean => inner.l >= outer.l - 0.5 && 
 const fmt = (b: Box | null): string => (b ? `${b.l.toFixed(1)}..${b.r.toFixed(1)}` : "none");
 
 const CASES: Case[] = [];
-for (const face of ["ohmarchy", "paper"] as const) {
+for (const face of ["mono", "paper"] as const) {
   for (const scheme of ["dark", "light"] as const) {
     for (const [width, height] of [[1100, 700], [1440, 900]] as const) {
       CASES.push({ face, scheme, width, height });
@@ -107,7 +107,7 @@ describe("the desktop opens in the mail frame", () => {
           expect(inside(frame.line!, frame[slot]!), `t=${frame.t.toFixed(0)}ms line ${fmt(frame.line)} outside ${fmt(frame[slot])}`).toBe(true);
           expect(Math.abs(frame.line!.b - (frame[slot]!.b - (slot === "rail" ? frame.railInset : 0)))).toBeLessThan(1);
         }
-        if (c.face === "ohmarchy" && slot === "rail") {
+        if (c.face === "mono" && slot === "rail") {
           expect(steady.paint?.boxShadow).not.toBe("none");
           for (const frame of shaped) expect(frame.paint).toEqual(steady.paint);
           expect(shaped[0]!.rail).toEqual(steady.rail);
@@ -133,7 +133,7 @@ describe("the desktop opens in the mail frame", () => {
 
 
 it.each(["light", "dark"] as const)("keeps the mail sheet painted throughout the %s startup handoff", async (scheme) => {
-  const w = await open({ face: "ohmarchy", scheme, width: 1440, height: 900 });
+  const w = await open({ face: "mono", scheme, width: 1440, height: 900 });
   try {
     const { opening, frames } = await w.page.evaluate(() => (window as unknown as { rig: Rig }).rig.handoff());
     expect(opening.background).not.toBe("rgba(0, 0, 0, 0)");

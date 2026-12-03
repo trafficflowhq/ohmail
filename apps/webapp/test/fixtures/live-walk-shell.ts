@@ -388,6 +388,8 @@ export async function mountShell(
     /** The doors of Settings' Account section, as the web's entry hands its own. Absent: no section, and no Settings. */
     accountDoors?: MailShellProps["accountDoors"];
     mailboxesNotices?: MailShellProps["mailboxesNotices"];
+    /** The account's strip, drawn as the web's entry draws it (`useAccountNotices`); absent: no strip. */
+    accountNotices?: MailShellProps["accountNotices"];
     general?: MailShellProps["general"];
     webContactScreening?: boolean;
     contactScreening?: MailShellProps["contactScreening"];
@@ -420,6 +422,7 @@ export async function mountShell(
     ...(opts.notificationHost ? { notificationHost: opts.notificationHost } : {}),
     ...(opts.accountDoors ? { accountDoors: opts.accountDoors } : {}),
     ...(opts.mailboxesNotices ? { mailboxesNotices: opts.mailboxesNotices } : {}),
+    ...(opts.accountNotices ? { accountNotices: opts.accountNotices } : {}),
     ...(opts.general ? { general: opts.general } : {}),
     ...(opts.webContactScreening ? { webContactScreening: true, scope: "acct_live_1" } : {}),
     ...(opts.contactScreening ? { contactScreening: opts.contactScreening } : {}),

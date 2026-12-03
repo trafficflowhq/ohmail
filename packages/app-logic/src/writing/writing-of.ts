@@ -113,6 +113,17 @@ function sendAndDoneFor(
   return sendAndDonePlanFor(presented, messageId) === null ? null : () => compose.pressSendAndDone(messageId);
 }
 
+/** The message on its way, as the thread draws it, and its doors: Undo inside the window, Edit, and the leave. */
+function outgoingOf(compose: ShellCompose) {
+  return {
+    undoReplySend: compose.undoReplySend,
+    undoComposeSend: compose.undoComposeSend,
+    editOutgoing: compose.editOutgoing,
+    sendOutgoingNow: compose.sendOutgoingNow,
+    outgoing: compose.outgoingOf,
+  };
+}
+
 /** The composition as `write` reads it: the record's own members, and the ones a caller derives of it. */
 export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   const { engine, scope, t } = ctx;
@@ -196,6 +207,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     confirmForward: compose.confirmForward,
     forwardAsk: compose.forwardAsk,
     closeReply: compose.closeReply,
+    ...outgoingOf(compose),
     discardRefusal: compose.discardRefusal,
     resolveHeldSend: compose.resolveHeldSend,
     draftReply: compose.draftReply ?? NO_DRAFTER,

@@ -61,8 +61,8 @@
     overflow: hidden;
   }
 
-  :root[data-face="ohmarchy"]:not([data-zone="rail"]) .oh-sheet[data-kind="list"][data-focused],
-  :root[data-face="ohmarchy"]:not([data-zone="rail"]) .oh-sheet[data-kind="wide"][data-focused] {
+  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="list"][data-focused],
+  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="wide"][data-focused] {
     box-shadow: 0 0 0 var(--ringw) var(--focus);
   }
 
@@ -347,34 +347,149 @@
     right: calc(var(--s3) - var(--s4));
   }
 
-  /* Ohmarchy: a tile's ring stands outside it, so the column reaches one ring further on three sides. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet[data-kind="reading"] {
+  /* Mono: a tile's ring stands outside it, so the column reaches one ring further on three sides. */
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet[data-kind="reading"] {
     --oh-sheet-lead: calc(var(--sq-gutter) + var(--ringw));
 
     margin: var(--oh-sheet-out) var(--oh-sheet-out) 0;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet-run:has(> .oh-composer[data-fill]) {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet-run:has(> .oh-composer[data-fill]) {
     min-height: 100%;
     margin-top: 0;
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet > .oh-sheet-foot {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet > .oh-sheet-foot {
     --oh-sheet-foot-inset: var(--ringw);
 
     inset-inline: var(--oh-sheet-foot-inset);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet[data-gutter] > .oh-sheet-foot {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet[data-gutter] > .oh-sheet-foot {
     left: var(--oh-sheet-lead);
   }
 
   /* The foot stands a ring in; the way back keeps the column's corner. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-sheet-foot > .oh-button.oh-jumpback {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet-foot > .oh-button.oh-jumpback {
     right: calc(var(--s3) - var(--ringw));
   }
 
-  /* An inline reply's action panel takes its own row below the scrollport. */
+  /* THE PANEL'S MESSAGE, where a column holds several and one panel acts on the one at the reading line: what
+     holds that message is marked (`data-marked`). A short ink tab stands on its sheet's edge, level with the sender,
+     and stays in view for as long as the sheet is; the sheet stands a little off the ground. While the pointer or
+     the keys are on the panel the tab runs the sheet's whole edge. */
+  .oh-sheet-run [data-marked] {
+    --oh-sheet-mark: 5px;
+    --oh-sheet-mark-in: 220ms;
+    --oh-sheet-mark-layer: 1;
+    --oh-sheet-mark-at: var(--s5) 0 calc((var(--av) + var(--s5)) * -1) var(--ringw);
+    --oh-sheet-mark-edge: 0 0 0 var(--ringw);
+    --oh-sheet-mark-lift: 0 0 0 var(--ringw) var(--ring), var(--lift);
+
+    position: relative;
+    display: flow-root;
+  }
+
+  .oh-sheet-run [data-marked]::before {
+    content: "";
+    position: sticky;
+    z-index: var(--oh-sheet-mark-layer);
+    top: var(--s5);
+    display: block;
+    width: var(--oh-sheet-mark);
+    height: var(--av);
+    margin: var(--oh-sheet-mark-at);
+    border-radius: 0 var(--r-sq) var(--r-sq) 0;
+    background: var(--ink);
+    transform-origin: 50% 0;
+    pointer-events: none;
+  }
+
+  .oh-sheet-run [data-marked] .oh-message {
+    box-shadow: var(--oh-sheet-mark-lift);
+  }
+
+  .oh-sheet:has(> .oh-sheet-foot:hover, > .oh-sheet-foot:focus-within) .oh-sheet-run [data-marked]::before {
+    position: absolute;
+    top: var(--s5);
+    bottom: var(--s5);
+    height: auto;
+    margin: var(--oh-sheet-mark-edge);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-sheet-run [data-marked]::before {
+      animation: oh-sheet-mark-in var(--oh-sheet-mark-in) var(--e-out) both;
+    }
+  }
+
+  @keyframes oh-sheet-mark-in {
+    from {
+      opacity: 0;
+      transform: scaleY(0.3);
+    }
+  }
+
+  /* THE DOCK: the reply being written stands at the column's foot, in the sheets' own column, and the sheets scroll
+     above it. Its action panel takes a row of its own under it. Nothing in it: no room is kept. */
+  .oh-sheet-dock {
+    --oh-sheet-dock-side: calc(var(--oh-sheet-side) + var(--ringw));
+    --oh-sheet-dock-lead: calc(var(--oh-sheet-side) + var(--oh-sheet-lead) + var(--ringw));
+    --oh-sheet-dock-foot: max(var(--s3), var(--oh-inset-foot));
+
+    position: relative;
+    z-index: var(--oh-sheet-layer-foot);
+    flex: none;
+    min-width: 0;
+    margin-inline: var(--oh-sheet-dock-side);
+    padding-block-start: var(--s2);
+  }
+
+  .oh-sheet-dock:not(:has(.oh-composer, .oh-composerline)) {
+    display: none;
+  }
+
+  .oh-sheet[data-gutter] > .oh-sheet-dock {
+    margin-inline-start: var(--oh-sheet-dock-lead);
+  }
+
+  :root[data-device="phone"] .oh-sheet > .oh-sheet-dock {
+    margin-inline: var(--s2);
+  }
+
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) {
+    --oh-sheet-foot-room: var(--s5);
+  }
+
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) .oh-sheet-scroll {
+    mask-image: none;
+  }
+
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) > .oh-sheet-foot {
+    position: relative;
+    inset: auto;
+    flex: none;
+    margin-block: var(--s3) var(--oh-sheet-foot-own);
+  }
+
+  /* COMPACT (a short window, a phone): the dock carries its own Send, so the panel's row goes to the conversation
+     and the dock stands at the panel's place. */
+  .oh-sheet[data-kind="reading"]:is([data-dock="compact"], [data-dock="line"]) > .oh-sheet-foot {
+    display: none;
+  }
+
+  .oh-sheet[data-kind="reading"]:is([data-dock="compact"], [data-dock="line"]) > .oh-sheet-dock {
+    padding-block-end: var(--oh-sheet-dock-foot);
+  }
+
+  /* Put aside: one line in the panel's shape, where the panel stands. */
+  .oh-sheet[data-kind="reading"][data-dock="line"] > .oh-sheet-dock {
+    display: flex;
+    justify-content: center;
+    padding-block-end: var(--oh-sheet-foot-own);
+  }
+
+  /* An inline reply (a stream's card answered in place) keeps its panel on a row of its own below the scrollport. */
   .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body .oh-composer[data-reply]) {
     --oh-sheet-foot-room: var(--s2);
   }
@@ -390,7 +505,7 @@
     margin-block: var(--s2) var(--oh-sheet-foot-own);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"], [data-zone="rail"])
+  :root[data-face="mono"]:not([data-device="phone"], [data-zone="rail"])
     .oh-sheet[data-kind="reading"][data-focused]::after {
     content: "";
     position: absolute;
@@ -403,7 +518,7 @@
     --oh-sheet-focus: inset 0 0 0 var(--ringw) var(--focus);
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"])
+  :root[data-face="mono"]:not([data-device="phone"])
     .oh-sheet[data-kind="reading"][data-gutter][data-focused]::after {
     left: var(--oh-sheet-lead);
   }
@@ -461,6 +576,17 @@
 
 .oh-sheet[data-writing-compact]:not(:has(> .oh-sheet-top)) > .oh-sheet-foot {
   grid-column: 1 / -1;
+}
+
+/* A docked reply keeps the column's order at the keyboard's shortest heights: the conversation, then the dock. */
+.oh-sheet[data-writing-compact]:has(> .oh-sheet-dock .oh-composer) {
+  display: flex;
+}
+
+:root[data-device="phone"]
+  .oh-sheet[data-writing-compact]:has(> .oh-sheet-dock .oh-composer)
+  > .oh-sheet-top {
+  display: none;
 }
 
 /* At the keyboard's shortest heights, keep the way back beside the actions as an icon. */

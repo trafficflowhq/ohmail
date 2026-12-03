@@ -201,6 +201,7 @@ export function RowLines(props: Opened): ReactNode {
         <ConnectForm
           ask={{
             purpose: { kind: form, mailbox: subjectOf(m) },
+            deviceReady: props.deviceReady,
             holdLeave: props.holdEdit,
             onDone: (result) => done(result, props, () => setEditing((e) => (e === m.id ? null : e))),
           }}
@@ -219,6 +220,7 @@ function subjectOf(m: RowProps["m"]): ConnectSubject {
     id: m.id,
     address: m.address,
     provider: m.provider,
+    displayName: m.displayName ?? null,
     signsIn: m.authKind === "oauth" ? "provider" : "password",
   };
 }

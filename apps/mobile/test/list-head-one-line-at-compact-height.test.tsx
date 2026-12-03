@@ -34,7 +34,7 @@ vi.mock("../src/switch/mail-calendar-port", () => ({
 }));
 vi.mock("../src/ui/Sheet", () => ({ Sheet: () => null, SheetRow: () => null }));
 const live = vi.hoisted(() => ({
-  posture: null as unknown, mail: undefined as true | undefined, face: "paper" as "paper" | "ohmarchy", calendar: true,
+  posture: null as unknown, mail: undefined as true | undefined, face: "paper" as "paper" | "mono", calendar: true,
 }));
 vi.mock("../src/ui/posture", async () => ({
   ...(await import("../src/ui/posture/derive")),
@@ -181,7 +181,7 @@ describe("the list head at compact height (L-19)", () => {
 
   it("uses the square face’s mark inside mail and leaves an ordinary standalone heading alone", () => {
     pose(390, 844);
-    live.face = "ohmarchy";
+    live.face = "mono";
     const title = <ViewHead title="Settings" />;
     const m = mount(title); open = m;
     expect(m.el.querySelector('[data-role="header"] [data-ax-hidden]')).toBeNull();

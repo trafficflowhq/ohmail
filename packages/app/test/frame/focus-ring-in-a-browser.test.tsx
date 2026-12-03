@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * THE COLUMN WITH THE KEYS WEARS THE RING. Walking the columns with the arrows in the ohmarchy face, the column the keys
+ * THE COLUMN WITH THE KEYS WEARS THE RING. Walking the columns with the arrows in the mono face, the column the keys
  * are in is drawn with the focus colour around its edge, every edge of it whole; in paper the columns keep their
  * resting edge, the keys shown by the cursor alone. The frame is drawn in jsdom with a reading place that stands a kit
  * sheet as the reader does, then laid out in Chromium under every sheet the product page loads.
@@ -97,7 +97,7 @@ interface Seen {
 }
 
 /** The page at an address in a face, read once laid out. */
-async function seen(at: string, face: "paper" | "ohmarchy", walk: readonly string[] = []): Promise<Seen> {
+async function seen(at: string, face: "paper" | "mono", walk: readonly string[] = []): Promise<Seen> {
   const page = await browser!.newPage({
     viewport: { width: ROOMS.desktop.width, height: ROOMS.desktop.height },
   });
@@ -155,21 +155,21 @@ async function seen(at: string, face: "paper" | "ohmarchy", walk: readonly strin
 }
 
 describe("the column with the keys wears the ring", () => {
-  it("in ohmarchy, the keys in the list: the list's edge is the focus colour, and the letter wears no ring", async () => {
-    const m = await seen("#/ohbox", "ohmarchy");
+  it("in mono, the keys in the list: the list's edge is the focus colour, and the letter wears no ring", async () => {
+    const m = await seen("#/ohbox", "mono");
     expect(m.focus).not.toBe(m.rest);
     expect(m.list, "the list with the keys wears no focus ring").toBe(m.focus);
     expect(m.letter).toBeNull();
   });
 
-  it("in ohmarchy, the keys in the letter: the letter wears the focus ring, and the list its resting edge", async () => {
-    const m = await seen("#/ohbox/m/a1", "ohmarchy");
+  it("in mono, the keys in the letter: the letter wears the focus ring, and the list its resting edge", async () => {
+    const m = await seen("#/ohbox/m/a1", "mono");
     expect(m.letter, "the letter with the keys wears no focus ring").toBe(m.focus);
     expect(m.list).not.toBe(m.focus);
   });
 
-  it("in ohmarchy, the keys walked into the rail with h: the rail wears the focus ring, and the list its resting edge", async () => {
-    const m = await seen("#/ohbox", "ohmarchy", ["h"]);
+  it("in mono, the keys walked into the rail with h: the rail wears the focus ring, and the list its resting edge", async () => {
+    const m = await seen("#/ohbox", "mono", ["h"]);
     expect(m.zone, "the keys did not reach the rail").toBe("rail");
     expect(m.rail, "the rail with the keys wears no focus ring").toBe(m.focus);
     expect(m.list, "the list wears the ring while the keys are in the rail").not.toBe(m.focus);
@@ -183,8 +183,8 @@ describe("the column with the keys wears the ring", () => {
     }
   });
 
-  it("in ohmarchy the ring is whole: none of its four edges is cut by what holds the column", async () => {
-    const m = await seen("#/ohbox", "ohmarchy");
+  it("in mono the ring is whole: none of its four edges is cut by what holds the column", async () => {
+    const m = await seen("#/ohbox", "mono");
     for (const r of m.room)
       expect(r, "an edge of the ring stands outside what clips it").toBeGreaterThanOrEqual(-0.5);
   });

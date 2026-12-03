@@ -49,6 +49,214 @@
     margin-left: var(--s1);
   }
 
+  .oh-sendstate[data-state="held"] .oh-sendstate-words {
+    color: var(--ink);
+    background: var(--soft-sheet);
+    box-shadow: var(--oh-ring-ctl);
+  }
+
+  /* ON A MESSAGE OF THE THREAD: the chip stands in the message's head, in the ink on a wash. Hot means open (on
+     its way); the dot at rest, the full stop, means done. */
+  .oh-sendstate[data-dot] {
+    --oh-sendstate-dot: 8px;
+    --oh-sendstate-h: 28px;
+    --oh-sendstate-pad: 0 var(--s3) 0 10px;
+    --oh-sendstate-ring: inset 0 0 0 var(--oh-hair) var(--line);
+    --oh-sendstate-beat: 1400ms;
+    --oh-sendstate-calm: 480ms;
+    --oh-sendstate-settle: 420ms;
+    --oh-sendstate-words: 180ms;
+
+    margin-left: 0;
+    color: var(--ink);
+  }
+
+  .oh-sendstate[data-dot] .oh-sendstate-words {
+    gap: var(--s2);
+    min-height: var(--oh-sendstate-h);
+    padding: var(--oh-sendstate-pad);
+    background: var(--wash);
+  }
+
+  .oh-sendstate[data-dot]:is([data-state="failed"], [data-state="held"]) .oh-sendstate-words {
+    background: var(--soft-sheet);
+  }
+
+  .oh-sendstate[data-dot]:is([data-state="offline"], [data-state="queued"]) .oh-sendstate-words {
+    box-shadow: var(--oh-sendstate-ring);
+  }
+
+  .oh-sendstate[data-dot][data-state="sent"] .oh-sendstate-words {
+    padding-right: var(--s1);
+    background: transparent;
+    color: var(--ink2);
+    font-weight: var(--w-mid);
+  }
+
+  .oh-sendstate[data-dot] .oh-sendstate-label {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .oh-sendstate-dot {
+    position: relative;
+    flex: none;
+    width: var(--oh-sendstate-dot);
+    height: var(--oh-sendstate-dot);
+    border-radius: var(--r-pill);
+    background: var(--hot);
+  }
+
+  .oh-sendstate-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-pill);
+    background: var(--hot);
+    opacity: 0;
+  }
+
+  .oh-sendstate[data-state="sent"] .oh-sendstate-dot {
+    background: var(--ink);
+  }
+
+  .oh-sendstate[data-state="sent"] .oh-sendstate-dot::after {
+    content: none;
+  }
+
+  /* Undo, for as long as the send waits: the line under the word runs out with the time. */
+  .oh-undosend {
+    --oh-undosend-h: 28px;
+    --oh-undosend-line: 2px;
+
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: var(--oh-undosend-h);
+    padding: 0 var(--s3);
+    overflow: hidden;
+    border-radius: var(--r-pill);
+    background: var(--soft-sheet);
+    box-shadow: var(--oh-ring-btn);
+    color: var(--ink);
+    font-size: var(--t-meta);
+    font-weight: var(--w-bold);
+    line-height: var(--lh-tight);
+    white-space: nowrap;
+  }
+
+  .oh-undosend:hover {
+    background: var(--off);
+  }
+
+  .oh-undosend-line {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--oh-undosend-line);
+    background: var(--ink);
+    transform-origin: 0 50%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-undosend-line {
+      display: block;
+      animation: oh-undosend-drain var(--oh-undo-window) linear calc(var(--oh-undo-gone) * -1) both;
+    }
+
+    /* The one loop of the working app, for as long as a send is on its way: the dot beats and a ring leaves it. */
+    :root:not([data-rm="1"]) .oh-sendstate[data-state="sending"] .oh-sendstate-dot {
+      animation: oh-sendstate-beat var(--oh-sendstate-beat) var(--e-std) infinite;
+    }
+
+    :root:not([data-rm="1"]) .oh-sendstate[data-state="sending"] .oh-sendstate-dot::after {
+      animation: oh-sendstate-ring var(--oh-sendstate-beat) var(--e-out) infinite;
+    }
+
+    /* Sent: the dot drops to rest and turns to ink, the wash fades, the words come in. */
+    :root:not([data-rm="1"]) .oh-sendstate[data-dot][data-state="sent"] .oh-sendstate-words {
+      animation: oh-sendstate-calm var(--oh-sendstate-calm) var(--e-std) both;
+    }
+
+    :root:not([data-rm="1"]) .oh-sendstate[data-dot][data-state="sent"] .oh-sendstate-dot {
+      animation: oh-sendstate-settle var(--oh-sendstate-settle) var(--e-out) both;
+    }
+
+    :root:not([data-rm="1"]) .oh-sendstate[data-dot]:not([data-state="sending"]) .oh-sendstate-label {
+      animation: oh-sendstate-words var(--oh-sendstate-words) var(--e-std) both;
+    }
+  }
+
+  @keyframes oh-undosend-drain {
+    from {
+      transform: scaleX(1);
+    }
+
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes oh-sendstate-beat {
+    0%,
+    46%,
+    100% {
+      transform: scale(1);
+    }
+
+    12% {
+      transform: scale(1.32);
+    }
+
+    28% {
+      transform: scale(0.92);
+    }
+  }
+
+  @keyframes oh-sendstate-ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.5;
+    }
+
+    72%,
+    100% {
+      transform: scale(3.4);
+      opacity: 0;
+    }
+  }
+
+  @keyframes oh-sendstate-settle {
+    0% {
+      transform: scale(1.7);
+      background: var(--hot);
+    }
+
+    55% {
+      transform: scale(0.82);
+    }
+
+    100% {
+      transform: scale(1);
+      background: var(--ink);
+    }
+  }
+
+  @keyframes oh-sendstate-calm {
+    from {
+      background: var(--wash);
+      color: var(--ink);
+    }
+  }
+
+  @keyframes oh-sendstate-words {
+    from {
+      opacity: 0;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .oh-sendstate[data-state="sending"] .oh-sendstate-words > .oh-icon {
       animation: oh-sendstate-nudge calc(var(--d-fade) * 8) var(--e-out) infinite;

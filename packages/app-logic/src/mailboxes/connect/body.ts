@@ -157,24 +157,35 @@ export function inputOf(
 }
 
 /**
- * THE BODY OF AN EDIT: the password always, every other field only when typed, and the outgoing block only when one
- * of its fields was touched, so rotating a password dials no outgoing server.
+ * THE BODY OF AN EDIT: credentials only when changed, every other field only when typed, and the outgoing block only
+ * when one of its fields was touched, so a name-only edit dials no server.
  */
-export function patchOf(typed: ConnectTyped, pass: Secret, claims: Claims): ConnectPatch {
-  const edit: EditForm<Secret> = {
-    host: typed.imapHost,
-    port: typed.imapPort,
-    user: typed.user,
-    pass,
-    smtpHost: typed.smtpHost,
-    smtpPort: typed.smtpPort,
-    allowInsecure: claims.imap.allowInsecure === true,
-    allowInsecureSmtp: claims.smtp.allowInsecure === true,
-  };
-  const smtp = smtpPatchOf(edit);
+export function patchOf(
+  typed: ConnectTyped,
+  pass: Secret | undefined,
+  claims: Claims,
+  currentDisplayName?: string | null,
+): ConnectPatch {
+  const edit: EditForm<Secret> | null =
+    pass === undefined
+      ? null
+      : {
+          host: typed.imapHost,
+          port: typed.imapPort,
+          user: typed.user,
+          pass,
+          smtpHost: typed.smtpHost,
+          smtpPort: typed.smtpPort,
+          allowInsecure: claims.imap.allowInsecure === true,
+          allowInsecureSmtp: claims.smtp.allowInsecure === true,
+        };
+  const smtp = edit === null ? undefined : smtpPatchOf(edit);
+  const displayName = senderNameOf(typed.displayName ?? "");
+  const current = senderNameOf(currentDisplayName ?? "");
   return Object.freeze({
-    imap: Object.freeze(imapPatchOf(edit)),
+    ...(edit === null ? {} : { imap: Object.freeze(imapPatchOf(edit)) }),
     ...(smtp ? { smtp: Object.freeze(smtp) } : {}),
+    ...(displayName !== current ? { displayName } : {}),
   }) as ConnectPatch;
 }
 

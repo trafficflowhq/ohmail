@@ -112,6 +112,7 @@ describe("a refused open, said", () => {
       "standaloneAuthInvalid",
       "standaloneAuthWebLogin",
       "standaloneAuthImapDisabled",
+      "standaloneAuthWorkspaceBlocked",
     ])
       expect(standaloneSaid(refused(code))).toEqual({
         ns: "phoneRefusal",

@@ -20,7 +20,7 @@ import {
   type RowProps,
   type TickPerson,
 } from "../../../../src/mail/index.js";
-import { force, moving, type KitSubject, type Look } from "../../harness.js";
+import { force, moving, REFERENCE_FACE, type KitSubject, type Look } from "../../harness.js";
 import * as W from "./world.js";
 
 /** A list's parts stand in the list's own sheet, as wide as the reference draws it. */
@@ -373,11 +373,12 @@ export const lists: KitSubject[] = [
     { ...draft, who: "No recipient yet", address: undefined, people: [], sign: "write" },
   ]),
   entry("Row/entry", notifications),
+  /* The reference's capture names mono by its pinned look name, so the row says the capture's words. */
   entry("Row/entry-open", (look) => ({
     who: "General",
     people: [],
     sign: "settings",
-    subject: `${look.face === "paper" ? "oh" : "ohmarchy"} · ${look.scheme === "light" ? "Light" : "Dark"}`,
+    subject: `${look.face === "paper" ? "oh" : REFERENCE_FACE.mono} · ${look.scheme === "light" ? "Light" : "Dark"}`,
     preview: "English",
     open: true,
   })),

@@ -15,8 +15,8 @@ describe("LookPicture", () => {
   it.each([
     ["paper", "light"],
     ["paper", "dark"],
-    ["ohmarchy", "light"],
-    ["ohmarchy", "dark"],
+    ["mono", "light"],
+    ["mono", "dark"],
   ] as const)(
     "a %s picture in %s carries every value of that face and scheme on its own root, and says its face",
     (face, scheme) => {
@@ -49,23 +49,23 @@ describe("LookPicture", () => {
 describe("SettingTiles", () => {
   it("is a group named by its label; each tile a button named by its name and tag, pressed when it is the one", () => {
     const paper = vi.fn();
-    const ohmarchy = vi.fn();
+    const mono = vi.fn();
     render(
       <SettingTiles label="Look">
         <SettingTile name="oh" on onPress={paper}>
           <LookPicture face="paper" scheme="light" title="Ohbox" rows={ROWS} />
         </SettingTile>
-        <SettingTile name="ohmarchy" tag="follows Omarchy" on={false} onPress={ohmarchy}>
-          <LookPicture face="ohmarchy" scheme="light" title="Ohbox" rows={ROWS} />
+        <SettingTile name="mono" tag="follows Omarchy" on={false} onPress={mono}>
+          <LookPicture face="mono" scheme="light" title="Ohbox" rows={ROWS} />
         </SettingTile>
       </SettingTiles>,
     );
     const group = screen.getByRole("group", { name: "Look" });
     const on = screen.getByRole("button", { name: "oh" });
-    const off = screen.getByRole("button", { name: "ohmarchy follows Omarchy" });
+    const off = screen.getByRole("button", { name: "mono follows Omarchy" });
     expect(group.contains(on) && group.contains(off)).toBe(true);
     expect([on.getAttribute("aria-pressed"), off.getAttribute("aria-pressed")]).toEqual(["true", "false"]);
     fireEvent.click(off);
-    expect([paper.mock.calls.length, ohmarchy.mock.calls.length]).toEqual([0, 1]);
+    expect([paper.mock.calls.length, mono.mock.calls.length]).toEqual([0, 1]);
   });
 });
