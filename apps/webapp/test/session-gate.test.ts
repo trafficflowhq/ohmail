@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  APP_ROUTE, SESSION_COOKIE, SESSION_ENDPOINT, firstPageUnasked, looksLikeSessionToken, resolveFirstPage, resolveSurface,
+  APP_ROUTE, SESSION_COOKIE, SESSION_ENDPOINT, claimsSession, firstPageUnasked, looksLikeSessionToken, resolveFirstPage,
+  resolveSurface,
 } from "../app/session-gate.js";
 import { EDGE_PATHS, OWN_ROUTES } from "../routes.mjs";
 
@@ -470,4 +471,26 @@ it("carries a confirmed account only when the full edge probe answers", async ()
   expect(await resolveFirstPage({
     ...request, fetchImpl: async () => { throw new DOMException("Expired", "TimeoutError"); },
   })).toBe("app");
+});
+
+describe("the product document's first language reads the session claim off the cookie header", () => {
+  it("a resume marker or a token claims a session; a lookalike or a value does not", () => {
+    /* The header as the layout hands it: the claim is parsed here, never handed in by the case. */
+    expect(claimsSession(null)).toBe(false);
+    expect(claimsSession("")).toBe(false);
+    expect(claimsSession("other=1")).toBe(false);
+    expect(claimsSession("tf_resume=1")).toBe(true);
+    expect(claimsSession("other=1;  tf_resume=1")).toBe(true);
+    expect(claimsSession(`${SESSION_COOKIE}=abc`)).toBe(true);
+    /* A lookalike name, or the marker's name inside another cookie's value, claims nothing. */
+    expect(claimsSession("tf_resumed=1; x=tf_resume")).toBe(false);
+  });
+
+  it("the layout asks this claim of the request's own cookie header for its first language", () => {
+    /* With the claim, the first language keeps the old English fallback over Accept-Language (`locale-account`). */
+    const layout = read("../app/(product)/layout.tsx");
+    expect(layout).toContain(
+      'localeFromProductRequest(h.get("cookie"), h.get("accept-language"), claimsSession(h.get("cookie")))',
+    );
+  });
 });

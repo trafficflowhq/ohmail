@@ -27,8 +27,15 @@ export function LanguageSwitch({ language }: { language: HostLanguage | None | n
         label={language.languageAria ?? "Language"}
         value={language.locale}
         disabled={changing}
+        fit="tight"
+        quiet
         onChange={(next) => choose(next as AppLocale)}
-        options={LOCALES.map((locale) => ({ value: locale, label: nameOf(locale) }))}
+        options={LOCALES.map((locale) => ({
+          value: locale,
+          label: locale.toUpperCase(),
+          ariaLabel: nameOf(locale),
+          title: nameOf(locale),
+        }))}
       />
       {failed ? <p role="alert">{language.languageFailed ?? "Couldn't save that — try again."}</p> : null}
     </div>

@@ -37,6 +37,31 @@
     font-weight: var(--w-text);
   }
 
+  /* Quiet controls keep the language choice legible without a selected fill. */
+  .oh-seg[data-quiet] {
+    --oh-seg-ground: transparent;
+    --oh-seg-pad: 0;
+    --oh-seg-gap: var(--s1);
+    --oh-ring-ctl: none;
+  }
+  .oh-seg[data-quiet] .oh-seg-item,
+  .oh-seg[data-quiet] .oh-seg-item[aria-pressed="true"] {
+    --oh-seg-item-pad: 0 var(--s1);
+    --oh-seg-item-ring: none;
+    height: var(--h-s);
+    color: inherit;
+    background: transparent;
+    font-size: var(--t-hint);
+    font-weight: var(--w-text);
+  }
+  /* The current choice stays findable without a fill: full ink, and a thin line under it, over the quieter rest. */
+  .oh-seg[data-quiet] .oh-seg-item[aria-pressed="true"] {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.25em;
+  }
+
   :root[data-touch="1"] .oh-seg {
     --oh-seg-pad: 2px;
   }

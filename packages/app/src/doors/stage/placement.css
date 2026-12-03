@@ -10,6 +10,21 @@
   overflow: hidden;
 }
 
+/* The door's language choice: a quiet control at the end of the page's top line (`PageCorner`). */
+.way-language {
+  color: var(--ink3);
+  opacity: 0.72;
+  transition:
+    color var(--d-hover) var(--e-std),
+    opacity var(--d-hover) var(--e-std);
+}
+
+.way-language:hover,
+.way-language:focus-within {
+  color: var(--ink);
+  opacity: 1;
+}
+
 /* Said to a screen reader, drawn for nobody: a page's name where its sentence names nothing. */
 .way-unseen {
   position: absolute;

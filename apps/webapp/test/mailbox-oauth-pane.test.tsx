@@ -223,11 +223,15 @@ describe("every reason the server can send has a sentence here", () => {
     // cannot catch it — a KNOWN reason never reaches the fallback. This is that pair.
     const missing = [...OAUTH_REASONS].filter((r) => copy[`oauth_${r}`] === undefined);
     expect(missing, "a reason code with no copy").toEqual([]);
+    // Google's ceremony words the same closed set in its own sentences (`refusal.ts`: `oauth_google_<reason>`).
+    const missingGoogle = [...OAUTH_REASONS].filter((r) => copy[`oauth_google_${r}`] === undefined);
+    expect(missingGoogle, "a reason code with no Google copy").toEqual([]);
     // AND NO SPARE KEYS. An `oauth_*` key with no reason behind it is a second English sentence for a
     // failure the server already words itself — the duplication a narrower taxonomy removed.
     const spare = Object.keys(copy)
       .filter((k) => k.startsWith("oauth_"))
-      .filter((k) => !OAUTH_REASONS.has(k.slice("oauth_".length)));
+      .map((k) => k.slice(k.startsWith("oauth_google_") ? "oauth_google_".length : "oauth_".length))
+      .filter((reason) => !OAUTH_REASONS.has(reason));
     expect(spare, "an oauth_* key with no reason behind it").toEqual([]);
     // …and the fallback's own key exists, so the unknown path is not itself a key path.
     expect(copy.oauth_consent_failed).toBeTruthy();

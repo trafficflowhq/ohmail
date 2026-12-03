@@ -46,6 +46,37 @@
     align-items: center;
     gap: var(--s3);
   }
+  /* The stage's corner (`PageCorner`) at the very end of the top line: the aside keeps the right, the corner follows. */
+  .oh-page-corner {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .oh-page-top:has(> .oh-page-corner) > .oh-page-aside {
+    margin-inline-start: auto;
+  }
+  /* The parts' places when the line is a grid (a phone's, below); a row of the line ignores them. */
+  .oh-page-top > .oh-page-back {
+    grid-area: back;
+  }
+  .oh-page-top > .oh-page-aside {
+    grid-area: aside;
+    justify-self: end;
+  }
+  .oh-page-top > .oh-page-corner {
+    grid-area: corner;
+    justify-self: end;
+  }
+  /* A quiet choice in the corner: its own height where the line sets one, its reach where it is set smaller. */
+  .oh-page-corner .oh-seg[data-quiet] .oh-seg-item {
+    position: relative;
+    height: var(--oh-page-corner-h, var(--h-s));
+  }
+  .oh-page-corner .oh-seg[data-quiet] .oh-seg-item::after {
+    content: "";
+    position: absolute;
+    inset: var(--oh-page-corner-reach, 0);
+  }
   .oh-page-body {
     --oh-page-body-pad: 0 var(--oh-page-pad) var(--s7);
     --oh-page-rows: minmax(var(--oh-page-lead), auto) auto auto auto auto;
@@ -215,6 +246,24 @@
     --oh-page-pad: var(--s5);
     --oh-page-lead: 0px;
     --oh-page-top: 52px;
+  }
+  /*
+   * ON A PHONE THE LINE HAS ROOM BESIDE THE WAY BACK FOR ONE THING, NOT TWO: a corner stands under an aside that holds
+   * only quiet things (the steps), smaller, in the line's own height. Its choices reach a finger's size over the steps
+   * above them. An aside with a control of its own (a menu, a link) keeps the corner beside it, in one row.
+   */
+  :root[data-device="phone"]
+    .oh-page-top:has(> .oh-page-corner):has(> .oh-page-aside:not(:empty)):not(
+      :has(> .oh-page-aside :is(.oh-button, .oh-control, [href]))
+    ) {
+    --oh-page-corner-h: var(--s5);
+    --oh-page-corner-reach: calc(var(--s3) * -1) calc(var(--s1) * -1) calc(var(--s2) * -1);
+    display: grid;
+    grid-template:
+      "back aside" auto
+      "back corner" auto / minmax(0, 1fr) auto;
+    align-content: center;
+    gap: var(--s1) var(--s4);
   }
   :root[data-device="phone"] .oh-page-body {
     --oh-page-body-pad: 0 var(--oh-page-pad);

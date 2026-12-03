@@ -321,6 +321,21 @@
   background: var(--ground);
 }
 
+/* The first setup's language choice: a quiet control at the end of each step's top line (`PageCorner`). */
+.fr-language-switch {
+  color: var(--ink3);
+  opacity: 0.72;
+  transition:
+    color var(--d-hover) var(--e-std),
+    opacity var(--d-hover) var(--e-std);
+}
+
+.fr-language-switch:hover,
+.fr-language-switch:focus-within {
+  color: var(--ink);
+  opacity: 1;
+}
+
 /* Window feedback during boot and feedback inside the active setup dialog. */
 .fr-window-report,
 .fr-stage-report {

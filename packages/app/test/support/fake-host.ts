@@ -23,6 +23,7 @@ import {
   NONE,
   type HostCapabilities,
   type HostConnectionState,
+  type HostLanguage,
   type FeatureEntry,
   type FeatureName,
   type HostReads,
@@ -81,6 +82,8 @@ export interface FakeHostInput {
   readonly overs?: Partial<FrameOvers>;
   /** The calendar's entry; `none` unless given. The switch also needs `capabilities.products`. */
   readonly calendar?: CalendarEntry | None;
+  /** The optional language controls, for surfaces that expose the locale choice. */
+  readonly language?: HostLanguage | None;
   readonly products?: HostCapabilities["products"];
   /** Wires a test hands in; every other is `none`. */
   readonly wires?: Partial<HostWires>;
@@ -144,7 +147,7 @@ export function fakeHost(input: FakeHostInput): FakeHost {
       build: { surface: "web", version: null, commit: null, mailtoLeaves: false, desktopDownload: null },
       notifications: NONE,
       badge: NONE,
-      language: NONE,
+      language: input.language ?? NONE,
       openLink: NONE,
       pickFile: NONE,
       saveFile: NONE,

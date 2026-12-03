@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Page } from "@ohmail/ui/base";
 import { DoorStage, Said, useDoorPlan, type DoorDevice, type DoorRoot } from "../../src/doors/stage/index.js";
+import type { HostLanguage } from "../../src/host/device.js";
+import { TextProvider } from "../../src/text/index.js";
 import { fakeWindow, movable } from "../support/fake-window.js";
 import type { Appearance } from "../../src/frame/contract.js";
 
@@ -93,6 +96,32 @@ describe("the doors' stage", () => {
       "data-face": "ohmarchy",
       "data-touch": null,
     });
+  });
+
+  it("shows the language choice on a signup or sign-in door", () => {
+    const language: HostLanguage = {
+      locale: "en",
+      setLocale: async () => {},
+      adoptLocale: async () => {},
+      languageAria: "Language",
+    };
+    const device = deviceOf("desktop");
+    const view = render(
+      <TextProvider locale="en" messages={{ settings: { languageAria: "Language" } }} timeZone="UTC">
+        <DoorStage device={() => device} language={language}>
+          <Page back={<span>Back</span>} aside={<span>1/5</span>} acts={null}>
+            <h1>Sign in</h1>
+          </Page>
+        </DoorStage>
+      </TextProvider>,
+    );
+    /* In the page's own top line, after what stands at its right: never over the sentence, never a line of its own. */
+    const top = view.container.querySelector(".oh-page-top");
+    expect(top?.querySelector(".oh-page-corner .way-language")).not.toBeNull();
+    expect(top?.lastElementChild?.classList.contains("oh-page-corner")).toBe(true);
+    expect(view.container.querySelector(".oh-page-body .way-language")).toBeNull();
+    expect(view.getByRole("button", { name: "English" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Deutsch" })).toBeTruthy();
   });
 
   it("asks the shell for its device once, after its first markup (the web's server render is held by its route's test)", () => {
