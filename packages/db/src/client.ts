@@ -7,7 +7,7 @@ import { brandDialect } from "./dialect/index.js";
 import { withPgSocket } from "./pg-socket.js";
 import { pgTlsOptions } from "./pg-tls.js";
 import { registerReadFlight } from "./read-flight.js";
-import { HANDLE_TABLE, POOLED_WRITE_MAX_CONNECTIONS, type HandleCell, type HandleRole } from "./handle-table.js";
+import { HANDLE_TABLE, POOLED_FAULT_MAX_CONNECTIONS, POOLED_WRITE_MAX_CONNECTIONS, type HandleCell, type HandleRole } from "./handle-table.js";
 import {
   BINDER_SQL, BindingFailedError, bindingOf, refuseBinding, registerBindingDoor, registerTxDoor,
   type BindingValues,
@@ -1240,7 +1240,7 @@ export function makePooledDb(
    * ones over the same module-cached connection. `max` narrows the pool for a guard that needs
    * one connection. Managed write requests use their own pool on the same URL and role.
    */
-  opts: { role?: Exclude<HandleRole, "worker">; acquireTimeoutMs?: number; max?: number; purpose?: "write" } = {},
+  opts: { role?: Exclude<HandleRole, "worker">; acquireTimeoutMs?: number; max?: number; purpose?: "write" | "fault" } = {},
 ): PostgresJsDatabase<typeof schema> {
   const role = opts.role ?? "api";
   const cell = HANDLE_TABLE[role].pooler;
@@ -1251,7 +1251,8 @@ export function makePooledDb(
   if (known) return known;
   let pooled = pools.get(poolKey);
   if (!pooled) {
-    const max = opts.purpose === "write" ? POOLED_WRITE_MAX_CONNECTIONS : opts.max ?? cell.max;
+    const max = opts.purpose === "write" ? POOLED_WRITE_MAX_CONNECTIONS
+      : opts.purpose === "fault" ? POOLED_FAULT_MAX_CONNECTIONS : opts.max ?? cell.max;
     pooled = openPool(url, cell, max);
     pools.set(poolKey, pooled);
   }

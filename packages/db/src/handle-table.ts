@@ -116,6 +116,9 @@ export const POOLED_MAX_CONNECTIONS = 8;
 /** Managed API write connections, with room for session refresh during another write. */
 export const POOLED_WRITE_MAX_CONNECTIONS = 2;
 
+/** One managed API connection reserved for recording a fault while request pools are saturated. */
+export const POOLED_FAULT_MAX_CONNECTIONS = 1;
+
 /**
  * How long, in seconds, a pooled connection may sit idle before the client closes it. Inside the
  * hosted API's quiet hold (`QUIET_HOLD_MS` in `apps/api-vercel/src/quiet-hold.ts`), so an instance's
