@@ -1709,8 +1709,8 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect(attendees).toContainEqual({ answer: "accepted" });
   });
 
-  it("refuses a changed-occurrence decline without calling the provider", async () => {
-    const a = await account();
+  it.each(["google", "microsoft"] as const)("drains a changed-occurrence decline to the reviewed provider target on %s", async (word) => {
+    const a = await account(word);
     const attendee = ["guest", "example.test"].join("@");
     const organizer = ["host", "example.test"].join("@");
     await w.db.update(calConnections).set({ principal: attendee }).where(eq(calConnections.id, a.connectionId));
@@ -1734,10 +1734,19 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     await w.db.update(calWrites).set({ eventId: a.eventId, baseVersionTag: '"v1"',
       payload: sql`${calWrites.payload} || ${JSON.stringify({ exception })}::jsonb`,
     }).where(eq(calWrites.id, row.id));
-    const writer = scriptedWriter("google");
-    await run(a, writer);
-    expect(writer.calls).toEqual([]);
-    expect(await rows(a)).toMatchObject([{ key: "decline", state: "refused", refusal: "content_refused" }]);
+    const writer = scriptedWriter(word, { answer: () => ({ ok: true, items: [] }) });
+    await run(a, writer, {
+      word,
+    });
+    expect(writer.calls).toHaveLength(1);
+    expect(writer.calls[0]).toMatchObject({
+      kind: "answer",
+      target: {
+        id: "evt-1",
+        exception: { id: "changed", version: '"v2"', occurrence: { kind: "instant", epochMs: Number(at) } },
+      },
+    });
+    expect(await rows(a)).toMatchObject([{ key: "decline", state: "applied", refusal: null }]);
   });
 
   it.each(["google", "microsoft", "caldav"] as const)("drains the exact reviewed exception on %s and refuses a copy changed in the queue", async (word) => {

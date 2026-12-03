@@ -166,7 +166,7 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
           ? t("actions.answerScope", { title: event.title })
           : t("actions.changeAnswer", { answer: words(`answer.${review.answer}`) })
       }
-      occurrence={!record.thisAndFuture && record.id === series.id}
+      occurrence={!record.thisAndFuture && event.ref.occurrence !== null}
       onClose={close}
       onChoose={(scope) => {
         close();
@@ -174,8 +174,12 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
           report(e("refusal.changed"));
           return;
         }
-        void reply.answer(series.id, review.answer, {
-          base: review.seriesBase,
+        // A provider exception is its own target. Keep the paired series stamp so the
+        // write can verify both copies before answering that occurrence.
+        const exception = scope === "occurrence" && record.id !== series.id;
+        void reply.answer(exception ? record.id : series.id, review.answer, {
+          base: exception ? review.base : review.seriesBase,
+          ...(exception && { seriesBase: review.seriesBase }),
           occurrence: scope === "record" ? null : event.ref.occurrence,
           copy: review.copy,
         });
