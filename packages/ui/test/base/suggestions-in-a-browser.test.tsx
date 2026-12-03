@@ -54,7 +54,7 @@ afterAll(async () => {
 interface How {
   zoom?: number;
   phone?: boolean;
-  face?: "paper" | "ohmarchy";
+  face?: "paper" | "mono";
   lang?: string;
   scheme?: "light" | "dark";
   unstamped?: boolean;
@@ -247,7 +247,7 @@ describe("a field that suggests, under a real pointer and real keys", () => {
   });
 
   it("draws the row under the keys on the menu's wash in each face, and the typed part bold", async () => {
-    for (const face of ["paper", "ohmarchy"] as const) {
+    for (const face of ["paper", "mono"] as const) {
       const page = await mount("place", { face });
       try {
         await page.getByRole("combobox", { name: "Place" }).click();
@@ -411,7 +411,7 @@ describe("the signature of a letter being written", () => {
 });
 
 describe("a conversation square preview", () => {
-  it.each(["paper", "ohmarchy"] as const)("has a surface and the kit's text face in %s", async (face) => {
+  it.each(["paper", "mono"] as const)("has a surface and the kit's text face in %s", async (face) => {
     for (const scheme of ["light", "dark"] as const) {
       for (const phone of [false, true]) {
         const page = await mount("squares", { face, scheme, phone });
@@ -575,7 +575,7 @@ describe("floating kit surfaces", () => {
     ["notice", "status", ""],
     ["report", "status", ""],
   ] as const)("draws %s with an opaque surface and the kit's face", async (scene, role, name) => {
-    for (const face of ["paper", "ohmarchy"] as const) {
+    for (const face of ["paper", "mono"] as const) {
       for (const scheme of ["light", "dark"] as const) {
         for (const phone of [false, true]) {
           const page = await mount(scene, { face, scheme, phone });
@@ -609,7 +609,7 @@ describe("floating parts in each appearance", () => {
   it.each(["date", "gloss", "toast", "alert"] as const)(
     "draws %s on a surface in the kit's face",
     async (scene) => {
-      for (const face of ["paper", "ohmarchy"] as const) {
+      for (const face of ["paper", "mono"] as const) {
         for (const scheme of ["light", "dark"] as const) {
           for (const phone of [false, true]) {
             const page = await mount(scene, { face, scheme, phone });
@@ -663,7 +663,7 @@ describe("floating parts in each appearance", () => {
                 expect(seen.color).toBe(seen.report.color);
                 expect(seen.size).toBe(seen.report.size);
                 expect(seen.weight).toBe(seen.report.weight);
-                expect(seen.shadow).toBe(face === "ohmarchy" ? "none" : seen.report.shadow);
+                expect(seen.shadow).toBe(face === "mono" ? "none" : seen.report.shadow);
               }
             } finally {
               await page.close();
@@ -693,7 +693,7 @@ describe("a held conversation square", () => {
 });
 
 describe("a floating suggestion list", () => {
-  it.each(["paper", "ohmarchy"] as const)("uses an opaque surface and the kit face in %s", async (face) => {
+  it.each(["paper", "mono"] as const)("uses an opaque surface and the kit face in %s", async (face) => {
     for (const scheme of ["light", "dark"] as const) {
       const page = await mount("place", { face, scheme });
       try {
@@ -723,7 +723,7 @@ describe("a floating suggestion list", () => {
 });
 
 describe("the date picker's calendar type", () => {
-  it.each(["paper", "ohmarchy"] as const)("uses the kit calendar type in %s", async (face) => {
+  it.each(["paper", "mono"] as const)("uses the kit calendar type in %s", async (face) => {
     for (const scheme of ["light", "dark"] as const) {
       for (const phone of [false, true]) {
         const page = await mount("date", { face, scheme, phone });

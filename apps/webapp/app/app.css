@@ -103,7 +103,7 @@ body.reading .shell {
   display: grid;
   grid-template-columns: var(--rail-track) 1fr;
   /* the tile gap and the viewport-edge gap are tokens (--gap-tile/--gap-edge): paper's
-     16px, ohmarchy's Hyprland gaps (10px). OHMARCHY-TOKENS.md "New slots". */
+     16px, mono's Hyprland gaps (10px). MONO-TOKENS.md "New slots". */
   gap: 0 var(--gap-tile);
   padding: var(--gap-edge);
   /* the positioning context for the rail's separator, which stands in the deck's own gap.
@@ -158,7 +158,7 @@ body.reading .shell {
     margin-top: calc(-1 * var(--gap-edge));
     margin-bottom: calc(-1 * var(--gap-edge));
     padding-top: calc(2px + var(--gap-edge));
-    /* ohmarchy: cut on the tiles' ring line, as the thread column is (message.css) */
+    /* mono: cut on the tiles' ring line, as the thread column is (message.css) */
     clip-path: inset(calc((var(--gap-edge) - var(--focus-w)) * var(--teach)) 0 0);
   }
 }
@@ -215,7 +215,7 @@ body.reading .shell {
      never-dragged split is the shipped geometry to the byte. See `.deck` above. */
   grid-template-columns: var(--split-user, var(--split));
   /* Was a literal 16px. The token is the same 16 under paper and Hyprland's 10 under the
-     ohmarchy face, where this seam was the one 16px gap left in a 10px system — and it is
+     mono face, where this seam was the one 16px gap left in a 10px system — and it is
      also the width the separator standing in it is drawn at, so the two cannot disagree. */
   column-gap: var(--gap-tile);
 }
@@ -4169,7 +4169,7 @@ input.set-tag-input {
    from the same tokens the row's capsules use. The ladder is the banner's: the ordinary state
    wears a hairline on the tint; the two exceptions (somebody else holds it, nobody does) wear the
    accent wash; a stop in flight — asked for here, or standing on the row — wears a dashed hairline
-   and no fill, and reads "Stopping". Radius from the pill slot, so ohmarchy squares it with
+   and no fill, and reads "Stopping". Radius from the pill slot, so mono squares it with
    everything else. The glyph takes the chip's own ink rather than `--ink3`, because on the wash it
    would otherwise be the one grey thing in an accent capsule. */
 .mbx-card + .mbx-card,
@@ -4597,7 +4597,7 @@ input.set-tag-input {
  * Reply all, Forward — and a verb broken over two lines reads as two items. This popover reuses
  * that menu and its items are not all verbs: one of them is a whole sentence ("Everything from
  * and to this address"). Against `.cpop`'s hard 252px ceiling and its `overflow: hidden`, a
- * nowrap sentence does not widen the card, it is CLIPPED by it — measured on the ohmarchy face
+ * nowrap sentence does not widen the card, it is CLIPPED by it — measured on the mono face
  * in English, where the type is wider: the popover's own box overflowed itself by 36px at 390px
  * through 640px and by 15px above that, so the row read "Everything from and to this addr" with
  * nothing to say it had been cut. German did not overflow, and neither did the paper face, which
@@ -5634,7 +5634,7 @@ input.reply-subject-input { /* by element: this width and type outrank the line 
 }
 
 /* ============ settings: the face row's scope line (shell/FaceRow.tsx) =================
-   One quiet sentence under the paper/ohmarchy control saying which scope governs this
+   One quiet sentence under the paper/mono control saying which scope governs this
    device, with the account-wide apply as its one verb. Styled like the Ohbox notice's
    verb (`.ohx-notice button`) because it is the same kind of affordance: a small action
    beside a stated fact. Negative top margin tucks it against its row — `.set-row` keeps

@@ -2,9 +2,9 @@
   {
     "keys": [
       "screen=states",
-      "face=ohmarchy&screen=states",
+      "face=mono&screen=states",
       "scheme=dark&screen=states",
-      "face=ohmarchy&scheme=dark&screen=states",
+      "face=mono&scheme=dark&screen=states",
       "screen=states&show=full",
       "kind=connection&screen=states&show=offline",
       "kind=reports&say=Parked&screen=states",
@@ -37,7 +37,7 @@
       {
         "role": "navigation",
         "property": "paddingTop",
-        "keys": ["face=ohmarchy&screen=states", "face=ohmarchy&scheme=dark&screen=states"]
+        "keys": ["face=mono&screen=states", "face=mono&scheme=dark&screen=states"]
       }
     ],
     "picture": [
@@ -45,7 +45,7 @@
         "part": "rail",
         "crop": 0,
         "box": [0, 722, 224, 2],
-        "keys": ["face=ohmarchy&screen=states", "face=ohmarchy&scheme=dark&screen=states"]
+        "keys": ["face=mono&screen=states", "face=mono&scheme=dark&screen=states"]
       },
       {
         "part": "rail",
@@ -54,7 +54,7 @@
         "keys": ["screen=states&show=full"]
       }
     ],
-    "reason": "No calendar stands in the app: the kit's rail has the switch's place and the frame hands it none. This is why the rail's body is measured from Write. Its two effects beyond its nodes go with it: ohmarchy's rail pads 12 px over its first control with the switch and 10 without, and the foot's top line moves with it (the body's last two rows); and with the switch the full rail scrolls, so the reference fades its last 28 px with a mask and cuts the entry under them (Settings), where the product's rail fits: the mask, and the picture from the fade to that entry's end.",
+    "reason": "No calendar stands in the app: the kit's rail has the switch's place and the frame hands it none. This is why the rail's body is measured from Write. Its two effects beyond its nodes go with it: mono's rail pads 12 px over its first control with the switch and 10 without, and the foot's top line moves with it (the body's last two rows); and with the switch the full rail scrolls, so the reference fades its last 28 px with a mask and cuts the entry under them (Settings), where the product's rail fits: the mask, and the picture from the fade to that entry's end.",
     "since": "2026-11-15",
     "removedBy": "cal-views"
   },
@@ -64,9 +64,9 @@
       "device=phone&screen=states",
       "device=fold&screen=states",
       "device=foldl&screen=states",
-      "face=ohmarchy&screen=states",
+      "face=mono&screen=states",
       "scheme=dark&screen=states",
-      "face=ohmarchy&scheme=dark&screen=states",
+      "face=mono&scheme=dark&screen=states",
       "screen=states&show=full",
       "kind=connection&screen=states&show=offline",
       "kind=reports&say=Parked&screen=states"
@@ -84,9 +84,9 @@
   {
     "keys": [
       "screen=states",
-      "face=ohmarchy&screen=states",
+      "face=mono&screen=states",
       "scheme=dark&screen=states",
-      "face=ohmarchy&scheme=dark&screen=states",
+      "face=mono&scheme=dark&screen=states",
       "screen=states&show=full",
       "kind=connection&screen=states&show=offline",
       "kind=reports&say=Parked&screen=states"

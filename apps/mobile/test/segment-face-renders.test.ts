@@ -83,7 +83,7 @@ describe("each face lays the segments out by its own rule", () => {
       walk(e.props.children).filter((c) => flat(c.props.style).borderWidth === 1).length);
     expect(rings).toEqual([1, 0, 0]);
   });
-  it("a face whose lift is a ring (ohmarchy light): the selected segment keeps its lift and draws no second ring", () => {
+  it("a face whose lift is a ring (mono light): the selected segment keeps its lift and draws no second ring", () => {
     const lifted: unknown[] = [];
     Object.assign(shims.theme, { scheme: "light", ringed: true, lift: (l: string) => { lifted.push(l); return { lift: l }; } });
     try {

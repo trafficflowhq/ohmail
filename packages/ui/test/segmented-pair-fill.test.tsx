@@ -2,7 +2,7 @@
 /**
  * A SEGMENTED PAIR NEVER STACKS (DESIGN-FOLD-WIDTHS).
  *
- * The away responder's "Who gets a reply" is two options. At 360 (paper) and 390 (ohmarchy's mono)
+ * The away responder's "Who gets a reply" is two options. At 360 (paper) and 390 (mono's mono)
  * its row form overflowed the card and the control stacked it into a two-line list, which reads as
  * a list and not as a choice between two. A pair whose row overflows now takes the `data-fill` form:
  * still one row, the full width in two equal halves (`seg.css`; the pixels are measured in

@@ -198,8 +198,8 @@
     padding-left: 0;
   }
 
-  /* ohmarchy's small capsule is 10 px each side; the phone's own padding still wins on the phone. */
-  :root[data-face="ohmarchy"] .oh-draft-control {
+  /* mono's small capsule is 10 px each side; the phone's own padding still wins on the phone. */
+  :root[data-face="mono"] .oh-draft-control {
     --oh-draft-pad: 0 10px;
   }
 

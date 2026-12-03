@@ -1,6 +1,6 @@
 /**
  * THE FRAME'S REGISTERED STATES, drawn by address over the fake host: the page the comparison's subjects open.
- * The address carries the reference's own words (`screen=states&show=full`, `device=phone`, `face=ohmarchy`,
+ * The address carries the reference's own words (`screen=states&show=full`, `device=phone`, `face=mono`,
  * `scheme=dark`, `kind=connection&show=offline`, `kind=reports&say=Parked`, `fx=offline,unsaved,…`) and `lang`.
  * What the frame draws is the frame's; the panes are stand-ins, and their rows are declared as other tasks'.
  */
@@ -251,7 +251,7 @@ const places = Object.fromEntries(
 );
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 document.documentElement.setAttribute("data-face", look.face);

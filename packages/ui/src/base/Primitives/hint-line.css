@@ -16,7 +16,7 @@
     white-space: nowrap;
   }
   .oh-hintline[data-shown],
-  :root[data-face="ohmarchy"] .oh-hintline {
+  :root[data-face="mono"] .oh-hintline {
     display: flex;
   }
   .oh-hintline-item {
@@ -28,7 +28,7 @@
   .oh-hintline .oh-key {
     display: inline-flex;
   }
-  :root[data-face="ohmarchy"] .oh-hintline {
+  :root[data-face="mono"] .oh-hintline {
     --oh-hintline-h: 34px;
     padding: 0 var(--s3);
     color: var(--ink3);

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TOKENS = "packages/tokens/src";
-export const OLD_SHEETS = [`${TOKENS}/tokens.css`, `${TOKENS}/faces.css`, `${TOKENS}/ohmarchy.css`];
+export const OLD_SHEETS = [`${TOKENS}/tokens.css`, `${TOKENS}/faces.css`, `${TOKENS}/mono.css`];
 /* The kit's base writes measures of its own on the root that read the shared names: they are the new design's too. */
 export const NEW_SHEETS = [`${TOKENS}/design/tokens.css`, "packages/ui/src/base/base.css"];
 export const FRAME_SHEET = "packages/app/src/frame/seam.generated.css";

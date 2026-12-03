@@ -73,6 +73,18 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.palette", store: "localStorage", owner: "web",
+    at: ["packages/ui/src/theme/ThemeProvider.tsx"],
+    holds: "the Mono palette chosen on this device",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.palette.css", store: "localStorage", owner: "web",
+    at: ["packages/ui/src/theme/mono-palette.ts", "apps/desktop/src/boot-stamp.ts"],
+    holds: "the chosen Mono palette's style rule, for the first paint",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.face.scope", store: "localStorage", owner: "web",
     at: ["packages/ui/src/theme/ThemeProvider.tsx"],
     holds: "whether the device face was chosen explicitly for this device",

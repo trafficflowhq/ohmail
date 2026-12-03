@@ -72,7 +72,7 @@
     font-size: var(--t-meta);
   }
   /* One face keeps its controls' own gap between a glyph and its word. */
-  :root[data-face="ohmarchy"] .oh-ans > .oh-ans-propose {
+  :root[data-face="mono"] .oh-ans > .oh-ans-propose {
     --oh-ans-propose-gap: var(--s2);
   }
   .oh-ans-propose:disabled {

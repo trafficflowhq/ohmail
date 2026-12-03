@@ -13,7 +13,7 @@
 
    STATE is worn on the well as `data-state="idle|working|done|refused"` — the Send verb's
    vocabulary on the verb that spends — and on the confirm as `data-run` (button.css). Tokens only;
-   under ohmarchy the capsules are squares, the well a ringed box, and nothing here says so. */
+   under mono the capsules are squares, the well a ringed box, and nothing here says so. */
 /* an inline-size container, so the well below folds on the STRIP's width — the list column's,
    not the viewport's (the same reason the doorbell measures itself) */
 .scn-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;container-type:inline-size}

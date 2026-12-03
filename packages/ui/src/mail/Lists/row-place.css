@@ -178,8 +178,8 @@
     pointer-events: auto;
   }
 
-  /* Ohmarchy sets a pressable word a little wider and higher in its line. */
-  :root[data-face="ohmarchy"] .oh-row-place-word[data-kind="fill"] {
+  /* Mono sets a pressable word a little wider and higher in its line. */
+  :root[data-face="mono"] .oh-row-place-word[data-kind="fill"] {
     --oh-row-place-pad: 0.08em 0.4em;
   }
 
@@ -209,7 +209,7 @@
 
   /* Three lines: the subject keeps the whole width, and the place ends the line of the first words. */
   :root[data-touch="1"] .oh-row-second[data-place],
-  :root[data-face="ohmarchy"] .oh-row-second[data-place] {
+  :root[data-face="mono"] .oh-row-second[data-place] {
     --oh-row-place-out: -2px 0;
 
     display: grid;
@@ -219,12 +219,12 @@
   }
 
   :root[data-touch="1"] .oh-row-second[data-place] > .oh-row-subject,
-  :root[data-face="ohmarchy"] .oh-row-second[data-place] > .oh-row-subject {
+  :root[data-face="mono"] .oh-row-second[data-place] > .oh-row-subject {
     grid-column: 1 / -1;
   }
 
   :root[data-touch="1"] .oh-row-second[data-place] > .oh-row-place,
-  :root[data-face="ohmarchy"] .oh-row-second[data-place] > .oh-row-place {
+  :root[data-face="mono"] .oh-row-second[data-place] > .oh-row-place {
     grid-row: 2;
     grid-column: 2;
     align-self: center;

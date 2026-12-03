@@ -106,7 +106,7 @@ const SWEPT = [
 const SURVIVES_SIGN_OUT = new Set([
   "ohmail.locale", // the language this browser reads in; not account data
   "ohmail.theme", // light/dark; not account data
-  "ohmail.face", // this DEVICE's paper/ohmarchy pin ("only this device"); not account data
+  "ohmail.face", // this DEVICE's paper/mono pin ("only this device"); not account data
   "ohmail.layout", // this device's layout pin — ohmail.face's contract, other axis
   "ohmail.textSize", // Settings → Text size, per device: a fact about this screen, not the account
   "ohmail.demo-ribbon", // landing-page demo affordance
@@ -351,7 +351,7 @@ describe("sign-out clears the durable decision stores", () => {
 
     // A signed-out session's explicit scope goes, and the device's face pin survives.
     const { forgetThisBrowser } = await import("../app/sign-out");
-    localStorage.setItem("ohmail.face", "ohmarchy");
+    localStorage.setItem("ohmail.face", "mono");
     localStorage.setItem("ohmail.face.scope", "device");
     localStorage.setItem("ohmail.ui.calendar.dayAgendaClosed", "1");
 
@@ -359,7 +359,7 @@ describe("sign-out clears the durable decision stores", () => {
 
     expect(result.inventoryComplete).toBe(true);
     expect(localStorage.getItem("ohmail.face.scope")).toBeNull();
-    expect(localStorage.getItem("ohmail.face")).toBe("ohmarchy");
+    expect(localStorage.getItem("ohmail.face")).toBe("mono");
     expect(localStorage.getItem("ohmail.ui.calendar.dayAgendaClosed")).toBe("1");
   });
 

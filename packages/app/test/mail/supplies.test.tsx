@@ -48,7 +48,7 @@ describe("what a browser host hands the frame for mail", () => {
     expect(first).not.toBe(NONE);
     expect(first === NONE ? null : first.id).toBe("firstRun");
     /* A draw, and a look that changed: the entry stays, so the stage's body is never mounted again by a draw. */
-    rerender({ look: { face: "ohmarchy", scheme: "dark" } });
+    rerender({ look: { face: "mono", scheme: "dark" } });
     expect(result.current.stages.firstRun).toBe(first);
   });
 
@@ -71,9 +71,9 @@ describe("what a browser host hands the frame for mail", () => {
     const stop = first.appearance.subscribe(() => {
       told += 1;
     });
-    rerender({ look: { face: "ohmarchy", scheme: "dark" } });
+    rerender({ look: { face: "mono", scheme: "dark" } });
     expect(result.current).toBe(first);
-    expect(first.appearance.read()).toEqual({ face: "ohmarchy", scheme: "dark" });
+    expect(first.appearance.read()).toEqual({ face: "mono", scheme: "dark" });
     expect(told).toBe(1);
     stop();
   });
@@ -133,7 +133,7 @@ describe("what a browser host hands the frame for mail", () => {
     expect(settings).not.toBe(NONE);
     expect(settings === NONE ? null : settings.rail?.keyHint).toBe("g ,");
     /* A draw: the place stays, so no section is mounted again by one. */
-    rerender({ look: { face: "ohmarchy", scheme: "dark" } });
+    rerender({ look: { face: "mono", scheme: "dark" } });
     expect(result.current.places.settings).toBe(settings);
     expect(
       renderHook(() => useMailSupplies(window, PAPER, NONE, NO_PARTS)).result.current.places.settings,

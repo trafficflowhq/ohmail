@@ -1,6 +1,6 @@
 import "@ohmail/tokens/tokens.css";
 import "@ohmail/tokens/faces.css";
-import "@ohmail/tokens/ohmarchy.css";
+import "@ohmail/tokens/mono.css";
 import "@ohmail/tokens/design/fonts.css";
 import { createRoot } from "react-dom/client";
 import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";

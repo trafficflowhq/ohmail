@@ -386,24 +386,24 @@
     text-overflow: ellipsis;
   }
 
-  /* ohmarchy: hairlines inside. The lines are parted by rules, and the one with the keys takes the hot one. */
-  :root[data-face="ohmarchy"] .oh-recipients {
+  /* mono: hairlines inside. The lines are parted by rules, and the one with the keys takes the hot one. */
+  :root[data-face="mono"] .oh-recipients {
     --oh-recipients-rule: 0 var(--oh-hair) 0 var(--line-soft);
     --oh-recipients-rule-on: 0 var(--oh-hair) 0 var(--hot);
 
     gap: 0;
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line {
     min-height: var(--h-m);
     box-shadow: var(--oh-recipients-rule);
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line:focus-within {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line:focus-within {
     box-shadow: var(--oh-recipients-rule-on);
   }
 
-  :root[data-face="ohmarchy"] .oh-recipients > .oh-recipients-line[data-line="subject"] {
+  :root[data-face="mono"] .oh-recipients > .oh-recipients-line[data-line="subject"] {
     margin-top: 0;
   }
 

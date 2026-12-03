@@ -144,14 +144,14 @@ describe("the mail frame's list separator", () => {
 const looks = [
   { name: "saved paper and dark", key: "ohmail.face.account", face: "paper", theme: "dark", system: "light",
     platform: "Linux x86_64", ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: null },
-  { name: "saved ohmarchy and light", key: "ohmail.face", face: "ohmarchy", theme: "light", system: "dark",
+  { name: "saved mono and light", key: "ohmail.face", face: "mono", theme: "light", system: "dark",
     platform: "Linux x86_64", ground: "rgb(242, 239, 228)" },
-  { name: "Linux default with system dark", key: null, face: "ohmarchy", theme: null, system: "dark",
+  { name: "Linux default with system dark", key: null, face: "mono", theme: null, system: "dark",
     platform: "Linux x86_64", ground: "rgb(19, 20, 28)" },
   { name: "paper default with system light", key: null, face: "paper", theme: null, system: "light",
     platform: "MacIntel", ground: "rgb(240, 235, 227)" },
   { name: "saved account face, dark scheme and larger text on a signed-in page",
-    key: null, face: "ohmarchy", theme: "dark", system: "light", platform: "Linux x86_64",
+    key: null, face: "mono", theme: "dark", system: "light", platform: "Linux x86_64",
     ground: "rgb(19, 20, 28)", owner: "reader", deviceFace: "paper" },
   { name: "a signed-in page with another account's saved face",
     key: null, face: "paper", theme: "dark", system: "light", platform: "Linux x86_64",
@@ -161,12 +161,12 @@ const looks = [
     ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: null, firstPage: "wait" },
   { name: "the saved oh face while the session resumes",
     key: "ohmail.face.account", face: "paper", theme: "dark", system: "light", platform: "Linux x86_64",
-    ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: "ohmarchy", firstPage: "resume", openingGround: "rgb(14, 13, 12)" },
+    ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: "mono", firstPage: "resume", openingGround: "rgb(14, 13, 12)" },
   { name: "the saved oh face while the mailbox checks the session",
     key: "ohmail.face.account", face: "paper", theme: "dark", system: "light", platform: "Linux x86_64",
-    ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: "ohmarchy", firstPage: "wait", openingGround: "rgb(14, 13, 12)", requestOwner: "reader" },
-  { name: "the saved ohmarchy face while the session resumes",
-    key: "ohmail.face.account", face: "ohmarchy", theme: "dark", system: "light", platform: "Linux x86_64",
+    ground: "rgb(14, 13, 12)", owner: "reader", deviceFace: "mono", firstPage: "wait", openingGround: "rgb(14, 13, 12)", requestOwner: "reader" },
+  { name: "the saved mono face while the session resumes",
+    key: "ohmail.face.account", face: "mono", theme: "dark", system: "light", platform: "Linux x86_64",
     ground: "rgb(19, 20, 28)", owner: "reader", deviceFace: "paper", firstPage: "resume", openingGround: "rgb(26, 27, 38)" },
   { name: "paper when the browser switched accounts after the resume document was requested",
     key: null, face: "paper", theme: "dark", system: "light", platform: "Linux x86_64",
@@ -221,7 +221,7 @@ describe("the web document's first paint", () => {
           if ("owner" in saved) {
             document.cookie = "tf_owner=reader; Path=/";
             localStorage.setItem("ohmail.face.account.owner", saved.owner);
-            localStorage.setItem("ohmail.face.account", saved.key ? saved.face : "ohmarchy");
+            localStorage.setItem("ohmail.face.account", saved.key ? saved.face : "mono");
             if (saved.deviceFace) localStorage.setItem("ohmail.face", saved.deviceFace);
             if (!saved.key) localStorage.setItem("ohmail.textSize", "125");
           }

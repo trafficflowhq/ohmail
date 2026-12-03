@@ -36,7 +36,7 @@ const TAG_SHEETS = [
 const SHEETS = [
   "packages/tokens/src/tokens.css",
   "packages/tokens/src/faces.css",
-  "packages/tokens/src/ohmarchy.css",
+  "packages/tokens/src/mono.css",
   "packages/ui/src/base.css",
   "packages/ui/src/primitives/button.css",
   "packages/ui/src/primitives/switch.css",
@@ -49,10 +49,10 @@ const SHEETS = [
   "packages/letter-body/src/message-body.css",
 ].map(css).join("\n");
 
-type Face = "paper" | "ohmarchy";
+type Face = "paper" | "mono";
 /** The same sheets with the app's after the package's — the load order is not one the app pins. */
 const SHEETS_APP_FIRST = [
-  "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/ohmarchy.css", "packages/ui/src/base.css",
+  "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/mono.css", "packages/ui/src/base.css",
   "apps/webapp/app/app.css", "packages/letter-body/src/message-body.css",
   "packages/ui/src/primitives/button.css", "packages/ui/src/primitives/switch.css", "packages/ui/src/primitives/seg.css",
   "packages/ui/src/primitives/chip.css", "packages/ui/src/primitives/text-field.css", "packages/ui/src/composites/settings.css",
@@ -60,7 +60,7 @@ const SHEETS_APP_FIRST = [
 ].map(css).join("\n");
 
 const page_ = (body: string, extra = "", face: Face = "paper", sheets = SHEETS): string =>
-  `<!doctype html><html${face === "ohmarchy" ? ' data-face="ohmarchy"' : ""}><head><meta charset="utf-8">
+  `<!doctype html><html${face === "mono" ? ' data-face="mono"' : ""}><head><meta charset="utf-8">
    <meta name="viewport" content="width=device-width,initial-scale=1">
    <style>${sheets}${extra}</style><style>body{margin:0}</style></head>
    <body class="mo-canvas">${body}</body></html>`;
@@ -149,7 +149,7 @@ describe("the dark toggle stands right of the date, in flow", () => {
     const mid = (el: Element) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
     return { label: mid(document.querySelector(".hm-adapt .mb-bar-btn")!), date: mid(document.querySelector(".hm-line .t")!) };
   };
-  for (const face of ["paper", "ohmarchy"] as const) for (const width of [364, 600, 760]) {
+  for (const face of ["paper", "mono"] as const) for (const width of [364, 600, 760]) {
     it(`${face}, a ${width}px card: the Original label sits on the date's line`, async () => {
       const m = await measure(page_(heldLine(width), "", face), readInk, 1100);
       expect(Math.abs(m.label - m.date), "the pill hangs off the date's line").toBeLessThanOrEqual(2);

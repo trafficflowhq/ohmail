@@ -103,7 +103,7 @@
     --oh-doorbell-lead: var(--s3);
   }
 
-  :root[data-face="ohmarchy"] .oh-doorbell {
+  :root[data-face="mono"] .oh-doorbell {
     --oh-doorbell-lead: var(--s1);
     --oh-doorbell-edge: inset 0 0 0 1px var(--hot);
     --oh-doorbell-key: transparent;
@@ -114,15 +114,15 @@
     color: var(--ink);
   }
 
-  :root[data-face="ohmarchy"] .oh-doorbell-count {
+  :root[data-face="mono"] .oh-doorbell-count {
     color: var(--hot-ink);
   }
 
-  :root[data-face="ohmarchy"] .oh-doorbell > .oh-key {
+  :root[data-face="mono"] .oh-doorbell > .oh-key {
     color: inherit;
   }
 
-  :root[data-face="ohmarchy"][data-touch="1"] .oh-doorbell {
+  :root[data-face="mono"][data-touch="1"] .oh-doorbell {
     --oh-doorbell-reach: -7px;
   }
 }

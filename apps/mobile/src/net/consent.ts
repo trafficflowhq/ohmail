@@ -79,7 +79,7 @@ export interface FoldersConsent {
   /** Where each mailbox's last signature change to its organizer went; absent where there is nothing to say. */
   signatureChanges: Record<string, SignatureChange>;
   /**
-   * The account's appearance face (OHMARCHY-PLAN.md §3a) — `paper`, `ohmarchy`, or `null` for
+   * The account's appearance face (MONO-PLAN.md §3a) — `paper`, `mono`, or `null` for
    * "no preference". Rides this read for the signatures' reason: one `GET /consent` per boot
    * and per drain already exists, so a face chosen in the webapp reaches an open phone with no
    * new mechanism. One null, unlike the webapp's `themeFaceKnown` pair: here the shape carries
@@ -353,7 +353,7 @@ export async function writeThemeFace(
   const res = await session.fetch(`${requestBase(session)}/consent/settings`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ themeFace: face }),
+    body: JSON.stringify({ themeFace: face === "mono" ? "ohmarchy" : face }),
   });
   if (res.status !== 200) throw new Error(`consent write refused (${res.status})`);
   const body = (await res.json()) as { themeFace?: unknown };

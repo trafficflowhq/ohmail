@@ -310,23 +310,21 @@
     --oh-listhead-name: calc(var(--head) - var(--s3) - var(--s1));
   }
 
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-listhead {
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-listhead {
     --oh-listhead-line: var(--head);
     --oh-listhead-pad: 0 var(--s3) 0 var(--flush);
   }
 
-  /* Stand-in: the sheet gives ohmarchy this edge in a window, and the tokens do not carry it yet. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-listhead {
+  /* Stand-in: the sheet gives mono this edge in a window, and the tokens do not carry it yet. */
+  :root[data-face="mono"][data-device="desktop"] .oh-listhead {
     --flush: 26px;
   }
 
-  :root[data-face="ohmarchy"]
-    .oh-listhead-aside
-    > .oh-button[data-kind="quiet"][data-size="s"]:not([data-bare]) {
+  :root[data-face="mono"] .oh-listhead-aside > .oh-button[data-kind="quiet"][data-size="s"]:not([data-bare]) {
     --oh-button-pad: 0 var(--s2);
   }
 
-  :root[data-face="ohmarchy"][data-device="phone"] .oh-listhead {
+  :root[data-face="mono"][data-device="phone"] .oh-listhead {
     --oh-listhead-lead: calc(var(--flush) + var(--s2));
     --oh-listhead-pad: var(--s3) var(--s3) var(--s1) var(--oh-listhead-lead);
   }

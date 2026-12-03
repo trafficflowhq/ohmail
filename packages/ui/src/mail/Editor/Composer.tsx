@@ -55,7 +55,7 @@ export interface ComposerProps {
   docked?: boolean;
   /** Docked: the text takes the column but for a strip of the conversation (`--oh-dock-wide`). */
   expanded?: boolean;
-  /** A new message alone in its column, the column a flex column: in ohmarchy its text fills the column down to the foot. */
+  /** A new message alone in its column, the column a flex column: in mono its text fills the column down to the foot. */
   fill?: boolean;
   /** A draft is being written: the text is held and a line runs along the editor's top. */
   drafting?: boolean;

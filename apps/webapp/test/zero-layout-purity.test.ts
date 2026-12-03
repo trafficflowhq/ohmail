@@ -1,5 +1,5 @@
 /**
- * THE CLASSIC BYTE-STABILITY PIN for the Zero layout (OHMARCHY-PLAN §3b) — the
+ * THE CLASSIC BYTE-STABILITY PIN for the Zero layout (MONO-PLAN §3b) — the
  * faces-paper-purity argument, applied to the layout axis:
  *
  *  1. Classic is the ABSENT state of `data-layout`, so `zero-layout.css` can never match a

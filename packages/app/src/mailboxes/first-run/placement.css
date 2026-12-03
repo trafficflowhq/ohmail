@@ -16,11 +16,15 @@
   overflow-wrap: normal;
 }
 
-/* Ohmarchy's page is a window of its own measure (the kit's Page sets it); the stage holds it in the middle, as the
-   doors' stage does. */
-:root[data-face="ohmarchy"][data-device="desktop"] .mbx-run {
+/* mono's page is a window of its own measure (the kit's Page sets it, 720 or 1120 wide); the stage holds it in the
+   middle, as the doors' stage does. The stage's own wrapper is the grid that fills the window: on the run itself,
+   whose wrapper is only as tall as its content, the centring had no room to act. */
+:root[data-face="mono"][data-device="desktop"] .fr-stage:has(> * > .mbx-run) > * {
   min-height: 100%;
+  display: grid;
   align-content: center;
+}
+:root[data-face="mono"][data-device="desktop"] .mbx-run {
   justify-items: center;
 }
 

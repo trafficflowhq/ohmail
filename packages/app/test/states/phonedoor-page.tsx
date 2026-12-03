@@ -14,7 +14,7 @@ const lang: Lang = words.get("lang") === "de" ? "de" : "en";
 const drawn = drawnAt(words);
 const root = document.documentElement;
 /* What the old theme provider stamps in the product: the face and today's theme, and the page's language. */
-root.setAttribute("data-face", words.get("face") === "ohmarchy" ? "ohmarchy" : "paper");
+root.setAttribute("data-face", words.get("face") === "mono" ? "mono" : "paper");
 root.setAttribute("data-theme", words.get("scheme") === "dark" ? "dark" : "light");
 root.setAttribute("lang", lang);
 

@@ -7,24 +7,27 @@
  * in the provider, because this workspace has no React Native renderer; the rule it enforces is
  * that a boot read resolving AFTER a press must not publish the pre-press value.
  */
-import type { FaceName } from "../theme/face";
+import { monoPaletteOf } from "@ohmail/tokens/mono-palettes";
+import { faceOf, type FaceName } from "../theme/face";
 import type { ThemePref } from "./model";
 import type { SecureKV } from "./servers";
 
 /** One keystore row, holding both axes. The name is the pair, not either half. */
 export const APPEARANCE_KEY = "ohmail.appearance";
+/** A palette of mono's, by its slug in `@ohmail/tokens/mono-palettes`; null is Standard. */
+export type MonoPaletteSlug = string;
 
 /** What that row holds. */
 export interface StoredAppearance {
   themePref: ThemePref;
   facePin: FaceName | null;
+  palette: MonoPaletteSlug | null;
   faceOnlyHere?: true;
 }
 
-export const DEFAULT_APPEARANCE: StoredAppearance = { themePref: "system", facePin: null };
+export const DEFAULT_APPEARANCE: StoredAppearance = { themePref: "system", facePin: null, palette: null };
 
 const isPref = (v: unknown): v is ThemePref => v === "system" || v === "light" || v === "dark";
-const isFace = (v: unknown): v is FaceName => v === "paper" || v === "ohmarchy";
 
 /**
  * Read the row, or `null` for anything that is not one. A row whose HALVES are unreadable is
@@ -41,10 +44,15 @@ export function decodeAppearance(raw: string | null): StoredAppearance | null {
   }
   if (parsed === null || typeof parsed !== "object") return null;
   const row = parsed as Record<string, unknown>;
+  // A pin stored under the look's former name reads as Mono; the next write stores "mono".
+  const facePin = faceOf(row.facePin);
+  // mono's palette, kept on this device beside the look; a slug this build does not carry reads as Standard.
+  const palette = monoPaletteOf(row.palette);
   return {
     themePref: isPref(row.themePref) ? row.themePref : "system",
-    facePin: isFace(row.facePin) ? row.facePin : null,
-    ...(isFace(row.facePin) && row.faceOnlyHere === true ? { faceOnlyHere: true as const } : {}),
+    facePin,
+    palette,
+    ...(facePin !== null && row.faceOnlyHere === true ? { faceOnlyHere: true as const } : {}),
   };
 }
 
@@ -55,6 +63,7 @@ export interface AppearanceStore {
   boot: () => Promise<void>;
   setTheme: (pref: ThemePref) => void;
   setFacePin: (face: FaceName | null, onlyHere?: boolean) => void;
+  setPalette: (palette: MonoPaletteSlug | null) => void;
   /** Stop publishing: a boot read still in flight finishes its keystore work and says nothing. */
   dispose: () => void;
 }
@@ -103,7 +112,15 @@ export function appearanceStore(
     },
     setFacePin: (face, onlyHere) => {
       chosen = true;
-      publish({ themePref: live.themePref, facePin: face, ...(face !== null && onlyHere ? { faceOnlyHere: true } : {}) });
+      publish({
+        themePref: live.themePref, facePin: face, palette: live.palette,
+        ...(face !== null && onlyHere ? { faceOnlyHere: true } : {}),
+      });
+      persist();
+    },
+    setPalette: (palette) => {
+      chosen = true;
+      publish({ ...live, palette });
       persist();
     },
     dispose: () => {

@@ -146,8 +146,8 @@
     --oh-soft: var(--soft-sheet);
     --oh-field-ground: var(--soft-sheet);
   }
-  /* ohmarchy's page is a window in the sheet's tone: a field on it is boxed in the soft sheet's, as on a sheet. */
-  :root[data-face="ohmarchy"] .oh-page {
+  /* mono's page is a window in the sheet's tone: a field on it is boxed in the soft sheet's, as on a sheet. */
+  :root[data-face="mono"] .oh-page {
     --oh-field-ground: var(--soft-sheet);
   }
   .oh-page-line {
@@ -322,12 +322,12 @@
     flex: 1 1 100%;
   }
 
-  /* ohmarchy: a window of its own measure in the middle, ringed. */
-  :root[data-face="ohmarchy"]:not([data-device="phone"]) .oh-page {
+  /* mono: a window of its own measure in the middle, ringed. */
+  :root[data-face="mono"]:not([data-device="phone"]) .oh-page {
     --oh-page-ring: 0 0 0 var(--ringw) var(--focus);
     box-shadow: var(--oh-page-ring);
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page {
+  :root[data-face="mono"][data-device="desktop"] .oh-page {
     --oh-page-pad: var(--s6);
     --oh-page-lead: 0px;
     width: min(100%, 720px);
@@ -335,10 +335,10 @@
     min-height: 420px;
     max-height: 100%;
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page[data-columns="2"] {
+  :root[data-face="mono"][data-device="desktop"] .oh-page[data-columns="2"] {
     width: min(100%, 1120px);
   }
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page-say > .oh-sentence {
+  :root[data-face="mono"][data-device="desktop"] .oh-page-say > .oh-sentence {
     max-width: none;
     text-wrap: wrap;
   }
@@ -348,7 +348,7 @@
     --oh-page-lead: 96px;
   }
 
-  :root[data-device="fold"][data-face="ohmarchy"] .oh-page[data-fold-inset] {
+  :root[data-device="fold"][data-face="mono"] .oh-page[data-fold-inset] {
     width: calc(100% - var(--s3) * 2);
     height: calc(100% - var(--s3) * 2);
   }
@@ -446,8 +446,8 @@
   .oh-page[data-list-below] .oh-page-acts {
     margin-top: var(--s4);
   }
-  /* ohmarchy's window of its own measure stands in the middle of the window, as its other pages do. */
-  :root[data-face="ohmarchy"][data-device="desktop"] .oh-page[data-list-below] {
+  /* mono's window of its own measure stands in the middle of the window, as its other pages do. */
+  :root[data-face="mono"][data-device="desktop"] .oh-page[data-list-below] {
     margin-inline: auto;
   }
   :root[data-device="phone"] .oh-page[data-list-below] {

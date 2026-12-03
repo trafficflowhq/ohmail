@@ -67,9 +67,9 @@ it.each(["light", "dark"])(
 describe("opening a conversation in a real browser", () => {
   it.each([
     { width: 1440, height: 900, device: "desktop", face: "paper" },
-    { width: 1440, height: 900, device: "desktop", face: "ohmarchy" },
+    { width: 1440, height: 900, device: "desktop", face: "mono" },
     { width: 390, height: 844, device: "phone", face: "paper" },
-    { width: 390, height: 844, device: "phone", face: "ohmarchy" },
+    { width: 390, height: 844, device: "phone", face: "mono" },
   ])(
     "opens an older link on the latest letter at $width in $face",
     async ({ width, height, device, face }) => {
@@ -487,8 +487,8 @@ it.each([540, 1000])(
 it.each([
   ["paper", "single"],
   ["paper", "thread"],
-  ["ohmarchy", "single"],
-  ["ohmarchy", "thread"],
+  ["mono", "single"],
+  ["mono", "thread"],
 ])(
   "uses the compact display face and solid ground for %s %s at 540 high",
   async (face, kind) => {
@@ -591,7 +591,7 @@ it("preserves the spaces after commas in folded recipients", async () => {
 
 it.each([
   { face: "paper", scheme: "light", width: 1440, height: 900 },
-  { face: "ohmarchy", scheme: "light", width: 1440, height: 900 },
+  { face: "mono", scheme: "light", width: 1440, height: 900 },
   { face: "paper", scheme: "dark", width: 1440, height: 540 },
   { face: "paper", scheme: "dark", width: 2000, height: 540 },
 ])(

@@ -60,7 +60,7 @@ const ACCENT = design.calendar.accents.cobalt;
 async function inCalendar(page: Page): Promise<void> {
   await page.evaluate((accent) => {
     const root = document.documentElement;
-    const face = root.dataset.face === "ohmarchy" ? "ohmarchy" : "paper";
+    const face = root.dataset.face === "mono" ? "mono" : "paper";
     const of = accent[face][root.dataset.scheme === "dark" ? "dark" : "light"];
     if (face === "paper") root.dataset.accent = "cobalt";
     root.style.setProperty("--cal-mark", of["cal-mark"]);
@@ -72,7 +72,7 @@ async function calendarInMail(page: Page): Promise<void> {
   await page.evaluate((accent) => {
     const root = document.documentElement;
     const of =
-      accent[root.dataset.face === "ohmarchy" ? "ohmarchy" : "paper"][
+      accent[root.dataset.face === "mono" ? "mono" : "paper"][
         root.dataset.scheme === "dark" ? "dark" : "light"
       ];
     root.style.setProperty("--cal-mark", of["cal-mark"]);
@@ -441,7 +441,7 @@ const grids: KitSubject[] = [
 const RAIL: CSSProperties = { width: 232 };
 /* The rail's width is the face's own. */
 const railWide = (look: Look): CSSProperties => ({
-  width: look.face === "ohmarchy" && look.device === "desktop" ? 212 : 232,
+  width: look.face === "mono" && look.device === "desktop" ? 212 : 232,
 });
 const minis: KitSubject[] = [
   mini("rail", "mini-rail", railWide),
@@ -462,7 +462,7 @@ const row = (
   target: ".oh-calrow",
   root: cal.root,
   act: act ? then(inCalendar, act) : inCalendar,
-  render: (look) => <div style={{ width: look.face === "ohmarchy" ? 212 : 232 }}>{render(look)}</div>,
+  render: (look) => <div style={{ width: look.face === "mono" ? 212 : 232 }}>{render(look)}</div>,
 });
 const rows: KitSubject[] = [
   row("rest", (look) => (
@@ -786,7 +786,7 @@ const panels: KitSubject[] = [
     target: ".oh-calside",
     ...cal,
     render: (look) => (
-      <div style={{ display: "grid", height: look.face === "ohmarchy" ? 820 : 824 }}>
+      <div style={{ display: "grid", height: look.face === "mono" ? 820 : 824 }}>
         <SidePanel
           label="Agenda"
           head={
@@ -1085,7 +1085,7 @@ const BESIDE = {
       { left: 506.5625, top: 183, right: 526.5625, bottom: 203 },
     ],
   },
-  ohmarchy: {
+  mono: {
     column: { left: 250, top: 12, width: 1178, height: 876 },
     event: { left: 380.5625, top: 195, right: 514.84375, bottom: 389 },
     card: { left: 524.84375, top: 195, right: 896.84375, bottom: 387.953125 },
@@ -1500,7 +1500,7 @@ const railOf = (state: string, open: boolean): KitSubject => ({
   target: ".oh-rail",
   ...cal,
   render: (look) => (
-    <div style={{ display: "grid", height: 876, width: look.face === "ohmarchy" ? 224 : 232 }}>
+    <div style={{ display: "grid", height: 876, width: look.face === "mono" ? 224 : 232 }}>
       <CalendarRail
         label="Places"
         switcher={
@@ -1740,10 +1740,10 @@ const letters: KitSubject[] = [
  * corners, and the colour a fill of the ground is read against.
  */
 const STANDS: Record<string, KitSubject["on"]> = {
-  "MiniMonth/rail": (look) => (look.face === "ohmarchy" ? "sheet" : "ground"),
+  "MiniMonth/rail": (look) => (look.face === "mono" ? "sheet" : "ground"),
   "MiniMonth/menu": "sheet",
   "MiniMonth/widget": "sheet",
-  "CalendarRow/rest": (look) => (look.face === "ohmarchy" ? "sheet" : "ground"),
+  "CalendarRow/rest": (look) => (look.face === "mono" ? "sheet" : "ground"),
 };
 const stood = (s: KitSubject): KitSubject => (s.key in STANDS ? { ...s, on: STANDS[s.key] } : s);
 

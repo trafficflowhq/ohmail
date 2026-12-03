@@ -46,10 +46,10 @@ const RECIPE = {
 /**
  * The counterpart palette, or `null` for material the colour math cannot read — which the
  * caller treats as "this theme has no counterpart", never as "map it anyway": the static
- * `ohmarchy.css` block for that scheme then stands, readable and on-brand.
+ * `mono.css` block for that scheme then stands, readable and on-brand.
  */
 export function counterpartPalette(palette: OmarchyPalette): OmarchyPalette | null {
-  const map = globalThis.OHMARCHY_MAP;
+  const map = globalThis.MONO_MAP;
   const recipe = RECIPE[palette.mode];
   try {
     const panel = map.mix(palette.colors[recipe.tint], recipe.pole, recipe.panel);

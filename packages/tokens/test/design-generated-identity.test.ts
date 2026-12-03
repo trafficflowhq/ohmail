@@ -55,9 +55,9 @@ describe("the stylesheets", () => {
     expect(schemeOf(":root")).toBe("light");
     expect(schemeOf(':root[data-scheme="dark"]')).toBe("dark");
     expect(schemeOf(":root:not([data-scheme])")).toBe("dark");
-    expect(schemeOf(':root[data-face="ohmarchy"]')).toBe("light");
-    expect(schemeOf(':root[data-face="ohmarchy"][data-scheme="dark"]')).toBe("dark");
-    expect(schemeOf(':root[data-face="ohmarchy"]:not([data-scheme])')).toBe("dark");
+    expect(schemeOf(':root[data-face="mono"]')).toBe("light");
+    expect(schemeOf(':root[data-face="mono"][data-scheme="dark"]')).toBe("dark");
+    expect(schemeOf(':root[data-face="mono"]:not([data-scheme])')).toBe("dark");
     /* Only those: an accent's or the calendar's block leaves the scheme to the face. */
     expect(css.match(/^ {2}color-scheme: /gm)).toHaveLength(6);
   });

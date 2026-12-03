@@ -1888,16 +1888,16 @@
       "de": "Deutsch"
     },
     "theme": "Theme",
-    "themeHint": "Auto follows the system — on Omarchy, the active theme.",
+    "themeHint": "Auto follows the system.",
     "themeLight": "Light",
     "themeAuto": "Auto",
     "themeDark": "Dark",
     "themeAria": "Theme",
     "face": "Look",
-    "faceHint": "ohmarchy — a tiling, keyboard-first look inspired by Omarchy.",
+    "faceHint": "mono — a tiling, keyboard-first look in a choice of colour palettes.",
     "faceAria": "Look",
     "facePaper": "oh",
-    "faceOhmarchy": "ohmarchy",
+    "faceMono": "mono",
     "faceScopeAll": "Applies on all your devices.",
     "faceScopeDevice": "Applies on this device only.",
     "faceScopeDefault": "This device's default until you choose a look.",
@@ -2565,14 +2565,14 @@
   "face": {
     "label": "Pick the site's look",
     "paper": "oh",
-    "ohmarchy": "ohmarchy",
-    "wink": "You're on Linux, so ohmail opened in its ohmarchy face. This one's for you — oh is one click away.",
-    "splitCaption": "One product, two faces. oh is the quiet default; ohmarchy is the tiling, keyboard-first look — drag the line between them.",
+    "mono": "mono",
+    "wink": "You're on Linux, so ohmail opened in mono. This one's for you — oh is one click away.",
+    "splitCaption": "One product, two faces. oh is the quiet default; mono is the tiling, keyboard-first look — drag the line between them.",
     "splitAltPaper": "The ohmail app in its oh face",
-    "splitAltOhmarchy": "The same ohmail screen in its ohmarchy face",
-    "splitHandle": "Move the divider between the oh and ohmarchy faces",
-    "splitValue": "{paper}% oh, {ohmarchy}% ohmarchy",
-    "explorerLead": "Try the demo in every Omarchy theme",
+    "splitAltMono": "The same ohmail screen in mono",
+    "splitHandle": "Move the divider between oh and mono",
+    "splitValue": "{paper}% oh, {mono}% mono",
+    "explorerLead": "Try the demo in every mono palette",
     "explorerDefault": "ohmail default"
   },
   "views": {
@@ -4996,12 +4996,12 @@
     "note": "The address may be mistyped, or the page has moved.",
     "home": "Back to ohmail."
   },
-  "ohmarchy": {
-    "offerLead": "ohmarchy on this computer",
+  "mono": {
+    "offerLead": "mono on this computer",
     "offerAction": "All devices",
     "offerNote": "This can always be changed under Settings.",
     "offerFailed": "Couldn't save that — try again.",
-    "offerDismiss": "Dismiss the ohmarchy offer",
+    "offerDismiss": "Dismiss the mono offer",
     "offerDismissShort": "Not now"
   },
   "update": {
@@ -7493,6 +7493,9 @@
     "allDevices": "All devices",
     "thisDevice": "This device",
     "followsOmarchy": "follows Omarchy",
+    "palette": "Palette",
+    "paletteChoice": "mono palette",
+    "paletteStandard": "Standard",
     "subject": "Subject",
     "subjectHead": "One heading",
     "subjectEach": "On each message",

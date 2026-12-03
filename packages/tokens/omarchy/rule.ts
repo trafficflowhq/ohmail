@@ -14,7 +14,7 @@
 
 /** The appearance attribute the live rule is scoped under; the face machinery stamps it. */
 export const OMARCHY_FACE_ATTRIBUTE = "data-face";
-export const OMARCHY_FACE_VALUE = "ohmarchy";
+export const OMARCHY_FACE_VALUE = "mono";
 
 /** A token name: a custom property, or the one standard property the mapping emits. */
 const TOKEN_NAME = /^(--[a-z0-9-]{1,64}|color-scheme)$/;
@@ -59,7 +59,7 @@ export function fencedTokens(tokens: Record<string, string>): [string, string][]
 /** The face, as every form below starts. `:root` because the feed writes on <html> alone. */
 const FACE = `:root[${OMARCHY_FACE_ATTRIBUTE}="${OMARCHY_FACE_VALUE}"]`;
 /**
- * The scheme forms, `packages/tokens/src/ohmarchy.css`'s own. The no-explicit-theme form is
+ * The scheme forms, `packages/tokens/src/mono.css`'s own. The no-explicit-theme form is
  * written with the two `:not()`s rather than `:not([data-theme])` so it matches the static
  * stylesheet's arity and import order keeps deciding exactly as it did before this axis
  * existed. The DESCENDANT form is what lets a subtree be forced light inside a dark page (the

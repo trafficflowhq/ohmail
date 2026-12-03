@@ -55,7 +55,7 @@ vi.mock("../src/net/connection", () => ({
   useConnection: () => ({ state: live.engine ? { k: "live", session: { engine: live.engine } } : { k: "none" } }),
 }));
 vi.mock("../src/mail/frame-ceiling-native", () => ({ phoneFrameCeiling: () => 512 * 1024 * 1024 }));
-const look = vi.hoisted(() => ({ scheme: "light" as "light" | "dark", face: "paper" as "paper" | "ohmarchy" }));
+const look = vi.hoisted(() => ({ scheme: "light" as "light" | "dark", face: "paper" as "paper" | "mono" }));
 vi.mock("../src/theme", () => ({
   useTheme: () => ({
     scheme: look.scheme, face: look.face, c: new Proxy({}, { get: () => "#000" }), layout: { proseMax: 600 },
@@ -402,7 +402,7 @@ describe.runIf(process.platform === "linux")("what the frame paints, judged on s
     let n = 0;
     for (const letter of LETTER_PAPER_CORPUS) {
       // A letter pinned to read is judged in both looks: each sets the light sheet in its own ink.
-      for (const face of letter.reads ? (["paper", "ohmarchy"] as const) : (["paper"] as const)) {
+      for (const face of letter.reads ? (["paper", "mono"] as const) : (["paper"] as const)) {
         const sheetPanel = paletteOf("light", face).panel;
         for (const width of CORPUS_WIDTHS) {
           for (const theme of ["light", "dark"] as const) {
@@ -427,7 +427,7 @@ describe.runIf(process.platform === "linux")("what the frame paints, judged on s
         }
       }
     }
-    const SHEETS = [...new Set([paletteOf("light", "paper").panel, paletteOf("light", "ohmarchy").panel].map((c) => rgbOf(c).join(","))), rgbOf(letterInDark.paper).join(",")];
+    const SHEETS = [...new Set([paletteOf("light", "paper").panel, paletteOf("light", "mono").panel].map((c) => rgbOf(c).join(","))), rgbOf(letterInDark.paper).join(",")];
     const THEME = { bg: LIGHT.panel, ink: LIGHT.ink, ink2: LIGHT.ink3, accent: LIGHT.accent, fontScale: 1 };
     for (const engine of engines) {
       const judge = await LetterJudge.open(engine);
@@ -469,7 +469,7 @@ describe("the frame decides a letter's width conditions at its own width, again 
   const inverted = (): boolean => drawn().includes(`body{background:${letterInDark.paper};filter:`);
   afterEach(() => { look.scheme = "light"; look.face = "paper"; });
 
-  it.each([["light", "paper"], ["dark", "paper"], ["light", "ohmarchy"], ["dark", "ohmarchy"]] as const)(
+  it.each([["light", "paper"], ["dark", "paper"], ["light", "mono"], ["dark", "mono"]] as const)(
     "in the %s scheme and the %s look: a phone-only dark page is the page at 343, in ohmail's light ink, and not at 730",
     async (scheme, face) => {
       look.scheme = scheme;

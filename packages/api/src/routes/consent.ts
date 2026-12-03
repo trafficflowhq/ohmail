@@ -7,7 +7,7 @@ import {
   acknowledgeScreener, setDraftReplies, setOnboardingCompleted, setResurfaceTime, setSubjectHeading, setThemeFace,
   unmovedReport, readProfileChange, readMailboxProfileChanges, type ProfileChangeWire,
   DEFAULT_DORMANCY_DAYS, RESURFACE_TIME_RE, SEED_MAX_ADDRESSES, SUPPORTED_LOCALES,
-  SUPPORTED_THEME_FACES,
+  SUPPORTED_THEME_FACES, THEME_FACE_ALIAS,
   ServiceError, fenceErasedAccount, lockAccountSettingsRow, lockMailboxRows,
 } from "@trafficflow/services/mail";
 import { isScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
@@ -108,7 +108,7 @@ function seedReviewedAt(body: SeedConfirmBody): Date | undefined {
  * `blockRemoteImages` (boolean — per-message "Show images" flow, default true),
  * `blockTrackingPixels` (boolean — refuse beacons at the proxy, default true; mail 0072),
  * `locale` ('en' | 'de' | null — `null` for the default, which is also what `'en'` stores; see
- * {@link setLocale}), `themeFace` ('paper' | 'ohmarchy' | null — unlike locale, 'paper' is
+ * {@link setLocale}), `themeFace` ('paper' | 'mono' | null — unlike locale, 'paper' is
  * stored; see {@link setThemeFace}), `subjectHeading` ('head' | 'each' — where a conversation's subject
  * stands in the reader; see {@link setSubjectHeading}).
  */
@@ -505,7 +505,8 @@ async function applyConsentSettings(
   let themeFace: string | null | undefined;
   if (hasThemeFace) {
     const f = body.themeFace;
-    if (f !== null && (typeof f !== "string" || !SUPPORTED_THEME_FACES.includes(f))) {
+    // Accept the visible UI alias as well as the established stored and wire value.
+    if (f !== null && (typeof f !== "string" || (f !== THEME_FACE_ALIAS && !SUPPORTED_THEME_FACES.includes(f)))) {
       throw new ServiceError(
         "validation_failed", 400,
         `themeFace must be one of ${SUPPORTED_THEME_FACES.join(", ")}, or null`,
@@ -851,10 +852,10 @@ export const consentRoutes: Route[] = [
         // it may one day need to act on). This is the ONE field on this route whose null is not a
         // switch position but a deferral to the client, so it must not be filled in here.
         locale: settings.locale,
-        // THE APPEARANCE FACE — `'paper' | 'ohmarchy'`, or `null` for "no account-wide choice".
+        // THE APPEARANCE FACE — `'paper' | 'mono'`, or `null` for "no account-wide choice".
         // Sent as `null` rather than omitted for `locale`'s reason, with the face's own twist:
         // null defers to the DEVICE, whose default is not a constant (a Linux device resolves
-        // it to ohmarchy — the Option B detection the client owns).
+        // it to mono — the Option B detection the client owns).
         themeFace: settings.themeFace,
         // THE WALL CLOCK RESURFACED MAIL COMES BACK AT — `'HH:MM'` where the reader is, or `null`
         // for "this account has never chosen one" (mail 0110). Sent as `null` rather than omitted

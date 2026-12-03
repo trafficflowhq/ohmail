@@ -294,8 +294,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* ohmarchy rings the sender in place of a tint. */
-  :root[data-face="ohmarchy"] :where(.oh-control).oh-messagehead-sender:hover {
+  /* mono rings the sender in place of a tint. */
+  :root[data-face="mono"] :where(.oh-control).oh-messagehead-sender:hover {
     background: transparent;
     box-shadow: var(--oh-ring-line);
   }

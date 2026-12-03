@@ -254,7 +254,7 @@ const ROOMS = {
 export function deviceOf(words: URLSearchParams, root: HTMLElement) {
   const room = ROOMS[(words.get("device") as keyof typeof ROOMS | null) ?? "desktop"] ?? ROOMS.desktop;
   const look = {
-    face: words.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+    face: words.get("face") === "mono" ? "mono" : "paper",
     scheme: words.get("scheme") === "dark" ? "dark" : "light",
   } as const;
   return () => ({

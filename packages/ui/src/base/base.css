@@ -145,7 +145,7 @@
     outline: var(--oh-focus) solid var(--focus);
     outline-offset: var(--oh-focus);
   }
-  :root[data-face="ohmarchy"] .oh-control:focus-visible {
+  :root[data-face="mono"] .oh-control:focus-visible {
     outline-offset: 0;
   }
   @media (forced-colors: active) {
@@ -236,6 +236,6 @@
   font-weight: var(--w-mid);
 }
 
-:root[data-face="ohmarchy"] .oh-toast {
+:root[data-face="mono"] .oh-toast {
   box-shadow: none;
 }

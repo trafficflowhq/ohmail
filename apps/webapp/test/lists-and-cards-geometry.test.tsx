@@ -620,7 +620,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
     expect(h.subject.bottom, `${where}: the newest letter's subject is below the column`).toBeLessThanOrEqual(h.col.bottom + 0.5);
   };
 
-  const LOOKS: ReadonlyArray<[string, string]> = [["ohmarchy", "dark"], ["paper", "light"]];
+  const LOOKS: ReadonlyArray<[string, string]> = [["mono", "dark"], ["paper", "light"]];
   const SIZES: ReadonlyArray<[number, number]> = [[390, 760], [800, 700], [1100, 800], [1920, 1080]];
   for (const [face, theme] of LOOKS) {
     for (const [width, height] of SIZES) {
@@ -637,7 +637,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
   }
 
   it("the cursor walked down the list and back leaves the first row clear of the head", async () => {
-    const page = await mount(1100, 600, "ohmarchy", "dark");
+    const page = await mount(1100, 600, "mono", "dark");
     try {
       await firstSender(page).focus();
       for (let i = 0; i < 23; i++) await page.keyboard.press("j");
@@ -653,7 +653,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
   }, 60_000);
 
   it("red control: the 0.30.8 landing (the newest letter at the column's top) is read as covered", async () => {
-    const page = await mount(1920, 1080, "ohmarchy", "dark");
+    const page = await mount(1920, 1080, "mono", "dark");
     try {
       const before = await reading(page).evaluate(readHeads);
       expect(belowBar(before), "premise: the mounted landing clears the head").toBe(true);

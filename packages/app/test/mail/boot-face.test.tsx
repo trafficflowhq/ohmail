@@ -93,7 +93,7 @@ it("clears the mirror when the live consent answer has no account face", () => {
 
   frame.consent.themeFaceKnown = true;
   rerender();
-  expect(result.current).toBe("ohmarchy");
+  expect(result.current).toBe("mono");
   expect(jar.has(mirror)).toBe(false);
 });
 
@@ -108,12 +108,12 @@ it("clears the account face when the desktop switches to standalone", () => {
   frame.session = { scope: "local-mailbox", mirrorAccount: null, account: null };
   frame.consent = { standalone: true, themeFaceKnown: false, themeFace: null, setThemeFace: null };
   rerender();
-  expect(result.current).toBe("ohmarchy");
+  expect(result.current).toBe("mono");
   expect(jar.has(mirror)).toBe(false);
 });
 
 it("keeps the saved face until the Web frame's mirror and confirmed account agree", () => {
-  frame.consent = { standalone: false, themeFaceKnown: true, themeFace: "ohmarchy", setThemeFace: null };
+  frame.consent = { standalone: false, themeFaceKnown: true, themeFace: "mono", setThemeFace: null };
   const { result, jar } = mount("paper");
   expect(result.current).toBe("paper");
   expect(jar.get(mirror)).toBe("paper");

@@ -11,7 +11,7 @@
 import type { ViewStyle } from "react-native";
 import type { FaceName } from "./face";
 import { DEFAULT_FACE } from "./face";
-import { ohmarchyLift, type FaceShadowLayer } from "./ohmarchy";
+import { monoLift, type FaceShadowLayer } from "./mono";
 import { css, oklch, type Oklch } from "./oklch";
 import type { SchemeName } from "./palette";
 
@@ -113,7 +113,7 @@ export function liftLayers(scheme: SchemeName, level: LiftLevel): Layer[] {
  * THE FACE'S OWN LADDER, and why this is a lookup rather than a translation.
  *
  * Paper's ladder is authored above as OKLCH layers because the CSS it transcribes is authored
- * that way. ohmarchy's is GENERATED (`./ohmarchy.ts`) already in React Native's own layer shape,
+ * that way. mono's is GENERATED (`./mono.ts`) already in React Native's own layer shape,
  * because the palette mapping emits `#rrggbb` / `rgba()` and flat rings — there is nothing left
  * to convert. So the two faces meet at this one function, which every caller below goes through,
  * and no component learns that a second ladder exists (the one-UI law: a component reads tokens,
@@ -125,8 +125,8 @@ function faceLayers(
   face: FaceName,
   ySign: 1 | -1,
 ): readonly FaceShadowLayer[] {
-  if (face === "ohmarchy") {
-    const layers = ohmarchyLift[scheme][level];
+  if (face === "mono") {
+    const layers = monoLift[scheme][level];
     return ySign === 1 ? layers : layers.map((l) => ({ ...l, offsetY: l.offsetY * ySign }));
   }
   return shadowLayers(scheme, level, ySign);
@@ -153,7 +153,7 @@ export function liftUp(scheme: SchemeName, level: LiftLevel, face: FaceName = DE
   return { boxShadow: faceLayers(scheme, level, face, -1) };
 }
 
-/** True when the face draws `level` as flat rings only (ohmarchy): a second ring over it frames the surface twice. */
+/** True when the face draws `level` as flat rings only (mono): a second ring over it frames the surface twice. */
 export function liftIsRing(scheme: SchemeName, level: LiftLevel, face: FaceName = DEFAULT_FACE): boolean {
   const layers = faceLayers(scheme, level, face, 1);
   return layers.length > 0 && layers.every((l) => l.blurRadius === 0 && l.spreadDistance > 0);

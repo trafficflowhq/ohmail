@@ -47,29 +47,29 @@ describe("the mounted appearance offer", () => {
   it("uses one account write and remembers the answer", async () => {
     linux();
     const page = await mountMailPage();
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
-    expect(page.queryByRole("button", { name: en.ohmarchy.offerAction })).toBeNull();
+    expect(document.documentElement.dataset.face).toBe("mono");
+    expect(page.queryByRole("button", { name: en.mono.offerAction })).toBeNull();
     await openGeneral();
-    await press(page.getByRole("button", { name: en.ohmarchy.offerAction, pressed: false }));
+    await press(page.getByRole("button", { name: en.mono.offerAction, pressed: false }));
     expect(patches()).toEqual([{ themeFace: "ohmarchy" }]);
-    expect(localStorage.getItem("ohmail.face.account")).toBe("ohmarchy");
-    expect(page.getByRole("button", { name: en.ohmarchy.offerAction, pressed: true })).toBeTruthy();
+    expect(localStorage.getItem("ohmail.face.account")).toBe("mono");
+    expect(page.getByRole("button", { name: en.mono.offerAction, pressed: true })).toBeTruthy();
   }, 30_000);
 
   it("keeps the default when dismissed and stays quiet on the next mount", async () => {
     linux();
     const page = await mountMailPage();
-    expect(page.queryByRole("button", { name: en.ohmarchy.offerDismissShort })).toBeNull();
+    expect(page.queryByRole("button", { name: en.mono.offerDismissShort })).toBeNull();
     await openGeneral();
     const local = page.getByRole("button", { name: "This device", pressed: true });
     await press(local);
     expect(patches()).toEqual([]);
-    expect(document.documentElement.dataset.face).toBe("ohmarchy");
+    expect(document.documentElement.dataset.face).toBe("mono");
     expect(page.getByRole("button", { name: "This device", pressed: true })).toBeTruthy();
     page.unmount();
     window.location.hash = "#/ohbox";
     const next = await mountMailPage();
-    expect(next.queryByRole("button", { name: en.ohmarchy.offerAction })).toBeNull();
+    expect(next.queryByRole("button", { name: en.mono.offerAction })).toBeNull();
   }, 30_000);
 
   it("keeps an explicit paper choice and offers nothing", async () => {
@@ -77,12 +77,12 @@ describe("the mounted appearance offer", () => {
     localStorage.setItem("ohmail.face", "paper");
     const page = await mountMailPage();
     expect(document.documentElement.dataset.face).toBe("paper");
-    expect(page.queryByRole("button", { name: en.ohmarchy.offerAction })).toBeNull();
+    expect(page.queryByRole("button", { name: en.mono.offerAction })).toBeNull();
   }, 30_000);
 
   it("offers nothing on a non-Linux device", async () => {
     const page = await mountMailPage();
-    expect(page.queryByRole("button", { name: en.ohmarchy.offerAction })).toBeNull();
+    expect(page.queryByRole("button", { name: en.mono.offerAction })).toBeNull();
   }, 30_000);
 });
 

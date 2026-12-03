@@ -62,7 +62,7 @@ async function mount(
   how: {
     phone?: boolean;
     moving?: boolean;
-    face?: "paper" | "ohmarchy";
+    face?: "paper" | "mono";
     scheme?: "light" | "dark";
     /** A window of another size than the device's own. */
     window?: [number, number];
@@ -207,7 +207,7 @@ describe.each(ZOOMS)("at a text size of %s", (zoom) => {
     "a menu, a card or a sheet a finger opens on a phone %sx%s comes up from the foot, 460 wide in the middle from 600 wide (%s)",
     async (width, height, middle) => {
       for (const scene of ["control", "card", "footSheet"] as const)
-        for (const face of ["paper", "ohmarchy"] as const)
+        for (const face of ["paper", "mono"] as const)
           for (const scheme of ["light", "dark"] as const) {
             const page = await mount(scene, zoom, { phone: true, face, scheme, window: [width, height] });
             try {
@@ -552,11 +552,11 @@ const ROOMS = [
 const LOOKS = [
   ["paper", "light"],
   ["paper", "dark"],
-  ["ohmarchy", "light"],
-  ["ohmarchy", "dark"],
+  ["mono", "light"],
+  ["mono", "dark"],
 ] as const;
 
-/** The rooms where the scene's two refusals push paper's act under the window's foot (ohmarchy's lead is 0: it fits). */
+/** The rooms where the scene's two refusals push paper's act under the window's foot (mono's lead is 0: it fits). */
 const FOLD_ON_REFUSAL: readonly string[] = ["1024x600", "text 1.5 at 1440x900", "text 1.25 at 1280x720"];
 
 /** Where the page's parts stand, in the window's px, and whether the page says it folded. */
@@ -753,17 +753,17 @@ describe("a page of two columns in a smaller window", () => {
 
 describe("the look tiles under the keys and a finger", () => {
   const PAPER = "oh";
-  const OHMARCHY = "ohmarchy follows Omarchy";
+  const MONO = "mono follows Omarchy";
   const pressed = (page: Page) =>
     Promise.all(
-      [PAPER, OHMARCHY].map((name) =>
+      [PAPER, MONO].map((name) =>
         page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed"),
       ),
     );
   it.each([1, 1.25] as const)(
     "at Text size %s: Tab reaches each tile, Enter and Space choose and pressed is said; under a finger a tap chooses and each tile is a thumb's height or more",
     async (zoom) => {
-      for (const face of ["paper", "ohmarchy"] as const) {
+      for (const face of ["paper", "mono"] as const) {
         const keys = await mount("tiles", zoom, { face });
         try {
           await keys.keyboard.press("Tab");
@@ -772,7 +772,7 @@ describe("the look tiles under the keys and a finger", () => {
           await keys.keyboard.press("Tab");
           expect(
             await keys
-              .getByRole("button", { name: OHMARCHY, exact: true })
+              .getByRole("button", { name: MONO, exact: true })
               .evaluate((el) => el === document.activeElement),
           ).toBe(true);
           await keys.keyboard.press("Enter");
@@ -787,15 +787,15 @@ describe("the look tiles under the keys and a finger", () => {
         }
         const touch = await mount("tiles", zoom, { face, phone: true });
         try {
-          await touch.getByRole("button", { name: OHMARCHY, exact: true }).tap();
+          await touch.getByRole("button", { name: MONO, exact: true }).tap();
           expect(await pressed(touch), `${face}: a tap`).toEqual(["false", "true"]);
-          for (const name of [PAPER, OHMARCHY]) {
+          for (const name of [PAPER, MONO]) {
             const box = (await touch.getByRole("button", { name, exact: true }).boundingBox())!;
             expect(box.height, `${face}: ${name} under a finger`).toBeGreaterThanOrEqual(44 * zoom);
           }
           /* One column under a finger: the second tile stands under the first. */
           const [a, b] = await Promise.all(
-            [PAPER, OHMARCHY].map(
+            [PAPER, MONO].map(
               async (name) => (await touch.getByRole("button", { name, exact: true }).boundingBox())!,
             ),
           );
@@ -810,7 +810,7 @@ describe("the look tiles under the keys and a finger", () => {
   it.each([1, 1.25] as const)(
     "at Text size %s: under a pointer the tiles stand side by side where two fit, and one under the other in a narrower column; every word stays in its tile",
     async (zoom) => {
-      for (const face of ["paper", "ohmarchy"] as const)
+      for (const face of ["paper", "mono"] as const)
         for (const width of [390, 430, 760] as const) {
           /* A mouse in a narrow window: the frame says one column under 700 wide, and a finger only where one is. */
           const page = await mount("tiles", zoom, { face, window: [Math.round(width * zoom), 800] });
@@ -845,7 +845,7 @@ describe("the look tiles under the keys and a finger", () => {
     "at Text size %s: a longer word beside a tile's name stays inside its tile, under a finger and under a mouse, and the tile is heard by the whole word",
     async (zoom) => {
       const LONG = "übernimmt das Omarchy-Theme";
-      for (const face of ["paper", "ohmarchy"] as const)
+      for (const face of ["paper", "mono"] as const)
         for (const finger of [true, false]) {
           /* A phone, and a mouse in the desktop's narrowest window. */
           const page = await mount(
@@ -854,7 +854,7 @@ describe("the look tiles under the keys and a finger", () => {
             finger ? { face, phone: true } : { face, window: [Math.round(390 * zoom), 800] },
           );
           try {
-            const tile = page.getByRole("button", { name: `ohmarchy ${LONG}`, exact: true });
+            const tile = page.getByRole("button", { name: `mono ${LONG}`, exact: true });
             expect(await tile.count(), `${face}: the tile heard by its name and the whole word`).toBe(1);
             const at = await tile.evaluate((button) => {
               const box = button.getBoundingClientRect();
@@ -881,7 +881,7 @@ describe("words a part measures for itself, in German at the largest Text size",
   it.each([
     ["paper", 1],
     ["paper", 1.5],
-    ["ohmarchy", 1.5],
+    ["mono", 1.5],
   ] as const)(
     "in %s on a phone at Text size %s: the draft control draws its fewer words where the whole would be cut, whole and inside the foot, and keeps its whole name",
     async (face, zoom) => {
@@ -916,9 +916,9 @@ describe("words a part measures for itself, in German at the largest Text size",
 
   it.each([
     ["paper", 1],
-    ["ohmarchy", 1],
+    ["mono", 1],
     ["paper", 1.5],
-    ["ohmarchy", 1.5],
+    ["mono", 1.5],
   ] as const)(
     "in %s at Text size %s: a list line's quiet press wider than the line takes a second line inside the list, its words inside it with air over and under them; one that fits is the small button on one line",
     async (face, zoom) => {
@@ -989,7 +989,7 @@ describe("words a part measures for itself, in German at the largest Text size",
 
   it.each([
     ["paper", 1],
-    ["ohmarchy", 1],
+    ["mono", 1],
     ["paper", 1.5],
   ] as const)(
     "in %s at Text size %s: a note that is to stay in the reading panel, longer than its column, takes a second line inside the panel; the panel stays inside its column and keeps its verb",
@@ -1036,7 +1036,7 @@ describe("words a part measures for itself, in German at the largest Text size",
 describe("a report that fades", () => {
   /** The scene with its report fading: the fade slowed, so that a press surely lands inside it, and set at its half. */
   async function fading(
-    face: "paper" | "ohmarchy",
+    face: "paper" | "mono",
     scene: "report" | "reportOverARow" = "report",
   ): Promise<Page> {
     const page = await mount(scene, 1, { face, moving: true });
@@ -1068,7 +1068,7 @@ describe("a report that fades", () => {
     await frames(page);
   };
 
-  it.each(["paper", "ohmarchy"] as const)(
+  it.each(["paper", "mono"] as const)(
     "in %s: a pointer's press on its way back is taken while it fades, half gone to the eye; when the fade has run out it is gone",
     async (face) => {
       const page = await fading(face);

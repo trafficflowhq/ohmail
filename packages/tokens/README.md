@@ -1,7 +1,7 @@
 # @ohmail/tokens
 
 Every value of ohmail's design: colour in both schemes, type, space, radius, rings, motion, for the
-Paper face and the Ohmarchy face. A view never writes a value; it reads a token.
+Paper face and the Mono face. A view never writes a value; it reads a token.
 
 The package holds two generations side by side while the screens are rebuilt.
 
@@ -11,7 +11,7 @@ One source, written by hand, and what a script makes of it.
 
 | Path | What it is |
 |---|---|
-| `source/tokens.json` | The values, as flat maps of token name to CSS value, one map per block: a face, a scheme, a device, an accent. `var()` is the only reference. A dark or Ohmarchy block names only what differs. |
+| `source/tokens.json` | The values, as flat maps of token name to CSS value, one map per block: a face, a scheme, a device, an accent. `var()` is the only reference. A dark or Mono block names only what differs. |
 | `source/motion.json` | The motion tokens (times, curves, shapes, stagger) and the set they become under reduced motion. |
 | `source/fonts.json` | The typefaces: each family's `@font-face` descriptors, its files with a sha256 each, its licence and where it comes from. |
 | `fonts/` | The font files, the licence text of each family, and `FONTS.md` (**generated**). |
@@ -77,9 +77,9 @@ stands for the tokens of a part both sides have.
 
 ## The old stylesheets
 
-`src/tokens.css`, `src/faces.css`, `src/ohmarchy.css`, `src/ohmarchy.json`, `src/tokens.ts` and the package's
+`src/tokens.css`, `src/faces.css`, `src/mono.css`, `src/mono.json`, `src/tokens.ts` and the package's
 main entry are what today's views read. They are not edited for the new design and they leave with the last
-old view. `scripts/generate-ohmarchy.mjs` writes the two `ohmarchy` files from the law.
+old view. `scripts/generate-mono.mjs` writes the two `mono` files from the law.
 
 The two generations declare some of the same names (`--ink`, `--focus`, `--r-pill`) with different values, so
 one page loads one of them, never both. `test/design-not-yet-imported.test.ts` holds that, and lists who may

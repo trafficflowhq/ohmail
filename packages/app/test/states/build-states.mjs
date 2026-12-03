@@ -16,7 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const OLD = [
   "packages/tokens/src/tokens.css",
   "packages/tokens/src/faces.css",
-  "packages/tokens/src/ohmarchy.css",
+  "packages/tokens/src/mono.css",
 ];
 const sheetsUnder = (dir) =>
   readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>

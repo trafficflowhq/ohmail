@@ -5,7 +5,7 @@
  * `.mbx-main` is a COLUMN flex, so `align-items` stretches its children to the column's width.
  * The capsule inside it is `white-space: nowrap`. Put those together with a bare
  * `min-width: 120px` and a wide state column beside it, and the button was stretched to 120px and
- * its label cut off mid-word — 26px lost in English on paper, 113px in German on the ohmarchy
+ * its label cut off mid-word — 26px lost in English on paper, 113px in German on the mono
  * face, whose font runs wider still.
  *
  * ── WHY THE OBVIOUS TEST WOULD HAVE PASSED THROUGHOUT ─────────────────────────────────────

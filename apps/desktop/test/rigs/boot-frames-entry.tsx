@@ -136,7 +136,7 @@ async function handoff() {
   const { host } = fakeHost({
     engine: NO_ENGINE, service: "self", scope: "mailbox", places: { ohbox },
     window: fakeWindow(browserWindowFacts(window).read()),
-    appearance: fakeAppearance({ scheme: scheme(), face: on.dataset.face === "ohmarchy" ? "ohmarchy" : "paper" }),
+    appearance: fakeAppearance({ scheme: scheme(), face: on.dataset.face === "mono" ? "mono" : "paper" }),
   });
   const read = () => {
     const list = document.querySelector(".fr-list");

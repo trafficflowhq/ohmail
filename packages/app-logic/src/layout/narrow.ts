@@ -4,7 +4,7 @@
  * two panes, list and reader, with the rail still a drawer up to 1023 — DESIGN-FOLD-WIDTHS §0), and eleven call
  * sites asked that media query inline — one predicate written ten times. The Zero layout moves the ANSWER without
  * moving the question: under `data-layout="zero"` the split survives to 722px beside a docked ribbon
- * (OHMARCHY-PLAN.md §12's ladder), so the column only leaves at 721 — a per-site edit would be ten copies of a
+ * (MONO-PLAN.md §12's ladder), so the column only leaves at 721 — a per-site edit would be ten copies of a
  * layout branch; here it is one, ledgered once in the census.
  */
 

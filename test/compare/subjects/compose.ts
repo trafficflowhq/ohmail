@@ -14,9 +14,9 @@ const STATES = ["blank", "suggest", "many", "chips", "refused", "marks", "emoji"
 const KEYS = [
   ...STATES.map((state) => `screen=compose&state=${state}`),
   ...["phone", "fold", "foldl"].map((device) => `device=${device}&screen=compose&state=marks`),
-  "face=ohmarchy&screen=compose&state=marks",
+  "face=mono&screen=compose&state=marks",
   "scheme=dark&screen=compose&state=marks",
-  "face=ohmarchy&scheme=dark&screen=compose&state=marks",
+  "face=mono&scheme=dark&screen=compose&state=marks",
   ...[["sent", "draft"], ["sentkept", "draft"], ["deleted", "draft"], ["deletedkept", "draft"], ["changed", "draft"], ["changedunsaved", "draft"], ["sentsend", "draft"], ["deletedsend", "draft"], ["changedsend", "draft"], ["resumed", "draft"], ["lastsession", "draft"], ["unread", "draft"], ["sent", "forward"], ["changed", "forward"], ["unsure", "draft"], ["checking", "draft"], ["interrupted", "draft"], ["unresolved", "draft"]].map(([draft, state]) => `draft=${draft}&screen=compose&state=${state}`),
   ...["failed", "timeout", "unreachable", "busy", "unsecured", "login", "signin", "disabled", "toolong", "toolarge", "staging", "expired", "changed", "unsavedfirst", "unsaved", "fwdgone", "fwdall", "fwdchanged", "fwdmismatch", "fwdmoved", "twice", "twiceunsure", "twicegoing", "twicefrom", "queued", "accepted", "previous", "slow"].map((send) => `screen=compose&send=${send}&state=draft`),
   "device=phone&screen=compose&send=timeout&state=draft",

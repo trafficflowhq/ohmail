@@ -22,7 +22,7 @@
     outline-offset: var(--oh-focus);
   }
 
-  :root[data-face="ohmarchy"] .oh-checkline-control:has(.oh-checkline-input:focus-visible) .oh-switch {
+  :root[data-face="mono"] .oh-checkline-control:has(.oh-checkline-input:focus-visible) .oh-switch {
     outline-offset: 0;
   }
 }

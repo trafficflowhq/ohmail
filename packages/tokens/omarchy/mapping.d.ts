@@ -4,26 +4,26 @@
  * copy byte-identical to its design-phase original by test).
  *
  * The file is a UMD body with no ESM exports: loaded under `type: "module"` it registers
- * itself on the global as `OHMARCHY_MAP`. Import it for its side effect and read the global —
+ * itself on the global as `MONO_MAP`. Import it for its side effect and read the global —
  * exactly what `validate-mapping.mjs` in the prototype does. `loadMapping()` in `map.ts` wraps
  * that one step so consumers get a typed handle instead of each re-declaring the global.
  */
 
-export interface OhmarchyMapNote {
+export interface MonoMapNote {
   slot: string;
   msg: string;
 }
 
-export interface OhmarchyMapResult {
+export interface MonoMapResult {
   /** ohmail custom-property name → value, e.g. `"--panel": "#1a1b26"`. */
   tokens: Record<string, string>;
   /** Every contrast-floor fallback that fired, named per slot. */
-  notes: OhmarchyMapNote[];
+  notes: MonoMapNote[];
   mode: "light" | "dark";
 }
 
-export interface OhmarchyMap {
-  mapTheme(fixture: { mode: string; colors: Record<string, string> }): OhmarchyMapResult;
+export interface MonoMap {
+  mapTheme(fixture: { mode: string; colors: Record<string, string> }): MonoMapResult;
   /** The palette with absent named roles filled from their ANSI `colorN` slots. */
   withAnsiRoles(colors: Record<string, string>): Record<string, string>;
   contrast(a: string, b: string): number;
@@ -42,7 +42,7 @@ export interface OhmarchyMap {
 
 declare global {
   // eslint-disable-next-line no-var
-  var OHMARCHY_MAP: OhmarchyMap;
+  var MONO_MAP: MonoMap;
 }
 
 export {};

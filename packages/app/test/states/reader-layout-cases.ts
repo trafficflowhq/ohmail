@@ -237,7 +237,7 @@ export function readerLayoutCases() {
           40_000,
         );
 
-        it.each([...WIDTHS.map((view) => ({ ...view, face: "paper" })), { ...WIDTHS[0], face: "ohmarchy" }])(
+        it.each([...WIDTHS.map((view) => ({ ...view, face: "paper" })), { ...WIDTHS[0], face: "mono" }])(
           "aligns plain mail, centers the designed letter at $width in $face, and shows small pictures at their natural size after consent",
           async ({ width, height, device, face }) => {
             const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
@@ -333,7 +333,7 @@ export function readerLayoutCases() {
                   paperCenter: (paper.left + paper.right) / 2,
                 };
               });
-              if (face === "ohmarchy") expect(unreadGeometry.bar).toBeGreaterThan(0);
+              if (face === "mono") expect(unreadGeometry.bar).toBeGreaterThan(0);
               expect
                 .soft(unreadGeometry.paperOffset, "paper begins after the unread bar")
                 .toBeCloseTo(unreadGeometry.bar, 0);

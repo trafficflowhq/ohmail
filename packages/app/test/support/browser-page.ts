@@ -31,7 +31,7 @@ export const SHEETS = [
   "packages/app/src/frame/seam.generated.css",
   "packages/tokens/src/tokens.css",
   "packages/tokens/src/faces.css",
-  "packages/tokens/src/ohmarchy.css",
+  "packages/tokens/src/mono.css",
   ...sheetsUnder("packages/ui/src"),
   "apps/webapp/app/app.css",
   "apps/webapp/app/zero-layout.css",

@@ -207,7 +207,7 @@ describe("one rule, both faces", () => {
   it("no other stylesheet re-declares the row controls' background", () => {
     const others = [
       "packages/tokens/src/faces.css",
-      "packages/tokens/src/ohmarchy.css",
+      "packages/tokens/src/mono.css",
       "apps/webapp/app/app.css",
     ];
     for (const p of others) {

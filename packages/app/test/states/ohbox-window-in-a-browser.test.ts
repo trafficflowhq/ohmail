@@ -218,8 +218,8 @@ const click = (control: Locator) => control.click({ position: { x: 45, y: 20 }, 
 it.each([
   ["paper", 320],
   ["paper", 420],
-  ["ohmarchy", 320],
-  ["ohmarchy", 420],
+  ["mono", 320],
+  ["mono", 420],
 ])(
   "opens the desktop selection menu without jumping to the top (%s, %i)",
   async (face, width) => {
@@ -484,13 +484,13 @@ describe("the Ohbox's states page draws both columns", () => {
 it.each([
   [600, "paper", "a conversation"],
   [700, "paper", "a conversation"],
-  [700, "ohmarchy", "a conversation"],
+  [700, "mono", "a conversation"],
   [1024, "paper", "a conversation"],
-  [1024, "ohmarchy", "a conversation"],
+  [1024, "mono", "a conversation"],
   [1600, "paper", "a conversation"],
-  [1600, "ohmarchy", "a conversation"],
+  [1600, "mono", "a conversation"],
   [1024, "paper", "a single letter"],
-  [1600, "ohmarchy", "a single letter"],
+  [1600, "mono", "a single letter"],
 ] as const)(
   "keeps the design insets at %i px in %s with %s open",
   async (width, face, scenario) => {

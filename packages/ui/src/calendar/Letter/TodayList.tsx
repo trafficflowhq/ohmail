@@ -35,10 +35,10 @@ export interface TodayListProps {
 }
 
 /* The calendar's own colour, inside mail: the values the tokens hold for it, one of which the
-   stylesheet picks by the document's face and scheme. Ohmarchy has one accent, the theme's own. */
+   stylesheet picks by the document's face and scheme. Mono has one accent, the theme's own. */
 function calendarColours(): CSSProperties {
   const cal = design.accents[design.productAccent.cal].paper;
-  const own = design.accents[design.productAccent.mail].ohmarchy;
+  const own = design.accents[design.productAccent.mail].mono;
   return {
     "--oh-today-hot-pl": cal.light.hot,
     "--oh-today-hot-pd": cal.dark.hot,

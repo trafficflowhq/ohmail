@@ -222,7 +222,7 @@ export async function forgetThisBrowser(
     REPLY_META_PREFIX,
     OWNED_REPLY_DRAFT_PREFIX,
     OWNED_REPLY_META_PREFIX,
-    // The FACE's account-derived pair (OHMARCHY-PLAN.md §3a). `ohmail.face.account` is the
+    // The FACE's account-derived pair (MONO-PLAN.md §3a). `ohmail.face.account` is the
     // DEVICE'S MIRROR OF THE ACCOUNT'S ANSWER — cached so the next boot's pre-paint stamp can
     // wear it before `GET /consent` lands — which makes it account data in the only sense this
     // sweep cares about: left behind, it re-skins the NEXT account's first paint from the

@@ -288,7 +288,7 @@ describe("a finger held on a strip square shows its sheet under the row", () => 
     const ring = rowEl("a3").querySelector<El>("[data-test='ring-strip']")!;
     const face = squares("a3")[1]!.querySelector<El>("[data-rn='Animated']")!;
     expect([face.__props!.style.borderRadius, ring.__props!.style.borderRadius]).toEqual([3, 7]);
-    expect([squareRadius(0), ringRadius(0)], "ohmarchy's 0").toEqual([0, 0]);
+    expect([squareRadius(0), ringRadius(0)], "mono's 0").toEqual([0, 0]);
   });
 
   it("a closed row's own 8dp squares round in proportion: 2.4 on paper's 8, the outlined own one too, square at 0", () => {
@@ -297,7 +297,7 @@ describe("a finger held on a strip square shows its sheet under the row", () => 
     const mine = [...rowEl("a3").querySelector<El>("[data-test='row-marks']")!.children][1] as El;
     expect(own.map((s) => s.__props!.style.borderRadius)).toEqual([2.4, 2.4]);
     expect([mine.__props!.style.borderWidth, mine.__props!.style.borderRadius]).toEqual([1.5, 2.4]);
-    expect(rowSquareRadius(0), "ohmarchy's 0").toBe(0);
+    expect(rowSquareRadius(0), "mono's 0").toBe(0);
   });
 });
 

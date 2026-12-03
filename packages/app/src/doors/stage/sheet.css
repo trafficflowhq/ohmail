@@ -138,13 +138,13 @@
   color: var(--ink2);
 }
 
-/* Ohmarchy's rows: the face's own measure, and the line under the name in its small type. */
-:root[data-face="ohmarchy"][data-device="desktop"] .way-row {
+/* Mono's rows: the face's own measure, and the line under the name in its small type. */
+:root[data-face="mono"][data-device="desktop"] .way-row {
   --way-row-pad: 0 14px 0 var(--s2);
   padding: var(--way-row-pad);
 }
 
-:root[data-face="ohmarchy"] .way-row-hint {
+:root[data-face="mono"] .way-row-hint {
   color: var(--ink3);
   font-size: var(--t-meta);
 }

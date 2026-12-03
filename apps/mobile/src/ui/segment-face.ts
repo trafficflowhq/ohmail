@@ -26,7 +26,7 @@ export function segmentFace(width: number, content: readonly number[]): SegmentF
  * over a translucent light track cannot stand out (ΔL from -4 to +0.6 on the canvas, panel and
  * float grounds), so the track is `tint` and the selected segment a `hair` wash over it, lighter
  * than the track by ΔL ≥ 6 on every ground (`test/segment-contrast.test.ts` computes it). On a face
- * whose l1 is itself a ring (`ringed`, ohmarchy) the lift is the ring: a hair ring over it drew 3 px.
+ * whose l1 is itself a ring (`ringed`, mono) the lift is the ring: a hair ring over it drew 3 px.
  */
 export interface SegmentPaint {
   track: "tint" | "tint2";

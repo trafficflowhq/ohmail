@@ -83,7 +83,7 @@ describe("the pile is News in every user-facing catalogue", () => {
 
   it("the README, its twin and docs/how-it-works.md: the word is gone — the tree names the folder the product makes", () => {
     const read = (rel: string) => fs.readFileSync(path.join(ROOT, publicRel(rel)), "utf8");
-    for (const rel of ["README.md", "README.ohmarchy.md", "docs/how-it-works.md"]) {
+    for (const rel of ["README.md", "README.mono.md", "docs/how-it-works.md"]) {
       const strays = read(rel)
         .split("\n")
         .map((line, i) => [i + 1, line] as const)

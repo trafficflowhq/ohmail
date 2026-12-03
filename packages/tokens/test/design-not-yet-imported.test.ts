@@ -37,7 +37,7 @@ const MAY_IMPORT: Record<string, "type" | "value"> = {
   "packages/letter-body/src/link-ask.ts": "value",
 };
 
-const OLD_SHEET = /^@ohmail\/tokens\/(tokens|faces|ohmarchy)\.css$|^packages\/tokens\/src\/(tokens|faces|ohmarchy)\.css$/;
+const OLD_SHEET = /^@ohmail\/tokens\/(tokens|faces|mono)\.css$|^packages\/tokens\/src\/(tokens|faces|mono)\.css$/;
 const NEW_SHEET = /^@ohmail\/tokens\/design(\.css$|\/.+\.css$)|^packages\/tokens\/src\/design\/.+\.css$/;
 const DESIGN = /^@ohmail\/tokens\/design(\.css)?($|\/)/;
 

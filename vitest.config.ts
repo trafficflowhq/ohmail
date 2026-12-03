@@ -175,9 +175,11 @@ export default defineConfig({
       /* Before the bare entry: a string `find` matches by PREFIX, so `@ohmail/tokens` alone
          would rewrite this subpath to `src/index.tsomarchy-rule`. */
       { find: "@ohmail/tokens/omarchy-rule", replacement: r("./packages/tokens/omarchy/rule.ts") },
+      { find: "@ohmail/tokens/mono-palettes", replacement: r("./packages/tokens/src/design/mono-palettes.ts") },
+      { find: "@ohmail/tokens/mono-palette-sets", replacement: r("./packages/tokens/src/design/mono-palette-sets.ts") },
       { find: "@ohmail/tokens/tokens.css", replacement: r("./packages/tokens/src/tokens.css") },
       { find: "@ohmail/tokens/faces.css", replacement: r("./packages/tokens/src/faces.css") },
-      { find: "@ohmail/tokens/ohmarchy.css", replacement: r("./packages/tokens/src/ohmarchy.css") },
+      { find: "@ohmail/tokens/mono.css", replacement: r("./packages/tokens/src/mono.css") },
       // The next design's values. The bare subpath is anchored: as a prefix it would also take its two stylesheets.
       { find: "@ohmail/tokens/design/motion.css", replacement: r("./packages/tokens/src/design/motion.css") },
       { find: "@ohmail/tokens/design/fonts.css", replacement: r("./packages/tokens/src/design/fonts.css") },

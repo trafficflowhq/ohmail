@@ -1212,7 +1212,7 @@ function Page() {
 }
 
 const look = {
-  face: q.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: q.get("face") === "mono" ? "mono" : "paper",
   scheme: q.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 /* The person's text size, as the web door stamps it on the root: `zoom=1.5` for 150 %. */

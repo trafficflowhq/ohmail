@@ -16,7 +16,7 @@
  * container, and where the row form cannot fit the control changes FORM — a stacked list — rather
  * than SIZE. The switch is MEASURED, because the row form's width depends on the labels, the
  * locale and the face's font: the away responder's rate control is 572px in English on paper and
- * 749px in German on ohmarchy, and no static breakpoint is true for both.
+ * 749px in German on mono, and no static breakpoint is true for both.
  *
  * jsdom has no layout, so the measurement is driven here through a `ResizeObserver` stub over
  * stubbed geometry — which exercises the component's real decision path — and the PIXELS are
@@ -72,7 +72,7 @@ describe("the stylesheet declares two forms and no third", () => {
     expect(rule, "the overflow form does not wrap").toContain("flex-wrap:wrap");
     expect(rule, "the overflow form fell back to one option per line").not.toContain("flex-direction:column");
     /* A 99px radius on a two-line box is a blob, so the wrapped form takes the CARD radius —
-       through a ratio of `--r-card`, not a literal, so ohmarchy's square face stays square. */
+       through a ratio of `--r-card`, not a literal, so mono's square face stays square. */
     expect(rule, "the wrapped form kept the pill radius").not.toContain("var(--r-pill)");
     expect(rule).toContain("var(--r-card)");
     // A label wider than the whole container wraps inside its own segment rather than overflow it.

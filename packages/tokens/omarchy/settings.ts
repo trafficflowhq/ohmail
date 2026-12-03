@@ -1,6 +1,6 @@
 /**
- * The SETTINGS half of the ohmarchy mapping — the system's own font, size, gaps and border
- * weight, read into the token slots the ohmarchy token law assigns them. Same contract as
+ * The SETTINGS half of the mono mapping — the system's own font, size, gaps and border
+ * weight, read into the token slots the mono token law assigns them. Same contract as
  * color — the mapping layer is settings→token-slots — kept beside `mapping.js` rather than
  * inside it so the palette law stays byte-identical to its design-phase original and the
  * gallery still runs.
@@ -21,13 +21,13 @@
  * ── WHAT IS DELIBERATELY NOT MAPPED ─────────────────────────────────────────────────────────
  *
  * `decoration:rounding` — measured 0 on a stock install, and the law says it "confirms the
- * radius ruling rather than feeding a token": the ohmarchy radius slots are 0 by design, not
+ * radius ruling rather than feeding a token": the mono radius slots are 0 by design, not
  * by inheritance. And the terminal's font size (9) — terminal-private, never the UI's; the
  * shell scale roots at shell.toml's base-size 12 (system.json's provenance names both).
  */
 
 /** The raw system facts the desktop shell gathers. Every field optional — each one the shell
- *  could not read simply leaves its slots at their static ohmarchy defaults. */
+ *  could not read simply leaves its slots at their static mono defaults. */
 export interface OmarchySystemRaw {
   /** stdout of `fc-match -f '%{family}' monospace` — fontconfig is the family authority. */
   fcMono?: string | null;
@@ -50,7 +50,7 @@ export interface OmarchySettings {
   borderPx: number | null;
 }
 
-/** The tail of the ohmarchy `--font-ui` stack after the live families — the same fallbacks
+/** The tail of the mono `--font-ui` stack after the live families — the same fallbacks
  *  `mapping.js` writes statically, so the live and static stacks degrade identically. */
 const FONT_TAIL = "ui-monospace,'Cascadia Mono',Menlo,Consolas,monospace";
 
@@ -141,7 +141,7 @@ function shellBaseSize(text: string | null | undefined): number | null {
 }
 
 /** The raw facts, parsed. Anything unreadable is null — the token layer then leaves that slot
- *  at its static ohmarchy default rather than inventing a value. */
+ *  at its static mono default rather than inventing a value. */
 export function parseSystem(raw: OmarchySystemRaw | null | undefined): OmarchySettings {
   const none: OmarchySettings = {
     fontFamilies: [],

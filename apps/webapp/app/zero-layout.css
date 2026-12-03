@@ -1,5 +1,5 @@
 /* =====================================================================
-   THE ZERO LAYOUT — `data-layout="zero"` (OHMARCHY-PLAN.md §3b; the
+   THE ZERO LAYOUT — `data-layout="zero"` (MONO-PLAN.md §3b; the
    arrangement follows the design phase's Zero prototype, and the shipping
    app stays the truth for every feature's anatomy).
 
@@ -9,7 +9,7 @@
    else is a styled fork). It composes the SAME components into the Zero
    arrangement and speaks ONLY in tokens (--gap-*, --lift-*, --r-*, --ink*,
    --hair*, --tint*), so paper resolves the identical geometry through its
-   calm values and ohmarchy through the ring ladder — the layout never
+   calm values and mono through the ring ladder — the layout never
    names a color or a radius of its own. Classic is the ABSENT state of
    `data-layout`: no selector below can match a classic document, which is
    what keeps classic byte-identical by construction

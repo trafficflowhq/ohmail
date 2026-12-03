@@ -11,7 +11,7 @@ export interface SpinnerProps {
  * Decorative by contract: every host that shows one already announces its sentence in a
  * `role="status"` region, and an indeterminate mark has no value a screen reader could report,
  * so it is `aria-hidden` here rather than at every mount. The shape follows the radius token
- * (`spinner.css`) — a ring under paper, a square frame under ohmarchy — with no face read.
+ * (`spinner.css`) — a ring under paper, a square frame under mono — with no face read.
  */
 export function Spinner({ className }: SpinnerProps) {
   return (

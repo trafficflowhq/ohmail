@@ -2,7 +2,7 @@
  * "APPLY ON ALL DEVICES" FOR THE APPEARANCE FACE — the wire it travels on, and the two races
  * that decide what the phone shows afterwards.
  *
- * OHMARCHY-PLAN.md §3a gives the face two scopes: a DEVICE pin (local, instant, no server) and
+ * MONO-PLAN.md §3a gives the face two scopes: a DEVICE pin (local, instant, no server) and
  * the ACCOUNT's synced choice, which is one field on the consent row. This file holds the
  * account half end to end:
  *
@@ -89,7 +89,7 @@ function scopeWith(write: (face: FaceName) => Promise<FaceName | null>) {
 }
 
 it("leaves an explicit device look in place through account reads and adopts a confirmed account write", async () => {
-  let pin: FaceName | null = "ohmarchy";
+  let pin: FaceName | null = "mono";
   let account: FaceName | null = null;
   const written: FaceName[] = [];
   const scope = faceScope({
@@ -103,12 +103,12 @@ it("leaves an explicit device look in place through account reads and adopts a c
     follows: true,
   });
   scope.beginRead()("paper");
-  expect(resolveFace(pin, account)).toBe("ohmarchy");
+  expect(resolveFace(pin, account)).toBe("mono");
   expect(written).toEqual([]);
-  expect(await scope.applyAll("ohmarchy")).toBe(true);
-  expect(written).toEqual(["ohmarchy"]);
+  expect(await scope.applyAll("mono")).toBe(true);
+  expect(written).toEqual(["mono"]);
   expect(pin).toBeNull();
-  expect(account).toBe("ohmarchy");
+  expect(account).toBe("mono");
 });
 
 /** A keystore in memory; a relaunch is a new phone over the same rows. */
@@ -164,11 +164,11 @@ describe("the face travels on PATCH /consent/settings, one axis, echo back", () 
     // to store a face — and reads as "no preference", never as paper.
     expect((await readFoldersEnabled(session))!.themeFace).toBeNull();
 
-    expect(await writeThemeFace(session, "ohmarchy")).toBe("ohmarchy");
+    expect(await writeThemeFace(session, "mono")).toBe("mono");
     expect(fake.themeFace(), "the account row holds it").toBe("ohmarchy");
     // …and it TRAVELS: the next read of the same row carries it back, which is how a face chosen
     // on this phone reaches a laptop and vice versa.
-    expect((await readFoldersEnabled(session))!.themeFace).toBe("ohmarchy");
+    expect((await readFoldersEnabled(session))!.themeFace).toBe("mono");
 
     /* `paper` IS STORED, never collapsed to null. The two are different answers — "no
        preference" may be overridden by a later account write, "asked for paper" may not — and
@@ -188,7 +188,7 @@ describe("the face travels on PATCH /consent/settings, one axis, echo back", () 
     const session = sessionFor(origin);
     fake.setFoldersEnabledAt(new Date().toISOString());
 
-    await writeThemeFace(session, "ohmarchy");
+    await writeThemeFace(session, "mono");
 
     const patch = [...fake.seen].reverse().find((r) => r.url === "/consent/settings")!;
     expect(patch.method).toBe("PATCH");
@@ -201,14 +201,14 @@ describe("the face travels on PATCH /consent/settings, one axis, echo back", () 
   it("shows the ACCOUNT's answer even when it disagrees with the press", async () => {
     /* THE DIRECTION THAT MATTERS. The account accepts the request and leaves the row as it was —
        a policy this client cannot see, answered 200, so there is no error to catch. The only
-       thing separating "the account adopted ohmarchy" from "it did not" is whether the caller
+       thing separating "the account adopted mono" from "it did not" is whether the caller
        reads the echo. */
     const fake = mailServer();
     const origin = await listen(fake.server);
     const session = sessionFor(origin);
     fake.declineFaceWrites(true);
 
-    expect(await writeThemeFace(session, "ohmarchy")).toBeNull();
+    expect(await writeThemeFace(session, "mono")).toBeNull();
     expect(fake.themeFace(), "the account really stored nothing").toBeUndefined();
     fake.server.close();
   });
@@ -217,7 +217,7 @@ describe("the face travels on PATCH /consent/settings, one axis, echo back", () 
     const fake = mailServer();
     const origin = await listen(fake.server);
     fake.failNext("PATCH", "/consent/settings");
-    await expect(writeThemeFace(sessionFor(origin), "ohmarchy")).rejects.toThrow();
+    await expect(writeThemeFace(sessionFor(origin), "mono")).rejects.toThrow();
     expect(fake.themeFace()).toBeUndefined();
 
     // A value from the future (an account that adopted a face a later build introduced): the
@@ -247,9 +247,9 @@ describe("faceScope: the echo is adopted and the pin released, on success only",
 
   it.each([null, "paper"] as const)("keeps the pin when the write answers %s instead of the submitted look", async (echo) => {
     const { scope, state, adopted, submitted } = scopeWith(async () => echo);
-    state.pin = "ohmarchy";
-    expect(await scope.applyAll("ohmarchy")).toBe(false);
-    expect(state.pin).toBe("ohmarchy");
+    state.pin = "mono";
+    expect(await scope.applyAll("mono")).toBe(false);
+    expect(state.pin).toBe("mono");
     expect(adopted).toEqual([]);
     expect(submitted).toEqual([]);
   });
@@ -261,14 +261,14 @@ describe("faceScope: the echo is adopted and the pin released, on success only",
       writes.push(face);
       return writes.length === 1 ? first.promise : Promise.resolve(face);
     });
-    const saving = scope.applyAll("ohmarchy");
+    const saving = scope.applyAll("mono");
     expect(await scope.applyAll("paper")).toBe(false);
-    expect(writes).toEqual(["ohmarchy"]);
-    first.resolve("ohmarchy");
+    expect(writes).toEqual(["mono"]);
+    first.resolve("mono");
     expect(await saving).toBe(true);
-    expect(adopted).toEqual(["ohmarchy"]);
+    expect(adopted).toEqual(["mono"]);
     expect(await scope.applyAll("paper")).toBe(true);
-    expect(adopted).toEqual(["ohmarchy", "paper"]);
+    expect(adopted).toEqual(["mono", "paper"]);
   });
 
   it("a REFUSED write adopts nothing and leaves this device pinned", async () => {
@@ -277,16 +277,16 @@ describe("faceScope: the echo is adopted and the pin released, on success only",
     const { scope, adopted, submitted } = scopeWith(async () => {
       throw new Error("refused");
     });
-    expect(await scope.applyAll("ohmarchy")).toBe(false);
+    expect(await scope.applyAll("mono")).toBe(false);
     expect(adopted).toEqual([]);
     expect(submitted).toEqual([]);
   });
 
   it("RELEASES ONLY THE PIN THE PRESS WAS MADE UNDER — a newer choice survives", async () => {
     /**
-     * Review-caught. The selector stays live while the PATCH flies: press apply-all for ohmarchy,
+     * Review-caught. The selector stays live while the PATCH flies: press apply-all for mono,
      * then pick paper before the answer lands. An unconditional release erases that paper pin and
-     * hands the device back to the stored ohmarchy — the device-pin-first rule broken by its own
+     * hands the device back to the stored mono — the device-pin-first rule broken by its own
      * scope change.
      *
      * Mutation: `deps.clearPin()` with no argument, and the release made unconditional → this
@@ -294,20 +294,20 @@ describe("faceScope: the echo is adopted and the pin released, on success only",
      */
     const gate = deferred<FaceName | null>();
     const { scope, state, submitted } = scopeWith(() => gate.promise);
-    state.pin = "ohmarchy";
-    const press = scope.applyAll("ohmarchy");
+    state.pin = "mono";
+    const press = scope.applyAll("mono");
     state.pin = "paper"; // a newer device choice, made while the PATCH flew
-    gate.resolve("ohmarchy");
+    gate.resolve("mono");
     expect(await press).toBe(true);
-    expect(submitted, "the release names the face the press submitted").toEqual(["ohmarchy"]);
+    expect(submitted, "the release names the face the press submitted").toEqual(["mono"]);
     expect(state.pin, "the newer pin stands — this write knew nothing about it").toBe("paper");
   });
 
   it("…and DOES release the pin the press submitted, so the account really takes over", async () => {
     // The other half: without this, the guard above could be satisfied by never releasing at all.
-    const { scope, state } = scopeWith(async () => "ohmarchy");
-    state.pin = "ohmarchy";
-    expect(await scope.applyAll("ohmarchy")).toBe(true);
+    const { scope, state } = scopeWith(async () => "mono");
+    state.pin = "mono";
+    expect(await scope.applyAll("mono")).toBe(true);
     expect(state.pin).toBeNull();
   });
 
@@ -324,23 +324,23 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
   it("a read ISSUED before a press applies nothing, however it answers", async () => {
     /**
      * THE MEASURED SHAPE, ported: a session's boot `GET /consent` resolving after the press left
-     * the account ohmarchy and the phone paper for the rest of the session (folders-flag.ts's
+     * the account mono and the phone paper for the rest of the session (folders-flag.ts's
      * round 1). Mutation: remove the `epoch += 1` from `applyAll` → red.
      */
-    const { scope, adopted } = scopeWith(async () => "ohmarchy");
+    const { scope, adopted } = scopeWith(async () => "mono");
 
     const applyStale = scope.beginRead(); // the boot read goes out…
-    await scope.applyAll("ohmarchy"); // …the user presses while it is in the air…
+    await scope.applyAll("mono"); // …the user presses while it is in the air…
     applyStale("paper"); // …and it answers the PRE-write value.
 
-    expect(adopted, "the stale read published nothing").toEqual(["ohmarchy"]);
+    expect(adopted, "the stale read published nothing").toEqual(["mono"]);
   });
 
   it("a read issued after the write SETTLED does apply — the barrier is not permanent", async () => {
-    const { scope, adopted } = scopeWith(async () => "ohmarchy");
-    await scope.applyAll("ohmarchy");
+    const { scope, adopted } = scopeWith(async () => "mono");
+    await scope.applyAll("mono");
     scope.beginRead()("paper"); // the account was changed on a laptop; this read is the newer fact
-    expect(adopted).toEqual(["ohmarchy", "paper"]);
+    expect(adopted).toEqual(["mono", "paper"]);
   });
 
   it("NO READ MAY OVERLAP A WRITE — one issued mid-PATCH is refused, epoch or no epoch", async () => {
@@ -355,12 +355,12 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
      */
     const gate = deferred<FaceName | null>();
     const { scope, adopted } = scopeWith(() => gate.promise);
-    const press = scope.applyAll("ohmarchy");
+    const press = scope.applyAll("mono");
     const midWrite = scope.beginRead(); // issued while the PATCH is unsettled
-    gate.resolve("ohmarchy");
+    gate.resolve("mono");
     expect(await press).toBe(true);
     midWrite("paper"); // …and answers the row as it was before the write
-    expect(adopted, "only the write's echo published").toEqual(["ohmarchy"]);
+    expect(adopted, "only the write's echo published").toEqual(["mono"]);
   });
 
   it("a refused write LIFTS the barrier too — the session is not deafened for ever", async () => {
@@ -369,9 +369,9 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
     const { scope, adopted } = scopeWith(async () => {
       throw new Error("refused");
     });
-    expect(await scope.applyAll("ohmarchy")).toBe(false);
-    scope.beginRead()("ohmarchy");
-    expect(adopted).toEqual(["ohmarchy"]);
+    expect(await scope.applyAll("mono")).toBe(false);
+    scope.beginRead()("mono");
+    expect(adopted).toEqual(["mono"]);
   });
 
   it("two overlapping reads settle in ISSUE order — an older answer landing last is dropped", async () => {
@@ -380,9 +380,9 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
     const { scope, adopted } = scopeWith(async () => null);
     const first = scope.beginRead();
     const second = scope.beginRead();
-    second("ohmarchy"); // the newer read answers first
+    second("mono"); // the newer read answers first
     first("paper"); // the older one lands afterwards and must be ignored
-    expect(adopted).toEqual(["ohmarchy"]);
+    expect(adopted).toEqual(["mono"]);
   });
 
   it("COULD-NOT-ASK is not an answer: it applies nothing and supersedes nothing", async () => {
@@ -396,11 +396,11 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
     const older = scope.beginRead();
     const newer = scope.beginRead();
     newer(undefined); // the newer read failed
-    older("ohmarchy"); // …so the older, VALID answer must still apply
-    expect(adopted).toEqual(["ohmarchy"]);
+    older("mono"); // …so the older, VALID answer must still apply
+    expect(adopted).toEqual(["mono"]);
 
     scope.beginRead()(undefined);
-    expect(adopted, "a failed read never publishes").toEqual(["ohmarchy"]);
+    expect(adopted, "a failed read never publishes").toEqual(["mono"]);
   });
 
   it("a write in flight already invalidates the reads that preceded it", async () => {
@@ -409,12 +409,12 @@ describe("faceScope: the user wins, and reads settle in issue order", () => {
     const gate = deferred<FaceName | null>();
     const { scope, adopted } = scopeWith(() => gate.promise);
     const applyStale = scope.beginRead();
-    const press = scope.applyAll("ohmarchy");
+    const press = scope.applyAll("mono");
     applyStale("paper"); // lands while the PATCH is still on the wire
     expect(adopted).toEqual([]);
-    gate.resolve("ohmarchy");
+    gate.resolve("mono");
     expect(await press).toBe(true);
-    expect(adopted).toEqual(["ohmarchy"]);
+    expect(adopted).toEqual(["mono"]);
   });
 });
 
@@ -429,14 +429,14 @@ describe("the phone follows the account's look, as the web and the desktop do", 
     await b.read();
     expect(a.shows(), "no account look yet: the old pin still decides").toBe("paper");
 
-    expect(await b.scope.choose("ohmarchy")).toBe(true);
+    expect(await b.scope.choose("mono")).toBe(true);
     expect(fake.themeFace(), "the choice is written to the account").toBe("ohmarchy");
     expect(b.state.pin, "and leaves no pin behind").toBeNull();
-    expect(b.shows()).toBe("ohmarchy");
+    expect(b.shows()).toBe("mono");
 
     await a.read(); // start, or the drain after the settings doorbell
     expect(a.state.pin, "the account holds a look, so the old pin retires").toBeNull();
-    expect(a.shows()).toBe("ohmarchy");
+    expect(a.shows()).toBe("mono");
 
     expect(await a.scope.choose("paper")).toBe(true);
     await b.read();
@@ -450,13 +450,13 @@ describe("the phone follows the account's look, as the web and the desktop do", 
     const origin = await listen(fake.server);
     fake.setThemeFace("paper");
     const a = phoneOn(origin);
-    expect(await a.scope.choose("ohmarchy")).toBe(true);
-    expect(a.shows()).toBe("ohmarchy");
+    expect(await a.scope.choose("mono")).toBe(true);
+    expect(a.shows()).toBe("mono");
     expect(fake.themeFace(), "nothing is written before the account's look is known").toBe("paper");
     await a.read();
     await vi.waitFor(() => expect(fake.themeFace()).toBe("ohmarchy"));
     await vi.waitFor(() => expect(a.state.pin).toBeNull());
-    expect(a.shows()).toBe("ohmarchy");
+    expect(a.shows()).toBe("mono");
     fake.server.close();
   });
 
@@ -467,10 +467,10 @@ describe("the phone follows the account's look, as the web and the desktop do", 
     const a = phoneOn(origin);
     await a.read();
     fake.failNext("PATCH", "/consent/settings");
-    expect(await a.scope.choose("ohmarchy")).toBe(false);
-    expect(a.state.pin).toBe("ohmarchy");
+    expect(await a.scope.choose("mono")).toBe(false);
+    expect(a.state.pin).toBe("mono");
     await a.read();
-    expect(a.shows(), "the person's press is not undone behind their back").toBe("ohmarchy");
+    expect(a.shows(), "the person's press is not undone behind their back").toBe("mono");
     // A later choice that the account takes governs again.
     expect(await a.scope.choose("paper")).toBe(true);
     expect(a.state.pin).toBeNull();
@@ -480,7 +480,7 @@ describe("the phone follows the account's look, as the web and the desktop do", 
   it("a standalone phone keeps its own pin: a choice writes nothing and no read retires it", async () => {
     const fake = mailServer();
     const origin = await listen(fake.server);
-    fake.setThemeFace("ohmarchy");
+    fake.setThemeFace("mono");
     const solo = phoneOn(origin, false);
     expect(await solo.scope.choose("paper")).toBe(true);
     await solo.read();
@@ -499,26 +499,26 @@ describe("a relaunch wears the account's last look, before any read and offline"
     const a = phoneOn(origin, true, kv);
     await a.boot();
     await a.read();
-    expect(await a.scope.choose("ohmarchy")).toBe(true);
+    expect(await a.scope.choose("mono")).toBe(true);
     expect(a.state.pin, "the account holds it, so no pin is left").toBeNull();
     fake.server.close();
 
     const again = phoneOn(origin, true, kv); // the cold start: only what the keystore kept
     await again.boot();
-    expect(again.shows(false), "the first frame, before the session is live").toBe("ohmarchy");
-    expect(again.shows(), "the session up, its read not back").toBe("ohmarchy");
+    expect(again.shows(false), "the first frame, before the session is live").toBe("mono");
+    expect(again.shows(), "the session up, its read not back").toBe("mono");
     await again.read(); // could not ask
-    expect(again.shows(), "a failed read leaves it").toBe("ohmarchy");
+    expect(again.shows(), "a failed read leaves it").toBe("mono");
   });
 
   it("the account's answer replaces the kept look, and 'no preference' clears it", async () => {
     const fake = mailServer();
     const origin = await listen(fake.server);
     const kv = memoryKV();
-    fake.setThemeFace("ohmarchy");
+    fake.setThemeFace("mono");
     const a = phoneOn(origin, true, kv);
     await a.read();
-    expect(JSON.parse(kv.rows.get(FACE_MIRROR_KEY)!)).toEqual({ owner: "account-1", face: "ohmarchy" });
+    expect(JSON.parse(kv.rows.get(FACE_MIRROR_KEY)!)).toEqual({ owner: "account-1", face: "mono" });
 
     fake.setThemeFace("paper"); // changed on a laptop
     await a.read();
@@ -537,7 +537,7 @@ describe("a relaunch wears the account's last look, before any read and offline"
     const fake = mailServer();
     const origin = await listen(fake.server);
     const kv = memoryKV();
-    fake.setThemeFace("ohmarchy");
+    fake.setThemeFace("mono");
     await phoneOn(origin, true, kv).read();
     const other = phoneOn(origin, true, kv, "account-2");
     await other.boot();
@@ -550,7 +550,7 @@ describe("a relaunch wears the account's last look, before any read and offline"
   });
 
   it("the kept look goes on sign-out, a mid-use end, another account or the standalone door", () => {
-    const kept: FaceMirror = { owner: "account-1", face: "ohmarchy" };
+    const kept: FaceMirror = { owner: "account-1", face: "mono" };
     const live = (ownerKey: string, standalone = false) => ({ k: "live" as const, session: { ownerKey, standalone } });
     expect(faceMirrorStands(kept, { k: "starting" })).toBe(true);
     expect(faceMirrorStands(kept, { k: "connecting" })).toBe(true);
@@ -571,7 +571,7 @@ describe("a relaunch wears the account's last look, before any read and offline"
     );
     const booting = store.boot();
     store.set({ owner: "account-1", face: "paper" });
-    answer(JSON.stringify({ owner: "account-1", face: "ohmarchy" }));
+    answer(JSON.stringify({ owner: "account-1", face: "mono" }));
     await booting;
     expect(seen).toEqual([{ owner: "account-1", face: "paper" }]);
   });

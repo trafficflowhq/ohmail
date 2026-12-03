@@ -19,7 +19,7 @@ import {
   TagLine,
   type RowPerson,
 } from "../../../../src/mail/index.js";
-import { PAD, type KitSubject, type Look } from "../../harness.js";
+import { lookId, PAD, REFERENCE_FACE, type KitSubject, type Look } from "../../harness.js";
 import * as W from "./world.js";
 
 /** A Settings pane's parts: its head on the ground, reaching over the column's ring as it does in the pane; a sheet as wide as the pane's column draws it. */
@@ -44,10 +44,7 @@ const sheet = (key: string, node: ReactNode | ((look: Look) => ReactNode)): KitS
  * a phone's column then stands past the window's edge.
  */
 function below(key: string, look: Look): number {
-  const file = new URL(
-    `../../../reference/mail/${key}@${look.face}-${look.scheme}-${look.device}.json`,
-    import.meta.url,
-  );
+  const file = new URL(`../../../reference/mail/${key}@${lookId(look)}.json`, import.meta.url);
   const { target } = JSON.parse(readFileSync(file, "utf8")) as { target: [number, number, number, number] };
   /* The data file keeps four places; a box stands on 64ths of a pixel. */
   return Math.round((target[1] - Math.floor(target[1])) * 64) / 64;
@@ -63,10 +60,7 @@ const tallSheet = (key: string, node: (look: Look) => ReactNode): KitSubject => 
   place: "block",
   target: ".oh-sheet",
   render: (look) => {
-    const file = new URL(
-      `../../../reference/mail/${key}@${look.face}-${look.scheme}-${look.device}.json`,
-      import.meta.url,
-    );
+    const file = new URL(`../../../reference/mail/${key}@${lookId(look)}.json`, import.meta.url);
     const { target } = JSON.parse(readFileSync(file, "utf8")) as { target: [number, number, number, number] };
     return (
       <div style={{ paddingTop: look.device === "phone" ? target[1] - PAD : below(key, look) }}>
@@ -292,8 +286,9 @@ export const settings: KitSubject[] = [
           <SettingTile name="oh" on={look.face === "paper"}>
             <LookPicture face="paper" scheme={look.scheme} title="Ohbox" rows={sample} />
           </SettingTile>
-          <SettingTile name="ohmarchy" tag="follows Omarchy" on={look.face === "ohmarchy"}>
-            <LookPicture face="ohmarchy" scheme={look.scheme} title="Ohbox" rows={sample} />
+          {/* The tile's name is the reference capture's words: it keeps mono's pinned look name. */}
+          <SettingTile name={REFERENCE_FACE.mono} tag="follows Omarchy" on={look.face === "mono"}>
+            <LookPicture face="mono" scheme={look.scheme} title="Ohbox" rows={sample} />
           </SettingTile>
         </SettingTiles>
         <SettingLine label="Text size" narrow="under">

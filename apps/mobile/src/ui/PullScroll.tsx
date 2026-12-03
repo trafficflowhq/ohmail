@@ -191,7 +191,7 @@ function PullMark({ offset, waiting }: { offset: Animated.Value; waiting: boolea
   const center = offset.interpolate({ inputRange: [0, 2], outputRange: [-size / 2, 1 - size / 2] });
   const grow = offset.interpolate({ inputRange: [0, PULL_FIRE], outputRange: [pullMark.minScale, 1], extrapolate: "clamp" });
   const fill = offset.interpolate({ inputRange: [PULL_FIRE - 1, PULL_FIRE], outputRange: [0, 1], extrapolate: "clamp" });
-  const round = t.face !== "ohmarchy";
+  const round = t.face !== "mono";
   return (
     <Animated.View
       pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden

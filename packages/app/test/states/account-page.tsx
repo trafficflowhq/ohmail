@@ -1,7 +1,7 @@
 /**
  * THE ACCOUNT GROUP'S STATES PAGE: one state of `account-states.tsx` by address, drawn in Settings as a shell draws
  * its pane, the frame and the menu around it over the fake host. The address carries the reference's own words
- * (`screen=settings&sec=devices&state=pair`, `ask=factor&how=code`, `device=phone`, `face=ohmarchy`, `scheme=dark`)
+ * (`screen=settings&sec=devices&state=pair`, `ask=factor&how=code`, `device=phone`, `face=mono`, `scheme=dark`)
  * and the page's own: `lang`, `size` (the text size), `pick` (a state no picture draws, by its record and name).
  * The comparison's subjects open it at their keys (`account-open.ts`); what the frame and the menu draw is theirs.
  */
@@ -17,7 +17,7 @@ const words = new URLSearchParams(location.search);
 const lang: Lang = words.get("lang") === "de" ? "de" : "en";
 const drawn = drawnAt(words, lang);
 const look = {
-  face: words.get("face") === "ohmarchy" ? "ohmarchy" : "paper",
+  face: words.get("face") === "mono" ? "mono" : "paper",
   scheme: words.get("scheme") === "dark" ? "dark" : "light",
 } as const;
 const root = document.documentElement;

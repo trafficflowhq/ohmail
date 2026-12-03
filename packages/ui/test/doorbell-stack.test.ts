@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  * which stood in front. The overlap is right on paper (a fan of circles) and wrong on the ringed
  * face, and the one-UI law forbids saying so with a face selector. So the overlap is a product
  * of the teaching switch — `−7px × (1 − --teach)` — the way the selected row's hop is: −7px under
- * paper (`--teach` 0), and a `+3px × --teach` gap under ohmarchy, a flat row. The "+N" counter goes
+ * paper (`--teach` 0), and a `+3px × --teach` gap under mono, a flat row. The "+N" counter goes
  * with the fan by the same product: on the flat row it was a fifth tile beside a sentence that
  * already carries the count.
  *

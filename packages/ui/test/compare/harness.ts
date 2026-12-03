@@ -19,15 +19,15 @@ import { decode, encode } from "../../../../test/compare/png.mjs";
 import { shoot } from "../../../../test/compare/render.mjs";
 import type { Scene, Variant } from "../../../../test/compare/scene.d.mts";
 import { cutScene, folded, readAlone } from "./cut.mjs";
-import { LOOKS } from "./reference.mjs";
+import { faceOf, LOOKS, REFERENCE_FACE } from "./reference.mjs";
 
-export { BASELINE, LOOKS, looksOf, referenceKey, stateKey } from "./reference.mjs";
+export { BASELINE, LOOKS, looksOf, REFERENCE_FACE, referenceKey, stateKey } from "./reference.mjs";
 export type { StateRow } from "./reference.d.mts";
 
 export type Entry = "base" | "mail" | "calendar";
 export const ENTRIES: readonly Entry[] = ["base", "mail", "calendar"];
 
-export type Face = "paper" | "ohmarchy";
+export type Face = "paper" | "mono";
 export type Scheme = "light" | "dark";
 export type Device = "desktop" | "phone" | "fold" | "foldl";
 
@@ -46,11 +46,19 @@ export const DEVICES: Record<Device, { window: [number, number]; root: Record<st
   foldl: { window: [841, 673], root: { "data-device": "fold", "data-touch": "1", "data-pose": "land" } },
 };
 
-/** A look by its id, `<face>-<scheme>-<device>`: the tail of a reference's file name. */
+/**
+ * A look by its id, `<face>-<scheme>-<device>`: the tail of a reference's file name. The id keeps the
+ * pinned capture's look name (`ohmarchy-…`); the look is drawn in the product's face (`mono`).
+ */
 export function lookOf(id: string): Look {
   if (!LOOKS.includes(id)) throw new Error(`harness: "${id}" is no look (<face>-<scheme>-<device>)`);
-  const [face, scheme, device] = id.split("-") as [Face, Scheme, Device];
-  return { face, scheme, device };
+  const [named, scheme, device] = id.split("-") as [string, Scheme, Device];
+  return { face: faceOf(named) as Face, scheme, device };
+}
+
+/** A look's id, as its reference names it: the inverse of `lookOf`, with mono's pinned look name. */
+export function lookId(look: Look): string {
+  return `${REFERENCE_FACE[look.face]}-${look.scheme}-${look.device}`;
 }
 
 /** How a part is held while it is drawn. */

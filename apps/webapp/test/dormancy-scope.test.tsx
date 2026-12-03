@@ -236,7 +236,7 @@ describe("Settings → Screener: the window and its mode", () => {
   });
 
   it("renders under both faces with the mode rung present", async () => {
-    for (const face of ["paper", "ohmarchy"]) {
+    for (const face of ["paper", "mono"]) {
       const { host, root } = await mount({ days: 90, scope: "all_time", face });
       expect(labels(host), `face ${face}`).toContain("All time");
       await drop(root, host);

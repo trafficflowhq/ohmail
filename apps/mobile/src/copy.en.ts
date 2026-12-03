@@ -312,7 +312,6 @@ const TABLE = {
   settingsLookScope: "Apply look to",
   settingsLookAllDevices: "All devices",
   settingsLookThisDevice: "This device",
-  settingsLookFollowsOmarchy: "follows Omarchy",
   settingsMailboxServer: "Your server",
   settingsMailboxSynced: (when: string) => `Synced ${when}`,
   settingsMailboxMessages: (count: number, formatted: string) => count === 1 ? "1 message" : `${formatted} messages`,
@@ -1809,9 +1808,9 @@ const TABLE = {
   languageFailed: "Couldn't save that — try again.",
 
   /**
-   * Settings → Look — the FACE and its scope (OHMARCHY-PLAN.md §3a). Every line is the webapp
+   * Settings → Look — the FACE and its scope (MONO-PLAN.md §3a). Every line is the webapp
    * catalogue's own (`settings.face*` in `apps/webapp/messages/en.json`), held byte-equal by
-   * `ohmarchy-face.test.ts` for the reason the folders copy is: one product, one sentence per
+   * `mono-face.test.ts` for the reason the folders copy is: one product, one sentence per
    * decision, and a person who read it on a laptop must not meet a paraphrase on their phone.
    *
    * `faceScopeDevice` is the honest one on a phone: the scope line says which state this device
@@ -1819,9 +1818,12 @@ const TABLE = {
    * this device only.
    */
   face: "Look",
-  faceHint: "ohmarchy — a tiling, keyboard-first look inspired by Omarchy.",
+  faceHint: "mono — a tiling, keyboard-first look in a choice of colour palettes.",
   facePaper: "oh",
-  faceOhmarchy: "ohmarchy",
+  faceMono: "mono",
+  palette: "Palette",
+  paletteChoice: "mono palette",
+  paletteStandard: "Standard",
   faceScopeAll: "Applies on all your devices.",
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",

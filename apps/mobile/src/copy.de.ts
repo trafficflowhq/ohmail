@@ -5,7 +5,7 @@ import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply"
  * from the English table in `copy.en.ts`, so shape is compiler-checked: a missing key, an extra
  * key or a differing parameter list is a build error; `test/copy-parity.test.ts` adds what a
  * type cannot see. The vocabulary is not invented here: `apps/webapp/messages/de.json` settled
- * it — Ohbox, News, Screener, Spam, Tag, oh and ohmarchy stay; Receipts is Belege, screened
+ * it — Ohbox, News, Screener, Spam, Tag, oh and mono stay; Receipts is Belege, screened
  * out is aussortiert, Park is Parken/Geparkt, Trash is the Papierkorb. Where the phone shares a
  * whole sentence with the web client, this deck carries its German byte for byte. Register: Du,
  * never Sie; plain statements, no slogans. Plurals are a ternary on the number.
@@ -222,7 +222,6 @@ export const DE: Deck = {
   settingsLookScope: "Aussehen anwenden auf",
   settingsLookAllDevices: "Alle Geräte",
   settingsLookThisDevice: "Dieses Gerät",
-  settingsLookFollowsOmarchy: "richtet sich nach Omarchy",
   settingsMailboxServer: "Dein Server",
   settingsMailboxSynced: (when: string) => `Synchronisiert ${when}`,
   settingsMailboxMessages: (count: number, formatted: string) => count === 1 ? "1 Nachricht" : `${formatted} Nachrichten`,
@@ -1334,9 +1333,12 @@ export const DE: Deck = {
   languageFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
 
   face: "Stil",
-  faceHint: "ohmarchy — ein Kachel-Stil, tastaturzentriert, inspiriert von Omarchy.",
+  faceHint: "mono — ein Kachel-Stil, tastaturzentriert, in mehreren Farbpaletten.",
   facePaper: "oh",
-  faceOhmarchy: "ohmarchy",
+  faceMono: "mono",
+  palette: "Palette",
+  paletteChoice: "mono-Palette",
+  paletteStandard: "Standard",
   faceScopeAll: "Gilt auf allen deinen Geräten.",
   faceScopeDevice: "Gilt nur auf diesem Gerät.",
   faceApplyAll: "Auf allen Geräten anwenden",

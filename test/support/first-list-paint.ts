@@ -71,7 +71,7 @@ export async function firstCachedOhboxPaint(person: Person, subject: string): Pr
 async function seedFace(person: Person, owner: string) {
   const { page } = person as PlaywrightPerson;
   await page.evaluate((account) => {
-    localStorage.setItem("ohmail.face.account", "ohmarchy");
+    localStorage.setItem("ohmail.face.account", "mono");
     localStorage.setItem("ohmail.face.account.owner", account);
     localStorage.setItem("ohmail.face", "paper");
   }, owner);
@@ -85,7 +85,7 @@ async function recordPrivatePaint(page: Page, subject: string) {
     function sample() {
       if (document.body) {
         paints.push({
-          face: document.documentElement.dataset.face === "ohmarchy",
+          face: document.documentElement.dataset.face === "mono",
           rows: [...document.querySelectorAll('[role="option"]')].some((row) =>
             row.getAttribute("aria-label")?.includes(subject) && row.getClientRects().length > 0),
         });
@@ -227,7 +227,7 @@ export async function signInPaintWhileLeaving(bench: Bench, person: Person, owne
   await recordPrivatePaint(next.page, "");
   await next.front();
   await next.here("gate");
-  expect(await next.page.evaluate(() => localStorage.getItem("ohmail.face.account") === "ohmarchy")).toBe(true);
+  expect(await next.page.evaluate(() => localStorage.getItem("ohmail.face.account") === "mono")).toBe(true);
   const observed = await privatePaints(next.page);
   expect(observed.frames).toBeGreaterThan(0);
   expect(observed).toMatchObject({ face: false, rows: false });

@@ -89,7 +89,7 @@ describe("every consent-settings writer appends the settings change row, in its 
       ["setDormancyDays", () => setDormancyDays(ctx, 30)],
       ["setAutoSuggest", () => setAutoSuggest(ctx, true)],
       ["setLocale", () => setLocale(ctx, "de")],
-      ["setThemeFace", () => setThemeFace(ctx, "ohmarchy")],
+      ["setThemeFace", () => setThemeFace(ctx, "mono")],
     ];
 
     let before = 0;

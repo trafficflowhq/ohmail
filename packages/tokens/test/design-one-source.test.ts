@@ -20,8 +20,8 @@ const WRITTEN_ONCE = [
 ];
 const OLD = [
   "packages/tokens/src/faces.css",
-  "packages/tokens/src/ohmarchy.css",
-  "packages/tokens/src/ohmarchy.json",
+  "packages/tokens/src/mono.css",
+  "packages/tokens/src/mono.json",
   "packages/tokens/src/tokens.css",
   "packages/tokens/src/tokens.ts",
 ];
@@ -93,7 +93,7 @@ const KIT = ["packages/ui/src/base", "packages/ui/src/mail", "packages/ui/src/ca
 /** A stylesheet outside the kit that is a view of the new design too: the letter's body on the reader's sheet. */
 const SHEET_LOOKS = ["packages/letter-body/src/message-body-sheet.css"];
 /** The looks a token is asked in: each face in each scheme. */
-const LOOKS = ["paper", "ohmarchy"].flatMap((face) => ["light", "dark"].map((scheme) => ({ face, scheme })));
+const LOOKS = ["paper", "mono"].flatMap((face) => ["light", "dark"].map((scheme) => ({ face, scheme })));
 type Look = (typeof LOOKS)[number];
 interface Read { file: string; name: string; fallback: boolean; looks: Look[] }
 
@@ -176,7 +176,7 @@ describe("the kit's stylesheets read the design's tokens", () => {
     expect(reads.filter((read) => !design.has(read.name) && !own.has(read.name)).map((read) => `${read.file}: --${read.name}`)).toEqual([]);
   });
 
-  it("a token read without a fallback is defined in every look its rule applies to: paper and ohmarchy, light and dark", () => {
+  it("a token read without a fallback is defined in every look its rule applies to: paper and mono, light and dark", () => {
     const missing = reads
       .filter((read) => !read.fallback && design.has(read.name) && !moving.has(read.name) && !own.has(read.name))
       .flatMap((read) => read.looks.filter((look) => !inLook.get(look)!.has(read.name)).map((look) => `${read.file}: --${read.name} in ${look.face} ${look.scheme}`));
@@ -184,15 +184,15 @@ describe("the kit's stylesheets read the design's tokens", () => {
   });
 
   it("controls: a rule held to a face or a scheme reads in that look alone, and a fallback is seen", () => {
-    const [paperOnly, both, darkOhmarchy, fallback] = [
+    const [paperOnly, both, darkMono, fallback] = [
       readsOf("x.css", ':root[data-face="paper"] .a { color: var(--sheet); }'),
       readsOf("x.css", '@layer kit { .a, :root[data-face="paper"] .b { color: var(--sheet); } }'),
-      readsOf("x.css", ':root[data-face="ohmarchy"] { .a:not([data-face="paper"]) { :root[data-scheme="dark"] & { color: var(--sheet); } } }'),
+      readsOf("x.css", ':root[data-face="mono"] { .a:not([data-face="paper"]) { :root[data-scheme="dark"] & { color: var(--sheet); } } }'),
       readsOf("x.css", ".a { bottom: var(--foot, 0px); }"),
     ];
     expect(paperOnly[0]!.looks).toEqual(LOOKS.filter((look) => look.face === "paper"));
     expect(both[0]!.looks).toEqual(LOOKS);
-    expect(darkOhmarchy[0]!.looks).toEqual([{ face: "ohmarchy", scheme: "dark" }]);
+    expect(darkMono[0]!.looks).toEqual([{ face: "mono", scheme: "dark" }]);
     expect(fallback[0]).toMatchObject({ name: "foot", fallback: true });
   });
 });
