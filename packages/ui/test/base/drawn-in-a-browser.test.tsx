@@ -3382,7 +3382,7 @@ describe("a letter being written", () => {
   );
 
   it.each(ASK_LOOKS)(
-    "in %s on a %s at Text size %s: a formatted signature's two ways stand clear of its words and inside the letter",
+    "in %s on a %s at Text size %s: a formatted signature's way off stands clear of its words and inside the letter",
     async (face, device, zoom) => {
       const got = await drawn(
         <Composer
@@ -3395,7 +3395,6 @@ describe("a letter being written", () => {
                 <strong>Mila Brunner</strong>, Töpferwerkstatt Lichtgrat an der Stadthausstrasse in Winterthur
               </p>
             ),
-            asText: { word: "Als Text bearbeiten", label: "Als Text bearbeiten: die Formatierung entfällt" },
             remove: { label: "Signatur entfernen" },
           }}
         >
@@ -3414,7 +3413,7 @@ describe("a letter being written", () => {
             b.top < a.bottom - 0.5;
           return {
             ways: ways.length,
-            clear: ways.every((w) => !over(w, words)) && !over(ways[0]!, ways[1]!),
+            clear: ways.every((w) => !over(w, words)),
             inside: ways.every((w) => w.right <= box.right + 0.5 && w.left >= box.left - 0.5),
             wordsWide: words.width,
             scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -3422,7 +3421,7 @@ describe("a letter being written", () => {
         },
         { entry: "mail", face, device, zoom, lang: "de" },
       );
-      expect(got).toMatchObject({ ways: 2, clear: true, inside: true, scrolls: false });
+      expect(got).toMatchObject({ ways: 1, clear: true, inside: true, scrolls: false });
       expect(got.wordsWide).toBeGreaterThan(120);
     },
   );

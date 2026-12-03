@@ -59,15 +59,18 @@ function useFit(
                 count: countY,
               }
             : {
+                /* Beside a title the squares keep four slots and a count, so the subject has the row. */
                 room: top?.clientWidth
-                  ? Math.max(
-                      3 * headPitch + headCount,
-                      top.clientWidth -
-                        (back?.clientWidth ?? 0) -
-                        2 * px("--sq-head-pad") -
-                        px("--s3") -
-                        3 * px("--s2"),
-                    )
+                  ? top.hasAttribute("data-titled") && top.querySelector(".oh-sheet-title")?.clientWidth
+                    ? 4 * headPitch + headCount
+                    : Math.max(
+                        3 * headPitch + headCount,
+                        top.clientWidth -
+                          (back?.clientWidth ?? 0) -
+                          2 * px("--sq-head-pad") -
+                          px("--s3") -
+                          3 * px("--s2"),
+                      )
                   : 0,
                 pitch: headPitch,
                 count: headCount,

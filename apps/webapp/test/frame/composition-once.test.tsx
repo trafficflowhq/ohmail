@@ -402,12 +402,17 @@ describe.each([
     if (draftReply !== null) {
       await press(draftReply, "Draft reply");
       /* The reply opens on the letter with the drafter's control at its foot, its price said on it before its press
-         (Write's reply drafts in one press, where today's sheet asked first): the wire is asked on that press only. */
+         (Write's reply drafts from its control's menu, where today's sheet asked first): the wire is asked on that choice only. */
       const control = (): HTMLElement | null =>
         within(s.el).queryAllByRole("button", { name: en.write.draft.verb }).find((b) => b.closest('[role="menu"]') === null) ?? null;
       await waitFor(() => control() !== null, "the drafter's control at the reply's foot");
       expect(asked.create, "the wire asked to draft before the control's press").toEqual([]);
       await press(control(), "Draft reply at the reply's foot");
+      /* Its press opens the ways to draft; the draft is the first, named as the control is. */
+      expect(asked.create, "the wire asked to draft before the draft was chosen").toEqual([]);
+      const ways = (): HTMLElement | null => screen.queryByRole("menu", { name: en.write.draft.verb });
+      await waitFor(() => ways() !== null, "the ways to draft");
+      await press(within(ways()!).getByRole("menuitem", { name: en.write.draft.verb }), "Draft reply in its menu");
       await waitFor(() => asked.create.length > 0, "the wire asked to draft");
     }
     expect(asked.create, "what the wire was asked to draft").toEqual(drafted);
