@@ -35,6 +35,7 @@ export function useCreateEvent(
   const finish = useFinishCreatedEvent(port, card, zone, () => clearNewEventDraft(host.session.scope));
   const request = useRef<symbol | null>(null);
   const committed = useRef(false);
+  const [eventId] = useState(() => port.newId());
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const create = async (draft: NewEventDraft, target?: CalendarRecord, replaceWriteId?: string) => {
@@ -72,7 +73,7 @@ export function useCreateEvent(
     try {
       const act = {
         kind: "calendar_event_create",
-        eventId: port.newId(),
+        eventId,
         calendarId: actual.id,
         ...(event.repeat && { repeatSelected: true }),
         event: {
@@ -107,7 +108,7 @@ export function useCreateEvent(
       commands.go(draftHome(route), { history: "dismiss-dialog" });
     }
   };
-  return { create, close, request, committed, busy, failure, setFailure };
+  return { eventId, create, close, request, committed, busy, failure, setFailure };
 }
 
 function draftHome({ place, sub, words }: Route) {

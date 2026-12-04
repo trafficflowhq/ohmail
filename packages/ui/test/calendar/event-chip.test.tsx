@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { blockLayout, CalendarSquare, EventChip } from "@ohmail/ui/calendar";
 
 afterEach(cleanup);
@@ -118,6 +118,29 @@ describe("the event chip", () => {
     );
     expect(screen.queryByText("Not saved")).not.toBeNull();
     expect(screen.queryByText("Hall 2")).toBeNull();
+  });
+
+  it("keeps a saving event quiet, then says Waiting only after a slow save", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <EventChip
+          size="block"
+          tone={243}
+          title="Pack the stand"
+          second="Hall 2"
+          saving
+          status={{ text: "Waiting" }}
+          place={place}
+        />,
+      );
+      expect(screen.queryByText("Waiting")).toBeNull();
+      expect(document.querySelector(".oh-cal-save")).not.toBeNull();
+      act(() => vi.advanceTimersByTime(3000));
+      expect(screen.getByText("Waiting")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("strikes the value a change replaced before the new one", () => {

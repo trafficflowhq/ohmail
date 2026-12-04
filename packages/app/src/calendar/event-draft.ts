@@ -299,6 +299,7 @@ export function previewOfDraft(
   zone: string,
   untitled: string,
   tone: CalendarEventFace["tone"],
+  eventId = DRAFT_EVENT,
 ): CalendarEventFace | null {
   const fields = fieldsOfDraft(
     { ...draft, title: draft.title.trim() || untitled, callLink: null },
@@ -310,8 +311,8 @@ export function previewOfDraft(
   const end = eventTimeOf(fields.end);
   if (!start || !end) return null;
   return {
-    id: DRAFT_EVENT,
-    recordId: DRAFT_EVENT,
+    id: eventId,
+    recordId: eventId,
     people: [],
     notes: fields.notes,
     title: fields.title,

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
   KeyboardEventHandler,
@@ -111,6 +111,7 @@ function tail(p: EventChipProps): ReactNode {
         </span>
       ) : null}
       {p.viewOnly ? LOCK : null}
+      {p.saving ? <span className="oh-cal-save" aria-hidden /> : null}
       {p.waits ? <span className="oh-cal-wait" aria-hidden /> : null}
     </>
   );
@@ -157,7 +158,9 @@ function ChipTitle({ title, lines, state }: { title: string; lines: number; stat
 }
 
 function Block(p: EventBlockProps) {
-  const hasSecond = !p.tiny && Boolean(p.second || p.was || p.status);
+  const slow = useSlowSave(p.saving === true);
+  const showStatus = p.status && (!p.saving || slow);
+  const hasSecond = !p.tiny && Boolean(p.second || p.was || showStatus);
   const layout = blockLayout(p.place, { dense: p.dense, shortest: p.shortest, hasSecond });
   const handles = p.handles && !p.viewOnly;
   const chip = (
@@ -200,10 +203,10 @@ function Block(p: EventBlockProps) {
       </span>
       {layout.second ? (
         <span className="oh-ev-p">
-          {p.status ? <span className="oh-ev-st">{p.status.text}</span> : null}
-          {!p.status && p.was ? <s className="oh-ev-was">{p.was}</s> : null}
-          {!p.status && p.was && p.second ? " " : null}
-          {p.status ? null : p.second}
+          {showStatus ? <span className="oh-ev-st">{p.status?.text}</span> : null}
+          {!showStatus && p.was ? <s className="oh-ev-was">{p.was}</s> : null}
+          {!showStatus && p.was && p.second ? " " : null}
+          {showStatus ? null : p.second}
         </span>
       ) : null}
       {!p.viewOnly && (p.timeEdges?.start || (handles && layout.height >= 28)) ? (
@@ -238,6 +241,21 @@ function Block(p: EventBlockProps) {
       </div>
     </>
   );
+}
+
+const SLOW_SAVE_MS = 3000;
+
+function useSlowSave(saving: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [saving]);
+  return slow;
 }
 
 function ResizeEdge({

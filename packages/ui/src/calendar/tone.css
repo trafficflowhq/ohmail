@@ -40,4 +40,16 @@
     border-radius: var(--dot-r);
     background: var(--hot);
   }
+
+  /* A quiet marker for a calendar write that is still settling. */
+  .oh-cal-save {
+    align-self: center;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    border: var(--oh-hair) solid var(--oh-cal-mark, var(--ink2));
+    border-radius: var(--dot-r);
+    opacity: 0.65;
+  }
 }
