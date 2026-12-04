@@ -111,11 +111,13 @@ function useCommands(
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);
       }
-      host.device.address.write(
-        fragment,
-        how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
-        how?.history,
-      );
+      if (fragment !== host.device.address.read()) {
+        host.device.address.write(
+          fragment,
+          how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
+          how?.history,
+        );
+      }
       setRailOpen(false);
       setOver(null);
     },
@@ -175,7 +177,8 @@ function useCommands(
         }
         const open = eventRefString(ref);
         if (isCalendarPlace(here.place)) {
-          host.device.address.write(fragmentOf({ ...here, open }), "push");
+          const fragment = fragmentOf({ ...here, open });
+          if (fragment !== host.device.address.read()) host.device.address.write(fragment, "push");
           return;
         }
         const there = memory.current.lastCalendar ?? calendarHome(layout.current);

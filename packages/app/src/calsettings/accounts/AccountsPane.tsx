@@ -121,32 +121,23 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
   const now = Date.now();
   const content = (
     <>
-      {useCalendar}
-      {accounts.map((a) => (
-        <AccountRow
-          key={a.connection.id}
-          name={a.connection.label}
-          address={a.connection.serverHost ?? a.connection.label}
-          state={t(
-            `accounts.state.${a.state === "inStep" && calendarCheckDeadline(a.connection) <= now ? "overdue" : a.state}`,
-          )}
-          facts={accountFacts(a, wayWord(a), when, t)}
-          marks={accountMarks(a, mirror.tones)}
-          offer={offerOf(a)}
-          expanded={opened.has(a.connection.id)}
-          onToggle={() => toggle(a.connection.id)}
-        >
-          <AccountLines
-            account={a}
-            tones={mirror.tones}
-            port={doors}
-            newEvents={newEvents}
-            writable={writable}
-            wayWord={wayWord(a)}
-            saveNewEvents={saveNewEvents}
-          />
-        </AccountRow>
-      ))}
+      <>{useCalendar}</>
+      <AccountRows
+        accounts={accounts}
+        named={named}
+        now={now}
+        tones={mirror.tones}
+        doors={doors}
+        newEvents={newEvents}
+        writable={writable}
+        opened={opened}
+        t={t}
+        when={when}
+        offerOf={offerOf}
+        toggle={toggle}
+        wayWord={wayWord}
+        saveNewEvents={saveNewEvents}
+      />
     </>
   );
   const footerAdd =
@@ -161,6 +152,75 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
     <>
       {content}
       {foot}
+    </>
+  );
+}
+
+function AccountRows({
+  accounts,
+  named,
+  now,
+  tones,
+  doors,
+  newEvents,
+  writable,
+  opened,
+  t,
+  when,
+  offerOf,
+  toggle,
+  wayWord,
+  saveNewEvents,
+}: {
+  accounts: readonly CalendarAccount[];
+  named: string | undefined;
+  now: number;
+  tones: Parameters<typeof accountMarks>[1];
+  doors: CalendarSetupPort;
+  newEvents: string | null;
+  writable: ReturnType<typeof writableOf>;
+  opened: ReadonlySet<string>;
+  t: ReturnType<typeof useText>;
+  when: ReturnType<typeof useWhen>;
+  offerOf: (a: CalendarAccount) => { label: string; onPress: () => void } | undefined;
+  toggle: (id: string) => void;
+  wayWord: (a: CalendarAccount) => string;
+  saveNewEvents: "none" | ((id: string) => void);
+}) {
+  return (
+    <>
+      {accounts.map((a) => (
+        <div
+          key={a.connection.id}
+          data-calendar-account={a.connection.id}
+          ref={(row) => {
+            if (row && a.connection.id === named) row.scrollIntoView({ block: "nearest" });
+          }}
+        >
+          <AccountRow
+            name={a.connection.label}
+            address={a.connection.serverHost ?? a.connection.label}
+            state={t(
+              `accounts.state.${a.state === "inStep" && calendarCheckDeadline(a.connection) <= now ? "overdue" : a.state}`,
+            )}
+            facts={accountFacts(a, wayWord(a), when, t)}
+            marks={accountMarks(a, tones)}
+            offer={offerOf(a)}
+            expanded={opened.has(a.connection.id)}
+            onToggle={() => toggle(a.connection.id)}
+          >
+            <AccountLines
+              account={a}
+              tones={tones}
+              port={doors}
+              newEvents={newEvents}
+              writable={writable}
+              wayWord={wayWord(a)}
+              saveNewEvents={saveNewEvents}
+            />
+          </AccountRow>
+        </div>
+      ))}
     </>
   );
 }

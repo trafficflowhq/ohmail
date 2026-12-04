@@ -852,7 +852,9 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
       }
       return real(...args);
     };
-    const turns = await turnsUntilDone(t.deps, t.due);
+    // Keep the page budget explicit so the expected three turns does not depend on
+    // how quickly this machine commits the provider's transactions.
+    const turns = await turnsUntilDone({ ...t.deps, turn: { pages: 8, ms: 120_000 } }, t.due);
     expect(turns.length).toBe(3);
     expect(turns.slice(0, 2).every((o) => o.kind === "synced" && o.more)).toBe(true);
     expect({ presses, waits }).toEqual({ presses: 20, waits: [] });
@@ -1034,6 +1036,42 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect(await calendarSyncPass(t.deps, t.due, between.signal)).toMatchObject({ kind: "backed_off", word: "timeout" });
     expect((await eventsOf(w, t.accountId)).length).toBe(2);
     expect(t.deps.memory.readings.size).toBe(0);
+
+    // The timeout arrived before this reading had reserved an in-memory slot. A later turn must
+    // use the persisted continuation, so the first page is not asked again.
+    t.reader.readChanges = real;
+    t.reader.calls.length = 0;
+    await makeDue(t.accountId);
+    expect(await calendarSyncPass(t.deps, t.due, never)).toMatchObject({ kind: "synced", more: false });
+    expect(t.reader.calls.at(0)?.cursor).toBe("1");
+    expect((await eventsOf(w, t.accountId)).length).toBe(4);
+  }, 60_000);
+
+  it("does not checkpoint a refusal when every reading place is held", async () => {
+    const memory = newCalendarSyncMemory();
+    const held: Awaited<ReturnType<typeof caldavWorld>>[] = [];
+    for (let i = 0; i < 8; i++) {
+      const t = await caldavWorld(new Map([["", eventsInPages(`held-${i}-`, 4, 1)]]));
+      const deps = { ...t.deps, memory, turn: { pages: 1, ms: 10_000 } };
+      expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", more: true });
+      held.push(t);
+    }
+    const t = await caldavWorld(new Map([["", eventsInPages("refused-", 4, 1)]]));
+    const real = t.reader.readChanges.bind(t.reader);
+    let calls = 0;
+    t.reader.readChanges = async (...args) => {
+      const answer = await real(...args);
+      return calls++ === 1 ? { ok: false, reason: "timeout", retryAfterMs: null } : answer;
+    };
+    await makeDue(t.accountId);
+    const result = await calendarSyncPass({ ...t.deps, memory, turn: { pages: 4, ms: 10_000 } }, t.due, never);
+    expect(result).toMatchObject({ kind: "backed_off", word: "timeout" });
+    const [calendar] = await calendarsOf(w, t.accountId);
+    expect(memory.readings.size).toBe(8);
+    expect(memory.crowded.has(calendar!.id)).toBe(true);
+    const [checkpoint] = await w.db.select({ readCheckpoint: calCalendars.readCheckpoint }).from(calCalendars).where(eq(calCalendars.id, calendar!.id));
+    expect(checkpoint?.readCheckpoint ?? null).toBeNull();
+    expect(held).toHaveLength(8);
   }, 60_000);
 
   it("a turn that threw has its word written: unknown and a wait, failing from the third in a row; a key ring that cannot open writes the wait alone", async () => {

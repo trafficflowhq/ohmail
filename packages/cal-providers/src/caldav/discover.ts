@@ -74,7 +74,7 @@ function principalIn(answer: Multistatus, base: string): string | typeof NOBODY 
  * host at every start.
  */
 const ENDS_THE_SEARCH: ReadonlySet<ProviderRefusal> = new Set<ProviderRefusal>([
-  "sign_in_refused", "throttled", "address_invalid", "address_not_allowed", "port_not_allowed", "host_unresolved", "timeout", "connection_failed",
+  "sign_in_refused", "throttled", "address_invalid", "address_not_allowed", "port_not_allowed", "host_unresolved", "timeout", "connection_failed", "forbidden", "not_found",
 ]);
 
 type Principal = { readonly ok: true; readonly principal: string; readonly incomplete: boolean; readonly retryAfterMs: number | null } | Refused;

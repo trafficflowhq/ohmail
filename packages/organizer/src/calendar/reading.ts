@@ -186,8 +186,16 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
   for (;;) {
     if (stopping()) return { kind: "halted" };
     if (turnOverdue(ctx.signal)) {
-      memory.readings.delete(cal.id);
-      if (kept && reading.cursor !== null && await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
+      if (reading.cursor !== null) {
+        if (!kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
+        if (!kept) remember(memory.crowded, cal.id, true);
+        else {
+          memory.readings.delete(cal.id);
+          if (await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
+        }
+      } else {
+        memory.readings.delete(cal.id);
+      }
       return { kind: "refused", word: "timeout", retryAfterMs: null, pages, changed };
     }
     if (reading.end !== null) {
@@ -230,7 +238,6 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
     if (stopping()) return { kind: "halted" };
     if (ctx.signIn.superseded()) return { kind: "superseded" };
     if (!answer.ok) {
-      memory.readings.delete(cal.id);
       // The token names no state the provider keeps: read from no token once in this turn, then wait.
       if (answer.reason === "token_gone" && !fromNullAgain && reading.since !== null) {
         fromNullAgain = true;
@@ -244,9 +251,19 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
         reading = r;
         continue;
       }
-      const resume = kept && reading.cursor !== null &&
+      const resume = reading.cursor !== null &&
         (answer.reason === "timeout" || answer.reason === "unavailable" || answer.reason === "throttled");
-      if (await saveProgress(progress, resume ? reading : null, named) === "gone") return { kind: "gone" };
+      if (resume) {
+        if (!kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
+        if (!kept) remember(memory.crowded, cal.id, true);
+        else {
+          memory.readings.delete(cal.id);
+          if (await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
+        }
+      } else {
+        memory.readings.delete(cal.id);
+        if (await saveProgress(progress, null, named) === "gone") return { kind: "gone" };
+      }
       return { kind: "refused", word: faultWord(answer.reason), retryAfterMs: answer.retryAfterMs, pages, changed, continuing: reading.cursor !== null, duringDiscovery: ctx.provider.reader.isDiscoveryFailure?.(answer) };
     }
     const page = answer.value;
