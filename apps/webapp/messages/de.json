@@ -1812,7 +1812,6 @@
     "signature": "Signatur",
     "signatureRemove": "Signatur entfernen",
     "signatureAria": "Signatur",
-    "signatureEditAsText": "Als Text bearbeiten",
     "sendLater": "Später senden",
     "sendLaterTitle": "Später senden",
     "sendLaterWhat": "Wann soll diese Nachricht gesendet werden?",
@@ -7767,8 +7766,7 @@
       "label": "Signatur",
       "remove": "Signatur entfernen",
       "formatted": "Signatur, wie sie gesendet wird",
-      "editAsText": "Als Text bearbeiten",
-      "editAsTextHint": "Als Text bearbeiten: die Formatierung wird entfernt",
+      "editFormattedName": "Signatur bearbeiten: die Formatierung entfällt, sobald du sie änderst",
       "edit": "Bearbeiten",
       "done": "Fertig",
       "editName": "Signatur bearbeiten"

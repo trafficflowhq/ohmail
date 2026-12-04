@@ -46,8 +46,6 @@ export function filingGroupsOf(body: unknown, mailboxId: string): FilingGroup[] 
   return out;
 }
 
-/** Waiting by the strip's rule: stuck or deferred. */
+/** Show the block only once the server has failed long enough to need the person's attention. */
 export const filingWaits = (m: Pick<MailboxFacts, "status" | "organizerRole" | "filing">): boolean =>
-  m.status !== "disabled" &&
-  m.organizerRole !== "reader" &&
-  Boolean(m.filing && ((m.filing.stuck ?? 0) > 0 || m.filing.deferred > 0));
+  m.status !== "disabled" && m.organizerRole !== "reader" && Boolean(m.filing && (m.filing.stuck ?? 0) > 0);

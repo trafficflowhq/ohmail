@@ -26,7 +26,7 @@ import {
   alternateOf, clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, clearSupersededComposeCopies,
   composeBufferMatchesRevision, composeDraftKey, composeOrigin, composeSessionId, composeWordsFingerprint, forwardSourceShape,
   hasComposeRecoveryDetails, hasLocalDeletedDraftEdits, holdsSig, markComposeRowHolds, parseRecipients, readComposeCreates, readComposeDraft,
-  readComposeRow, readComposeRowHolds, readComposeSession, sameRecipientList, storedComposeDraft, whenComposerReady,
+  missingComposeFiles, readComposeRow, readComposeRowHolds, readComposeSession, sameRecipientList, storedComposeDraft, whenComposerReady,
   signatureOf, versionsOf, worthSaving, writeComposeCreates, writeComposeRow,
 } from "./compose.js";
 import {
@@ -129,11 +129,12 @@ export { holdsSig, sigOf } from "./compose.js";
 /** The fields a save writes, as the row holds them: a queued save has landed when the row reads the same. */
 function rowShapeOf(r: {
   subject: string; body: string | null; html?: string | null; to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
+  attachmentNames?: string[];
 }, parts?: readonly string[] | null, forwardSources?: DraftForwardSource[], alternate?: DraftReplyAlternate | null): string {
   const who = (xs: EmailAddress[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
   // The kept files, when the save wrote a list: the row holds it only once that save landed.
   return JSON.stringify([
-    r.subject, r.body, r.html || null, who(r.to), who(r.cc), who(r.bcc),
+    r.subject, r.body, r.html || null, who(r.to), who(r.cc), who(r.bcc), r.attachmentNames ?? [],
     ...(parts === undefined ? [] : [parts === null ? null : [...parts].sort()]),
     ...(forwardSources === undefined ? [] : [forwardSourceShape(forwardSources)]),
     ...(alternate ? [[alternate.shown, alternate.text, alternate.html]] : []),
@@ -1242,6 +1243,8 @@ export function useComposeAutosave(opts: {
         const to = parseRecipients(f.to).addresses;
         const cc = parseRecipients(f.cc ?? "").addresses;
         const bcc = parseRecipients(f.bcc ?? "").addresses;
+        const attachmentNames = missingComposeFiles(f);
+        const hadFiles = row !== null && engine.read().get<EngineDraft>("draft", row)?.attachmentNames?.length;
         const stated = row !== null ? base.current : null;
         const result = await engine.mutate({
           kind: "draft_save",
@@ -1258,6 +1261,7 @@ export function useComposeAutosave(opts: {
           ...(f.forwardOf && f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}),
           ...(forwardSources !== undefined ? { forwardSources } : {}),
           ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
+          ...(attachmentNames.length || hadFiles ? { attachmentNames } : {}),
           subject: f.subject,
           body: f.body,
           html: f.html ? f.html : null,
@@ -1309,7 +1313,7 @@ export function useComposeAutosave(opts: {
             waitingUpdates.current.set(result.key, { sig: signature, hash, mailbox });
             pendingLand.current = {
               row, signature, hash,
-              shape: rowShapeOf({ subject: f.subject, body: f.body, html: f.html, to, cc, bcc }, f.forwardOf && f.forwardParts ? f.forwardParts : undefined, forwardSources, alternate),
+              shape: rowShapeOf({ subject: f.subject, body: f.body, html: f.html, to, cc, bcc, attachmentNames }, f.forwardOf && f.forwardParts ? f.forwardParts : undefined, forwardSources, alternate),
               parts: Boolean(f.forwardOf && f.forwardParts),
               sources: forwardSources !== undefined,
               alternate: alternate !== undefined,
@@ -1812,7 +1816,9 @@ export function useComposeAutosave(opts: {
   const adoptionAnswered = (): boolean => adopted.current;
   const rowHoldsOnScreen = (): boolean => {
     const row = draftIdRef.current;
-    return row !== null && row === readComposeRow(owner.current) && saved.current === signatureOf(fieldsRef.current);
+    if (row === null || row !== readComposeRow(owner.current)) return false;
+    const names = engine.confirmedDraft(row)?.attachmentNames ?? [];
+    return saved.current === signatureOf(fieldsRef.current, names);
   };
   const endWaiting = useCallback(() => {
     ended.current.add(epoch.current);

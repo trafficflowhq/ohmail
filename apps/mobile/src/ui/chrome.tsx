@@ -137,8 +137,10 @@ export function PaneTop() {
  * disconnected phone there), where there is no history to pop — the back
  * affordance hides rather than offering a press that goes nowhere.
  */
-export function DetailBar({ title, right, back, backLabel, backCapsule = false }: {
+export function DetailBar({ title, right, back, backLabel, backCapsule = false, heading }: {
   title?: string; right?: React.ReactNode;
+  /** The heading of what is read, beside the way back: two lines at most, so the letter keeps the height. */
+  heading?: string;
   backCapsule?: boolean;
   backLabel?: string;
   /** The screen's own way out, drawn whatever the stack holds (the Servers pane: a pop can land back on it). */
@@ -198,7 +200,12 @@ export function DetailBar({ title, right, back, backLabel, backCapsule = false }
           {title}
         </Txt>
       ) : null}
-      <View style={{ flex: 1 }} />
+      {heading ? (
+        <Txt variant="pileTitle" accessibilityRole="header" numberOfLines={2}
+          style={{ flex: 1, flexShrink: 1, marginLeft: 6 }}>
+          {heading}
+        </Txt>
+      ) : <View style={{ flex: 1 }} />}
       {right}
     </View>
     <UnsavedChanges />

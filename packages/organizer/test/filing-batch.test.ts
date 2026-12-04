@@ -1005,6 +1005,34 @@ describe("reconcileFolders — a delete whose source is gone looks for its lette
     expect(rec.folderStates).toEqual([]);
   });
 
+  it("a scheduled singleton retry re-finds its source after a stale epoch", async () => {
+    const rec = blank();
+    const pending = rows("retry", "ohmail/Screener", "INBOX", 1);
+    const asked: string[] = [];
+    const adapter = {
+      ...batchingAdapter(rec, { answer: () => ({ outcome: "moved_unmapped", moved: new Map(), gone: [] }) }),
+      findLetters: async (folder: string, asks: ReadonlyArray<{ key: string }>) => {
+        asked.push(folder);
+        if (folder === "INBOX") return { k: "absent" as const };
+        return {
+          k: "read" as const,
+          verdicts: new Map(
+            asks.map((a) => [
+              a.key,
+              folder === "ohmail/Screener"
+                ? { k: "found" as const, locator: LOC(folder, "790:5682") }
+                : { k: "undecided" as const },
+            ]),
+          ),
+        };
+      },
+    } as MailboxAdapter;
+    await run(repoOf(rec, pending), adapter);
+    expect(asked).toEqual(["INBOX", "ohmail/Screener"]);
+    expect(rec.locators).toEqual([{ messageId: "retry-0", locator: LOC("ohmail/Screener", "790:5682") }]);
+    expect(rec.deferred.map((d) => [d.attempts, d.errorClass])).toEqual([[1, "stale_locator"]]);
+  });
+
   it("a repeated source re-find keeps the locator and climbs the filing backoff", async () => {
     const rec = blank();
     const pending = rows("source", "ohmail/Screener", "INBOX", 1);

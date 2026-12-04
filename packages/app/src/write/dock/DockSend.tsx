@@ -1,6 +1,7 @@
 /**
  * THE DOCK'S OWN SEND, where no panel stands under it (a short window, a phone): the one ink capsule at the end of
- * the composer's foot, with the rest of the reply's verbs behind More beside it. It wears the same gate as the
+ * the composer's foot, with the rest of the reply's verbs behind More beside it. Where Discard is the only other verb
+ * it stands beside Send itself, and no More is drawn. It wears the same gate as the
  * panel's Send: off while the reply may not go or is on its way; past the draft ceiling and with nothing to send it
  * stays pressable and its press says why.
  */
@@ -35,9 +36,14 @@ export function DockSend({
   const says = gate.tooLong || gate.empty.empty;
   const done = w.sendReplyAndDone(reply.messageId);
   const close = (): void => setAnchor(null);
+  const discard = (): void => (waits ? w.closeReply : w.discardReply)();
   return (
     <>
-      {bare ? null : (
+      {bare ? null : done === null ? (
+        <Button kind="quiet" size="s" icon="trash" disabled={going && !waits} onPress={discard}>
+          {t("discard")}
+        </Button>
+      ) : (
         <Button
           kind="quiet"
           size="s"
@@ -57,26 +63,24 @@ export function DockSend({
       >
         {t("send")}
       </Button>
-      {anchor ? (
+      {anchor && done !== null ? (
         <Menu open portal anchor={anchor} label={more} onClose={close} anchored up right>
-          {done !== null ? (
-            <MenuItem
-              icon="check"
-              disabled={going || !gate.mayGo}
-              onPress={() => {
-                close();
-                done();
-              }}
-            >
-              {tr("sendAndDone")}
-            </MenuItem>
-          ) : null}
+          <MenuItem
+            icon="check"
+            disabled={going || !gate.mayGo}
+            onPress={() => {
+              close();
+              done();
+            }}
+          >
+            {tr("sendAndDone")}
+          </MenuItem>
           <MenuItem
             icon="trash"
             disabled={going && !waits}
             onPress={() => {
               close();
-              (waits ? w.closeReply : w.discardReply)();
+              discard();
             }}
           >
             {t("discard")}

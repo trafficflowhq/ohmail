@@ -654,6 +654,7 @@ export function MessageReader({
         <DetailBar
           title={runReply ? Copy.replyLater : m.historyPlace ? Copy.history : m.gateHeld ? Copy.screener : m.folderLeaf ?? placeName(m.place)}
           backCapsule={phoneSheet}
+          heading={phoneSheet && !runReply ? m.subject : undefined}
           back={runReply?.exit}
           right={phoneSheet ? rail : undefined}
         />
@@ -824,9 +825,12 @@ export function MessageReader({
             </View>
           ) : null}
 
-          <Txt variant="h2" style={{ marginTop: 14, marginBottom: 14 }}>
-            {m.subject}
-          </Txt>
+          {/* On the phone the subject stands in the bar beside the way back. */}
+          {phoneSheet && !runReply ? <View style={{ height: 14 }} /> : (
+            <Txt variant="h2" style={{ marginTop: 14, marginBottom: 14 }}>
+              {m.subject}
+            </Txt>
+          )}
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, alignItems: "center", marginBottom: m.rationale || m.trackerNote || m.amount || m.mailboxLabel || m.tags?.length ? 20 : 0 }}>
             {m.rationale ? (

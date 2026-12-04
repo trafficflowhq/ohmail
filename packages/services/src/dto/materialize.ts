@@ -129,6 +129,7 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     ...(d.forwardSources != null ? { forwardSources: d.forwardSources } : {}),
     ...(d.replyAlternate && d.status !== "sent" ? { replyAlternate: d.replyAlternate } : {}),
+    ...(d.status === "draft" && d.attachmentNames != null ? { attachmentNames: d.attachmentNames } : {}),
     subject: d.subject,
     body: d.body,
     html: d.html ?? null,

@@ -975,7 +975,7 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolea
   // Original forwarded files can be read again from their saved references. Picked files need a warning.
   const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
   const names = missingComposeFiles(f);
-  const persisted = names.length > 0 ? { ...words, missingAttachmentNames: names } : words;
+  const persisted = names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
   // `locked`: written while this page holds its composer, so a crash leaves a unit it may adopt.
   const locked = composerLocked ? { ...persisted, locked: true } : persisted;
   const holds = rowHoldsOf(composeDraftKey(scope));
@@ -1311,7 +1311,7 @@ export function versionsOf(alternate: DraftReplyAlternate | null | undefined, bo
   return { shown, yours: shown === "yours" ? body : other, draft: shown === "draft" ? body : other };
 }
 
-export function signatureOf(f: ComposeFields): string {
+export function signatureOf(f: ComposeFields, attachmentNames = missingComposeFiles(f)): string {
   const alternate = alternateOf(f.draftVersions);
   return JSON.stringify([
     f.to, f.cc ?? "", f.bcc ?? "", f.subject, f.body, f.html ?? "", f.forwardOf ?? "",
@@ -1319,6 +1319,7 @@ export function signatureOf(f: ComposeFields): string {
     ...(f.forwardOf && f.forwardParts ? [[...f.forwardParts].sort()] : []),
     ...(f.forwardSources !== undefined ? [forwardSourceShape(f.forwardSources)] : []),
     ...(alternate ? [alternate] : []),
+    ...(attachmentNames.length ? [["attachmentNames", attachmentNames]] : []),
   ]);
 }
 
@@ -1372,6 +1373,7 @@ function matchesDraftRevision(fields: ComposeFields, mailboxId: string, revision
     to: to.addresses, cc: cc.addresses, bcc: bcc.addresses,
     forwardOfMessageId: fields.forwardOf, forwardParts: fields.forwardParts,
     forwardSources: forwardSourcesForSave(fields.forwardSources),
+    attachmentNames: missingComposeFiles(fields),
     replyAlternate: alternateOf(fields.draftVersions),
   })) === revision;
 }
@@ -1405,6 +1407,7 @@ export function composeBufferMatchesRevision(
     || (fields.fromMailboxId !== null && fields.fromMailboxId !== row.mailboxId)
     || (fields.forwardOf ?? null) !== (row.forwardOfMessageId ?? null)
     || JSON.stringify(fields.forwardParts ?? null) !== JSON.stringify(row.forwardParts ?? null)
+    || JSON.stringify(missingComposeFiles(fields)) !== JSON.stringify(row.attachmentNames ?? [])
     || JSON.stringify(draftForwardSourceTuples(fields.forwardSources ?? []))
       !== JSON.stringify(draftForwardSourceTuples(row.forwardSources ?? []))) return false;
   return (["to", "cc", "bcc"] as const).every((line) => {

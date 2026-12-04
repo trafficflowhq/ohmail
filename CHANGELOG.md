@@ -21,6 +21,36 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.1] — 2026-12-04
+
+### Reopened drafts keep you informed
+
+When you open a saved letter or reply in another browser, ohmail names any picked files it needs you to attach again. Send becomes available once you attach the files or remove them from the draft. An open draft follows newer saved words after a reload when you have not changed it. Local edits stay in place with a notice when another browser saves a newer version.
+
+### Mailbox filing retries stay quiet until help is needed
+
+ohmail now keeps retrying a filing whose mail-server location changed, including after a folder UID reset, and records a confirmed copy before trying again. The Mailboxes settings pane keeps ordinary automatic retries out of the error block and keeps the retry and leave actions for filings that remain stuck.
+
+### First-run mailbox setup keeps the mailbox list visible
+
+The first-run mailbox route retains its list view when connecting a mailbox.
+
+### Migration retries leave concurrent reads available
+
+Database setup now verifies the lock wait on the table changed by the pending migration.
+
+### The Cloud keeps the Screener from blocking other requests
+
+Large Screener reads stay within a short request budget and continue in pages. When the database pool is busy, the request is answered promptly and the reliability alert records the refusal.
+
+### A calmer finish to writing and reading
+
+In News and Receipts the marker now stands level with the sender and moves with the message as you scroll. It slides to the next message as the one you are reading passes a third of the way up the column, and it fades from one message to the next. The shadow of the marked message is no longer cut off at the column's edges.
+
+A conversation now runs on under the reply you are writing, without a gap above the editor. One press on Edit beside the signature opens it for writing, and Edit as text is gone. Use full conversation is the second choice in the menu that opens from Draft reply, so the editor's foot is no longer crowded by it. On the phone the subject stands beside the way back at the top, in at most two lines within the bar, which leaves more room for the message. Where Discard is the only other choice beside Send it stands next to Send instead of behind "…".
+
+Web, desktop, and the phone app for iOS and Android.
+
 ## [2.1.0] — 2026-12-03
 
 ### One mailbox action opens every provider
@@ -22261,7 +22291,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.1
 [2.1.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.0
 [2.0.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.24
 [2.0.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.23

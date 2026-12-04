@@ -20,6 +20,8 @@
     --oh-sheet-scroll-top: var(--ringw);
     --oh-sheet-scroll-pad: var(--ringw) var(--ringw) var(--oh-sheet-foot-room);
     --oh-sheet-lead: var(--sq-gutter);
+    --oh-sheet-dock-under: 0px;
+    --oh-sheet-dock-pull: calc(-1 * var(--oh-sheet-dock-under));
 
     box-sizing: border-box;
     min-width: 0;
@@ -213,6 +215,73 @@
     }
   }
 
+  /* Room for a raised sheet's shadow: a stream's column (News, Receipts) reaches a gap further on each side, and its
+     sheets stand where they stood, so the shadow of the one the panel holds is never cut at the column's
+     sides. Its foot ends in the sheets' corners by a mask, as the round edge does elsewhere. */
+  :root:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-sheet-room: var(--gap);
+    --oh-sheet-room-out: calc(-1 * var(--oh-sheet-room));
+    --oh-sheet-edge: calc(var(--oh-sheet-room) + var(--ringw));
+    --oh-sheet-corner: var(--r-sheet);
+    --oh-sheet-dim-mask: linear-gradient(var(--ink), var(--ink));
+
+    margin-inline: var(--oh-sheet-room-out);
+    padding-inline: var(--oh-sheet-edge);
+  }
+
+  :root:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window]):not(
+      :has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline), > .oh-sheet-body .oh-composer[data-reply])
+    )
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    border-radius: 0;
+    mask-image:
+      var(--oh-sheet-dim-mask), linear-gradient(var(--ink), var(--ink)),
+      radial-gradient(
+        circle at 0 0,
+        var(--ink) var(--oh-sheet-corner),
+        transparent calc(var(--oh-sheet-corner) + 0.5px)
+      ),
+      radial-gradient(
+        circle at 100% 0,
+        var(--ink) var(--oh-sheet-corner),
+        transparent calc(var(--oh-sheet-corner) + 0.5px)
+      ),
+      linear-gradient(var(--ink), var(--ink));
+    mask-size:
+      100% 100%,
+      calc(100% - 2 * (var(--oh-sheet-edge) + var(--oh-sheet-corner))) var(--oh-sheet-corner),
+      var(--oh-sheet-corner) var(--oh-sheet-corner),
+      var(--oh-sheet-corner) var(--oh-sheet-corner),
+      100% calc(100% - var(--oh-sheet-corner));
+    mask-position:
+      0 0,
+      50% 100%,
+      right var(--oh-sheet-edge) bottom 0,
+      left var(--oh-sheet-edge) bottom 0,
+      0 0;
+    mask-repeat: no-repeat;
+    mask-composite: intersect, add, add, add, add;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-device="phone"], [data-rm="1"])
+      .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
+      > .oh-sheet-body
+      > .oh-sheet-scroll {
+      --oh-sheet-dim-mask: linear-gradient(
+        to bottom,
+        var(--ink) calc(100% - 22px),
+        var(--oh-sheet-dim) calc(100% - 12px),
+        var(--oh-sheet-dimmer)
+      );
+    }
+  }
+
   @keyframes oh-sheet-pull {
     from {
       transform: perspective(900px) rotateX(-18deg) scale(0.95);
@@ -239,6 +308,46 @@
   :root[data-device="phone"] .oh-sheet-top > .oh-readsquares[data-axis="head"] {
     margin-inline-start: auto;
     margin-inline-end: var(--s2);
+  }
+
+  /* The bar with a title: the heading of what is read beside the way back, on the bar's one row and within its
+     height, two lines at most and cut with an ellipsis after that. A conversation's squares keep the row's end, in
+     fewer slots. While a reply is written in the column, or the keyboard leaves the bar beside the actions, the bar is
+     the way back and the squares, as without one. */
+  .oh-sheet-title {
+    display: none;
+  }
+
+  :root[data-device="phone"]
+    .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
+    > .oh-sheet-top[data-titled]
+    > .oh-readsquares[data-axis="head"] {
+    margin-inline-start: 0;
+  }
+
+  :root[data-device="phone"]
+    .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
+    > .oh-sheet-top[data-titled]
+    > .oh-sheet-title {
+    --oh-sheet-title-lh: 1.15;
+
+    display: -webkit-box;
+    flex: 1 1 0;
+    min-width: 0;
+    max-height: var(--sheet-back-height);
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--f-display);
+    font-size: var(--t-read);
+    font-weight: var(--w-display);
+    font-variation-settings: var(--opsz-l);
+    line-height: var(--oh-sheet-title-lh);
+    letter-spacing: var(--track);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   /* The way back: the place it returns to, a capsule of the sheet's own tone, first in the bar. It is whole up to
@@ -374,35 +483,38 @@
     right: calc(var(--s3) - var(--ringw));
   }
 
-  /* THE PANEL'S MESSAGE, where a column holds several and one panel acts on the one at the reading line: what
-     holds that message is marked (`data-marked`). A short ink tab stands on its sheet's edge, level with the sender,
-     and stays in view for as long as the sheet is; the sheet stands a little off the ground. While the pointer or
-     the keys are on the panel the tab runs the sheet's whole edge. */
-  .oh-sheet-run [data-marked] {
+  /* THE PANEL'S MESSAGE, where a column holds several and one panel acts on the one at the reading line: what can
+     wear the marker is markable (`data-markable`), and what holds that message is marked (`data-marked`). A short ink
+     tab stands on its sheet's edge, level with the sender, and goes with the sheet; the sheet stands a little off
+     the ground. When the reading line passes to the next message the tab leaves the one and comes up on the other.
+     While the pointer or the keys are on the panel the tab runs the sheet's whole edge. */
+  .oh-sheet-run [data-markable] {
     --oh-sheet-mark: 5px;
-    --oh-sheet-mark-in: 220ms;
     --oh-sheet-mark-layer: 1;
-    --oh-sheet-mark-at: var(--s5) 0 calc((var(--av) + var(--s5)) * -1) var(--ringw);
-    --oh-sheet-mark-edge: 0 0 0 var(--ringw);
     --oh-sheet-mark-lift: 0 0 0 var(--ringw) var(--ring), var(--lift);
 
     position: relative;
-    display: flow-root;
+  }
+
+  .oh-sheet-run [data-markable]::before {
+    content: "";
+    position: absolute;
+    z-index: var(--oh-sheet-mark-layer);
+    top: var(--s5);
+    left: var(--ringw);
+    width: var(--oh-sheet-mark);
+    height: var(--av);
+    border-radius: 0 var(--r-sq) var(--r-sq) 0;
+    background: var(--ink);
+    opacity: 0;
+    transform: scaleY(0.3);
+    transform-origin: 50% 0;
+    pointer-events: none;
   }
 
   .oh-sheet-run [data-marked]::before {
-    content: "";
-    position: sticky;
-    z-index: var(--oh-sheet-mark-layer);
-    top: var(--s5);
-    display: block;
-    width: var(--oh-sheet-mark);
-    height: var(--av);
-    margin: var(--oh-sheet-mark-at);
-    border-radius: 0 var(--r-sq) var(--r-sq) 0;
-    background: var(--ink);
-    transform-origin: 50% 0;
-    pointer-events: none;
+    opacity: 1;
+    transform: none;
   }
 
   .oh-sheet-run [data-marked] .oh-message {
@@ -410,23 +522,15 @@
   }
 
   .oh-sheet:has(> .oh-sheet-foot:hover, > .oh-sheet-foot:focus-within) .oh-sheet-run [data-marked]::before {
-    position: absolute;
-    top: var(--s5);
-    bottom: var(--s5);
-    height: auto;
-    margin: var(--oh-sheet-mark-edge);
+    height: calc(100% - 2 * var(--s5));
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-rm="1"]) .oh-sheet-run [data-marked]::before {
-      animation: oh-sheet-mark-in var(--oh-sheet-mark-in) var(--e-out) both;
-    }
-  }
-
-  @keyframes oh-sheet-mark-in {
-    from {
-      opacity: 0;
-      transform: scaleY(0.3);
+    :root:not([data-rm="1"]) .oh-sheet-run [data-markable]::before {
+      transition:
+        opacity var(--d-pop) var(--e-std),
+        transform var(--d-in) var(--e-out),
+        height var(--d-in) var(--e-out);
     }
   }
 
@@ -441,8 +545,8 @@
     z-index: var(--oh-sheet-layer-foot);
     flex: none;
     min-width: 0;
+    margin-block-start: var(--oh-sheet-dock-pull);
     margin-inline: var(--oh-sheet-dock-side);
-    padding-block-start: var(--s2);
   }
 
   .oh-sheet-dock:not(:has(.oh-composer, .oh-composerline)) {
@@ -457,11 +561,15 @@
     margin-inline: var(--s2);
   }
 
+  /* The conversation runs on under the reply and goes under its top edge: no gap between them. At its end the last
+     sheet stands clear of the reply by the foot's room. */
   .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) {
-    --oh-sheet-foot-room: var(--s5);
+    --oh-sheet-dock-under: var(--r-sheet);
+    --oh-sheet-foot-room: calc(var(--s5) + var(--oh-sheet-dock-under));
   }
 
   .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) .oh-sheet-scroll {
+    border-radius: 0;
     mask-image: none;
   }
 
@@ -470,6 +578,13 @@
     inset: auto;
     flex: none;
     margin-block: var(--s3) var(--oh-sheet-foot-own);
+  }
+
+  /* The way to the latest letter stands over the reply, at the conversation's corner (the dock's height is measured). */
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline))
+    > .oh-sheet-foot
+    > .oh-button.oh-jumpback {
+    bottom: calc(100% + var(--s3) * 2 + var(--oh-sheet-dock-h, 0px));
   }
 
   /* COMPACT (a short window, a phone): the dock carries its own Send, so the panel's row goes to the conversation
@@ -533,7 +648,8 @@
 [data-stream-window-item][data-folded] > [data-stream-item]:not(:has(.oh-over)) {
   contain-intrinsic-block-size: inherit;
   content-visibility: auto;
-  overflow-clip-margin: var(--ringw);
+  /* Its shadow, where it stands off the ground, is drawn whole. */
+  overflow-clip-margin: var(--s5);
 }
 
 .oh-sheet[data-writing-keyboard] {

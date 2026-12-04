@@ -352,6 +352,19 @@ describe("the phone letter while writing", () => {
     expect(c.q('[data-anchor-side="above"]')?.textContent).toContain(Copy.draftsDiscard);
   });
 
+  it("where Discard is all More would hold, Discard stands beside Send and no More is drawn", () => {
+    look.paper = true;
+    look.windowHeight = 460;
+    look.keyboardHeight = 280;
+    const c = open = composer();
+    expect(c.q(`[data-label="${Copy.tabMore}"]`), "control: with Send later offered, More holds two").not.toBeNull();
+    /* The standalone door keeps no appointment: no Send later, so More would hold Discard alone. */
+    (scene.world as { standalone: boolean }).standalone = true;
+    c.type(Copy.forwardTo, "reader@example.test");
+    expect(c.q(`[data-label="${Copy.tabMore}"]`)).toBeNull();
+    expect(c.q(`button[data-button="${Copy.draftsDiscard}"]`)).not.toBeNull();
+  });
+
   it.each(["android", "ios"] as const)("lifts the bottom controls while the %s keyboard is open", (platform) => {
     look.paper = true;
     look.platform = platform;
@@ -961,7 +974,7 @@ it("keeps a long formatted signature folded until asked and sends it whole when 
   expect(c.sendNew.mock.calls[0]?.at(-1)).toBe(signature.html);
 });
 
-it("edits the expanded signature for this send without adding it to saved drafts", async () => {
+it("edits the signature at one press on Edit, for this send, without adding it to saved drafts", async () => {
   const signature = { text: "The first team", html: "<p><strong>The first team</strong></p>" };
   vi.useFakeTimers();
   try {
@@ -973,8 +986,9 @@ it("edits the expanded signature for this send without adding it to saved drafts
     (scene.world as { actions: { draftKeep: typeof keep } }).actions.draftKeep = keep;
     c.type(Copy.forwardTo, "reader@example.test");
     c.type(Copy.composeBodyPlaceholder, "The letter's own words.");
-    c.press(`[data-role="button"][data-label="${Copy.sigLabel}"]`);
-    c.press(`button[data-button="${Copy.sigEditAsText}"]`);
+    /* One press on Edit goes straight into the signature's words; no second way to edit it. */
+    c.press(`button[data-button="${Copy.sigEdit}"]`);
+    expect(c.el.textContent).not.toContain("Edit as text");
     c.type(Copy.sigAria, "The substitute team");
     await act(async () => { vi.advanceTimersByTime(5000); });
     expect(keep.mock.calls.at(-1)?.[0].body).toBe("The letter's own words.");

@@ -32,7 +32,13 @@ interface ReadingProps {
    * it where the word is not its whole name; without a word it is the arrow alone, and `label` is its name.
    */
   back?: { onPress?: () => void } & ({ word: string; label?: string } | { label: string; word?: undefined });
-  /** What else stands in the bar over the column on a phone: the squares along it. */
+  /**
+   * On a phone, the heading of what is read: it stands in the bar beside the way back and wraps under itself, so the
+   * letter keeps the height a heading over it would take. While a reply is written in the column the bar is the way
+   * back alone.
+   */
+  title?: string;
+  /** What else stands in the bar over the column on a phone: the squares along it (under the way back, by a title). */
   top?: ReactNode;
   /** What stands beside the sheets: a conversation's squares. A single letter has nothing there and starts at the edge. */
   gutter?: ReactNode;
@@ -100,7 +106,8 @@ export function Sheet(props: SheetProps) {
       </div>
     );
   }
-  const { back, top, gutter, head, fixedHead, dock, foot, jump, scroller, scrollLabel, children } = props;
+  const { back, title, top, gutter, head, fixedHead, dock, foot, jump, scroller, scrollLabel, children } =
+    props;
   return (
     <div
       ref={props.ref}
@@ -113,8 +120,8 @@ export function Sheet(props: SheetProps) {
       data-focused={focused}
       {...region}
     >
-      {back || top ? (
-        <div className="oh-sheet-top">
+      {back || title || top ? (
+        <div className="oh-sheet-top" data-titled={title ? "" : undefined}>
           {back ? (
             <span className="oh-sheet-back">
               {back.word === undefined ? (
@@ -126,6 +133,7 @@ export function Sheet(props: SheetProps) {
               )}
             </span>
           ) : null}
+          {title ? <h2 className="oh-text oh-sheet-title">{title}</h2> : null}
           {top}
         </div>
       ) : null}

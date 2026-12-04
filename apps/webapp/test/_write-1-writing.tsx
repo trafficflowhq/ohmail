@@ -341,11 +341,13 @@ export async function rounds(n: number): Promise<void> {
 
 /**
  * The signature stands folded to one line under the text (its name, its first words, Edit) until Edit is pressed:
- * this presses it where it is still folded, and the field, its words and its way off then stand as they did.
+ * this presses it where it is still folded, and the field, its words and its way off then stand as they did. A
+ * formatted signature's Edit is named with what a change costs it.
  */
 export async function openSignature(): Promise<void> {
-  const edit = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => b.getAttribute("aria-label") === messages.write.signature.editName,
+  const names: readonly string[] = [messages.write.signature.editName, messages.write.signature.editFormattedName];
+  const edit = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+    names.includes(b.getAttribute("aria-label") ?? ""),
   );
   if (edit) await act(async () => edit.click());
 }

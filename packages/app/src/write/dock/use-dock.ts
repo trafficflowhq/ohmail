@@ -63,8 +63,13 @@ export function useDock(
       const thread = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-body");
       if (!text || !thread) return;
       const line = parseFloat(win.getComputedStyle(text).lineHeight) || 27;
+      /* The conversation runs on under the dock's top edge: what of it stands over the reply is what is kept. */
+      const dock = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-dock");
+      const under = dock ? Math.max(0, -parseFloat(win.getComputedStyle(dock).marginTop) || 0) : 0;
+      /* The way to the latest letter stands over the dock, not over the reply's foot. */
+      if (dock) sheet.style.setProperty("--oh-sheet-dock-h", `${dock.offsetHeight}px`);
       /* Everything of the column that is neither the conversation nor the text. */
-      const chrome = pane - thread.clientHeight - text.clientHeight;
+      const chrome = pane - (thread.clientHeight - under) - text.clientHeight;
       const room = dockRoom({ pane, chrome, line }, small);
       el.style.setProperty("--oh-dock-min", String(room.lines));
       el.style.setProperty("--oh-dock-cap", `${room.cap}px`);

@@ -68,9 +68,9 @@ const OPEN = '[role="region"][aria-label="Open message"]';
 /** Write's reply text in the open letter (before, today's `.read-col .msg .rte-surface`). */
 const replySurface = (el: HTMLElement): HTMLElement | null =>
   el.querySelector<HTMLElement>(`${OPEN} [role="textbox"][aria-label="Reply body"]`);
-/** The drafter's one control at the reply's foot. */
+/** The drafter's one control at the reply's foot (never its menu's item, which bears its name too). */
 const draftControl = (el: HTMLElement): HTMLButtonElement | null =>
-  [...el.querySelectorAll<HTMLButtonElement>(`${OPEN} button`)]
+  [...el.querySelectorAll<HTMLButtonElement>(`${OPEN} button:not([role="menuitem"])`)]
     .find((b) => (b.textContent ?? "").includes(write.write.draft.verb) || b.getAttribute("aria-label") === write.write.draft.verb) ?? null;
 /** Write's reply in the open letter: the sheet named "Reply to <name>" that holds the reply's text. */
 const replySheet = (el: HTMLElement): HTMLElement | null =>
@@ -103,6 +103,13 @@ async function pressDraftReply(shell: Awaited<ReturnType<typeof mountShell>>) {
   await openReply(shell);
   await waitFor(() => draftControl(shell.el) !== null, "the Draft reply control");
   await press(draftControl(shell.el), "Draft reply");
+  /* The control's press opens the ways to draft; the draft is the first, named as the control is. */
+  const draftWay = (): HTMLElement | null =>
+    [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find(
+      (item) => (item.textContent ?? "").trim() === write.write.draft.verb,
+    ) ?? null;
+  await waitFor(() => draftWay() !== null, "the ways to draft");
+  await press(draftWay(), "Draft reply in its menu");
 }
 
 describe("Desktop AI reply drafts", () => {
