@@ -227,6 +227,14 @@
     "atTime": "{day}, {time}",
     "interval": "{first} – {last}",
     "unreadable": "The calendar cannot be read on this device.",
+    "file": {
+      "tooLarge": "That calendar file is too large to open.",
+      "invalid": "That calendar file could not be read.",
+      "connect": "Connect a calendar to add this event.",
+      "chooseTitle": "Choose an event",
+      "chooseBody": "Choose which event to propose. Nothing is saved until you add it.",
+      "untitled": "Untitled event"
+    },
     "noZone": "The calendar cannot be drawn: this device does not know its time zone.",
     "notHere": "This part of the calendar is not here yet.",
     "views": "View",

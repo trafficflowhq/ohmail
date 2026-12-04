@@ -17,14 +17,36 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
     const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
+    const event = seed.current?.event;
     return {
       ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
       title: seed.current?.title ?? initialTitle ?? "",
+      ...(event && {
+        day: event.day,
+        endDay: event.endDay,
+        from: event.from,
+        to: event.to,
+        allDay: event.allDay,
+        zone: event.zone,
+        place: event.place,
+        notes: event.notes,
+        repeat: event.repeat,
+        invitees: seed.current?.guests.map(({ address, name }) => ({
+          address,
+          name,
+          role: "required" as const,
+          answer: "none" as const,
+        })),
+      }),
     };
   });
   const [chosen, choose] = useState<string | null>(null);
   const [recovered, recover] = useState<DraftWriteFailure | undefined>();
   useLayoutEffect(() => {
+    if (seed.current?.event) {
+      hydrated.current = true;
+      return;
+    }
     try {
       const raw = storage.get(storageKey);
       if (raw) {
@@ -38,7 +60,7 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
       // A blocked or malformed local draft does not prevent opening a new event.
     }
     hydrated.current = true;
-  }, [storageKey]);
+  }, [seed, storageKey]);
   useEffect(() => {
     if (!hydrated.current) return;
     durableSet(storageKey, JSON.stringify({ draft: written, calendar: chosen }), "calendar.draft");

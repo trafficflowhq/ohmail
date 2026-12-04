@@ -227,6 +227,14 @@
     "atTime": "{day}, {time}",
     "interval": "{first} – {last}",
     "unreadable": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
+    "file": {
+      "tooLarge": "Diese Kalenderdatei ist zu groß zum Öffnen.",
+      "invalid": "Diese Kalenderdatei konnte nicht gelesen werden.",
+      "connect": "Verbinde einen Kalender, um diesen Termin hinzuzufügen.",
+      "chooseTitle": "Termin auswählen",
+      "chooseBody": "Wähle den Termin aus, den du vorschlagen möchtest. Er wird erst beim Hinzufügen gespeichert.",
+      "untitled": "Termin ohne Titel"
+    },
     "noZone": "Der Kalender kann nicht gezeichnet werden: Dieses Gerät kennt seine Zeitzone nicht.",
     "notHere": "Dieser Teil des Kalenders ist noch nicht da.",
     "views": "Ansicht",

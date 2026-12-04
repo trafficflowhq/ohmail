@@ -80,6 +80,17 @@ export interface CalendarGuest {
 export interface CalendarDraftSeed {
   readonly title?: string;
   readonly guests: readonly CalendarGuest[];
+  readonly event?: {
+    readonly day: string;
+    readonly endDay: string | null;
+    readonly from: string;
+    readonly to: string;
+    readonly allDay: boolean;
+    readonly zone?: string;
+    readonly place: string | null;
+    readonly notes: string | null;
+    readonly repeat: string | null;
+  };
 }
 
 export interface ReaderPosition {
