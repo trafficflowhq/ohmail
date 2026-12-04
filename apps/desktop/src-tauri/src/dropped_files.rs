@@ -480,7 +480,12 @@ fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: taur
     });
     view.connect_drag_drop(move |_, _, _, _, _| {
         let paths = pairing.borrow_mut().dropped();
-        hold_in(&app, &label, paths);
+        crate::calendar_file::announce_paths(&app, &paths);
+        let remaining = paths
+            .into_iter()
+            .filter(|path| !matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("ics") || e.eq_ignore_ascii_case("ical")), Some(true)))
+            .collect();
+        hold_in(&app, &label, remaining);
         false
     });
 }

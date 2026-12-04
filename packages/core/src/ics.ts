@@ -64,6 +64,8 @@ export interface IcsEventPreview {
   summary: string | null;
   /** Cut past {@link LOCATION_MAX} code units, the ellipsis included. */
   location: string | null;
+  /** DESCRIPTION, retained for the event editor's notes field. */
+  description?: string | null;
   /** Required — an event card without a start is not an event card, so the parse refuses. */
   start: IcsTime;
   /** DTEND, or DTSTART + DURATION where only a duration was given. Exclusive for all-day. */
@@ -886,6 +888,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
 
   let summary: string | null = null;
   let location: string | null = null;
+  let description: string | null = null;
   let start: IcsTime | null = null;
   let end: IcsTime | null = null;
   let durationMs: number | null = null;
@@ -943,6 +946,9 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
         break;
       case "LOCATION":
         if (location === null) location = drawnTextValue(line.value, LOCATION_MAX);
+        break;
+      case "DESCRIPTION":
+        if (description === null) description = drawnTextValue(line.value, LOCATION_MAX);
         break;
       case "DTSTART":
         if (start === null) start = parseIcsDate(line.value, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);
@@ -1032,6 +1038,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
     method,
     summary,
     location,
+    description,
     start,
     end,
     organizer,
@@ -1050,6 +1057,22 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
     recurrenceId,
     sequence,
   };
+}
+
+/**
+ * Parse every VEVENT in one calendar file. The existing single-event parser remains the
+ * authority for each block, so files with several events can be offered without introducing a
+ * second interpretation of RFC 5545.
+ */
+export function parseIcsEvents(text: string): IcsEventPreview[] {
+  if (text.length > ICS_PARSE_MAX_CHARS) return [];
+  const blocks = [...text.matchAll(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi)].map(([block]) => `BEGIN:VCALENDAR\n${block}\nEND:VCALENDAR`);
+  if (blocks.length === 0) {
+    const event = parseIcsEvent(text);
+    return event ? [event] : [];
+  }
+  const events = blocks.map((block) => parseIcsEvent(block));
+  return events.every((event): event is IcsEventPreview => event !== null) ? events : [];
 }
 
 /* ── one card per event ────────────────────────────────────────────────────────────────────── */

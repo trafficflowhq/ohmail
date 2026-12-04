@@ -130,6 +130,8 @@ mod open_routes;
 // token for the compose they landed on. Gated with the engine: the plain build has no compose.
 #[cfg(feature = "local-engine")]
 mod dropped_files;
+#[cfg(feature = "local-engine")]
+mod calendar_file;
 
 // What WebKitGTK keeps for a window that shows one document. Always compiled: the published
 // preview opens the same window and asks for the same budget.
@@ -308,6 +310,9 @@ fn main() {
     #[cfg(feature = "local-engine")]
     let host_runtime = host::manage(&app, std::sync::Arc::clone(&shell), host_boot, &launch_undone);
 
+    #[cfg(feature = "local-engine")]
+    calendar_file::settle_startup(&app.handle());
+
     // The Omarchy theme feed. On an Omarchy system this spawns the watch that re-skins the
     // window when the desktop theme changes; everywhere else it is one directory stat and a
     // return. It sits after the window's grant (`engine::manage`) so the first event can
@@ -377,6 +382,12 @@ fn main() {
                 if secondary_window::session(label).is_some() {
                     api.prevent_close();
                     updater::leave_secondary(_app, label);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &_event {
+                for url in urls {
+                    calendar_file::announce_path(_app, url.as_str());
                 }
             }
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &_event {

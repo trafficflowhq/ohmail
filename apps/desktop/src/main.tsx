@@ -45,10 +45,39 @@ import { DOOR_COPY } from "./door-copy.js";
 import { errorSentence, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
 import { installOfflineGuard } from "./offline-guard.js";
-import { reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
+import { claimCalendarFile, onCalendarFile, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
+
+const secondary = secondaryWindowAt(new URL(window.location.href));
+
+function offerCalendarFile(text: string): void {
+  (globalThis as { __ohmailCalendarFile?: string }).__ohmailCalendarFile = text;
+  window.dispatchEvent(new CustomEvent("ohmail:calendar-file", { detail: text }));
+}
+
+if (!secondary) {
+  void onCalendarFile((text) => {
+    offerCalendarFile(text);
+    void claimCalendarFile().catch(() => undefined);
+  });
+  void claimCalendarFile().then((text) => { if (text !== null) offerCalendarFile(text); });
+}
+
+if (!secondary) window.addEventListener("drop", (event) => {
+  const files = Array.from(event.dataTransfer?.files ?? []).filter(
+    (file) => /\.(ics|ical)$/i.test(file.name) || file.type.toLowerCase() === "text/calendar",
+  );
+  if (files.length === 0) return;
+  event.preventDefault();
+  for (const file of files) {
+    if (file.size > 512 * 1024) {
+      offerCalendarFile("x".repeat(512 * 1024 + 1));
+      continue;
+    }
+    void file.text().then(offerCalendarFile, () => offerCalendarFile(""));
+  }
+});
 
 installOfflineGuard();
-const secondary = secondaryWindowAt(new URL(window.location.href));
 
 /* THE WINDOW'S CANVAS, TO THE SHELL. The head's stamps have run and every stylesheet has loaded
    (a module script waits for both), so this is the colour the first frame is composed on: a first

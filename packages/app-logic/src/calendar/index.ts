@@ -44,3 +44,11 @@ export * from "./spans/index.js";
 export { readDateQuery, readQuickEntry, weekdayDateQuery } from "./quick-entry.js";
 
 export { verifiedCallLink } from "./call-link.js";
+export {
+  parseIcsEvent,
+  parseIcsEvents,
+  ICS_PARSE_MAX_CHARS,
+  type IcsEventPreview,
+  type IcsPerson,
+  type IcsTime,
+} from "@trafficflow/core/ics";
