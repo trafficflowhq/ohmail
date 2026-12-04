@@ -158,7 +158,6 @@
     "signature": "Signature",
     "signatureRemove": "Remove signature",
     "signatureAria": "Signature",
-    "signatureEditAsText": "Edit as text",
     "sendLater": "Send later",
     "sendLaterTitle": "Send later",
     "sendLaterWhat": "When should this message be sent?",
@@ -431,8 +430,7 @@
       "label": "Signature",
       "remove": "Remove signature",
       "formatted": "Signature as it is sent",
-      "editAsText": "Edit as text",
-      "editAsTextHint": "Edit as text: its formatting is removed",
+      "editFormattedName": "Edit signature: its formatting goes once you change it",
       "edit": "Edit",
       "done": "Done",
       "editName": "Edit signature"

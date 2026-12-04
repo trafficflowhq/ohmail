@@ -293,6 +293,37 @@ Object.assign(SCENES, {
   },
 });
 
+Object.assign(SCENES, {
+  /** The conversation scrolled to its middle with the reply docked: the letters run on under the reply's edge. */
+  "reply-under": async ({ page, t }) => {
+    await openReply(page, t);
+    const under = await page.evaluate(() => {
+      const port = document.querySelector("[data-reading-scroll]");
+      port.scrollTop = Math.max(0, (port.scrollHeight - port.clientHeight) / 2);
+      const composer = document.querySelector(".oh-sheet-dock .oh-composer");
+      return port.getBoundingClientRect().bottom - composer.getBoundingClientRect().top;
+    });
+    await page.waitForTimeout(300);
+    return under > 0;
+  },
+  /** One press on the signature's Edit: its field holds the caret, and there is no second way to edit it. */
+  "signature-edit": async ({ page, t }) => {
+    await openReply(page, t);
+    await page.getByRole("button", { name: t.write.signature.editName, exact: true }).first().click();
+    await page.waitForTimeout(300);
+    const field = page.getByRole("textbox", { name: t.write.signature.label, exact: true });
+    return (await field.evaluate((el) => el === document.activeElement)) && (await page.getByText("Edit as text").count()) === 0;
+  },
+  /** The AI control's press: its menu, the draft first and the full conversation second; no button of its own. */
+  "draft-menu": async ({ page, t }) => {
+    await openReply(page, t);
+    await page.getByRole("button", { name: t.write.draft.verb, exact: true }).first().click();
+    await page.waitForTimeout(300);
+    const items = await page.getByRole("menuitem").allInnerTexts();
+    return items.length === 2 && items[1].trim() === t.write.draft.fullTitle;
+  },
+});
+
 const langs = quick ? ["en"] : (arg("--lang")?.split(",") ?? ["en", "de"]);
 const schemes = quick ? ["light"] : ["light", "dark"];
 for (const [name, scene] of Object.entries(SCENES)) {

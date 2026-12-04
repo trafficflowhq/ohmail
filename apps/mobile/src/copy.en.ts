@@ -3067,7 +3067,8 @@ const TABLE = {
   sigLabel: "Signature",
   sigRemove: "Remove signature",
   sigAria: "Signature",
-  sigEditAsText: "Edit as text",
+  sigEdit: "Edit",
+  sigEditName: "Edit signature",
   sigDoneEditing: "Done",
   /** The tag picker (`tag.*`). */
   tagPlaceholder: "Tag this message…",

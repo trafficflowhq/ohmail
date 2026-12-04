@@ -156,7 +156,13 @@ vi.mock("../src/ui/attachment-fault-note", () => ({ attachmentFaultNote: () => "
 vi.mock("../src/mail/frame-nav", () => ({ openConfirmedLink: () => undefined }));
 vi.mock("../src/engine/ui-marks", () => ({ beginMark: () => undefined, endMark: () => undefined }));
 vi.mock("../src/mail/open-attachment-native", () => ({ shareAttachmentBytes: async () => true }));
-vi.mock("../src/ui/chrome", () => ({ DetailBar: () => null, PaneTop: () => null }));
+vi.mock("../src/ui/chrome", async () => {
+  const React = await import("react");
+  /* The bar over the reader: its heading drawn as the words it is handed. */
+  const DetailBar = (p: { heading?: string }) =>
+    React.createElement("div", { "data-bar": "" }, p.heading ? React.createElement("span", null, p.heading) : null);
+  return { DetailBar, PaneTop: () => null };
+});
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../src/ui/BodyPages", async () => {
   const React = await import("react");
@@ -314,6 +320,15 @@ it("shows known delivery below the reader title and before the letter", () => {
   const body = reader.querySelector('[data-text="body of opened"]')!;
   expect(subject.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(chip.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("on the phone the subject stands in the bar beside the way back, not over the letter", () => {
+  world.paper = true;
+  world.mail = mailOf("opened", []);
+  const reader = mountReader("opened");
+  const subjects = [...reader.querySelectorAll("span")].filter((node) => node.textContent === "Q3 plan");
+  expect(subjects).toHaveLength(1);
+  expect(subjects[0]!.closest("[data-bar]")).not.toBeNull();
 });
 
 describe("the reader's reply and forward targets", () => {

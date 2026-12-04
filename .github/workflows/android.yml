@@ -457,7 +457,10 @@ jobs:
             test "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 3
             version=$(jq -er .version <<< "$identity")
             mail_commit=$(git rev-parse --verify "refs/tags/v${version}^{commit}")
-            test "$head" = "$mail_commit" || { echo "The calendar tag must match the ohmail release commit." >&2; exit 1; }
+            mail_tree=$(git rev-parse --verify "refs/tags/v${version}^{tree}")
+            head_tree=$(git rev-parse --verify "${head}^{tree}")
+            test "$head_tree" = "$mail_tree" || { echo "The calendar tag must have the ohmail release tree." >&2; exit 1; }
+            git merge-base --is-ancestor "$mail_commit" "$head" || { echo "The ohmail release commit must be an ancestor of the calendar tag." >&2; exit 1; }
           fi
           printf 'app=%s\n' "$app" >> "$GITHUB_OUTPUT"
           printf 'OHMAIL_VARIANT=%s\n' "$app" >> "$GITHUB_ENV"

@@ -49,9 +49,9 @@ afterEach(() => { vi.restoreAllMocks(); });
  * OVER WRITE (the older tests' sorting): today's `SignatureBlock` leaves with the switch. The block is
  * Write's (`packages/app/src/write/text/Signature.ts` in the kit's `Composer`), drawn under Write's new letter as the
  * composition stands it (`_write-1-writing.tsx`), the letter's sender the roster's `mb1`: a stored signature for it
- * is the case's mailbox, a map without it the case's other sender. Found by role and name: a plain block is the
- * field named for the signature, a formatted one the group of that name holding the shell's editor, read-only; its
- * presses are "Edit as text" and Remove by their names. What the block reports is the letter's signature state.
+ * is the case's mailbox, a map without it the case's other sender. Found by role and name: the block is the field
+ * named for the signature, whose formatted shape opens at Edit's one press as its words; its presses are Edit and
+ * Remove by their names. What the block reports is the letter's signature state.
  */
 const SIG = writeEn.write.signature;
 const W_TEXT = { mb1: TEXT["mb-one"] } as const;
@@ -72,19 +72,23 @@ const formattedBlock = (): HTMLElement | null => screen.queryByRole("group", { n
 describe("SignatureBlock — the block shows whichever shape the send will carry", () => {
   afterEach(unmountWritings);
 
-  it("renders the stored MARKUP as formatting, not as tags, while following", async () => {
-    await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
+  it("opens a formatted signature at one press as its words, never its tags, and sends it as stored until they change", async () => {
+    const w = await mountWriting({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
-    const block = formattedBlock()!;
-    expect(block, "no block for a sender with a stored signature").not.toBeNull();
-
-    // The formatting is real elements. A `<strong>` in the DOM is the whole point: the tags must
-    // not reach the reader as characters, which is what a textarea holding markup would do.
-    expect(block.querySelector("strong")?.textContent).toBe("Anna");
-    expect(block.textContent).not.toContain("<strong>");
-    // And the plain textarea is NOT the surface for this shape — a signature with formatting is
-    // never shown as its own source.
-    expect(plainField()).toBeNull();
+    /* Folded, its Edit says what a change costs it. */
+    const edit = screen.getByRole("button", { name: SIG.editFormattedName });
+    expect(edit.textContent).toBe(SIG.edit);
+    await act(async () => { fireEvent.click(edit); });
+    await rounds(2);
+    const field = plainField()!;
+    expect(field, "one press on Edit did not open the signature for writing").not.toBeNull();
+    expect(field.textContent).toBe("Anna\nohmail");
+    expect(field.textContent).not.toContain("<strong>");
+    expect(document.activeElement, "the field Edit opened does not hold the keys").toBe(field);
+    expect(formattedBlock()).toBeNull();
+    expect(screen.queryByText("Edit as text")).toBeNull();
+    /* Opened and not changed, it is still the stored signature, formatting and all. */
+    expect(w.now().compose.sig ?? { kind: "following" }).toEqual({ kind: "following" });
   });
 
   it("keeps today's textarea, byte for byte, for a signature with NO markup", async () => {
@@ -118,28 +122,26 @@ describe("SignatureBlock — the block shows whichever shape the send will carry
   });
 
   /**
-   * THE TRANSITION IS THE HONEST PART. Editing a formatted block cannot keep the formatting —
-   * `edited` holds a string, because that is what both halves of the message will carry — so the
-   * control says what it does, and after it the block IS the plain textarea holding the derived
-   * words. What is shown is what ships, in both states and across the step between them.
+   * THE TRANSITION IS THE HONEST PART. Editing a formatted block cannot keep the formatting — `edited` holds a
+   * string, because that is what both halves of the message will carry — so its Edit says what a change costs, and
+   * the first change makes the block the plain field holding the person's words. What is shown is what ships, in
+   * both states and across the step between them.
    */
-  it("edit-as-text reports the derived words and hands over to the plain textarea", async () => {
+  it("a change to the opened formatted block hands over the words as the letter's own", async () => {
     const w = await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
-    const edit = screen.queryByRole("button", { name: SIG.editAsTextHint });
-    expect(edit, "a formatted block offers no way to edit it").not.toBeNull();
-    await act(async () => { fireEvent.click(edit!); });
+    const typed = plainField()!;
+    await act(async () => {
+      typed.textContent = "Anna\nohmail, Zurich";
+      fireEvent.input(typed);
+    });
     await rounds(2);
-    // The DERIVED text — the same words the message's plain part carries, not the markup.
-    expect(w.now().compose.sig).toEqual({ kind: "edited", text: "Anna\nohmail" });
+    expect(w.now().compose.sig).toEqual({ kind: "edited", text: "Anna\nohmail, Zurich" });
   });
 
   it("renders the plain textarea once the block is edited, whatever the mailbox stores", async () => {
     await mountOpened({ view: true, signatures: W_TEXT, signaturesHtml: W_HTML });
     await settleEditor();
-    // The block edited: through its own press, then written over (Write's letter takes its state from the person).
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: SIG.editAsTextHint })); });
-    await rounds(2);
     const typed = plainField()!;
     await act(async () => {
       typed.focus();

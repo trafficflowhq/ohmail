@@ -870,6 +870,7 @@ apps/webapp/test/send-hold-follows-the-outbox.test.tsx	source-text	reads source 
 apps/webapp/test/send-lock-durable.test.tsx	data	through apps/webapp/test/_write-1-send-text.ts: reads data files (json): the app's English catalogues, merged as the mail ground reads them	none	write	
 apps/webapp/test/send-lock-settled-key-is-spent.test.ts	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/send-past-a-day-goes-once.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
+apps/webapp/test/send-polish-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the send frames harness with the product's sheets, run in Chromium	layer 2	write	
 apps/webapp/test/send-record-door-census.test.ts	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/send-record-outlives-its-send.test.tsx	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/send-record-two-windows.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	

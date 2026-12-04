@@ -20,21 +20,21 @@ describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
     try {
       await probe`delete from drizzle_mail.__drizzle_migrations where created_at = ${String(pending.when)}`;
       await reader.begin(async (tx) => {
-        await tx`select id from accounts limit 1`;
+        await tx`select id from drafts limit 1`;
         const setup = setupProdDatabase(ground.url, opts).then(() => null, (err: unknown) => err);
         const end = Date.now() + 5_000;
         let waiting = false;
         while (!waiting && Date.now() < end) {
           const [r] = await probe`select exists (
             select 1 from pg_locks where database = (select oid from pg_database where datname = current_database())
-              and relation = 'public.accounts'::regclass and mode = 'AccessExclusiveLock' and not granted
+              and relation = 'public.drafts'::regclass and mode = 'AccessExclusiveLock' and not granted
           ) as waiting`;
           waiting = r!.waiting === true;
           if (!waiting) await new Promise((resolve) => setTimeout(resolve, 20));
         }
         expect(waiting).toBe(true);
         await probe`set statement_timeout = '3s'`;
-        await expect(probe`select id from accounts limit 1`).resolves.toEqual([]);
+        await expect(probe`select id from drafts limit 1`).resolves.toEqual([]);
         const outcome = await setup;
         expect(outcome).toBeInstanceOf(Error);
         const [marker] = await probe`select count(*)::int as n from drizzle_mail.__drizzle_migrations where created_at = ${String(pending.when)}`;

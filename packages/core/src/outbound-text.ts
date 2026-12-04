@@ -38,6 +38,7 @@ export function draftRevisionInput(row: {
   forwardParts?: readonly string[] | null;
   forwardSources?: readonly DraftForwardSource[] | null;
   replyAlternate?: { shown: "draft" | "yours"; text: string; html: string } | null;
+  attachmentNames?: readonly string[] | null;
   subject: string;
   body: string;
   html: string | null;
@@ -57,6 +58,7 @@ export function draftRevisionInput(row: {
     ...(row.forwardOfMessageId && row.forwardParts ? [["forwardParts", [...new Set(row.forwardParts)].sort()]] : []),
     ...(row.forwardSources?.length ? [["forwardSources", draftForwardSourceTuples(row.forwardSources)]] : []),
     ...(row.replyAlternate ? [["replyAlternate", row.replyAlternate.shown, row.replyAlternate.text, row.replyAlternate.html]] : []),
+    ...(row.attachmentNames?.length ? [["attachmentNames", row.attachmentNames]] : []),
   ]);
 }
 

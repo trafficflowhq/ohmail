@@ -25,6 +25,12 @@ vi.mock("../src/ui/base", () => ({
     <button disabled={disabled} onClick={onPress}>{label}</button>,
   Txt: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
+vi.mock("../src/ui/Sheet", () => ({
+  Sheet: ({ open, label, children }: { open: boolean; label: string; children: ReactNode }) =>
+    open ? <div role="menu" aria-label={label}>{children}</div> : null,
+  SheetRow: ({ label, onPress }: { label: string; onPress: () => void }) =>
+    <button data-row="" onClick={onPress}>{label}</button>,
+}));
 
 const { PhoneDrafter } = await import("../src/ui/PhoneDrafter.native");
 const onChange = vi.fn();
@@ -41,6 +47,12 @@ const tree = (changes: Partial<PhoneDrafterProps> = {}) => {
 
 const button = (view: ReturnType<typeof mount>, text: string) =>
   [...view.el.querySelectorAll("button")].find((element) => element.textContent === text);
+
+/** A way to draft in the AI control's menu. */
+const way = (view: ReturnType<typeof mount>, text: string) =>
+  [...view.el.querySelectorAll('[role="menu"] button[data-row]')].find((element) => element.textContent === text) as
+    | HTMLButtonElement
+    | undefined;
 
 const pricedReply = `${Copy.draftAiReply} · ${DRAFT_REPLY_COST_CREDITS} credits`;
 
@@ -144,6 +156,7 @@ it("can cancel the offer and still use Draft from text", async () => {
     expect(button(view, pricedReply)).toBeUndefined();
     expect(device.current.fetch).not.toHaveBeenCalled();
     act(() => { button(view, Copy.draftAiFromText)!.click(); });
+    act(() => { way(view, Copy.draftAiFromText)!.click(); });
     await act(async () => { button(view, Copy.draftAiConfirm)!.click(); });
     expect(new URL(device.current.fetch.mock.calls[0]![0]).pathname).toBe("/drafts/from-text");
     expect(JSON.parse(String(device.current.fetch.mock.calls[0]![1]?.body))).toEqual({
@@ -157,7 +170,12 @@ it("can cancel the offer and still use Draft from text", async () => {
 it("discloses full conversation sharing separately and waits for that explicit purchase", async () => {
   const view = mount(tree({ body: "My own notes" }));
   try {
-    act(() => { button(view, Copy.draftAiFullTitle)!.click(); });
+    /* No control of its own: the second way in the AI control's menu, after the draft itself. */
+    expect(button(view, Copy.draftAiFullTitle)).toBeUndefined();
+    act(() => { button(view, Copy.draftAiFromText)!.click(); });
+    expect([...view.el.querySelectorAll('[role="menu"] button')].map((b) => b.textContent))
+      .toEqual([Copy.draftAiFromText, Copy.draftAiFullTitle]);
+    act(() => { way(view, Copy.draftAiFullTitle)!.click(); });
     expect(view.el.textContent).toContain(Copy.draftAiFullDisclosure);
     expect(device.current.fetch).not.toHaveBeenCalled();
     await act(async () => { button(view, Copy.draftAiFullConfirm)!.click(); });

@@ -27,7 +27,12 @@ export interface DraftControlProps {
   /** It is drafting: the control rests and takes no press, and keeps the keys of the person who pressed it. */
   busy?: boolean;
   disabled?: boolean;
-  onPress?: () => void;
+  /**
+   * A press opens a menu of the ways to draft (the draft itself first) instead of drafting: the control says it
+   * opens one, and whether it stands open. The app draws the menu out of the control the press hands.
+   */
+  menu?: { expanded: boolean };
+  onPress?: (at: HTMLButtonElement) => void;
 }
 
 /** One press writes a draft into the editor. The word says what a press would do with what stands there. */
@@ -41,6 +46,7 @@ export function DraftControl({
   idle,
   busy,
   disabled,
+  menu,
   onPress,
 }: DraftControlProps) {
   const priced = useId();
@@ -65,8 +71,10 @@ export function DraftControl({
         title={title}
         aria-busy={busy || undefined}
         aria-disabled={idle || busy || undefined}
+        aria-haspopup={menu ? "menu" : undefined}
+        aria-expanded={menu ? menu.expanded : undefined}
         disabled={disabled}
-        onClick={busy ? undefined : onPress}
+        onClick={busy ? undefined : (event) => onPress?.(event.currentTarget)}
       >
         <Icon name="spark" size={18} />
         <span ref={whole} className="oh-draft-word" data-short={short ? "" : undefined}>

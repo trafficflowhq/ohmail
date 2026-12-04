@@ -8,6 +8,7 @@ import { phoneDraftWire } from "../net/consent";
 import { useLiveSession } from "../state/world";
 import { useTheme } from "../theme";
 import { Button, Txt } from "./base";
+import { Sheet, SheetRow } from "./Sheet";
 import type { PhoneDrafterProps } from "./PhoneDrafter";
 
 const WORDS = {
@@ -44,6 +45,7 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
     full: boolean; messageId: string | null; owner?: string;
   } | null>(null);
   const [needsText, setNeedsText] = useState(false);
+  const [ways, setWays] = useState(false);
   const [kept, setPair] = useState<{
     alternate: DraftReplyAlternate; messageId: string | null; owner?: string;
   } | null>(null);
@@ -153,10 +155,25 @@ export function PhoneDrafter(props: PhoneDrafterProps) {
     if (!source.trim()) setNeedsText(true);
     else setConfirmation({ full, messageId, owner: session?.ownerKey });
   };
-  const tool = <Button label={label} icon="spark" variant="quiet" disabled={disabled || busy}
-    style={{ backgroundColor: theme.c.tint2, paddingHorizontal: 8 }} onPress={() => offer(false)} />;
-  const fullTool = messageId === null ? null : <Button label={Copy.draftAiFullTitle} variant="quiet"
-    disabled={disabled || busy} onPress={() => offer(true)} />;
+  /* A reply's control opens its ways to draft: the draft first, then the one that shares the whole conversation. */
+  const pick = (full: boolean) => {
+    setWays(false);
+    offer(full);
+  };
+  const tool = (
+    <>
+      <Button label={label} icon="spark" variant="quiet" disabled={disabled || busy}
+        style={{ backgroundColor: theme.c.tint2, paddingHorizontal: 8 }}
+        onPress={() => (messageId === null ? offer(false) : setWays(true))} />
+      {messageId === null ? null : (
+        <Sheet open={ways} onClose={() => setWays(false)} label={label} phoneMenu>
+          <SheetRow label={label} icon="spark" onPress={() => pick(false)} />
+          <SheetRow label={Copy.draftAiFullTitle} icon="clock" onPress={() => pick(true)} />
+        </Sheet>
+      )}
+    </>
+  );
+  const fullTool = null;
   const confirmReply = reply !== null && !busy;
   const requestNotice = pending.current?.session === session && pending.current?.messageId === messageId
     ? control.notice : null;

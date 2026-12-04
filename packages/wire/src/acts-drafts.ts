@@ -167,6 +167,7 @@ export type DraftAct =
       forwardParts?: string[] | null;
       forwardSources?: DraftForwardSource[];
       replyAlternate?: DraftReplyAlternate | null;
+      attachmentNames?: string[];
       subject: string;
       /**
        * The plain rendering, always. It is what the Drafts list shows and what decides there is

@@ -362,24 +362,40 @@ describe("the new letter", () => {
     expect(JSON.stringify(readComposeDraft("acc-1") ?? {})).not.toContain("on the road");
   });
 
-  it("a formatted signature is drawn as it is sent and takes no keys until Edit as text, which says what it costs", async () => {
+  it("one press on a formatted signature's Edit, which says what a change costs, opens its words for writing", async () => {
     const w = await mountWriting({
       view: true,
       signatures: { mb1: "Lena\nMakers Fest" },
       signaturesHtml: { mb1: "<p><strong>Lena</strong><br>Makers Fest</p>" },
     });
-    await openSignature();
     expect(screen.queryByRole("textbox", { name: W.signature.label })).toBeNull();
-    const drawn = screen.getByRole("group", { name: W.signature.label });
-    expect(drawn.textContent).toContain("Makers Fest");
-    expect(w.now().compose.sig ?? { kind: "following" }).toEqual({ kind: "following" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: W.signature.editAsTextHint }));
+      fireEvent.click(screen.getByRole("button", { name: W.signature.editFormattedName }));
     });
     await rounds(2);
     const field = screen.getByRole("textbox", { name: W.signature.label });
     expect(field.textContent).toBe("Lena\nMakers Fest");
-    expect(w.now().compose.sig).toEqual({ kind: "edited", text: "Lena\nMakers Fest" });
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole("group", { name: W.signature.label })).toBeNull();
+    expect(w.now().compose.sig ?? { kind: "following" }).toEqual({ kind: "following" });
+    await act(async () => {
+      field.textContent = "Lena\nMakers Fest 2027";
+      fireEvent.input(field);
+    });
+    await rounds(2);
+    expect(w.now().compose.sig).toEqual({ kind: "edited", text: "Lena\nMakers Fest 2027" });
+  });
+
+  it("one press on a plain signature's Edit puts the caret in it, and its line offers Done and Remove signature", async () => {
+    await mountWriting({ view: true, signatures: { mb1: "Lena\nMakers Fest" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: W.signature.editName }));
+    });
+    await rounds(2);
+    const field = screen.getByRole("textbox", { name: W.signature.label });
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByRole("button", { name: W.signature.done })).toBeTruthy();
+    expect(screen.getByRole("button", { name: W.signature.remove })).toBeTruthy();
   });
 
   it("a plain letter with a formatted signature is sent with the signature's formatting and the letter's words", async () => {

@@ -395,6 +395,21 @@ function drafter(fromText: "door" | "none" = "door") {
   return { wire, bought, fromWords, state };
 }
 const draftButton = (label: string): HTMLButtonElement => screen.getByRole("button", { name: label }) as HTMLButtonElement;
+/** The AI control's press opens the ways to draft; the draft is the first of them, named as the control is. */
+async function pressDraft(label: string): Promise<void> {
+  await act(async () => {
+    fireEvent.click(draftButton(label));
+  });
+  const ways = screen.getByRole("menu", { name: label });
+  await act(async () => {
+    fireEvent.click(within(ways).getByRole("menuitem", { name: label }));
+  });
+}
+/** The AI control, whichever draft its press would make now. */
+const aiControl = (): HTMLButtonElement =>
+  screen.getByRole("button", {
+    name: new RegExp(`^(${[W.draft.verb, W.draft.fromText, W.draft.again].join("|")})$`),
+  }) as HTMLButtonElement;
 /** The words the reply's text box shows (Write's rich editor: its text). */
 const replyText = (): string => {
   const box = screen.getByRole("textbox", { name: W.reply.text }) as HTMLElement & RichBox;
@@ -405,15 +420,20 @@ const replyText = (): string => {
 async function shareFullConversation(d: ReturnType<typeof drafter>, text?: string): Promise<void> {
   const purchases = () => d.fromWords.length + d.bought.length;
   const before = purchases();
-  const offer = () => draftButton("Use full conversation");
-  await act(async () => { fireEvent.click(offer()); });
+  /* No button of its own: the second way in the AI control's menu. */
+  expect(screen.queryByRole("button", { name: "Use full conversation" })).toBeNull();
+  const offer = async () => {
+    await act(async () => { fireEvent.click(aiControl()); });
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Use full conversation" })); });
+  };
+  await offer();
   const dialog = screen.getByRole("dialog", { name: "Use full conversation" });
   expect(dialog.textContent).toMatch(/your typed text.*full stored text.*earlier messages.*configured AI provider/i);
   expect(purchases()).toBe(before);
   await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" })); });
   expect(purchases()).toBe(before);
 
-  await act(async () => { fireEvent.click(offer()); });
+  await offer();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Share and draft" })); });
   await rounds(10);
   expect(purchases()).toBe(before + 1);
@@ -430,9 +450,7 @@ describe("draft reply in one press", () => {
     expect(d.bought).toEqual([]);
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.verb));
-    });
+    await pressDraft(W.draft.verb);
     await act(async () => {
       fireEvent.click(draftButton(W.draft.running));
     });
@@ -446,14 +464,31 @@ describe("draft reply in one press", () => {
     await shareFullConversation(d);
   });
 
+  it("the AI control's press opens its two ways, the draft first and Use full conversation second, neither a button of its own", async () => {
+    const d = drafter();
+    await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
+    expect(screen.queryByRole("button", { name: W.draft.fullTitle })).toBeNull();
+    const control = draftButton(W.draft.verb);
+    expect(control.getAttribute("aria-haspopup")).toBe("menu");
+    await act(async () => {
+      fireEvent.click(control);
+    });
+    /* The press asks nothing of the drafter: it offers the ways. */
+    expect(d.bought).toEqual([]);
+    expect(control.getAttribute("aria-expanded")).toBe("true");
+    const ways = screen.getByRole("menu", { name: W.draft.verb });
+    expect(within(ways).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      W.draft.verb,
+      W.draft.fullTitle,
+    ]);
+  });
+
   it("over typed words, the draft takes their place and the person's own text is one tab away; Send sends the one shown", async () => {
     /* A host with no door for drafting from the person's words: the plain Draft reply over typed words. */
     const d = drafter("none");
     const w = await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
     await write(W.reply.text, "My own words.");
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.verb));
-    });
+    await pressDraft(W.draft.verb);
     await rounds(10);
     expect(replyText()).toBe("Drafted: noon suits me.");
     expect(screen.getByRole("button", { name: W.draft.draft }).getAttribute("aria-pressed")).toBe("true");
@@ -503,9 +538,7 @@ describe("draft from your text", () => {
     await write(W.reply.text, "noon ok, bring the glaze");
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.fromText));
-    });
+    await pressDraft(W.draft.fromText);
     await act(async () => {
       fireEvent.click(draftButton(W.draft.running));
     });
@@ -528,13 +561,9 @@ describe("draft from your text", () => {
     const d = drafter();
     await open("reply", [message("m1")], ["m1"], { draftWire: d.wire });
     await write(W.reply.text, "noon ok");
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.fromText));
-    });
+    await pressDraft(W.draft.fromText);
     await rounds(10);
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.again));
-    });
+    await pressDraft(W.draft.again);
     await rounds(10);
     expect(d.fromWords).toHaveLength(2);
     expect(d.fromWords[1]!.body).toEqual({ text: "noon ok", inReplyToMessageId: "m1", proposalOnly: true });
@@ -577,9 +606,7 @@ describe("draft from your text", () => {
       ["m1", "m2"], { draftWire: d.wire });
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.verb));
-    });
+    await pressDraft(W.draft.verb);
     await act(async () => w.now().openReply("m2"));
     await rounds(6);
     const waiting = draftButton(W.draft.waiting);
@@ -641,10 +668,14 @@ function serial(fromText: "door" | "none" = "door") {
   };
   return { wire, asked, state, rows };
 }
+/** A press by name; the AI control's press opens its ways to draft, and the draft named as it is is taken. */
 const press = async (label: string, settle = 10): Promise<void> => {
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: label }));
-  });
+  const button = screen.getByRole("button", { name: label });
+  if (button.getAttribute("aria-haspopup") === "menu") await pressDraft(label);
+  else
+    await act(async () => {
+      fireEvent.click(button);
+    });
   await rounds(settle);
 };
 
@@ -1092,9 +1123,7 @@ describe("the person's own text: a draft over no words, and a discard", () => {
     await write(W.reply.text, "noon ok");
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.fromText));
-    });
+    await pressDraft(W.draft.fromText);
     await act(async () => {
       fireEvent.click(within(screen.getByRole("toolbar", { name: W.verbs })).getByRole("button", { name: W.discard }));
     });
@@ -1146,9 +1175,7 @@ describe("the person's own text: a draft over no words, and a discard", () => {
     await write(W.reply.text, "noon ok");
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.fromText));
-    });
+    await pressDraft(W.draft.fromText);
     await act(async () => {
       fireEvent.click(within(screen.getByRole("toolbar", { name: W.verbs })).getByRole("button", { name: W.discard }));
     });
@@ -1194,9 +1221,7 @@ describe("the person's own text: a draft over no words, and a discard", () => {
     expect(replyText()).toBe("A second answer");
     let release = (): void => undefined;
     d.state.gate = new Promise((r) => (release = r));
-    await act(async () => {
-      fireEvent.click(draftButton(W.draft.fromText));
-    });
+    await pressDraft(W.draft.fromText);
     // The first send settles (past its sent beat) while the second row's draft is out.
     await act(async () => sent());
     await rounds(180);
@@ -1219,7 +1244,7 @@ describe("the person's own text: a draft over no words, and a discard", () => {
     // This reply's own Send ends an outstanding proposal for it.
     const pending = Promise.withResolvers<void>();
     d.state.gate = pending.promise;
-    await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+    await pressDraft(W.draft.fromText);
     await rounds(4);
     expect(d.asked).toHaveLength(2);
     await act(async () => { fireEvent.click(sendButton()); });
@@ -1275,8 +1300,9 @@ describe("the reply's signature, off with its Undo", () => {
     await act(async () => signed.now().openReply("m1"));
     await rounds(6);
     await openSignature();
-    const box = await screen.findByRole("textbox", { name: W.signature.formatted }) as HTMLElement & { editor: TiptapEditor };
-    expect(box.editor.getText().split("\n")).toEqual(["Pat", "", "", "", "Workshop"]);
+    /* A formatted signature opens as its words, its empty line kept as it was written. */
+    const box = await screen.findByRole("textbox", { name: W.signature.label });
+    expect(box.textContent!.split("\n")).toEqual(["Pat", "", "Workshop"]);
   });
 
   it("the Undo of one reply's removal does not touch another reply opened after it", async () => {
@@ -1362,7 +1388,7 @@ async function wordsTypedDuringProposalStayVisible(): Promise<void> {
   await act(async () => world.now().openReply("m1"));
   await rounds(6);
   await write(W.reply.text, "Authored version.");
-  await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+  await pressDraft(W.draft.fromText);
   await write(W.reply.text, "Authored version with a new sentence.");
   await act(async () => response.resolve());
   await rounds(8);
@@ -1383,7 +1409,7 @@ async function lateProposalAfterSavedReplyDiscard(where: "from Drafts" | "elsewh
   });
   await act(async () => world.now().openReply("m1"));
   await rounds(6);
-  await act(async () => { fireEvent.click(draftButton(W.draft.fromText)); });
+  await pressDraft(W.draft.fromText);
   await act(async () => {
     if (where === "from Drafts") {
       expect(await world.now().discardDraftRow(row.id, row, true)).toMatchObject({ kind: "applied" });

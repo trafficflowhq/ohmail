@@ -142,7 +142,7 @@ describe("the waiting filings block", () => {
   });
 
   it("counts each reason when they are mixed, and names the next try", async () => {
-    facts = [mbx("mbx1", "Work", { deferred: 3, stuck: 0 })];
+    facts = [mbx("mbx1", "Work", { deferred: 3, stuck: 1 })];
     api.read.mockResolvedValue(answer("mbx1", [group({
       count: 3, deferred: 2, stuck: 1, at: null, nextAttemptAt: new Date(NOW + 3_600_000).toISOString(),
       reasons: [{ reason: "read_only", count: 2 }, { reason: null, count: 1 }],
@@ -155,7 +155,7 @@ describe("the waiting filings block", () => {
   });
 
   it("the mailbox the strip named takes the focus", async () => {
-    facts = [mbx("mbx1", "Work", { due: 6, stuck: 6 }), mbx("mbx2", "Home", { deferred: 2 })];
+    facts = [mbx("mbx1", "Work", { due: 6, stuck: 6 }), mbx("mbx2", "Home", { deferred: 2, stuck: 2 })];
     window.location.hash = "#/settings/mailboxes?mailbox=mbx2";
     await render();
     expect(document.activeElement).toBe(within(el).getByRole("heading", { name: "Waiting to be filed · Home" }));
@@ -220,7 +220,7 @@ describe("the waiting filings block", () => {
     facts = [
       mbx("r", "Reader", { due: 2, stuck: 2 }, { organizerRole: "reader" }),
       mbx("d", "Gone", { due: 2, stuck: 2 }, { status: "disabled" }),
-      mbx("q", "Quiet", { due: 1, stuck: 0 }),
+      mbx("q", "Quiet", { due: 0, deferred: 1, stuck: 0 }),
     ];
     expect((await render()).textContent).not.toMatch(/messages wait to be filed/);
     expect(filingButtons()).toHaveLength(0);

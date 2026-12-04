@@ -19,16 +19,23 @@ export function ComposeSignature({ text, html, disabled, editor, onRemove }: {
   const links = useMailLinks();
   return (
     <View style={{ paddingHorizontal: 14 }}>
-      <Tap
-        accessibilityRole="button"
-        accessibilityLabel={Copy.sigLabel}
-        accessibilityState={{ expanded: open }}
-        onPress={() => { setOpen(!open); setEditing(false); }}
-        style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: 36, gap: 6 }}
-      >
-        <Txt variant="caption" tone="ink3" numberOfLines={1}>{Copy.sigLabel}</Txt>
-        <Icon name={open ? "down" : "chev"} size={12} color={t.c.ink3} />
-      </Tap>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={Copy.sigLabel}
+          accessibilityState={{ expanded: open }}
+          onPress={() => { setOpen(!open); setEditing(false); }}
+          style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: 36, gap: 6 }}
+        >
+          <Txt variant="caption" tone="ink3" numberOfLines={1}>{Copy.sigLabel}</Txt>
+          <Icon name={open ? "down" : "chev"} size={12} color={t.c.ink3} />
+        </Tap>
+        {/* One press on Edit goes straight into the signature's words. */}
+        {editing ? null : (
+          <Button label={Copy.sigEdit} accessibilityLabel={Copy.sigEditName} variant="quiet" disabled={disabled}
+            onPress={() => { setOpen(true); setEditing(true); }} />
+        )}
+      </View>
       {open ? (
         <>
           {editing ? editor : (
@@ -37,7 +44,10 @@ export function ComposeSignature({ text, html, disabled, editor, onRemove }: {
             </ScrollView>
           )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-            <Button label={editing ? Copy.sigDoneEditing : Copy.sigEditAsText} variant="quiet" disabled={disabled} onPress={() => setEditing(!editing)} />
+            {editing ? (
+              <Button label={Copy.sigDoneEditing} variant="quiet" disabled={disabled}
+                onPress={() => { setEditing(false); setOpen(false); }} />
+            ) : null}
             <Tap
               onPress={onRemove}
               disabled={disabled}

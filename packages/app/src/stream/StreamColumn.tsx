@@ -22,6 +22,7 @@ import { ReceiptEvents } from "./ReceiptEvents.js";
 import { receiptAmount, useStreamText } from "./words.js";
 
 import { useHoldForReply, useStreamClips, useStreamViewport } from "./use-stream-column.js";
+import { useStreamMarker } from "./use-stream-marker.js";
 
 import type { RowSelection } from "../place-list/use-row-selection.js";
 import { StreamItem } from "./StreamItem.js";
@@ -269,6 +270,8 @@ function useStreamColumnModel({
     addressedPanelId !== null &&
     collapsedAction !== addressedPanelId &&
     (model.actionVisit || whole.has(addressedPanelId) || replyHost === addressedPanelId);
+  /* The marker is drawn where the design draws it, on the message at its own line; the panel keeps the stream's. */
+  const marked = useStreamMarker(panelVisible && !phone ? model.scroller : null, panelId);
   useEffect(() => {
     toolbar.current = panelVisible && reader !== NONE ? panelId : null;
     return () => {
@@ -292,8 +295,7 @@ function useStreamColumnModel({
     actionId,
     panelId,
     panelVisible,
-    /* The panel's message wears the column's marker, so it is plain which one the panel acts on. */
-    markedId: panelVisible ? panelId : null,
+    markedId: panelVisible ? marked : null,
     canAnswerFromPanel,
     keyboardOpened,
     whole,
