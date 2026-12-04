@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { mailboxes, mailboxCredentials, contacts, messages } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
 import { StaticKeyProvider } from "@trafficflow/core";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { startWorker } from "../src/index.js";
 import { imapCfg, rawClient, emlOf } from "../../../packages/organizer/test/_workerenv.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
@@ -103,7 +104,7 @@ describe("worker multi-mailbox (DB creds)", () => {
     expect(after1.length).toBe(1);
     // The stored secret is encrypted (not the plaintext) and round-trips to the env pass.
     expect(after1[0]!.secretEnc).not.toContain(cfg.auth.pass);
-    expect(await KP.decrypt(after1[0]!.secretEnc, after1[0]!.keyVersion)).toBe(cfg.auth.pass);
+    expect(await decryptMailboxCredential(KP, { ...after1[0]!, transport: "imap" })).toBe(cfg.auth.pass);
     const firstSecret = after1[0]!.secretEnc;
 
     // Second boot with the same env creds must NOT create a duplicate or overwrite.

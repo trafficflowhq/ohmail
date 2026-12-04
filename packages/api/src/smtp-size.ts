@@ -5,6 +5,7 @@ import {
   buildImapAuth, learnSmtpMaxSize, oauthSmtpEndpoint, storedTlsPin, verifySmtpLogin,
   type CredMetaAuth, type SmtpSizeCreds, type SmtpSizeDial, type SmtpSizeOutcome,
 } from "@trafficflow/core/adapters/imap";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { dialFieldsFor, dialPort, portForDial } from "./dial-host-guard.js";
 import { PROBE_TIMEOUTS } from "./imap-probe.js";
 import type { ApiDeps } from "./deps.js";
@@ -125,7 +126,7 @@ async function smtpCredsFor(deps: ApiDeps, mailboxId: string): Promise<ProbeTarg
     // the send's, not a second copy. `buildImapAuth` still owns the branch: it throws for an
     // oauth row this deployment cannot serve, and that throw is caught as an unreadable
     // credential — one mailbox unprobed, nothing logged from the provider.
-    const secret = await deps.keyProvider.decrypt(imapRow.secretEnc, imapRow.keyVersion);
+    const secret = await decryptMailboxCredential(deps.keyProvider, { ...imapRow, transport: "imap" });
     return {
       creds: {
         // No static auth in the coordinates: a bearer token is not transport state. See
@@ -146,8 +147,8 @@ async function smtpCredsFor(deps: ApiDeps, mailboxId: string): Promise<ProbeTarg
     host: imapMeta.host, port: 587, secure: false, user: imapMeta.user,
   } as CredMeta;
   const secret = smtpRow
-    ? await deps.keyProvider.decrypt(smtpRow.secretEnc, smtpRow.keyVersion)
-    : await deps.keyProvider.decrypt(imapRow.secretEnc, imapRow.keyVersion);
+    ? await decryptMailboxCredential(deps.keyProvider, { ...smtpRow, transport: "smtp" })
+    : await decryptMailboxCredential(deps.keyProvider, { ...imapRow, transport: "imap" });
   const user = smtpMeta.user ?? imapMeta.user ?? "";
   const host = smtpMeta.host ?? imapMeta.host ?? "";
   if (host === "" || user === "") return undefined;

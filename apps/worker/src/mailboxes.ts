@@ -1,4 +1,3 @@
-import { accountOfMailbox } from "@trafficflow/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -10,6 +9,7 @@ import {
 import { makeDb } from "@trafficflow/db/cloud";
 import { workerHeartbeats, pushSubscriptions } from "@trafficflow/db/cloud";
 import type { KeyProvider, OAuthTokenProvider } from "@trafficflow/core";
+import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
 import {
   buildImapAuth, oauthSmtpEndpoint, type ImapAuth, type CredMetaAuth,
 } from "@trafficflow/core/adapters/imap";
@@ -516,7 +516,7 @@ const SECURE_DEFAULT = { imap: true, smtp: false } as const;
 /** `meta` is the non-secret jsonb blob (host/port/user/secure + optional oauth fields); the secret
  *  is decrypted separately (a PASSWORD, or an oauth2 mailbox's KEK-encrypted REFRESH TOKEN). */
 async function toTransport(
-  row: { secretEnc: string; keyVersion: number; meta: unknown },
+  row: { secretEnc: string; keyVersion: number; meta: unknown; accountId: string; mailboxId: string },
   transport: "imap" | "smtp",
   keyProvider: KeyProvider,
   makeFetcher?: import("@trafficflow/core/adapters/imap").AccessTokenFetcherFactory,
@@ -524,7 +524,9 @@ async function toTransport(
   const meta = (row.meta ?? {}) as CredMetaAuth & {
     host?: string; port?: number; secure?: boolean; insecureConsent?: boolean;
   };
-  const secret = await keyProvider.decrypt(row.secretEnc, row.keyVersion);
+  const secret = await decryptMailboxCredential(keyProvider, {
+    ...row, transport, accountId: row.accountId, mailboxId: row.mailboxId,
+  });
   // A row written before the create path validated its body can hold the port as DIGITS, which the
   // organizer dialled as that number; read as text, the port rule would stop the mailbox receiving.
   // Digits only: anything else stays as stored and the rule refuses it by name.
@@ -590,7 +592,7 @@ export async function loadMailboxCreds(
   // The token source, bound to THIS mailbox, so a rotated refresh token persists to its own row and
   // the per-mailbox access-token cache keys correctly. Absent ⇒ oauth rows refuse (see buildImapAuth).
   const makeFetcher = tokenProvider?.forMailbox(mailboxId);
-  const imap = await toTransport(imapRow, "imap", keyProvider, makeFetcher);
+  const imap = await toTransport({ ...imapRow, mailboxId }, "imap", keyProvider, makeFetcher);
 
   const smtpRow = byTransport.get("smtp");
   // An oauth mailbox has no `smtp` row, and it still has a submission endpoint. One refresh token
@@ -602,7 +604,7 @@ export async function loadMailboxCreds(
   // second assembly of it (same token callback, same access-token cache, same rotated-refresh write) —
   // `makeSendAdapter`'s resolution on the API host, with coordinates from the shared `oauthSmtpEndpoint`.
   const smtp = smtpRow
-    ? await toTransport(smtpRow, "smtp", keyProvider, makeFetcher)
+    ? await toTransport({ ...smtpRow, mailboxId }, "smtp", keyProvider, makeFetcher)
     : oauthSmtpFor(imapRow.meta, imap);
 
   return smtp ? { imap, smtp } : { imap };
@@ -688,22 +690,31 @@ export async function bootstrapEnvCreds(
     if (existing.length > 0) return; // RC3: a DB row wins — never overwrite it with env
 
     const now = new Date();
-    const imapEnc = await keyProvider.encrypt(input.imap.pass);
+    const imapMeta = { host: input.imap.host, port: input.imap.port, secure: input.imap.secure, user: input.imap.user };
+    const imapEnc = await keyProvider.encrypt(input.imap.pass, mailboxCredentialAssociatedData({
+      accountId: row.accountId, mailboxId: input.mailboxId, transport: "imap", meta: imapMeta,
+    }));
     await tx.insert(mailboxCredentials).values({
-      mailboxId: input.mailboxId, accountId: accountOfMailbox(input.mailboxId), transport: "imap",
+      mailboxId: input.mailboxId, accountId: row.accountId, transport: "imap",
       secretEnc: imapEnc.ciphertext, keyVersion: imapEnc.keyVersion,
-      meta: { host: input.imap.host, port: input.imap.port, secure: input.imap.secure, user: input.imap.user },
+      meta: imapMeta,
       updatedAt: now,
     });
 
     if (input.smtp) {
       // A generic IMAP mailbox usually shares its password/user with SMTP.
       const smtpPass = input.smtp.pass ?? input.imap.pass;
-      const smtpEnc = await keyProvider.encrypt(smtpPass);
+      const smtpMeta = {
+        host: input.smtp.host, port: input.smtp.port, secure: input.smtp.secure,
+        user: input.smtp.user ?? input.imap.user,
+      };
+      const smtpEnc = await keyProvider.encrypt(smtpPass, mailboxCredentialAssociatedData({
+        accountId: row.accountId, mailboxId: input.mailboxId, transport: "smtp", meta: smtpMeta,
+      }));
       await tx.insert(mailboxCredentials).values({
-        mailboxId: input.mailboxId, accountId: accountOfMailbox(input.mailboxId), transport: "smtp",
+        mailboxId: input.mailboxId, accountId: row.accountId, transport: "smtp",
         secretEnc: smtpEnc.ciphertext, keyVersion: smtpEnc.keyVersion,
-        meta: { host: input.smtp.host, port: input.smtp.port, secure: input.smtp.secure, user: input.smtp.user ?? input.imap.user },
+        meta: smtpMeta,
         updatedAt: now,
       });
     }

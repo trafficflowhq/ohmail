@@ -14,6 +14,7 @@ import { migrateCommand } from "./migrate-command.js";
 import { buildProgram } from "./program.js";
 import { loadSettings } from "./settings.js";
 import { mintFirstRunSetupToken, printSetupToken } from "./setup-token.js";
+import { mailboxCredentialSiteAssociatedData } from "@trafficflow/core/mail";
 
 /**
  * THE PROCESS DOOR of the API program: one long-running process behind a proxy. It reads the
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
       log: (msg) => logger.info("db_setup", { setupStep: msg }),
       // A database that still has 1.0.11's schema is moved to 2.0 here, in one transaction, before
       // anything serves: this is a self-hosted server, and its own key ring opens what it sealed.
-      transition: { kind: "server", openSealed: sealedOpener(cfg.keyProvider) },
+      transition: { kind: "server", openSealed: sealedOpener(cfg.keyProvider, mailboxCredentialSiteAssociatedData) },
     });
     logger.info("boot_migrated", {
       appliedThisRun: report.appliedThisRun,

@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { mailboxes } from "@trafficflow/db";
 import { ImapAdapter, buildImapAuth, storedTlsPin, type CredMetaAuth } from "@trafficflow/core/adapters/imap";
 import type { NetTimeouts } from "@trafficflow/core/adapters/imap";
-import { SendConnections, type SendAdapter, type WarmSendAdapter } from "@trafficflow/core/mail";
+import {
+  decryptMailboxCredential, SendConnections, type SendAdapter, type WarmSendAdapter,
+} from "@trafficflow/core/mail";
 import { MailboxSideRefusal } from "@trafficflow/services/mail";
 import { dialFieldsFor, dialPort, portForDial } from "./dial-host-guard.js";
 import { requireImapCredential } from "./attachments-adapter.js";
@@ -74,7 +76,7 @@ export async function makeSendAdapter(
       host: imapMeta.host ?? "", port: imapPort, secure: imapMeta.secure ?? true,
       consent: imapMeta.insecureConsent === true, tlsPin: storedTlsPin(imapMeta),
     }, "imap");
-    const imapSecret = await deps.keyProvider.decrypt(imapRow.secretEnc, imapRow.keyVersion);
+    const imapSecret = await decryptMailboxCredential(deps.keyProvider, { ...imapRow, transport: "imap" });
     // The IMAP auth goes through the SHARED builder — an oauth2 row becomes the token callback here,
     // never a password. `imapSecret` is a REFRESH TOKEN for oauth, a password otherwise.
     const imapAuth = buildImapAuth(imapMeta, imapSecret, deps.oauth?.forMailbox(mailboxId, deps.db));
@@ -101,7 +103,7 @@ export async function makeSendAdapter(
       let smtpPass: string;
       if (smtpRow) {
         smtpMeta = (smtpRow.meta ?? {}) as CredMeta;
-        smtpPass = await deps.keyProvider.decrypt(smtpRow.secretEnc, smtpRow.keyVersion);
+        smtpPass = await decryptMailboxCredential(deps.keyProvider, { ...smtpRow, transport: "smtp" });
       } else {
         /**
          * No `smtp` row: the guess, and the one case where guessing is dishonest. `imap host:587`

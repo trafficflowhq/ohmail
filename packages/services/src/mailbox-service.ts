@@ -43,7 +43,10 @@ import { holdLiveSession } from "./auth/session-lifecycle.js";
 import type { FetchingDTO } from "./dto/types.js";
 // The window's vocabulary, from the one place it is defined (core), so the ceremony that writes
 // `dormancy_days` and `screening_scope` cannot disagree with the two cutlines that read them.
-import { DEFAULT_DORMANCY_DAYS, createLogger, providerAuthservIds, type ScreeningScope } from "@trafficflow/core/mail";
+import {
+  DEFAULT_DORMANCY_DAYS, createLogger, decryptMailboxCredential, mailboxCredentialAssociatedData,
+  providerAuthservIds, type ScreeningScope,
+} from "@trafficflow/core/mail";
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
@@ -1081,7 +1084,7 @@ function mergedTransportMeta(
     merged.secure = proven.secure;
     /**
      * EACH TRANSPORT'S OWN MARKER, and a STALE one is REWRITTEN rather than deleted: `upsertCredOn`
-     * merges meta with jsonb `||` (right side wins PER KEY, absent keys survive), so deleting the
+     * shallow-merges stored and incoming meta (absent keys survive), so deleting the
      * key would leave yesterday's consent on a mailbox whose server now proves TLS — a consent
      * that never expires on its own is the exact downgrade this rewrite exists to prevent. A
      * mailbox that never carried the marker never gains the key, in either value.
@@ -1185,9 +1188,12 @@ export const MAILBOX_REFUSALS = {
  */
 export async function decryptCredential(
   keyProvider: KeyProvider,
-  row: { secretEnc: string; keyVersion: number },
+  row: {
+    secretEnc: string; keyVersion: number; accountId: string; mailboxId: string;
+    transport: "imap" | "smtp" | "graph"; meta: unknown;
+  },
 ): Promise<string> {
-  return keyProvider.decrypt(row.secretEnc, row.keyVersion);
+  return decryptMailboxCredential(keyProvider, row);
 }
 
 /**
@@ -2104,7 +2110,6 @@ export class MailboxService {
        */
       if (merged) await this.assertMergeCurrent(tx, id, "imap", patch.imap, merged);
       if (mergedSmtp) await this.assertMergeCurrent(tx, id, "smtp", patch.smtp, mergedSmtp);
-
       // `merged`, NOT `metaOf(patch.imap)` — what is stored must be exactly what was dialled.
       // Passing the patch alone would store a config the probe never tried (and, before the
       // `upsertCredOn` fix below, would also erase the stored port/user/secure while doing it).
@@ -2115,7 +2120,7 @@ export class MailboxService {
       // PROBED when the host injects `smtpProbe`, like `create` — the same vanity-CNAME shape
       // reaches this door via the edit form. `mergedSmtp` was dialled before this transaction
       // opened; where no prober is injected it is the plain merge, the pre-probe behaviour — and
-      // that arm needs no staleness check, because it reads nothing to go stale.
+      // that arm reads its merge base under the mailbox lock.
       if (patch.smtp?.pass) {
         await this.upsertCredOn(tx, ctx, kp, id, "smtp", patch.smtp.pass, mergedSmtp?.meta ?? metaOf(patch.smtp),
           { row: "already-there", signedOutAt: signedOutBefore });
@@ -2162,7 +2167,10 @@ export class MailboxService {
     // @returns the `change_log` seq this removal emitted, or null when it closed no appointment.
     //   The route echoes it as `X-Sync-Seq` — see the close below.
     /* The Google grant to end once this commits: read inside the transaction, before its row goes. */
-    let googleGrant: { secretEnc: string; keyVersion: number } | null = null;
+    let googleGrant: {
+      secretEnc: string; keyVersion: number; accountId: string; mailboxId: string;
+      transport: "imap"; meta: unknown;
+    } | null = null;
     const out = await asTx(ctx).transaction(async (tx) => {
       /* ── THE ERASURE FENCE, FIRST IN THE TRANSACTION ────────────────────────────────────
        *
@@ -2301,7 +2309,7 @@ export class MailboxService {
     });
     if (googleGrant !== null && opts.revokeGoogle) {
       // After the commit, once, best effort: the removal stands whatever Google answers.
-      const grant: { secretEnc: string; keyVersion: number } = googleGrant;
+      const grant = googleGrant;
       try {
         await opts.revokeGoogle(await decryptCredential(this.requireKeyProvider(), grant));
       } catch {
@@ -2318,10 +2326,14 @@ export class MailboxService {
    */
   private async googleGrantOn(
     tx: unknown, ctx: ServiceContext, mailboxId: string, address: string,
-  ): Promise<{ secretEnc: string; keyVersion: number } | null> {
+  ): Promise<{
+    secretEnc: string; keyVersion: number; accountId: string; mailboxId: string;
+    transport: "imap"; meta: unknown;
+  } | null> {
     const t = tx as Tx;
     const [cred] = await t.select({
-      secretEnc: mailboxCredentials.secretEnc, keyVersion: mailboxCredentials.keyVersion, meta: mailboxCredentials.meta,
+      secretEnc: mailboxCredentials.secretEnc, keyVersion: mailboxCredentials.keyVersion,
+      accountId: mailboxCredentials.accountId, meta: mailboxCredentials.meta,
     }).from(mailboxCredentials)
       .where(and(eq(mailboxCredentials.mailboxId, mailboxId), eq(mailboxCredentials.transport, "imap")))
       .limit(1);
@@ -2336,7 +2348,10 @@ export class MailboxService {
     const shared = calendars.some(({ addresses }) =>
       !Array.isArray(addresses) || addresses.length === 0
       || addresses.some((a) => typeof a === "string" && a.trim().toLowerCase() === mine));
-    return shared ? null : { secretEnc: cred.secretEnc, keyVersion: cred.keyVersion };
+    return shared ? null : {
+      secretEnc: cred.secretEnc, keyVersion: cred.keyVersion, accountId: cred.accountId,
+      mailboxId, transport: "imap", meta: cred.meta,
+    };
   }
 
   /** Returns whether the request queued an ordinary check for a read-only mailbox. */
@@ -3271,30 +3286,24 @@ export class MailboxService {
        sign-out fence's reason verbatim — a password for a mailbox that is gone is not brought
        into memory as ciphertext. */
     await fenceErasedMailboxOnly(tx, dialect(ctx.db), mailboxId);
-    const { ciphertext, keyVersion } = await kp.encrypt(pass);
-    const meta = Object.keys(metaIn).length > 0 ? metaIn : undefined;
+    // Serialize with credential writers (including token rotation) and authenticate the exact
+    // merged coordinates that this transaction writes. A password-only patch carries none.
+    const [previous] = origin.row === "minted-here" ? [] : await dialect(ctx.db).forUpdate(
+      tx.select({ meta: mailboxCredentials.meta }).from(mailboxCredentials).where(and(
+        eq(mailboxCredentials.mailboxId, mailboxId), eq(mailboxCredentials.transport, transport),
+      )),
+    );
+    const meta = { ...((previous?.meta ?? {}) as Record<string, unknown>), ...metaIn };
+    const { ciphertext, keyVersion } = await kp.encrypt(pass, mailboxCredentialAssociatedData({
+      accountId: ctx.accountId, mailboxId, transport, meta,
+    }));
     const now = ctx.now();
     await tx.insert(mailboxCredentials).values({
       mailboxId, accountId: ctx.accountId, transport, secretEnc: ciphertext, keyVersion,
-      ...(meta ? { meta } : {}), updatedAt: now,
+      meta, updatedAt: now,
     }).onConflictDoUpdate({
       target: [mailboxCredentials.mailboxId, mailboxCredentials.transport],
-      set: {
-        secretEnc: ciphertext, keyVersion, updatedAt: now,
-        // MERGED, not replaced. This assigned `meta` wholesale, so a partial patch DESTROYED the
-        // stored fields it did not mention: `PATCH {imap:{pass, host}}` left a row whose port,
-        // user and TLS mode were gone, and `loadMailboxCreds` handed the worker a config that had
-        // never been tried — a mailbox that was working before somebody corrected its hostname. A
-        // SHALLOW merge, patch's fields winning; in SQL rather than read-modify-write, because
-        // this runs inside the transaction already holding the row lock. THROUGH THE SEAM, and
-        // this was the defect: the server's `||` is the merge and on the device store `||` is
-        // string CONCATENATION — the same spelling would have written two JSON documents stuck
-        // end to end, a row that parses as nothing, with no error at the write. A NULL meta reads
-        // as `{}` inside the member.
-        ...(meta
-          ? { meta: dialect(ctx.db).jsonMergeShallow(mailboxCredentials.meta, sql`${JSON.stringify(meta)}`) }
-          : {}),
-      },
+      set: { secretEnc: ciphertext, keyVersion, updatedAt: now, meta },
     });
   }
 
