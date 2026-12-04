@@ -238,11 +238,13 @@ async function bootPhone(o: {
   file: string;
   machineName?: string;
   lines?: Line[];
+  leaseStaleAfterMs?: number;
 }): Promise<Phone> {
   const lines = o.lines ?? [];
   const seam = dialectSeam(nodeExecutor(o.file));
   const engine = await startPhoneEngine({
     exec: seam.exec,
+    leaseStaleAfterMs: o.leaseStaleAfterMs,
     imap: {
       host: HOST, port: PORT, secure: false,
       auth: { user: o.user, pass: "test" },
@@ -681,6 +683,8 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone's own claim, on a real ser
     const user = `pre2-residue-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
     const phone = await bootPhone({
+      // A quarter-window renewal falls within the real poll ladder observed here.
+      leaseStaleAfterMs: 2 * 60_000,
       user, installId, file: join(storeDir(), "engine.db"), machineName: "the measured phone",
     });
     const mailboxId = seedMailboxId(phone);
@@ -892,6 +896,8 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone's own claim, consented thr
     const user = `p018-door-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
     const phone = await bootPhone({
+      // A quarter-window renewal falls within the real poll ladder observed here.
+      leaseStaleAfterMs: 2 * 60_000,
       user, installId, file: join(storeDir(), "engine.db"), machineName: "the measured phone",
     });
     const mailboxId = seedMailboxId(phone);

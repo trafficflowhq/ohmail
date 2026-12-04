@@ -2170,8 +2170,8 @@ export const drafts = pgTable("drafts", {
   // Mail 0179 — how many files the appointment carries (`scheduled_send_files`); 0 for a schedule
   // without files. After an ending without delivery it stays as the mark that the files were not kept.
   sendFiles: integer("send_files").notNull().default(0),
-  replyAlternate: jsonb("reply_alternate").$type<DraftReplyAlternate>(),
   forwardSources: jsonb("forward_sources").$type<DraftForwardSource[]>(),
+  replyAlternate: jsonb("reply_alternate").$type<DraftReplyAlternate>(),
   attachmentNames: jsonb("attachment_names").$type<string[]>(),
 }, (t) => ({
   ixIdAccount: uniqueIndex("drafts_id_account_uq").on(t.id, t.accountId),

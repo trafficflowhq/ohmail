@@ -1853,8 +1853,8 @@ export const drafts = sqliteTable("drafts", {
   forwardParts: text("forward_parts", { mode: "json" }).$type<string[]>(),
   // Mail 0179, appended last — see `schema-mail.ts`.
   sendFiles: integer("send_files").notNull().default(0),
-  replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   forwardSources: text("forward_sources", { mode: "json" }).$type<DraftForwardSource[]>(),
+  replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   attachmentNames: text("attachment_names", { mode: "json" }).$type<string[]>(),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),

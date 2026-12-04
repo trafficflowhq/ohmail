@@ -1,6 +1,7 @@
 //! Native calendar-file opening. The webview receives bounded text, never a filesystem path.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -20,22 +21,53 @@ fn text_of(path: &Path) -> Option<String> {
     if !is_calendar_path(path) {
         return None;
     }
-    let meta = fs::metadata(path).ok()?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Inspect the selection itself if it is a reparse point.
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path).ok()?;
+    let meta = file.metadata().ok()?;
     if !meta.is_file() {
         return Some(String::new());
     }
     if meta.len() > MAX_BYTES {
-        return Some("x".repeat(MAX_BYTES as usize + 1));
+        return Some(too_large());
     }
-    Some(fs::read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default())
+    let mut bytes = Vec::new();
+    if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err() {
+        return Some(String::new());
+    }
+    if bytes.len() as u64 > MAX_BYTES {
+        return Some(too_large());
+    }
+    Some(String::from_utf8(bytes).unwrap_or_default())
 }
 
-pub(crate) fn path_of_arg(raw: &str) -> Option<PathBuf> {
-    if raw.starts_with("file://") {
-        tauri::Url::parse(raw).ok()?.to_file_path().ok()
-    } else {
-        Some(PathBuf::from(raw))
+fn too_large() -> String {
+    "x".repeat(MAX_BYTES as usize + 1)
+}
+
+fn path_of_arg(raw: &str) -> Option<PathBuf> {
+    let path = Path::new(raw);
+    if path.is_relative() {
+        if let Ok(url) = tauri::Url::parse(raw) {
+            if url.scheme() != "file" {
+                return None;
+            }
+            return url.to_file_path().ok();
+        }
     }
+    Some(path.to_path_buf())
 }
 
 pub(crate) fn announce_path<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
@@ -58,7 +90,7 @@ fn announce_text<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: String) {
         held.push(text.clone());
         held.truncate(4);
     }
-    let _ = app.emit(EVENT, serde_json::json!({ "text": text }));
+    let _ = app.emit_to("main", EVENT, serde_json::json!({ "text": text }));
 }
 
 pub(crate) fn settle_startup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -69,7 +101,7 @@ pub(crate) fn settle_startup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-pub(crate) fn calendar_paths<I, S>(args: I) -> Vec<PathBuf>
+fn calendar_paths<I, S>(args: I) -> Vec<PathBuf>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
@@ -80,7 +112,7 @@ where
         .collect()
 }
 
-pub(crate) fn claim(pending: &Pending) -> Option<String> {
+fn claim(pending: &Pending) -> Option<String> {
     pending.0.lock().ok()?.pop()
 }
 
@@ -102,7 +134,7 @@ mod tests {
 
     #[test]
     fn startup_and_single_instance_arguments_route_only_calendar_files() {
-        let paths = calendar_paths(["ohmail", "meeting.ics", "notes.txt", "other.ICAL"]);
+        let paths = calendar_paths(["ohmail", "meeting.ics", "notes.txt", "other.ICAL", "ohmail:meeting.ics"]);
         assert_eq!(paths, vec![PathBuf::from("meeting.ics"), PathBuf::from("other.ICAL")]);
     }
 }
