@@ -107,6 +107,36 @@ const openAll = () => {
 };
 
 describe("Calendar accounts", () => {
+  it("scrolls the account named by a sign-in notice into view", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const w = mirror(SAID);
+    for (const [id, label] of [
+      ["conn-1", "Studio account"],
+      ["conn-2", "Home"],
+      ["conn-3", "Away"],
+    ] as const)
+      w.put(
+        "calendar_connection",
+        id,
+        connectionRecord({
+          id,
+          label,
+          createdAt:
+            id === "conn-1" ? UPDATED : new Date(Date.UTC(2026, 10, Number(id.slice(-1)), 8)).toISOString(),
+        }),
+      );
+    w.put("calendar", "cal-1", calendarRecord());
+    mountFrame(
+      "#/cal/calendars/calaccounts?account=conn-3",
+      w,
+      setupPort(async () => []),
+    );
+    await act(async () => undefined);
+    await act(async () => undefined);
+    expect(scroll).toHaveBeenCalled();
+  });
+
   for (const port of [NONE, SHUT] as const) {
     it(`draws no control where ${port === NONE ? "the host hands in no port" : "every door is none"}`, async () => {
       mountPane("accounts", port);
