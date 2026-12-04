@@ -143,7 +143,7 @@ ohmail also has a second look, mono: tiling and keyboard-first, in a choice of c
 
 ## Works with your mailbox
 
-Gmail, iCloud, Fastmail, Microsoft 365 and any IMAP server. [Gmail](docs/connect-gmail.md) connects with an app password. Microsoft 365 connects as described below. On the desktop it connects through a [local mail gateway](docs/local-mail-gateway.md).
+Gmail, iCloud, Fastmail, Microsoft 365 and any IMAP server. [Gmail](docs/connect-gmail.md) and [iCloud](docs/connect-icloud.md) connect with an app password. Microsoft 365 connects as described below. On the desktop it connects through a [local mail gateway](docs/local-mail-gateway.md).
 
 \* Microsoft 365 connects with your Microsoft sign-in on ohmail Cloud and on self-hosted servers set up for it.
 

@@ -41,17 +41,8 @@ import { useAwaySummary } from "../settings/away/summary.js";
 import { useHelpSummary } from "../settings/help/summary.js";
 import { useRulesSummary } from "../settings/rules/summary.js";
 import { rememberSettingsMenu } from "../settings/menu.js";
-import { lazyView } from "../frame/lazy-view.js";
+import { SettingsList, SettingsReading } from "../settings/lazy-place.js";
 import { settingsPlaceWith, type SettingsAbove } from "../settings/place-with.js";
-
-export const SettingsList = lazyView(() =>
-  import(/* webpackChunkName: "mail-settings-menu" */ "../settings/place.js").then(({ SettingsList }) => ({
-    default: SettingsList,
-  })),
-);
-export const SettingsReading = lazyView(() =>
-  import("../settings/SettingsReading.js").then(({ SettingsReading }) => ({ default: SettingsReading })),
-);
 
 export function preloadMailSettings(): void {
   void SettingsList.preload().catch(() => {});

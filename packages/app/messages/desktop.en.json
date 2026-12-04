@@ -368,7 +368,7 @@
     "mailboxWhyOrganizes": "The mailbox this copy of ohmail organizes.",
     "mailboxWhyReadsNamed": "The mailbox this copy of ohmail reads. {name} organizes it.",
     "mailboxWhyReads": "The mailbox this copy of ohmail reads. Another ohmail organizer organizes it.",
-    "mailboxWhyReadsNobody": "The mailbox this copy of ohmail reads. Nothing organizes it now — Settings → Mailboxes has the button to organize it here.",
+    "mailboxWhyReadsNobody": "This copy of ohmail reads the mailbox. Nobody organizes it yet. To organize it here, choose Run setup under Settings → Mailboxes.",
     "paneLabel": "Desktop",
     "installConnectedThrough": "Connected through",
     "doorCloudWhy": "A hosted ohmail account. The organizing happens on our servers and this app keeps a copy.",

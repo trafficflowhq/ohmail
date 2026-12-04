@@ -130,11 +130,10 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
     // A NEW site reds here. That is the whole point of the file: the failure message names the
     // new path, and whoever wrote it has to decide which of the classes it is in. The arm below
     // plants one and drives it through this same matcher, so the pin is evidence.
-    expect(found).toEqual([...CONSULTS, ...INTENTIONAL, CUTLINE].sort());
+    expect(found).toEqual([...CONSULTS, ...INTENTIONAL].sort());
     const cutline = FILES.find((f) => f.path === CUTLINE)!;
-    const matches = cutline.text.split("\n").filter((line) => OWN_ADDRESS_IN_THREAD.test(line));
-    expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatch(/\.from_address\) in \(\$\{candidates\}\)/);
+    expect(cutline.text).toMatch(/select distinct lower\(mc\.from_address\) as sender/);
+    expect(cutline.text).toMatch(/select sender from activity where sender in \(\$\{candidates\}\)/);
   });
 
   /**
@@ -250,9 +249,13 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
       // `ohbox-tidy` and `rule-retro` reached it directly until LEARN-023; they now reach it
       // through the one engagement question, which applies it for all three passes.
       "packages/db/src/we-answered.ts",
+      "packages/services/src/drafting-service.ts",
       "packages/services/src/dto/materialize.ts",
     ]);
-  });
+
+    const drafting = FILES.find((f) => f.path === "packages/services/src/drafting-service.ts")!.text;
+    expect(drafting).toMatch(/const autoReply = autoReplyByUsWhere\(/);
+    expect(drafting).toMatch(/writtenByOwner: and\(exists\(sentCopy\), not\(autoReply\)\)/);  });
 
   /**
    * THE DELIVERY ARM EXISTS AT ALL — the HIGH this pass answers.

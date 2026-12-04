@@ -6,6 +6,7 @@ import { waitFor, within } from "@testing-library/react";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { DesktopGate } from "../src/DesktopGate.js";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 import de from "../../webapp/messages/de.json";
@@ -105,7 +106,8 @@ async function mount(
   root = createRoot(hostEl);
   await act(async () => {
     root!.render(h(IntlProvider, {
-      locale, messages: (locale === "de" ? de : en) as never, timeZone: "UTC", children: node,
+      locale, messages: (locale === "de" ? de : en) as never, timeZone: "UTC",
+      children: h(TextProvider, { locale, messages: locale === "de" ? de : en, timeZone: "UTC", children: node }),
     }));
   });
   // The Screener pane reads its stored preference in an effect; the text belongs after it.

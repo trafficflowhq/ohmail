@@ -368,7 +368,7 @@
     "mailboxWhyOrganizes": "Das Postfach, das diese ohmail-Installation organisiert.",
     "mailboxWhyReadsNamed": "Das Postfach, das diese ohmail-Installation liest. Organisiert wird es von {name}.",
     "mailboxWhyReads": "Das Postfach, das diese ohmail-Installation liest. Organisiert wird es von einem anderen ohmail-Organizer.",
-    "mailboxWhyReadsNobody": "Das Postfach, das diese ohmail-Installation liest. Gerade organisiert es niemand; unter Einstellungen → Postfächer gibt es den Button, um es hier zu organisieren.",
+    "mailboxWhyReadsNobody": "Diese ohmail-Installation liest das Postfach. Gerade organisiert es niemand. Wähle unter Einstellungen → Postfächer die Option Einrichtung starten, um es hier zu organisieren.",
     "paneLabel": "Desktop",
     "installConnectedThrough": "Verbunden über",
     "doorCloudWhy": "Ein gehosteter ohmail-Account. Das Organisieren passiert auf unseren Servern, und diese App hält eine Kopie.",

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import {
   ISO, act, answerSyncWith, goTo, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
@@ -11,6 +11,7 @@ import * as entry from "./fixtures/cloud-confirm-shell";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { HttpAdapter, MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { bootCacheKey } from "@ohmail/app-logic/session/boot-cache";
@@ -19,6 +20,11 @@ import { usePartitionOf, type PartitionInput } from "@ohmail/app-logic/consent/p
 import { CLOUD_CONSENT } from "../app/(product)/mailbox/consent-over-api";
 import { CONSENT_BOOT_SCOPE, useConsentState, type ConsentTransport } from "@ohmail/app-logic/consent/consent-state";
 import { DEMO_STORAGE_OWNER, resetStorageOwnerForTest, setDemoStorage, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
+
+beforeAll(async () => {
+  await entry.warmCloudShell();
+  await import("./_mail-shell.js");
+});
 
 /**
  * BOOT PRESENTS THE CURRENT STATE, NOT THE RAW PILES — the reload-resurrection guard.
@@ -491,8 +497,11 @@ describe("the remembered own addresses are the mount's mirror's account's", () =
         await entry.act(async () => {
           root!.render(React.createElement(NextIntlClientProvider, {
             locale: "en", messages: entry.messages, timeZone: "UTC", now: new Date(entry.ISO),
-            children: React.createElement(ThemeProvider as never, { storageKey: null } as never,
-              React.createElement(ToastHost as never, null, React.createElement(CloudShell as never, { demo: false, drawMail: "wait" } as never))),
+            children: React.createElement(TextProvider, {
+              locale: "en", messages: entry.messages, timeZone: "UTC",
+              children: React.createElement(ThemeProvider as never, { storageKey: null } as never,
+                React.createElement(ToastHost as never, null, React.createElement(CloudShell as never, { demo: false, drawMail: "wait" } as never))),
+            }),
           } as never));
         });
         return container;

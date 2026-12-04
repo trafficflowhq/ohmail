@@ -2,6 +2,7 @@
 import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { afterEach, describe, expect, it } from "vitest";
 import { launchRefused } from "@trafficflow/services/mail";
 
@@ -86,17 +87,27 @@ const button = (el: HTMLElement, label: string): HTMLButtonElement => {
 const count = (el: HTMLElement, href: string): number =>
   [...el.querySelectorAll("a")].filter((a) => a.getAttribute("href") === href).length;
 
-async function gmailDoor(locale: "en" | "de" = "en"): Promise<HTMLElement> {
+async function mountDoor(locale: "en" | "de" = "en"): Promise<HTMLElement> {
   const { DoorChooser } = await import("../src/DoorChooser.js");
   mount = document.createElement("div");
   document.body.append(mount);
   root = createRoot(mount);
+  const messages = locale === "de" ? de : en;
+  const timeZone = "Europe/Zurich";
   await act(async () => {
     root!.render(h(NextIntlClientProvider, {
-      locale, messages: (locale === "de" ? de : en) as never, timeZone: "Europe/Zurich",
-      children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+      locale, messages, timeZone,
+      children: h(TextProvider, {
+        locale, messages, timeZone,
+        children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+      }),
     }));
   });
+  return mount;
+}
+
+async function gmailDoor(locale: "en" | "de" = "en"): Promise<HTMLElement> {
+  await mountDoor(locale);
   await act(async () => { button(mount!, "Gmail").click(); });
   await set(mount, "door-address", "mila@gmail.test");
   await set(mount, "door-password", "the-google-password");
@@ -195,16 +206,7 @@ describe("the desktop's own-server door and a server on this computer with its o
 
   it("names the fingerprint unticked, and the tick's press claims it on both blocks", async () => {
     const claimed = bridgeShell();
-    const { DoorChooser } = await import("../src/DoorChooser.js");
-    mount = document.createElement("div");
-    document.body.append(mount);
-    root = createRoot(mount);
-    await act(async () => {
-      root!.render(h(NextIntlClientProvider, {
-        locale: "en", messages: en as never, timeZone: "Europe/Zurich",
-        children: h(DoorChooser, { start: "local", onEntered: () => {} }),
-      }));
-    });
+    await mountDoor();
     await act(async () => { button(mount!, en.providerPicker.otherLabel).click(); });
     await set(mount, "door-address", "mila@bridge.test");
     await set(mount, "door-password", "the-bridge-password");

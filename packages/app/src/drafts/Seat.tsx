@@ -7,7 +7,6 @@ import { scheduleLabel, stampOver } from "@ohmail/app-logic/text/format";
 import { useDraftSendLists } from "@ohmail/app-logic/writing/composer-lists";
 import { detachedComposeEditors } from "@ohmail/app-logic/writing/compose";
 import { useWindowHost } from "../frame/windows.js";
-import { useWritingIfMounted } from "../write/above.js";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
 import { unresolvedSendRows } from "@ohmail/app-logic/writing/send-lock";
@@ -23,7 +22,6 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
   const focusComposer = useWindowHost()?.focusComposer;
   const { state } = useMailState();
   const { commands, host, route } = useFrame();
-  const writing = useWritingIfMounted();
   const owner = host.session.scope;
   const press = useRef(0);
   useEffect(
@@ -57,7 +55,6 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
           commands.go({ place: "drafts", open: d.id });
           return;
         }
-        if (writing?.replyTo === d.inReplyToMessageId) return;
       }
       if (!focusComposer || owner === null) {
         composer.openDraft(d);

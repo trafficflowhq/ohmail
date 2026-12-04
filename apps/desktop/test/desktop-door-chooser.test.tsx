@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 import { personalAt, fixturePassword } from "../../../test/support/fixture-credentials.js";
@@ -257,7 +258,10 @@ describe("the door chooser", () => {
         h(
           NextIntlClientProvider,
           { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
-          h(DoorChooser, { start, onEntered: () => {}, operatorCaFile, cloudAction }),
+          h(TextProvider, {
+            locale: "en", messages: en, timeZone: "Europe/Zurich",
+            children: h(DoorChooser, { start, onEntered: () => {}, operatorCaFile, cloudAction }),
+          }),
         ),
       );
     });

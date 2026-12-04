@@ -206,6 +206,14 @@ const PINNED: Record<string, { calls: number; why: string }> = {
       + "the shell hands in: when a MAILBOX last synced, and the day a standing fact became true. Neither is a "
       + "message's date.",
   },
+  "packages/app/src/mail/ground/AskingSends.tsx": {
+    calls: 1,
+    why: "The date and time a pending outgoing send was queued.",
+  },
+  "packages/app/src/write/status/Status.tsx": {
+    calls: 1,
+    why: "The time the composer confirmed that the message went out.",
+  },
   "packages/ui/src/primitives/DatePicker.tsx": {
     calls: 3,
     why: "The picker's own month and weekday NAMES for a calendar grid — a date being chosen, "

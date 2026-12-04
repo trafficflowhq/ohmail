@@ -74,7 +74,8 @@ function useFolderRail(props: FolderRailProps) {
   const rail = useText("rail");
   /* Whether the group and All folders stand open is the person's, kept on this device across reloads. */
   const [shown, setShown] = usePersistedFlag(UI_KEYS.foldersOpen, true);
-  const branches = useFolderBranches(scope, open, visitId);
+  const byKey = useMemo(() => new Map(folders.map((f) => [shelfKeyOf(f), f] as const)), [folders]);
+  const branches = useFolderBranches(scope, open, visitId, byKey);
   /* Few folders: every one stands as its tree, with no shelf and no line to show the rest. */
   const whole = useMemo(() => listsEveryFolder(folders), [folders]);
   const all = whole || branches.has(ALL_FOLDERS_KEY);
@@ -95,7 +96,6 @@ function useFolderRail(props: FolderRailProps) {
   });
   const { mayEdit } = edits;
   const counts = useMemo(() => folderUnreadCounts(messages), [messages]);
-  const byKey = useMemo(() => new Map(folders.map((f) => [shelfKeyOf(f), f] as const)), [folders]);
   const shelfed = shelfInPlace(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
   const canFind = useMemo(() => hasManyFolderRoots(folders), [folders]);
   const query = canFind ? find.trim() : "";

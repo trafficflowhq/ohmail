@@ -10,7 +10,7 @@
  */
 import { EngineCalendar } from "./engine/calendar.js";
 import type { EngineOptions } from "./engine/options.js";
-import { scheduleSentReplyCheck } from "./sent-reply-clock.js";
+import { scheduleEngineWake } from "./engine-wake.js";
 
 /**
  * The delta-sync engine (brief §4 — the load-bearing abstraction):
@@ -24,7 +24,7 @@ import { scheduleSentReplyCheck } from "./sent-reply-clock.js";
  */
 export class OhmailEngine extends EngineCalendar {
   constructor(opts: EngineOptions) {
-    super(opts, opts.scheduleSentReplyCheck ?? scheduleSentReplyCheck);
+    super(opts, scheduleEngineWake);
   }
 }
 

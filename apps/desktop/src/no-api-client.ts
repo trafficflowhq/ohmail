@@ -660,6 +660,7 @@ export interface SeedReviewWire {
     }>;
     scannedMessages: number;
     truncated: boolean;
+    readAt?: string;
 }
 
 /**

@@ -1,8 +1,8 @@
 /**
  * Three Postgres-only modules leave the phone's engine through `WORKSPACE_MODULE_SUBSTITUTES` in
  * `apps/sidecar/src/phone/aliases.js`: `/health`'s schema markers, the Postgres dialect and the
- * `/events` stream every local composition switches off. The folder-ops singleton left by being
- * deleted. This file reads all four out of the artifact, then drives the twins through a bundle
+ * `/events` stream every local composition switches off. The embedded phone also omits the
+ * desktop's folder mutation binding. This file checks all four, then drives the twins through a bundle
  * built under the same table: a device store answers as it does today, and a Postgres-branded
  * handle is refused BY NAME, never answered with an empty census.
  */
@@ -57,6 +57,7 @@ describe("the artifact carries none of them", () => {
        that none of its code is in the artifact. */
     const out = Object.values(metafile.outputs as Record<string, { inputs: Record<string, { bytesInOutput: number }> }>)[0]!.inputs;
     const folderOps = Object.entries(out).filter(([p]) => FOLDER_OPS.test(p));
+    expect(inputs).toContain("apps/sidecar/src/phone/folder-ops.ts");
     expect(folderOps.every(([, v]) => v.bytesInOutput < 64), JSON.stringify(folderOps)).toBe(true);
   }, 120_000);
 });

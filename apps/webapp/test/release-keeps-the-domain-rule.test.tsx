@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
 import * as React from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import {
   MemoryMirrorStore,
   consentIndex,
@@ -170,7 +171,8 @@ async function mount(
 
   window.location.hash = `#/${place}`;
   const shell = await mountCloudShell(locale === "en" ? undefined : (child) => h(NextIntlClientProvider, {
-    locale, messages: de, timeZone: "UTC", now: new Date(ISO), children: child,
+    locale, messages: de, timeZone: "UTC", now: new Date(ISO),
+    children: h(TextProvider, { locale, messages: de, timeZone: "UTC", children: child }),
   }));
   await tick(3000);
   const frame = within(shell);
@@ -335,7 +337,10 @@ describe("Not spam → back to Waiting", () => {
         release: { messageIds: ["p1"], from: SPAM, to: "ohmail/Screener" },
       },
     }]);
-    expect(moves(s.writes)).toEqual([move("p1", "ohmail/Screener", true)]);
+    expect(moves(s.writes)).toEqual([]);
+    expect(s.mail.get("p1")?.folder).toBe("ohmail/Screener");
+    expect(s.mail.get("o1")?.folder).toBe(SPAM);
+    expect(s.standing.get("r-own")?.destination).toBe("ohmail/Screener");
   });
 
   it("the German catalogue says the refusal too", async () => {

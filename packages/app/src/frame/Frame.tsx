@@ -66,7 +66,7 @@ import {
 } from "./product.js";
 import { calendarDraftHomeOf, routeSpot, useKeptReader, useRouteMemory } from "./route-memory.js";
 import { fragmentOf } from "./route.js";
-import { CalendarFileChooser, useCalendarFileOpen } from "../calendar/calendar-file-open.js";
+import { CalendarFileChooser, useCalendarFileOpen } from "./calendar-file-open.js";
 import { HOME, noticePlaceAt, useFrameAddress } from "./frame-address.js";
 import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { SERVER_SEARCH_SORTS } from "@ohmail/client-engine";
+import { SEARCH_SORTS } from "@ohmail/app-logic/search";
 import { Copy } from "../copy";
 import type { SearchOrder } from "../state/search-facets";
 import { useTheme } from "../theme";
@@ -17,7 +17,7 @@ export function SearchSort({ order, onOrder, emptyWords = false }: {
   const t = useTheme();
   const paper = t.mail ? mailColors(t) : null;
   const [open, setOpen] = useState(false);
-  const options = emptyWords ? (["relevance", "date_desc"] as const) : SERVER_SEARCH_SORTS;
+  const options = emptyWords ? (["relevance", "date_desc"] as const) : SEARCH_SORTS;
   return (
     <>
       <Tap accessibilityRole="button" accessibilityLabel={Copy.searchSortLabel} accessibilityHint={Copy.searchSortedBy(Copy[`searchSort_${order}`])}

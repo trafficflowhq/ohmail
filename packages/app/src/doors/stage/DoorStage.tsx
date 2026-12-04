@@ -14,7 +14,7 @@ import { layoutPlan } from "../../frame/layout-plan.js";
 import { attributesOf, ROOT_ATTRIBUTES } from "../../frame/root-attributes.js";
 import type { HostLanguage } from "../../host/device.js";
 import { PageCorner } from "@ohmail/ui/base";
-import { LanguageSwitch } from "../../language-switch.js";
+import { LanguageSwitch } from "../../text/language-switch.js";
 /* The names both designs define, declared again under `.oh-root` with the new design's values: a door's page is an
    `.oh-root` on a document that loads today's tokens too, and stands in no frame that would bring this sheet. */
 import "../../frame/seam.generated.css";

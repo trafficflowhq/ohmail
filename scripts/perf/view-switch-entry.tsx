@@ -20,6 +20,7 @@ import { EngineProvider } from "../../apps/webapp/app/shell/engine";
 import { setActiveCatalog } from "../../apps/webapp/app/shell/locale";
 import { resetUiVitalsForTest, takeUiVitals } from "@ohmail/app-logic/session/ui-vitals";
 import { ThemeProvider, ToastHost } from "../../packages/ui/src/index";
+import { TextProvider } from "../../packages/app/src/text/index";
 import { localStorageDoor } from "../../packages/client-engine/src/durable";
 import { OhmailEngine } from "../../packages/client-engine/src/index";
 import { FixturesAdapter } from "../../packages/testing/src/adapters/fixtures-adapter";
@@ -208,13 +209,15 @@ const engine = new OhmailEngine({
 document.body.className = "mo-canvas app-body";
 createRoot(document.getElementById("root")!).render(
   <IntlProvider locale="en" messages={en as never} timeZone="UTC" now={new Date("2026-08-02T09:00:00.000Z")}>
-    <ThemeProvider storageKey="ohmail.theme" faces={true} storage={THEME_DOOR}>
-      <ToastHost>
-        <EngineProvider demo={DEMO} engine={engine}>
-          <DemoFrame says={SAYS} />
-        </EngineProvider>
-      </ToastHost>
-    </ThemeProvider>
+    <TextProvider locale="en" messages={en} timeZone="UTC">
+      <ThemeProvider storageKey="ohmail.theme" faces={true} storage={THEME_DOOR}>
+        <ToastHost>
+          <EngineProvider demo={DEMO} engine={engine}>
+            <DemoFrame says={SAYS} />
+          </EngineProvider>
+        </ToastHost>
+      </ThemeProvider>
+    </TextProvider>
   </IntlProvider>,
 );
 (window as unknown as { __harness: unknown }).__harness = { engine, vitals: takeUiVitals, resetVitals: resetUiVitalsForTest };

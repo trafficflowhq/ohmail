@@ -559,10 +559,10 @@ export function sendUnsettledFromLastSession(
    */
   if (unverifiedSendIntents(lane, owner).some((i) => intentNamesLatched(i, latch))) return false;
 
-  /* The lane's records. This read sweeps aged records on EVERY lane, so it keeps whatever is still
-     owed an ending (see `SendLockOwed`): before the outbox is read, that is every record. */
+  /* An engine can hand off a late result before the composer processes it. Reading the hold must
+     leave the stored claim available to the pending settlement, including after the age limit. */
   const settled = standing.settled;
-  const rows = allSendLocks(Date.now(), standing.owed, owner)
+  const rows = allSendLocks(Date.now(), standing.owed, owner, { prune: false })
     // THIS MOUNT'S OWN PRESSES ARE NOT "FROM THE LAST SESSION", and leaving them in was the whole
     // of a measured regression: every record is written by a press, so a rule that reads them all
     // refuses the very resume the record exists for — 23 cases went red saying so, four of them
@@ -3085,7 +3085,7 @@ export function useMailSend(
       if (!live || !composerReady || scanning || (engine.drainsCompleted?.() ?? 0) === 0) return;
       scanning = true;
       try {
-        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current)) {
+        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current, { prune: false })) {
           if (record.lane !== COMPOSE_SEND_KEY || !record.beforeOutbox || ownKeys.current.has(record.key)) continue;
           await recoverComposePress(record.beforeOutbox.composer, async () => {
             if (!live) return;

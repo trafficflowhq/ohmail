@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { parseIcsEvent } from "@ohmail/app-logic/calendar";
-import { calendarFileSeed } from "../src/calendar/calendar-file.js";
+import { calendarFileSeed } from "../src/frame/calendar-file.js";
 import { calendarRecord, connectionRecord, mirror, mountFrame, NONE } from "./calsetup/world.js";
 
 afterEach(cleanup);

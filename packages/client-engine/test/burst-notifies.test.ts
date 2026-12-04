@@ -1,5 +1,5 @@
 import type { EngineMessage, MutationOutcome } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, type SyncChange, type SyncResponse } from "../src/index.js";
 
 /**
@@ -27,7 +27,7 @@ function msg(id: string, i: number): EngineMessage {
   };
 }
 
-async function engineOf(n: number) {
+async function engineOf(n: number, waitForMutation = () => new Promise<void>((resolve) => setTimeout(resolve, 3))) {
   const messages = Array.from({ length: n }, (_, i) => msg(`m${i}`, i));
   let served = false;
   const adapter = {
@@ -39,7 +39,7 @@ async function engineOf(n: number) {
       return { changes: { creates, updates: [], moves: [], deletes: [] }, cursor: `c${seq}`, hasMore: false, serverTime: NOW.toISOString() };
     },
     mutate: async (): Promise<MutationOutcome> => {
-      await new Promise((r) => setTimeout(r, 3));
+      await waitForMutation();
       return { changes: [], seq: null };
     },
   } as never;
@@ -63,6 +63,31 @@ describe("a burst of changes repaints in steps", () => {
     expect(notifies).toBeLessThan(20);
     // The mirror as it stands after the last answer is what the window was last told.
     expect(told).toBe(engine.read().version());
+  });
+
+  it("cancels a gathered repaint when the engine is disposed", async () => {
+    let releaseMutation = () => {};
+    const blocked = new Promise<void>((resolve) => { releaseMutation = resolve; });
+    const engine = await engineOf(6, () => blocked);
+    let notifies = 0;
+    engine.subscribe(() => { notifies += 1; });
+
+    vi.useFakeTimers();
+    const mutations = Promise.all(Array.from({ length: 6 }, (_, i) =>
+      engine.mutate({ kind: "mark_seen", messageIds: [`m${i}`], unread: false })));
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const beforeDispose = notifies;
+      const timersBeforeDispose = vi.getTimerCount();
+      engine.dispose();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(notifies).toBe(beforeDispose);
+      expect(vi.getTimerCount()).toBe(timersBeforeDispose - 1);
+    } finally {
+      releaseMutation();
+      await mutations;
+      vi.useRealTimers();
+    }
   });
 
   it("still tells one change at once", async () => {

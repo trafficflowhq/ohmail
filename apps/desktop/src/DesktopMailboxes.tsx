@@ -1099,7 +1099,6 @@ export function DesktopMailboxes(
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ displayName: next }),
-          deadlineMs: LOCAL_SERVER_CALL_DEADLINE_MS,
         });
         if (!res.ok) throw new Error(await reasonOf(res));
         setNaming(null);

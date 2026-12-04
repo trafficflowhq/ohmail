@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import type { Sql } from "postgres";
 import { accountSettings, folderState, mailboxes, messageBodies, messages, accountPass, writePassProgress } from "@trafficflow/db";
-import { closePooledDbs, makePooledDb } from "@trafficflow/db/cloud";
+import { closePooledDbs, makePooledDb, POOLED_MAX_CONNECTIONS } from "@trafficflow/db/cloud";
 import { runMigrations, ensureSearchExtensions } from "@trafficflow/db/admin";
 import { pgTestUrl, recordPgWire } from "@trafficflow/db/testing";
 import { upsertMessageSearch } from "@trafficflow/core/mail";
@@ -40,7 +41,18 @@ function paramsOf(bind: Buffer): number {
   return bind.readInt16BE(at + 2 + formats * 2);
 }
 
+/** Wait for every connection to finish startup before measuring a warm request. */
+async function warmPool(): Promise<void> {
+  const { $client: pool } = makePooledDb(PG_URL) as unknown as { $client: Sql };
+  const connections = await Promise.allSettled(
+    Array.from({ length: POOLED_MAX_CONNECTIONS }, () => pool.reserve()),
+  );
+  for (const connection of connections) if (connection.status === "fulfilled") connection.value.release();
+  for (const connection of connections) if (connection.status === "rejected") throw connection.reason;
+}
+
 async function onWire<T>(run: () => Promise<T>): Promise<{ value: T; trips: number; statements: number; flushes: Array<{ kinds: string; params: number[] }> }> {
+  await warmPool();
   wire.start();
   const value = await run();
   const r = wire.read();

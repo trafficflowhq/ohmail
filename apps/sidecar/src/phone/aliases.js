@@ -180,6 +180,8 @@ const PACKAGE_MODULE_SUBSTITUTES = {
  * the phone app's census over the built bundle proves the real modules are not in it.
  */
 const WORKSPACE_MODULE_SUBSTITUTES = {
+  /* The desktop's local folder mutations are not composed into the embedded phone. */
+  "apps/sidecar/engine-local-services": { "./local-folder-ops.js": path.join(PHONE, "folder-ops.ts") },
   /* The Postgres schema markers, read only on the probe's Postgres arm (about 83 KB). */
   "packages/api/routes/health": { "./health-markers.js": path.join(PHONE, "health-markers.ts") },
   /* The Postgres dialect; the phone's one store is branded `sqlite` (about 15 KB). */
