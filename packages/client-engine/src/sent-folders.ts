@@ -6,13 +6,17 @@
  * (`SENT_FOLDERS_META`), so a start knows them before the first read lands.
  */
 const recorded = new Map<string, string>();
+let revision = 0;
 
 export function recordedSentFolderOf(mailboxId: string | null | undefined): string | null {
   return mailboxId == null ? null : recorded.get(mailboxId) ?? null;
 }
 
+export const recordedSentFoldersRevision = (): number => revision;
+
 /** Replaces the whole statement. The engine's writer; not exported from the package. */
 export function replaceRecordedSentFolders(next: ReadonlyMap<string, string>): void {
+  revision += 1;
   recorded.clear();
   for (const [id, path] of next) recorded.set(id, path);
 }

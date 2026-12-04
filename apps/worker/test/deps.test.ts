@@ -536,6 +536,8 @@ describe("worker dependency boundary", () => {
       // own query, and a hand-built `within` would test a copy of the bag the defect lived in. The import boundary still holds.
       "list-address-is-not-a-person.test.ts",
       "mailbox-erase-leaves-the-mail-server.imap.pg.test.ts",
+      // The binding test seals through the same service the mailbox's setup uses.
+      "mailbox-secret-binding.pg.test.ts",
       "move-before-the-walk.imap.test.ts",
       "ohbox-unscreened-press.pg.test.ts",
       // The press is `MailboxService.organizeHere` itself: the doorbell it rings beside the takeover

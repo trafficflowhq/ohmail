@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { durableRemove, durableSet, localStorageDoor } from "@ohmail/app-logic/storage/durable";
+import { scopeSuffix, type StorageScope } from "@ohmail/app-logic/storage/scope";
 import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
 import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
@@ -9,10 +10,14 @@ import type { Props } from "./NewEvent.js";
 
 const storage = localStorageDoor("calendar.new-event-draft");
 
+export function newEventDraftKey(scope: StorageScope): string {
+  return `ohmail.ui.calendar.newEventDraft.${scopeSuffix(scope)}`;
+}
+
 export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
   const { route, host } = useFrame();
   const seed = useCalendarDraftSeed();
-  const storageKey = `ohmail.ui.calendar.newEventDraft.${host.session.scope ?? "local"}`;
+  const storageKey = newEventDraftKey(host.session.scope);
   const hydrated = useRef(false);
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
@@ -73,6 +78,6 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
   return { seed, written, setDraft, chosen, choose, recovered };
 }
 
-export function clearNewEventDraft(scope: string | null): void {
-  durableRemove(`ohmail.ui.calendar.newEventDraft.${scope ?? "local"}`, "calendar.draft");
+export function clearNewEventDraft(scope: StorageScope): void {
+  durableRemove(newEventDraftKey(scope), "calendar.draft");
 }

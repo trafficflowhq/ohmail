@@ -49,7 +49,10 @@ describe("a reply draft opens where it can be finished", () => {
     const s = await mountShell("#/drafts", [message("m1")], [replyDraft("d1", "m1", DRAFT_TEXT)]);
     await openListedDraft(s, "d1");
 
-    await waitFor(() => atPlace(s, "ohbox"), "the conversation's view");
+    await waitFor(() => {
+      const route = s.el.querySelector<HTMLElement>('[role="option"][data-id="d1"]');
+      return atPlace(s, "drafts") && route?.getAttribute("aria-selected") === "true";
+    }, "the selected draft in its reading column");
     await waitFor(() => replySurface(s.el) != null, "the reply editor, open on the conversation");
     expect(replySurface(s.el)!.textContent).toContain(DRAFT_TEXT);
     // …and focused, so typing goes on where the draft stopped.

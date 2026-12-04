@@ -115,7 +115,7 @@ describe("the web shell's answers on the managed service", () => {
   it("is the account's own page: a live session under the account's scope, and a browser's device", () => {
     expect(host.session).toEqual({ ...has.session, state: "live", scope: "an-account", mirrorAccount: "an-account", account: "an-account", accountAddress: null, accountDisplayName: null, recover: has.frame.recover, today: NONE });
     expect(host.device).toEqual(BROWSER_DEVICE);
-    expect(host.signals).toEqual(NO_SIGNAL);
+    expect(host.signals).toEqual({ ...NO_SIGNAL, wake: { subscribe: expect.any(Function) } });
     expect(host.engine).toBe(engine);
   });
 
@@ -175,7 +175,7 @@ describe("the web shell's answers on a self-hosted server", () => {
   it("hands on the account's features with Devices and Invites, and is the same page in a browser", () => {
     expect(host.features).toEqual(entries(...THE_ACCOUNT, "devices", "invites"));
     expect(host.device).toEqual(BROWSER_DEVICE);
-    expect(host.signals).toEqual(NO_SIGNAL);
+    expect(host.signals).toEqual({ ...NO_SIGNAL, wake: { subscribe: expect.any(Function) } });
     expect(host.session).toEqual({ ...has.session, state: "live", scope: "an-account", mirrorAccount: "an-account", account: "an-account", accountAddress: null, accountDisplayName: null, recover: has.frame.recover, today: NONE });
     expect(host.reads).toEqual({ mailboxes: has.reads.mailboxes, copyAge: NONE, access: has.reads.access });
   });

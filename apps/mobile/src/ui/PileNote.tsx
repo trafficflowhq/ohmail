@@ -1,5 +1,5 @@
 import { isPileNoteCount, usePileNoteDismissal } from "@ohmail/app-logic/lists/pile-note";
-import { OHBOX_UNSCREENED_MESSAGES_MAX } from "@ohmail/client-engine";
+import { OHBOX_UNSCREENED_MESSAGES_MAX } from "@ohmail/app-logic/screener";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View } from "react-native";

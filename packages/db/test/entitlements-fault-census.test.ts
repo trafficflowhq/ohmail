@@ -65,12 +65,13 @@ describe("every host entitlements client records its failed calls", () => {
   const read = files.map((f) => ({ file: relative(ROOT, f), ...clientCalls(f, readSource(f)) }))
     .filter((r) => r.calls > 0);
 
-  it("finds the five host compositions — a census that finds none measured nothing", () => {
+  it("finds the six compositions — a census that finds none measured nothing", () => {
     expect(read.map((r) => r.file).sort()).toEqual([
       "apps/server/src/deps.ts",
       "apps/worker/src/index.ts",
       "apps/worker/src/proposal-cron.ts",
       "apps/worker/src/reconcile-cron.ts",
+      "apps/worker/src/run-roster-capacity.ts",
       "apps/worker/src/workflow-cron.ts",
     ]);
   });
@@ -86,10 +87,18 @@ describe("every host entitlements client records its failed calls", () => {
   // The CALL in code, comments blanked: a recorder named only in a comment records nothing.
   const callsSharedRecorder = (src: string): boolean => /\bentitlementsFaultRecorder\(/.test(withoutComments(src));
 
-  it("every host composition records through the one shared recorder, never a spelling of its own", () => {
-    const own = read.filter((r) => !callsSharedRecorder(readSource(join(ROOT, r.file))))
+  it("every serving host records through the one shared recorder", () => {
+    const own = read.filter((r) => r.file !== "apps/worker/src/run-roster-capacity.ts" &&
+      !callsSharedRecorder(readSource(join(ROOT, r.file))))
       .map((r) => r.file);
     expect(own, "a second spelling of the row and its log line drifts from the first").toEqual([]);
+    // The read-only roster preflight fails the check when billing cannot be verified.
+    const roster = withoutComments(readSource(join(ROOT, "apps/worker/src/run-roster-capacity.ts")));
+    expect(roster).toMatch(/onCallFault: \(\) => \{ billingUnavailable = true; \}/);
+    expect(roster).toMatch(/await loadRosterCapacity\([\s\S]*?if \(billingUnavailable\) throw/);
+    expect(roster).toContain('accessMode: "read only"');
+    expect(roster).toMatch(/catch \{[\s\S]*?process\.exitCode = 6;/);
+    expect(callsSharedRecorder(roster)).toBe(false);
   });
 
   it("control: a recorder named only in a comment is not a call", () => {

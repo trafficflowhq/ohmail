@@ -112,6 +112,8 @@ const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
     { kind: "not-a-stored-uid", why: "an iCalendar event's UID (RFC 5545) a letter's calendar part names; no IMAP uid" },
   "invitation-reply.ts InvitationReplyInput.uid":
     { kind: "not-a-stored-uid", why: "the iCalendar event's UID a reply echoes; no IMAP uid" },
+  "adapters/drizzle-repo.ts PersistedFolderCursor.scanNextUid":
+    { kind: "epoch-beside-it", with: "uidValidity", why: "the bounded scan can only resume under the same folder epoch" },
   "adapters/drizzle-repo.ts PersistedFolderCursor.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "the folder cursor's own epoch" },
   "adapters/drizzle-repo.ts KnownLocator.uid":
@@ -128,6 +130,8 @@ const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
     { kind: "epoch-beside-it", with: "uidValidity", why: "`resolveMessageFailure`'s site argument" },
   "adapters/imap-types.ts FolderKeys.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "the Junk check's proof keys, compared only under their own epoch" },
+  "adapters/imap-types.ts PersistedFolderCursor.scanNextUid":
+    { kind: "epoch-beside-it", with: "uidValidity", why: "the bounded scan can only resume under the same folder epoch" },
   "adapters/imap-types.ts PersistedFolderCursor.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "checked by the passive skip" },
   "adapters/imap-types.ts KnownEntry.uid":

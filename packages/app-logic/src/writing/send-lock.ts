@@ -484,22 +484,16 @@ export function releaseSendLock(
   return !kept.some((r) => mine(r) && r.v <= SEND_LOCK_FORMAT);
 }
 
-/**
- * Every live claim, oldest first — for a restart's adoption pass. IT SHARES `isLive` WITH `readSendLock`, and that is
- * the point of the helper. This filtered on the age limit ALONE while its sibling exempted unverified locks from it,
- * and it PERSISTS what it filters — so the first caller anybody wrote would, seven days on, delete the one record
- * saying a message may already have been delivered. `unverifiedSendLock` would then answer false, the composer would
- * come back live, and the next press would mint a fresh key. There is no such caller today, which is exactly what
- * makes it worth fixing rather than leaving: an unreachable half of a pair is a trap for whoever reaches it, and this
- * one had a docblock inviting them to.
- */
+/** Live and owed claims, oldest first. Readers can leave expired claims for a subsequent write. */
 export function allSendLocks(
   nowMs: number,
-  /** Which keys may still produce an ending — see {@link SendLockOwed}. An owed record is kept and returned. */
   owed: SendLockOwed,
   owner: StorageScope,
+  { prune = true }: { prune?: boolean } = {},
 ): SendLock[] {
-  const live = dropSendLocks(() => "aged", owed, nowMs, owner);
+  const live = prune
+    ? dropSendLocks(() => "aged", owed, nowMs, owner)
+    : loadOrEmpty(owner).filter((record) => !mayDrop(record, "aged", owed, nowMs));
   // RETURNED, not stored: a record from a later format stays in the jar and stays out of this
   // list, because a caller reading fields off it would be reading a shape this build never wrote.
   return live.filter((r) => r.v <= SEND_LOCK_FORMAT).sort((a, b) => a.at - b.at);

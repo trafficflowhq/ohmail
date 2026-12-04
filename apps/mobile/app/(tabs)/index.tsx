@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
 import { router, useIsFocused, useNavigation } from "expo-router";
-import { OHBOX_UNSCREENED_MESSAGES_MAX } from "@ohmail/client-engine";
+import { OHBOX_UNSCREENED_MESSAGES_MAX } from "@ohmail/app-logic/screener";
 import { Copy } from "../../src/copy";
 import { useTheme } from "../../src/theme";
 import { mailSize } from "../../src/theme/mail";

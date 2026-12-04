@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import type { MailboxDTO } from "../app/api-client";
 import messages from "../messages/en.json";
 import de from "../messages/de.json";
@@ -120,7 +121,10 @@ async function mount(items = [mailbox()], options: { closed?: boolean; locale?: 
   const words = options.locale === "de" ? de : messages;
   window.location.hash = "#/settings/mailboxes";
   const frame = await mountCloudShell(options.locale === "de"
-    ? (shell) => createElement(NextIntlClientProvider, { locale: "de", messages: de, timeZone: "UTC", children: shell })
+    ? (shell) => createElement(NextIntlClientProvider, {
+      locale: "de", messages: de, timeZone: "UTC",
+      children: createElement(TextProvider, { locale: "de", messages: de, timeZone: "UTC", children: shell }),
+    })
     : undefined);
   await tick(3000);
   const pane = within(within(frame).getByRole("region", { name: words.settings.mailboxes }));

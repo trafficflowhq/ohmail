@@ -73,7 +73,6 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail-diagnostics": "the kind word inside a diagnostic file",
   "ohmail-diagnostics:v1:": "the label a diagnostic file's digest is taken under",
   "ohmail-csrf:v1:": "the label the CSRF token is derived under",
-  "ohmail-staff-enroll:v1:": "the label a staff enrolment's signature is taken under",
   "ohmail-api": "the issuer word of a staff assertion",
   "ohmail-cloud": "the prefix of a hosted organizer's install id",
   "ohmail-desktop": "a user-agent word",
@@ -305,11 +304,17 @@ function noticeTagPositions(file: string, raw: string): ReadonlySet<number> {
 
 const SUBSCRIPTION_SETTINGS = "apps/webapp/app/shell/notification-settings.ts";
 const HANDOFF = "packages/api/src/routes/settings-handoff.ts";
+const STAFF_ENROLL = "packages/api/src/routes/admin-staff.ts";
+const GOOGLE_MAIL = "packages/api/src/routes/mail-oauth-google.ts";
+const CALENDAR_FILE_SEND = "apps/desktop/src/main.tsx";
+const CALENDAR_FILE_RECEIVE = "packages/app/src/frame/calendar-file-open.tsx";
 
 /** A protocol field, coordination lock or seal purpose is exempt only at its declaration or wire slot. */
 function protocolPositions(file: string, raw: string): ReadonlySet<number> {
   const positions = new Set<number>();
-  if (file !== NOTICE_PAGE && file !== NOTICE_WORKER && file !== SUBSCRIPTION_SETTINGS && file !== HANDOFF) return positions;
+  if (![NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
+    return positions;
+  }
   const source = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true);
   const mark = (value: ts.Expression | undefined, expected: string): void => {
     if (value && ts.isStringLiteral(value) && value.text === expected) positions.add(value.getStart(source));
@@ -318,14 +323,41 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
     ? { name: "SUBSCRIPTION_LOCK", spelling: "ohmail-wake-subscription", owners: ["locks.request(SUBSCRIPTION_LOCK, operation)"] }
     : file === HANDOFF
       ? { name: "PURPOSE", spelling: "ohmail/settings-handoff/1", owners: ["payload?.purpose !== PURPOSE", "purpose: PURPOSE"] }
-      : undefined;
+      : file === GOOGLE_MAIL
+        ? {
+            name: "RECONNECT_HINT",
+            spelling: "ohmail_google_reconnect",
+            owners: [
+              '`${path}?${RECONNECT_HINT}=${key}`',
+              "url.searchParams.delete(RECONNECT_HINT)",
+              "url.searchParams.get(RECONNECT_HINT)",
+            ],
+          }
+        : undefined;
   const uses: string[] = [];
   let initializer: ts.Expression | undefined;
   const visit = (node: ts.Node): void => {
     if (constant && ts.isIdentifier(node) && node.text === constant.name) {
       const owner = node.parent;
       if (ts.isVariableDeclaration(owner) && owner.name === node) initializer = owner.initializer;
-      else uses.push(owner.getText(source));
+      else uses.push((ts.isTemplateSpan(owner) ? owner.parent : owner).getText(source));
+    }
+    if (file === CALENDAR_FILE_SEND && ts.isNewExpression(node) && node.expression.getText(source) === "CustomEvent") {
+      mark(node.arguments?.[0], "ohmail:calendar-file");
+    }
+    if (file === CALENDAR_FILE_RECEIVE && ts.isCallExpression(node) &&
+        /^(?:globalThis\.addEventListener|globalThis\.removeEventListener)$/.test(node.expression.getText(source))) {
+      mark(node.arguments[0], "ohmail:calendar-file");
+    }
+    if (file === STAFF_ENROLL && ts.isCallExpression(node) && node.expression.getText(source) === "crypto.subtle.sign") {
+      const [algorithm, , data] = node.arguments;
+      if (algorithm && ts.isStringLiteral(algorithm) && algorithm.text === "HMAC" && data &&
+          ts.isCallExpression(data) && data.expression.getText(source) === "new TextEncoder().encode") {
+        const payload = data.arguments[0];
+        if (payload && ts.isTemplateExpression(payload) && payload.head.text === "ohmail-staff-enroll:v2:") {
+          positions.add(payload.getStart(source));
+        }
+      }
     }
     if (file === NOTICE_PAGE && ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken &&
@@ -502,6 +534,20 @@ describe("the registry of stored keys", () => {
     expect(protocolAt(NOTICE_WORKER)).toEqual(["ohmail:notice-open"]);
     expect(protocolAt(SUBSCRIPTION_SETTINGS)).toEqual(["ohmail-wake-subscription"]);
     expect(protocolAt(HANDOFF)).toEqual(["ohmail/settings-handoff/1"]);
+  });
+
+  it.each([
+    [CALENDAR_FILE_SEND, "ohmail:calendar-file", 1],
+    [CALENDAR_FILE_RECEIVE, "ohmail:calendar-file", 2],
+    [STAFF_ENROLL, "ohmail-staff-enroll:v2:", 1],
+    [GOOGLE_MAIL, "ohmail_google_reconnect", 1],
+  ] as const)("distinguishes non-storage uses from storage uses in %s", (file, spelling, count) => {
+    const source = read(file)!;
+    const stored = `localStorage.getItem("${spelling}");`;
+    const matches = candidatesIn(file, source + "\n" + stored).filter((candidate) => candidate.spelling === spelling);
+    expect(matches.filter((candidate) => candidate.protocol)).toHaveLength(count);
+    const findings = unregistered(matches, STORED_KEYS, NOT_STORED, NOT_STORED_HERE);
+    expect(findings).toEqual([`${file}:${source.split("\n").length + 1} ${spelling}`]);
   });
 
   it("the rows are whole: a file each, a reason for a drop, a target that is a row, no words dropped", () => {

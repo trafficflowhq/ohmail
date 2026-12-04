@@ -7,6 +7,7 @@ import * as React from "react";
 import { waitFor, within } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider, createTranslator } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 import de from "../../webapp/messages/de.json";
@@ -82,7 +83,8 @@ async function render(node: React.ReactNode, locale: "en" | "de" = "en"): Promis
   root = createRoot(hostEl);
   await act(async () => {
     root!.render(h(IntlProvider, {
-      locale, messages: (locale === "en" ? en : de) as never, timeZone: "UTC", children: node,
+      locale, messages: (locale === "en" ? en : de) as never, timeZone: "UTC",
+      children: h(TextProvider, { locale, messages: locale === "en" ? en : de, timeZone: "UTC", children: node }),
     }));
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -282,12 +284,15 @@ describe("the window's sync strip says when its server is not fetching new mail"
     await act(async () => {
       root!.render(h(IntlProvider, {
         locale: "en", messages: en as never, timeZone: "UTC", now: NOW,
-        children: h(ManagedServiceContext.Provider, {
-          value: isManagedDoor(status),
-          children: h(EngineProvider as never, {
-            demo: false, engine,
-            children: h(MailStateProvider as never, { scope: null, probe, mirrored: 12, children: h(TodaysNotice, null) } as never),
-          } as never),
+        children: h(TextProvider, {
+          locale: "en", messages: en, timeZone: "UTC", now: NOW,
+          children: h(ManagedServiceContext.Provider, {
+            value: isManagedDoor(status),
+            children: h(EngineProvider as never, {
+              demo: false, engine,
+              children: h(MailStateProvider as never, { scope: null, probe, mirrored: 12, children: h(TodaysNotice, null) } as never),
+            } as never),
+          }),
         }),
       } as never));
     });

@@ -49,7 +49,8 @@ class WidgetConfigurationActivity : Activity() {
     setResult(RESULT_CANCELED, response)
     val manager = AppWidgetManager.getInstance(this)
     val provider = manager.getAppWidgetInfo(widgetId)?.provider
-    if (provider == null || provider.packageName != packageName || !provider.className.startsWith("app.ohmail.calendar.")) {
+    val widgetNamespace = WidgetConfigurationActivity::class.java.name.substringBeforeLast('.') + "."
+    if (provider == null || provider.packageName != packageName || !provider.className.startsWith(widgetNamespace)) {
       finish()
       return
     }

@@ -179,6 +179,7 @@ const DOORS: Record<string, { count: number; why: string }> = {
   "chunk-loads.tsx": { count: 1, why: "exempt: a HEAD on the web host's own build chunk (/_next/static/, same origin, off the API base) to tell a replaced build from a dropped connection; it reads no session and nothing waits for it beyond its 5 s timeout" },
   "settings-handoff-client.ts": { count: 1, why: "exempt: the Settings handoff's check of its short-lived reference (GET /api/auth/session?settingsHandoff=…, same origin): read only, it sets no cookie and never renews a session. The handoff page asks it before Settings mounts, and the sign-in page carrying the reference asks it on load and after a sign-in; a sign-in submit hears it only within its own bound" },
   "session-gate.ts": { count: 1, why: "exempt: server side (the sign-in gate's route)" },
+  "(product)/approve/page.tsx": { count: 1, why: "exempt: the server reads the approval launch before rendering the page" },
   "manage-handoff.ts": { count: 1, why: "exempt: server side (the manage route's handoff)" },
 };
 
@@ -209,6 +210,9 @@ describe("the lane census", () => {
       if (n > 0) found[prefix + relative(root, file).split("\\").join("/")] = n;
     }
     expect(found).toEqual(Object.fromEntries(Object.entries(DOORS).map(([f, d]) => [f, d.count])));
+    const approvalPage = readFileSync(join(APP, "(product)/approve/page.tsx"), "utf8");
+    expect(approvalPage).toMatch(/from "next\/headers"/);
+    expect(approvalPage).not.toMatch(/^[\s]*["']use client["'];/m);
   });
 
   it("CONTROL — the scan finds a request it was not told about", () => {

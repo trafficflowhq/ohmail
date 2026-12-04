@@ -178,9 +178,9 @@ describe("every credential writer reads the sign-out stamp", () => {
         `${found.filter((s) => !s.secret).length} meta`;
     });
     expect(counts).toEqual([
-      // The launch's own seal, and the seed's submission-credential copy. The third `update` here
-      // backfills the server a credential was proved against and writes no secret.
-      "apps/sidecar/src/engine.ts: 2 secret, 1 meta",
+      // The launch seal, the seed's submission copy, and the incoming server backfill that
+      // reseals the password with the newly bound server.
+      "apps/sidecar/src/engine.ts: 3 secret, 0 meta",
       // `upsertCredOn` — the service's one door into the table, for create, update, organize-here
       // and the OAuth connect alike.
       "packages/services/src/mailbox-service.ts: 1 secret, 0 meta",

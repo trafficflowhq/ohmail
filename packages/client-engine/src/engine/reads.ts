@@ -178,7 +178,7 @@ export abstract class EngineReads extends EngineState {
   /** Changes between their paint and their answer: more than {@link BURST_AT} starts a burst. */
   protected changesInFlight = 0;
   private bursting = false;
-  private gathered: ReturnType<typeof setTimeout> | null = null;
+  private cancelBurstNotify: (() => void) | null = null;
 
   /**
    * A BURST REPAINTS IN STEPS. With more than a few changes in flight (two hundred Screener
@@ -188,12 +188,13 @@ export abstract class EngineReads extends EngineState {
    * ({@link changeSettled}).
    */
   protected notify(): void {
+    if (this.disposed) return;
     if (this.changesInFlight > BURST_AT) this.bursting = true;
     if (this.bursting) {
-      this.gathered ??= setTimeout(() => {
-        this.gathered = null;
+      this.cancelBurstNotify ??= this.scheduleBurstNotify(BURST_NOTIFY_MS, () => {
+        this.cancelBurstNotify = null;
         this.notifyNow();
-      }, BURST_NOTIFY_MS);
+      });
       return;
     }
     this.notifyNow();
@@ -204,13 +205,19 @@ export abstract class EngineReads extends EngineState {
     this.changesInFlight--;
     if (this.changesInFlight > 0 || !this.bursting) return;
     this.bursting = false;
-    if (this.gathered === null) return;
-    clearTimeout(this.gathered);
-    this.gathered = null;
-    this.notifyNow();
+    if (this.cancelGatheredNotify()) this.notifyNow();
+  }
+
+  protected cancelGatheredNotify(): boolean {
+    if (this.cancelBurstNotify === null) return false;
+    const cancel = this.cancelBurstNotify;
+    this.cancelBurstNotify = null;
+    cancel();
+    return true;
   }
 
   private notifyNow(): void {
+    if (this.disposed) return;
     /* COUNTED. Every one of these makes the shell re-derive over the whole mirror, and the
        incident's eager pass produced two thousand in one session — the `ui_vitals` line reports
        how many arrived in the last five minutes beside what the derivation cost. */

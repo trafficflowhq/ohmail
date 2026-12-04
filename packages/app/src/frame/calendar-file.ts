@@ -1,5 +1,5 @@
 import type { IcsEventPreview, IcsPerson, IcsTime } from "@ohmail/app-logic/calendar";
-import type { CalendarDraftSeed } from "../frame/commands.js";
+import type { CalendarDraftSeed } from "./commands.js";
 
 function dayOfIcs(time: IcsTime): string {
   return `${String(time.wall.year).padStart(4, "0")}-${String(time.wall.month).padStart(2, "0")}-${String(time.wall.day).padStart(2, "0")}`;

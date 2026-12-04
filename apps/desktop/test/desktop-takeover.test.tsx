@@ -6,6 +6,8 @@ import { act } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TextProvider } from "@ohmail/app/text";
+import { en as messages } from "../../../test/support/web-catalogues.js";
 
 import { DoorChooser } from "../src/DoorChooser.js";
 import { GateNotice } from "../src/GateNotice.js";
@@ -44,7 +46,7 @@ function render(node: React.ReactElement): HTMLElement {
   document.body.appendChild(el);
   const root = createRoot(el);
   roots.push(root);
-  act(() => root.render(node));
+  act(() => root.render(<TextProvider locale="en" messages={messages} timeZone="UTC">{node}</TextProvider>));
   return el;
 }
 
