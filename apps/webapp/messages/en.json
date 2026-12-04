@@ -2707,7 +2707,7 @@
     "tagsTerm": "Tags",
     "tagsBody": "One tag reaching across every mailbox. Create, rename and delete them in settings.",
     "foldersTerm": "Folders",
-    "foldersBody": "Need folders? Keep yours. Switch them on in Settings and they show in the menu, each its own list — real IMAP folders on your server, never a copy. Create, rename and delete them there too. Off until you turn it on, and not yet in the standalone desktop app."
+    "foldersBody": "Need folders? Keep yours. Switch them on in Settings and they show in the menu, each its own list — real IMAP folders on your server, never a copy. Create, rename and delete them there too. Off until you turn it on."
   },
   "get": {
     "title": "Get ohmail.",

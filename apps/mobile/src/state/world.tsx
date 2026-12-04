@@ -407,10 +407,9 @@ export interface World {
     enabled: boolean;
     /**
      * Whether the paired server can KEEP a folders choice — `GET /consent` carrying the
-     * `foldersEnabledAt` axis at all (`net/consent.ts#FoldersConsent.storable`). False on every
-     * door built from `localRoutes`, which serves no folder verb and removes the field: there
-     * Settings withholds the control instead of drawing one whose write is dropped. Never gates
-     * the LIST — {@link enabled} is the authority for what renders.
+     * `foldersEnabledAt` axis at all (`net/consent.ts#FoldersConsent.storable`). The desktop host
+     * and self-host server carry the same axis and folder verbs. Never gates the LIST —
+     * {@link enabled} is the authority for what renders.
      */
     storable: boolean;
     list: FolderEntity[];
@@ -982,12 +981,9 @@ export function WorldProvider({ children }: { children: ReactNode }) {
   /**
    * DOES THE PAIRED SERVER CARRY THE FOLDERS SETTING AT ALL (`FoldersConsent.storable`) —
    * a different question from {@link foldersOn}, which is what the account chose. TRUE until a
-   * successful read says otherwise: that is today's interface, and it cannot mislead, since the
-   * flag itself is off until a server answers. A door built from `localRoutes` — the desktop host
-   * this phone pairs with, an operator's self-host server, this app's own standalone door — has no
-   * folders axis and omits the field; there the Settings control is withheld rather than drawn over
-   * a write the server will drop. Reset with the flag on a session swap: account A's door says
-   * nothing about account B's.
+   * successful read says otherwise. The desktop host, self-host server and standalone engine all
+   * carry this axis and their folder verbs. Reset with the flag on a session swap: account A's door
+   * says nothing about account B's.
    */
   const [foldersStorable, setFoldersStorable] = useState(true);
   /**

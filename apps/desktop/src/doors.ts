@@ -427,7 +427,7 @@ export function accountDoorFor(
  * separate from {@link accountDoorFor} because the questions parted when a cloud door stopped
  * meaning a hosted account. `"cloud"` — a HOSTED account's own row, folders storable there.
  * `"standalone"` — this machine's own `account_settings`, or a paired host's: the same ten
- * calls, one field short (no folder verb, so the flag is declared unstorable). `null` — no
+ * calls and the folders axis. `null` — no
  * door, or a hosted door with no session. THE PAIRED DOOR IS `"standalONE"`: it reads
  * `accountDoorFor` false and `firstRunDoorFor` null, so without a rule of its own it would
  * get NO consent transport — a silently missing screening window; its far side IS standalone.

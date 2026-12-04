@@ -204,7 +204,7 @@
     "tagsTerm": "Tags",
     "tagsBody": "Ein Tag über alle Postfächer hinweg. Anlegen, umbenennen und löschen in den Einstellungen.",
     "foldersTerm": "Ordner",
-    "foldersBody": "Du brauchst Ordner? Behalte deine. Schalte sie in den Einstellungen ein, und sie erscheinen im Menü, jeder als eigene Liste — echte IMAP-Ordner auf deinem Server, keine Kopie. Anlegen, umbenennen und löschen geht dort auch. Aus, bis du es einschaltest — und in der eigenständigen Desktop-App noch nicht."
+    "foldersBody": "Du brauchst Ordner? Behalte deine. Schalte sie in den Einstellungen ein, und sie erscheinen im Menü, jeder als eigene Liste — echte IMAP-Ordner auf deinem Server, keine Kopie. Anlegen, umbenennen und löschen geht dort auch. Aus, bis du es einschaltest."
   },
   "get": {
     "title": "ohmail holen.",

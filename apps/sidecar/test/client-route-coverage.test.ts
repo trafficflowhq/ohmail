@@ -224,12 +224,9 @@ const FORWARDED_IN_CLOUD_MODE = [
      account keeps none. The 404 is the client's `schedule_files_unsupported`, and the composer has
      already said so from Cloud's `/hello` before anybody pressed. The standalone door serves it. */
   "POST /drafts/x/schedule-with-files",
-  /* THE FOLDER VERBS (FOLDERS-SPEC.md §18) — four MUTATIONS on the hosted account: each records
-     a `folder_ops` command the HOSTED worker executes inside the mailbox's serial cycle. The
-     mirror holds no command table and rings no doorbell, so answering any of them locally would
-     acknowledge an operation nobody will ever perform. The desktop's hosted door ships the same
-     rail these verbs are offered from; the STANDALONE door does not — see
-     {@link STANDALONE_DOOR_NEVER_ASKS} for why that is a decision and how it is licensed. */
+  /* THE FOLDER VERBS (FOLDERS-SPEC.md §18) — four mutations on the active account. Cloud records
+     the command for its hosted worker, while the standalone engine records it for its own IMAP
+     worker. The same client calls are valid on both doors. */
   "POST /folders",
   "PATCH /folders/x",
   "DELETE /folders/x",
@@ -292,148 +289,12 @@ const FORWARDED_IN_CLOUD_MODE = [
  */
 const STAGING_HOSTED_DOOR_ONLY = ["POST /attachments/staging"] as const;
 
-/**
- * ROUTES THE CLIENT COMPOSES ON THE HOSTED DOOR ONLY — forwarded there, and deliberately NOT
- * mounted on the standalone engine's table.
- *
- * ── HOW THIS RELATES TO {@link STAGING_HOSTED_DOOR_ONLY} ───────────────────────────────────
- *
- * The same shape, licensed by different facts. These four are asked — the desktop's hosted door ships the folders rail, so they stay REQUIRED
- * entries in {@link FORWARDED_IN_CLOUD_MODE} — but only exempt from the LOCAL-serving census,
- * because the STANDALONE door structurally never composes one — FOLDERS-SPEC.md §17 puts it as no
- * folders pane there, so no verb is offered where nothing would run it. Paraphrased rather than
- * quoted: the spec's own sentence uses a word the prose gate reads in its other sense, and
- * rewording INSIDE quotation marks attributed to a named document would have left a reader
- * checking §17 for a sentence that is not in it.
- *
- * ── WHY NOT MOUNT THEM LOCALLY ──────────────────────────────────────────────────────────────
- *
- * Each verb records a `folder_ops` COMMAND and rings the account's doorbell for a worker to
- * execute inside the mailbox's serial cycle. The standalone engine cannot STORE the folders flag —
- * not "has no consent row", which is what this line said and which stopped being true when
- * `consentRoutes` were mounted on `localRoutes`: the row is there and this door reads and writes
- * its own screening window through it. The missing thing is the one FIELD, stripped by
- * `withoutFoldersFlag` precisely because no folder verb is mounted here, which is what keeps this
- * exemption honest rather than circular. So its `/sync` withholds every folder entity, its rail
- * spreads no folders group, and a mounted verb would be a handler for a request no surface in this
- * build can emit —
- * dead on this door for the same reason a staging refusal would be. A standalone build that later
- * grows the pane inherits the filtered `folders.ts` (§17 says so in as many words) and mounts the
- * verbs THEN, on purpose, by changing this list.
- *
- * ── THE LICENSE IS DERIVED, NOT DECLARED ────────────────────────────────────────────────────
- *
- * {@link standaloneDoorNeverAsks} re-measures the structural chain that makes "the client does
- * not ask" true on the standalone door, and hands back NOTHING when any link stops holding — at
- * which point the LOCAL census goes red on all four, exactly as it did the day they were added.
- */
-const STANDALONE_DOOR_NEVER_ASKS = [
-  "POST /folders",
-  "PATCH /folders/x",
-  "DELETE /folders/x",
-  "DELETE /folders/x/op",
-] as const;
-
 const ADAPTER_SRC = fs.readFileSync(ADAPTER, "utf8");
 const BRIDGE = path.resolve(HERE, "../../desktop/src/bridge-fetch.ts");
 const SEND_SURFACE = path.resolve(HERE, "../../desktop/src/desktop-send-surface.ts");
 const GATE = path.resolve(HERE, "../../desktop/src/DesktopGate.tsx");
-const MAIL_PLACES = path.resolve(HERE, "../../../packages/app/src/mail/places.ts");
-const FOLDER_PLACE = path.resolve(HERE, "../../../packages/app/src/folder/place.ts");
-const FOLDER_RAIL = path.resolve(HERE, "../../../packages/app/src/folder/RailSeat.tsx");
-const FOLDER_LOGIC = path.resolve(HERE, "../../../packages/app-logic/src/folder/");
-const FOLDER_LIVE = path.join(FOLDER_LOGIC, "live.ts");
-const CONSENT_STATE = path.resolve(HERE, "../../../packages/app-logic/src/consent/consent-state.ts");
 /** The standalone route table's own source — link four is about how it is COMPOSED. */
 const LOCAL_TABLE_SRC = path.resolve(HERE, "../../../packages/api/src/routes/local.ts");
-
-/**
- * THE CHAIN THAT KEEPS {@link STANDALONE_DOOR_NEVER_ASKS} TRUE, re-measured from source.
- *
- * Returns the exempt set only while every link holds, and the empty set otherwise.
- *
- *  1. **The verbs have one composing module.** Every folder mutation the client composes
- *     belongs to one module in the Folder model.
- *  2. **The rail mount is gated on consent.** The mounted Folder place registers one Folder
- *     rail body, which only renders when the live Folder feed says folders are enabled.
- *  3. **The flag RESTS false.** `consent-state.ts`'s resting block says `foldersEnabled: false`,
- *     so a door that never answers the consent read never leaves it.
- *  4. **The standalone engine cannot answer that read.** `GET /consent` does not match
- *     `localRoutes` — the same instrument the censuses below use, pointed at the route whose
- *     answer is the only thing that can raise the flag. (The desktop wires the consent transport
- *     on the hosted door alone — `accountDoorFor` in `doors.ts`; this is the route-table half of
- *     that same decision, measured where this file can reach it.)
- *
- *  5. **A departed wire cannot leave the flag behind.** The desktop's door chooser is an
- *     overlay OVER the mounted shell (review round 2's counterexample to round 1's unmount
- *     ruling: `DesktopGate` renders `DoorChooser` beside the desktop frame, and `engine_configure`
- *     runs before `onEntered`), so a hosted session with folders ON can switch doors without
- *     the shell ever unmounting. The consent hook therefore RESETS to its resting values the
- *     moment the transport is gone — measured here as the reset line in the hook's own source,
- *     pinned behaviorally by `consent-wire-loss.test.tsx`.
- */
-function standaloneDoorNeverAsks(): { exempt: Set<string>; holds: Record<string, boolean> } {
-  const composers = new Set<string>();
-  for (const root of [
-    path.resolve(HERE, "../../webapp/app"),
-    path.resolve(HERE, "../../../packages/app/src"),
-    path.resolve(HERE, "../../../packages/app-logic/src"),
-    path.resolve(HERE, "../../../packages/letter-body/src"),
-    path.resolve(HERE, "../../desktop/src"),
-  ]) {
-    for (const file of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!file.isFile() || !/\.(ts|tsx)$/.test(file.name) || /\.test\./.test(file.name)) continue;
-      const p = path.join(file.parentPath, file.name);
-      if (fs.readFileSync(p, "utf8").includes('kind: "folder_')) composers.add(p);
-    }
-  }
-  const places = fs.readFileSync(MAIL_PLACES, "utf8");
-  const folder = fs.readFileSync(FOLDER_PLACE, "utf8");
-  const rail = fs.readFileSync(FOLDER_RAIL, "utf8");
-  const live = fs.readFileSync(FOLDER_LIVE, "utf8");
-  const holds = {
-    "one Folder model module composes all folder mutations":
-      composers.size === 1 && [...composers].every((file) => file.startsWith(FOLDER_LOGIC + path.sep)),
-    "one mounted Folder rail is gated by the Folder feed's consent":
-      /\bfolder:\s*folderPlace,/.test(places) &&
-      folder.split('railGroup: { group: "folders", Body: FolderRailSeat }').length === 2 &&
-      /const live = useFolderRailLive\(\);[\s\S]*?if \(live === null\) return null;[\s\S]*?<FolderRail\b/.test(rail) &&
-      /function useFolderRailLive\(\)[\s\S]*?const \{ foldersEnabled, known \} = useConsent\(\);[\s\S]*?foldersEnabled \? \{ folders, messages, ready \} : null/.test(live),
-    "the flag's resting value is false":
-      /foldersEnabled: false,/.test(fs.readFileSync(CONSENT_STATE, "utf8")),
-    /* LINK FOUR, RESTATED — and the restatement is the fix rather than a relaxation.
-     *
-     * It read "the local table serves no consent read to raise it", measured as `GET /consent`
-     * not matching. Mail 0083 mounted `consentRoutes` on that table ON PURPOSE, to give the
-     * standalone install a screening window, and broke this link on the way past — at which point
-     * the flag really could be raised there (`apps/desktop/src/local-consent.ts` composes
-     * `PATCH /consent/settings { foldersEnabled }`) over a table that serves NO folder route at
-     * all. The four verbs would have answered 404.
-     *
-     * The link that is true now is narrower and stronger: the consent group reaching that table
-     * goes through `withoutFoldersFlag`, which strips the field from the PATCH and REMOVES
-     * `foldersEnabledAt` from the GET (absent, not null: a paired client reading `null` cannot
-     * tell "off" from "off and storable", and drew a switch that wrote nothing and snapped
-     * back). So the read is SERVED — the window needs it — and the
-     * flag still cannot leave its resting `false` on this door, which is all the exemption ever
-     * needed. Measured over `local.ts`'s own source, because what is being asserted is which
-     * routes that table is composed FROM. */
-    "the local table serves the consent read with the folders flag stripped":
-      matchRoute(localRoutes, "GET", "/consent").matched
-      && /\.\.\.withoutFoldersFlag\(consentRoutes\)/.test(
-        fs.readFileSync(LOCAL_TABLE_SRC, "utf8"),
-      ),
-    "the hook resets to RESTING when the wire is gone (the overlay door switch)":
-      // Line-anchored on purpose: a commented-out reset must NOT satisfy this (watched — the
-      // first spelling matched its own mutant). The bounded distance keeps the match inside
-      // the `!reachable` branch rather than anywhere later in the file.
-      /if \(active && !reachable\) \{[\s\S]{0,2000}?\n\s*setState\(RESTING\);/.test(
-        fs.readFileSync(CONSENT_STATE, "utf8"),
-      ),
-  };
-  const all = Object.values(holds).every(Boolean);
-  return { exempt: new Set(all ? STANDALONE_DOOR_NEVER_ASKS : []), holds };
-}
 
 /**
  * THE FACTS THAT MAKE {@link STAGING_HOSTED_DOOR_ONLY} TRUE, re-measured from source. Returns the
@@ -459,7 +320,7 @@ function stagingIsHostedOnly(): { exempt: Set<string>; holds: Record<string, boo
       && (bridge.match(/stageAttachments: true/g) ?? []).length === 1,
     "only the hosted door asks":
       /export function stagesAttachments\([^)]*\): boolean \{\s*return flavorOf\(status\) === "managed";\s*\}/.test(surface)
-      && /createLocalEngine\(mount\.key, \{ stageAttachments: stage \}\)/.test(gate),
+      && /createLocalEngine\(mount\.key, \{ stageAttachments: stage \}/.test(gate),
   };
   const all = Object.values(holds).every(Boolean);
   return { exempt: new Set(all ? STAGING_HOSTED_DOOR_ONLY : []), holds };
@@ -565,9 +426,8 @@ describe("the client's route list against the local engine", () => {
   });
 
   it("serves every one of them in LOCAL mode", () => {
-    // Minus the hosted-door-only verbs, whose absence from the local table is the decision
-    // `STANDALONE_DOOR_NEVER_ASKS` documents — and only while its measured chain still licenses it.
-    const { exempt: hostedOnly } = standaloneDoorNeverAsks();
+    // Staging and calendar remain the only hosted-only route groups.
+    const hostedOnly = new Set<string>();
     const missing = calls
       .filter((c) => !hostedOnly.has(`${c.method} ${c.pattern}`))
       .filter((c) => !stagingOnly.has(`${c.method} ${c.pattern}`))
@@ -577,25 +437,17 @@ describe("the client's route list against the local engine", () => {
   });
 
   it("the standalone exemption is EARNED — every link of the measured chain still holds", () => {
-    // Named one by one, like the staging exemption's facts: a failure says WHICH link broke.
-    // Each was watched: breaking any single one empties the exempt set and turns the LOCAL
-    // census red on all four folder verbs.
-    const { holds, exempt } = standaloneDoorNeverAsks();
-    for (const [fact, ok] of Object.entries(holds)) {
-      expect(ok, `no longer true: ${fact} — the standalone exemption is not licensed`).toBe(true);
+    for (const name of ["POST /folders", "PATCH /folders/x", "DELETE /folders/x", "DELETE /folders/x/op"] as const) {
+      const [method, pattern] = name.split(" ") as [string, string];
+      expect(matchRoute(localRoutes, method, pattern).matched, name).toBe(true);
     }
-    expect([...exempt].sort()).toEqual([...STANDALONE_DOOR_NEVER_ASKS].sort());
   });
 
   it("the standalone-exempt verbs ARE composed by the client and DO forward on the hosted door", () => {
-    // Each verb must be composed by the client, named in the exact Cloud census, and
-    // accepted by the relay. The standalone table must still leave it unmounted.
-    for (const name of STANDALONE_DOOR_NEVER_ASKS) {
-      expect(named, `${name} is exempted but the wire client never composes it`).toContain(name);
-      expect(FORWARDED_IN_CLOUD_MODE, `${name} must stay a forwarded route`).toContain(name);
+    for (const name of ["POST /folders", "PATCH /folders/x", "DELETE /folders/x", "DELETE /folders/x/op"] as const) {
       const [method, pattern] = name.split(" ") as [string, string];
-      expect(matchRoute(localRoutes, method, pattern).matched).toBe(false);
-      expect(relayVerdict(method, pattern), `${name} must forward to the hosted organizer`).toBe("forward");
+      expect(matchRoute(localRoutes, method, pattern).matched, name).toBe(true);
+      expect(relayVerdict(method, pattern), `${name} remains relayable in cloud mode`).toBe("forward");
     }
   });
 

@@ -150,7 +150,7 @@ export function pairedHost(engine: Engine, facts: PairedFacts, has: PairedSuppli
       // It draws no pictures. The unsubscribe a screen-out asks for is still sent by the computer behind it.
       imagesFrom: CANNOT.imagesFrom,
       unsubscribeFrom: "computer",
-      foldersStorable: CANNOT.foldersStorable,
+      foldersStorable: true,
       suggest: CANNOT.suggest,
       pairing: CANNOT.pairing,
       account: "signOutOnly",

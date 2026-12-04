@@ -50,25 +50,14 @@ export const consentOverBridge: ConsentTransport = {
     return hostedConsent.state();
   },
   readFailed: reportConsentReadFailure,
-  /* THE MANAGED TABLE MOUNTS `foldersRoutes`: `/folders*` is not in `cloud-read.ts`, so all
-     four verbs fall through to the write-through proxy and the account answers. The self-host
-     door is the same `{ mode: "cloud" }` wire over `selfHostRoutes`, which inherits
-     `withoutFoldersFlag`: its consent read carries no `foldersEnabledAt`, and the shared hook
-     withholds the pane on that answer (`ConsentState.foldersStorable`). */
+  /* The hosted and self-host tables both mount `foldersRoutes`, so the consent wire keeps the
+     same capability on every server-backed door. */
   foldersStorable: true,
 };
 
-/**
- * THE SAME WIRE, ON THE STANDALONE DOOR — identical routes, one capability short. The methods are
- * the hosted transport's by construction, never a second copy of the ten calls, which would be a
- * second definition of what a consent means. The declared fact: `foldersStorable: false`. That
- * door wraps its consent group in `withoutFoldersFlag`, and since the wrapper REMOVES the field
- * rather than nulling it, the wire agrees with this declaration rather than merely not
- * contradicting it. Declared here by `doors.ts`'s rule: a value a test can drive, required so it
- * cannot be forgotten. A STABLE constant, like its twin — a wire identity across renders.
- */
+/** The same consent wire on the standalone engine, whose local store carries the settings row. */
 export const consentOverBridgeStandalone: ConsentTransport = {
   ...consentVia(bridgeFetch),
   readFailed: reportConsentReadFailure,
-  foldersStorable: false,
+  foldersStorable: true,
 };

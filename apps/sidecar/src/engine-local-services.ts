@@ -12,7 +12,7 @@ import {
   makeScreenerService, messageService, nodeHostResolver, notifyRulesService, rulesService, sendService,
   snippetsService, syncService, threadService, triageService, workflowsService, ServiceError,
   SEND_SUBMISSION_CEILING_MS, type UnsubscribeService, type AuthConfig, type MailboxAllowancePolicy,
-  type PushService, type RemoteFetch,
+  type PushService, type RemoteFetch, FolderOpsService,
 } from "@trafficflow/services/mail";
 /* The session LIFECYCLE — the machinery half of the hosted auth service (establish, refresh
  * rotation with reuse detection, family revocation, devices, the paired-device mint), from the
@@ -373,5 +373,6 @@ export function localServices(
     // A scheduled letter's files stay in this install's own store, plain, until it goes (mail 0179).
     scheduledFiles: SCHEDULED_FILES_PLAIN,
     workflows: workflowsService,
+    folderOps: new FolderOpsService(),
   };
 }

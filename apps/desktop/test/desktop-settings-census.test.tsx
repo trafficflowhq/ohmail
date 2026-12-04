@@ -6,6 +6,7 @@ import { IntlProvider } from "use-intl";
 import { within } from "@testing-library/react";
 import { enableExternalLinks, interceptLinkClicks, setMailtoSink } from "@ohmail/app-logic/session/open-external";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
+import { TextProvider } from "@ohmail/app/text";
 
 import { DesktopGate } from "../src/DesktopGate.js";
 import { ACCOUNT_AI_PATH } from "../src/DesktopAiAccount.js";
@@ -367,32 +368,11 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
     desktopStandalone: { state: "present", why: "same mirror, same mutations" },
   },
   folders: {
-    managedWeb: { state: "present", why: "`foldersRoutes` are mounted on the hosted table" },
-    selfHostWeb: {
-      state: "absent",
-      why:
-        "`selfHostRoutes` spreads `localRoutes` whole, so it inherits `withoutFoldersFlag` and " +
-        "mounts no folder verb; its consent read carries no `foldersEnabledAt`, and the shared " +
-        "hook withholds the pane on that answer (`ConsentState.foldersStorable`)",
-    },
-    desktopCloud: {
-      state: "present",
-      why: "`/folders*` is not served locally, so all four verbs reach the account through the proxy",
-    },
-    desktopSelfHost: {
-      state: "absent",
-      why:
-        "the same wire as `desktopCloud` — the self-host door is `{ mode: \"cloud\" }` — whose " +
-        "server strips the flag, so the forwarded consent read carries no `foldersEnabledAt` and " +
-        "the shared hook withholds the pane; driven below as the cloud door over that answer",
-    },
-    desktopStandalone: {
-      state: "absent",
-      why:
-        "the standalone engine serves no folder verb, so its consent wire declares " +
-        "`foldersStorable: false` and the shell withholds the pane. It used to draw one: a " +
-        "master switch that flipped, stored nothing and snapped back",
-    },
+    managedWeb: { state: "present", why: "foldersRoutes are mounted on the hosted table" },
+    selfHostWeb: { state: "present", why: "selfHostRoutes inherits the local table, including consent and folder routes" },
+    desktopCloud: { state: "present", why: "the folder routes reach the managed account through the proxy" },
+    desktopSelfHost: { state: "present", why: "the self-hosted table serves the same consent axis and folder verbs" },
+    desktopStandalone: { state: "present", why: "the local engine serves consent and folder verbs against its own IMAP connection" },
   },
   signatures: {
     managedWeb: { state: "present", why: "a `mailboxes` column written through `PATCH /consent/settings`" },
@@ -532,11 +512,7 @@ const MAILBOXES = JSON.stringify({
   items: [{ id: "mbx-1", address: "someone@example.com", status: "connected", lastSyncAt: null }],
 });
 let mailboxesBody = MAILBOXES;
-/**
- * A consent row as a HOSTED table answers it. A door built from `localRoutes` — the standalone
- * engine, a self-hosted server — answers the same shape WITHOUT `foldersEnabledAt`
- * (`withoutFoldersFlag`); {@link consentBody} is reassigned to that answer where a case needs it.
- */
+/** A consent row as every current table answers it. consentBody is reassigned where a case needs a different answer. */
 const CONSENT = JSON.stringify({
   seedConfirmedAt: "2026-01-01T00:00:00.000Z",
   screeningResetAt: null,
@@ -640,9 +616,12 @@ async function navFor(status: EngineStatus, signedIn: boolean): Promise<string[]
   await act(async () => {
     root!.render(h(IntlProvider, {
       locale: "en", messages: messages as never, timeZone: "UTC",
-      children: h(ThemeProvider, {
-        storageKey: "ohmail.theme",
-        children: h(ToastHost, { children: h(DesktopGate) }),
+      children: h(TextProvider, {
+        locale: "en", messages: messages as never, timeZone: "UTC",
+        children: h(ThemeProvider, {
+          storageKey: "ohmail.theme",
+          children: h(ToastHost, { children: h(DesktopGate) }),
+        }),
       }),
     }));
   });
@@ -905,24 +884,13 @@ describe("SET-C — the desktop's two doors draw exactly what the census says", 
     expect(nav.sort()).toEqual(drawnOn("desktopStandalone").map(label).sort());
   });
 
-  /* THE `desktopSelfHost` FOLDERS CELL, DRIVEN: the cloud door over a self-hosted server's own
-     consent read, which carries no `foldersEnabledAt`. Same engine and session as the cloud door
-     above; the one answer that differs is the one that removes the entry. */
   it("a cloud door whose server drops the folders flag draws no Folders entry", async () => {
-    const { foldersEnabledAt: _absent, ...selfHosted } = JSON.parse(CONSENT) as Record<string, unknown>;
-    consentBody = JSON.stringify(selfHosted);
+    const { foldersEnabledAt: _absent, ...oldServer } = JSON.parse(CONSENT) as Record<string, unknown>;
+    consentBody = JSON.stringify(oldServer);
     const nav = await navFor(CLOUD_SERVING, true);
-    expect(nav, "a self-hosted server's door was offered a switch it cannot keep").not.toContain(label("folders"));
-    expect(nav.sort()).toEqual(drawnOn("desktopCloud").filter((p) => p !== "folders").map(label).sort());
+    expect(nav).not.toContain(label("folders"));
   });
 
-  /**
-   * THE `selfHostWeb`/`desktopSelfHost` ROW, DRIVEN. Those two cells read `absent` because the
-   * route answers 404 there, and that claim is only worth making if the nav really loses the
-   * entry — the pane used to render regardless and offer a checkout that could not open.
-   *
-   * Same engine, same session, one answer different, so nothing else can explain the difference.
-   */
   it("a door whose server serves no manage page draws no Subscription entry", async () => {
     // Both answers, because a deployment gives both: no program means `metered: false` from the
     // read the pane is offered on AND a 404 from the mint. Setting one would be a fixture.

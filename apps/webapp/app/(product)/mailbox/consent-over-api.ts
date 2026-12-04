@@ -10,9 +10,8 @@ import type { ConsentTransport } from "@ohmail/app-logic/consent/consent-state";
 /** The hosted transport — the browser talking to the API this app was written against. */
 export function cloudConsent(expectedOwner?: string): ConsentTransport {
   return {
-    /* True for every server this tab may reach, and the READ decides: a self-hosted
-       server inherits `withoutFoldersFlag`, whose consent read carries no
-       `foldersEnabledAt`, so the hook withholds the pane there. */
+    /* True for every server this tab may reach. Hosted and self-hosted consent reads both carry
+       the folders axis, so the shared hook can show the same pane on either server. */
     foldersStorable: true,
     state: () => consentApi.state(expectedOwner),
     setAutoSuggest: (enabled) => consentApi.setAutoSuggest(enabled, expectedOwner),
