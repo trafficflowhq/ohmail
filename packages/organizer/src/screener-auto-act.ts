@@ -26,8 +26,9 @@ import {
  * `applyScreenerDecision` — the manual Apply's and the reader drain's one implementation — so the
  * promoted rule the person undoes, the held-bag re-route that empties the Waiting count and the
  * learning signal cannot drift from the press. One exception: a deny that may not stand as a rule
- * writes none. Advice on a letter its provider did not confirm files that letter alone
- * (`rerouteUnconfirmedHeld`), as does advice on a confirmed letter whose reason is no fact about the
+ * writes none. Advice on a letter its provider did not confirm files that letter alone only when
+ * its stored reason is a positive impersonation or campaign signal (`rerouteUnconfirmedHeld`), as
+ * does advice on a confirmed letter whose reason is no fact about the
  * address — the crowd's cap, or a row stored before the reason was (`rerouteAdvisedLetter`) — each
  * filing listed under Filed automatically to put back. */
 
@@ -140,8 +141,9 @@ export interface ScreenerAutoActResult {
   /** Senders left waiting because this account wrote to them — counted inside {@link kept}. */
   correspondents: number;
   /**
-   * Senders whose denying advice met a letter their provider did not confirm, filed with no rule —
-   * counted inside {@link kept}. Advice bought on such a letter files that letter alone while it is
+   * Senders whose denying advice met a letter their provider did not confirm and carried a positive
+   * impersonation or campaign signal, filed with no rule — counted inside {@link kept}. Advice
+   * bought on such a letter files that letter alone while it is
    * held, and nothing once it is gone or put back; advice that may stand as a rule files the
    * unconfirmed letters held beside it first, and a later pass writes the rule. Each filing is
    * listed under Filed automatically. At a mailbox whose provider's word ohmail does not read every
@@ -214,6 +216,14 @@ export function plannedDecision(
   const confidence = advice.confidence;
   if (confidence == null || !Number.isFinite(confidence)) return null;
   if (confidence < bars.deny) return null;
+  // Missing authentication is neutral. An automatic Quarantine move needs a positive signal that
+  // survives the missing provider stamp, such as a known impersonation or a repeated phishing
+  // campaign. A display-name/domain mismatch alone is deliberately excluded.
+  const authUnavailable = advice.authVerdict === null
+    || advice.authVerdict === "unavailable"
+    || advice.authVerdict === "unauthenticated";
+  const positivePattern = advice.senderReason === "impersonation" || advice.senderReason === "campaign";
+  if (authUnavailable && !positivePattern) return null;
   const confirmed = advice.authVerdict === "pass";
   return {
     address,

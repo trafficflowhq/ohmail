@@ -108,6 +108,27 @@ describe("authVerdictFromHeaders — GUARD 5: only the trusted position is read"
 });
 
 describe("authVerdictFromHeaders — what counts as a failure, and what deliberately does not", () => {
+  it("reads an Infomaniak-shaped Authentication-Results field and ignores Received-SPF by itself", () => {
+    const h = {
+      "authentication-results": [
+        "mx.infomaniak.com; dkim=pass header.d=private.example; dmarc=pass header.from=private.example",
+      ],
+      "received-spf": ["pass (mail.infomaniak.com: domain of private.example designates 192.0.2.10)"],
+    };
+    expect(authVerdictFromHeaders(h, "person@private.example", new Set(["mx.infomaniak.com"]))).toBe("pass");
+    expect(authVerdictFromHeaders({ "received-spf": h["received-spf"] }, "person@private.example", new Set(["mx.infomaniak.com"])))
+      .toBe("unavailable");
+  });
+
+  it("does not trust a forged ARC result when Authentication-Results is absent", () => {
+    const h = {
+      "arc-authentication-results": [
+        "mx.infomaniak.com; dmarc=pass header.from=private.example",
+      ],
+    };
+    expect(authVerdictFromHeaders(h, "person@private.example", new Set(["mx.infomaniak.com"]))).toBe("unavailable");
+  });
+
   it("dkim=fail is a failure", () => {
     expect(authVerdictFromHeaders(
       ar("mx.provider.example; dkim=fail header.d=bank.example"), "ceo@bank.example", PROVIDER,

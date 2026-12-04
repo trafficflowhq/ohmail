@@ -826,6 +826,9 @@ export function authVerdictFromHeaders(
 ): AuthVerdict {
   if (trustedAuthservIds.size === 0) return "unavailable";
 
+  // ARC-Authentication-Results is not read because the sender can add it before the provider's
+  // boundary. Received-SPF is not a fallback either: SPF alone says nothing durable about the
+  // author's domain and is commonly broken by forwarding.
   const values = headerValues(headers, AUTH_RESULTS_HEADER);
   if (values === null) return "unavailable";
 

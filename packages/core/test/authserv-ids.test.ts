@@ -33,6 +33,11 @@ describe("providerAuthservIds", () => {
     expect([...providerAuthservIds("imap-mail.outlook.com")]).toEqual(["mx.microsoft.com"]);
   });
 
+  it("Infomaniak's hosted IMAP service resolves to its provider authserv-id", () => {
+    expect([...providerAuthservIds("mail.infomaniak.com")]).toEqual(["mx.infomaniak.com"]);
+    expect([...providerAuthservIds(" MAIL.INFOMANIAK.COM. ")]).toEqual(["mx.infomaniak.com"]);
+  });
+
   it("normalizes case, surrounding space and one trailing dot — an FQDN is one identity", () => {
     expect([...providerAuthservIds(" IMAP.Gmail.COM. ")]).toEqual(["mx.google.com"]);
   });
