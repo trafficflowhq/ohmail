@@ -8,7 +8,7 @@ import messages from "../messages/en.json";
 import { screen, within } from "@testing-library/react";
 import { mountWriting, rounds, unmountWritings, type WritingWorld } from "./_write-1-writing.js";
 import { GROUND_CATALOGUE } from "./_write-1-send-text.js";
-import { SENDING_LONG_MS, SENT_BEAT_MS } from "@ohmail/app-logic/writing/mail-send";
+import { SEND_SETTLE_TIMEOUT_MS, SENDING_LONG_MS, SENT_BEAT_MS } from "@ohmail/app-logic/writing/mail-send";
 import type { SendState } from "@ohmail/app-logic/writing/mail-send";
 import { storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 /** No send is owed an ending in these jar-only cases — the shape every deletion had before keys could be owed. */
@@ -633,6 +633,34 @@ describe("useMailSend refuses on its own, not only via the button", () => {
   const beat = async (): Promise<void> => {
     await act(async () => { await new Promise((r) => { setTimeout(r, SENT_BEAT_MS + 50); }); });
   };
+
+  it("a send mutation that never answers leaves Sending within the send deadline", async () => {
+    vi.useFakeTimers();
+    const rec = recorder();
+    (rec.engine as { mutate: unknown }).mutate = () => new Promise(() => { /* a broken local write lane */ });
+    let api!: { send: (m: Mut) => boolean; stateOf: (key: string) => SendState };
+    await unmount();
+    const { useMailSend } = await import("@ohmail/app-logic/writing/mail-send");
+    const { useMailSendText } = await import("./_write-1-send-text.js");
+    const Probe = (): null => {
+      api = useMailSend(
+        rec.engine as never, storageOwner(), (() => {}) as never, useMailSendText(), (() => {}) as never,
+      ) as never;
+      return null;
+    };
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(h(NextIntlClientProvider, { locale: "en", messages, timeZone: "UTC", now: NOW, children: h(Probe) }));
+    });
+    await act(async () => { expect(api.send(reply("hung"))).toBe(true); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(api.stateOf("m1")).toMatchObject({ phase: "sending" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEND_SETTLE_TIMEOUT_MS); });
+    expect(api.stateOf("m1")).toMatchObject({ phase: "failed", code: "send_timeout" });
+    vi.useRealTimers();
+  });
 
   /**
    * THE TWO DEFECTS A REVIEW FOUND IN THE ACCEPTED-PENDING STATE, pinned from the outside.

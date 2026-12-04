@@ -3,7 +3,13 @@ export { shortCivilDateStamp } from "@ohmail/client-engine";
 export * from "./types.js";
 export * from "./context.js";
 export { useSearchList } from "./search-list.js";
-export { ARCHIVE_DEBOUNCE_MS, ARCHIVE_TIMEOUT_MS, PAGE_AHEAD_PX, SEARCH_SORTS } from "./constants.js";
+export {
+  ADDRESS_QUERY,
+  ARCHIVE_DEBOUNCE_MS,
+  ARCHIVE_TIMEOUT_MS,
+  PAGE_AHEAD_PX,
+  SEARCH_SORTS,
+} from "./constants.js";
 export {
   justFinished,
   parseOperators,

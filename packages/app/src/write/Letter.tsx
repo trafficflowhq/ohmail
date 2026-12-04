@@ -3,7 +3,16 @@
  * subject at the head, the shell's editor as its text, what happened to it over its lines, and its verbs at the foot.
  * Every word, person and file lives in the composition; this view holds the open lines and nothing of the letter.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Composer, SendStatus, Sheet, type RecipientsProps } from "@ohmail/ui/mail";
 import { requiredMissingAttachments } from "@ohmail/app-logic/writing/compose";
 import { COMPOSE_SEND_KEY, sendRefusal } from "@ohmail/app-logic/writing/mail-send";
@@ -36,12 +45,16 @@ import { useWritingViewport } from "./keyboard-viewport.js";
 import { useDetachCompose } from "./compose-window.js";
 import { OfferedLetterDraft, useLetterDraftOffer } from "./draft/Draft.js";
 import { LetterSent } from "./send/LetterSent.js";
-import { captureMorph } from "./send/morph.js";
+import { captureMorph, playComposeUndo } from "./send/morph.js";
 
 /** The new letter being written; once sent, the message it became, in the column it started (`send/LetterSent.tsx`). */
 export function Letter(pane: PaneProps) {
   const w = useWriting();
-  return w.outgoing(COMPOSE_SEND_KEY) !== null ? <LetterSent {...pane} /> : <LetterWriting {...pane} />;
+  return !w.composeLandingRequested && !w.composeLanding && w.outgoing(COMPOSE_SEND_KEY) !== null ? (
+    <LetterSent {...pane} />
+  ) : (
+    <LetterWriting {...pane} />
+  );
 }
 
 function LetterWriting({ keysHere, plan }: PaneProps) {
@@ -51,7 +64,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const going = useComposeSending(w);
   const locked = w.composeLocked !== null || going || w.detachingCompose === true;
   const { files, forwarded, notKept } = useLetterFiles(locked);
-  const { sheet, first } = useComposeFocus(keysHere, w.compose, t);
+  const { sheet, first } = useComposeFocus(keysHere, w.compose, t, plan.device === "phone");
   const detach = useDetachCompose(w, keysHere, files.model.attaching.length > 0, sheet);
   const fromLine = useComposeFromLine(w, locked);
   const [laterAnchor, setLaterAnchor] = useState<HTMLElement | null>(null);
@@ -207,8 +220,17 @@ function ComposeLater({
   );
 }
 
-function useComposeFocus(keysHere: boolean, compose: Writing["compose"], t: ReturnType<typeof useText>) {
+function useComposeFocus(
+  keysHere: boolean,
+  compose: Writing["compose"],
+  t: ReturnType<typeof useText>,
+  phone: boolean,
+) {
   const sheet = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(
+    () => playComposeUndo(sheet.current?.querySelector(".oh-composer") ?? null, phone),
+    [sheet, phone],
+  );
   useFocusFollows(sheet, { enter: false });
   const first = useFirstField(keysHere, compose.to, compose.subject, sheet, {
     to: t("to"),

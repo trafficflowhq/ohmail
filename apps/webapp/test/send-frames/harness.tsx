@@ -129,6 +129,8 @@ interface Rig {
   outcome: Outcome;
   /** Sends the server took, by key. */
   delivered: string[];
+  recipient: string;
+  fileSent: () => Promise<void>;
   /** Hold the drafter's answer, so "Drafting" stands. */
   draftHangs: boolean;
   go: (hash: string) => void;
@@ -142,6 +144,12 @@ const rig: Rig = {
   ready: false,
   outcome: (q.get("out") as Outcome | null) ?? "sent",
   delivered: [],
+  recipient: GIULIA.address,
+  fileSent: async () => {
+    if (!filed) throw new Error("No delivery to file");
+    incoming.push(create(filed));
+    await engine.syncOnce();
+  },
   draftHangs: true,
   go: (hash) => {
     location.hash = hash;
@@ -159,13 +167,15 @@ const create = (e: unknown, type = "message"): SyncChange =>
     entity: e,
   }) as SyncChange;
 
+let filed: EngineMessage | null = null;
+const incoming: SyncChange[] = [];
 const store = new MemoryMirrorStore();
 const engine = new OhmailEngine({
   store,
   now: () => new Date(),
   adapter: {
     sync: async () => ({
-      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      changes: { creates: incoming.splice(0), updates: [], moves: [], deletes: [] },
       cursor: store.getCursor(),
       hasMore: false,
       serverTime: new Date().toISOString(),
@@ -188,6 +198,18 @@ const engine = new OhmailEngine({
             retryable: false,
           });
         rig.delivered.push(o.idempotencyKey);
+        if (!m.inReplyTo) {
+          filed = msg("filed-letter", {
+            subject: m.subject ?? "",
+            from: MILA,
+            to: m.to ?? [],
+            folder: "Sent" as EngineMessage["folder"],
+            messageIdHeader: `sent-${o.idempotencyKey}@mail.example`,
+            date: new Date().toISOString(),
+            snippet: m.body,
+          });
+          BODIES[filed.id] = m.body;
+        }
         return { changes: [], seq: null, providerMessageId: `<sent-${o.idempotencyKey}@mail.example>` };
       }
       const changes = mutationEffects(store, m, { now: () => new Date(), uuid: () => `id-${++seq}` }).map((e) => ({

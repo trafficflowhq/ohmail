@@ -1,7 +1,7 @@
 // The search tier vocabulary, shared with the hosted service — a dependency-free core subpath
 // like the two above. The archive's answer names its tier on the wire, and the local index
 // decides its own by the same rule, so the merged list can put both under one heading.
-import type { EngineMessage, MessageBodyBatchWire, OhmailView, SyncSnapshotPage } from "@ohmail/wire";
+import type { EngineMessage, MessageBodyBatchWire, OhmailView, SearchSender, SyncSnapshotPage } from "@ohmail/wire";
 import type { SearchTier } from "@trafficflow/core/search-rank";
 import type { ReadIntent } from "../adapters/adapter.js";
 import type { StoreKeyset, StoreMonthSeek, StoreTimelineFn } from "../store-pages.js";
@@ -16,6 +16,7 @@ import type { StoreKeyset, StoreMonthSeek, StoreTimelineFn } from "../store-page
  * is not an error.
  */
 export interface ServerSearchWire {
+  senders?: readonly SearchSender[];
   items: EngineMessage[];
   /** Matches for the query across the WHOLE corpus, which is more than `items.length`. */
   total: number;
@@ -106,7 +107,7 @@ export const SERVER_SEARCH_SORTS = ["relevance", "date_desc", "date_asc", "mailb
 export type ServerSearchSort = (typeof SERVER_SEARCH_SORTS)[number];
 
 /** The parts of one answer a caller may name — `estimate` answers {@link ServerEstimateOutcome}. */
-export type ServerSearchPart = "page" | "summary" | "estimate";
+export type ServerSearchPart = "page" | "summary" | "estimate" | "senders";
 
 /** What a caller may ask of one archive pass. */
 export interface ServerSearchOpts {

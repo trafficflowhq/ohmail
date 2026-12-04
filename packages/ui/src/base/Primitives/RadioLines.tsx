@@ -11,6 +11,8 @@ export interface RadioLine<V extends string> {
   tag?: string;
   /** A figure that ends its line: a plan's price. */
   figure?: string;
+  /** An unavailable answer remains visible with its reason in the surrounding copy. */
+  disabled?: boolean;
 }
 
 export interface RadioLinesProps<V extends string> {
@@ -80,6 +82,7 @@ export function RadioLines<V extends string>({ label, options, value, onChange, 
             className="oh-control oh-radioline"
             role="radio"
             aria-checked={checked}
+            disabled={option.disabled}
             tabIndex={checked || (!taken && i === 0) ? 0 : -1}
             onClick={() => onChange?.(option.value)}
           >

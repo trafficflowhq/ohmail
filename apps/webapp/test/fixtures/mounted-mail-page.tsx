@@ -1,5 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { vi } from "vitest";
 import { TextProvider } from "@ohmail/app/text";
 import { resetResumeLaneForTests } from "@ohmail/app-logic/session/resume-lane";

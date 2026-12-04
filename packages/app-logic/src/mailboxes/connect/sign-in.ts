@@ -74,12 +74,14 @@ export function newWaysOf(
   ways: SignInWays,
   runsCode: boolean,
   choseAppSecret: boolean,
+  choice: "password" | "provider" | null = null,
 ): {
   readonly way: ReturnType<typeof wayOf>;
   readonly instead: ReturnType<typeof wayOf>;
   readonly gate: SignInGate | null;
 } {
-  const byPassword = choseAppSecret || (preset !== null && PASSWORD_FIRST.has(preset));
+  const byPassword =
+    choice === "provider" ? false : choseAppSecret || (preset !== null && PASSWORD_FIRST.has(preset));
   const gate = newSignInGate(preset, ways);
   const open = gate === null || gate === "open";
   return {

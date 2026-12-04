@@ -310,7 +310,7 @@ describe("the whole-mailbox verdict always renders", () => {
     const asked: string[] = [];
     const { engine } = await engineWith([], {
       searchServer: async (_q: string, o: { parts?: string; cursor?: string }) => {
-        asked.push(o.cursor ?? "-");
+        if (o.parts !== "estimate" && o.parts !== "summary") asked.push(o.cursor ?? "-");
         return { items: [], total: 0, totalExact: false, nextCursor: `${o.cursor ?? "c"}+`, ms: 1 };
       },
     });
@@ -322,6 +322,29 @@ describe("the whole-mailbox verdict always renders", () => {
     expect(within(host).queryByRole("button", { name: "Search again" })).toBeNull();
     await advance(ARCHIVE_TIMEOUT_MS);
     expect(verdicts(), "not a timeout either").toEqual([]);
+  });
+
+  it("an empty list at the bound says how to look further and offers the next walk", async () => {
+    const asked: string[] = [];
+    const { engine } = await engineWith([], {
+      searchServer: async (_q: string, o: { parts?: string; cursor?: string }) => {
+        if (o.parts !== "estimate" && o.parts !== "summary") asked.push(o.cursor ?? "-");
+        const atBound = asked.length >= 5;
+        return {
+          items: [], total: 0, totalExact: false,
+          nextCursor: `${o.cursor ?? "c"}+`,
+          ...(atBound ? { bounded: true } : {}),
+          ms: 1,
+        };
+      },
+    });
+    await render(engine, "unread");
+    await advance(SETTLED);
+    expect(asked).toHaveLength(5);
+    expect(text()).toContain(messages.search.saidBoundedEmpty);
+    const further = within(host).getByRole("button", { name: messages.search.saidBoundedFurther });
+    await act(async () => { further.click(); await vi.advanceTimersByTimeAsync(SETTLED); });
+    expect(asked).toHaveLength(10);
   });
 
   it("past the bound with rows on screen, the end of the list scrolled to looks further", async () => {

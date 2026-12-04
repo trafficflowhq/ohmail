@@ -3,9 +3,10 @@
  * person is set, the switch Both / From / To in their place), then Unread and the days beside the answer's own
  * filters. Each is a new question, asked at once; a press again takes one off.
  */
-import { useRef, useState } from "react";
-import type { AddressBookEntry } from "@ohmail/client-engine";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { SearchSender } from "@ohmail/wire";
 import {
+  ADDRESS_QUERY,
   peopleFor,
   shortCivilDateStamp,
   type SearchDates,
@@ -13,7 +14,7 @@ import {
   type SearchPerson,
 } from "@ohmail/app-logic/search";
 import { DATE_WINDOWS, datesOf, dateWindowOf, type DateWindow } from "@ohmail/app-logic/search/dates";
-import { Button, Field, Menu, MenuItem, MenuRule, Seg } from "@ohmail/ui/base";
+import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg } from "@ohmail/ui/base";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
@@ -26,7 +27,7 @@ const DATE_WORDS: Readonly<Record<DateWindow, string>> = {
 };
 
 /** At most this many people stand in a From or To menu. */
-const MENU_PEOPLE = 6;
+const MENU_PEOPLE = 40;
 
 /** Who: From and To, each opening the people to pick from; once a person is set, their side as a switch. */
 export function SearchPersonRow({ model, beside }: { model: SearchListModel; beside: SearchBeside }) {
@@ -47,11 +48,16 @@ export function SearchPersonRow({ model, beside }: { model: SearchListModel; bes
     );
   if (beside.people === NONE) return null;
   const people = beside.people;
-  const take = (p: AddressBookEntry, dir: SearchPerson["dir"]) =>
+  const take = (p: Pick<SearchSender, "address" | "name">, dir: SearchPerson["dir"]) =>
     model.setPerson({ address: p.address, name: p.name === "" ? null : p.name, dir });
   return (
     <div className="sr-filters" data-filter-row="" role="group" aria-label={t("person")}>
-      <PeopleMenu word={t("facetFrom")} people={people} pick={(p) => take(p, "from")} />
+      <PeopleMenu
+        word={t("facetFrom")}
+        people={beside.senders?.local ?? people}
+        archive={beside.senders?.archive}
+        pick={(p) => take(p, "from")}
+      />
       <PeopleMenu word={t("to")} people={people} pick={(p) => take(p, "to")} />
     </div>
   );
@@ -90,21 +96,47 @@ export function SearchRefine({ model, today }: { model: SearchListModel; today: 
 function PeopleMenu({
   word,
   people,
+  archive,
   pick,
 }: {
   word: string;
-  people: () => readonly AddressBookEntry[];
-  pick: (p: AddressBookEntry) => void;
+  people: () => readonly SearchSender[];
+  archive?: () => Promise<readonly SearchSender[] | null>;
+  pick: (p: Pick<SearchSender, "name" | "address">) => void;
 }) {
   const t = useText("search");
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  const listed = open ? peopleFor(query, people()).slice(0, query.trim() ? undefined : MENU_PEOPLE) : [];
+  const [answer, setAnswer] = useState<{ source: typeof archive; rows: readonly SearchSender[] | null }>();
+  useEffect(() => {
+    if (!open || !archive) return;
+    let current = true;
+    void archive().then((rows) => {
+      if (current) setAnswer({ source: archive, rows });
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, archive]);
+  const rows = archive && answer?.source === archive ? answer.rows : undefined;
+  const listed = useMemo(
+    () => (open ? peopleFor(query, rows ?? people()).slice(0, MENU_PEOPLE) : []),
+    [open, query, rows, people],
+  );
+  const address = query.trim().toLowerCase();
+  const exact = ADDRESS_QUERY.test(address)
+    ? (listed.find((p) => p.address === address) ?? { name: "", address })
+    : null;
   const close = () => {
     setOpen(false);
+    setAnswer(undefined);
     setQuery("");
+  };
+  const choose = (person: Pick<SearchSender, "name" | "address">) => {
+    close();
+    pick(person);
   };
   return (
     <>
@@ -113,13 +145,25 @@ function PeopleMenu({
         kind="two"
         size="s"
         mark="down"
-        opens="menu"
+        opens="dialog"
         expanded={open}
         onPress={() => (open ? close() : setOpen(true))}
       >
         {word}
       </Button>
-      <Menu open={open} onClose={close} anchor={opener} label={word} title={word} initialFocus={field}>
+      <Menu
+        open={open}
+        onClose={close}
+        anchor={opener}
+        label={word}
+        title={word}
+        kind="picker"
+        portal
+        anchored
+        belowFrom={opener.current?.closest("[data-filter-stack]") ?? undefined}
+        fit="beside"
+        initialFocus={field}
+      >
         <Field
           ref={field}
           bare
@@ -127,23 +171,41 @@ function PeopleMenu({
           placeholder={t("nameOrAddress")}
           value={query}
           onChange={setQuery}
+          onEnter={() => exact && choose(exact)}
         />
-        {listed.length === 0 ? (
-          <MenuItem disabled>{t("nobody")}</MenuItem>
-        ) : (
-          listed.map((p) => (
-            <MenuItem
-              key={p.address}
-              note={p.name === "" ? undefined : p.address}
-              onPress={() => {
-                close();
-                pick(p);
-              }}
-            >
-              {p.name === "" ? p.address : p.name}
+        <div
+          className="sr-person-list"
+          onFocus={(event) => event.target.scrollIntoView?.({ block: "nearest" })}
+        >
+          {exact && !listed.some((p) => p.address === address) ? (
+            <MenuItem stacked onPress={() => choose(exact)}>
+              {address}
             </MenuItem>
-          ))
-        )}
+          ) : null}
+          {listed.map((p) => {
+            const name = p.name.trim();
+            const named = name !== "" && name.toLowerCase() !== p.address;
+            return (
+              <MenuItem
+                key={p.address}
+                stacked
+                note={named ? p.address : undefined}
+                onPress={() => choose(p)}
+              >
+                {named ? name : p.address}
+              </MenuItem>
+            );
+          })}
+          {!listed.length && !exact ? (
+            <MenuNote>
+              {archive && rows === undefined
+                ? t("findingSenders")
+                : !archive || rows === null
+                  ? t("noLocalMatch")
+                  : t("nobody")}
+            </MenuNote>
+          ) : null}
+        </div>
       </Menu>
     </>
   );

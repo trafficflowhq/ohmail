@@ -1,3 +1,5 @@
+import { useWritingIfMounted } from "../write/above.js";
+import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 /**
  * ONE GROUP OF THE OHBOX: its heading and its rows, as options of one listbox. Each row is the kit's row; what it
  * says comes from the model (who waits, whether it is open, Done) and from the shell's words (names, times, tags).
@@ -59,6 +61,7 @@ export function OhboxGroup({
   heading,
 }: OhboxGroupProps) {
   const t = useText("ohbox");
+  const rowKey = useLandingRowKey(useWritingIfMounted()?.composeLanding);
   const frame = useContext(FrameContext)?.api;
   const host = frame?.host;
   const reader = host?.features.reader;
@@ -102,7 +105,7 @@ export function OhboxGroup({
         <Rows label={name} many>
           {drawn.map((row, k) => (
             <OhboxRowItem
-              key={row.key}
+              key={rowKey(row.key)}
               model={model}
               newestFirst={newestFirst}
               beside={beside}

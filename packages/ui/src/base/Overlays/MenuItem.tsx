@@ -16,6 +16,8 @@ export interface MenuItemProps {
   leading?: ReactNode;
   /** A note at the right: when, how many. */
   note?: string;
+  /** Show the label and note on separate, truncated lines. */
+  stacked?: boolean;
   /** The key that runs it, as it is printed. */
   keyHint?: string;
   shortcut?: string;
@@ -46,6 +48,7 @@ export function MenuItem({
   icon,
   leading,
   note,
+  stacked,
   keyHint,
   shortcut,
   shortcutHint,
@@ -73,6 +76,7 @@ export function MenuItem({
       aria-describedby={description ? descriptionId : undefined}
       disabled={disabled}
       data-sub={hue === undefined ? undefined : ""}
+      data-stacked={stacked ? "" : undefined}
       data-dot={dot ? "" : undefined}
       data-checkmark={checkmark ? "" : undefined}
       data-stay={stay ? "" : undefined}

@@ -367,13 +367,17 @@ export const DE: Deck = {
     + `meist, dass deine Administration für Mail-Apps nur „Mit ${account} anmelden“ erlaubt oder App-Passwörter `
     + "ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen "
     + `Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, wenn dieser Server das anbietet.`,
-  standaloneProviderNote: (provider: string, account: string) =>
-    `${provider} meldet sich nur mit einem App-Passwort an, nicht mit deinem ${account}-Passwort. Schalte zuerst die `
-    + "Bestätigung in zwei Schritten ein, sonst sagt die Seite App-Passwörter, dass sie nicht verfügbar sind. Gib dem "
-    + "App-Passwort einen beliebigen Namen und füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
+  standalonePasswordSteps: "Aktiviere die Bestätigung in zwei Schritten, erstelle ein App-Passwort und füge hier seine 16 Buchstaben ein.",
+  standalonePasswordHelp: "Du kannst kein App-Passwort erstellen?",
+  standaloneAppKeyLimits: (account: string) =>
+    "Du kannst die Buchstaben mit oder ohne Leerzeichen einfügen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
-    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin "
+    + `oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, `
+    + "wenn dieser Server das anbietet.",
+  standaloneProviderNote: (provider: string, account: string) =>
+    `${provider} braucht ein App-Passwort, nicht dein ${account}-Passwort. Schalte die Bestätigung in zwei Schritten ein, `
+    + "erstell ein App-Passwort und füg hier seine 16 Buchstaben ein. Manche Arbeits-, Schul- und Advanced-Protection-Accounts können keines erstellen; bitte die Administration.",
   standaloneProviderHelpLink: (account: string) => `${account} App-Passwörter`,
   standalonePrereqLink: "Bestätigung in zwei Schritten einschalten",
   standaloneNoEncryption:
@@ -1286,6 +1290,8 @@ export const DE: Deck = {
   searchWholeRetry: "Ganzes Postfach erneut durchsuchen",
   searchIndexingProgress: (percent: number) => `Ältere Mails werden noch indexiert: ${percent} % erledigt.`,
   searchBounded: (n: number) => `Angezeigt werden die ${n} besten Treffer — nach Datum sortieren, um alle durchzugehen.`,
+  searchBoundedEmpty: "In den neueren Mails passt nichts.",
+  searchBoundedFurther: "Ältere Mails durchsuchen",
   searchEmptyAddressScopes: (address: string) =>
     `Eine Adresse ist ihre eigene Suche — alles, was ${address} geschickt hat, oder alles von oder an sie.`,
   searchAddressAll: "Alle",

@@ -28,13 +28,13 @@ const nativeEvent = {
 Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
 afterEach(closeMailPage);
 
-async function reader({ invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
-  { invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
+async function reader({ plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
+  { plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
   const id = "calendar-letter";
   const parts = (metadataOnly ? [] : selfhost ? GOOGLE.parts.slice(0, 1) : GOOGLE.parts).map((part) => ({
     ...part,
     bytes: part.bytes
-      .replace("METHOD:REQUEST", `METHOD:${invitation.method}`)
+      .replace("METHOD:REQUEST", `METHOD:${plain ? "PUBLISH" : invitation.method}`)
       .replace("SEQUENCE:0", `SEQUENCE:${invitation.sequence}`)
       .replaceAll("20261027", invitation.start?.slice(0, 8) ?? "20261027"),
   }));
@@ -47,7 +47,7 @@ async function reader({ invitation = asks, native = false, nativeSequence, nativ
     subject: "Quarterly planning", from: { name: "Ada Organizer", address: organiser }, to: [], cc: [],
     date: ISO, unread: false, snippet: "Come to quarterly planning", hasAttachments: true,
     attachmentCount: metadataOnly ? 0 : duplicate ? 3 : 2, sensitivity: {}, labels: [], remoteContent: "none", updatedAt: ISO,
-    invitation,
+    invitation: plain ? null : invitation,
   };
   const providerCopy = {
     ...nativeEvent, sequence: nativeSequence ?? invitation.sequence, myAnswer: nativeAnswer,
@@ -166,12 +166,58 @@ async function reader({ invitation = asks, native = false, nativeSequence, nativ
 
 it("puts the invitation after the letter and hides only its calendar file", async () => {
   const { card, sheet } = await reader();
+  expect(sheet.querySelector(".oh-invcard-compact")).toBeNull();
   const body = sheet.querySelector("[data-read-body]")!;
   const invitation = card.getByRole("button", { name: "Yes" });
   expect(body.textContent).toMatch(/Ada Organizer has invited you|Come to quarterly planning/);
   expect(body.compareDocumentPosition(invitation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(card.queryByText(GOOGLE.parts[1]!.filename!)).toBeNull();
   expect(card.getByText("Meeting notes.txt")).toBeTruthy();
+});
+
+async function longLetter(plain = false) {
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.matches("[data-reading-scroll]")) return new DOMRect(0, 0, 640, 480);
+    if (this.matches(".rd-invitation .oh-invcard, .rd-invitation .ics-card")) return new DOMRect(0, 700, 640, 200);
+    return rect.call(this);
+  });
+  try {
+    return await reader({ plain, keepWrite: true, text: Array(20).fill("Dial-in instructions.").join("\n") });
+  } finally {
+    geometry.mockRestore();
+  }
+}
+
+it("opens the plain attachment as an unsaved proposal from the strip", async () => {
+  const result = await longLetter(true);
+  const strip = result.sheet.querySelector<HTMLElement>(".oh-invcard-compact");
+  expect(strip).not.toBeNull();
+  fireEvent.click(within(strip!).getByRole("button", { name: "Add to calendar" }));
+  await tick(500);
+  expect(window.location.hash).toContain("panel=new");
+  expect(result.replies).toHaveLength(0);
+  expect(result.writes).toHaveLength(0);
+});
+
+it("adds one compact invitation strip above a long letter and shares its answer state with the card", async () => {
+  const result = await longLetter();
+  const compact = result.sheet.querySelector<HTMLElement>(".oh-invcard-compact");
+  const card = result.sheet.querySelector<HTMLElement>(".oh-invcard:not(.oh-invcard-compact)");
+  expect(compact).not.toBeNull();
+  expect(card).not.toBeNull();
+  expect(compact!.compareDocumentPosition(result.sheet.querySelector("[data-read-body]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const answers = within(compact!).getAllByRole("button", { name: "Maybe" });
+  expect(answers).toHaveLength(1);
+  fireEvent.click(answers[0]!);
+  await tick(1_000);
+  expect(within(card!).getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
+  expect(within(compact!).getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.replies).toHaveLength(1);
+  fireEvent.click(within(card!).getByRole("button", { name: "Yes" }));
+  await tick(1_000);
+  expect(within(compact!).getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.replies).toHaveLength(2);
 });
 
 it("answers a mail invitation, saves it in the chosen calendar and shows the answer", async () => {
