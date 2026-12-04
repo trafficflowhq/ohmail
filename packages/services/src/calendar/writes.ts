@@ -25,7 +25,7 @@ import {
 } from "@trafficflow/db/calendar";
 import { dialect } from "@trafficflow/db/dialect";
 import { formatRRule, parseRRule } from "@ohmail/cal-core/recur/rrule";
-import { intlZones } from "@ohmail/cal-core/time/zones";
+import { intlZones, platformZoneName } from "@ohmail/cal-core/time/zones";
 import { draftRepeatSupported, invitedRepeatSupported, PROVEN_REPEATS, proofPlaceOf, seriesEditShape, seriesProven, type ProofPlace, type ProvenRepeats } from "@ohmail/cal-providers/repeat-shapes";
 import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, wholeSingleEvent } from "@ohmail/cal-providers/series";
 import type {
@@ -87,6 +87,11 @@ function checkedFields<F extends Partial<CalendarEventFields>>(f: F, whole: bool
   if (f.start !== undefined || f.end !== undefined) {
     // A change of times names both: an end is never moved by a start alone.
     if (f.start === undefined || f.end === undefined) throw invalid("start and end are changed together");
+    // Exchange names carry a wall clock. Providers can share its IANA spelling without changing the hour.
+    for (const field of ["start", "end"] as const) {
+      const time = f[field]!;
+      if (time.zone?.includes(" ")) out[field] = { ...time, zone: platformZoneName(time.zone) ?? time.zone };
+    }
     const start = momentOf(f.start);
     const end = momentOf(f.end);
     if (start === null || end === null) throw invalid("a time is no time the calendar can place");

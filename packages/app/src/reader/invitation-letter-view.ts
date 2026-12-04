@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useSignal } from "../frame/feeds.js";
 import {
   boundariesOf,
   daySpanOf,
   eventTimeOf,
   explicitlyHidden,
   readerZones,
+  platformZoneName,
   storedTimeOf,
   type CalendarEventRecord,
   type CalendarPort,
@@ -14,7 +15,7 @@ import { newEventsCalendarOf } from "@ohmail/app-logic/calendar/setup";
 import { senderCheckFact } from "@ohmail/app-logic/screener";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { CalendarTime, InvitationAnswer } from "@ohmail/wire";
-import { useFrame } from "../frame/commands.js";
+import { useCalendarInvitation, useFrame } from "../frame/commands.js";
 import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
@@ -27,7 +28,12 @@ import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 const zones = readerZones();
 const folded = (address: string | undefined | null) => address?.trim().toLowerCase() ?? "";
 export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
-  !!a && !!b && a.kind === b.kind && a.value === b.value && a.zone === b.zone;
+  !!a &&
+  !!b &&
+  a.kind === b.kind &&
+  a.value === b.value &&
+  (a.zone === b.zone ||
+    (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 
 export function mailAnswerOf(
   invitationAnswer: InvitationAnswer | null,
@@ -161,6 +167,14 @@ function followsSavedCopy(invitation: InvitationLetterProps["invitation"], recor
   );
 }
 
+function useLetterDestination(messageId: string, initialCalendarId?: string) {
+  const { destination } = useCalendarInvitation();
+  const selected = useSignal(destination);
+  const choice = selected?.messageId === messageId ? selected.calendarId : initialCalendarId;
+  const choose = (calendarId: string) => destination.set({ messageId, calendarId });
+  return [choice, choose] as const;
+}
+
 export function useLetterView(props: InvitationLetterProps & { port: CalendarPort | typeof NONE }) {
   const { invitation, port } = props;
   const { host } = useFrame();
@@ -171,7 +185,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const sources = useSources(port);
   const settings = useSettings(port);
   const calendars = draftCalendars(sources.calendars, sources.connections);
-  const [choice, choose] = useState<string | null>(props.chosenCalendarId ?? null);
+  const [choice, choose] = useLetterDestination(props.message.id, props.chosenCalendarId);
   const record = mirrorInvitation(props, sources);
   const personal = !!record && record.id === invitation.calendarEventId;
   const saved = !!record && followsSavedCopy(invitation, record);

@@ -261,6 +261,14 @@
     color: var(--hot-ink);
     font-weight: var(--w-bold);
   }
+  .oh-ecard-rows:has(.oh-ecard-link) {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  }
+  .oh-ecard-rows:has(.oh-ecard-link) :is(.oh-ecard-term, .oh-ecard-text) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .oh-ecard-row {
     display: contents;
   }
