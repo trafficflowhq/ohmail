@@ -157,21 +157,7 @@ const DESKTOP_CLOUD_DOOR: Record<PaneId, Ruling> = {
   folders: {
     kind: "shellConsentGated",
     shellWire: "foldersSection={demo || !consent.known || !consent.foldersStorable ? undefined : (",
-    why: "\"Use folders\" is an account_settings column (FOLDERS-SPEC.md §6). The shell builds " +
-      "the row itself because the rail's Folders group is gated on the SAME useConsentState " +
-      "answer — a host-injected pane with its own fetch could flip a switch the rail cannot " +
-      "see. The desktop's hosted door gets it through consentTransport: /folders* is not served " +
-      "locally there, so all four verbs reach the account through the write-through proxy. " +
-      "THE SECOND CLAUSE IS THE STANDALONE DOOR, and it used to read 'standalone has no consent " +
-      "row and no pane' — which stopped being true when the screening window reached that door. " +
-      "consentRoutes are mounted on localRoutes now, so `known` goes true there while the engine " +
-      "still serves no folder verb at all: withoutFoldersFlag REMOVES the field from the read and " +
-      "drops it silently on the write, and the pane drew a master switch that snapped back. The " +
-      "capability is declared by the transport — truthfully on the STANDALONE wire, which is the " +
-      "one wire that serves a single table. The desktop's hosted wire serves two doors (the " +
-      "self-host door is the same `{ mode: \"cloud\" }` pointed at a server that strips the flag) " +
-      "and the browser's constant cannot interrogate its server at all; both are recorded in the " +
-      "settings census and settled by a `/hello` feature word rather than by a per-wire guess.",
+    why: "Use folders is an account setting. The shared shell gates the rail and settings pane on the same consent answer. Hosted, self-hosted and standalone tables carry the axis and serve the folder verbs through their own engine or account connection.",
   },
 
   // ── Built by the shared shell over the consent row, exactly as folders is ───────────────────

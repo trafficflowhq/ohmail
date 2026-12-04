@@ -9,7 +9,7 @@ import type { ConsentStateWire as StandInConsentRead } from "../src/no-api-clien
 import { capturePairedFrame } from "../../../test/paired-host/paired-frame-capture.js";
 
 /**
- * ═══ THE PAIRED PHONE'S CONSENT ROW — the wire the host door was not handing in ══════════════
+ * ═══ THE PAIRED PHONE'S CONSENT ROW — the wire the host door hands in ══════════════
  *
  * ── WHAT WAS BROKEN ─────────────────────────────────────────────────────────────────────────
  *
@@ -17,10 +17,9 @@ import { capturePairedFrame } from "../../../test/paired-host/paired-frame-captu
  * `app/api-client` to a refusing stub exactly as the window's does. `useConsentState` decides
  * whether to ask at all from `transport !== undefined || apiConfigured()`, so with no transport
  * and no Cloud client the hook rested: `known` false, and the screening window, the dormancy
- * dial and the remote-image, tracking-pixel and auto-unsubscribe rows all withheld — on a door
- * whose host serves every one of those routes one hop away (`desktopHostRoutes` spreads
- * `localRoutes`, which mounts `consentRoutes`). The desktop's own window had the wire; the phone
- * paired to it did not, for no stated reason.
+ * dial and the remote-image, tracking-pixel, auto-unsubscribe and folders rows all use the same
+ * host transport (`desktopHostRoutes` spreads `localRoutes`, which mounts `consentRoutes` and
+ * `foldersRoutes`). The desktop window and paired phone share that wire.
  *
  * ── WHAT IS MEASURED HERE ───────────────────────────────────────────────────────────────────
  *
@@ -52,7 +51,7 @@ describe("the consent wire a paired device's gate hands the shared shell", () =>
       : Response.json({ dormancyDays: 30 }));
     expect(host.wires.consent).not.toBe("none");
     const wire = host.wires.consent as ConsentTransport;
-    expect(wire.foldersStorable).toBe(false);
+    expect(wire.foldersStorable).toBe(true);
     await expect(wire.state()).resolves.toMatchObject({ dormancyDays: 30 });
     await expect(wire.setMailboxSignature("mb-one", "-- mine")).rejects.toMatchObject({
       status: 409, code: "organized_elsewhere", details, message: "nothing organizes this mailbox",
@@ -65,7 +64,9 @@ describe("the consent wire a paired device's gate hands the shared shell", () =>
        group — a dropped spread on either line reddens this. */
     expect(read("packages/api/src/routes/desktop-host.ts")).toContain("...localRoutes,");
     expect(read("packages/api/src/routes/local.ts"))
-      .toContain("...withoutFoldersFlag(consentRoutes)");
+      .toContain("...consentRoutes,");
+    expect(read("packages/api/src/routes/local.ts"))
+      .toContain("...foldersRoutes,");
     const consentSrc = read("packages/api/src/routes/consent.ts");
     expect(consentSrc).toContain('pattern: "/consent"');
     expect(consentSrc).toContain('pattern: "/consent/settings"');
