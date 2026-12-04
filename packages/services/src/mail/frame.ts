@@ -6,8 +6,8 @@
  * Only this file writes markup and only this file calls `esc`; a template never holds a `<`.
  *
  * Its rules, held by `mail-templates.test.ts`:
- *  1. NO REMOTE RESOURCE, ever. ohmail takes tracking pictures out of other people's mail; its own
- *     carries none. The wordmark is typed: the name in the title's face, its full stop in `hot`.
+ *  1. No third-party resource, ever. The wordmark is the first-party 2x PNG from the brand kit,
+ *     with a dark pair selected by the client's colour mode.
  *  2. The one style element is `DARK_BLOCK`: the dark colours behind one media query, no address,
  *     no import. A client that drops it shows the light mail whole.
  *  3. Every value is text and is escaped; nothing is parsed for marks. An href is the action's URL,
@@ -109,6 +109,14 @@ const TEXT = "'Hanken Grotesk','Helvetica Neue',Arial,sans-serif";
 const HEAD = "'Bricolage Grotesque','Arial Black','Helvetica Neue',Arial,sans-serif";
 const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono','Courier New',monospace";
 
+/** First-party copies of the app's SIL OFL 1.1 variable faces. Clients that reject web fonts use the stack above. */
+export const FONT_BLOCK = [
+  "@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:200 800;font-display:swap;src:url('https://app.ohmail.app/brand/fonts/bricolage-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}",
+  "@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:200 800;font-display:swap;src:url('https://app.ohmail.app/brand/fonts/bricolage-latin-ext.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+a720-a7ff}",
+  "@font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:100 900;font-display:swap;src:url('https://app.ohmail.app/brand/fonts/hanken-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}",
+  "@font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:100 900;font-display:swap;src:url('https://app.ohmail.app/brand/fonts/hanken-latin-ext.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+a720-a7ff}",
+].join("\n");
+
 /** The one style element: the dark colours and nothing else. */
 export const DARK_BLOCK = [
   ":root{color-scheme:light dark;supported-color-schemes:light dark}",
@@ -120,6 +128,17 @@ export const DARK_BLOCK = [
   `.k{background:${D.solid} !important;color:${D["on-solid"]} !important}`,
   `.q{background:${D["soft-sheet"]} !important}`,
   `.r{color:${D.hot} !important}`,
+  `[data-ogsc] .g{background:${D.ground} !important}`,
+  `[data-ogsc] .s{background:${D.sheet} !important}`,
+  `[data-ogsc] .i{color:${D.ink} !important}`,
+  `[data-ogsc] .j{color:${D.ink2} !important}`,
+  `[data-ogsc] .k{background:${D.solid} !important;color:${D["on-solid"]} !important}`,
+  `[data-ogsc] .q{background:${D["soft-sheet"]} !important}`,
+  `[data-ogsc] .r{color:${D.hot} !important}`,
+  ".lm{display:none !important}",
+  ".dm{display:block !important}",
+  "[data-ogsc] .lm{display:none !important}",
+  "[data-ogsc] .dm{display:block !important}",
   "}",
 ].join("\n");
 
@@ -237,12 +256,14 @@ function blockText(b: Block): string {
 
 // ── The frame ───────────────────────────────────────────────────────────────
 
-/** The name the wordmark spells, in both parts: the html sets its full stop in `hot`, the text part writes it plain. */
 const MARK_NAME = "ohmail";
+const LOGO_LIGHT = "https://app.ohmail.app/brand/ohmail-wordmark-ink-320.png";
+const LOGO_DARK = "https://app.ohmail.app/brand/ohmail-wordmark-dark-320.png";
 
-/** The wordmark, typed: nothing is fetched and it turns dark in every client. */
-const WORDMARK = `<span class="i" style="font:900 22px/22px ${HEAD};color:${L.ink};letter-spacing:-0.02em;">${MARK_NAME}` +
-  `<span class="r" style="color:${L.hot};">.</span></span>`;
+/** The studio's drawn wordmark. Both files are first-party, 2x PNGs with intrinsic dimensions. */
+const WORDMARK = `<img class="lm" src="${LOGO_LIGHT}" width="96" height="22" alt="ohmail." style="display:block;border:0;outline:none;font:800 22px/22px ${HEAD};color:${L.ink};letter-spacing:-0.02em;" />` +
+  `<img class="dm" src="${LOGO_DARK}" width="96" height="22" alt="ohmail." style="display:none;border:0;outline:none;font:800 22px/22px ${HEAD};color:${D.ink};letter-spacing:-0.02em;" />` +
+  `<span aria-hidden="true" style="display:none;mso-hide:all;">ohmail.</span>`;
 
 export function renderDoc(doc: MailDoc): RenderedEmail {
   const lang: MailLocale = doc.lang === "de" ? "de" : "en";
@@ -267,6 +288,7 @@ export function renderDoc(doc: MailDoc): RenderedEmail {
 <meta name="supported-color-schemes" content="light dark">
 <title>${esc(doc.title)}</title>
 <style>
+${FONT_BLOCK}
 ${DARK_BLOCK}
 </style>
 </head>
@@ -279,7 +301,7 @@ ${DARK_BLOCK}
         ${WORDMARK}
       </td></tr>
       <tr><td class="s" style="background:${L.sheet};border-radius:${M["r-sheet"]}px;padding:${M["sheet-pad"]}px;">
-        <h1 class="i" style="margin:0 0 16px;font:900 ${M["t-head"]}px/32px ${HEAD};color:${L.ink};letter-spacing:-0.02em;">${tie(doc.title)}</h1>
+        <h1 class="i" style="margin:0 0 16px;font:800 ${M["t-head"]}px/32px ${HEAD};color:${L.ink};letter-spacing:-0.02em;">${tie(doc.title)}</h1>
 ${blocks.map((b, i) => blockHtml(b, i === blocks.length - 1, action !== null)).join("\n")}${button}
       </td></tr>
       <tr><td class="j" style="padding:20px ${M["sheet-pad"]}px 0;font:400 ${M["t-meta"]}px/20px ${TEXT};color:${L.ink2};">
