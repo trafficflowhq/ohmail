@@ -1132,6 +1132,7 @@ packages/app/test/calendar/follows.test.tsx	source-text	through test/support/bro
 packages/app/test/catalogue-aggregate.test.ts	data	reads data files (json): the place catalogues and the two assembled ones	none	frame	
 packages/app/test/compare/write-declared.test.ts	data	reads data files (json): the comparison's registry and write's declared rows	none	write	
 packages/app/test/doors/own-classes.test.tsx	source-text	reads source as text (css): the classes today's sheets style, against every class the doors draw	layer 2	removals	
+packages/app/test/doors/resumed-setup-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the resumed setup stage laid out in Chromium and captured in English and German at desktop and phone widths	layer 2	mailboxes	
 packages/app/test/doors/under-todays-sheets.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium against the doors' own	layer 2	removals	
 packages/app/test/folder/rail-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, the rail's folders laid out in Chromium	layer 2	places	
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
