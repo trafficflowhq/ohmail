@@ -7,7 +7,6 @@ import type { CalendarViewProps } from "./view.js";
 import type { ZoneSource } from "@ohmail/app-logic/calendar";
 import { changedTimes, type EventChange } from "./event-time-change.js";
 import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
-import { DRAFT_EVENT } from "./event-draft.js";
 
 export function canvasClickHandler(
   open: boolean,
@@ -41,7 +40,7 @@ export function calendarDragHandler(
       return;
     }
     if (drafting) {
-      if (id === DRAFT_EVENT && preview)
+      if (preview && id === preview.face.id)
         drag(preview.face, press, (change) => adjustDraft(preview, change, zone, zones), segment);
       return;
     }
@@ -69,7 +68,7 @@ export function calendarResizeHandler(
       actions.proposal.adjust(change);
       return;
     }
-    if (id === DRAFT_EVENT && preview) {
+    if (preview && id === preview.face.id) {
       adjustDraft(preview, change, zone, zones);
       return;
     }

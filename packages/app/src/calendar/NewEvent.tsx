@@ -111,9 +111,10 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
   const tone = target ? (tones.get(target.id) ?? "neutral") : null;
   const readOnly = draftCalendarIsReadOnly(calendars, connections, chosen ?? preferred, !choices.length);
   const card = useRef<HTMLDivElement>(null);
-  const { create, close, request, committed, busy, failure, setFailure } = useCreateEvent(port, card);
+  const created = useCreateEvent(port, card);
+  const { eventId, create, close, request, committed, busy, failure, setFailure } = created;
   const input = useNewDraftPreview(
-    { port, draft, target: busy ? undefined : target, zone, tone },
+    { port, draft, target: busy ? undefined : target, zone, tone, eventId },
     request,
     onPreview,
     setDraft,
@@ -253,12 +254,14 @@ function useNewDraftPreview(
     target,
     zone,
     tone,
+    eventId,
   }: {
     port: CalendarPort;
     draft: NewEventDraft;
     target: CalendarRecord | undefined;
     zone: string;
     tone: CalendarEventFace["tone"];
+    eventId: string;
   },
   request: RefObject<symbol | null>,
   onPreview: Props["onPreview"],
@@ -268,7 +271,7 @@ function useNewDraftPreview(
   const seed = useCalendarDraftSeed();
   const untitled = useText("calendar")("create.title");
   useLayoutEffect(() => {
-    const face = target && previewOfDraft(draft, target, draft.zone ?? zone, untitled, tone);
+    const face = target && previewOfDraft(draft, target, draft.zone ?? zone, untitled, tone, eventId);
     onPreview(
       face
         ? {
@@ -282,7 +285,7 @@ function useNewDraftPreview(
         : null,
     );
     return () => onPreview(null);
-  }, [draft, target, zone, untitled, tone, onPreview, request, setDraft]);
+  }, [draft, target, zone, untitled, tone, onPreview, request, setDraft, eventId]);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     seed.current = null;
