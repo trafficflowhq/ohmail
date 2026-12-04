@@ -6,7 +6,7 @@
  * and module scripts are deferred: they ran after the document had parsed, one paint late.
  * Measured on the Omarchy guest against the released 0.19.1 AppImage (2026-09-17): the window
  * held #fafaf9 — the PAPER face's light canvas — for 278 ms before the mono face's own
- * canvas arrived, on a desktop where the app picks the mono face for itself.
+ * canvas arrived, when that release selected Mono on Linux.
  *
  * Two properties are asked here, and each has a mutation that reddens it:
  *
@@ -183,5 +183,23 @@ describe("the window's stamp says the frame's scheme, device and pointer", () =>
         expect(own).toEqual([dark ? "dark" : "light", w.device, w.coarse ? "1" : "0"]);
       });
     }
+  }
+});
+
+it("uses paper at a fresh Linux launch and honours a saved Mono choice before paint", async () => {
+  const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+  try {
+    delete document.documentElement.dataset.face;
+    vi.resetModules();
+    await import("../src/boot-stamp.js");
+    expect(document.documentElement.dataset.face).toBeUndefined();
+    localStorage.setItem("ohmail.face", "mono");
+    vi.resetModules();
+    await import("../src/boot-stamp.js");
+    expect(document.documentElement.dataset.face).toBe("mono");
+  } finally {
+    localStorage.removeItem("ohmail.face");
+    delete document.documentElement.dataset.face;
+    platform.mockRestore();
   }
 });

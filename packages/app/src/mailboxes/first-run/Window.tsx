@@ -50,7 +50,7 @@ function BulkMailboxes({
   );
 }
 
-function WindowCounts({
+export function WindowCounts({
   bulkCount,
   exact,
   count,
@@ -66,33 +66,36 @@ function WindowCounts({
   say: StepProps["say"];
 }): ReactNode {
   return (
-    <div role="status" aria-atomic="true">
-      {!bulkCount && exact ? (
-        <Counters
-          rows={[
-            {
-              figure: number.format(count!.letters),
-              words: say(count!.letters === 1 ? "onboarding.countMessage" : "onboarding.countMessages"),
-              end: "none",
-            },
-            {
-              figure: number.format(count!.senders),
-              words: say(count!.senders === 1 ? "onboarding.countSender" : "onboarding.countSenders"),
-              end: "none",
-            },
-            {
-              figure: history === null ? "—" : number.format(history),
-              words: say("onboarding.countHistory"),
-              end: "none",
-            },
-          ]}
-        />
-      ) : bulkCount || count === null ? null : (
-        <p className="mbx-run-status">
-          {decisionCountSentence((key, values) => say(`onboarding.${key}`, values), count)}
-        </p>
-      )}
-    </div>
+    <>
+      <div role="status" aria-atomic="true">
+        {!bulkCount && exact ? (
+          <Counters
+            rows={[
+              {
+                figure: number.format(count!.letters),
+                words: say(count!.letters === 1 ? "onboarding.countMessage" : "onboarding.countMessages"),
+                end: "none",
+              },
+              {
+                figure: number.format(count!.senders),
+                words: say(count!.senders === 1 ? "onboarding.countSender" : "onboarding.countSenders"),
+                end: "none",
+              },
+              {
+                figure: history === null ? "—" : number.format(history),
+                words: say("onboarding.countHistory"),
+                end: "none",
+              },
+            ]}
+          />
+        ) : bulkCount || count === null ? null : (
+          <p className="mbx-run-status">
+            {decisionCountSentence((key, values) => say(`onboarding.${key}`, values), count)}
+          </p>
+        )}
+      </div>
+      <SettingNote afterAction>{say("onboarding.windowLater")}</SettingNote>
+    </>
   );
 }
 
@@ -198,7 +201,6 @@ export function Window({ run, say }: StepProps): ReactNode {
           number={number}
           say={say}
         />
-        <SettingNote>{say("onboarding.windowLater")}</SettingNote>
         {run.pull.reconnecting ? <Tag>{say("onboarding.pullReconnecting")}</Tag> : null}
         {writes.slow ? (
           <div className="mbx-run-row" role="status">

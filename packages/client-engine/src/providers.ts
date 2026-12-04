@@ -154,7 +154,7 @@ export const PROVIDERS: ProviderPreset[] = [
     note:
       "Use your mailbox address and its password. If the account has two-factor authentication, " +
       "create an application password in the Infomaniak Manager first.",
-    helpUrl: "https://www.infomaniak.com/en/support/faq/2224",
+    helpUrl: "https://www.infomaniak.com/en/support/faq/2427/sync-your-emails-across-all-your-devices",
     helpLabel: "Infomaniak · mail settings",
   },
   {
@@ -179,7 +179,7 @@ export const PROVIDERS: ProviderPreset[] = [
       "Telekom Mail signs mail apps in with its own e-mail password, not your Telekom login " +
       "password. Set one in the Telekom E-Mail Center first, then use it here with your full " +
       "t-online.de address.",
-    helpUrl: "https://www.telekom.de/hilfe/festnetz-internet-tv/e-mail/e-mail-server-e-mail-protokolle-und-e-mail-einrichtung/imap/einrichtung-imap",
+    helpUrl: "https://homepagecenter.telekom.de/hilfe/uebersicht-der-server",
     helpLabel: "Telekom help · setting up IMAP",
   },
   {

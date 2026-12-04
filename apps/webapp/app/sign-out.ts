@@ -227,8 +227,7 @@ export async function forgetThisBrowser(
     // wear it before `GET /consent` lands — which makes it account data in the only sense this
     // sweep cares about: left behind, it re-skins the NEXT account's first paint from the
     // departed account's preference; the account it names goes with it (`face-mirror.ts`).
-    // `ohmail.faceOffer` is the Option B offer's dismissal, answered in the context of the
-    // signed-in account; the next account on this device gets its own offer.
+    // Retire the former platform-offer dismissal key left by older builds.
     // The explicit scope override goes with the signed-in session. The device's
     // pins (`ohmail.face`, `ohmail.layout`) SURVIVE beside `ohmail.theme` — a browser's look,
     // not account data (the census names them).

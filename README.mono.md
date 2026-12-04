@@ -139,7 +139,7 @@ Run the whole stack on your own box with Docker Compose.
 
 </details>
 
-ohmail also has a second look, mono: tiling and keyboard-first, in a choice of colour palettes such as Tokyo Night, Everforest, Gruvbox, Nord and Rosé Pine, picked under Settings › General. On Linux the app starts in it, and the desktop app on Omarchy follows your system theme instead.
+ohmail also has a second look, mono: tiling and keyboard-first, in a choice of colour palettes such as Tokyo Night, Everforest, Gruvbox, Nord and Rosé Pine, picked under Settings › General. The oh. face is the default everywhere, and mono is opt-in. On the desktop app on Omarchy, mono follows your system theme.
 
 ## Works with your mailbox
 

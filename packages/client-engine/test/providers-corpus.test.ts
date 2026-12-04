@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  discoveryRequestFor, passwordLabelKey, portMeansImplicitTls, presetForAddress, providerById, readDiscovery,
+  discoveryRequestFor, passwordLabelKey, portMeansImplicitTls, presetForAddress, providerById, PROVIDERS, readDiscovery,
   serverGuessFor,
 } from "../src/providers.js";
 import { personalAt } from "../../../test/support/fixture-credentials.js";
@@ -58,6 +58,35 @@ describe("providers.ts against the recorded provider shapes", () => {
 });
 
 describe("the presets an address or a domain lookup suggests", () => {
+  it("keeps every provider help link on HTTPS and that provider's own domain", () => {
+    const domains: Record<string, string> = {
+      gmail: "google.com",
+      microsoft: "microsoft.com",
+      icloud: "apple.com",
+      yahoo: "yahoo.com",
+      fastmail: "fastmail.com",
+      gmx: "gmx.com",
+      infomaniak: "infomaniak.com",
+      webde: "web.de",
+      tonline: "telekom.de",
+    };
+    for (const { id, helpUrl } of PROVIDERS) {
+      if (helpUrl === undefined) continue;
+      const url = new URL(helpUrl);
+      const domain = domains[id];
+      expect(url.protocol, id).toBe("https:");
+      expect(domain, id).toBeDefined();
+      expect(url.hostname === domain || url.hostname.endsWith(`.${domain}`), id).toBe(true);
+    }
+
+    expect(providerById("infomaniak").helpUrl).toBe(
+      "https://www.infomaniak.com/en/support/faq/2427/sync-your-emails-across-all-your-devices",
+    );
+    expect(providerById("tonline").helpUrl).toBe(
+      "https://homepagecenter.telekom.de/hilfe/uebersicht-der-server",
+    );
+  });
+
   it("WEB.DE, t-online and bluewin addresses pre-fill their own servers", () => {
     expect(presetForAddress(personalAt("fixture.info", "web.de"))?.id).toBe("webde");
     expect(presetForAddress(personalAt("fixture.hello", "t-online.de").replace("t-online.de", "T-Online.DE"))?.id).toBe("tonline");

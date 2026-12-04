@@ -20,8 +20,7 @@ import type { ServiceContext } from "../src/context.js";
  *  2. **COLUMN-SCOPED UNDER A REAL CONFLICT.** The face is set beside the language and the other
  *     knobs on one primary key; PGlite serialises what Postgres interleaves.
  *  3. **WHAT IS STORED IS THE CONTRACT — and here that includes the INVERSION:** `'paper'` is a
- *     real stored value (it is what overrides a Linux device's mono detection — the
- *     migration's header carries the argument), where `locale` stores NULL for its default.
+ *     real stored value for an account-wide choice, where `locale` stores NULL for its default.
  *     Asserted against the column, because the column is what every other device reads.
  */
 
@@ -59,14 +58,13 @@ describe.skipIf(!AVAILABLE)("account_settings.theme_face against real Postgres",
     expect(row!.themeFace).toBe(MONO_STORED_FACE);
     expect((await consentSettings(ctx)).themeFace).toBe(MONO_STORED_FACE);
 
-    // THE INVERSION (mail 0082's header): an explicit account-wide paper is the instruction
-    // that overrides a Linux device's detection — collapsing it to NULL would store nothing
-    // on exactly the class of device it targets.
+    // THE INVERSION (mail 0082's header): an explicit account-wide paper remains distinct
+    // from an absent account choice.
     expect(await setThemeFace(ctx, "paper")).toEqual({ themeFace: "paper" });
     const [afterPaper] = await owned.db.select().from(accountSettings)
       .where(eq(accountSettings.accountId, accountId));
     expect(afterPaper!.themeFace,
-      "'paper' collapsed to NULL — the Linux default would immediately reassert itself")
+      "'paper' collapsed to NULL — the account-wide choice was lost")
       .toBe("paper");
 
     // `null` remains sendable: drop the account-wide choice entirely.

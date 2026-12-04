@@ -963,10 +963,8 @@ describe("the onboarding-consent routes", () => {
 
   /**
    * THE APPEARANCE FACE (mail 0082) — `locale`'s wire discipline with the ONE inversion the
-   * migration's header argues: **'paper' IS stored.** A Linux device with no choice anywhere
-   * defaults to the mono face, so an account-wide 'paper' is the instruction that overrides
-   * that detection — collapse it to NULL and the request stores nothing on exactly the class of
-   * device it targets.
+   * migration's header argues: **'paper' IS stored.** An account-wide paper choice remains
+   * distinct from an absent account choice.
    *
    * Mutation: `const stored = themeFace === "paper" ? null : themeFace;` in `setThemeFace`
    * (i.e. locale's collapse, transplanted). Real failure text:

@@ -42,8 +42,7 @@ try {
 /* …and the FACE/LAYOUT halves of the same contract (review-caught: the axis went opt-in and
    the desktop is a host that DID wire the controls — the shared Settings Look row — and
    carries the Omarchy live feed, whose CSS is scoped to [data-face="mono"]). The
-   provider re-resolves after mount; this stamp only kills the pre-paint flash. Each storage
-   read sits in its own try so a blocked jar still reaches the Linux detection. */
+   provider re-resolves after mount; this stamp only kills the pre-paint flash. */
 {
   let face: string | null = null;
   try {
@@ -61,12 +60,6 @@ try {
       /* fall through */
     }
     if (face === "ohmarchy") face = "mono";
-  }
-  if (face !== "paper" && face !== "mono") {
-    face =
-      /Linux/.test(navigator.platform ?? "") && !/Android|CrOS/.test(navigator.userAgent ?? "")
-        ? "mono"
-        : "paper";
   }
   if (face === "mono") document.documentElement.dataset.face = "mono";
   let layout: string | null = null;

@@ -21,7 +21,6 @@ export {
   useTheme,
   useOptionalTheme,
   themeInitScript,
-  linuxDesktopDevice,
   nextSchemePreference,
 } from "./theme/ThemeProvider.js";
 export type {
@@ -105,20 +104,19 @@ export type { BannerProps } from "./primitives/Banner.js";
 
 /* composites */
 export { RailNav } from "./composites/RailNav.js";
-export type {
-  RailNavProps,
-  RailGroup,
-  RailItem,
-  RailTagItem,
-  RailMailbox,
-} from "./composites/RailNav.js";
+export type { RailNavProps, RailGroup, RailItem, RailTagItem, RailMailbox } from "./composites/RailNav.js";
 export { MessageRow, ROW_PREVIEW_MAX_CHARS } from "./composites/MessageRow.js";
 export type { MessageRowProps, MessageRowSpoken, MessageRowTag } from "./composites/MessageRow.js";
 export { ListPane, ListGroupLabel, ListRows } from "./composites/ListPane.js";
 export type { ListPaneProps } from "./composites/ListPane.js";
 export { StreamCard, StreamArt } from "./composites/StreamCard.js";
 export type { StreamCardProps, StreamArtProps } from "./composites/StreamCard.js";
-export { estimateCardHeight, estimateClipReserve, STREAM_CARD_FALLBACK_PX, STREAM_RESERVE_MIN_PX } from "./composites/stream-estimate.js";
+export {
+  estimateCardHeight,
+  estimateClipReserve,
+  STREAM_CARD_FALLBACK_PX,
+  STREAM_RESERVE_MIN_PX,
+} from "./composites/stream-estimate.js";
 export type { StreamCardEstimateInput } from "./composites/stream-estimate.js";
 export { ReadingPane, ReadColumn } from "./composites/ReadingPane.js";
 export type { ReadingPaneProps, ReadingPaneAttachment } from "./composites/ReadingPane.js";
@@ -181,13 +179,16 @@ export type {
 export { PilesStack } from "./composites/PilesStack.js";
 export type { PilesStackProps, Pile, PileItem } from "./composites/PilesStack.js";
 export { FocusReplyOverlay } from "./composites/FocusReplyOverlay.js";
-export type {
-  FocusReplyOverlayProps,
-  FocusReplyMessage,
-} from "./composites/FocusReplyOverlay.js";
+export type { FocusReplyOverlayProps, FocusReplyMessage } from "./composites/FocusReplyOverlay.js";
 
 /* hooks */
-export { FIRST_LINES_PX, LANDING_QUIET_MS, READ_HOLD_MS, SCROLL_KEYS, useSeenOnScroll } from "./hooks/useSeenOnScroll.js";
+export {
+  FIRST_LINES_PX,
+  LANDING_QUIET_MS,
+  READ_HOLD_MS,
+  SCROLL_KEYS,
+  useSeenOnScroll,
+} from "./hooks/useSeenOnScroll.js";
 export type { UseSeenOnScrollOptions, SeenObserver } from "./hooks/useSeenOnScroll.js";
 export { useCommandPalette } from "./hooks/useCommandPalette.js";
 export type { CommandPaletteState } from "./hooks/useCommandPalette.js";
