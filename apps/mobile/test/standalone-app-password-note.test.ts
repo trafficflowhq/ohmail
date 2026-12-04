@@ -44,6 +44,7 @@ describe("the note under the password field", () => {
     for (const lang of ["en", "de"] as const) {
       setActiveLocale(lang);
       const note = appPasswordNote({ address, imapHost: "" })!;
+      expect(note.steps, lang).toBe(picker(lang)[`need_${preset.id}`]);
       expect(note.text, lang).toBe(picker(lang)[`note_${preset.id}`]);
       expect(note.links.map((l) => l.label), lang).toEqual([picker(lang)[`prereq_${preset.id}`], picker(lang)[`help_${preset.id}`]]);
     }

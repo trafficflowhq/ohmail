@@ -89,6 +89,8 @@ export interface ConnectState {
   readonly suggestion: { readonly leg: Leg; readonly host: string } | null;
   /** Why the provider refused the sign-in, where it said: its help links ride that sentence. */
   readonly authHint: AuthHint | null;
+  /** The selected authentication way for a provider that offers more than one. */
+  readonly authChoice: "password" | "provider" | null;
   /** The last refusal's closed word, for support. */
   readonly lastReason: string | null;
   /** The browser is on its way to a provider: the press is spent. */
@@ -106,6 +108,8 @@ export type ConnectEvent =
   | { readonly kind: "password" }
   /** "Use an app password instead", on a tile that signs in. */
   | { readonly kind: "byPassword" }
+  /** Choose the provider's own sign-in on a tile whose password way is the default. */
+  | { readonly kind: "byProvider" }
   | {
       readonly kind: "tick";
       readonly consent: "plain" | "certificate";
@@ -163,6 +167,7 @@ export function initialState(kept: ConnectTyped | null, facts: ConnectFacts): Co
     offerHosts: false,
     suggestion: null,
     authHint: null,
+    authChoice: null,
     lastReason: null,
     leaving: false,
   };

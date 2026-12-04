@@ -1042,7 +1042,7 @@ function LocalDoor({
         value={fields.password}
         onChange={(e) => set("password", e.target.value)}
       />
-      <p className="join-hint">{DOOR_COPY.localPasswordHint}</p>
+      {preset?.id !== "gmail" ? <p className="join-hint">{DOOR_COPY.localPasswordHint}</p> : null}
 
       {manual ? (
         <>

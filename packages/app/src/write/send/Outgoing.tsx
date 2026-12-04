@@ -33,7 +33,7 @@ import { useWriteBeside, useWriting } from "../above.js";
 import { useWriteParts } from "../parts.js";
 import type { OutgoingSend } from "../ports.js";
 import { Status } from "../status/Status.js";
-import { playMorph } from "./morph.js";
+import { playMorph, fadeCompose, captureComposeUndo } from "./morph.js";
 import "./outgoing.css";
 
 const NOTHING = (): void => undefined;
@@ -70,14 +70,18 @@ export function Outgoing({
   lane,
   messageId,
   inPlace = false,
+  phone = false,
 }: {
   readonly lane: string;
   readonly messageId: string | null;
   readonly inPlace?: boolean;
+  readonly phone?: boolean;
 }) {
   const w = useWriting();
   const out = w.outgoing(lane);
-  return out === null ? null : <OutgoingMessage out={out} messageId={messageId} inPlace={inPlace} />;
+  return out === null ? null : (
+    <OutgoingMessage out={out} messageId={messageId} inPlace={inPlace} phone={phone} />
+  );
 }
 
 /** What the head's chip says of a send, and whether Undo still stands beside it. */
@@ -117,10 +121,12 @@ function OutgoingMessage({
   out,
   messageId,
   inPlace,
+  phone,
 }: {
   readonly out: OutgoingSend;
   readonly messageId: string | null;
   readonly inPlace: boolean;
+  readonly phone: boolean;
 }) {
   const t = useText("write");
   const w = useWriting();
@@ -130,20 +136,35 @@ function OutgoingMessage({
   const said = useSaid(out);
   /* While it stands, this is where the send's ending is said: not in the sidebar, and not in a report. */
   const { showSend } = w;
-  useEffect(() => showSend(lane, undefined, "ending"), [showSend, lane]);
+  useEffect(
+    () =>
+      showSend(
+        lane,
+        lane === COMPOSE_SEND_KEY ? () => card.current?.isConnected === true : undefined,
+        "ending",
+      ),
+    [showSend, lane],
+  );
   /* It stands at the thread's end, in view, and its text starts where the composer's stood. In a column of many
      letters it stands where its editor stood, and the column is not moved. */
   useLayoutEffect(() => {
     const el = card.current;
     const port = inPlace ? null : el?.closest<HTMLElement>("[data-reading-scroll]");
     if (port) scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
-    if (!playMorph(lane, el?.querySelector<HTMLElement>("[data-reader-card]") ?? null))
-      el?.setAttribute("data-arrives", "");
+    const surface = el?.querySelector<HTMLElement>("[data-reader-card]") ?? null;
+    if (!playMorph(lane, phone ? null : surface)) {
+      if (lane === COMPOSE_SEND_KEY) fadeCompose(surface);
+      else el?.setAttribute("data-arrives", "");
+    }
     return el && port ? holdAtEnd(port, el) : undefined;
-  }, [lane, out.at, inPlace]);
+  }, [lane, out.at, inPlace, phone]);
   const compose = lane === COMPOSE_SEND_KEY;
-  const undo = (): void =>
-    compose ? w.undoComposeSend() : messageId !== null ? w.undoReplySend(messageId) : undefined;
+  const undo = (): void => {
+    if (compose) {
+      captureComposeUndo(card.current?.querySelector("[data-reader-card]") ?? null);
+      w.undoComposeSend();
+    } else if (messageId !== null) w.undoReplySend(messageId);
+  };
   const waits = said.undoLeft !== null;
   useUndoWindow(card, waits, undo, () => w.sendOutgoingNow(lane));
   /* Send again, with the words as they stand in the editor behind it; with no editor open, back to the words. */

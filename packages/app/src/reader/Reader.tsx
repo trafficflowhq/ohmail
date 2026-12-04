@@ -1,3 +1,4 @@
+import { useFrame } from "../frame/index.js";
 /**
  * THE READING COLUMN: the open conversation on the kit's reading sheet, its letters oldest first, the squares beside
  * them (in the bar over the column on a phone, where they stay while the letters scroll), the action panel at its
@@ -29,9 +30,10 @@ import { RunReadingHead } from "./actions/ReplyRun.js";
 import { Blank, GoneLetter, type ReadingBack } from "./blank/Blank.js";
 import { Contact } from "./contact/Screening.js";
 import { Letter } from "./Letter.js";
-import { InlineReply, SentReplies, useSentCopies } from "./parts.js";
+import { InlineReply, SentReplies, useParts, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
 import { Squares } from "./Squares.js";
+import { useWritingIfMounted } from "../write/above.js";
 import { readSubjectDisplay } from "./subject-display.js";
 import { Tags } from "./Tags.js";
 import "./column.css";
@@ -43,6 +45,9 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   const search = useText("search");
   const drafts = useText("drafts");
   const readerOpen = useReaderOpen();
+  const writing = useWritingIfMounted();
+  const { reply } = useParts();
+  const Sent = reply === "none" ? undefined : reply.LetterSent;
   const detached = useWindowHost()?.current?.kind === "reader";
   /* The keyboard stood on the column's scroller when the letter it showed left: the next letter's takes it. */
   const keyboard = useRef(false);
@@ -50,6 +55,12 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   useEffect(() => {
     if (blank) keyboard.current = false;
   }, [blank]);
+  const landing = writing?.composeLanding;
+  const { commands } = useFrame();
+  useEffect(() => {
+    if (landing && !landing.message.local && route.open === landing.id)
+      commands.go({ place: "ohbox", open: landing.message.id }, { replace: true });
+  }, [commands, landing, route.open]);
   if (route.open === null)
     return (
       <>
@@ -57,6 +68,12 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
         <Blank />
       </>
     );
+  const landingHere = landing?.id === route.open;
+  if (Sent && landingHere && (landing.message.local || landing.storedId === null)) {
+    return <Sent route={route} plan={plan} keysHere={keysHere} onBack={() => commands.open(null)} />;
+  }
+  const openedId = landingHere ? (landing.storedId ?? route.open) : route.open;
+  const conversationRoute = openedId === route.open ? route : { ...route, open: openedId };
   /* The way back names where it goes, where the place has a word of its own. */
   const from =
     route.place === "drafts"
@@ -68,9 +85,9 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
           : "";
   const conversation = (
     <Conversation
-      key={`${readerOpen}:${route.wholeThread ? "thread" : "message"}:${route.open}`}
-      route={route}
-      openId={route.open}
+      key={`${readerOpen}:${conversationRoute.wholeThread ? "thread" : "message"}:${openedId}`}
+      route={conversationRoute}
+      openId={openedId}
       phone={plan.device === "phone"}
       narrow={plan.device === "fold"}
       room={plan.device === "fold" && plan.pose === "land" ? "foldl" : plan.device}

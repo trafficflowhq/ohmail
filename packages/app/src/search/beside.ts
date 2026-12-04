@@ -5,7 +5,7 @@ import type { ListVerbs } from "@ohmail/app-logic/place-list";
  * book for a person-first question; the calendar's events for the same words; where an address leads. The shell
  * that composes Search provides it. Nothing standing above is a mistake, said at once.
  */
-import type { EngineMessage } from "@ohmail/wire";
+import type { EngineMessage, SearchSender } from "@ohmail/wire";
 import { createContext, useContext } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import type { None } from "../host/index.js";
@@ -33,6 +33,7 @@ export interface SearchBeside {
   /** Key hints are shown on this device. */
   readonly keysShown: boolean;
   /** The address book, built when asked (once per mirror version), for a person-first question; `none` offers none. */
+  readonly senders?: { local(): readonly SearchSender[]; archive(): Promise<readonly SearchSender[] | null> };
   readonly people: (() => readonly AddressBookEntry[]) | None;
   /** The current account's mirrored calendar events for the same words, where Calendar is enabled. */
   readonly events: ((text: string) => { readonly count: number; open(): void } | null) | None;

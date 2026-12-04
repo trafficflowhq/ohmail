@@ -1,4 +1,4 @@
-import type { SearchPlaceCount } from "@ohmail/wire";
+import type { SearchPlaceCount, SearchSender } from "@ohmail/wire";
 import { EngineLocalSearch } from "./local-search.js";
 import { SEARCH_WARM_IDLE_MS } from "./options.js";
 import {
@@ -8,6 +8,15 @@ import {
 } from "./server-wire.js";
 
 export abstract class EngineArchive extends EngineLocalSearch {
+  async searchSenders(): Promise<readonly SearchSender[] | null> {
+    try {
+      const answer = await this.adapter.searchServer?.("", { parts: "senders" });
+      return answer?.answeredFrom === "mirror" ? null : answer?.senders ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async searchPlaces(): Promise<readonly SearchPlaceCount[] | null> {
     try {
       return (await this.adapter.searchPlaces?.()) ?? null;

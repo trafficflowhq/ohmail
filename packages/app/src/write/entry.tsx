@@ -9,6 +9,7 @@ import { lazyView } from "../frame/lazy-view.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
 import { copiesOfPressed } from "@ohmail/app-logic/writing/shell-compose";
+import { LetterSent } from "./send/LetterSent.js";
 import { ReplySent, ReplySheet } from "./Reply.js";
 import { WritePartsContext } from "./parts.js";
 import type { WriteEntry, WriteParts } from "./ports.js";
@@ -93,6 +94,11 @@ export function writeEntry(parts: WriteParts): WriteEntry {
   return {
     Letter,
     reply: {
+      LetterSent: (pane) => (
+        <WritePartsContext.Provider value={parts}>
+          <LetterSent {...pane} />
+        </WritePartsContext.Provider>
+      ),
       Sheet,
       Sent,
       useSentCopies,

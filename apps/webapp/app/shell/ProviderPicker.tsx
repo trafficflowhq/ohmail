@@ -196,6 +196,16 @@ export function ProviderNote({ preset, id, note, showHelp = true }: {
   showHelp?: boolean;
 }) {
   const t = useTranslations("providerPicker");
+  if (preset.id === "gmail" && note === undefined) return (
+    <div className="pvp-note" id={id}>
+      <p>{t("need_gmail")}</p>
+      {showHelp ? <ProviderHelpLinks preset={preset} /> : null}
+      <details>
+        <summary>{t("gmailEdgeSummary")}</summary>
+        <p>{t("note_gmail")}</p>
+      </details>
+    </div>
+  );
   return (
     <div className="pvp-note" id={id}>
       {/* What to have at hand, for the preset's own path; a caller's own note is another path. */}

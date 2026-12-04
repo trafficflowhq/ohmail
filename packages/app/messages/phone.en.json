@@ -101,7 +101,7 @@
       "tlsPorts": "Switches the incoming port between 993 and 143. Port 143 starts with STARTTLS.",
       "twoStep": "2-Step Verification on",
       "whereToMake": "Where to make one",
-      "appOnlyNote": "Some work, school and Advanced Protection accounts cannot create App Passwords. Ask your administrator to allow App Passwords, or use Sign in with Google if this server offers it.",
+      "appOnlyNote": "Some work, school and Advanced Protection accounts cannot create App Passwords. Ask your administrator to allow them, or use Sign in with Google if it is available.",
       "connect": "Connect",
       "opening": "Opening your mailbox"
     },
