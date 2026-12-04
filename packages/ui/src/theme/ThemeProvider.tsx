@@ -4,7 +4,7 @@
  * matches the server render (no storage or matchMedia reads during render); persisted state is
  * adopted post-mount, and `themeInitScript()` stamps it pre-paint. The face is a second
  * dimension: `data-face="mono"`, absent = paper, resolved device preference over synced
- * account face over Linux-only detection. "System" is whatever the host's optional
+ * account face over the paper default. "System" is whatever the host's optional
  * `systemScheme` source says, and `prefers-color-scheme` when it wired none — on Omarchy the
  * desktop theme's own mode, which the media query only learns through the GTK portal.
  */
@@ -118,7 +118,7 @@ export interface ThemeContextValue {
   next: ThemePreference;
   /** What that next state would RENDER, so the label can say "Auto (dark)" truthfully. */
   nextResolved: ResolvedTheme;
-  /** The face actually rendered right now (preference ?? account ?? detection). */
+  /** The face actually rendered right now (device choice ?? account choice ?? paper). */
   face: FaceName;
   /** This device's explicit face choice, or null when it never made one. */
   facePreference: FaceName | null;
@@ -126,11 +126,6 @@ export interface ThemeContextValue {
   deviceFaceExplicit: boolean;
   /** The account-level synced face as last adopted, or null for "no account choice". */
   accountFace: FaceName | null;
-  /**
-   * Post-mount Linux-desktop detection (false during SSR and the first client render).
-   * Exposed so a host can decide whether the Option B offer is owed.
-   */
-  linuxDevice: boolean;
   /** "Only this device": set (or clear, with null) this device's explicit face. */
   setFace: (face: FaceName | null, explicit?: boolean) => void;
   /**
@@ -193,23 +188,6 @@ function isLayout(v: unknown): v is LayoutName {
   return v === "classic" || v === "zero";
 }
 
-/**
- * "A Linux desktop, as far as a browser can tell" — the Option B detection, shared by the
- * provider and (re-encoded, kept in sync by ui's own face test) the init script.
- *
- * `navigator.platform` still carries "Linux x86_64" on every Linux desktop browser and is
- * the narrowest signal available; Android and ChromeOS both ALSO report Linux platforms, so
- * their UA markers subtract. This cannot see Omarchy, only Linux — MONO-PLAN.md §5
- * names that limit and takes the bet; the guardrails are that the default is device-only,
- * one tap flips it back, and an explicit choice always outranks it.
- */
-export function linuxDesktopDevice(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const platform = navigator.platform ?? "";
-  const ua = navigator.userAgent ?? "";
-  return /Linux/.test(platform) && !/Android|CrOS/.test(ua);
-}
-
 function systemTheme(): ResolvedTheme {
   if (typeof window === "undefined" || !window.matchMedia) return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -234,11 +212,10 @@ export function themeInitScript(
     /**
      * Stamp the FACE and LAYOUT axes too. OPT-IN, and false is the safe default on purpose
      * (review-caught): every host mounts this provider — the landing, the admin console —
-     * but only hosts that wired the face CONTROLS may activate the face, or a Linux visitor
-     * gets a mono landing with no way back. The product door passes true.
+     * but only hosts with face controls adopt a saved look. The product door passes true.
      */
     faces?: boolean;
-    /** Use paper while a signed-in host awaits an account look and has no saved face. */
+    /** Retained for callers built before paper became the universal default. */
     deferLinuxFace?: boolean;
     faceStorageKey?: string;
     accountFaceStorageKey?: string;
@@ -248,8 +225,7 @@ export function themeInitScript(
   } = {},
 ): string {
   const key = JSON.stringify(storageKey);
-  const themeHalf =
-    `(function(){try{var t=localStorage.getItem(${key});if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+  const themeHalf = `(function(){try{var t=localStorage.getItem(${key});if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
   if (!opts.faces) return themeHalf + `})()`;
   const faceKey = JSON.stringify(opts.faceStorageKey ?? "ohmail.face");
   const accountKey = JSON.stringify(opts.accountFaceStorageKey ?? "ohmail.face.account");
@@ -259,16 +235,16 @@ export function themeInitScript(
     ? `try{var o=${owner.read};if(o!==null&&localStorage.getItem(${JSON.stringify(owner.storageKey)})===o)f=localStorage.getItem(${accountKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono";`
     : "";
   const deviceFace = `try{f=localStorage.getItem(${faceKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono";`;
-  const faceHalf = "var f=null;" + (owner
-    ? `try{if(localStorage.getItem(${JSON.stringify(FACE_SCOPE_KEY)})==="device"){${deviceFace}}}catch(e){}` +
-      `if(f!=="paper"&&f!=="mono"){${ownFace}}if(f!=="paper"&&f!=="mono"){${deviceFace}}`
-    : deviceFace + `if(f!=="paper"&&f!=="mono"){try{f=localStorage.getItem(${accountKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono"}`);
+  const faceHalf =
+    "var f=null;" +
+    (owner
+      ? `try{if(localStorage.getItem(${JSON.stringify(FACE_SCOPE_KEY)})==="device"){${deviceFace}}}catch(e){}` +
+        `if(f!=="paper"&&f!=="mono"){${ownFace}}if(f!=="paper"&&f!=="mono"){${deviceFace}}`
+      : deviceFace +
+        `if(f!=="paper"&&f!=="mono"){try{f=localStorage.getItem(${accountKey})}catch(e){}if(f===${JSON.stringify(LEGACY_MONO_FACE)})f="mono"}`);
   return (
     themeHalf +
     faceHalf +
-    (opts.deferLinuxFace
-      ? ""
-      : `if(f!=="paper"&&f!=="mono")f=(/Linux/.test(navigator.platform||"")&&!/Android|CrOS/.test(navigator.userAgent||""))?"mono":"paper";`) +
     `if(f==="mono")try{document.documentElement.dataset.face="mono"}catch(e){}` +
     // The chosen Mono palette, as last painted: its rule text, so the first frame wears it.
     `if(f==="mono")try{var pc=localStorage.getItem(${JSON.stringify(MONO_PALETTE_CSS_KEY)});` +
@@ -310,13 +286,12 @@ export interface ThemeProviderProps {
   /**
    * Activate the FACE and LAYOUT axes on this host. OPT-IN, default false (review-caught):
    * the provider is mounted by every surface — landing, admin — but only a host whose UI
-   * wired the face controls may detect/stamp it, or a Linux visitor's landing flips to a
-   * half-skinned mono with no control anywhere to flip back. With false the provider is
+   * wired the face controls may stamp a saved look. With false the provider is
    * exactly the pre-face provider: face reads "paper", teach 0, nothing stamped, storage
    * untouched.
    */
   faces?: boolean;
-  /** Defer automatic Linux styling until the host supplies the account's face or confirms there is none. */
+  /** Retained for host compatibility. The paper face is always the default while no choice is saved. */
   deferLinuxFace?: boolean;
   /** Let the account face supersede a stored device pin until a new device choice is made. */
   preferAccountFace?: boolean;
@@ -353,7 +328,6 @@ export function ThemeProvider({
   monoFollows,
   faces = false,
   stampPaper = false,
-  deferLinuxFace = false,
   preferAccountFace = false,
   accountFaceScope,
   accountFaceReadScope = accountFaceScope,
@@ -366,8 +340,7 @@ export function ThemeProvider({
    * state, because nothing below cares which: either way no jar is touched and a reload starts
    * from the default.
    */
-  const persistence: ThemePersistence =
-    storage !== undefined && storageKey !== null ? "door" : "unpersisted";
+  const persistence: ThemePersistence = storage !== undefined && storageKey !== null ? "door" : "unpersisted";
   /**
    * THE ONE GATE. Every read and every write below goes through this ref and nothing else checks
    * `storageKey === null` again — six such checks stood beside it, and a second mechanism covering
@@ -399,13 +372,14 @@ export function ThemeProvider({
   // Undefined means the account look is still unknown; null is a confirmed absence.
   const [accountFace, setAccountFaceState] = useState<FaceName | null>();
   const activeFaceScope = useRef(accountFaceScope);
-  useFaceStamp(() => { activeFaceScope.current = accountFaceScope; }, [accountFaceScope]);
+  useFaceStamp(() => {
+    activeFaceScope.current = accountFaceScope;
+  }, [accountFaceScope]);
   const [faceScope, setFaceScope] = useState(accountFaceReadScope);
   if (faceScope !== accountFaceReadScope) {
     setFaceScope(accountFaceReadScope);
     setAccountFaceState(undefined);
   }
-  const [linux, setLinux] = useState(false);
   // undefined = not yet hydrated, devicePin's contract; null = adopted, no stored layout.
   const [layoutPin, setLayoutPin] = useState<LayoutName | null | undefined>(undefined);
   // undefined = not yet hydrated; null = Standard.
@@ -426,7 +400,7 @@ export function ThemeProvider({
 
   // Before the next paint, adopt the device pin and the account mirror (the previous session's
   // adopted answer — the live one arrives via adoptAccountFace when the host's consent
-  // read lands), and the Linux detection. SSR and the first client render stay "paper".
+  // read lands). SSR and the first client render stay "paper".
   useFaceStamp(() => {
     if (!faces) return; // the axis is not active on this host — leave storage and state alone
     setDevicePin((current) => {
@@ -450,9 +424,18 @@ export function ThemeProvider({
       const raw = doorRef.current.get(layoutStorageKey);
       return isLayout(raw) ? raw : null;
     });
-    setPaletteState((current) => (current !== undefined ? current : monoPaletteOf(doorRef.current.get(paletteStorageKey))));
-    setLinux(linuxDesktopDevice());
-  }, [faces, storageKey, faceStorageKey, accountFaceStorageKey, layoutStorageKey, paletteStorageKey, accountFaceReadScope]);
+    setPaletteState((current) =>
+      current !== undefined ? current : monoPaletteOf(doorRef.current.get(paletteStorageKey)),
+    );
+  }, [
+    faces,
+    storageKey,
+    faceStorageKey,
+    accountFaceStorageKey,
+    layoutStorageKey,
+    paletteStorageKey,
+    accountFaceReadScope,
+  ]);
 
   // Whether Mono follows the desktop theme: the host's answer, post-mount like every adoption.
   useEffect(() => {
@@ -520,10 +503,9 @@ export function ThemeProvider({
   const resolved: ResolvedTheme = preference === "system" ? systemNow : preference;
   const next = nextSchemePreference(preference, systemNow);
   const nextResolved: ResolvedTheme = next === "system" ? systemNow : next;
-  const useLinuxDefault = linux && (!deferLinuxFace || accountFace !== undefined);
-  const savedAccountFace = preferAccountFace && !deviceFaceChanged && !deviceFaceExplicit ? accountFace : null;
-  const face: FaceName =
-    savedAccountFace ?? devicePin ?? accountFace ?? (useLinuxDefault ? "mono" : "paper");
+  const savedAccountFace =
+    preferAccountFace && !deviceFaceChanged && !deviceFaceExplicit ? accountFace : null;
+  const face: FaceName = savedAccountFace ?? devicePin ?? accountFace ?? "paper";
   const layout: LayoutName = layoutPin ?? "classic";
   const teach: 0 | 1 = face === "mono" ? 1 : 0;
 
@@ -634,7 +616,6 @@ export function ThemeProvider({
       facePreference: devicePin ?? null,
       deviceFaceExplicit,
       accountFace: accountFace ?? null,
-      linuxDevice: linux,
       setFace,
       layout,
       layoutEnabled: faces,
@@ -647,7 +628,29 @@ export function ThemeProvider({
       monoFollows: follows,
       persistence,
     }),
-    [preference, resolved, setTheme, cycle, next, nextResolved, face, devicePin, deviceFaceExplicit, accountFace, linux, setFace, layout, faces, setLayout, teach, adoptAccountFace, palette, setPalette, adoptAccountPalette, follows, persistence],
+    [
+      preference,
+      resolved,
+      setTheme,
+      cycle,
+      next,
+      nextResolved,
+      face,
+      devicePin,
+      deviceFaceExplicit,
+      accountFace,
+      setFace,
+      layout,
+      faces,
+      setLayout,
+      teach,
+      adoptAccountFace,
+      palette,
+      setPalette,
+      adoptAccountPalette,
+      follows,
+      persistence,
+    ],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

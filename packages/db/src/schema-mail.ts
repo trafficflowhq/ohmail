@@ -2758,10 +2758,8 @@ export const accountSettings = pgTable("account_settings", {
   /**
    * The appearance FACE — `'paper' | 'ohmarchy'`, or NULL for "nobody has chosen" (mail 0082);
    * light/dark stays device-local. As {@link locale}, with ONE inversion: the default IS stored.
-   * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" are different
-   * states on a Linux device, which defaults to ohmarchy when nobody has chosen anywhere — an
-   * explicit account-wide 'paper' overrides that detection, and collapsing it to NULL would make
-   * the request unsayable on the one class of device it targets. This column is the "apply for
+   * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" remain
+   * distinguishable for wire compatibility. This column is the "apply for
    * all devices" half; "only this device" never reaches the server — it is the device's
    * `localStorage` pin, which outranks this column there.
    */

@@ -2975,9 +2975,8 @@ export interface ConsentStateWire {
    * THE ACCOUNT'S APPEARANCE FACE — `'paper' | 'mono'`, or `null` for "no account-wide
    * choice". Optional with `locale`'s collapse: an API too old to carry the field and an
    * account that never chose leave the reader in the same place — the DEVICE resolves its own
-   * default (its pin, then the Linux detection, then paper; `ThemeProvider` owns the order).
-   * Unlike locale, `'paper'` is a real stored value, because on a Linux device it is the
-   * instruction that overrides the detection (mail 0082's header).
+   * default (its pin, then paper; `ThemeProvider` owns the order). Unlike locale, `'paper'`
+   * remains a real stored value for account-wide choice compatibility.
    */
   themeFace?: string | null;
   /**

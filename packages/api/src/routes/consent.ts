@@ -854,8 +854,7 @@ export const consentRoutes: Route[] = [
         locale: settings.locale,
         // THE APPEARANCE FACE — `'paper' | 'mono'`, or `null` for "no account-wide choice".
         // Sent as `null` rather than omitted for `locale`'s reason, with the face's own twist:
-        // null defers to the DEVICE, whose default is not a constant (a Linux device resolves
-        // it to mono — the Option B detection the client owns).
+        // null defers to the DEVICE, whose default is paper unless a saved choice exists.
         themeFace: settings.themeFace,
         // THE WALL CLOCK RESURFACED MAIL COMES BACK AT — `'HH:MM'` where the reader is, or `null`
         // for "this account has never chosen one" (mail 0110). Sent as `null` rather than omitted

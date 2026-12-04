@@ -1424,7 +1424,6 @@ packages/ui/src/hooks/useSeenOnScroll.ts	max-lines	1	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	max-lines-per-function	2	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	prettier	1	kit
 packages/ui/src/icons/icons.json	prettier	1	kit
-packages/ui/src/index.ts	prettier	1	kit
 packages/ui/src/motion/motion.ts	prettier	1	kit
 packages/ui/src/primitives/AddressText.tsx	prettier	1	kit
 packages/ui/src/primitives/Button.tsx	prettier	1	kit
@@ -1512,7 +1511,6 @@ packages/ui/src/primitives/waterline.css	stylelint:selector-max-type	2	kit
 packages/ui/src/squares-window.ts	prettier	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	max-lines	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	max-lines-per-function	1	kit
-packages/ui/src/theme/ThemeProvider.tsx	prettier	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	react-hooks/exhaustive-deps	3	kit
 packages/ui/src/theme/scheme-transition.ts	prettier	1	kit
 packages/ui/src/ui-zoom.ts	prettier	1	kit
@@ -1550,7 +1548,6 @@ packages/ui/test/stream-card-no-text.test.tsx	prettier	1	kit
 packages/ui/test/text-field.test.tsx	prettier	1	kit
 packages/ui/test/theme-face.test.tsx	eslint:unused-directive	3	kit
 packages/ui/test/theme-face.test.tsx	ohmail/no-inline-config	3	kit
-packages/ui/test/theme-face.test.tsx	prettier	1	kit
 packages/ui/test/theme-ssr.test.tsx	eslint:unused-directive	1	kit
 packages/ui/test/theme-ssr.test.tsx	ohmail/no-inline-config	1	kit
 packages/ui/test/theme-storage-door.test.tsx	prettier	1	kit

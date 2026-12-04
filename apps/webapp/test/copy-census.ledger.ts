@@ -85,8 +85,10 @@ export const EXEMPT: Record<string, Exemption[]> = {
   ],
   "packages/ui/src/theme/ThemeProvider.tsx": [
     { text: "(prefers-color-scheme: dark)", why: "a media query the browser evaluates" },
-    { text: "if(f!==\"paper\"&&f!==\"mono\")f=(/Linux/.test(navigator.platform||\"\")&&!/Android|CrOS/.test(navigator.userAgent||\"\"))?\"mono\":\"paper\";", why: "the same script, the platform default" },
     { text: "if(f===\"mono\")try{document.documentElement.dataset.face=\"mono\"}catch(e){}", why: "the same script, the face stamp" },
+    { text: "if(f===\"mono\")try{var pc=localStorage.getItem({});", why: "the boot script reads the saved Mono palette" },
+    { text: "if(pc&&!document.getElementById({})){var ps=document.createElement(\"style\");", why: "the boot script prepares the saved palette stylesheet" },
+    { text: "ps.id={};ps.textContent=pc;document.head.appendChild(ps)}}catch(e){}", why: "the boot script installs the saved palette stylesheet" },
     { text: "var l=null;try{l=localStorage.getItem({})}catch(e){}", why: "the same script, the layout read" },
     { text: "if(l===\"zero\")try{document.documentElement.dataset.layout=\"zero\"}catch(e){}})()", why: "the same script, the layout stamp and its close" },
   ],

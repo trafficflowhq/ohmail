@@ -7,6 +7,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Button, Page } from "@ohmail/ui/base";
+import { WindowCounts } from "../../../src/mailboxes/first-run/Window.js";
+import { sayOf } from "../../../src/mailboxes/first-run/words.js";
+import { TextProvider, useTextLookup } from "../../../src/text/index.js";
+import en from "../../../messages/mailboxes.en.json" with { type: "json" };
+import de from "../../../messages/mailboxes.de.json" with { type: "json" };
 import { Stage } from "../../../src/frame/Stage.js";
 import { chromium, pageOf } from "../../support/browser-page.js";
 
@@ -73,4 +78,50 @@ describe("the first run's page", () => {
     const at = await placed("paper", 2);
     expect([at.left, at.right, at.width]).toEqual([0, 0, 1440]);
   }, 60_000);
+});
+
+function Preview({ locale }: { locale: "en" | "de" }) {
+  return (
+    <WindowCounts
+      bulkCount={false}
+      exact
+      count={{ letters: 6, senders: 4, total: 6, mirrored: true, complete: true }}
+      history={0}
+      number={new Intl.NumberFormat(locale)}
+      say={sayOf(useTextLookup())}
+    />
+  );
+}
+
+describe("the history count and its follow-up sentence", () => {
+  for (const locale of ["en", "de"] as const) {
+    for (const face of ["paper", "mono"]) {
+      it.each([390, 1440])(`have space between them in ${face}, ${locale}, at %i pixels`, async (width) => {
+        const messages = locale === "en" ? en : de;
+        const html = renderToStaticMarkup(
+          <TextProvider locale={locale} messages={messages} timeZone="UTC">
+            <div className="oh-root">
+              <Preview locale={locale} />
+            </div>
+          </TextProvider>,
+        );
+        const root = `data-face="${face}" data-scheme="light" data-device="${width === 390 ? "phone" : "desktop"}"`;
+        const tab = await browser!.newPage({ viewport: { width, height: 900 } });
+        try {
+          await tab.setContent(pageOf({ html, root }, "", OWN));
+          const last = await tab
+            .locator("dl")
+            .filter({ hasText: messages.onboarding.countHistory })
+            .boundingBox();
+          const note = await tab
+            .locator("p")
+            .filter({ hasText: messages.onboarding.windowLater })
+            .boundingBox();
+          expect(note!.y).toBeGreaterThan(last!.y + last!.height);
+        } finally {
+          await tab.close();
+        }
+      });
+    }
+  }
 });

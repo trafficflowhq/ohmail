@@ -1703,10 +1703,8 @@ export function themeFaceOf(stored: string | null | undefined): string | null {
 /**
  * Set the account-wide appearance face — `locale`'s twin with ONE deliberate inversion: the
  * default IS stored. `setLocale` maps a request for English back to NULL because "asked for the
- * default" and "never chose" resolve identically on every device. The face cannot collapse the
- * two: a Linux device with no choice defaults to the mono face for that device only, so an
- * explicit account-wide `'paper'` is a real instruction — exactly what overrides that detection —
- * and storing NULL would make it unsayable on the one class of device it targets. `null` remains
+ * default" and "never chose" resolve identically on every device. The face keeps an account-wide
+ * choice distinguishable from NULL for wire compatibility. `null` remains
  * sendable: "drop the account-wide choice, let each device resolve its own default". It
  * authorises nothing. Column-scoped upsert in the same lock order; returns the STORED value.
  */

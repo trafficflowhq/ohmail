@@ -104,7 +104,7 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail.faceOffer", store: "localStorage", owner: "web",
-    at: ["apps/webapp/app/(product)/mailbox/appearance-notice.tsx", "apps/webapp/app/sign-out.ts"],
+    at: ["apps/webapp/app/sign-out.ts"],
     holds: "that the face offer was dismissed on this device",
     words: false, erased: "sign-out", mark: "kept",
   },

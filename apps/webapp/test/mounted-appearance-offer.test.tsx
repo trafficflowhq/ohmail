@@ -4,7 +4,7 @@ import en from "../messages/en.json";
 import { json } from "./account/account-harness";
 import { act, closeMailPage, ISO, mountMailPage, prepareMailPage, tick } from "./fixtures/mounted-mail-page";
 
-let applied: boolean;
+let applied: string | null;
 let server: Awaited<ReturnType<typeof prepareMailPage>>;
 
 function linux(): void {
@@ -14,12 +14,12 @@ function linux(): void {
 }
 
 beforeEach(async () => {
-  applied = false;
+  applied = null;
   vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
   vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
   server = await prepareMailPage({
-    "GET /api/consent": () => json({ seedConfirmedAt: ISO, dormancyDays: 60, themeFace: applied ? "ohmarchy" : null }),
-    "PATCH /api/consent/settings": () => { applied = true; return json({ themeFace: "ohmarchy" }); },
+    "GET /api/consent": () => json({ seedConfirmedAt: ISO, dormancyDays: 60, themeFace: applied }),
+    "PATCH /api/consent/settings": () => { applied = "paper"; return json({ themeFace: applied }); },
   });
 });
 
@@ -47,16 +47,16 @@ describe("the mounted appearance offer", () => {
   it("uses one account write and remembers the answer", async () => {
     linux();
     const page = await mountMailPage();
-    expect(document.documentElement.dataset.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(page.queryByRole("button", { name: en.mono.offerAction })).toBeNull();
     await openGeneral();
     await press(page.getByRole("button", { name: en.mono.offerAction, pressed: false }));
-    expect(patches()).toEqual([{ themeFace: "ohmarchy" }]);
-    expect(localStorage.getItem("ohmail.face.account")).toBe("mono");
+    expect(patches()).toEqual([{ themeFace: "paper" }]);
+    expect(localStorage.getItem("ohmail.face.account")).toBe("paper");
     expect(page.getByRole("button", { name: en.mono.offerAction, pressed: true })).toBeTruthy();
   }, 30_000);
 
-  it("keeps the default when dismissed and stays quiet on the next mount", async () => {
+  it("keeps the default on this device and stays quiet on the next mount", async () => {
     linux();
     const page = await mountMailPage();
     expect(page.queryByRole("button", { name: en.mono.offerDismissShort })).toBeNull();
@@ -64,7 +64,7 @@ describe("the mounted appearance offer", () => {
     const local = page.getByRole("button", { name: "This device", pressed: true });
     await press(local);
     expect(patches()).toEqual([]);
-    expect(document.documentElement.dataset.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBeUndefined();
     expect(page.getByRole("button", { name: "This device", pressed: true })).toBeTruthy();
     page.unmount();
     window.location.hash = "#/ohbox";
@@ -98,5 +98,5 @@ it("General applies appearance to all devices when private storage is isolated",
   const page = await mountMailPage();
   await openGeneral();
   await press(page.getByRole("button", { name: "All devices", pressed: false }));
-  expect(patches()).toEqual([{ themeFace: "ohmarchy" }]);
+  expect(patches()).toEqual([{ themeFace: "paper" }]);
 }, 30_000);
