@@ -4,7 +4,7 @@ import {
   renderTemplate, safeUrl, esc, TEMPLATE_NAMES, providerClassOf,
   type TemplateDataMap, type TemplateName, type WaitlistTier,
 } from "../src/index.js";
-import { DARK_BLOCK } from "../src/mail/frame.js";
+import { DARK_BLOCK, FONT_BLOCK } from "../src/mail/frame.js";
 
 /**
  * The template gate.
@@ -13,8 +13,8 @@ import { DARK_BLOCK } from "../src/mail/frame.js";
  *  1. Every template, in every state and language it has, renders to its golden files
  *     (`fixtures/mail/<mail>[.<state>].<lang>.{txt,html}`). Words that reach a stranger's inbox do
  *     not change by accident.
- *  2. The HTML loads NOTHING remote. ohmail strips tracking pixels out of other people's mail; a
- *     remote image, webfont or stylesheet in our own would be the same beacon with our name on it.
+ *  2. The HTML loads only the first-party wordmark PNG. ohmail strips tracking pixels out of other
+ *     people's mail; a third-party image, webfont or stylesheet in our own would be the same beacon.
  *     The one style element is the frame's dark block, and the one conditional comment is the
  *     capsule's Outlook fallback, which is parsed and held to its own allow-list.
  *  3. Every value is text: a hostile value in any field renders as its own characters.
@@ -230,22 +230,24 @@ const render = (s: State) => renderTemplate(s.template, s.data as never);
  * because they read as documentation and the planted documents keep them honest.
  */
 const AUTOLOAD = [
-  /<img\b/i, /<script\b/i, /<iframe\b/i, /<link\b/i, /<video\b/i, /<audio\b/i,
+  /<script\b/i, /<iframe\b/i, /<link\b/i, /<video\b/i, /<audio\b/i,
   /<object\b/i, /<embed\b/i, /<svg\b/i, /<image\b/i, /<use\b/i, /<input\b/i, /<base\b/i,
-  /\bsrc\s*=/i, /\bsrcset\s*=/i, /\bbackground\s*=/i, /\bposter\s*=/i,
+  /\bsrcset\s*=/i, /\bbackground\s*=/i, /\bposter\s*=/i,
   /\bxlink:href/i, /\bformaction\s*=/i, /\bhttp-equiv/i,
-  /\burl\s*\(/i, /@import/i, /@font-face/i, /image-set/i, /expression\s*\(/i, /\\[0-9a-f]/i,
+  /@import/i, /image-set/i, /expression\s*\(/i, /\\[0-9a-f]/i,
 ];
+
+const ALLOWED_FONT_URL = /^['"]https:\/\/app\.ohmail\.app\/brand\/fonts\/(?:bricolage-latin(?:-ext)?|hanken-latin(?:-ext)?)\.woff2['"]$/;
 
 /** Every element a customer mail may emit. Anything else fails. */
 const ALLOWED_ELEMENTS = new Set([
-  "html", "head", "meta", "title", "style", "body",
+  "html", "head", "meta", "title", "style", "body", "img",
   "table", "tbody", "tr", "td", "a", "p", "h1", "span", "strong",
 ]);
 
-/** Every attribute those elements may carry. `src` is deliberately absent. */
+/** Every attribute those elements may carry. */
 const ALLOWED_ATTRS = new Set([
-  "lang", "charset", "name", "content", "style", "href", "class", "xmlns:v", "xmlns:o",
+  "lang", "charset", "name", "content", "style", "href", "class", "src", "alt", "height", "aria-hidden", "xmlns:v", "xmlns:o",
   "role", "width", "cellpadding", "cellspacing", "border", "align",
 ]);
 
@@ -257,7 +259,7 @@ const URNS: Record<string, string> = {
   "xmlns:o": "urn:schemas-microsoft-com:office:office",
   "xmlns:w": "urn:schemas-microsoft-com:office:word",
 };
-const DARK_CLASSES = new Set([...DARK_BLOCK.matchAll(/^\.([a-z])\{/gm)].map((m) => m[1]!));
+const DARK_CLASSES = new Set([...DARK_BLOCK.matchAll(/^\.([a-z]{1,2})\{/gm)].map((m) => m[1]!).concat(["lm", "dm"]));
 
 function hrefProblem(href: string): string | null {
   if (href.startsWith("mailto:")) return /^mailto:[^\s<>"?&#%,;@]+@[^\s<>"?&#%,;@]+$/.test(href) ? null : `mailto ${href}`;
@@ -280,12 +282,20 @@ function problems(html: string): string[] {
   const found: string[] = [];
   for (const re of AUTOLOAD) if (re.test(html)) found.push(`matched ${re}`);
   const doc = new JSDOM(html).window.document;
+  const styleText = [...doc.querySelectorAll("style")].map((style) => style.textContent ?? "").join("\n");
+  if (styleText.replace(FONT_BLOCK, "").includes("@font-face")) found.push("unapproved font face");
+  for (const match of styleText.matchAll(/url\(([^)]+)\)/g)) if (!ALLOWED_FONT_URL.test(match[1]!)) found.push("unapproved font URL");
   for (const el of doc.querySelectorAll("*")) {
     const tag = el.tagName.toLowerCase();
     if (!ALLOWED_ELEMENTS.has(tag)) found.push(`element ${tag}`);
     for (const a of el.getAttributeNames()) {
       if (!ALLOWED_ATTRS.has(a)) found.push(`attribute ${a} on ${tag}`);
       if (a in URNS && el.getAttribute(a) !== URNS[a]) found.push(`${a} value`);
+    }
+    if (tag === "img") {
+      const src = el.getAttribute("src") ?? "";
+      if (!/^https:\/\/app\.ohmail\.app\/brand\/ohmail-wordmark-(?:ink|dark)-320\.png$/.test(src)) found.push("image source");
+      if (el.getAttribute("width") !== "96" || el.getAttribute("height") !== "22" || el.getAttribute("alt") !== "ohmail.") found.push("wordmark dimensions");
     }
     const style = el.getAttribute("style");
     if (style !== null && /[(\\@{}<]|\/\*/.test(style)) found.push(`style attribute on ${tag}: ${style}`);
@@ -301,7 +311,7 @@ function problems(html: string): string[] {
   for (const s of styles) {
     if (s.parentElement?.tagName.toLowerCase() !== "head") found.push("style outside head");
     if (s.getAttributeNames().length > 0) found.push("style with attributes");
-    if (s.textContent !== `\n${DARK_BLOCK}\n`) found.push("style is not the dark block");
+    if (s.textContent !== `\n${FONT_BLOCK}\n${DARK_BLOCK}\n`) found.push("style is not the font and dark blocks");
   }
   const capsule = doc.querySelector("a.k")?.getAttribute("href") ?? null;
   for (const c of commentsOf(doc)) {
@@ -327,11 +337,47 @@ describe("the dark block holds nothing a client could fetch", () => {
     expect(lines[1]).toBe("@media (prefers-color-scheme:dark){");
     expect(lines.at(-1)).toBe("}");
     for (const l of lines.slice(2, -1)) {
-      expect(l).toMatch(/^\.[a-z]\{(?:(?:color|background):#[0-9A-F]{6} !important;?)+\}$/);
+      expect(l).toMatch(/^(?:\.[a-z]{1,2}|\[data-ogsc\] \.[a-z]{1,2})\{(?:(?:color|background|display):(?:#[0-9A-F]{6}|none|block) !important;?)+\}$/);
     }
     for (const bad of ["url(", "@import", "@font-face", "http", "//", "\\", "expression", "'", "\"", ","]) {
       expect(DARK_BLOCK, bad).not.toContain(bad);
     }
+  });
+});
+
+describe("the shared frame uses the 2.0 wordmark", () => {
+  it("renders both 2x PNG variants with safe dimensions and alt text", () => {
+    const doc = new JSDOM(renderTemplate("email_verification", FIXTURES.email_verification).html).window.document;
+    const logos = [...doc.querySelectorAll("img")];
+    expect(logos).toHaveLength(2);
+    expect(logos.map((img) => [img.getAttribute("src"), img.getAttribute("width"), img.getAttribute("height"), img.getAttribute("alt")])).toEqual([
+      ["https://app.ohmail.app/brand/ohmail-wordmark-ink-320.png", "96", "22", "ohmail."],
+      ["https://app.ohmail.app/brand/ohmail-wordmark-dark-320.png", "96", "22", "ohmail."],
+    ]);
+    expect(DARK_BLOCK).toContain("[data-ogsc] .dm{display:block !important}");
+  });
+
+  it("keeps every rendered customer mail below Gmail's 102 KB clipping threshold", () => {
+    for (const s of CUSTOMER) expect(Buffer.byteLength(render(s).html, "utf8"), s.id).toBeLessThan(102 * 1024);
+  });
+});
+
+describe("the shared frame loads the app's 2.0 faces", () => {
+  it("declares first-party variable Bricolage and Hanken faces with swap", () => {
+    expect(FONT_BLOCK).toContain("font-family:'Bricolage Grotesque'");
+    expect(FONT_BLOCK).toContain("font-weight:200 800");
+    expect(FONT_BLOCK).toContain("font-family:'Hanken Grotesk'");
+    expect(FONT_BLOCK).toContain("font-weight:100 900");
+    expect(FONT_BLOCK.match(/font-display:swap/g)).toHaveLength(4);
+    for (const url of FONT_BLOCK.match(/https:\/\/[^')]+/g) ?? []) {
+      expect(url).toMatch(/^https:\/\/app\.ohmail\.app\/brand\/fonts\/(?:bricolage|hanken)-latin(?:-ext)?\.woff2$/);
+    }
+  });
+
+  it("uses the display face at the app's title weight and the text face for the body", () => {
+    const html = renderTemplate("email_verification", FIXTURES.email_verification).html;
+    expect(html).toContain("font:800 28px/32px 'Bricolage Grotesque'");
+    expect(html).toContain("font:400 17px/27px 'Hanken Grotesk'");
   });
 });
 
@@ -812,7 +858,7 @@ describe("the lifecycle notices — every kind, both locales, and no price anywh
 
 describe("the billing link — the app's billing door, support's address, and nothing else", () => {
   const DOOR = FIXTURES.billing_link.billingUrl;
-  const URL_RE = /https?:\/\/[^\s"'<>]+/g;
+  const URL_RE = /https?:\/\/(?!app\.ohmail\.app\/brand\/(?:ohmail-wordmark-|fonts\/))[^\s"'<>]+/g;
   const ADDRESS_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
   for (const locale of ["en", "de"] as const) {
@@ -847,7 +893,7 @@ describe("the billing link — the app's billing door, support's address, and no
 
 describe("the connect reminder — once per trial, both languages, advice by login domain, no tracking", () => {
   const SETUP = FIXTURES.connect_reminder.setupUrl;
-  const URL_RE = /https?:\/\/[^\s"'<>]+/g;
+  const URL_RE = /https?:\/\/(?!app\.ohmail\.app\/brand\/(?:ohmail-wordmark-|fonts\/))[^\s"'<>]+/g;
   const ADDRESS_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   const providers = ["gmail", "microsoft", "other"] as const;
   const renderAs = (locale: "en" | "de", provider: (typeof providers)[number]) =>
@@ -922,7 +968,7 @@ describe("the connect reminder — once per trial, both languages, advice by log
 
 describe("the storage mails — the numbers, the fitted choice, Settings › Storage, and how to stop them", () => {
   const SETTINGS = FIXTURES.storage_near.settingsUrl;
-  const URL_RE = /https?:\/\/[^\s"'<>]+/g;
+  const URL_RE = /https?:\/\/(?!app\.ohmail\.app\/brand\/(?:ohmail-wordmark-|fonts\/))[^\s"'<>]+/g;
   const ADDRESS_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
   for (const name of ["storage_near", "storage_full"] as const) {

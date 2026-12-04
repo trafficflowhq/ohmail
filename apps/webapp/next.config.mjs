@@ -814,8 +814,20 @@ export function copyStandardFonts(to = fileURLToPath(new URL("./public/pdfjs/sta
   for (const name of readdirSync(from)) copyFileSync(join(from, name), join(to, name));
 }
 
+/** The mail frame's two app faces, copied from the generated token font list at build time. */
+const BRAND_FONT_FILES = [
+  "bricolage-latin.woff2", "bricolage-latin-ext.woff2", "hanken-latin.woff2", "hanken-latin-ext.woff2",
+];
+
+export function copyBrandFonts(to = fileURLToPath(new URL("./public/brand/fonts/", import.meta.url))) {
+  const from = fileURLToPath(new URL("../../packages/tokens/fonts/", import.meta.url));
+  mkdirSync(to, { recursive: true });
+  for (const name of BRAND_FONT_FILES) copyFileSync(join(from, name), join(to, name));
+}
+
 export default async function config() {
   copyStandardFonts();
+  copyBrandFonts();
   const pdfjsRoot = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
   writeFileSync(new URL(`./public${PDF_FRAME_PATH}`, import.meta.url), buildPdfFrame(pdfjsRoot));
   const provided = (process.env[GITHUB_STARS_VAR] ?? "").trim();
