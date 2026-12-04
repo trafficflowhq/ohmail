@@ -1,0 +1,3 @@
+### The Screener keeps ordinary first-contact mail visible when provider authentication is unavailable
+
+The Screener now treats unavailable authentication and a display-name/domain mismatch as neutral, while Infomaniak authentication results are recognized and confirmed impersonation signals can still quarantine mail automatically. Der Screener behandelt nicht verfügbare Authentifizierung und eine Abweichung zwischen Anzeigename und Domain jetzt neutral, während Infomaniak-Authentifizierungsergebnisse erkannt werden und bestätigte Identitätsfälschungen weiterhin automatisch in Quarantäne verschoben werden können.

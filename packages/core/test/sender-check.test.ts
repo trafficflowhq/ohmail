@@ -323,6 +323,28 @@ describe("the authentication verdict — read, never required", () => {
     const facts = senderFacts(senderCheck({ ...A, authVerdict: "unsigned" }));
     expect(facts).toContain("authentication of the claimed author: unsigned");
   });
+
+  it("keeps unavailable authentication neutral in the model facts", () => {
+    const s = senderCheck({
+      fromAddress: "ratings@globalratings.example", fromName: "IARC",
+      subject: "Annual rating notice", snippet: "Your rating notice is ready.", authVerdict: "unavailable",
+    });
+    expect(s.auth).toBe("unavailable");
+    expect(s.reasonCode).toBeUndefined();
+    expect(senderFacts(s)).not.toContain("unavailable");
+    expect(capSuggestion(READS_095, s)).toBe(READS_095);
+  });
+
+  it("keeps a known-brand impersonation with failing authentication quarantined", () => {
+    const s = senderCheck({
+      fromAddress: "notice@ratings-spoof.example", fromName: "PostFinance",
+      subject: "PostFinance: verify your account", snippet: "Please verify now.", authVerdict: "fail",
+    });
+    expect(s.reasonCode).toBe("impersonation");
+    expect(capSuggestion(READS_095, s)).toMatchObject({
+      destination: "ohmail/Quarantine", spam: true, reasonCode: "impersonation",
+    });
+  });
 });
 
 describe("the dictionary", () => {
