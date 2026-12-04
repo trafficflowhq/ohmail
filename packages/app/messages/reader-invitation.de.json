@@ -12,15 +12,23 @@
     "on": "{title} ist in {calendar}",
     "answerPending": "Die Antwort wird noch gesendet",
     "answerUnverified": "Wir konnten nicht bestätigen, ob deine Antwort gesendet wurde. Prüfe den Ordner Gesendet, bevor du erneut antwortest.",
-    "calendarDisabled": "Der Kalender ist auf diesem Server nicht verfügbar.",
+    "calendarDisabled": "Der Kalender ist auf diesem Server nicht verfügbar. Speichere den Termin in deiner Kalender-App.",
     "calendarRequired": "Verbinde einen beschreibbaren Kalender, bevor du auf diese Einladung antwortest.",
-    "detailsUnavailable": "Die zum Speichern der Einladung nötigen Termindetails sind nicht verfügbar.",
+    "detailsUnavailable": "Die zum Speichern der Einladung nötigen Termindetails sind nicht verfügbar. Bitte die einladende Person um eine aktualisierte Einladung.",
     "calendarRefused": "Deine Antwort wurde gesendet. Der Termin konnte nicht zum Kalender hinzugefügt werden. {reason}",
     "calendarUpdateRefused": "Deine Antwort wurde gesendet. Die Änderung konnte nicht in deinem Kalender gespeichert werden. {reason}",
     "calendarPending": "Deine Antwort wurde gesendet. Die Kalenderänderung steht noch aus.",
     "connect": "Kalender verbinden",
     "add": "Zum Kalender hinzufügen",
     "retryUpdate": "Kalenderänderung erneut versuchen",
-    "destination": "Kommt in"
+    "destination": "Kommt in",
+    "filingHelp": {
+      "access": "Wähle einen Kalender, den du bearbeiten kannst, oder bitte um Schreibzugriff auf diesen Kalender.",
+      "settings": "Öffne die Kalendereinstellungen und verbinde diesen Kalender erneut.",
+      "enable": "Aktiviere den Kalender in den Einstellungen und versuche es erneut.",
+      "refresh": "Öffne deinen Kalender und prüfe die aktuelle Fassung, bevor du es erneut versuchst.",
+      "details": "Prüfe die Termindetails in der Einladung. Falls sie falsch sind, bitte die einladende Person um eine aktualisierte Einladung.",
+      "retry": "Versuche in einem Moment erneut, den Termin zu speichern."
+    }
   }
 }
