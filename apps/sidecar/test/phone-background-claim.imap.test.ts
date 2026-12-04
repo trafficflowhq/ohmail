@@ -162,11 +162,12 @@ const open: PhoneEngine[] = [];
 const sessions: BackgroundOrganizing[] = [];
 const dirs: string[] = [];
 
-async function bootPhone(o: { user: string; installId: string; file: string }): Promise<Phone> {
+async function bootPhone(o: { user: string; installId: string; file: string; leaseStaleAfterMs?: number }): Promise<Phone> {
   const lines: Line[] = [];
   const exec = dialectSeam(nodeExecutor(o.file));
   const engine = await startPhoneEngine({
     exec,
+    leaseStaleAfterMs: o.leaseStaleAfterMs,
     imap: {
       host: HOST, port: PORT, secure: false,
       /* GreenMail runs with `-Dgreenmail.auth.disabled` and creates the user at first login, so
@@ -428,7 +429,8 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("the claim follows the organizer's 
      */
     const user = `bgclaim-up-${randomUUID()}@trafficflow.test`;
     const installId = `install-marker-${randomUUID()}`;
-    const phone = await bootPhone({ user, installId, file: join(storeDir(), "engine.db") });
+    // A quarter-window renewal must be visible during the background observation.
+    const phone = await bootPhone({ user, installId, file: join(storeDir(), "engine.db"), leaseStaleAfterMs: 2 * 60_000 });
     const mailboxId = seedMailboxId(phone);
     expect(await post(phone, `/local/mailboxes/${mailboxId}/organize`)).toBe(200);
 

@@ -387,7 +387,11 @@ fn main() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
                 for url in urls {
-                    calendar_file::announce_path(_app, url.as_str());
+                    if url.scheme() == "file" {
+                        if let Ok(path) = url.to_file_path() {
+                            calendar_file::announce_paths(_app, &[path]);
+                        }
+                    }
                 }
             }
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &_event {

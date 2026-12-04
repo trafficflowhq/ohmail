@@ -335,9 +335,7 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 # above the runtime's own `gtk::init`. Same `0.18` already resolved for wry and webkit2gtk: no new code.
 gtk = "0.18"
 # HOW A WEB PROCESS ENDED, AND WHAT IT SAID (`src/last_words.rs`): pidfds, `waitid`, and fd 2 moved
-# to a file beside the log. Both crates are already in this binary's graph through tauri at these
-# versions, so naming them adds no third-party code to audit; MIT OR Apache-2.0.
-libc = "0.2"
+# to a file beside the log. The syscall constants come from libc on Unix below.
 dirs = "6"
 # THE DESKTOP PORTAL'S OpenURI, the Linux opener's first route (`src/open_routes.rs`). Already in the
 # engine build's graph through tauri-plugin-single-instance at this version with these features, so
@@ -354,6 +352,10 @@ webview2-com = "=0.38.2"
 # at the version and features `tauri-plugin-updater` resolves, so it adds no code to audit; MIT OR
 # Apache-2.0.
 windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+
+# Open an OS-selected calendar file without following a link or blocking on a pipe.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # WKWEBVIEW, NAMED FOR THE GESTURE GATE (`src/link_gate_macos.rs`): a navigation delegate that
 # answers a new window in front of wry's own and forwards every other selector to it, and the main
