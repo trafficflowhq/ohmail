@@ -74,7 +74,7 @@ export function useCalendarFileOpen(
       if (parsed.length > 1) setEvents(parsed);
       else openEvent(parsed[0]!);
     },
-    [calendarPort, calendarText, commands, host.engine.store, openEvent, slot],
+    [calendarPort, calendarText, commands, host.engine, openEvent, slot],
   );
   useEffect(() => {
     const listener = (event: Event) => {
