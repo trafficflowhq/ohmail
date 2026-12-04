@@ -11,9 +11,9 @@ import { randomBytes, createCipheriv, createDecipheriv, createHash, hkdfSync } f
 
 export interface KeyProvider {
   /** Envelope-encrypt `plaintext`; returns an opaque token + the KEK version used. */
-  encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }>;
+  encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }>;
   /** Inverse of {@link encrypt}. `keyVersion` selects the KEK that wrapped the DEK. */
-  decrypt(ciphertext: string, keyVersion: number): Promise<string>;
+  decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string>;
   /** The KEK version new secrets are encrypted under. */
   currentKeyVersion(): number;
   /**
@@ -35,6 +35,8 @@ interface Envelope {
   iv: string;    // data IV
   tag: string;   // data auth tag
   ct: string;    // ciphertext
+  /** Present on envelopes authenticated with caller-supplied associated data. */
+  aad?: true;
 }
 
 const AES = "aes-256-gcm";
@@ -114,12 +116,13 @@ export class StaticKeyProvider implements KeyProvider {
     return k;
   }
 
-  async encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }> {
+  async encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }> {
     const keyVersion = this.current;
     const dek = randomBytes(32);
 
     const iv = randomBytes(12);
     const c = createCipheriv(AES, dek, iv);
+    if (associatedData !== undefined) c.setAAD(Buffer.from(associatedData, "utf8"));
     const ct = Buffer.concat([c.update(plaintext, "utf8"), c.final()]);
     const tag = c.getAuthTag();
 
@@ -131,6 +134,7 @@ export class StaticKeyProvider implements KeyProvider {
     const env: Envelope = {
       wdek: wdek.toString("base64url"), div: div.toString("base64url"), dtag: dtag.toString("base64url"),
       iv: iv.toString("base64url"), tag: tag.toString("base64url"), ct: ct.toString("base64url"),
+      ...(associatedData !== undefined ? { aad: true as const } : {}),
     };
     return {
       ciphertext: Buffer.from(JSON.stringify(env), "utf8").toString("base64url"),
@@ -138,7 +142,7 @@ export class StaticKeyProvider implements KeyProvider {
     };
   }
 
-  async decrypt(ciphertext: string, keyVersion: number): Promise<string> {
+  async decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string> {
     const env = JSON.parse(Buffer.from(ciphertext, "base64url").toString("utf8")) as Envelope;
 
     const wd = createDecipheriv(AES, this.kek(keyVersion), Buffer.from(env.div, "base64url"));
@@ -146,6 +150,10 @@ export class StaticKeyProvider implements KeyProvider {
     const dek = Buffer.concat([wd.update(Buffer.from(env.wdek, "base64url")), wd.final()]);
 
     const d = createDecipheriv(AES, dek, Buffer.from(env.iv, "base64url"));
+    if (env.aad === true) {
+      if (associatedData === undefined) throw new Error("associated data required");
+      d.setAAD(Buffer.from(associatedData, "utf8"));
+    }
     d.setAuthTag(Buffer.from(env.tag, "base64url"));
     const pt = Buffer.concat([d.update(Buffer.from(env.ct, "base64url")), d.final()]);
     return pt.toString("utf8");

@@ -713,13 +713,13 @@ export async function startWorkerWithLock(
     // the only write this port makes — ONE WRITER shared with the API host
     // (`rotateMailboxOAuthSecret`), whose `transport = 'imap'` predicate stops a rotation
     // overwriting an unrelated smtp row and is not a thing to state twice.
-    const updateSecret: UpdateSecretPort = async (mailboxId, ciphertextEnc, keyVersion) => {
+    const updateSecret: UpdateSecretPort = async (mailboxId, seal) => {
       // The port is handed a mailbox and no account: the mailbox's own row names the account the
       // rotated token is written for. A mailbox with no row has no credential to rotate.
       const row = await loadMailboxById(binding.roster, mailboxId);
       if (!row) return;
       await rotateMailboxOAuthSecret(binding.forAccount(row.accountId).db, {
-        mailboxId, ciphertext: ciphertextEnc, keyVersion, now: new Date(),
+        mailboxId, seal, now: new Date(),
       });
     };
     /**

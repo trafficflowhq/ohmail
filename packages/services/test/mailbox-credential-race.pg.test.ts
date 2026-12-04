@@ -11,7 +11,7 @@ import {
   resolveActiveAddressDuplicates, ACTIVE_ADDRESS_UQ,
 } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { StaticKeyProvider, type KeyProvider } from "@trafficflow/core";
+import { decryptMailboxCredential, StaticKeyProvider, type KeyProvider } from "@trafficflow/core/mail";
 import { makeMailboxService, ServiceError, type ServiceContext } from "@trafficflow/services";
 
 /**
@@ -56,12 +56,12 @@ const FAST_KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 7), 1);
 /** Stalls INSIDE the update transaction, after `ownedRowOn(..., { forUpdate: true })`. */
 class SlowKeyProvider implements KeyProvider {
   constructor(private readonly inner: KeyProvider, private readonly ms: number) {}
-  async encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }> {
+  async encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }> {
     await sleep(this.ms);
-    return this.inner.encrypt(plaintext);
+    return this.inner.encrypt(plaintext, associatedData);
   }
-  decrypt(ciphertext: string, keyVersion: number): Promise<string> {
-    return this.inner.decrypt(ciphertext, keyVersion);
+  decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string> {
+    return this.inner.decrypt(ciphertext, keyVersion, associatedData);
   }
   currentKeyVersion(): number { return this.inner.currentKeyVersion(); }
   deriveSubkey(info: string): Buffer { return this.inner.deriveSubkey(info); }
@@ -194,7 +194,7 @@ describe.skipIf(!PG_UP)("a disabled mailbox never keeps a credential", () => {
     expect(dto.status).toBe("connected");
     const [cred] = await dbA.select().from(mailboxCredentials)
       .where(eq(mailboxCredentials.mailboxId, mailboxId));
-    expect(await FAST_KP.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("newly-set-password");
+    expect(await decryptMailboxCredential(FAST_KP, { ...cred!, transport: "imap" })).toBe("newly-set-password");
   });
 
   it("a PATCH that only renames a disabled mailbox is still fine — only SECRETS are gated", async () => {

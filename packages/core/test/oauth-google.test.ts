@@ -5,8 +5,9 @@ import {
   GOOGLE_REVOKE_ENDPOINT, GOOGLE_TOKEN_ENDPOINT, OAuthClientRefusedError, OAuthExchangeFailedError,
   OAuthProviderUnavailableError, OAuthReauthRequiredError, type FetchLike,
 } from "../src/index.js";
+import { mailboxCredentialAssociatedData } from "../src/mailbox-credential-binding.js";
 import { buildImapAuth, oauthTokenProviders, UnsupportedAuthTypeError, type OAuthTokenProvider } from "../src/adapters/imap-auth.js";
-import type { KeyProvider } from "../src/crypto.js";
+import { StaticKeyProvider, type KeyProvider } from "../src/crypto.js";
 
 /**
  * GOOGLE'S MAILBOX SIGN-IN, the client half: the address a person is sent to, the trade of the code, the
@@ -171,11 +172,15 @@ describe("one token source per host", () => {
 
   it("a rotated refresh token is sealed and kept", async () => {
     const kept: string[] = [];
+    const keys = StaticKeyProvider.fromSecret(Buffer.alloc(32, 81), 1);
+    const binding = { accountId: "account", mailboxId: "m", transport: "imap" as const, meta: { host: "imap.test" } };
     const google = new GoogleTokenProvider({
-      resolveClient: () => ({ clientId: "i", clientSecret: "s" }), keyProvider: plainKeys,
-      updateSecret: async (_id, ct) => { kept.push(ct); }, fetch: endpoint(() => answer(200, { access_token: "AT", refresh_token: "RT-2" })).fetch,
+      resolveClient: () => ({ clientId: "i", clientSecret: "s" }), keyProvider: keys,
+      updateSecret: async (mailboxId, seal) => { kept.push((await seal({ ...binding, mailboxId })).ciphertext); }, fetch: endpoint(() => answer(200, { access_token: "AT", refresh_token: "RT-2" })).fetch,
     });
     await google.forMailbox("m", undefined)({ refreshToken: "RT-1", tenant: "", provider: "google" })();
-    expect(kept).toEqual(["sealed:RT-2"]);
+    expect(kept).toHaveLength(1);
+    expect(await keys.decrypt(kept[0]!, 1, mailboxCredentialAssociatedData(binding))).toBe("RT-2");
+    await expect(keys.decrypt(kept[0]!, 1, mailboxCredentialAssociatedData({ ...binding, mailboxId: "other" }))).rejects.toThrow();
   });
 });

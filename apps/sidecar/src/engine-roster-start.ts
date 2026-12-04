@@ -1,5 +1,5 @@
 import { accountOfMailbox } from "@trafficflow/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { mailboxCredentials, fenceErasedMailbox, type Tx } from "@trafficflow/db";
 import { fenceSignedOutMailbox, type CredentialOrigin } from "@trafficflow/services/mail";
 // The boot contract's one comparison. Its own file, with no imports, because the desktop shell's
@@ -16,6 +16,7 @@ import { removeSignedOutResidue } from "./signed-out-residue.js";
 import { forgetStoreCopies } from "./store-copies.js";
 import type { SidecarConfig } from "./engine-types.js";
 import type { EngineScope } from "./engine-scope.js";
+import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
 
 /**
  * The desktop's engine, one section: the start's roster: the stored mailboxes attached, the removals finished, the
@@ -178,29 +179,38 @@ export async function rosterStartSection(scope: EngineScope, config: SidecarConf
        * dialled, so a rollback finds a `meta.host` its `credentialIsForeign` agrees with. MERGED,
        * never replaced: the blob may already carry `smtpHost` or an OAuth block. */
       try {
-        const [row] = await scope.db
-          .select({ meta: mailboxCredentials.meta })
-          .from(mailboxCredentials)
-          .where(and(
-            eq(mailboxCredentials.mailboxId, seedRow.id),
-            eq(mailboxCredentials.transport, "imap"),
-          ))
-          .limit(1);
-        if (row && sealedHost(row.meta) === null && config.imap.host) {
-          await scope.db.update(mailboxCredentials)
+        const recorded = await scope.db.transaction(async (tx) => {
+          const [row] = await dialect(scope.db).forUpdate(tx
+            .select()
+            .from(mailboxCredentials)
+            .where(and(
+              eq(mailboxCredentials.mailboxId, seedRow.id),
+              eq(mailboxCredentials.transport, "imap"),
+            ))
+            .limit(1));
+          if (!row || sealedHost(row.meta) !== null || !config.imap.host) return false;
+          const nextMeta = {
+            ...((row.meta ?? {}) as Record<string, unknown>),
+            host: config.imap.host, port: config.imap.port,
+            secure: config.imap.secure, user: config.imap.auth.user,
+          };
+          const password = await decryptMailboxCredential(scope.keyProvider, {
+            ...row, accountId: scope.world.accountId, mailboxId: seedRow.id, transport: "imap",
+          });
+          const sealed = await scope.keyProvider.encrypt(password, mailboxCredentialAssociatedData({
+            accountId: scope.world.accountId, mailboxId: seedRow.id, transport: "imap", meta: nextMeta,
+          }));
+          await tx.update(mailboxCredentials)
             .set({
-              /* Through the seam: the server's `||` is the shallow merge and on the device store
-                 `||` concatenates STRINGS, so this spelling would have written two JSON documents
-                 end to end into the column with nothing failing at the write. */
-              meta: dialect(scope.db).jsonMergeShallow(mailboxCredentials.meta, sql`${JSON.stringify({
-                host: config.imap.host, port: config.imap.port,
-                secure: config.imap.secure, user: config.imap.auth.user,
-              })}`),
+              secretEnc: sealed.ciphertext, keyVersion: sealed.keyVersion, meta: nextMeta,
             })
             .where(and(
               eq(mailboxCredentials.mailboxId, seedRow.id),
               eq(mailboxCredentials.transport, "imap"),
             ));
+          return true;
+        });
+        if (recorded) {
           scope.log("seed_login_server_recorded", {
             mailboxId: seedRow.id,
             reason: "this mailbox's stored password did not record which server it was proved "
@@ -219,11 +229,9 @@ export async function rosterStartSection(scope: EngineScope, config: SidecarConf
 
       /* 3. The submission credential. The send path reads a mailbox's `smtp` row, so a seed that
        * never had one loses the ability to send on upgrade (its submission server was a process
-       * setting, no longer consulted). THE SECRET IS COPIED, NEVER DECRYPTED: `secretEnc` and
-       * `keyVersion` come from the `imap` row verbatim — same password, same mailbox, same key, so
-       * the ciphertext is already what an `smtp` row should hold. Re-encrypting would put plaintext
-       * in this process for nothing and break a boot whose key cannot open its own row. The `meta`
-       * is the coordinates typed beside that password. */
+       * setting, no longer consulted). The password is opened from the `imap` row and sealed again
+       * for the `smtp` row, because transport and connection coordinates are authenticated data.
+       * The `meta` is the coordinates typed beside that password. */
       try {
         const rows = await scope.db
           .select({
@@ -285,17 +293,22 @@ export async function rosterStartSection(scope: EngineScope, config: SidecarConf
               // The erasure fence, the seal's note above — this copies the same secret onto a
               // second transport, so an erased mailbox must refuse it for the same reason.
               await fenceErasedMailbox(tx as unknown as Tx, dialect(scope.db), seedRow.id);
+              const smtpMeta = {
+                host: smtp.host, port: smtp.port, secure: smtp.secure, user: config.imap.auth.user,
+              };
+              const password = await decryptMailboxCredential(scope.keyProvider, {
+                ...imapRow, accountId: scope.world.accountId, mailboxId: seedRow.id, transport: "imap",
+              });
+              const sealed = await scope.keyProvider.encrypt(password, mailboxCredentialAssociatedData({
+                accountId: scope.world.accountId, mailboxId: seedRow.id, transport: "smtp", meta: smtpMeta,
+              }));
               await tx.insert(mailboxCredentials).values({
                 mailboxId: seedRow.id,
                 accountId: accountOfMailbox(seedRow.id),
                 transport: "smtp",
-                // The SAME ciphertext under the SAME key version. See the note above.
-                secretEnc: imapRow.secretEnc,
-                keyVersion: imapRow.keyVersion,
-                meta: {
-                  host: smtp.host, port: smtp.port, secure: smtp.secure,
-                  user: config.imap.auth.user,
-                },
+                // The transport is part of the envelope's associated data, so this copy is
+                // opened once and sealed for its own SMTP connection.
+                secretEnc: sealed.ciphertext, keyVersion: sealed.keyVersion, meta: smtpMeta,
                 updatedAt: scope.now(),
               });
             });

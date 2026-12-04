@@ -29,7 +29,7 @@ import { writeAtomicFileSynced } from "./fs-atomic.js";
 import { afterFirstPage } from "./first-page-gate.js";
 import { makeStoreInMemory, syncStoreTree } from "./fresh-store.js";
 import { keepIngestPlans } from "./pglite-plans.js";
-import { markStoreStatement } from "@trafficflow/core/mail";
+import { mailboxCredentialSiteAssociatedData, markStoreStatement } from "@trafficflow/core/mail";
 import { anyWrite, statementKind, storeWriteGauge } from "./store-writes.js";
 import {
   PARTIAL_SUFFIX, REFILL_SET_ASIDE_PREFIX, SET_ASIDE_PREFIX as COPIES_SET_ASIDE_PREFIX, STORE_COPY_DIR, finishOwedRemoval,
@@ -1555,7 +1555,9 @@ async function throughTheWindow(
   opts.onPhase?.("updating_store");
   const report = await runTransition({
     kind: "desktop", db,
-    openSealed: opts.transition?.openSealed ? sealedOpener(opts.transition.openSealed) : NOTHING_OPENS,
+    openSealed: opts.transition?.openSealed
+      ? sealedOpener(opts.transition.openSealed, mailboxCredentialSiteAssociatedData)
+      : NOTHING_OPENS,
     log: (e) => { if (e.type === "entry") took(e.name, e.ms); },
   });
   return {

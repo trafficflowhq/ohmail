@@ -4,6 +4,7 @@ import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { mailboxes, mailboxCredentials } from "@trafficflow/db";
 import { authThrottle } from "@trafficflow/db/cloud";
 import { ImapAdapter, type ImapConfig } from "@trafficflow/core/adapters/imap";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { StaticKeyProvider, makeMailboxService } from "@trafficflow/services";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 
@@ -143,7 +144,7 @@ describe("a credential rewrite is tried before it is stored", () => {
     // that would turn one typo into a mailbox that stops syncing.
     const after = await imapCred(db, id);
     expect(after.secretEnc).toBe(before.secretEnc);
-    expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("before-rotation-password");
+    expect(await decryptMailboxCredential(KP, { ...after, transport: "imap" })).toBe("before-rotation-password");
 
     // AND THE MAILBOX WAS NOT STOOD DOWN. The row is exactly as it was — still `connected`, still
     // on the worker's roster — so the organizer keeps running on the credential that survived
@@ -189,7 +190,8 @@ describe("a credential rewrite is tried before it is stored", () => {
     expect(wire.error.message.toLowerCase()).toContain("reach");
     expect(wire.error.message.toLowerCase()).not.toContain("password");
     // Unproven ⇒ not stored, and the working credential is left alone.
-    expect(await KP.decrypt((await imapCred(db, id)).secretEnc, 1)).toBe("before-rotation-password");
+    const unchanged = await imapCred(db, id);
+    expect(await decryptMailboxCredential(KP, { ...unchanged, transport: "imap" })).toBe("before-rotation-password");
   });
 
   /**
@@ -227,7 +229,7 @@ describe("a credential rewrite is tried before it is stored", () => {
     expect(after.meta).toEqual({
       host: "imap2.example.invalid", port: 993, secure: true, user: "u@example.invalid",
     });
-    expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("after-rotation-password");
+    expect(await decryptMailboxCredential(KP, { ...after, transport: "imap" })).toBe("after-rotation-password");
   });
 
   /**
@@ -312,7 +314,7 @@ describe("a credential rewrite is tried before it is stored", () => {
     // Untouched. Not the new password, not a blank, not a partial write.
     const after = await imapCred(db, id);
     expect(after.secretEnc).toBe(before.secretEnc);
-    expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("before-rotation-password");
+    expect(await decryptMailboxCredential(KP, { ...after, transport: "imap" })).toBe("before-rotation-password");
   });
 
   /**
@@ -387,7 +389,7 @@ describe("a credential rewrite is tried before it is stored", () => {
     expect(dial.dialed()).toBe(1);
     expect(dial.configs()[0]!.host).toBe("mail.my-own-server.example");
     const sealed = await imapCred(db, mailboxId);
-    expect(await KP.decrypt(sealed.secretEnc, sealed.keyVersion)).toBe("correct-password");
+    expect(await decryptMailboxCredential(KP, { ...sealed, transport: "imap" })).toBe("correct-password");
     expect((sealed.meta as { host: string }).host).toBe("mail.my-own-server.example");
   });
 
@@ -417,6 +419,6 @@ describe("a credential rewrite is tried before it is stored", () => {
     });
     const sealed = await imapCred(db, mailboxId);
     expect(sealed.meta).toMatchObject({ host: "mail.my-own-server.example", port: 993, user: "me@my-own-server.example" });
-    expect(await KP.decrypt(sealed.secretEnc, sealed.keyVersion)).toBe("correct-password");
+    expect(await decryptMailboxCredential(KP, { ...sealed, transport: "imap" })).toBe("correct-password");
   });
 });

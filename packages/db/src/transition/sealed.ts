@@ -48,23 +48,25 @@ export type Opened = "opened" | "no_kek_for_version" | "decrypt_failed";
 
 /** Opens one sealed value and says only whether it opened. */
 export interface SealedOpener {
-  open(site: string, ciphertext: string, keyVersion: number): Promise<Opened>;
+  open(site: string, ciphertext: string, keyVersion: number, row: Readonly<Record<string, unknown>>): Promise<Opened>;
 }
 
 /** The one method of a key provider the transition needs (`RewrapKeyProvider`, `KeyProvider`). */
 export interface Decrypts {
-  decrypt(ciphertext: string, keyVersion: number): Promise<string>;
+  decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string>;
 }
+
+export type SealedAssociatedData = (site: string, row: Readonly<Record<string, unknown>>) => string | undefined;
 
 /**
  * A key provider as an opener. The plaintext is dropped here; a failure is classed by the one
  * message this repository owns (`no KEK for version N`), and anything else is "did not open".
  */
-export function sealedOpener(provider: Decrypts): SealedOpener {
+export function sealedOpener(provider: Decrypts, associatedData?: SealedAssociatedData): SealedOpener {
   return {
-    async open(_site, ciphertext, keyVersion) {
+    async open(site, ciphertext, keyVersion, row) {
       try {
-        await provider.decrypt(ciphertext, keyVersion);
+        await provider.decrypt(ciphertext, keyVersion, associatedData?.(site, row));
         return "opened";
       } catch (err) {
         return /^no KEK for version /.test(err instanceof Error ? err.message : "") ? "no_kek_for_version" : "decrypt_failed";
@@ -127,10 +129,19 @@ export async function compareSealed(tx: Executor): Promise<Verdict[]> {
 type Envelope = { c: string; v: number | null };
 type SealedCounts = { site: string; rows: number; opened: number; failed: number };
 
-async function openRows(site: string, rows: Envelope[], opener: SealedOpener): Promise<SealedCounts> {
+// Raw SQL bypasses Drizzle's column decoder. Select JSON as text on both drivers so
+// the binding sees the same metadata as a credential read through the schema.
+function envelopeColumns(s: SealedSite): string {
+  const identity = s.site === "mailbox_credentials.secret_enc"
+    ? "account_id, mailbox_id, transport, meta::text as meta, " : "";
+  return `${identity}"${s.ciphertext}" as c, "${s.keyVersion}" as v`;
+}
+
+async function openRows(site: string, rows: Array<Envelope & Record<string, unknown>>, opener: SealedOpener): Promise<SealedCounts> {
   let opened = 0;
   for (const row of rows) {
-    if (row.v !== null && await opener.open(site, row.c, Number(row.v)) === "opened") opened += 1;
+    if (typeof row.meta === "string") row.meta = JSON.parse(row.meta);
+    if (row.v !== null && await opener.open(site, row.c, Number(row.v), row) === "opened") opened += 1;
   }
   return { site, rows: rows.length, opened, failed: rows.length - opened };
 }
@@ -141,8 +152,8 @@ export async function openSealed(
 ): Promise<SealedCounts[]> {
   const out: SealedCounts[] = [];
   for (const s of await standing(tx, kind)) {
-    const rows = rowsOf<Envelope>(await tx.execute(sql.raw(
-      `select "${s.ciphertext}" as c, "${s.keyVersion}" as v from "${s.table}" where "${s.ciphertext}" is not null`)));
+    const rows = rowsOf<Envelope & Record<string, unknown>>(await tx.execute(sql.raw(
+      `select ${envelopeColumns(s)} from "${s.table}" where "${s.ciphertext}" is not null`)));
     out.push(await openRows(s.site, rows, opener));
   }
   return out;
@@ -157,8 +168,8 @@ export async function sampleCloudSealed(tx: Executor, opener: SealedOpener): Pro
       sql`select pg_catalog.row_security_active(pg_catalog.to_regclass(${`public.${s.table}`})) as filtered`,
     ));
     if (scope?.filtered !== false) throw new Error("sealed column is unavailable for verification");
-    const rows = rowsOf<Envelope>(await tx.execute(sql.raw(
-      `select distinct on ("${s.keyVersion}") "${s.ciphertext}" as c, "${s.keyVersion}" as v
+    const rows = rowsOf<Envelope & Record<string, unknown>>(await tx.execute(sql.raw(
+      `select distinct on ("${s.keyVersion}") ${envelopeColumns(s)}
        from public."${s.table}" where "${s.ciphertext}" is not null order by "${s.keyVersion}"`)));
     out.push(await openRows(s.site, rows, opener));
   }

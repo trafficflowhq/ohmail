@@ -1,3 +1,4 @@
+import { mailboxCredentialAssociatedData } from "../../src/mailbox-credential-binding.js";
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import {
@@ -138,7 +139,7 @@ describe("MicrosoftTokenProvider — cache, rotation persistence, and the named 
       clientSecret: "csec",
       defaultTenant: "common",
       keyProvider: new StaticKeyProvider({ 1: KEK }),
-      updateSecret: async (mailboxId, ciphertext, keyVersion) => { updates.push({ mailboxId, ciphertext, keyVersion }); },
+      updateSecret: async (mailboxId, seal) => { updates.push({ mailboxId, ...await seal({ accountId: "account", mailboxId, transport: "imap", meta: {} }) }); },
       fetch: fakeFetch(() => ({ status: 200, json: { access_token: "AT", expires_in: 3600 } })).fetch,
       now: () => 1_000_000,
       ...over,
@@ -158,8 +159,11 @@ describe("MicrosoftTokenProvider — cache, rotation persistence, and the named 
     expect(updates[0].mailboxId).toBe("mbx-1");
     // It is the ENCRYPTED new token, not the plaintext, that is persisted.
     expect(updates[0].ciphertext).not.toContain("RT-NEW");
-    const roundTrip = await rt.keyProvider.decrypt(updates[0].ciphertext, updates[0].keyVersion);
+    const roundTrip = await rt.keyProvider.decrypt(updates[0].ciphertext, updates[0].keyVersion, mailboxCredentialAssociatedData({
+      accountId: "account", mailboxId: "mbx-1", transport: "imap", meta: {},
+    }));
     expect(roundTrip).toBe("RT-NEW");
+    await expect(rt.keyProvider.decrypt(updates[0].ciphertext, updates[0].keyVersion)).rejects.toThrow();
   });
 
   it("does NOT call updateSecret when no rotation happened", async () => {
@@ -174,7 +178,7 @@ describe("MicrosoftTokenProvider — cache, rotation persistence, and the named 
     const provider = new MicrosoftTokenProvider<string>({
       clientId: "cid", clientSecret: "csec", defaultTenant: "common",
       keyProvider: new StaticKeyProvider({ 1: KEK }),
-      updateSecret: async (mailboxId, _ciphertext, _keyVersion, dial) => { written.push({ mailboxId, dial }); },
+      updateSecret: async (mailboxId, _seal, dial) => { written.push({ mailboxId, dial }); },
       fetch: fakeFetch(() => ({ status: 200, json: { access_token: "AT", expires_in: 3600, refresh_token: "RT-NEW" } })).fetch,
       now: () => 1_000_000,
     });

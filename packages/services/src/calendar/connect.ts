@@ -15,7 +15,7 @@ import {
   ICLOUD_CALDAV_START, MAX_URL_CHARS, Secret, parseCredential, readTypedAddress, serializeCredential, type CredentialPlace,
   type StoredCredential,
 } from "@ohmail/cal-providers/connect";
-import type { KeyProvider } from "@trafficflow/core";
+import { decryptMailboxCredential, type KeyProvider } from "@trafficflow/core/mail";
 import { canonicalHost } from "@trafficflow/core/net";
 import { recordCalendarChanges, type Tx } from "@trafficflow/db";
 import { isWriteUuid } from "@trafficflow/db/calendar";
@@ -283,6 +283,8 @@ function mailboxSignInQuery(db: Tx, accountId: string, mailboxId: string) {
   return db.select({
     address: mailboxes.address, user: sql<string | null>`${mailboxCredentials.meta}->>'user'`,
     secretEnc: mailboxCredentials.secretEnc, keyVersion: mailboxCredentials.keyVersion,
+    accountId: mailboxCredentials.accountId, mailboxId: mailboxCredentials.mailboxId,
+    meta: mailboxCredentials.meta,
   }).from(mailboxes).innerJoin(mailboxCredentials, mailboxImapJoin)
     .where(icloudMailboxWhere(accountId, mailboxId)).limit(1);
 }
@@ -294,7 +296,7 @@ async function sealMailboxSignIn(ctx: ServiceContext, keys: KeyProvider, at: Cre
   let password: Secret;
   try {
     user = userOf(source.user || source.address);
-    password = passwordOf(await keys.decrypt(source.secretEnc, source.keyVersion));
+    password = passwordOf(await decryptMailboxCredential(keys, { ...source, transport: "imap" }));
   } catch {
     throw connectRefusal("sign_in_refused");
   }

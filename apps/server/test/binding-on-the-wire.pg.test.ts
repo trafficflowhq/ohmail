@@ -11,7 +11,7 @@ import { ensureSearchExtensions, runMigrations } from "@trafficflow/db/admin";
 import {
   PG_TEST_URL, carries, flightsOf, keyEquals, realPgAvailable, recordPgWire, type PgWireFlight,
 } from "@trafficflow/db/testing";
-import { upsertMessageSearch } from "@trafficflow/core/mail";
+import { decryptMailboxCredential, upsertMessageSearch } from "@trafficflow/core/mail";
 import { ALLOW_ANY_PROBE_HOST, createApp, apiRoutes, UNSUB_DRAIN_CRON_PATH } from "@trafficflow/api";
 import { ScheduleService, dbFor, generateToken, hashToken } from "@trafficflow/services";
 import { buildProgram, type Program } from "../src/program.js";
@@ -793,16 +793,20 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
           expect(r.status, r.text).toBe(200);
           expect(handedBack.length - before, "one refresh, for this mailbox").toBe(1);
 
-          // The new token is written once: one statement, in a flight of its own that names A.
+          // Lock the binding and write the token once, in the same transaction under A.
           const writes = r.flights.filter((f) => f.statements.some((s) => namedBy(s).writes === "mailbox_credentials"));
-          expect(writes.map((f) => [f.door, f.account, f.keyed, f.statements.length])).toEqual([["lone", a.accountId, false, 1]]);
+          expect(writes.map((f) => [f.door, f.account, f.keyed, f.statements.length])).toEqual([["write", a.accountId, false, 2]]);
+          expect(namedBy(writes[0]!.statements[0]!).reads).toContain("mailbox_credentials");
+          expect(writes[0]!.statements[0]!).toMatch(/\bfor update\b/i);
+          expect(namedBy(writes[0]!.statements[1]!).writes).toBe("mailbox_credentials");
           expect(carries(writes[0]!, mb!.id)).toBe(true);
           // And the credential's table is named nowhere but under A: not outside a flight, not on the walk.
           expect(r.flights.filter((f) => f.account !== a.accountId
             && f.statements.some((s) => namedBy(s).reads.includes("mailbox_credentials")))).toEqual([]);
           // The store keeps what Microsoft handed back: the token it replaced may already be dead.
           const [kept] = await seed.select().from(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, mb!.id));
-          expect(await keys.decrypt(kept!.secretEnc, kept!.keyVersion)).toBe(handedBack.at(-1));
+          expect(await decryptMailboxCredential(keys, { ...kept!, transport: "imap" })).toBe(handedBack.at(-1));
+          await expect(decryptMailboxCredential(keys, { ...kept!, transport: "smtp" })).rejects.toThrow();
         } finally {
           // Signed out again, its letter a draft: no later tick and no other pass dials for it.
           await seed.delete(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, mb!.id));

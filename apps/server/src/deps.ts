@@ -855,9 +855,9 @@ export type DialDb = ApiDeps["db"];
  * by account it changes none and says nothing, while the token it replaces may already be dead.
  */
 export function oauthProvider(cfg: Wiring, db: () => Db): OAuthTokenProvider<DialDb> {
-  const updateSecret: UpdateSecretPort<DialDb> = (mailboxId, ciphertextEnc, keyVersion, dialDb) =>
+  const updateSecret: UpdateSecretPort<DialDb> = (mailboxId, seal, dialDb) =>
     rotateMailboxOAuthSecret(dialDb, {
-      mailboxId, ciphertext: ciphertextEnc, keyVersion, now: new Date(),
+      mailboxId, seal, now: new Date(),
     });
   /* A Google mailbox's sends mint through Google's client, where the server has one. */
   const google = cfg.googleMail !== null

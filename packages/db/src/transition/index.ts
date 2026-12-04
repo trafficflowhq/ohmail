@@ -48,7 +48,7 @@ export {
   TransitionFailed, TransitionRefused, describeEvent, safeName, safeNames,
   type CountLine, type TransitionEvent, type TransitionLog, type Verdict,
 } from "./report.js";
-export { NOTHING_OPENS, SEALED_SITES, sealedOpener, type Decrypts, type Opened, type SealedOpener, type SealedSite } from "./sealed.js";
+export { NOTHING_OPENS, SEALED_SITES, sealedOpener, type Decrypts, type Opened, type SealedAssociatedData, type SealedOpener, type SealedSite } from "./sealed.js";
 export { SHIPPED_JOURNALS, WINDOW_LENGTH, WindowMalformed, readWindow, type TransitionJournals, type WindowEntry } from "./window.js";
 export { namesOfWindow, type EntryName, type EntryNames } from "./entry-names.js";
 export { accountTablesFromCatalog } from "./checks.js";

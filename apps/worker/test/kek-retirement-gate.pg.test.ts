@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { accounts, users } from "@trafficflow/db";
+import { accounts, mailboxCredentials, mailboxes, users } from "@trafficflow/db";
 import {
   makeDb, runKekRewrap, kekRewrapCensus, formatRetireStep, totpSecrets, staffUsers, oauthProviderConfig,
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { keyProviderFromEnv, kekEnvIdentity, kekRetiredThroughFromEnv } from "@trafficflow/core";
+import { mailboxCredentialAssociatedData, mailboxCredentialSiteAssociatedData } from "@trafficflow/core/mail";
 import type { WorkerConfig } from "../src/config.js";
 import { runWorkerSupervised } from "../src/supervisor.js";
 import { acquireLeaderLock, leaderLockKeyFor } from "../src/leader-lock.js";
@@ -122,6 +123,44 @@ describe("retiring a key version on the worker", () => {
     expect((h.body.kek as { count: number }).count).toBe(1);
 
     expect(await openAll(db, RETIRED)).toEqual(["totp-secret", "staff-totp", "client-secret"]);
+  });
+
+  it("a bound mailbox row clears the retirement gate and stays bound", async () => {
+    const db = makeDb(DB);
+    const firstRing = keyProviderFromEnv({ [keyRingVar(1)]: KEY_ONE });
+    const [account] = await db.insert(accounts).values({ name: "kek-retire-bound" }).returning();
+    const [mailbox] = await db.insert(mailboxes).values({
+      accountId: account!.id, provider: "imap", address: `${randomUUID()}@example.test`,
+      authKind: "password", status: "disabled",
+    }).returning();
+    const meta = { host: "imap.bound.example", port: 993, secure: true, user: "bound@example.test" };
+    const sealed = await firstRing.encrypt("bound-mail-password", mailboxCredentialAssociatedData({
+      accountId: account!.id, mailboxId: mailbox!.id, transport: "imap", meta,
+    }));
+    await db.insert(mailboxCredentials).values({
+      accountId: account!.id, mailboxId: mailbox!.id, transport: "imap",
+      secretEnc: sealed.ciphertext, keyVersion: sealed.keyVersion, meta,
+    });
+    const r = await runKekRewrap({
+      db: db as unknown as Tx, keyProvider: keyProviderFromEnv(BOTH), apply: true,
+      associatedData: mailboxCredentialSiteAssociatedData,
+    });
+    expect(r.rewrapped).toBe(1);
+    expect(r.failed).toBe(0);
+    expect((await kekRewrapCensus(db as unknown as Tx, 2)).outstanding).toBe(0);
+    const [row] = await db.select().from(mailboxCredentials);
+    const retired = keyProviderFromEnv(RETIRED);
+    const aad = mailboxCredentialAssociatedData({
+      accountId: account!.id, mailboxId: mailbox!.id, transport: "imap", meta: row!.meta,
+    });
+    await expect(retired.decrypt(row!.secretEnc, row!.keyVersion)).rejects.toThrow();
+    expect(await retired.decrypt(row!.secretEnc, row!.keyVersion, aad)).toBe("bound-mail-password");
+    await expect(retired.decrypt(row!.secretEnc, row!.keyVersion, mailboxCredentialAssociatedData({
+      accountId: account!.id, mailboxId: randomUUID(), transport: "imap", meta: row!.meta,
+    }))).rejects.toThrow();
+    const sup = await runWorkerSupervised(cfgFrom(RETIRED));
+    closers.push(() => sup.stop());
+    expect(sup.state()).toBe("leader");
   });
 
   it("a secret still sealed under the first version refuses the boot: 503 from the first answer, no lock, the reason named", async () => {
