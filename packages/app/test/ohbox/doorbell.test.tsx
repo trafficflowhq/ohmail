@@ -60,6 +60,15 @@ describe("the doorbell in the head", () => {
     expect(world.said.went).toEqual(["organize:mb1"]);
   });
 
+  it("remembers Not now when the Ohbox opens again", () => {
+    const side = { notOrganizing: { every: true, mailboxes: [{ id: "quiet", address: "quiet" }] } };
+    const first = ohbox({}, { side });
+    fireEvent.click(within(shownNotice(/Not organizing yet/)!).getByRole("button", { name: "Not now" }));
+    first.view.unmount();
+    ohbox({}, { side });
+    expect(shownNotice(/Not organizing yet/)).toBeUndefined();
+  });
+
   it("where it was handed back, it says so and leads to Mailboxes", () => {
     const world = ohbox(
       { newForYou: rows() },
