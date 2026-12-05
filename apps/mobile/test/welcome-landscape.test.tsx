@@ -13,7 +13,6 @@ vi.mock("../src/engine/standalone-door", () => ({ standaloneAvailable: () => tru
 vi.mock("../src/i18n/LocaleProvider", () => ({ useLocale: () => "en" }));
 vi.mock("../src/net/connection", () => ({ useConnection: () => ({ state: { k: "setup" } }) }));
 vi.mock("../src/ui/ErrorBoundary", () => ({ SurfaceBoundary: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/ui/nav-drawn", () => ({ useNavDrawn: () => false }));
 vi.mock("../src/ui/posture", () => ({
   usePosture: () => derivePosture({ platform: "ios", width: scene.width, height: scene.height, folds: [], hasFold: false }),

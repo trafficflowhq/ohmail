@@ -787,8 +787,6 @@ const TABLE = {
      claim: with the last round failed and nothing scheduled (the runner stops; a pull or the
      next foreground drain retries), the age is stated alone — the failure sentence is the
      skeleton's and the Servers screen's, not this line's to repeat. */
-  staleAsOf: (time: string) => `As of ${time} · catching up`,
-  staleAsOfIdle: (time: string) => `As of ${time}`,
 
   /* THE CONNECTION IS GONE, and it outranks the freshness label above rather than sitting
      beside it: a lost link is WHY the mirror is stale, and two lines would say one thing twice.
@@ -3229,35 +3227,11 @@ const TABLE = {
   connectSuperseded: "a newer connection attempt took over.",
 
   screeningFor: (sender: string) => `Mail from ${sender} goes to`,
-  // ── CHANGES THE SERVER WOULD NOT TAKE ──────────────────────────────────────────────────
-  // The phone's half of the browser's "could not be saved" strip. Same words on both platforms
-  // deliberately: a person who uses both should not have to learn two names for one state.
-  unsavedCount: (n: number) => (n === 1 ? "1 change could not be saved" : `${n} changes could not be saved`),
-  /* A draft discard still waiting on this phone's queue — the browser's `sync.unsavedPendingCount`
-     word for word; its why names the phone, and it tries again each time the account answers. */
-  unsavedPendingCount: (n: number) => (n === 1 ? "1 change has not gone through yet" : `${n} changes have not gone through yet`),
-  unsavedQueuedWhy: "This phone could not reach your account. It keeps trying.",
-  unsavedShow: "Show",
-  unsavedHide: "Hide",
+  unsavedSendAlreadyWent: "This message had already been sent. It was not sent again.",
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",
-  unsavedDismiss: "Dismiss",
   unsavedNoReason: "The server refused it and did not say why.",
-  unsavedSendAlreadyWent: "This message had already been sent. It was not sent again.",
   unsavedSuperseded: "A newer change to the same thing has since been saved, so this one cannot be retried.",
-  unsavedKindOther: "A change to your mailbox",
-  unsavedKindMove: "Filing a message",
-  unsavedKindDelete: "Deleting a message",
-  unsavedKindTriage: "Setting a message aside",
-  unsavedKindScreener: "A Screener decision",
-  unsavedKindRead: "Marking mail read",
-  unsavedKindSend: "Sending a message",
-  unsavedKindDraft: "Saving a draft",
-  unsavedKindDraftDiscard: "Discarding a draft",
-  unsavedKindSchedule: "Cancelling a scheduled send",
-  unsavedKindTag: "A tag change",
-  unsavedKindFolder: "A folder change",
-  unsavedKindRule: "A rule change",
 
   /**
    * The two sentences the screening sheet can truthfully say, one per answer to the past-mail

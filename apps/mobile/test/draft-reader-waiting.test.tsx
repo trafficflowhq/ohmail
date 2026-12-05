@@ -6,7 +6,7 @@
  */
 import { act, createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WorldDraft } from "../src/state/live";
+import type { WorldDraft, QueuedChange } from "../src/state/live";
 
 vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
@@ -50,11 +50,15 @@ vi.mock("../src/ui/list-detail", () => ({
 const said: string[] = [];
 const world = {
   drafts: [] as WorldDraft[],
+  queued: [] as QueuedChange[],
+  discardedDraftSubject: () => "A waiting draft",
   standalone: true,
   boot: { settled: true, syncFailure: null },
   sendSettlement: () => ({ accepted: false, rearmed: false, draftId: null, failure: null }),
   sendOutcome: () => "pending",
   actions: {
+    retryQueued: vi.fn(async (_id: string) => null),
+    discardQueued: vi.fn(async (_key: string) => "withdrawn"),
     cancelWaitingSend: vi.fn(async (_key: string) => ({ said: "withdrawn", kept: null as string | null })),
     draftDiscard: vi.fn(async (_id: string) => "discarded" as string),
   },
@@ -84,7 +88,7 @@ const press = async (el: HTMLElement, label: string) => {
   await settle();
 };
 
-afterEach(() => { said.length = 0; nav.focused = true; nav.pushed.length = 0; world.standalone = true; vi.clearAllMocks(); });
+afterEach(() => { world.queued = []; said.length = 0; nav.focused = true; nav.pushed.length = 0; world.standalone = true; vi.clearAllMocks(); });
 
 describe("DraftReader over a waiting send", () => {
   it("says it waits for the network, offers Cancel send, and no Edit", () => {
@@ -252,4 +256,22 @@ describe("Drafts on a phone that is its own mailbox's only app", () => {
     expect(texts(paired.el)).toContain(Copy.draftsEmptyHint);
     paired.unmount();
   });
+});
+
+
+it("keeps a queued discard in Drafts and in its reader after its optimistic row disappears", async () => {
+  world.drafts = [];
+  world.queued = [{ id: "queued-row", key: "original-key", mutation: { kind: "draft_discard", draftId: "d-1" } }];
+  for (const surface of [createElement(DraftsScreen), createElement(DraftReader, { id: "d-1" })]) {
+    const view = mount(surface);
+    try {
+      expect(texts(view.el)).toContain("A waiting draft");
+      expect(texts(view.el)).toContain(Copy.draftsDiscardQueued);
+      expect(texts(view.el)).not.toContain(Copy.draftsRowGone);
+      await act(async () => view.el.querySelector<HTMLElement>(`[data-button="${Copy.unsavedRetry}"]`)!.click());
+      await act(async () => view.el.querySelector<HTMLElement>(`[data-button="${Copy.unsavedDiscard}"]`)!.click());
+    } finally { view.unmount(); }
+  }
+  expect(world.actions.retryQueued.mock.calls).toEqual([["queued-row"], ["queued-row"]]);
+  expect(world.actions.discardQueued.mock.calls).toEqual([["original-key"], ["original-key"]]);
 });

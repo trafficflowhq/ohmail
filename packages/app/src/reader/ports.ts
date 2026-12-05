@@ -49,6 +49,7 @@ export type ReaderBody = ComponentType<LetterProps>;
 
 /** The current letter's invitation facts. A snippet is never read as a full invitation. */
 export interface ReaderInvitationProps {
+  readonly topSlot?: React.RefObject<HTMLDivElement | null>;
   readonly messageId: string;
   readonly message?: EngineMessage;
   readonly invitationWithoutEvent: boolean;
@@ -108,6 +109,7 @@ export interface ReaderFiles extends EmbeddedPictureSeam {
  * that Reply, Reply all and Forward reach before anything else.
  */
 export interface ReaderReply {
+  readonly LetterSent?: ComponentType<import("../frame/contract.js").PaneProps & { onBack: () => void }>;
   /**
    * `keysHere`: the reading column has the keys, so the reply binds its own while it stands, as the letter does
    * (absent: it binds none, and its text's own keys still send and leave).

@@ -277,6 +277,7 @@ export abstract class EngineState {
   }
   /** Bumped whenever {@link refusedLocally} changes, so the snapshot below cannot serve a stale row. */
   protected localRefusalRev = 0;
+  protected readonly retainRefusedLetterChanges: boolean;
   /** {@link EngineOptions.outboxAutoReplay}, resolved once. */
   protected readonly autoReplayOn: boolean;
   /** {@link EngineOptions.outboxTransportIsUnreachable}, resolved once. */
@@ -698,6 +699,7 @@ export abstract class EngineState {
       positive(opts.outboxHoldCeilingMs, OUTBOX_HOLD_CEILING_MS), this.replayDeadlineMs, this.mutateDeadlineMs,
     );
     this.drainCeilingMs = positive(opts.drainRequestCeilingMs, DRAIN_REQUEST_CEILING_MS);
+    this.retainRefusedLetterChanges = opts.retainRefusedLetterChanges === true;
     this.autoReplayOn = !this.calendarOnly && opts.outboxAutoReplay !== false;
     this.transportIsUnreachable = opts.outboxTransportIsUnreachable === true;
     this.withdrawUnsupported = opts.onWithdrawUnsupported ?? null;

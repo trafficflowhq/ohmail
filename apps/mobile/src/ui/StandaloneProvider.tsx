@@ -32,7 +32,7 @@ export function StandaloneProvider({ back, later, choose }: {
   if (bridge) {
     const pickAnother = () => setBridge(false);
     return (
-      <OnboardingPage showUnsaved back={pickAnother}
+      <OnboardingPage back={pickAnother}
         actions={<OnboardingButton label={Copy.phoneProviderPickAnother} onPress={pickAnother} />}
       >
         <OnboardingTitle text={shortProton} />
@@ -41,7 +41,7 @@ export function StandaloneProvider({ back, later, choose }: {
     );
   }
   return (
-    <OnboardingPage showUnsaved back={back}
+    <OnboardingPage back={back}
       actions={<OnboardingButton label={Copy.phoneProviderLater} kind="quiet" onPress={later} />}
     >
       <View style={styles.heading}>

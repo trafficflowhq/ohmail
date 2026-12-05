@@ -8,6 +8,7 @@
  * its own. An empty mailbox renders an honest empty state, never sample mail.
  * The rows go through `MailList`, which mounts a window of them, not the mailbox.
  */
+import { useTabViews } from "../../src/state/tab-views";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
 import { router, useIsFocused, useNavigation } from "expo-router";
@@ -38,7 +39,6 @@ import { knockSlotOf, noneOrganizedWhy, notOrganizingSay } from "../../src/ui/no
 import { WaitingStrip } from "../../src/ui/WaitingStrip";
 import { useSeedOffer } from "../../src/ui/SeedOfferCard";
 import { unscreenedOffered } from "../../src/state/seed-offer";
-import { FilingStrip } from "../../src/ui/FilingStrip";
 import { MailListMenu } from "../../src/ui/MailListMenu";
 import { MailCalendarSwitch } from "../../src/ui/MailCalendarSwitch";
 import { Icon } from "../../src/ui/Icon";
@@ -64,7 +64,7 @@ function OhboxBody() {
   /* Subscribed to the language, so a switch in Settings redraws this screen instead of
      waiting for the next navigation — see `src/i18n/LocaleProvider.tsx`. */
   useLocale();
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const t = useTheme();
   const pull = usePullToSync();
   useOhboxVisit(w.actions.markOhboxVisit);
@@ -125,6 +125,7 @@ function OhboxBody() {
     <Screen>
       <TopBar />
       <MailList
+        perfKey="index"
         jumpToTop
         groups={groups}
         rowKey={(m) => m.rowKey ?? m.id}
@@ -174,8 +175,6 @@ function OhboxBody() {
             <OrganizerStrip />
             {/* What waits on the computer that organizes this mailbox — the web's Rules list. */}
             <WaitingStrip />
-            {/* The filings the mail server has not taken yet — the web's strip, linking to Settings. */}
-            <FilingStrip link />
             {knock.k === "state" ? <StateKnock say={notOrganizingSay(knock.why)} />
               : t.mail ? null : bell}
           </>

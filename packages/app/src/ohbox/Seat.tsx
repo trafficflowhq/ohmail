@@ -244,7 +244,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   });
   const own = useOwn(page.read, askRow, (ids, anchor, point) => setTagAsk({ ids, anchor, point }));
   const args = usePlaceLiveArgs();
-  const live = useOhboxLive(args, own, useResumingReader()?.square ?? null);
+  const live = useOhboxLive(args, own, useResumingReader()?.square ?? null, useWriting().composeLanding);
   const located = useLocatedLetter(args.entered.letter, route.open);
   const { model, replacing, now, absoluteTime, flipTime, tags, mail, notOrganizing, sentLabelOf } = live;
   if (replacing && rowAsk !== null) setRowAsk(null);

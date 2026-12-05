@@ -1,3 +1,4 @@
+import { LetterChangeNotices } from "../../src/ui/ItemChangeNotice";
 /**
  * Reads — the skim stream. Issues show a preview and open the full letter.
  * A card turns read once its first lines rest on screen (the web's rule); a
@@ -8,6 +9,7 @@
  * the waterline above the newest issue the reader read — it moves exactly
  * once per visit. Every issue the world answers renders; no "and 9 more".
  */
+import { useTabViews } from "../../src/state/tab-views";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, View, useWindowDimensions } from "react-native";
 import type { SweepFrame } from "../../src/state/sweep";
@@ -54,7 +56,7 @@ function ReadsBody() {
   /* Subscribed to the language, so a switch in Settings redraws this screen instead of
      waiting for the next navigation — see `src/i18n/LocaleProvider.tsx`. */
   useLocale();
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const t = useTheme();
   const { height } = useWindowDimensions();
   const pull = usePullToSync();
@@ -118,6 +120,7 @@ function ReadsBody() {
     <Screen>
       <TopBar />
       <MailList
+        perfKey="reads"
         jumpToTop
         initialNumToRender={Platform.OS === "android" && t.mail && height <= 850 ? 7 : undefined}
         groups={[{ key: "issues", rows: items }]}
@@ -209,11 +212,13 @@ interface StreamCardProps {
 
 function StreamCard(props: StreamCardProps) {
   const { m, onRead } = props;
+  const w = useWorld();
   const t = useTheme();
   if (!t.mail) return <ExpandableStreamCard {...props} />;
   return (
     <Panel level="l1" radius={t.radius.card} style={paperStreamCardStyle}>
       <StreamCardHead m={m} onRead={onRead} />
+      <LetterChangeNotices world={w} ids={[m.id]} />
       <View style={{ paddingTop: 16 }}>
         <StreamCardBody m={m} onRead={onRead}>
           {m.subject ? <Txt variant="streamTitle" textBreakStrategy="balanced">{m.subject}</Txt> : null}
@@ -302,6 +307,7 @@ function ExpandableStreamCard({ m: row, onExpand, onOpenBeside }: StreamCardProp
           </View>
         </View>
       </TapRow>
+      <LetterChangeNotices world={w} ids={[m.id]} />
       {open ? (
         <View style={{ paddingHorizontal: 18, paddingBottom: 14, marginTop: -14 }}>
           <AttachmentTiles m={{ id: m.id, attachments: w.filesOf(m.id) }} />
