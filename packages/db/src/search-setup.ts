@@ -499,6 +499,16 @@ export const FLAG_STATE_PENDING_QUEUE_PREBUILD_SPEC: ConcurrentIndexSpec = {
 export const PREMIGRATION_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
   WITHHELD_PROVENANCE_SPEC, HISTORY_ORDER_PREBUILD_SPEC, ARRIVAL_ORDER_PREBUILD_SPEC,
   SENDER_DATE_PREBUILD_SPEC, MAILBOXES_ACCOUNT_PREBUILD_SPEC,
+  {
+    name: "folder_state_search_folder_idx", table: "folder_state", requiresColumn: "account_id",
+    ddl: sql`create index concurrently if not exists "folder_state_search_folder_idx" on public.folder_state using btree ("account_id", "desired_folder", "message_id") where "desired_folder" <> 'INBOX'`,
+  },
+  {
+    name: "messages_search_native_folder_idx", table: "messages", requiresColumn: "native_locator",
+    ddl: sql`create index concurrently if not exists "messages_search_native_folder_idx"
+      on public.messages using btree ("account_id", (("native_locator"->>'folder')), "id")
+      where "deleted_at" is null and ("native_locator"->>'folder') <> 'INBOX'`,
+  },
 ];
 
 /**
