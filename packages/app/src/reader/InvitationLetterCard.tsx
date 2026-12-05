@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button, Dot, Menu, MenuItem, RefusalLine, Slot } from "@ohmail/ui/base";
 import { CalendarSquare, InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
@@ -35,6 +36,8 @@ export interface InvitationLetterProps {
   detailsFrom?: (events: readonly DistinctCalendarEvent[]) => InvitationDetails | null;
   chosenCalendarId?: string;
   reply: (body: InvitationAnswerBody, key: string) => Promise<InvitationAnswerResult>;
+  /** A portal target in the letter head for the compact view of a long invitation. */
+  compactTarget?: HTMLElement | null;
 }
 type InvitationDetails = Pick<
   InvitationLetterProps,
@@ -205,7 +208,7 @@ function useLetterRemoval(props: LetterCardProps, view: LetterView, live: { curr
   return { remove, gone };
 }
 
-function LetterCard(props: LetterCardProps) {
+function LetterCard({ compactTarget, ...props }: LetterCardProps) {
   const { invitation, from, port } = props;
   const view = useLetterView(props);
   const { current, record, calendar, target, cancelled, conflicts, previous, text } = view;
@@ -216,53 +219,67 @@ function LetterCard(props: LetterCardProps) {
   const actions = useLetterActions(props, view);
   const { open, remove, gone, answer, waiting } = actions;
   const calendarText = useText("calendar");
+  const answers = (compact = false) => (
+    <>
+      {(!remove || !actions.mayAnswerThroughProvider) && (
+        <LetterAnswers view={view} actions={actions} compact={compact} />
+      )}
+      {compact && cancelled && !remove && text("cancelled")}
+      {remove && (
+        <Button kind="two" size="s" onPress={() => void remove()}>
+          {calendarText(cancelled ? "actions.removeFromCalendar" : "actions.removeDeclined")}
+        </Button>
+      )}
+    </>
+  );
+  const cardProps = {
+    kind: text(cancelled ? "cancelled" : invitation.sequence > 0 || previous ? "changed" : "invitation"),
+    title,
+    when: view.when ?? "",
+    compactWhen: view.compactWhen,
+    compactNote: actions.notice ?? actions.unavailable ?? (waiting ? text("calendarPending") : undefined),
+    was: previous ?? undefined,
+    lines: [...(place ? [place] : []), ...(from ? [text("from", { organizer: from })] : [])],
+    around: conflicts,
+    answers: answers(),
+    goes: waiting ? (
+      text("calendarPending")
+    ) : !gone && current && calendar && !view.copy?.uid.startsWith("pending:") ? (
+      <>
+        {text("on", { title, calendar: calendar.name })}
+        <Dot kind="ink" />
+      </>
+    ) : !cancelled && !record && actions.canFile && target && answer !== "declined" ? (
+      <>
+        {text.rich("goes", {
+          title: title.split(",")[0]!,
+          calendar: () => <InvitationCalendarSlot view={view} />,
+        })}
+        <Dot kind="hot" />
+      </>
+    ) : (
+      text("notOn")
+    ),
+    show: port !== NONE && open ? { label: text("show"), onPress: open } : undefined,
+  } satisfies ComponentProps<typeof InvitationCard>;
   return (
-    <InvitationCard
-      kind={text(cancelled ? "cancelled" : invitation.sequence > 0 || previous ? "changed" : "invitation")}
-      title={title}
-      when={view.when ?? ""}
-      was={previous ?? undefined}
-      lines={[...(place ? [place] : []), ...(from ? [text("from", { organizer: from })] : [])]}
-      around={conflicts}
-      answers={
-        <>
-          {(!remove || !actions.mayAnswerThroughProvider) && <LetterAnswers view={view} actions={actions} />}
-          {remove && (
-            <Button kind="two" size="s" onPress={() => void remove()}>
-              {calendarText(cancelled ? "actions.removeFromCalendar" : "actions.removeDeclined")}
-            </Button>
-          )}
-        </>
-      }
-      goes={
-        waiting ? (
-          text("calendarPending")
-        ) : !gone && current && calendar && !view.copy?.uid.startsWith("pending:") ? (
-          <>
-            {text("on", { title, calendar: calendar.name })}
-            <Dot kind="ink" />
-          </>
-        ) : !cancelled && !record && actions.canFile && target && answer !== "declined" ? (
-          <>
-            {text.rich("goes", {
-              title: title.split(",")[0]!,
-              calendar: () => <InvitationCalendarSlot view={view} />,
-            })}
-            <Dot kind="hot" />
-          </>
-        ) : (
-          text("notOn")
-        )
-      }
-      show={port !== NONE && open ? { label: text("show"), onPress: open } : undefined}
-    />
+    <>
+      <InvitationCard {...cardProps} />
+      {compactTarget &&
+        createPortal(
+          <InvitationCard {...cardProps} compact answers={answers(true)} date={view.dateBlock()} />,
+          compactTarget,
+        )}
+    </>
   );
 }
 
 function LetterAnswers({
   view,
   actions,
+  compact = false,
 }: {
+  compact?: boolean;
   view: LetterView;
   actions: ReturnType<typeof useLetterActions>;
 }) {
@@ -271,17 +288,22 @@ function LetterAnswers({
   const { send, add, addLabel, answer, ready, mayAdd, connect, unavailable, notice, waiting } = actions;
   return (
     <>
-      {unavailable && (
+      {compact && connect && (
+        <Button kind="two" size="s" onPress={connect}>
+          {text("connect")}
+        </Button>
+      )}
+      {unavailable && !compact && (
         <RefusalLine start way={connect && { label: text("connect"), onPress: connect }}>
           {unavailable}
         </RefusalLine>
       )}
-      {notice && (
+      {notice && !compact && (
         <RefusalLine start alert>
           {notice}
         </RefusalLine>
       )}
-      {(ready || answer !== null) && (
+      {(ready || answer !== null) && !(compact && (connect || (notice && mayAdd))) && (
         <AnswerChoices
           on="sheet"
           answer={answer ?? "none"}
@@ -289,7 +311,7 @@ function LetterAnswers({
           onAnswer={(value) => void send(value)}
         />
       )}
-      {mayAdd && (
+      {mayAdd && (!compact || notice) && (
         <Button kind="quiet" size="s" onPress={() => void add()}>
           {addLabel}
         </Button>

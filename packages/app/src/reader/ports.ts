@@ -49,6 +49,7 @@ export type ReaderBody = ComponentType<LetterProps>;
 
 /** The current letter's invitation facts. A snippet is never read as a full invitation. */
 export interface ReaderInvitationProps {
+  readonly topSlot?: React.RefObject<HTMLDivElement | null>;
   readonly messageId: string;
   readonly message?: EngineMessage;
   readonly invitationWithoutEvent: boolean;

@@ -22,3 +22,5 @@ export type { PictureSeam } from "@ohmail/app-logic/reader";
 export { ContactDetails, useOpenCard, type ContactScreeningProps } from "./contact/Contact.js";
 
 export { InvitationLetterCard, type InvitationLetterProps } from "./InvitationLetterCard.js";
+export { calendarFileSeed, calendarFileDay } from "../frame/calendar-file.js";
+export { useNewEvent } from "../calendar/use-new-event.js";

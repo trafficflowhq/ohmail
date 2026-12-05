@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   boundariesOf,
+  clockTime,
   daySpanOf,
   eventTimeOf,
   explicitlyHidden,
@@ -161,6 +162,25 @@ function followsSavedCopy(invitation: InvitationLetterProps["invitation"], recor
   );
 }
 
+function compactClock(span: ReturnType<typeof daySpanOf>, locale: string) {
+  return span?.startMinute != null && span.first === span.last
+    ? clockTime(span.startMinute, locale)
+    : undefined;
+}
+
+function compactDateOf(day: string | null, locale: string) {
+  if (!day) return undefined;
+  const parts = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).formatToParts(utcDay(day));
+  return {
+    month: parts.find((part) => part.type === "month")?.value ?? "",
+    day: parts.find((part) => part.type === "day")?.value ?? "",
+  };
+}
+
 export function useLetterView(props: InvitationLetterProps & { port: CalendarPort | typeof NONE }) {
   const { invitation, port } = props;
   const { host } = useFrame();
@@ -252,6 +272,8 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     !!invitation.invitedAddress;
 
   return {
+    dateBlock: () => compactDateOf(day, locale),
+    compactWhen: compactClock(span, locale),
     when:
       face && endTime && day
         ? calendarInterval(face, zone, zones, day, locale, calendarText)
@@ -353,4 +375,9 @@ function overlapping(
     return [{ tone: other.tone, tag, text: [when, other.title].filter(Boolean).join(" ") }];
   });
   return (hiddenOverlap ? [{ tone: null, tag, text: busy }, ...visible] : visible).slice(0, 2);
+}
+
+function utcDay(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, date ?? 1));
 }
