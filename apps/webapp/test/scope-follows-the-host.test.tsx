@@ -40,6 +40,7 @@ const write = async (words: string): Promise<void> => {
 async function mountEntry(demo: boolean, drawMail: "now" | "wait" = "now"): Promise<void> {
   const { CloudShell } = await import("../app/(product)/mailbox/CloudShell.js");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
+  const { TextProvider } = await import("@ohmail/app/text");
   if (root === null) {
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -48,8 +49,11 @@ async function mountEntry(demo: boolean, drawMail: "now" | "wait" = "now"): Prom
   await act(async () => {
     root!.render(h(NextIntlClientProvider, {
       locale: "en", messages, timeZone: "UTC", now: new Date(ISO),
-      children: h(ThemeProvider as never, { storageKey: null } as never,
-        h(ToastHost as never, null, h(CloudShell as never, { demo, drawMail } as never))),
+      children: h(TextProvider, {
+        locale: "en", messages, timeZone: "UTC",
+        children: h(ThemeProvider as never, { storageKey: null } as never,
+          h(ToastHost as never, null, h(CloudShell as never, { demo, drawMail } as never))),
+      }),
     } as never));
   });
 }

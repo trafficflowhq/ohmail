@@ -74,9 +74,10 @@ function toAttachmentMeta(a: Attachment): AttachmentMeta {
   const contentLen = Buffer.isBuffer(a.content) ? a.content.length : undefined;
   const partId = (a as Attachment & { partId?: string | null }).partId ?? null;
   const baseType = scrubNul(a.contentType || "application/octet-stream");
+  const ct = a.headers?.get("content-type") as { params?: Record<string, unknown> } | undefined;
   return {
     filename: scrubNul(a.filename?.trim() ?? "") || null,
-    contentType: withCalendarMethod(baseType, a),
+    contentType: withCalendarMethod(baseType, ct?.params?.method),
     sizeBytes: contentLen ?? a.size ?? 0,
     partId: partId === null ? null : scrubNul(partId),
     contentId: a.contentId
@@ -177,10 +178,8 @@ export function itipReplyByHeaders(m: CalendarHeaderFacts): boolean {
  * stored home. Calendar parts only, and only a token (`/^[A-Z-]{1,16}$/i`, uppercased); every other
  * part keeps its base type. The fingerprint reads the base type (`identity.ts` `baseContentType`).
  */
-function withCalendarMethod(baseType: string, a: Attachment): string {
+export function withCalendarMethod(baseType: string, method: unknown): string {
   if (!isCalendarMime(baseType)) return baseType;
-  const ct = a.headers?.get("content-type") as { params?: Record<string, unknown> } | undefined;
-  const method = ct?.params?.method;
   if (typeof method !== "string" || !/^[A-Z-]{1,16}$/i.test(method)) return baseType;
   return `${baseType}; method=${method.toUpperCase()}`;
 }

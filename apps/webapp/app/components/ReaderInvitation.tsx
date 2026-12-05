@@ -5,6 +5,7 @@ import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
 import type { IcsEventPreview, IcsTime } from "@trafficflow/core/ics";
 import { useFrame } from "@ohmail/app/frame";
+import { cssRect } from "@ohmail/ui/viewport";
 import { api } from "../api-client";
 import { formatWhen, IcsEventCards } from "./IcsEventCard";
 import { InvitationNote } from "./InvitationNote";
@@ -119,11 +120,11 @@ function useCompactTarget(slot: ReaderInvitationProps["topSlot"], eligible: bool
     const measure = () => {
       const card = cards.querySelector(".oh-invcard, .ics-card");
       if (!card) { setTarget(null); return; }
-      const viewport = pane.getBoundingClientRect();
-      const footTop = foot?.getBoundingClientRect().top;
+      const viewport = cssRect(pane);
+      const footTop = foot ? cssRect(foot).top : undefined;
       const bottom = footTop && footTop > viewport.top ? Math.min(viewport.bottom, footTop) : viewport.bottom;
       // Discount our own height so shrinking the letter can remove the strip again.
-      const extent = card.getBoundingClientRect().bottom - article.getBoundingClientRect().top - top.offsetHeight;
+      const extent = cssRect(card).bottom - cssRect(article).top - top.offsetHeight;
       setTarget(bottom > viewport.top && extent > bottom - viewport.top ? top : null);
     };
     measure();

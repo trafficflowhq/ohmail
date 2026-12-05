@@ -277,6 +277,21 @@ function SearchBody({ inPane }: { inPane: boolean }) {
       ) : store.verdict === "searching" || store.verdict === "unfinished" ? null : (
         <>
           <Empty title={Copy.searchEmptyTitle} hint={store.ready ? Copy.searchDepth : ""} />
+          {store.bounded && store.length === 0 ? (
+            <>
+              <Txt variant="note" tone="ink3" style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+                {Copy.searchBoundedEmpty}
+              </Txt>
+              <Tap
+                onPress={store.loadMore}
+                accessibilityRole="button"
+                accessibilityLabel={Copy.searchBoundedFurther}
+                style={{ paddingHorizontal: 16, paddingVertical: 10 }}
+              >
+                <Txt variant="note" tone="accent">{Copy.searchBoundedFurther}</Txt>
+              </Tap>
+            </>
+          ) : null}
           {partsSaid ? (
             <Txt variant="note" tone="ink3" style={{ paddingHorizontal: 16, paddingTop: 8 }}>{Copy.searchPartReach}</Txt>
           ) : null}

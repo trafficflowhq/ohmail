@@ -320,6 +320,8 @@ export function folderNameError(path: string): FolderNameError | null {
  * references (`mime.ts#referencesCid`) — not a user-facing file.
  */
 export interface AttachmentMeta {
+  /** Ingest deliberately left this server section for the first download. */
+  bytesOnDemand?: true;
   filename: string | null;
   contentType: string;
   sizeBytes: number;

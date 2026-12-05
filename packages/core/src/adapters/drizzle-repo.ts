@@ -18,6 +18,7 @@ import { canonicalDestination, isSentFolderOf, LEGACY_NEWS_FOLDER, NEWS_FOLDER, 
 import {
   messageSearchUpsert, reindexMessageSearch, storedSearchInputWith, upsertMessageSearch, type MessageSearchInput,
 } from "../message-search.js";
+import { deferredAttachmentId } from "../identity.js";
 import type { NormalizedMessage } from "../types.js";
 import type { PlannedInvitation } from "../invitation-mail.js";
 import { valueFaultOf, type MessageFailureCode } from "../statement-fault.js";
@@ -984,6 +985,7 @@ function rowToStored(r: typeof messages.$inferSelect): StoredMessage {
     bodyHash: r.bodyHash,
     subject: r.subject,
     fromAddress: r.fromAddress,
+    arrivedAt: r.arrivedAt ?? null,
     ...(r.deletedAt != null ? { deletedAt: r.deletedAt } : {}),
     // Mail 0164, off the same row: an arrival of a letter marked missing clears the mark.
     ...(r.serverMissingAt != null ? { serverMissing: true as const } : {}),
@@ -1202,6 +1204,7 @@ function inSubtree(col: SQLWrapper, path: string) {
 export function attachmentRowsOf(messageId: string, accountId: string, rows: readonly AttachmentMeta[]): Array<typeof attachmentsTbl.$inferInsert> {
   return rows.map((a) => ({
     accountId, messageId,
+    ...(a.bytesOnDemand && a.partId !== null ? { id: deferredAttachmentId(messageId, a.partId) } : {}),
     filename: a.filename,
     contentType: a.contentType,
     sizeBytes: a.sizeBytes,

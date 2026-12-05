@@ -185,6 +185,7 @@ export default defineConfig({
       { find: "@ohmail/tokens/design/fonts.css", replacement: r("./packages/tokens/src/design/fonts.css") },
       { find: "@ohmail/tokens/design.css", replacement: r("./packages/tokens/src/design/tokens.css") },
       { find: /^@ohmail\/tokens\/design$/, replacement: r("./packages/tokens/src/design/tokens.ts") },
+      { find: "@ohmail/tokens/pull-mark", replacement: r("./packages/tokens/src/pull-mark.ts") },
       { find: "@ohmail/tokens", replacement: r("./packages/tokens/src/index.ts") },
       // Above the bare name, for the prefix reason the tokens entries give.
       { find: "@ohmail/testing/adapter", replacement: r("./packages/testing/src/adapter.ts") },
@@ -309,6 +310,7 @@ export default defineConfig({
          resolves to `…/src/index.ts/sqlite-journal` and the failure names the importing file
          rather than this table. Same trap the sqlite project's own comment records for
          `@trafficflow/db/mail`. */
+      { find: "@ohmail/imap-admission-policy", replacement: r("./packages/imap-admission-policy/src/index.ts") },
       { find: "@ohmail/db-mail/sqlite-journal", replacement: r("./packages/db-mail/src/sqlite-journal.ts") },
       { find: "@ohmail/db-mail", replacement: r("./packages/db-mail/src/index.ts") },
       { find: "@trafficflow/db/testing", replacement: r("./packages/db/src/testing.ts") },

@@ -31,6 +31,7 @@
 !packages/tokens
 !packages/ui
 !packages/core
+!packages/imap-admission-policy
 # What a client and a server exchange, as types: the type check in `next build` reads its
 # sources, and nothing of it reaches the bundle.
 !packages/wire

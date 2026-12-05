@@ -3,7 +3,7 @@
  * from here, so the package border is one line long.
  */
 export { design, v } from "@ohmail/tokens/design";
-export { pullMark, pullMarkStyle } from "@ohmail/tokens";
+export { pullMark, pullMarkStyle } from "@ohmail/tokens/pull-mark";
 import { motion } from "@ohmail/tokens/design";
 export type { MotionRole, TokenName } from "@ohmail/tokens/design";
 

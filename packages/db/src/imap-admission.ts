@@ -1,3 +1,4 @@
+import { IMAP_ADMISSION_WINDOW_MS } from "@ohmail/imap-admission-policy";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 // From the modules directly, never the package index: the index re-exports this file, and a
 // module that imports its own barrel is a cycle waiting for the first consumer to hit it.
@@ -18,15 +19,7 @@ import type { Tx } from "./change-log.js";
 /** Key namespace. Kept exported so the prune that owes it a prefix can name it rather than guess. */
 export const IMAP_ADMISSION_NAMESPACE = "imap:mailbox:";
 
-/**
- * How long a counter may go untouched before the next acquire treats it as stale and resets it.
- *
- * STRICTLY GREATER than `apps/api-vercel`'s `maxDuration = 60`, which is the longest any API-held
- * IMAP connection can live (the platform kills the invocation at that point, and the four
- * `DEFAULT_NET_TIMEOUTS` deadlines are all below it). A live connection therefore cannot have its
- * slot reclaimed underneath it by inactivity — only by the bounded roll described above.
- */
-export const IMAP_ADMISSION_WINDOW_MS = 90_000;
+export { IMAP_ADMISSION_WINDOW_MS };
 
 /** `imap:mailbox:<uuid>` — the counter row for one mailbox. */
 export function imapAdmissionKey(mailboxId: string): string {

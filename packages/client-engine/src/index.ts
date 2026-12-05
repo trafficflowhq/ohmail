@@ -535,6 +535,7 @@ export {
 // The address book — every correspondent the mirror knows, for the compose field.
 export {
   addressBook,
+  searchSenderBook,
   formatRecipient,
   isRobotAddress,
   matchAddresses,

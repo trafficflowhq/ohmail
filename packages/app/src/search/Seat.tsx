@@ -88,7 +88,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
   const own = useOwn();
   const live = useSearchLive(args, own);
   const heldPlaces = own.holds.places;
-  const { model, archiveHit, now, placeOf, junk, junkReadable, people } = live;
+  const { model, archiveHit, now, placeOf, junk, junkReadable, people, senders } = live;
   const { length, slotAt } = model;
   const events = useCalendarMatches();
   const surface = useMemo(() => {
@@ -127,10 +127,25 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       junkReadable,
       keysShown: plan.pointer !== "coarse",
       people,
+      senders,
       events,
       go: { address: (address) => commands.go({ place: "address", sub: address }) },
     }),
-    [now, placeOf, heldPlaces, t, junk, junkReadable, plan.pointer, people, events, commands, surface, verbs],
+    [
+      now,
+      placeOf,
+      heldPlaces,
+      t,
+      junk,
+      junkReadable,
+      plan.pointer,
+      people,
+      senders,
+      events,
+      commands,
+      surface,
+      verbs,
+    ],
   );
   return (
     <SearchAbove model={model} archiveHit={archiveHit} beside={beside} blank={blankOf(model, t)}>

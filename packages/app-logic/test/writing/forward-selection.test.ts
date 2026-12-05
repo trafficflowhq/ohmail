@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
@@ -32,6 +32,8 @@ const first = message("first", "Plans", 1, "workshop");
 const second = message("second", "Plans", 2, "workshop");
 const third = message("third", "Materials", 3);
 const read = readOf([first, second, third]);
+
+afterEach(() => vi.useRealTimers());
 
 describe("messages selected for forwarding", () => {
   it("orders delayed originals by their message dates", () => {
@@ -94,5 +96,37 @@ describe("messages selected for forwarding", () => {
         () => true,
       ),
     ).rejects.toThrow("Original message changed");
+  });
+
+  it("turns an original that never answers into a bounded forward refusal", async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    void loadForwardSources(
+      forwardSourcesOf([first], () => "No subject"),
+      100,
+      async () =>
+        new Promise<Blob>(() => {
+          /* the provider never answers */
+        }),
+      () => true,
+    ).catch((error: unknown) => {
+      settled = true;
+      expect(error).toMatchObject({ code: "forward_original_unavailable", status: 409 });
+    });
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(settled).toBe(true);
+  });
+
+  it("turns an original that disappeared from the provider into the same clear refusal", async () => {
+    await expect(
+      loadForwardSources(
+        forwardSourcesOf([first], () => "No subject"),
+        100,
+        async () => {
+          throw new Error("provider no longer has the original");
+        },
+        () => true,
+      ),
+    ).rejects.toMatchObject({ code: "forward_original_unavailable", status: 409 });
   });
 });

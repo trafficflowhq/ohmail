@@ -68,6 +68,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .oh-menu[data-kind="picker"] .oh-menu-item[data-stacked] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: stretch;
+    gap: 0;
+    padding-block: var(--s1);
+    text-align: start;
+  }
+  .oh-menu[data-kind="picker"] .oh-menu-item[data-stacked] > :is(.oh-menu-word, .oh-menu-item-note) {
+    margin: 0;
+    padding: 0;
+    max-inline-size: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: start;
+  }
   .oh-menu[data-kind="context"] .oh-key,
   .oh-menu[data-kind="card"] .oh-key {
     display: inline-flex;

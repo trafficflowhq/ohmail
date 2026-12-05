@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode, Ref } from "react";
+import type { KeyboardEventHandler, MouseEventHandler, ReactNode, Ref } from "react";
 import { Avatar, Button, Slot, Switch, type SuggestionField } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
@@ -29,6 +29,9 @@ export type EventFormItem =
       value: string;
       label: string;
       onChange?: (value: string) => void;
+      onPress?: MouseEventHandler<HTMLInputElement>;
+      onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
+      expanded?: boolean;
       cue?: { word: string; expanded: boolean; onPress: MouseEventHandler<HTMLButtonElement> };
     }
   /**

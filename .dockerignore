@@ -52,6 +52,7 @@
 # name none of those three produce, the import that wants it is the thing to move.
 !apps/worker
 !packages/core
+!packages/imap-admission-policy
 !packages/db
 !packages/db-mail
 # The organizer's cycle and passes (`packages/organizer`), which the worker imports by name.

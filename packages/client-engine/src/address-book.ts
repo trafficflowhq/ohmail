@@ -24,7 +24,7 @@
  * Being derived per render, the rule also covers every name an earlier rule
  * took from such a letter.
  */
-import type { EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
+import type { EmailAddress, EngineDraft, EngineMessage, SearchSender } from "@ohmail/wire";
 import { counterpartyEvidence, type CounterpartyEvidence } from "@trafficflow/core/sender-headers";
 import { isOwnSent } from "./selectors.js";
 import type { EntityReader } from "./store.js";
@@ -168,7 +168,6 @@ function addTo(
   const raw = who?.address?.trim();
   if (!raw || !raw.includes("@")) return;
   const address = raw.toLowerCase();
-  if (isRobotAddress(address)) return;
 
   const name = (who?.name ?? "").trim();
   const nameAt = evidenceAt(dated, now);
@@ -224,6 +223,19 @@ const stamp = (iso: string | null | undefined): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
+function addSender(into: Map<string, Acc>, m: EngineMessage, at: number | null, now: number): void {
+  const verdict = m.authVerdict ?? null;
+  addTo(into, verdict === "fail" ? unnamed(m.from) : m.from, at, verdict === "pass" ? SELF : WEAK, now);
+}
+
+/** Only From headers count towards a sender's frequency and latest letter. */
+export function searchSenderBook(reader: EntityReader): SearchSender[] {
+  const now = Date.now();
+  const into = new Map<string, Acc>();
+  for (const message of reader.list<EngineMessage>("message")) addSender(into, message, stamp(message.date), now);
+  return Array.from(into.values(), ({ address, name, count, lastAt }) => ({ address, name, count, lastAt }));
+}
+
 /**
  * Every address the mirror knows, ranked. Newest-and-most-frequent first.
  *
@@ -233,7 +245,7 @@ const stamp = (iso: string | null | undefined): number | null => {
  */
 export function addressBook(
   reader: EntityReader,
-  opts: { exclude?: readonly string[] } = {},
+  opts: { exclude?: readonly string[]; includeRobots?: boolean } = {},
 ): AddressBookEntry[] {
   const into = new Map<string, Acc>();
   // Read ONCE, so every comparison in this walk is against the same instant. Sampling the clock
@@ -279,8 +291,7 @@ export function addressBook(
     const at = stamp(m.date);
     // The From is the only self-declared name in the whole walk — see the header. A pass is the
     // strongest name; no verdict to read is a weak one; a "fail" names nobody.
-    const verdict = m.authVerdict ?? null;
-    addTo(into, verdict === "fail" ? unnamed(m.from) : m.from, at, verdict === "pass" ? SELF : WEAK, now);
+    addSender(into, m, at, now);
     const own = isOwnSent(m);
     for (const who of [...(m.to ?? []), ...(m.cc ?? [])]) addTo(into, own ? ours(who) : unnamed(who), at, COPIED, now);
   }
@@ -299,7 +310,7 @@ export function addressBook(
 
   const blocked = new Set((opts.exclude ?? []).map((a) => a.trim().toLowerCase()));
   return [...into.values()]
-    .filter((e) => !blocked.has(e.address))
+    .filter((e) => !blocked.has(e.address) && (opts.includeRobots || !isRobotAddress(e.address)))
     // The working fields go no further than this function — see {@link Acc}.
     .map(({ nameTier, nameAt: _a, ...entry }) => ({
       ...entry,
@@ -321,7 +332,7 @@ export function addressBook(
  */
 const DAY = 86_400_000;
 
-export function rankOf(entry: AddressBookEntry, now: number): number {
+export function rankOf(entry: Pick<AddressBookEntry, "lastAt" | "count">, now: number): number {
   const age = now - entry.lastAt;
   const bonus = entry.lastAt === 0 ? 0 : age < 7 * DAY ? 3 : age < 30 * DAY ? 2 : age < 90 * DAY ? 1 : 0;
   return entry.count + bonus;

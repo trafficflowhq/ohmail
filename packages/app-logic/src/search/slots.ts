@@ -158,7 +158,13 @@ export function useResultSlots(
       cause: store.cause,
       filtered: isNarrowed,
     },
-    { answered: result !== null, tookMs, atEnd: walker.atEnd(), walked: storeLength },
+    {
+      answered: result !== null,
+      tookMs,
+      atEnd: walker.atEnd(),
+      atBound: walker.atBound(),
+      walked: storeLength,
+    },
   );
   return {
     result,

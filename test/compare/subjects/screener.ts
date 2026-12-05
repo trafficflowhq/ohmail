@@ -30,9 +30,9 @@ const KEYS = [
   "device=phone&screen=screener",
   "device=fold&open=scr-lena&screen=screener",
   "device=foldl&open=scr-lena&screen=screener",
-  "face=mono&open=scr-lena&screen=screener",
+  "face=ohmarchy&open=scr-lena&screen=screener",
   "open=scr-lena&scheme=dark&screen=screener",
-  "face=mono&open=scr-lena&scheme=dark&screen=screener",
+  "face=ohmarchy&open=scr-lena&scheme=dark&screen=screener",
   "open=scr-lena&org=pending&screen=screener",
   "open=scr-lena&org=refused&screen=screener&who=mac",
   "open=scr-lena&org=nobody&screen=screener",
@@ -92,6 +92,7 @@ export const subjects: Subject[] = KEYS.map((key) => ({
     await p.route(`${ORIGIN}/**`, (route) =>
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
-    await p.goto(`${ORIGIN}/?${key}`);
+    // The archived reference uses the previous name for the Mono face.
+    await p.goto(`${ORIGIN}/?${key.replace("face=ohmarchy&", "face=mono&")}`);
   },
 }));

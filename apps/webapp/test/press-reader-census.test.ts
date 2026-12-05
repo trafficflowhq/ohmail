@@ -22,6 +22,7 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
     "refusal-only",     // allowScreened — said at the press, refused after
     "refusal-only",     // not spam — said at the press, refused after
+    "refusal-only",     // Not spam into a chosen pile rolls back the decision on refusal
   ],
   "../../packages/app-logic/src/writing/shell-compose.ts": [
     "refusal-only",     // the adopted reply row is re-saved through the recovery path

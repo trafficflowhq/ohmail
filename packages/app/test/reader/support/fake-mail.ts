@@ -109,6 +109,7 @@ export function fakeMail(
     /* Nothing of this world waits on the outbox. */
     outboxOwner: () => null,
     liveOutboxOwners: async () => null,
+    localComposeReceipt: () => ({ press: 0, header: null }),
     queuedChanges: () => NO_QUEUED,
     queuedRuleWrites: () => [],
     appliedRuleRequests: () => [],

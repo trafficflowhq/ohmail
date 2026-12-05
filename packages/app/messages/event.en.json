@@ -37,7 +37,7 @@
       "full": "Too many changes are waiting. Try again in a moment.",
       "left": "It is being sent now. It can be let go once the calendar has answered.",
       "connection": "This calendar's connection is waiting for you in Settings.",
-      "invalid": "This change could not be read as written.",
+      "invalid": "The calendar could not save this change. Try again.",
       "gone": "This event is no longer here.",
       "tooLarge": "This change is too large to send.",
       "replay": "This press was already sent with other contents.",

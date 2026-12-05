@@ -480,7 +480,7 @@ describe("every lazy view goes through the one helper", () => {
   it("the three split views are the helper's: Compose, Settings and the editor", () => {
     const at = Object.fromEntries(files.map((f) => [relative(REPO, f), helperCalls(readFileSync(f, "utf8"))]));
     expect(at["packages/app/src/write/entry.tsx"], "Compose").toBe(1);
-    expect(at["packages/app/src/mail/panes.ts"], "both Settings columns").toBe(2);
+    expect(at["packages/app/src/settings/lazy-place.ts"], "both Settings columns").toBe(2);
     expect(at["packages/app/src/write/rich-entry.ts"], "the editor").toBe(1);
   });
 });

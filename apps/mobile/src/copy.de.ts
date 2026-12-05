@@ -1290,6 +1290,8 @@ export const DE: Deck = {
   searchWholeRetry: "Ganzes Postfach erneut durchsuchen",
   searchIndexingProgress: (percent: number) => `Ältere Mails werden noch indexiert: ${percent} % erledigt.`,
   searchBounded: (n: number) => `Angezeigt werden die ${n} besten Treffer — nach Datum sortieren, um alle durchzugehen.`,
+  searchBoundedEmpty: "In den neueren Mails passt nichts.",
+  searchBoundedFurther: "Ältere Mails durchsuchen",
   searchEmptyAddressScopes: (address: string) =>
     `Eine Adresse ist ihre eigene Suche — alles, was ${address} geschickt hat, oder alles von oder an sie.`,
   searchAddressAll: "Alle",

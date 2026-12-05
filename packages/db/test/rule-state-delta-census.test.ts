@@ -61,8 +61,8 @@ const INVISIBLE_COLUMNS = new Set(["retroCursor", "retroMoved", "updatedAt", "se
  * nothing is a hole that reads as a decision.
  */
 const EXEMPT_WRITE_SITES: Record<string, string> = {
-  "packages/db/src/account-deletion-service.ts#deleteAccount":
-    "account erasure. The account's whole change_log goes with it, so a delta would name a rule "
+  "packages/db/src/account-deletion-service.ts#sweepAccount":
+    "batched account erasure. The account's whole change_log goes with it, so a delta would name a rule "
     + "for a client that no longer exists.",
   "packages/organizer/src/rule-retro.ts#ruleRetroPass":
     "the retro walk's own cursor and counter — `retro_cursor`/`retro_moved`, which are not on "
