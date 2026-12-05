@@ -111,7 +111,6 @@ vi.mock("../src/ui/glass", () => ({
 vi.mock("../src/state/world", () => ({
   useWorld: () => ({ ohbox: { unread: 0 }, screener: { waiting: [] }, reads: { newCount: 0 }, receipts: { newCount: 0 } }),
 }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../src/ui/Doors", () => ({ Doors: () => null }));
 vi.mock("../src/i18n/LocaleProvider", () => ({ useLocale: () => "en" }));

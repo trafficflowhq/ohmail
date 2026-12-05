@@ -113,8 +113,8 @@ function WelcomeBody() {
         </>
       }
     >
-      <View style={{ gap: 24, maxWidth: 266, paddingTop: short ? 0 : 20 }}>
-        <WelcomeWordmark color={palette.ink} dot={palette.hot} em={points(type["t-mark"])} />
+      <View style={{ gap: short ? 8 : 24, maxWidth: 266, paddingTop: short ? 0 : 20 }}>
+        <WelcomeWordmark color={palette.ink} dot={palette.hot} em={points(type[short ? "h-xl" : "t-mark"])} />
         <Txt accessibilityRole="header" {...title} />
       </View>
     </OnboardingPage>

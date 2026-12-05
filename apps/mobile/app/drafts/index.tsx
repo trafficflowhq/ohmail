@@ -20,6 +20,8 @@ import { Empty, Panel, Rule, Screen, Scroller, Section, TapRow, Tail, Txt, ViewH
 import { DetailBar, PaneTop, TopBar } from "../../src/ui/chrome";
 import { MailCalendarSwitch } from "../../src/ui/MailCalendarSwitch";
 import { MailPlaceDock } from "../../src/ui/MailPlaceDock";
+import { changesForDraft } from "../../src/ui/item-change";
+import { ItemChangeNotice } from "../../src/ui/ItemChangeNotice";
 import { DraftReader } from "../../src/ui/DraftReader";
 import { heldSentence } from "../../src/ui/draft-card";
 import { Gated } from "../../src/ui/Gated";
@@ -51,11 +53,13 @@ function DraftsBody({ inPane }: { inPane: boolean }) {
   /* In More's pane a row opens the Drafts pair. */
   const { open, openRow, close } = useListDetail((id) => `/drafts/${id}`, inPane ? (id) => `/drafts?open=${encodeURIComponent(id)}` : undefined);
   const rows = w.drafts;
+  const discardedDrafts = [...new Set([...(w.queued ?? []), ...(w.abandoned ?? []).filter(row => !row.retryable)].flatMap(({ mutation }) =>
+    mutation.kind === "draft_discard" ? [mutation.draftId] : []))].filter(id => !rows.some(row => row.id === id));
   const scheduled = theme.mail ? w.scheduled : [];
   /* Unknown ≠ empty (`state/surface.ts`): before this mirror has settled a drain, no rows means
      NOT KNOWN, and "Nothing half-written" would be a claim about the account made from an empty
      database. The silhouette stands until a drain has completed here at least once. */
-  const surface = listSurface({ settled: w.boot.settled, count: rows.length + scheduled.length });
+  const surface = listSurface({ settled: w.boot.settled, count: rows.length + scheduled.length + discardedDrafts.length });
 
   const page = (
     <Screen>
@@ -71,7 +75,7 @@ function DraftsBody({ inPane }: { inPane: boolean }) {
             <Txt variant="meta" tone="ink3" tabular style={{ marginTop: 4 }}>
               {w.boot.settled
                 ? Copy.draftsMeta(
-                  rows.length + scheduled.length,
+                  rows.length + scheduled.length + discardedDrafts.length,
                   rows.filter((r) => r.state === "held" || r.state === "interrupted").length,
                   rows.filter((r) => r.state === "waiting").length,
                 )
@@ -96,10 +100,15 @@ function DraftsBody({ inPane }: { inPane: boolean }) {
                 </>
               ) : null}
               {theme.mail && rows.length ? <Section>{Copy.draftListCount(rows.length)}</Section> : null}
+              {discardedDrafts.map(id => <View key={id}>
+                <Txt variant="note">{w.discardedDraftSubject(id) || Copy.scheduledNoSubject}</Txt>
+                {changesForDraft(w.abandoned, w.queued, id).map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}
+              </View>)}
               {rows.map((row, i) => (
               <View key={row.id}>
                 {i > 0 && !theme.mail ? <Rule inset={18} /> : null}
                 <DraftRow row={row} onPress={() => openRow(row.id)} />
+                {changesForDraft(w.abandoned, w.queued, row.id).map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}
               </View>
               ))}
             </>

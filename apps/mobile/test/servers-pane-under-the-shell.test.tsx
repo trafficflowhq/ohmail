@@ -40,7 +40,6 @@ vi.mock("expo", () => ({
 vi.mock("expo-crypto", () => ({}));
 vi.mock("react-native-svg", () => ({ default: () => null, Circle: () => null, Path: () => null, Rect: () => null }));
 vi.mock("../src/ui/posture", () => ({ usePosture: () => null }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/state/servers-native", () => ({ nativeServerProfiles: () => null, nativeFamilyDigest: async () => "", secureKV: () => null }));
 vi.mock("../src/engine/native", () => ({ nativeEngineDeps: () => null }));
 vi.mock("../src/net/connection", async (original) => ({

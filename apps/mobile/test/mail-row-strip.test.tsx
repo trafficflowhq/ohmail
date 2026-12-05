@@ -48,7 +48,7 @@ vi.mock("../src/ui/base", async () => {
   const box = (name: string) => (p: any) =>
     React.createElement("div", { "data-rn": name, "data-test": p.testID, ref: keep(p) }, p.children);
   return {
-    Badge: () => null, TagChip: () => null, Button: () => null, Empty: () => null, Tail: () => null,
+    Badge: () => null, TagChip: () => null, Button: (p: any) => React.createElement("button", null, p.label), Empty: () => null, Tail: () => null,
     Panel: box("Panel"), Screen: box("Screen"), Tap: box("Tap"), TapRow: box("TapRow"),
     Txt: (p: any) => React.createElement("span", { ref: keep(p) }, p.children),
   };
@@ -68,9 +68,11 @@ vi.mock("expo-router", () => ({
 }));
 
 const lists = vi.hoisted(() => ({ fresh: [] as any[], opened: [] as string[], messages: {} as Record<string, any> }));
+const refused = vi.hoisted(() => ({ rows: [] as import("../src/state/live").AbandonedMutation[] }));
 vi.mock("../src/state/world", () => ({
   useEngineQueuesAsk: () => () => undefined,
   useWorld: () => ({
+    abandoned: refused.rows,
     ohbox: { resurfaced: [], fresh: lists.fresh, seen: [], total: lists.fresh.length, meta: "", unreadIds: [], unscreened: null, filed: null },
     doorbell: { initials: [], count: 0 },
     boot: { settled: true, syncFailure: false, firstSync: null },
@@ -144,6 +146,7 @@ const itemsB = [{ id: "b1", kind: "read", sender: "Ben" }, { id: "b2", kind: "re
 
 let screen: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
+  refused.rows = [];
   motion.reduce = true;
   motion.steps = 0;
   place.resetThreadPlaceForTests();
@@ -562,4 +565,14 @@ describe("a strip longer than its row stands a window that follows the ring", ()
     screen!.render(row(40, "c22"));
     expect(motion.steps, "reduced motion: at once").toBe(before + 1);
   });
+});
+
+it("shows the refusal and its two answers at the affected letter", () => {
+  refused.rows = [{ id: "row", key: "intent", at: 1, attempts: 1, retryable: false, superseded: false,
+    refusedCode: "policy", error: { code: "policy", message: "This folder is read-only.", status: 422 },
+    mutation: { kind: "move", messageId: "affected", folder: "Archive" } }];
+  screen = mount(h(MailRow, { m: { ...A, memberIds: ["affected"] } as never, onPress: () => undefined }));
+  expect(screen.el.textContent).toContain("This folder is read-only.");
+  expect(Array.from(screen.el.querySelectorAll("button")).map(b => b.textContent)).toEqual(["Try again", "Discard"]);
+  expect(screen.el.querySelector("[data-rn='TapRow'] button")).toBeNull();
 });

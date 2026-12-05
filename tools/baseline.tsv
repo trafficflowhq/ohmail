@@ -271,13 +271,11 @@ apps/mobile/test/phone-engine-sends-over-smtp-only.test.ts	ohmail/package-border
 apps/mobile/test/phone-mime-lists-the-file.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/phone-state-is-the-accounts.test.ts	eslint:unused-directive	1	phone-screens
 apps/mobile/test/privacy.test.ts	ohmail/declared-dependency	1	phone-shell
-apps/mobile/test/queued-discard-is-listed.test.ts	ohmail/package-borders:apps/webapp	2	phone-shell
 apps/mobile/test/sanitize-walk-iterative.test.ts	ohmail/package-borders:apps/webapp	2	phone-shell
 apps/mobile/test/screener-presents-what-the-store-lists.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/standalone-dial-refusal.test.ts	ohmail/package-borders:apps/sidecar	1	phone-shell
 apps/mobile/test/storage-notice.test.ts	ohmail/package-borders:apps/webapp	1	phone-shell
 apps/mobile/test/unified-push.test.ts	eslint:unused-directive	1	phone-screens
-apps/mobile/test/unsaved-changes.test.ts	ohmail/package-borders:apps/webapp	1	phone-shell
 apps/paired-page/src/HostGate.tsx	ohmail/package-borders:apps/webapp	4	ruling:frame-hosts
 apps/paired-page/src/PairScreen.tsx	max-lines-per-function	1	ruling:frame-hosts
 apps/paired-page/src/bearer.ts	max-lines	1	ruling:frame-hosts

@@ -4218,7 +4218,6 @@
       "apps/mobile/test/standalone-dial-refusal.test.ts",
       "apps/mobile/test/synthetic-event-read-is-synchronous.test.ts",
       "apps/mobile/test/trash-reader-stays-open.test.tsx",
-      "apps/mobile/test/unsaved-changes.test.ts",
       "apps/sidecar/test/ai-local.e2e.test.ts",
       "apps/sidecar/test/auto-unsubscribe.e2e.test.ts",
       "apps/sidecar/test/cloud-mirror-apply-order.test.ts",

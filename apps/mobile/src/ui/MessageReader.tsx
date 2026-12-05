@@ -60,6 +60,8 @@ import {
 } from "./reader-marks";
 import { endIdleVisit, hideVisit, showVisit, visitKnew, visitRecordFor } from "./visit-records";
 import { MARK_RING, MarkRing, MarkSheet, MarkSquare, ringRest, useMarkHold, useSquaresWindow, type MarkHold } from "./MarkSquare";
+import { letterChanges } from "./item-change";
+import { ItemChangeNotice } from "./ItemChangeNotice";
 import {
   bindThreadJump, clearThreadPlace, publishThreadPlace, takeThreadPending, threadPending, threadPlace,
 } from "../state/thread-place";
@@ -197,6 +199,7 @@ export function MessageReader({
   /* AN ARRIVAL NEVER MOVES THE READER: the anchor and the kept place stand in the members the visit knew;
      a member drawn below later is not. Known in render, before the new panel's layout reports. */
   const ids = m ? [id, ...m.earlier.map((h) => h.id)] : [];
+  const changes = letterChanges(w, ids);
   const idsRef = useRef(ids);
   idsRef.current = ids;
   const knewRef = useRef<Set<string> | null>(null);
@@ -892,6 +895,7 @@ export function MessageReader({
               ) : null}
               {/* The invitation's event, once, above the mail (`EventCards`). */}
               <EventCards events={m.events} />
+              {changes.map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}
               <MailFoundEvents found={found} />
               <View style={{ height: 0 }} onLayout={(e) => seen.openedBody(e.nativeEvent.layout.y)} />
               {/* The html part renders in the frame (the web's rules, `MailBodyFrame`); the

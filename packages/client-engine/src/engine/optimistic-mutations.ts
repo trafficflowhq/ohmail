@@ -2302,7 +2302,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * second message, and that is exactly the action a person with an unverified send needs. Hiding the control
        * would leave them with a row that says something went wrong and no way to find out.
        */
-      if (p.restored === true) {
+      const m = p.mutation;
+      const letterChange = "messageId" in m || m.kind === "screener_decide"
+        || ((m.kind === "mark_seen" || m.kind === "feed_mark_seen") && !!m.messageIds?.length)
+        || (m.kind === "feed_mark_seen" && !!m.upToId);
+      if (p.restored === true || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
         const code = rejection.code;
         const record: PersistedOutboxEntry = {

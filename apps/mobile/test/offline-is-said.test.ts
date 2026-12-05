@@ -3,7 +3,7 @@
  *
  * Measured on Android 0.25.1, paired: in airplane mode the Ohbox kept its unread count with no
  * word about the network, a pull changed nothing, search said "Your server did not answer", and
- * back online "As of Sat 08:49" stood for 30-50 s — the cadence was sitting out a failure backoff
+ * back online remained current without a stale status sentence — the cadence was sitting out a failure backoff
  * of up to a minute. Every reading here goes through the network door (`src/net/network-door.ts`)
  * with a fake reader; the catch-up is driven through the composition the app runs — `bootEngine`
  * over the loopback mail server, the `SyncRunner`, the cadence on a hand-turned clock.
@@ -69,15 +69,16 @@ describe("offline is said where the person looks", () => {
   it("online or unknown, the line is what it was — the positive control", () => {
     for (const network of ["online", "unknown"] as const) {
       expect(topLineSaid({ ...base, network })).toBeNull();
-      expect(topLineSaid({ ...base, network, stale: "Sat 08:49" })?.text).toBe(Copy.staleAsOfIdle("Sat 08:49"));
+      expect(topLineSaid({ ...base, network, stale: "Sat 08:49" })).toBeNull();
       expect(topLineSaid({ ...base, network, connection: { kind: "lost" } })?.text).toBe(Copy.connectionLost);
     }
   });
 
-  it("the top bar renders that ranking, off the door", () => {
+  it("the top bar keeps only an actionable connection fault", () => {
     const chrome = read("../src/ui/chrome.tsx");
-    expect(chrome).toContain("topLineSaid({");
-    expect(chrome).toContain("network: useNetworkNow()");
+    expect(chrome).toContain("connectionSaid(boot.connection)");
+    expect(chrome).toContain("network === \"offline\"");
+    expect(chrome).not.toContain("topLineSaid");
   });
 
   it("a pull while offline says it and asks nothing; online it rings the round", async () => {

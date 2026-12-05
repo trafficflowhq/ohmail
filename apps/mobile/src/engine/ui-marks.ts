@@ -16,11 +16,17 @@ const rings: Record<MarkKind, number[]> = { open: [], switch: [] };
 const counts: Record<MarkKind, number> = { open: 0, switch: 0 };
 const timeouts: Record<MarkKind, number> = { open: 0, switch: 0 };
 const pending: Record<MarkKind, { key: string; at: number } | null> = { open: null, switch: null };
+export const PROFILE_TABS = process.env.EXPO_PUBLIC_PHONE_PERF === "1";
+let trace: { key: string; at: number; commitAt?: number } | undefined;
 
 let clock = (): number => (typeof performance === "object" && typeof performance.now === "function" ? performance.now() : Date.now());
 
 export function beginMark(kind: MarkKind, key: string): void {
   pending[kind] = { key, at: clock() };
+  if (PROFILE_TABS && kind === "switch") {
+    trace = { key, at: pending[kind]!.at };
+    console.log("OHMAIL_PERF", { tab: key, press: Math.round(trace.at) });
+  }
 }
 
 /** Ends the pending mark of `kind` when it is the one for `key`; any other end is not this press's. */
@@ -34,6 +40,19 @@ export function endMark(kind: MarkKind, key: string): void {
   ring.push(Math.round(ms));
   if (ring.length > RING) ring.shift();
   counts[kind] += 1;
+}
+
+/** Called by the destination's layout effect, including a retained list regaining focus. */
+export function tabCommitted(key: string): void {
+  if (!trace || trace.key !== key || trace.commitAt !== undefined) return;
+  trace.commitAt = clock();
+  console.log("OHMAIL_PERF", { tab: key, firstCommitMs: Math.round(trace.commitAt - trace.at) });
+}
+
+export function paintMark(key: string): void {
+  if (!trace || trace.key !== key || trace.commitAt === undefined) return;
+  console.log("OHMAIL_PERF", { tab: key, listPaintMs: Math.round(clock() - trace.at) });
+  trace = undefined;
 }
 
 /** Nearest-rank percentile, `null` over no readings. */
@@ -64,5 +83,6 @@ export function resetUiMarksForTest(now?: () => number): void {
   rings.open = []; rings.switch = [];
   counts.open = counts.switch = timeouts.open = timeouts.switch = 0;
   pending.open = pending.switch = null;
+  trace = undefined;
   if (now) clock = now;
 }

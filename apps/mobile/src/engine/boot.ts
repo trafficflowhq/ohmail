@@ -849,6 +849,7 @@ export async function bootEngine(deps: MobileEngineDeps, config: ConnectConfig):
     // (which already runs after every successful drain) is the replay — restored entries
     // included, whose kinds the same ledger reads the same way.
     outboxAutoReplay: false,
+    retainRefusedLetterChanges: true,
     // A server without the Cancel route (a desktop host not yet updated), said once per send.
     onWithdrawUnsupported: logWithdrawUnsupported,
     // Embedded pictures as `data:` URIs: the reading WebView cannot read an object URL this

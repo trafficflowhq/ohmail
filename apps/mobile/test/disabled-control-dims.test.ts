@@ -1,6 +1,6 @@
 /**
  * A control disabled for a screen reader shows the dim face — one rule, Button's, held by the press
- * primitives. Six controls outside Button (the attachment tile, Unsaved's Try again and Discard, the
+ * primitives. Six controls outside Button (the attachment tile, item recovery’s Try again and Discard, the
  * wake rows, the compose remove) read disabled while busy with a full face. Rendered the way
  * `button-ax-state-clears.test.ts` renders; the census asks every control declaring a disabled
  * state to sit on a primitive that dims.
@@ -141,9 +141,11 @@ const CONTROLS = ["src", "app"].flatMap((r) => filesUnder(join(ROOT, r)))
 describe("no control declares a disabled state on a primitive that keeps its full face", () => {
   it("the census reads the six controls the full face was found on", () => {
     const files = new Set(CONTROLS.map((c) => c.at.replace(/:\d+$/, "")));
-    for (const f of ["src/ui/MessageReader.tsx", "src/ui/UnsavedChanges.tsx", "app/settings.tsx", "src/ui/MessageActions.tsx"]) {
+    for (const f of ["src/ui/MessageReader.tsx", "src/ui/ItemChangeNotice.tsx", "app/settings.tsx", "src/ui/MessageActions.tsx"]) {
       expect(files, f).toContain(f);
     }
+    expect(CONTROLS.filter(({ at }) => at.startsWith("src/ui/ItemChangeNotice.tsx:")).map(({ tag }) => tag))
+      .toEqual(["Button", "Button"]);
     expect(CONTROLS.length).toBeGreaterThanOrEqual(20);
   });
 
