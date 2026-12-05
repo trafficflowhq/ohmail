@@ -60,10 +60,11 @@ const settled = <T>(p: Promise<T>): Promise<Settled<T>> =>
  * driver. The transaction is read on the pool's handle and runs as the handle it was asked on, so
  * a view bound to an account opens its own bound transaction.
  */
-function party(name: string) {
+function party(name: string, options?: string) {
   const app = `${name}-${randomUUID().slice(0, 8)}`;
   const address = new URL(PG_TEST_URL);
   address.searchParams.set("application_name", app);
+  if (options !== undefined) address.searchParams.set("options", options);
   const pool = makeOwnedDb(address.toString());
   const db = pool.db;
   const ended: string[] = [];
@@ -359,6 +360,44 @@ describe.skipIf(!PG_UP)("a settle takes the draft row before anything of the res
 });
 
 describe.skipIf(!PG_UP)("two settles of one account learn their contacts in one order", () => {
+  it("upgrades inferred contacts in address order even when stored in reverse order", async () => {
+    // Make a bulk UPDATE visit existing tuples in heap order.
+    const p = party("order-contact-upgrade", "-c enable_indexscan=off -c enable_bitmapscan=off");
+    const gate = holder("order-first-contact");
+    const first = "a-first@contacts.test";
+    const last = "z-last@contacts.test";
+    const t = transport({ hold: true });
+    try {
+      const w = await world([[last, first]]);
+      await dbW.insert(contacts).values([
+        { accountId: w.accountId, address: last, source: "inferred" },
+        { accountId: w.accountId, address: first, source: "inferred" },
+      ]);
+      const run = settled(new SendService().send(w.ctx(p), w.draftId, "upgrade", { openSendAdapter: t.factory }));
+      expect(await until(async () => (await sendOfDraft(w.draftId))?.offerState === "complete")).toBe(true);
+
+      await gate.hold((tx) => tx`
+        select id from contacts where account_id = ${w.accountId} and address = ${first} for no key update
+      `);
+      t.release();
+      expect(await blockedOn(p.app, gate.app), "settlement reached the first address").not.toBeNull();
+      const lock = await settled(watch.begin(async (tx) => {
+        await tx`select id from contacts where account_id = ${w.accountId} and address = ${last} for update nowait`;
+      }));
+      await gate.release();
+      const out = await run;
+
+      expect(lock.ok ? "free" : codeOf(lock.e), "last address stays free while the first is locked").toBe("free");
+      expect(out.ok ? out.v.status : codeOf(out.e)).toBe("sent");
+      const upgraded = await dbW.select({ source: contacts.source }).from(contacts).where(eq(contacts.accountId, w.accountId));
+      expect(upgraded).toEqual([{ source: "person" }, { source: "person" }]);
+    } finally {
+      t.release();
+      await gate.end();
+      await p.pool.close();
+    }
+  }, 60_000);
+
   it("letters to the same new people, named in opposite orders and settled together: nobody is killed", async () => {
     const tag = randomUUID().slice(0, 8);
     // Sorted: x < g1 < g2 < y. Each letter names one address only it has, between the two they share.
