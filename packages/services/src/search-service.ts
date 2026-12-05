@@ -55,6 +55,8 @@ const SEARCH_ARM_FACTOR = 4;
  * and costs the window. A narrow word has fewer matches than the window, so its ranking is exact.
  */
 const SEARCH_RANK_WINDOW_FACTOR = 40;
+/** Below this size, the planner's direct ranked read does less work than building a match set. */
+const SEARCH_ORDERED_RANK_MIN_DOCS = 100_000;
 /**
  * A BOUNDED arm walks at most this many cuts' worth of the newest messages. The planner prices a
  * part's tsquery (`word:*` and its stems) at a per-term floor, never by its matches: a rare part
@@ -191,6 +193,9 @@ const FOLDER_INDEX_CUTS = 10;
  * where their bound was full, so a folder of few letters is never looked for through the whole mailbox.
  */
 const FOLDER_HISTORY_CUTS = 240;
+/** A small folder can be dated directly before reading any search documents. */
+const SPARSE_FOLDER_LIMIT = 4_000;
+const DENSE_FOLDER_HINT_MS = 5 * 60_000;
 
 export interface SearchFilters {
   folder?: string;            // a Destination (folder_state.desiredFolder, else native/INBOX)
@@ -367,6 +372,22 @@ const MARKER_MEMO_MAX = 10_000;
 /** The backfill's progress as this handle last read it, per account: a count reads it again after this. */
 const progressRead = new WeakMap<object, Map<string, { at: number; p: { done: number; total: number } }>>();
 const INDEX_PROGRESS_FRESH_MS = 30_000;
+/** Recent folder inventories and page probes keep dense folders on the direct plan. */
+const denseFolderHints = new WeakMap<object, Map<string, number>>();
+
+function folderHintKey(account: string, folder: string): string {
+  return JSON.stringify([account, folder]);
+}
+
+function rememberFolderSize(ctx: ServiceContext, folder: string, dense: boolean): void {
+  const handle = poolKeyOf(ctx.db);
+  const key = folderHintKey(ctx.accountId, folder);
+  const hints = denseFolderHints.get(handle) ?? new Map<string, number>();
+  hints.delete(key);
+  if (dense) hints.set(key, performance.now() + DENSE_FOLDER_HINT_MS);
+  if (hints.size > SEARCH_PLACES_MAX) hints.delete(hints.keys().next().value!);
+  denseFolderHints.set(handle, hints);
+}
 
 // pg_trgm and the word index are properties of the physical database, not the request: asked once
 // per handle, and a "no" to either asked again after a while (`storeProbe`), so a later install is seen.
@@ -501,7 +522,7 @@ const filteredWheres = new WeakSet<SQL>();
 /** Wheres that name the folder, asked of each letter ({@link SearchService.folderOf}). */
 const folderWheres = new WeakSet<SQL>();
 /** A folder where's parts: the other filters (`rest`), and the folder asked of a letter `id`. */
-const folderParts = new WeakMap<SQL, { rest: SQL; of: (id: SQL) => SQL }>();
+const folderParts = new WeakMap<SQL, { rest: SQL; of: (id: SQL) => SQL; accountId: string; name: string; dense?: true }>();
 
 /**
  * What the store says before a search composes its arms: the backfill marker, pg_trgm, the
@@ -582,7 +603,12 @@ interface Arm {
  * place in History), read only as far as asked; `cut` holds where the walk stopped at its bound with older letters
  * unasked, and `past` names those.
  */
-interface FolderStream { readonly rows: SQL; readonly cut: SQL; readonly past: SQL }
+interface FolderStream {
+  readonly rows: SQL;
+  readonly cut: SQL;
+  readonly past: SQL;
+  readonly sparse?: { readonly rows: SQL; readonly complete: SQL; readonly eligible: SQL };
+}
 
 /**
  * How a set read asks the newest and the oldest letters ({@link SearchService.setRead}): `newest` counts, as one
@@ -786,7 +812,13 @@ export class SearchService {
     if (rows.length > SEARCH_PLACES_MAX) {
       throw new ServiceError("search_too_many_folders", 422, `Too many folders to list in Search (limit: ${SEARCH_PLACES_MAX})`);
     }
-    return { places: rows.map(([folder, count]) => ({ folder: String(folder), count: Number(count) })) };
+    const places = rows.map(([folder, count]) => ({ folder: String(folder), count: Number(count) }));
+    if (d.name === "pg") {
+      for (const place of places) {
+        if (place.folder !== "INBOX") rememberFolderSize(ctx, place.folder, place.count > SPARSE_FOLDER_LIMIT);
+      }
+    }
+    return { places };
   }
 
   /** Refuse an over-long query BEFORE anything scans it; see {@link SEARCH_QUERY_MAX_CHARS}. */
@@ -914,8 +946,10 @@ export class SearchService {
     const opened = part === null ? [] : partSidesOf(partOf) ?? [];
     const oldParts = sides.flatMap((w, i) => (opened.includes(w) && olds[i]?.part ? [olds[i]!.part!] : []));
     const old = oldParts.length === 0 ? null : { head: anySide(oldParts.map((o) => o.head)), text: anySide(oldParts.map((o) => o.text)) };
+    const singleWord = ops.none.length === 0 && ops.any.length === 1 && ops.any[0]?.length === 1 && !ops.any[0][0]?.quoted;
+    const orderedHead = singleWord && (store.letters ?? 0) >= SEARCH_ORDERED_RANK_MIN_DOCS ? on : {};
     const out: Arm[] = [
-      { name: "head", ranked: true, branches: [held(ownWords(words.head)), ...(legacy ? [bare(legacy.words.head)] : [])] },
+      { name: "head", ranked: true, ...orderedHead, branches: [held(ownWords(words.head)), ...(legacy ? [bare(legacy.words.head)] : [])] },
       {
         name: "text", ranked: false,
         ...(across && d.name === "pg" ? { bounded: true, ...on } : key !== null && !wq.includes('"') ? { bounded: true, keyedOnly: true, ...on } : {}),
@@ -966,7 +1000,7 @@ export class SearchService {
    * ranked arm (then ordered by rank), at K otherwise — so no branch reads more than its cut off
    * an index; the branches are merged and the arm numbered by its own order.
    */
-  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream): SQL {
+  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream, heldWalk?: SQL): SQL {
     const cut = arm.ranked ? window : k;
     const rankOf = (b: Branch): SQL => (arm.ranked ? b.rank : sql`0`);
     // Carry the exclusion answer from the same document read. Refused rows still count toward the cut.
@@ -974,21 +1008,33 @@ export class SearchService {
     const indexed = (b: Branch): SQL => sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept
       ${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
       order by m.date desc nulls last, m.id desc limit ${cut})`;
+    const indexedCandidates = (b: Branch): SQL => arm.key !== undefined && arm.ranked && arm.name === "head" && !filteredWheres.has(where)
+      && b.raw !== undefined && b.keyRead !== undefined
+      ? this.orderedDocumentCandidates(where, b, cut, indexed(b), arm.letters) : indexed(b);
     // UNDER A FOLDER a branch whose words have more than a few matches ({@link FOLDER_INDEX_CUTS}, `bl`) and are
     // dense enough in the folder's newest K to fill its cut within {@link SEARCH_EXCLUSION_WALK_FACTOR} cuts (`bp`)
     // walks the folder's letters (`bw`); short of its cut where that walk stopped at its bound, it reads its index.
     const read = (b: Branch): SQL => {
-      if (stream === undefined || b.raw === undefined || b.keyRead === undefined) return indexed(b);
+      if (stream === undefined || b.raw === undefined || b.keyRead === undefined) return indexedCandidates(b);
       const doc = sql`select ${rankOf(b)} as rank, ${keeps(b)} as kept from message_search s where s.message_id = w.id and ${b.pred}`;
       const walked = sql`(select v from bp) and ((select count(*) from bw) >= ${cut} or not ${stream.cut})`;
-      return sql`(with bl as materialized (select ${this.fewMatches([b], FOLDER_INDEX_CUTS * k)} as v),
+      const sparse = stream.sparse;
+      const sparseRead = sparse === undefined ? sql`` : sql`
+        union all select id, date, rank, kept from (
+          select w.id, w.date, h.rank, h.kept from (select id, date from ${sparse.rows} where (select v from bs)) w
+          cross join lateral (${doc} offset 0) h order by w.date desc nulls last, w.id desc limit ${cut}
+        ) r`;
+      const sparseGate = sparse === undefined ? sql`` : sql`bs as materialized
+        (select case when (select v from bl) then false else ${sparse.complete} end as v),`;
+      const walkOrIndex = sparse === undefined ? sql`true` : sql`not (select v from bs)`;
+      return sql`(with bl as materialized (select ${this.fewMatches([b], FOLDER_INDEX_CUTS * k)} as v), ${sparseGate}
         bp as materialized (select count(*) >= ${Math.ceil(cut / SEARCH_EXCLUSION_WALK_FACTOR)} as v
-          from (select id from ${stream.rows} where not (select v from bl) limit ${k}) w where exists (${doc} limit 1 offset 0)),
+          from (select id from ${stream.rows} where ${walkOrIndex} and not (select v from bl) limit ${k}) w where exists (${doc} limit 1 offset 0)),
         bw as materialized (select w.id as id, w.date as date, h.rank as rank, h.kept from (select id, date from ${stream.rows} where (select v from bp)) w
           cross join lateral (${doc} offset 0) h limit ${cut})
         select id, date, rank, kept from bw where ${walked}
         union all
-        select id, date, rank, kept from ${indexed(b)} r where not (${walked}))`;
+        select id, date, rank, kept from ${indexed(b)} r where ${walkOrIndex} and not (${walked})${sparseRead})`;
     };
     const capped = SearchService.capped(arm);
     // A branch held to `after` keeps its cut rows that pass; a full cut says the arm is cut (`x`). A
@@ -1000,7 +1046,7 @@ export class SearchService {
     const merged = arm.local && walk ? this.localRead(where, arm, k, cut, walk)
       : arm.typo ? this.typoRead(where, arm.branches[0]!, arm.typo, k, arm.letters, stream)
       // Under a folder the text arm walks the folder's letters too: no index serves the folder.
-      : arm.bounded && !(arm.keyedOnly && filteredWheres.has(where) && stream === undefined) ? this.boundedRead(where, arm.branches, k, arm.key, spare, arm.letters, stream)
+      : arm.bounded && !(arm.keyedOnly && filteredWheres.has(where) && stream === undefined) ? this.boundedRead(where, arm.branches, k, arm.key, spare, arm.letters, stream, heldWalk)
       : arm.branches.length === 1 ? branch(arm.branches[0]!)
       : sql`(select id, date, max(rank) as rank${capped ? sql`, max(x) as x` : sql``}
           from (${sql.join(arm.branches.map(branch), sql` union all `)}) u group by id, date)`;
@@ -1016,6 +1062,35 @@ export class SearchService {
       select id, date, r, 0 as x from (${rows(sql`mg`)}) m
       union all
       select null, null, null, 1 where exists (select 1 from mg where mg.x = 1)`;
+  }
+
+  /**
+   * Date a broad match set with the account's order index. Keep the rank from the document read.
+   * Very dense terms already stream efficiently in the normal ranked read.
+   */
+  private orderedDocumentCandidates(where: SQL, branch: Branch, cut: number, original: SQL, letters?: number): SQL {
+    const order = sql`date desc nulls last, id desc`;
+    const member = sql`(w.id in (select id from matches)) is true`;
+    const dated = sql`select t.id, m.date from matches t cross join lateral
+      (select m.date from ${this.letters} m where m.id = t.id and ${where} offset 0) m
+      order by ${order} limit ${cut}`;
+    const enoughToWalk = Math.max(cut + 1, Math.ceil((letters ?? 0) / 40));
+    const newestOf = sql`select m.id, m.date from ${this.letters} m where ${where} order by m.date desc nulls last, m.id desc`;
+    const dense = sql`(select v from dense)`;
+    return sql`(with dense as materialized (
+        select count(*) >= 6 as v from (${newestOf} limit 20) w where exists (
+          select 1 from ${this.documents} s where s.message_id = w.id and ${branch.raw!} limit 1 offset 0)),
+      matches as materialized (select s.message_id as id, ${branch.rank} as rank from ${this.candidateDocuments(branch)} s
+        where not ${dense} and ${branch.keyRead} and ${branch.raw}),
+      walked as materialized (select w.id, w.date from (
+        ${newestOf}
+        limit (case when (select count(*) from (select id from matches limit ${enoughToWalk}) m) >= ${enoughToWalk}
+          then ${64 * cut} else 0 end)) w where ${member} order by w.date desc nulls last, w.id desc limit ${cut}),
+      enough as materialized (select count(*) = ${cut} as v from walked),
+      newest as (select id, date from walked where (select v from enough)
+        union all select id, date from (${dated}) d where not (select v from enough))
+      select n.id, n.date, s.rank, true as kept from newest n join matches s on s.id = n.id
+      union all select id, date, rank, kept from ${original} r where ${dense})`;
   }
 
   /**
@@ -1072,7 +1147,7 @@ export class SearchService {
    * branch's matches are read instead, under a sort key no index serves (`date is null` first is
    * `nulls last`), so off its GIN. Exactly one of the two answers.
    */
-  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream): SQL {
+  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream, heldWalk?: SQL): SQL {
     // Under a folder every walk reads the tier's walk of the folder ({@link folderStream}), in its order: sorted
     // again, a walk would read its whole bound before its first row.
     const skipped = (skip: number): SQL => (skip > 0 ? sql` offset ${skip}` : sql``);
@@ -1107,8 +1182,22 @@ export class SearchService {
     const dense = few === undefined ? probed : sql`not ${few} and ${probed}`;
     const walked = sql`select w.id as id, w.date as date from (${newestOf(SEARCH_PART_WALK_FACTOR * k)}) w where ${dense} and ${hit}${inOrder}
       limit ${k}`;
-    const read = (b: Branch): SQL => sql`select id, date from (select m.id as id, m.date as date ${this.from}
-      where ${SearchService.docWhere(where, b)} and ${b.pred} order by (m.date is null), m.date desc, m.id desc limit ${k}) r`;
+    const dateMatches = (b: Branch, n: number, enabled?: SQL): SQL => {
+      const gate = enabled === undefined ? sql`` : sql` and ${enabled}`;
+      const indexed = sql`select m.id as id, m.date as date ${this.from}
+        where ${SearchService.docWhere(where, b)} and ${b.pred}${gate}
+        order by (m.date is null), m.date desc, m.id desc limit ${n}`;
+      const sparse = stream?.sparse;
+      if (sparse === undefined || b.raw === undefined) return indexed;
+      const fast = sql`case when not ${few ?? sql`false`}${gate} then ${sparse.complete} else false end`;
+      const folder = sql`select w.id, w.date from ${sparse.rows} w
+        where (select v from fsparse) and exists (select 1 from message_search s where s.message_id = w.id and ${b.raw} limit 1 offset 0)
+        order by w.date desc nulls last, w.id desc limit ${n}`;
+      return sql`with fsparse as materialized (select ${fast} as v)
+        select id, date from (${folder}) f
+        union all select id, date from (${indexed}) r where not (select v from fsparse)`;
+    };
+    const read = (b: Branch): SQL => sql`select id, date from (${dateMatches(b, k)}) r`;
     const matched = sql`select id, date from (${sql.join(branches.map(read), sql` union all `)}) u group by id, date`;
     const plain = branches.every((b) => b.after === undefined && b.pos === undefined);
     if (key !== undefined && plain && docOnly && !filteredWheres.has(where)) return this.keyedRead(where, branches, k, key, newestOf, hit, matched);
@@ -1152,10 +1241,7 @@ export class SearchService {
     const bound = SEARCH_PART_WALK_FACTOR * k;
     const far = SEARCH_EXCLUSION_WALK_FACTOR * k;
     const page = Math.ceil(k / SEARCH_ARM_FACTOR);
-    // A group's index branch is inside its held branch (the same words, `pos`), so a walk asks the held one alone.
-    const inside = (b: Branch): boolean => b.after === undefined && b.pos !== undefined
-      && branches.some((o) => o.after !== undefined && o.pos === b.pos);
-    const kept = hitOf(branches.filter((b) => !inside(b)).map((b) => (b.after === undefined ? docOf(b) : sql`(${docOf(b)} and ${b.after})`)));
+    const kept = hitOf(SearchService.exclusionWalkPredicates(branches, docOf));
     const count = (n: number, skip = 0): SQL => sql`(select count(*) from (${newestOf(n, skip)}) f)`;
     // A folder's walk stopped at its bound holds older letters unasked.
     const past = (cond: SQL): SQL => (stream === undefined ? cond : sql`(${cond} or ${stream.cut})`);
@@ -1207,8 +1293,7 @@ export class SearchService {
           as ${col("j", u)}`), sql`, `)}
         from (select m.id as id from ${this.letters} m where ${where} order by m.date desc nulls last, m.id desc
           limit ${SEARCH_SET_NEXT_CUTS * k} offset ${bound}) e)`];
-    const deep = late.map(({ b, i }) => (first === null ? sql`, ${pr(i)} as (select m.id as id, m.date as date ${this.from}
-        where ${SearchService.docWhere(where, b)} and ${b.pred} and ${index} order by (m.date is null), m.date desc, m.id desc limit ${bound})`
+    const deep = late.map(({ b, i }) => (first === null ? sql`, ${pr(i)} as (${dateMatches(b, bound, index)})`
       : sql`, ${pr(i)} as (${termRead(units.find((u) => u.tag === String(i))!, bound)})`));
     const passed = late.map(({ b, i }) => sql`select id, date from (select p.id, p.date from ${pr(i)} p where ${this.keeps(b.after!, sql`p.id`)} limit ${k}) k${pr(i)}`);
     const found = [
@@ -1223,8 +1308,9 @@ export class SearchService {
     // The held branches' words in the newest K, counted once (`pn`) where a set read asks them too.
     const crowding = first === null ? sql`(select count(*) from ${crowd})` : sql`(select h from pn)`;
     // Thin, the bound reads as not full: no deeper walk and no cut, the reads above the arm.
-    return sql`(with ${gate}pw as (select w.id as id, w.date as date from (${newestOf(bound)}) w where ${open}${kept}${inOrder}
-        limit ${k}),
+    return sql`(with ${gate}pw as (${heldWalk === undefined
+        ? sql`select w.id as id, w.date as date from (${newestOf(bound)}) w where ${open}${kept}${inOrder} limit ${k}`
+        : sql`select w.id, w.date from (${heldWalk}) w where ${open}w.kept limit ${k}`}),
       pf as (select ${open}${past(sql`${count(bound)} >= ${bound}`)} as v),${first === null ? sql`` : sql`
       pn as materialized (select count(*) as h from ${crowd}),`}
       pb as (select ${crowding} >= ${Math.ceil(k / SEARCH_PART_PROBE_SHARE)} as v),
@@ -1516,15 +1602,28 @@ export class SearchService {
       const deep = sql`${h} >= ${Math.ceil(k / SEARCH_TYPO_WALK_FACTOR)} and ${holds}`;
       const far = sql`select w.id as id, w.date as date from (select id, date from ${all} f limit ${SEARCH_TYPO_WALK_FACTOR * k}) w
         cross join lateral ${doc} where ${walkPred} and ${deep} limit ${k}`;
-      return sql`(with tg as materialized (select s.message_id as id from ${this.documents} s where ${guesses ?? b.pred}),
-        tp as (select count(*) as h from ${asked(k)}), tw as (${far})
-      select u.id, u.date, ${rank} as rank from (
-        select id, date from tw where (select count(*) from tw) >= ${k}
+      const guessesOf = sql`tg as materialized (select s.message_id as id from ${this.documents} s where ${guesses ?? b.pred})`;
+      const walking = sql`tp as (select count(*) as h from ${asked(k)}), tw as (${far})`;
+      const indexed = sql`select id, date from tw where (select count(*) from tw) >= ${k}
         union all
         select id, date from (select t.id as id, x.date as date from tg t
-            cross join lateral (select m.date as date from messages m where m.id = t.id and ${where} offset 0) x
+          cross join lateral (select m.date as date from messages m where m.id = t.id and ${where} offset 0) x
           where (select count(*) from tw) < ${k} and ${parts.of(sql`t.id`)}
-          order by (x.date is null), x.date desc, t.id desc limit ${k}) tm) u)`;
+          order by (x.date is null), x.date desc, t.id desc limit ${k}) tm`;
+      if (stream.sparse === undefined) {
+        return sql`(with ${guessesOf}, ${walking} select u.id, u.date, ${rank} as rank from (${indexed}) u)`;
+      }
+      const { rows, complete, eligible } = stream.sparse;
+      // A few guesses are cheaper to date individually. A broad typo can ask the small folder directly.
+      const sparse = sql`(select v from sf)`;
+      const direct = sql`select w.id, w.date from ${rows} w cross join lateral ${doc}
+        where ${sparse} and ${walkPred} order by w.date desc nulls last, w.id desc limit ${k}`;
+      return sql`(with ${guessesOf}, sf as materialized (
+        select case when ${eligible} then case when (
+          select count(*) from (select 1 from tg limit ${2 * k + 1}) t) > ${2 * k} then ${complete} else false end else false end as v),
+        ${walking}
+        select u.id, u.date, ${rank} as rank from (select id, date from (${direct}) d
+          union all select id, date from (${indexed}) i where not ${sparse}) u)`;
     }
     // Under a filter, read as the arm always read: a selective filter's letters first, each asked.
     if (filteredWheres.has(where)) {
@@ -1575,22 +1674,90 @@ export class SearchService {
    * folder by key. The walk reads at most {@link FOLDER_HISTORY_CUTS} cuts of History (`fc` says it was cut there).
    * Only on the server, where a bounded or typo arm reads it.
    */
-  private folderStream(d: Dialect, where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; at: FolderStream } | null {
+  private folderStream(d: Dialect, where: SQL, arms: readonly Arm[], k: number, pre: string, inherited?: FolderStream["sparse"]): { named: SQL; at: FolderStream } | null {
     const parts = folderParts.get(where);
     if (parts === undefined || d.name !== "pg" || !arms.some((a) => a.local === undefined && (a.typo !== undefined || a.bounded === true))) return null;
     const rows = sql.raw(pre + "fl");
     const cut = sql.raw(pre + "fc");
     const past = sql.raw(pre + "fx");
     const most = FOLDER_HISTORY_CUTS * k;
+    const sparse = parts.dense || parts.name === "INBOX" || !arms.some((a) => a.key !== undefined) ? null : this.sparseFolder(parts, pre);
     const order = sql`m.date desc nulls last, m.id desc`;
     const history = sql`select m.id as id, m.date as date from ${this.letters} m where ${parts.rest} order by ${order}`;
+    const edge = sql.raw(pre + "fe");
+    const boundary = sparse === null ? sql`` : sql`
+      ${edge} as materialized (${history} limit (case when ${sparse.at.complete} then 1 else 0 end) offset ${most - 1}), `;
+    const recent = sparse === null ? sql`` : sql`
+      union all select id, date, 0::bigint as n from (
+        select f.id, f.date from ${sparse.at.rows} f where not exists (
+          select 1 from ${edge} e where f.date < e.date or (f.date is null and e.date is not null)
+            or (f.date is not distinct from e.date and f.id < e.id))
+        order by f.date desc nulls last, f.id desc) f`;
+    const candidates = inherited ?? sparse?.at;
+    const historyLimit = sparse === null ? sql`${most}` : sql`(case when ${sparse.at.complete} then 0 else ${most} end)`;
     return {
-      named: sql`${rows} as materialized (select w.id as id, w.date as date, w.n as n from (select m.id as id, m.date as date,
-          row_number() over (order by ${order}) as n from ${this.letters} m where ${parts.rest} order by ${order} limit ${most}) w where ${parts.of(sql`w.id`)}),
+      named: sql`${sparse?.named ?? sql``}${boundary}${rows} as materialized (select w.id as id, w.date as date, w.n as n from (select m.id as id, m.date as date,
+          row_number() over (order by ${order}) as n from ${this.letters} m where ${parts.rest} order by ${order} limit ${historyLimit}) w where ${parts.of(sql`w.id`)}${recent}),
         ${cut} as materialized (select exists (select 1 from (${history} limit 1 offset ${most}) x) as v),
         ${past} as materialized (select w.id as id, w.date as date from (${history} offset ${most}) w where ${parts.of(sql`w.id`)})`,
-      at: { rows, cut: sql`(select v from ${cut})`, past },
+      at: { rows, cut: sql`(select v from ${cut})`, past, ...(candidates === undefined ? {} : { sparse: candidates }) },
     };
+  }
+
+  /** Collect a small folder by its current filing state and the locator fallback. */
+  private sparseFolder(parts: NonNullable<ReturnType<typeof folderParts.get>>, pre: string): { named: SQL; at: NonNullable<FolderStream["sparse"]> } {
+    const probe = sql.raw(pre + "fp");
+    const ids = sql.raw(pre + "fi");
+    const rows = sql.raw(pre + "fd");
+    const stored = sql`f.account_id = ${parts.accountId} and f.desired_folder = ${parts.name} and f.desired_folder <> 'INBOX'`;
+    const eligible = sql`(select v from ${probe})`;
+    const complete = sql`(${eligible} and (select count(*) <= ${SPARSE_FOLDER_LIMIT} from ${ids}))`;
+    return {
+      // A UUID range probes one thirty-second of the index. The full cap still decides whether the set is complete.
+      named: sql`${probe} as materialized (select count(*) < 200 as v from (
+        select 1 from folder_state f where ${stored} and f.message_id < '08000000-0000-0000-0000-000000000000'::uuid limit 200) f),
+      ${ids} as materialized (
+        (select f.message_id as id from folder_state f where ${eligible} and ${stored} limit ${SPARSE_FOLDER_LIMIT + 1})
+        union all
+        (select m.id from ${this.letters} m where ${eligible} and ${parts.rest} and m.native_locator->>'folder' = ${parts.name}
+          and m.native_locator->>'folder' <> 'INBOX'
+          and not exists (select 1 from folder_state f where f.message_id = m.id)
+          limit ${SPARSE_FOLDER_LIMIT + 1})
+        limit ${SPARSE_FOLDER_LIMIT + 1}),
+      ${rows} as materialized (select f.id, x.date from ${ids} f cross join lateral
+        (select m.date from ${this.letters} m where m.id = f.id and ${parts.rest} offset 0) x where ${complete}), `,
+      at: { rows, complete, eligible },
+    };
+  }
+
+  private static exclusionWalkPredicates(branches: readonly Branch[], docOf: (b: Branch) => SQL): SQL[] {
+    // A group's indexed branch is inside its held branch, which the walk already asks.
+    const inside = (b: Branch): boolean => b.after === undefined && b.pos !== undefined
+      && branches.some((other) => other.after !== undefined && other.pos === b.pos);
+    return branches.filter((b) => !inside(b)).map((b) => b.after === undefined ? docOf(b) : sql`(${docOf(b)} and ${b.after})`);
+  }
+
+  /** Exact and part words ask the same recent documents when both arms have an exclusion. */
+  private sharedExclusionWalk(where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; rows: Map<Arm, SQL> } | null {
+    if (filteredWheres.has(where)) return null;
+    const text = arms.find((a) => a.name === "text");
+    if (text?.branches.length !== 1 || text.branches[0]?.after !== undefined) return null;
+    const held = arms.filter((a) => a.bounded && a.key !== undefined &&
+      a.branches.some((b) => b.after !== undefined || b.pos !== undefined) && a.branches.every((b) => b.raw !== undefined));
+    if (held.length < 2) return null;
+    const name = sql.raw(pre + "ew");
+    const flags = held.map((a, i) => ({
+      arm: a,
+      column: sql.raw("f" + String(i)),
+      pred: sql`(${sql.join(SearchService.exclusionWalkPredicates(a.branches, (b) => b.raw!), sql` or `)})`,
+    }));
+    const select = sql.join(flags.map(({ column, pred }) => sql`${pred} as ${column}`), sql`, `);
+    const named = sql`${name} as materialized (select w.id, w.date, h.* from (
+      select m.id, m.date from ${this.letters} m where ${where} order by m.date desc nulls last, m.id desc
+      limit ${SEARCH_PART_WALK_FACTOR * k}) w cross join lateral (
+      select ${select} from message_search s where s.message_id = w.id offset 0) h)`;
+    const rows = new Map(flags.map(({ arm, column }) => [arm, sql`select id, date, ${column} as kept from ${name}`]));
+    return { named, rows };
   }
 
   /** The union of every branch's id set — what `total` and the facets count over. */
@@ -1608,8 +1775,8 @@ export class SearchService {
    */
   private fusedArms(
     d: Dialect, where: SQL, arms: readonly Arm[], tier: SearchTier, limit: number,
-    opts: { prefix?: string; gate?: SQL } = {},
-  ): { k: number; named: SQL; all: SQL; sizes: SQL[]; sizeNames: string[]; cutRow: SQL } {
+    opts: { prefix?: string; gate?: SQL; sparse?: FolderStream["sparse"] } = {},
+  ): { k: number; named: SQL; all: SQL; sizes: SQL[]; sizeNames: string[]; cutRow: SQL; denseFolder?: SQL; sparse?: FolderStream["sparse"] } {
     const k = SEARCH_ARM_FACTOR * limit;
     const window = tier === "similar" ? k : SEARCH_RANK_WINDOW_FACTOR * limit;
     const pre = opts.prefix ?? "";
@@ -1622,8 +1789,10 @@ export class SearchService {
     // A part arm beside the text arm walks on only while the text arm, named before it, is short of K.
     const text = arms.findIndex((x) => x.name === "text");
     const spare = text < 0 ? undefined : sql`(select count(id) from ${a(text)}) >= ${k}`;
-    const stream = this.folderStream(d, where, arms, k, pre);
-    const armSqls = arms.map((x, i) => this.armSql(where, x, k, window, x.local ? walkOf(i) : undefined, x.besideText && i > text ? spare : undefined, stream?.at));
+    const stream = this.folderStream(d, where, arms, k, pre, opts.sparse);
+    const exclusion = this.sharedExclusionWalk(where, arms, k, pre);
+    const armSqls = arms.map((x, i) => this.armSql(where, x, k, window, x.local ? walkOf(i) : undefined,
+      x.besideText && i > text ? spare : undefined, stream?.at, exclusion?.rows.get(x)));
     const sizeNames = armSqls.map((_, i) => pre + "n" + String(i));
     // A gated arm is counted only when its gate holds, so a count never starts the arm either.
     // A local arm whose walk fell short counts as cut ({@link localRead}'s `x`), as does an arm an
@@ -1636,6 +1805,7 @@ export class SearchService {
       k,
       named: sql.join([
         ...(stream === null ? [] : [stream.named]),
+        ...(exclusion === null ? [] : [exclusion.named]),
         ...(walking ? [sql`${walkName} as (${this.sharedWalk(where, arms, k)})`] : []),
         ...armSqls.map((x, i) => sql`${a(i)} as (${x})`),
       ], sql`, `),
@@ -1644,6 +1814,7 @@ export class SearchService {
       all: sql.join(armSqls.map((_, i) => sql`select id, date, r from ${a(i)}${SearchService.capped(arms[i]!) ? sql` where id is not null` : sql``}`), sql` union all `),
       sizes: armSqls.map((_, i) => sql`${d.castInt(size(i))} as ${sql.raw(sizeNames[i]!)}`),
       sizeNames,
+      ...(stream?.at.sparse === undefined ? {} : { sparse: stream.at.sparse, denseFolder: sql`not ${stream.at.sparse.eligible}` }),
       // Some arm says it is cut apart from its rows: it may be cut with no row at all.
       cutRow: sql.join([sql`false`, ...armSqls.flatMap((_, i) => (SearchService.capped(arms[i]!) ? [sql`exists (select 1 from ${a(i)} where x = 1)`] : []))], sql` or `),
     };
@@ -1664,6 +1835,10 @@ export class SearchService {
     const cursor = opts.cursor ? decodeCursor(opts.cursor) : null;
     const d = dialect(ctx.db);
     const where = this.whereSql(d, ctx.accountId, opts.filters ?? {});
+    const folder = folderParts.get(where);
+    if (folder !== undefined && (denseFolderHints.get(poolKeyOf(ctx.db))?.get(folderHintKey(ctx.accountId, folder.name)) ?? 0) > performance.now()) {
+      folderParts.set(where, { ...folder, dense: true });
+    }
 
     // ONE session for the page: its settings and the marker, the tier's rows joined into their
     // DTOs, and the typo tier in the same transaction when the exact tier is empty — on Postgres
@@ -1705,7 +1880,9 @@ export class SearchService {
     const empty = sql`(select count(*) from fused_e) = 0`;
     const e = this.fusedArms(d, where, this.arms(ctx, d, q, "exact", built), "exact", limit);
     const none = sql`${empty} and not (${e.cutRow})`;
-    const s = this.fusedArms(d, where, this.arms(ctx, d, q, "similar", built), "similar", limit, { prefix: "s", gate: none });
+    const s = this.fusedArms(d, where, this.arms(ctx, d, q, "similar", built), "similar", limit, { prefix: "s", gate: none, ...(e.sparse ? { sparse: e.sparse } : {}) });
+    const sizeCount = e.sizes.length + s.sizes.length;
+    const dense = e.denseFolder === undefined ? sql`` : sql`, ${e.denseFolder} as dense_folder`;
     const marker = sql`select m.id as id, m.date as date, 0 as score, 2 as t from ${this.letters} m left join folder_state fs on fs.message_id = m.id
       where ${where} and ${empty} and (${e.cutRow}) order by m.date desc nulls last, m.id desc limit 1`;
     const score = d.castInt(sql`sum(${sql.raw(String(RRF_SCALE))} / (${sql.raw(String(RRF_K))} + r))`);
@@ -1716,20 +1893,24 @@ export class SearchService {
       fused as (select id, date, score, 0 as t from fused_e union all select id, date, score, 1 as t from fused_s
         union all select id, date, score, t from (${marker}) mk)
       select f.id as id, f.score as score, f.t as t, ${d.castInt(sql`(select count(*) from fused where t < 2)`)} as fused,
-        ${sql.join([...e.sizes, ...s.sizes], sql`, `)}
+        ${sql.join([...e.sizes, ...s.sizes], sql`, `)}${dense}
       from fused f
       order by f.score desc, f.date desc nulls last, f.id desc
       limit ${limit + 1}`,
-      keys: ["score", "t", "fused", ...e.sizeNames, ...s.sizeNames],
+      keys: ["score", "t", "fused", ...e.sizeNames, ...s.sizeNames, ...(e.denseFolder ? ["dense_folder"] : [])],
       order: sql`p.score desc, ${messages.date} desc nulls last, ${messages.id} desc`,
     }, dtoOf(ctx));
+    const folder = folderParts.get(where);
+    if (folder !== undefined && e.denseFolder !== undefined && rows[0]?.keys[3 + sizeCount] === true) {
+      rememberFolderSize(ctx, folder.name, true);
+    }
     if (rows.length > 0 && Number(rows[0]!.keys[1]) === 2) {
       return { tier: "exact", got: { items: [], next: null, cut: true, candidates: 0 } };
     }
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     const tier: SearchTier = rows.length > 0 && Number(rows[0]!.keys[1]) === 0 ? "exact" : "similar";
-    const sizes = (rows[0]?.keys ?? []).slice(3).map((n) => Number(n));
+    const sizes = (rows[0]?.keys ?? []).slice(3, 3 + sizeCount).map((n) => Number(n));
     const own = tier === "exact" ? sizes.slice(0, e.sizes.length) : sizes.slice(e.sizes.length);
     return {
       tier,
@@ -2665,9 +2846,9 @@ export class SearchService {
     if (folder !== undefined) preds.push(folder);
     const out = sql.join(preds, sql` and `);
     if (preds.length > 2) filteredWheres.add(out);
-    if (folder !== undefined) {
+    if (folder !== undefined && f.folder !== undefined) {
       folderWheres.add(out);
-      folderParts.set(out, { rest: sql.join(preds.filter((p) => p !== folder), sql` and `), of: inFolder });
+      folderParts.set(out, { rest: sql.join(preds.filter((p) => p !== folder), sql` and `), of: inFolder, accountId, name: f.folder });
     }
     return out;
   }

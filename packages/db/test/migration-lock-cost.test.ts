@@ -400,8 +400,8 @@ describe("migration lock cost — pg journals only", () => {
         .toEqual(["index-build"]);
       // 0125's History index, the withheld-provenance index, 0139's and 0171's arrival indexes, 0154's recipient
       // keys, 0157's sender-date index, 0159's outstanding filings, 0160's mailboxes by account and 0181's
-      // two reconcile queues.
-      expect(PREBUILT.size).toBe(10);
+      // two reconcile queues, and both sparse-folder indexes.
+      expect(PREBUILT.size).toBe(12);
     });
     it("a FOREIGN KEY spelled in a comment or a string is noise, not DDL", () => {
       expect(check(
