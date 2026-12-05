@@ -20,6 +20,7 @@ import calmail from "../../messages/calmail.en.json" with { type: "json" };
 import invitationsDe from "../../messages/invitations.de.json" with { type: "json" };
 import invitationsEn from "../../messages/invitations.en.json" with { type: "json" };
 import { calendar } from "../../src/calendar/entry.js";
+import { clearNewEventDraft } from "../../src/calendar/new-event-draft.js";
 import { CALENDAR_DEVICE_START, CalendarDeviceContext } from "../../src/calsettings/index.js";
 import { gardenGuests, guestOrganizer } from "./guest-fixture.js";
 import { InvitationLetterCard } from "../../src/reader/InvitationLetterCard.js";
@@ -156,6 +157,36 @@ it.each(["version_stale", "expired", "read_only"] as const)(
     }
   },
 );
+
+it("discards the refused write from its event without removing the event", async () => {
+  const world = eventWorld(meeting());
+  const events = world.port.events();
+  world.port.events = () =>
+    events.map((event) => ({ ...event, refusal: "read_only", refusedWriteId: "failed-write" }));
+  const press = vi.fn(async () => ({ key: "discard" }));
+  world.port.press = press;
+  mountReader({
+    letters: [],
+    open: null,
+    size: "phone",
+    host: {
+      engine: Object.assign(fakeMail([]).engine, { store: world.engine.store }),
+      calendar,
+      products: "both",
+      wires: { calendar: world.port },
+      address: fakeAddress("#/cal/week/2026-11-16/e/firing"),
+    },
+    words: { ...calendarWords.en, ...invitationsEn },
+    wrapper: WithMailState,
+  });
+  const card = within(screen.getByRole("dialog", { name: "Kiln check" }));
+  expect(card.getByText("Not saved")).toBeTruthy();
+  expect(card.getByRole("button", { name: "Try again" })).toBeTruthy();
+  const discard = card.getByRole("button", { name: "Discard changes" });
+  fireEvent.click(discard);
+  expect(press.mock.calls).toEqual([[{ kind: "calendar_write_dismiss", writeId: "failed-write" }]]);
+  await act(async () => {});
+});
 
 it("reopens a refused CalDAV create from its unsaved event after reload", async () => {
   const address = ["mara", "example.test"].join("@");
@@ -458,6 +489,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearNewEventDraft("acct-1");
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

@@ -213,6 +213,9 @@ export interface WriteDiscardRefusal {
 export interface Writing {
   /* The letter. */
   readonly compose: ComposeFields;
+  /** The new-letter send's stable Ohbox landing row, while it is pending or showing its sent card. */
+  readonly composeLandingRequested?: boolean;
+  readonly composeLanding?: import("@ohmail/app-logic/writing/writing-of").ComposeLanding | null;
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
   readonly onComposeFields: (next: ComposeFields) => void;

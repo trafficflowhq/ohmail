@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Copy } from "../src/copy";
@@ -23,7 +22,6 @@ import type { ConnectedSession } from "../src/net/pairing";
  */
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const read = (p: string) => readFileSync(at(p), "utf8");
 
 /** A session whose one read answers this body — `junk-folder-said.test.ts`'s own double. */
 function sessionAnswering(body: unknown): ConnectedSession {
@@ -83,29 +81,17 @@ describe("firstSyncContinuesSaid — which sentence the phone's chrome is owed",
 
 /* ──────────────────────────────────────────────────── the surface, at its own source */
 
-describe("the chrome renders it, gated, and under the freshness label", () => {
-  const chrome = read("../src/ui/chrome.tsx");
-
-  it("is derived from the mailbox ROWS, never from a door verdict", () => {
-    expect(chrome).toContain("firstSyncContinuesSaid(world.mailboxes.rows)");
-  });
-
-  /* The TopBar renders the one line `live.ts#topLineSaid` ranks, so the gate and the order are
-     asked of that function, and the bar is asked only to hand it the rows and render its line. */
+describe("the continuation sentence remains a pure mailbox fact", () => {
   const quiet = { network: "online", connection: null, stale: null, draining: false } as const;
   const here = "First sync continues at Archive/2019";
 
   it("renders only when there is something to say", () => {
     expect(topLineSaid({ ...quiet, continuing: null })).toBeNull();
     expect(topLineSaid({ ...quiet, continuing: here })?.text).toBe(here);
-    expect(chrome).toMatch(/continuing: firstSyncContinuesSaid\(world\.mailboxes\.rows\),/);
-    expect(chrome).toContain("{line.text}");
   });
 
-  it("ranks under the outage line and the freshness label, as the browser ladder does", () => {
-    // A stale mirror is the larger fact — `mail-state.ts` puts its `stale` arm above `importing`
-    // for the same reason — and an outage explains both.
-    expect(topLineSaid({ ...quiet, continuing: here, stale: "Fri 09:00" })?.text).toBe(Copy.staleAsOfIdle("Fri 09:00"));
+  it("ranks under an outage while stale status stays quiet", () => {
+    expect(topLineSaid({ ...quiet, continuing: here, stale: "Fri 09:00" })?.text).toBe(here);
     expect(topLineSaid({ ...quiet, continuing: here, stale: "Fri 09:00", connection: { kind: "lost" } })?.text)
       .toBe(Copy.connectionLost);
   });

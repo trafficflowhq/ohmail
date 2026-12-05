@@ -7,6 +7,7 @@
  *
  * NO WORDMARK here: the chrome is navigation, and the space is the app's.
  */
+import { useTabViews } from "../../src/state/tab-views";
 import { MailAppearance } from "../../src/theme/mail";
 import { useTheme } from "../../src/theme";
 import { router, Tabs } from "expo-router";
@@ -136,7 +137,7 @@ function GlassNav({ state, navigation, onMore, onActive, onNavigate }: NavProps 
   onActive?: (active: string | null) => void;
   onNavigate: { current: (place: string) => void };
 }) {
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const t = useTheme();
   const pushPlace = usePushMailPlace();
   const posture = usePosture();
@@ -220,7 +221,7 @@ function GlassNav({ state, navigation, onMore, onActive, onNavigate }: NavProps 
 
   /* Search, in the navigation on every posture — the pill opens the mirror-search screen
      (`app/search.tsx`). */
-  const search = { label: Copy.search, onPress: () => pushPlace("/search", navigation.getParent()) };
+  const search = { label: Copy.search, onPress: () => { beginMark("switch", "search"); pushPlace("/search", navigation.getParent()); } };
   /* Starting a mail, in the navigation on every posture — the composer route. */
   const compose = { label: t.mail ? Copy.mailWrite : Copy.composeNew, onPress: () => router.push("/compose") };
 

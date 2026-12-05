@@ -1,0 +1,125 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { EntityReader, OhmailEngine } from "@ohmail/client-engine";
+import type { EngineMessage } from "@ohmail/wire";
+import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
+import type { OutgoingSend } from "@ohmail/app-logic/writing/shell-compose";
+import { composeLandingMessage, landingFor } from "@ohmail/app-logic/writing/writing-of";
+import { useFrame } from "../../frame/index.js";
+import { useWindowHost } from "../../frame/windows.js";
+import type { Writing } from "../../write/ports.js";
+
+interface Letter {
+  pending: EngineMessage;
+  press: number;
+  out: OutgoingSend;
+  filed: boolean;
+}
+
+/** Place the send machine's accepted press in the Ohbox. A detached composer owns its own window. */
+export function useSentLetter(
+  writing: Writing,
+  reader: EntityReader,
+  engine: OhmailEngine,
+  scope: string,
+  inThread: boolean,
+): Writing {
+  const { route, commands } = useFrame();
+  const detached = useWindowHost()?.current?.kind === "compose";
+  const [letter, setLetter] = useState<Letter | null>(null);
+  const requested = useRef<{ id: string; previous: number | undefined; press: number } | null>(null);
+  const restoring = useRef(false);
+  const out = writing.outgoing(COMPOSE_SEND_KEY);
+  const phase = writing.composeSend.phase;
+  const { editOutgoing } = writing;
+  const receipt = engine.localComposeReceipt();
+  const request = requested.current;
+  const arriving = request && out && out.at !== request.previous;
+  useLayoutEffect(() => {
+    if (!arriving || !request || !out) return;
+    requested.current = null;
+    const pending = composeLandingMessage(
+      request.id,
+      out,
+      scope,
+      writing.composeFrom.address,
+      writing.compose.attachments?.length ?? 0,
+    );
+    setLetter({ pending, press: request.press, out, filed: false });
+    commands.go({ place: "ohbox", open: pending.id });
+  }, [arriving, request, out, scope, writing.composeFrom.address, writing.compose.attachments, commands]);
+  const header = receipt.press === letter?.press ? receipt.header : null;
+  const version = header ? reader.version() : null;
+  const landing = useMemo(
+    () =>
+      letter &&
+      landingFor(
+        { pending: letter.pending, header, filed: letter.filed },
+        version !== null ? reader.list<EngineMessage>("message") : [],
+      ),
+    [reader, letter, version, header],
+  );
+  const stored = landing && !landing.message.local ? landing.message.id : null;
+  useLayoutEffect(() => {
+    if (!letter || !stored || letter.filed) return;
+    setLetter({ ...letter, filed: true });
+  }, [letter, stored]);
+  useLayoutEffect(() => {
+    // Returning to Write after a refusal hands this draft back to its editor.
+    // A later retry must never send another draft from the old reader card.
+    if (route.place === "write" && letter && phase === "failed") {
+      restoring.current = false;
+      editOutgoing(COMPOSE_SEND_KEY);
+      setLetter(null);
+      return;
+    }
+    if (!restoring.current) return;
+    if (phase === "sent" || phase === "sending") {
+      restoring.current = false;
+      return;
+    }
+    if (out || (phase !== "idle" && phase !== "failed")) return;
+    restoring.current = false;
+    setLetter(null);
+    if (route.open === letter?.pending.id) commands.go({ place: "write" });
+  }, [out, phase, route.open, route.place, letter, commands, editOutgoing]);
+  // Keep the delivery stamp if the machine's Sent beat ends before the provider files the copy.
+  const sent = out?.send.phase === "sent" ? out : null;
+  useLayoutEffect(() => {
+    if (letter && sent && letter.out.send.phase !== "sent") setLetter({ ...letter, out: sent });
+  }, [letter, sent]);
+  return {
+    ...writing,
+    composeLanding: landing,
+    composeLandingRequested: Boolean(arriving),
+    sendCompose(at) {
+      requested.current = null;
+      if (inThread && !detached && !at && !writing.compose.forwardOf) {
+        requested.current = {
+          id: route.open && route.open === landing?.id ? route.open : crypto.randomUUID(),
+          previous: out?.at,
+          press: engine.localComposeReceipt().press + 1,
+        };
+      }
+      writing.sendCompose(at);
+    },
+    undoComposeSend() {
+      restoring.current = true;
+      writing.undoComposeSend();
+    },
+    editOutgoing(lane) {
+      if (lane === COMPOSE_SEND_KEY) restoring.current = true;
+      writing.editOutgoing(lane);
+    },
+    outgoing(lane) {
+      const live = writing.outgoing(lane);
+      if (lane !== COMPOSE_SEND_KEY || route.open !== landing?.id || !letter) return live;
+      return (
+        live ?? {
+          ...letter.out,
+          lane,
+          send: header || letter.out.send.phase === "sent" ? { phase: "sent" } : writing.composeSend,
+        }
+      );
+    },
+  };
+}

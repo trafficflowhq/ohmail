@@ -16,7 +16,12 @@
  * resolve formats verbatim WITH its zone label — exactly what is known and no more.
  */
 
-import { useMemo } from "react";
+import { createPortal } from "react-dom";
+import { calendarFileDay, calendarFileSeed, useNewEvent } from "@ohmail/app/reader";
+import { useText } from "@ohmail/app/text";
+import { Button } from "@ohmail/ui/base";
+import { InvitationCard } from "@ohmail/ui/calendar";
+import { useMemo, type ReactNode } from "react";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import {
   formatIcsWhen, icsDateGlyph, icsKicker, icsPeople, icsRecurrence, icsWeekdayName,
@@ -139,23 +144,42 @@ const GLYPH_REPEAT = (
 
 export interface IcsEventCardProps {
   event: IcsEventPreview;
+  action?: ReactNode;
+  compactTarget?: HTMLElement | null;
+  fallbackTitle?: string;
 }
 
 /** The file door hands each distinct event once. One malformed card cannot take down the letter. */
-export function IcsEventCards({ events }: { readonly events: readonly DistinctCalendarEvent[] }) {
+export function IcsEventCards({ events, reader }: {
+  readonly events: readonly DistinctCalendarEvent[];
+  readonly reader?: { compactTarget: HTMLElement | null };
+}) {
   if (events.length === 0) return null;
   return (
     <div className="msg-events">
-      {events.map(({ partId, event }) => (
+      {events.map(({ partId, event }, index) => (
         <ViewBoundary key={partId} fallback={null}>
-          <IcsEventCard event={event} />
+          {reader
+            ? <ReaderFileEvent event={event} target={index === 0 ? reader.compactTarget : null} />
+            : <IcsEventCard event={event} />}
         </ViewBoundary>
       ))}
     </div>
   );
 }
 
-export function IcsEventCard({ event }: IcsEventCardProps) {
+function ReaderFileEvent({ event, target }: { event: IcsEventPreview; target: HTMLElement | null }) {
+  const create = useNewEvent(calendarFileSeed(event), true);
+  const text = useText("readerInvitation");
+  const calendarText = useText("calendar");
+  const plain = !event.cancelled && (event.method === null || event.method === "PUBLISH");
+  const action = plain && create ? (
+    <Button kind="two" size="s" onPress={() => create(calendarFileDay(event.start))}>{text("add")}</Button>
+  ) : undefined;
+  return <IcsEventCard event={event} action={action} compactTarget={target} fallbackTitle={calendarText("file.untitled")} />;
+}
+
+export function IcsEventCard({ event, action, compactTarget, fallbackTitle }: IcsEventCardProps) {
   const k = icsKicker(event);
   const glyph = icsDateGlyph(event.start, formatOpts());
   const when = formatWhen(event.start, event.end);
@@ -167,7 +191,15 @@ export function IcsEventCard({ event }: IcsEventCardProps) {
   const repeat = recurrenceLine(event.recurrence);
   const people = peopleLine(event);
 
-  return (
+  const strip = compactTarget && createPortal(
+    <InvitationCard
+      compact kind={COPY[k.key]} title={event.summary || fallbackTitle || COPY[k.key]}
+      when={when} compactWhen={when.split(" · ")[1]} date={glyph}
+      answers={action ?? (event.cancelled ? COPY.cancelled : undefined)}
+    />,
+    compactTarget,
+  );
+  const card = (
     <section className="ics-card" data-cancelled={event.cancelled || undefined}>
       <span className="ics-date" aria-hidden="true">
         <span className="ics-date-mo">{glyph.month}</span>
@@ -205,7 +237,9 @@ export function IcsEventCard({ event }: IcsEventCardProps) {
             {people}
           </div>
         ) : null}
+        {action}
       </div>
     </section>
   );
+  return strip ? <>{strip}{card}</> : card;
 }

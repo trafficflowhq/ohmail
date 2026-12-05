@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import type { PanelVerb } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
 import { EventBridge, type EventCardRow, type EventCardProps } from "@ohmail/ui/calendar";
 import { useEventPlacement } from "./use-event-placement.js";
@@ -75,9 +76,25 @@ export function eventTimeRestriction(
   }
 }
 
-export function renderCardFoot(edit: EventCardProps["edit"] | null, panel: ReactNode, blocked: boolean) {
-  return edit || panel ? (
+export function renderCardFoot(
+  edit: EventCardProps["edit"] | null,
+  panel: ReactNode,
+  blocked: boolean,
+  recovery?: readonly PanelVerb[],
+) {
+  return edit || panel || recovery ? (
     <>
+      {recovery?.map((verb) => (
+        <Button
+          key={verb.id}
+          kind="quiet"
+          size="s"
+          disabled={blocked || verb.disabled}
+          onPress={(e) => verb.onPress?.(e.currentTarget)}
+        >
+          {verb.label}
+        </Button>
+      ))}
       {edit && (
         <Button kind="two" icon="write" disabled={blocked} onPress={edit.onPress}>
           {edit.label}

@@ -16,14 +16,13 @@ import { Icon } from "./Icon";
 import { useNavDrawn } from "./nav-drawn";
 import { usePosture } from "./posture";
 import { scaffoldPlan } from "./scaffold/plan";
-import { UnsavedChanges } from "./UnsavedChanges";
 
 export function useOnboardingLook() {
   return onboardingLook(useTheme());
 }
 
 export function OnboardingPage({
-  back, aside, children, actions, actionBelow, centered = false, row = false, showUnsaved = false, showLanguage = false,
+  back, aside, children, actions, actionBelow, centered = false, row = false, showLanguage = false,
 }: {
   back?: () => void;
   aside?: ReactNode;
@@ -32,7 +31,6 @@ export function OnboardingPage({
   actionBelow?: ReactNode;
   centered?: boolean;
   row?: boolean;
-  showUnsaved?: boolean;
   showLanguage?: boolean;
 }) {
   const locale = useLocale();
@@ -87,7 +85,6 @@ export function OnboardingPage({
         </View>
       </View>
       {languageFailed ? <Txt accessibilityRole="alert" variant="hint" style={{ color: palette.ink }}>{Copy.languageFailed}</Txt> : null}
-      {showUnsaved ? <UnsavedChanges /> : null}
       <Scroller bounded avoidKeyboard contentStyle={[styles.scroll, { paddingBottom: 24 + bottom }]}>
         <View style={centered ? styles.centered : styles.content}>{children}</View>
         {actions !== undefined ? (

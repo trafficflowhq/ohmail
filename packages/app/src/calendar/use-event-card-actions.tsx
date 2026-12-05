@@ -17,6 +17,7 @@ interface EventCardActionsProps extends EventMoveOptions {
   hide?: PanelVerb;
   mail?: PanelVerb;
   retry?: PanelVerb;
+  discardWrite?: PanelVerb;
   join?: { href: string; label: string };
   removable: ReturnType<typeof removableEvent>;
   remove?: PanelVerb;
@@ -31,6 +32,7 @@ export function useEventCardActions({
   hide,
   mail,
   retry,
+  discardWrite,
   join,
   removable,
   destinations,
@@ -62,7 +64,9 @@ export function useEventCardActions({
     setMoveMenu,
     deleteEvent,
   });
-  const items: PanelVerb[] = [];
+  const items: PanelVerb[] = discardWrite
+    ? [{ ...discardWrite, disabled: blocked || discardWrite.disabled }]
+    : [];
   if (canTransfer)
     items.push({
       id: "move",

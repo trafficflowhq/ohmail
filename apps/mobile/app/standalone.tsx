@@ -89,7 +89,6 @@ function Limitations({ onGo }: { onGo: () => void }) {
   const back = () => router.canGoBack() ? router.back() : router.replace("/welcome");
   const terms = (
     <OnboardingPage
-      showUnsaved
       back={back}
       actions={
         <>
@@ -304,7 +303,6 @@ function Credentials({ preset, address: pickedAddress, back }: { preset: Provide
 
   return (
     <OnboardingPage
-      showUnsaved
       back={() => { if (phase.k !== "opening") back(); }}
       actions={
         <Button appearance={onboardingButton}

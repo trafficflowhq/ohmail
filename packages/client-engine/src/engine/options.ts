@@ -194,6 +194,8 @@ export interface EngineOptions {
    * load, and the entries sit visibly in `pendingMutations()` until their owner flushes.
    */
   outboxAutoReplay?: boolean;
+  /** Keep a terminal refusal on its letter when the calling surface offers item-local recovery. */
+  retainRefusedLetterChanges?: boolean;
   /**
    * A DROPPED WIRE IS THE SERVER OUT OF REACH. `true` where nothing stands between this page and
    * its server but the transport — the page a paired device opens from a desktop host — so a

@@ -8,6 +8,7 @@
  * chain above the row is zero and it answers each row where it really stands.
  * The rows are a window, never the whole stream.
  */
+import { useTabViews } from "../../src/state/tab-views";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
 import { AppState, View } from "react-native";
 import { useSeenRun } from "../../src/ui/stream-seen";
@@ -58,7 +59,7 @@ function ReceiptsBody() {
   /* Subscribed to the language, so a switch in Settings redraws this screen instead of
      waiting for the next navigation — see `src/i18n/LocaleProvider.tsx`. */
   useLocale();
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const t = useTheme();
   const pull = usePullToSync();
   /* Two panes: a row SELECTS and the reader opens beside the list; one pane: it pushes, as
@@ -146,6 +147,7 @@ function ReceiptsBody() {
     <Screen>
       <TopBar />
       <MailList
+        perfKey="receipts"
         jumpToTop
         groups={dayGroups}
         rowKey={(m) => m.id}
