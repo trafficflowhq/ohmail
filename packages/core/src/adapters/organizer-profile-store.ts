@@ -4,30 +4,29 @@ import {
   notifyRules as notifyRulesTbl, organizerRequests, rules as rulesTbl, tags as tagsTbl, IDEMPOTENCY_TTL_MS,
   clearRuleRemovals, createPressesSince, fenceErased, lockAccountRuleKeys, lockSettingsStamp, moveSettingsStamp, newestOwnProfileWriteBefore, newestProfileImport,
   profileImportResolutionExists, readRuleRemovals, recordChanges, recordProfileImportResolution, recordRuleRemovals, rerouteOwnHeldBag,
-  resolveImportAsk, ruleDelta, ruleRemovalKey, RULE_REMOVAL_MAX_AGE_MS,
+  resolveImportAsk, ruleDelta, ruleRemovalKey, rulesTheActWrote, RULE_REMOVAL_MAX_AGE_MS,
   adoptPreferences, readPreferences,
-  type ChangeInput, type ImportAskRefusal, type LedgerTx, type StoredPreferences, type Tx,
+  type ChangeInput, type ImportAskRefusal, type LedgerTx, type ProfileFoundMarker, type StoredPreferences, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { ruleMatchKey } from "../rule-order.js";
+import { canonicalDestination } from "../types.js";
 import { DEFAULT_STALE_AFTER_MS, clockSkewBoundMs } from "./organizer-lease.js";
 import { DEFAULT_DORMANCY_DAYS } from "../rules.js";
 import { AWAY_AUDIENCES, AWAY_THROTTLES, nextEnabledAt, type AwayAudience, type AwayThrottle } from "../away-eligibility.js";
 import { awayScopeFitsAudience, isAwayPile, type AwayPile } from "../away-scope.js";
 import {
-  PROFILE_APPLIED_MAX, PROFILE_LIST_MAX, applicableProfileRule, arrivesDecided, oversizedProfileList, profileCopyKey, namesCopy,
+  PROFILE_APPLIED_MAX, PROFILE_LIST_MAX, applicableProfileRule, arrivesDecided, oversizedProfileList, namesProfileCopy,
   profilePayloadAsRead, profileScreenerAddress, readProfilePreferences, signatureReceipt, statesNothing,
   type ApplicableProfileRule, type OrganizerProfileDoc, type OrganizerProfilePayload, type ProfileListCounts, type ProfilePreferences,
-  type ProfileReadResult, type ProfileRemovedRule, type ProfileScreening,
+  type ProfileLocator, type ProfileReadResult, type ProfileRemovedRule, type ProfileScreening,
 } from "./organizer-profile.js";
 
 /**
- * The serializer — the organizer's store, read into the profile document's payload. It reads ONLY
- * configuration: screened-in senders (`contacts` — a row there IS the screener's yes; the no
+ * The serializer reads the organizer's configuration into the profile document: screened-in senders (`contacts` — a row there IS the screener's yes; the no
  * travels in `rules` as a `ohmail/Screened` destination), rules by natural keys, notification
- * opt-ins, the single autoresponder row, tag names. Deliberately not read: anything adaptive and
- * anything secret — no credential column appears in any query, and the worker's suite pins the
- * document's exact key census so a new field is a reviewed decision. It sits below both callers —
+ * opt-ins, the single autoresponder row, tag names. The rule's automatic mark travels without its
+ * learning records. No credential column appears in any query. It sits below both callers —
  * the organizer's write-behind and the API's import surface — because "is the found document
  * already what the local store says" must be answered from the same serialization both use.
  */
@@ -77,21 +76,23 @@ export async function serializeOrganizerProfileCounted(
   // something no store ever held (self-healing one flush later, but "a burst is one write" is
   // the contract, and a torn read is how it becomes two). REPEATABLE READ pins all five reads
   // to one snapshot; PGlite is real Postgres, so the same statement works on both stores.
-  const [contactRows, ruleRows, notifyRows, awayRows, tagRows, mailboxRows, screening, appliedRows, removalRows, switchRows, held] = await db.transaction(async (tx) => {
+  const [contactRows, ruleRows, notifyRows, awayRows, tagRows, mailboxRows, screening, appliedRows, removalRows, switchRows, held, automaticRules] = await db.transaction(async (tx) => {
+    // Automatic provenance and the portable rule rows describe the same snapshot.
+    const ruleRows = await tx.select({
+      id: rulesTbl.id, kind: rulesTbl.kind, match: rulesTbl.match, destination: rulesTbl.destination,
+      priority: rulesTbl.priority, enabled: rulesTbl.enabled, provenance: rulesTbl.provenance,
+      subjectContains: rulesTbl.subjectContains, bodyContains: rulesTbl.bodyContains,
+      personDecidedAt: rulesTbl.personDecidedAt, byOhmail: rulesTbl.byOhmail, updatedAt: rulesTbl.updatedAt,
+    }).from(rulesTbl).where(eq(rulesTbl.accountId, accountId))
+      .orderBy(sql`${rulesTbl.provenance} = 'promoted'`, desc(rulesTbl.createdAt), desc(rulesTbl.id))
+      .limit(PROFILE_LIST_MAX.rules + 1);
     return [
       // Each list is the newest PROFILE_LIST_MAX of its kind, so the import on another machine
       // takes what this one publishes; automatic (promoted) rules are the first to stay behind.
       await tx.select({ address: contacts.address, name: contacts.name, source: contacts.source })
         .from(contacts).where(eq(contacts.accountId, accountId))
         .orderBy(desc(contacts.createdAt), desc(contacts.id)).limit(PROFILE_LIST_MAX.screener + 1),
-      await tx.select({
-        kind: rulesTbl.kind, match: rulesTbl.match, destination: rulesTbl.destination,
-        priority: rulesTbl.priority, enabled: rulesTbl.enabled, provenance: rulesTbl.provenance,
-        subjectContains: rulesTbl.subjectContains, bodyContains: rulesTbl.bodyContains,
-        personDecidedAt: rulesTbl.personDecidedAt, updatedAt: rulesTbl.updatedAt,
-      }).from(rulesTbl).where(eq(rulesTbl.accountId, accountId))
-        .orderBy(sql`${rulesTbl.provenance} = 'promoted'`, desc(rulesTbl.createdAt), desc(rulesTbl.id))
-        .limit(PROFILE_LIST_MAX.rules + 1),
+      ruleRows,
       await tx.select({ kind: notifyRulesTbl.kind, target: notifyRulesTbl.target })
         .from(notifyRulesTbl).where(eq(notifyRulesTbl.accountId, accountId))
         .orderBy(desc(notifyRulesTbl.createdAt), desc(notifyRulesTbl.id)).limit(PROFILE_LIST_MAX.notifyRules + 1),
@@ -143,6 +144,7 @@ export async function serializeOrganizerProfileCounted(
       // nowhere else. The copy being replaced is never its source: an organizer that does not know the
       // key writes a copy without it, and the row is what states it again.
       await readPreferences(tx as unknown as Tx, accountId),
+      await rulesTheActWrote(tx as unknown as Tx, accountId, ruleRows.slice(0, PROFILE_LIST_MAX.rules)),
     ] as const;
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
@@ -169,6 +171,8 @@ export async function serializeOrganizerProfileCounted(
       ...(r.subjectContains === null ? {} : { subjectContains: r.subjectContains }),
       ...(r.bodyContains === null ? {} : { bodyContains: r.bodyContains }),
       ...(r.personDecidedAt === null ? {} : { personDecidedAt: r.personDecidedAt.toISOString() }),
+      ...(automaticRules.has(r.id) || (r.personDecidedAt === null && r.destination === "ohmail/Quarantine")
+        ? { byOhmail: automaticRules.has(r.id) } : {}),
       // The rule's age travels outside the fingerprint, so the import on another install keeps it.
       updatedAt: r.updatedAt.toISOString(),
     })),
@@ -506,7 +510,21 @@ export function importRefusalFor(fresh: ProfileReadResult, fingerprint: string):
   if (fresh.state === "none") return "gone";
   if (fresh.state === "unreadable") return "unreadable";
   if (oversizedProfileList(fresh.doc)) return "too_large";
-  return namesCopy(fingerprint, profileCopyKey(fresh.doc, fresh.installId)) ? null : "changed";
+  return namesProfileCopy(fingerprint, fresh.doc, fresh.installId) ? null : "changed";
+}
+
+/** Locate an offered copy by the marker's writer and second. The body must still match the key. */
+export function profileOfferLocator(marker: ProfileFoundMarker | null, fingerprint: string): ProfileLocator | undefined {
+  if (marker?.state !== "found" || marker.fingerprint === null
+    || typeof marker.installId !== "string" || typeof marker.updatedAt !== "string") return undefined;
+  const at = Date.parse(marker.updatedAt);
+  if (!Number.isFinite(at)) return undefined;
+  const suffix = marker.fingerprint.indexOf("~");
+  // A newer organizer can have recorded the same copy under its marked key.
+  if (marker.fingerprint !== fingerprint && (suffix < 0 || !fingerprint.endsWith(marker.fingerprint.slice(suffix)))) {
+    return undefined;
+  }
+  return { installId: marker.installId, second: Math.floor(at / 1000), fingerprint };
 }
 
 /**
@@ -582,7 +600,8 @@ export async function applyOrganizerProfile(
     id: rulesTbl.id, kind: rulesTbl.kind, match: rulesTbl.match, destination: rulesTbl.destination,
     priority: rulesTbl.priority, enabled: rulesTbl.enabled, provenance: rulesTbl.provenance,
     subjectContains: rulesTbl.subjectContains, bodyContains: rulesTbl.bodyContains,
-    personDecidedAt: rulesTbl.personDecidedAt, updatedAt: rulesTbl.updatedAt, createdAt: rulesTbl.createdAt,
+    personDecidedAt: rulesTbl.personDecidedAt, byOhmail: rulesTbl.byOhmail,
+    updatedAt: rulesTbl.updatedAt, createdAt: rulesTbl.createdAt,
   }).from(rulesTbl).where(eq(rulesTbl.accountId, o.accountId)).orderBy(asc(rulesTbl.createdAt), asc(rulesTbl.id));
   const localByKey = new Map<string, typeof localRules>();
   for (const row of localRules) {
@@ -603,16 +622,19 @@ export async function applyOrganizerProfile(
       const want = docRows[i];
       const have = localRows[i];
       if (want && have) {
-        // The person's stamp: written when it arrives, never cleared once held.
-        const stamp = have.personDecidedAt ?? want.personDecidedAt;
+        // A person's stamp applies to the destination they chose.
+        const keptStamp = canonicalDestination(have.destination) === canonicalDestination(want.destination)
+          ? have.personDecidedAt : null;
+        const stamp = keptStamp ?? want.personDecidedAt;
+        const byOhmail = stamp === null ? want.byOhmail : null;
         const same = have.destination === want.destination && have.priority === want.priority
-          && have.enabled === want.enabled && have.provenance === want.provenance
+          && have.enabled === want.enabled && have.provenance === want.provenance && have.byOhmail === byOhmail
           && (stamp === null) === (have.personDecidedAt === null);
         if (same) continue; // already the document's row — no write, no change row
-        if (screensOut(want)) screenOuts.push(want);
+        if (screensOut(want)) screenOuts.push({ ...want, byOhmail });
         await tx.update(rulesTbl).set({
           destination: want.destination, priority: want.priority,
-          enabled: want.enabled, provenance: want.provenance, personDecidedAt: stamp, updatedAt: ageOf(want),
+          enabled: want.enabled, provenance: want.provenance, personDecidedAt: stamp, byOhmail, updatedAt: ageOf(want),
           // Deliberately NOT re-requesting the retroactive pass: an import restores
           // configuration; the travelling mailbox's mail was filed by its previous
           // organizer, and a confirm click must not become a bulk re-filing.
@@ -629,6 +651,7 @@ export async function applyOrganizerProfile(
           priority: want.priority, enabled: want.enabled, provenance: want.provenance,
           subjectContains: want.subjectContains, bodyContains: want.bodyContains,
           personDecidedAt: decided ? o.now : want.personDecidedAt,
+          byOhmail: decided ? null : want.byOhmail,
           updatedAt: ageOf(want),
           retroRequestedAt: null,
         }).returning({ id: rulesTbl.id });
@@ -671,7 +694,7 @@ export async function applyOrganizerProfile(
   for (const r of screenOuts) {
     const moved = await rerouteOwnHeldBag(tx, {
       accountId: o.accountId, kind: r.kind as "sender" | "domain", match: r.match,
-      appliedFolder: r.destination, now,
+      appliedFolder: r.destination, now, automatic: r.byOhmail === true,
     });
     if (moved.lastSeq !== null) rerouteSeq = moved.lastSeq;
   }

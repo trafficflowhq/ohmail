@@ -1,11 +1,11 @@
-import type { MailboxProfileEntity, RuleEntity as RuleDTO } from "@ohmail/wire";
+import type { Folder, MailboxProfileEntity, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { canonicalDestination } from "@trafficflow/core/destinations";
-import { compareTwins, effectForDestination } from "@trafficflow/core/rule-order";
+import { compareTwins, effectForDestination, ruleMatchKey } from "@trafficflow/core/rule-order";
 import { mailboxProfiles } from "./consent-cutline.js";
 import type { AppliedRuleRequest, UnsettledRulePress } from "./engine.js";
 import { PROFILE_APPLIED_MAX } from "./profile-bound.js";
 import { heldRuleId, heldRuleKey, oneRowPerKey, ruleKeyOf } from "./rule-twins.js";
-import { rulesAsRun, rulesList } from "./selectors.js";
+import { rulesAsRun, rulesList, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 
 /**
@@ -183,4 +183,15 @@ function newestFirst(rows: RuleDTO[]): RuleDTO[] {
     if (ta !== tb) return tb - ta;
     return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
   });
+}
+
+/** Choosing News or Receipts on a held letter also decides future letters from that sender. */
+export function ruleForReleasedSender(
+  rows: readonly RuleDTO[], address: string, destination: Folder, messageId: string,
+) {
+  if (destination !== "ohmail/News" && destination !== "ohmail/Receipts") return null;
+  const match = senderKey(address);
+  if (rows.some(r => r.enabled && r.kind === "sender" && ruleMatchKey(r.match) === match
+    && !r.subjectContains?.trim() && !r.bodyContains?.trim() && r.destination === destination)) return null;
+  return { kind: "rule_create", ruleKind: "sender", match, destination, applyRetro: false, screenerMessageId: messageId } as const;
 }

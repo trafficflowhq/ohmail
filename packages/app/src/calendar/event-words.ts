@@ -27,6 +27,16 @@ export function elapsedWords(minutes: number, locale: string) {
   );
 }
 
+export function elapsedShortWords(minutes: number, locale: string, t: Text) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours)
+    return new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "short" }).format(
+      rest,
+    );
+  return rest ? t("freeHoursMinutes", { hours, minutes: rest }) : t("freeHours", { hours });
+}
+
 export function draftWhen(draft: EventDraft, locale: string): string {
   const date = dayShort(draft.day, locale);
   if (draft.allDay) return date;

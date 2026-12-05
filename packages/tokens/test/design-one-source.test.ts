@@ -28,7 +28,9 @@ const OLD = [
 
 /** What in `text` is a value written down: a declared custom property, a colour, a length, a time. */
 function valuesIn(text: string): string[] {
-  const found = text.match(/--[a-z][a-z0-9-]*\s*:|#[0-9a-f]{3,8}\b|\b(?:oklch|oklab|rgba?|hsla?)\(|(?<![\w.-])\d*\.?\d+(?:px|r?em|ms|s)\b/gi);
+  const found = text.match(
+    /--[a-z][a-z0-9-]*\s*:|#[0-9a-f]{3,8}\b|\b(?:oklch|oklab|rgba?|hsla?)\(|(?<![\w.-])\d*\.?\d+(?:px|r?em|ms|s)\b/gi,
+  );
   return found ?? [];
 }
 
@@ -71,10 +73,23 @@ describe("the design's values are written once", () => {
 
   it("and every token one of them reads is a token of the source", () => {
     const { tokens, motion } = readSource();
-    const named = new Set([tokens.faces.paper.light, tokens.calendar.paper.light, motion.slick, motion.calendar.slick].flatMap(Object.keys));
+    const named = new Set(
+      [tokens.faces.paper.light, tokens.calendar.paper.light, motion.slick, motion.calendar.slick].flatMap(
+        Object.keys,
+      ),
+    );
     const reads = files
-      .filter((file) => !WRITTEN_ONCE.includes(file) && !OLD.includes(file) && file !== "packages/tokens/src/index.ts")
-      .flatMap((file) => [...readFileSync(join(root, file), "utf8").matchAll(/var\(\s*--([a-z0-9-]+)|["'`]--([a-z][a-z0-9-]*[a-z0-9])["'`]/g)].map((m) => `${file}: ${m[1] ?? m[2]}`));
+      .filter(
+        (file) =>
+          !WRITTEN_ONCE.includes(file) && !OLD.includes(file) && file !== "packages/tokens/src/index.ts",
+      )
+      .flatMap((file) =>
+        [
+          ...readFileSync(join(root, file), "utf8").matchAll(
+            /var\(\s*--([a-z0-9-]+)|["'`]--([a-z][a-z0-9-]*[a-z0-9])["'`]/g,
+          ),
+        ].map((m) => `${file}: ${m[1] ?? m[2]}`),
+      );
     expect(reads.length).toBeGreaterThan(3);
     expect(reads.filter((read) => !named.has(read.split(": ")[1]) && !read.endsWith(": m-time"))).toEqual([]);
   });
@@ -95,7 +110,12 @@ const SHEET_LOOKS = ["packages/letter-body/src/message-body-sheet.css"];
 /** The looks a token is asked in: each face in each scheme. */
 const LOOKS = ["paper", "mono"].flatMap((face) => ["light", "dark"].map((scheme) => ({ face, scheme })));
 type Look = (typeof LOOKS)[number];
-interface Read { file: string; name: string; fallback: boolean; looks: Look[] }
+interface Read {
+  file: string;
+  name: string;
+  fallback: boolean;
+  looks: Look[];
+}
 
 /** A selector list cut at its own commas, not those inside a `:is(…)` or `:not(…)`. */
 function selectorParts(list: string): string[] {
@@ -133,7 +153,8 @@ function readsOf(file: string, sheet: string): Read[] {
   let from = 0;
   const collect = (text: string) => {
     const looks = open.reduce((all, held) => all.filter((look) => held.includes(look)), LOOKS);
-    for (const m of text.matchAll(/var\(\s*--([\w-]+)\s*(,)?/g)) out.push({ file, name: m[1]!, fallback: m[2] !== undefined, looks });
+    for (const m of text.matchAll(/var\(\s*--([\w-]+)\s*(,)?/g))
+      out.push({ file, name: m[1]!, fallback: m[2] !== undefined, looks });
   };
   for (let i = 0; i < sheet.length; i += 1) {
     if (sheet[i] === "{") {
@@ -154,8 +175,21 @@ function readsOf(file: string, sheet: string): Read[] {
 describe("the kit's stylesheets read the design's tokens", () => {
   const { tokens, motion } = readSource();
   const blocks = blocksOf(tokens);
-  const inLook = new Map(LOOKS.map((look) => [look, new Set(Object.entries(cascade(blocks, look)).filter(([, v]) => v !== "initial").map(([name]) => name))]));
-  const moving = new Set([...Object.keys(motion.slick), ...Object.keys(motion.calendar?.slick ?? {}), "m-time"]);
+  const inLook = new Map(
+    LOOKS.map((look) => [
+      look,
+      new Set(
+        Object.entries(cascade(blocks, look))
+          .filter(([, v]) => v !== "initial")
+          .map(([name]) => name),
+      ),
+    ]),
+  );
+  const moving = new Set([
+    ...Object.keys(motion.slick),
+    ...Object.keys(motion.calendar?.slick ?? {}),
+    "m-time",
+  ]);
   const design = new Set([...blocks.flatMap((block) => Object.keys(block.decls)), ...moving]);
   const files = [...KIT.flatMap((dir) => walk(join(root, dir))), ...SHEET_LOOKS];
   const sheets = files.filter((file) => file.endsWith(".css"));
@@ -163,8 +197,16 @@ describe("the kit's stylesheets read the design's tokens", () => {
   /* What the kit sets itself: a property one of its stylesheets declares, or one its code names whole in a string. */
   const own = new Set([
     ...sheets.flatMap((file) => [...text(file).matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]!)),
-    ...files.filter((file) => /\.(tsx?|mjs)$/.test(file)).flatMap((file) => [...readFileSync(join(root, file), "utf8").matchAll(/["'`]--([\w-]+)["'`]/g)].map((m) => m[1]!)),
+    ...files
+      .filter((file) => /\.(tsx?|mjs)$/.test(file))
+      .flatMap((file) =>
+        [...readFileSync(join(root, file), "utf8").matchAll(/["'`]--([\w-]+)["'`]/g)].map((m) => m[1]!),
+      ),
   ]);
+  // The compose dock measures its actual height and hands it to the sheet.
+  const dock = readFileSync(join(root, "packages/app/src/write/dock/use-dock.ts"), "utf8");
+  const dockHeight = /\.style\.setProperty\("--(oh-sheet-dock-h)",/.exec(dock)?.[1];
+  if (dockHeight) own.add(dockHeight);
   const reads = sheets.flatMap((file) => readsOf(file, text(file)));
 
   it("reads something: the walk found the kit's stylesheets and their reads of the design", () => {
@@ -173,13 +215,23 @@ describe("the kit's stylesheets read the design's tokens", () => {
   });
 
   it("every name a kit stylesheet reads is a token of the source or a property the kit sets itself", () => {
-    expect(reads.filter((read) => !design.has(read.name) && !own.has(read.name)).map((read) => `${read.file}: --${read.name}`)).toEqual([]);
+    expect(
+      reads
+        .filter((read) => !design.has(read.name) && !own.has(read.name))
+        .map((read) => `${read.file}: --${read.name}`),
+    ).toEqual([]);
   });
 
   it("a token read without a fallback is defined in every look its rule applies to: paper and mono, light and dark", () => {
     const missing = reads
-      .filter((read) => !read.fallback && design.has(read.name) && !moving.has(read.name) && !own.has(read.name))
-      .flatMap((read) => read.looks.filter((look) => !inLook.get(look)!.has(read.name)).map((look) => `${read.file}: --${read.name} in ${look.face} ${look.scheme}`));
+      .filter(
+        (read) => !read.fallback && design.has(read.name) && !moving.has(read.name) && !own.has(read.name),
+      )
+      .flatMap((read) =>
+        read.looks
+          .filter((look) => !inLook.get(look)!.has(read.name))
+          .map((look) => `${read.file}: --${read.name} in ${look.face} ${look.scheme}`),
+      );
     expect(missing).toEqual([]);
   });
 
@@ -187,7 +239,10 @@ describe("the kit's stylesheets read the design's tokens", () => {
     const [paperOnly, both, darkMono, fallback] = [
       readsOf("x.css", ':root[data-face="paper"] .a { color: var(--sheet); }'),
       readsOf("x.css", '@layer kit { .a, :root[data-face="paper"] .b { color: var(--sheet); } }'),
-      readsOf("x.css", ':root[data-face="mono"] { .a:not([data-face="paper"]) { :root[data-scheme="dark"] & { color: var(--sheet); } } }'),
+      readsOf(
+        "x.css",
+        ':root[data-face="mono"] { .a:not([data-face="paper"]) { :root[data-scheme="dark"] & { color: var(--sheet); } } }',
+      ),
       readsOf("x.css", ".a { bottom: var(--foot, 0px); }"),
     ];
     expect(paperOnly[0]!.looks).toEqual(LOOKS.filter((look) => look.face === "paper"));

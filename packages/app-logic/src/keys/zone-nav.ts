@@ -260,7 +260,7 @@ export function ZoneCursor(): null {
 
 /** Focusable rail rows, in visual order. Collapsed groups are skipped by focus refusal. */
 function railItems(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(`:is(${RAIL()}) button:not([disabled])`)];
+  return Array.from(document.querySelectorAll<HTMLElement>(`:is(${RAIL()}) button:not([disabled])`));
 }
 
 function tryFocus(el: HTMLElement | null | undefined): boolean {
@@ -284,8 +284,9 @@ function focusRailWhenOpen(tries = 12): void {
     const open = queryVisible<HTMLElement>(RAIL_UP());
     if (open) {
       if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()))) return;
-      for (const el of open.querySelectorAll<HTMLElement>("button:not([disabled])")) {
-        if (tryFocus(el)) return;
+      const buttons = open.querySelectorAll<HTMLElement>("button:not([disabled])");
+      for (let index = 0; index < buttons.length; index++) {
+        if (tryFocus(buttons[index])) return;
       }
       return;
     }

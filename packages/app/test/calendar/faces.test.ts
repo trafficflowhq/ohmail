@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { faceOf } from "../../src/calendar/faces.js";
+import { previewOfDraft, startDraft } from "../../src/calendar/event-draft.js";
 import { calendarRecord, connectionRecord, UPDATED, ZURICH } from "../calsetup/world.js";
 
 describe("calendar event faces", () => {
+  it("keeps the draft chip key when it becomes the queued event", () => {
+    const face = previewOfDraft(
+      {
+        ...startDraft("2026-12-03", 600),
+        title: "Morning meeting",
+        from: "10:00",
+        to: "11:00",
+        zone: ZURICH,
+      },
+      calendarRecord(),
+      ZURICH,
+      "New event",
+      "neutral",
+      "event-123",
+    );
+    expect(face?.id).toBe("event-123");
+    expect(face?.recordId).toBe("event-123");
+  });
+
   it("keeps a newly created CalDAV event movable while its write is pending", () => {
     const record = {
       id: "new-event",

@@ -27,7 +27,7 @@ export async function unavailableDraftQuoteSources(
   const live = await dialect(tx).forUpdate(tx.select({ id: messages.id }).from(messages)
     .innerJoin(mailboxes, and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, messages.mailboxId)))
     .where(and(eq(messages.accountId, accountId), inArray(messages.id, ids), isNull(mailboxes.erasedAt)))
-    .orderBy(messages.id), { mode: "key share" });
+    .orderBy(mailboxes.id, messages.id), { mode: "key share" });
   const kept = new Set(live.map(({ id }) => id));
   return ids.filter((id) => !kept.has(id)).map((id) => ({ id, sender: "", text: "" }));
 }

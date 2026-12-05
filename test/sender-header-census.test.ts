@@ -204,6 +204,10 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["inReplyTo", "references"], classes: ["display"],
     why: "an invitation's answer carries the outgoing chain `send-service.ts` wrote from the parent WE hold, or none when an id is no plain token; it groups nothing",
   },
+  "packages/services/src/drafting-service.ts": {
+    terms: ["messageIdHeader"], classes: ["threading-corroborated"],
+    why: "the draft's thread context consults the auto-reply record and requires a copy in the account's Sent folder",
+  },
   "packages/services/src/away-responder-pass.ts": {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],
     why: "the reply's own outgoing headers, plus RFC 3834 loop markers read off the incoming message",
@@ -297,6 +301,14 @@ const CLASSIFIED: Record<string, Row> = {
   },
 
   // ── the client engine ─────────────────────────────────────────────────────────────────
+  "packages/client-engine/src/index.ts": {
+    terms: ["messageIdKey"], classes: ["display"],
+    why: "re-exports the normalizer without using it to compare rows",
+  },
+  "packages/client-engine/src/reply-reader.ts": {
+    terms: ["messageIdHeader", "messageIdKey"], classes: ["threading-corroborated"],
+    why: "the selected reply follows a copy in its own account and mailbox's Sent folder",
+  },
   "packages/client-engine/src/selectors.ts": {
     terms: ["messageIdHeader", "messageIdKey"], classes: ["threading-corroborated"],
     why: "`twinKeyOf` asks `mayGroupByMessageId`, so only our own outbound copies collapse",
@@ -382,7 +394,9 @@ const RULE_NAMES = [
  */
 const CALL_SITES: Record<string, Record<string, number>> = {
   findThreadParent: { "packages/core/src/threading.ts#resolveThread": 1 },
-  findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 1 },
+  // The import's fingerprint upgrade checks the full legacy identity and requires one match
+  // with the same provider-reported size and receive time. The other lookup joins Sent copies.
+  findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 2 },
   citesOwnWriting: { "packages/core/src/pipeline.ts#planFromRaw": 1 },
   messagesCitingOwnWriting: {
     "packages/organizer/src/screener-correspondent-retro.ts#release": 1,

@@ -857,6 +857,7 @@ const model = {
   notSpamToWaiting: nothing,
   askAgain: nothing,
   notSpamToOhbox: nothing,
+  notSpamToPlace: nothing,
   deleteSpam: nothing,
   refused: () => false,
   flush: nothing,

@@ -18,6 +18,7 @@
  * verifies with backoff before showing the warm mirror. A throttled token-holder is served `app` without
  * a probe with the marker. `?demo=1` is answered before the cookie.
  */
+import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
 import { isDemoBuild, isDemoRequested } from "./demo-mode";
 
@@ -66,10 +67,8 @@ export const RESUME_COOKIE = "tf_resume";
  * language, so Accept-Language never changes an existing account's language before its own preference is read.
  */
 export function claimsSession(cookie: string | null | undefined): boolean {
-  return (cookie ?? "").split(";").some((part) => {
-    const name = part.trim().split("=", 1)[0];
-    return name === SESSION_COOKIE || name === RESUME_COOKIE;
-  });
+  if (!cookie) return false;
+  return cookieFromJar(cookie, SESSION_COOKIE) !== null || cookieFromJar(cookie, RESUME_COOKIE) !== null;
 }
 
 /**

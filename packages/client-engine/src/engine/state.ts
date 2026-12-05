@@ -22,7 +22,7 @@ import { CALENDAR_ONLY_TYPES, NAMED_FEED_KINDS, OUTBOX_ABANDONED_TYPE } from "..
 import type { AttachmentItem, AttachmentsOutcome } from "./attachment-items.js";
 import type { KeptAsNewDraft, MutationResult, PendingMutation } from "./mutation-views.js";
 import {
-  defaultEngineLocks, DRAIN_REQUEST_CEILING_MS, type EngineLocks, type EngineOptions, OUTBOX_HOLD_CEILING_MS,
+  defaultEngineLocks, DRAIN_REQUEST_CEILING_MS, type EngineLocks, type EngineOptions, type EngineWakeScheduler, OUTBOX_HOLD_CEILING_MS,
   OUTBOX_MUTATE_DEADLINE_MS, OUTBOX_REPLAY_DEADLINE_MS,
 } from "./options.js";
 import {
@@ -48,6 +48,7 @@ export abstract class EngineState {
   protected readonly syncLimit: number | undefined;
   protected readonly now: () => Date;
   protected readonly scheduleSentReplyCheck: NonNullable<EngineOptions["scheduleSentReplyCheck"]>;
+  protected readonly scheduleBurstNotify: EngineWakeScheduler;
   protected readonly uuid: () => string;
   /** See {@link EngineOptions.locks}. */
   protected readonly locks: EngineLocks | null;
@@ -276,6 +277,7 @@ export abstract class EngineState {
   }
   /** Bumped whenever {@link refusedLocally} changes, so the snapshot below cannot serve a stale row. */
   protected localRefusalRev = 0;
+  protected readonly retainRefusedLetterChanges: boolean;
   /** {@link EngineOptions.outboxAutoReplay}, resolved once. */
   protected readonly autoReplayOn: boolean;
   /** {@link EngineOptions.outboxTransportIsUnreachable}, resolved once. */
@@ -634,7 +636,7 @@ export abstract class EngineState {
   /** In-flight calendar passes by message id — single-flight, see {@link OhmailEngine.loadCalendarTexts}. */
   protected readonly calendarTextRequests = new Map<string, Promise<void>>();
 
-  constructor(opts: EngineOptions, scheduleSentReplyCheck: NonNullable<EngineOptions["scheduleSentReplyCheck"]>) {
+  constructor(opts: EngineOptions, scheduleWake: EngineWakeScheduler) {
     this.adapter = opts.adapter;
     this.calendarOnly = opts.calendarOnly === true;
     this.inlineImageUrls = opts.inlineImageUrls === "object" ? "object" : "data";
@@ -697,11 +699,13 @@ export abstract class EngineState {
       positive(opts.outboxHoldCeilingMs, OUTBOX_HOLD_CEILING_MS), this.replayDeadlineMs, this.mutateDeadlineMs,
     );
     this.drainCeilingMs = positive(opts.drainRequestCeilingMs, DRAIN_REQUEST_CEILING_MS);
+    this.retainRefusedLetterChanges = opts.retainRefusedLetterChanges === true;
     this.autoReplayOn = !this.calendarOnly && opts.outboxAutoReplay !== false;
     this.transportIsUnreachable = opts.outboxTransportIsUnreachable === true;
     this.withdrawUnsupported = opts.onWithdrawUnsupported ?? null;
     this.now = opts.now ?? (() => new Date());
-    this.scheduleSentReplyCheck = scheduleSentReplyCheck;
+    this.scheduleSentReplyCheck = opts.scheduleSentReplyCheck ?? scheduleWake;
+    this.scheduleBurstNotify = opts.scheduleBurstNotify ?? scheduleWake;
     this.bootedAt = this.now().getTime();
     this.uuid = opts.uuid ?? (() => crypto.randomUUID());
     this.locks = opts.locks === undefined ? defaultEngineLocks() : opts.locks;

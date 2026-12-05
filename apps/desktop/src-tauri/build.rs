@@ -95,6 +95,7 @@ const WINDOW_COMMANDS: &[&str] = &[
     // the take's token. The shell saw the drop itself; no command names a path.
     "dropped_files_take",
     "dropped_file_chunk",
+    "calendar_file_claim",
     // HOST MODE — publishing the engine's loopback door to the user's OWN tailnet, driven
     // entirely through this shell's commands (`src/host.rs` carries the reasoning). The window
     // reads a typed state, probes the tailnet, arms and disarms (the serve invocation is

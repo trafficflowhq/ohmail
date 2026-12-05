@@ -9,6 +9,13 @@ import { act, message, mountShell, NOW, press, storeWith, stubDom, unmountAll, w
 import { mountSeat, unmountSeat } from "../_ohbox-1-seat.js";
 import { typeInto } from "../fixtures/rich-editor-driver";
 
+/** While the writer has a card it says Sent; after reload the reader still reports the held copy. */
+const saysCopyIsPending = (pane: HTMLElement): boolean =>
+  [...pane.querySelectorAll('[role="status"]')].some((status) =>
+    status.textContent?.trim() === "Sending…" ||
+    (status.closest('[data-outgoing="sent"]') !== null && status.textContent?.trim().startsWith("Sent ·") === true),
+  );
+
 beforeEach(() => {
   stubDom();
   localStorage.clear();
@@ -78,7 +85,8 @@ it("labels an older search result with the Place filter that finds it", async ()
 it("holds the Search reader filing controls after the reply it sent is confirmed", async () => {
   const source = message("source", { subject: "Kiln delivery", threadId: "shared", unread: false });
   const s = await mountShell("#/search/m/source?q=kiln", [source]);
-  const pane = within(await within(s.el).findByRole("region", { name: "Open message" }));
+  const reading = await within(s.el).findByRole("region", { name: "Open message" });
+  const pane = within(reading);
   await press(pane.getByRole("button", { name: "Reply" }), "Reply");
   const editor = await pane.findByRole("textbox", { name: "Reply body" });
   await act(async () => {
@@ -105,7 +113,7 @@ it("holds the Search reader filing controls after the reply it sent is confirmed
   const snapshot = {
     parkDisabled: park.disabled,
     laterDisabled: later.disabled,
-    sending: pane.queryByText("Sending…") !== null,
+    sending: saysCopyIsPending(reading),
   };
   await press(park, "Park");
   expect({
@@ -169,7 +177,8 @@ it("holds filing after replying from a News item with no conversation ID", async
   const source = message("workshop", { folder: "ohmail/News", subject: "Workshop notes", threadId: null, unread: false });
   const s = await mountShell("#/reads", [source]);
   const news = within(s.el).getByRole("region", { name: "News stream" });
-  const pane = within(news);
+  const reading = news;
+  const pane = within(reading);
   await press(pane.getByRole("heading", { name: "Workshop notes" }), "the News letter");
   await press(pane.getByRole("button", { name: "Reply" }), "Reply to the News letter");
   const editor = await pane.findByRole("textbox", { name: "Reply body" });
@@ -185,7 +194,7 @@ it("holds filing after replying from a News item with no conversation ID", async
   await waitFor(() => pane.queryByRole("textbox", { name: "Reply body" }) === null, "the reply editor closes", 32);
   expect({
     laterDisabled: pane.getByRole<HTMLButtonElement>("button", { name: "Later" }).disabled,
-    sending: pane.queryByText("Sending…") !== null,
+    sending: saysCopyIsPending(reading),
   }).toEqual({ laterDisabled: true, sending: true });
 }, 20_000);
 
@@ -193,7 +202,8 @@ it("keeps the sending Search reader held when it reloads before the mailbox copy
   const source = message("source", { subject: "Kiln delivery", threadId: "shared", unread: false });
   const address = "#/search/m/source?q=kiln";
   const before = await mountShell(address, [source]);
-  const pane = within(await within(before.el).findByRole("region", { name: "Open message" }));
+  const reading = await within(before.el).findByRole("region", { name: "Open message" });
+  const pane = within(reading);
   await press(pane.getByRole("button", { name: "Reply" }), "Reply");
   const editor = await pane.findByRole("textbox", { name: "Reply body" });
   await act(async () => { typeInto(editor, "The clay is ready."); });
@@ -202,7 +212,7 @@ it("keeps the sending Search reader held when it reloads before the mailbox copy
   Object.assign(before.sentCopy, { providerMessageId: "<confirmed-copy>" });
   await press(send, "Send");
   await waitFor(() => pane.queryByRole("textbox", { name: "Reply body" }) === null, "the editor closes", 32);
-  await waitFor(() => pane.queryByText("Sending…") !== null, "the sending reader is held", 32);
+  await waitFor(() => saysCopyIsPending(reading), "the sending reader is held", 32);
   expect(pane.getByRole<HTMLButtonElement>("button", { name: "Park" }).disabled).toBe(true);
   await act(async () => { await before.engine.syncOnce(); });
   const remote: SyncChange[] = [];
@@ -259,7 +269,8 @@ it.each(["t", "m"])("holds Park and Later when a conversation reply targets anot
     date: new Date(Date.parse(source.date!) + 1000).toISOString(),
   });
   const s = await mountShell(`#/ohbox/${scope}/source`, [source, latest]);
-  const pane = within(await within(s.el).findByRole("region", { name: "Open message" }));
+  const reading = await within(s.el).findByRole("region", { name: "Open message" });
+  const pane = within(reading);
   await press(pane.getByRole("button", { name: "Reply" }), "Reply");
   const editor = await pane.findByRole("textbox", { name: "Reply body" });
   await act(async () => {
@@ -286,7 +297,7 @@ it.each(["t", "m"])("holds Park and Later when a conversation reply targets anot
   const snapshot = {
     parkDisabled: park.disabled,
     laterDisabled: later.disabled,
-    sending: pane.queryByText("Sending…") !== null,
+    sending: saysCopyIsPending(reading),
   };
   expect(s.sent.find((m) => m.kind === "mail_send")).toMatchObject({ inReplyTo: latest.id });
   await press(park, "Park");

@@ -29,6 +29,8 @@ import {
 import { rowSubjectLine } from "./row-subject";
 import { MARK_HOLD_MS, ROW_MARK_STEP, STRIP_END, STRIP_FACE_IN, STRIP_HIT_SLOP, STRIP_MORE, STRIP_SLOT, STRIP_START, marksShown, slotOf, type RailItem } from "./reader-marks";
 import { MARK_RING, MarkRing, MarkSheet, MarkSquare, ringRest, rowSquareRadius, useMarkHold, useSquaresWindow } from "./MarkSquare";
+import { letterChanges } from "./item-change";
+import { ItemChangeNotice } from "./ItemChangeNotice";
 
 /** The open conversation's squares on its row: the reader's, its ring, and a press on one. */
 export interface RowStripFacts {
@@ -74,6 +76,7 @@ export function MailRow({
 }) {
   const t = useTheme();
   const w = useWorld();
+  const changes = letterChanges(w, m.memberIds ?? [m.id]);
   const seen = !m.unread;
   const ohboxPaper = ohbox && t.mail === true;
   const mailbox = ohboxPaper ? undefined : m.mailboxLabel;
@@ -298,12 +301,13 @@ export function MailRow({
               : null}
           </View>
         ) : null}
+
         {readInFull}
       </View>
     </TapRow>
   );
   /* The strip stands under the row's press target, never inside it: its squares are presses of their own. */
-  const row = receiptPaper ? (
+  const body = receiptPaper ? (
     <View>
       {receiptHead}
       {tap}
@@ -318,6 +322,8 @@ export function MailRow({
       </View>
     </View>
   ) : tap;
+
+  const row = changes.length ? <View>{body}{changes.map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}</View> : body;
 
   if (swipe !== true) return row;
 

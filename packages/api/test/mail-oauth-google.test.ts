@@ -3,6 +3,7 @@ import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { calConnections, mailboxes, mailboxCredentials, type AccessVerdict, type Db, type EntitlementsPort } from "@trafficflow/db";
 import { authEvents, mailboxOauthCeremonies } from "@trafficflow/db/cloud";
 import { revokeGoogleToken, type FetchLike } from "@trafficflow/core";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { and, eq } from "drizzle-orm";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 
@@ -185,7 +186,7 @@ describe("POST /mail/oauth/google/complete", () => {
       smtp: { host: "smtp.gmail.com", port: 465, secure: true },
     });
     expect(cred!.secretEnc).not.toContain("REFRESH-1");
-    expect(await w.deps.keyProvider.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("1//REFRESH-1");
+    expect(await decryptMailboxCredential(w.deps.keyProvider, { ...cred!, transport: "imap" })).toBe("1//REFRESH-1");
     const events = await w.db.select({ event: authEvents.event }).from(authEvents)
       .where(eq(authEvents.accountId, w.accountId));
     expect(events).toHaveLength(1);

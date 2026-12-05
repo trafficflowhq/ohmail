@@ -12,6 +12,8 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { STORED_KEYS } from "../packages/client-engine/src/stored-keys.js";
+import { composeWindowFilesChannel } from "../packages/app-logic/src/writing/compose-window-files.js";
+import { newEventDraftKey } from "../packages/app/src/calendar/new-event-draft.js";
 import { routingIntentsKey } from "@ohmail/client-engine";
 import { unsubscribeSeenKey } from "@ohmail/app-logic/screener";
 import { composeDraftKey, composeRowKey, composeSessionKey } from "@ohmail/app-logic/writing/compose";
@@ -26,7 +28,7 @@ import { readingAlongKey } from "@ohmail/app-logic/reading/reading-along";
 import { toldDevicesKey } from "@ohmail/app-logic/notices/use-notices";
 import { bootCacheKey } from "@ohmail/app-logic/session/boot-cache";
 import { CONSENT_BOOT_SCOPE } from "@ohmail/app-logic/consent/consent-state";
-import { foldersOpenedKey, mailOriginalKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { foldersOpenedKey, mailOriginalKey, organizingNoticeKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { imageQualityKeyFor } from "@ohmail/app-logic/write/image-quality";
 import { seedNotNowKey } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { pileNoteNotNowKey } from "@ohmail/app-logic/lists/pile-note";
@@ -45,6 +47,8 @@ const BUILDERS: Record<string, (scope: Scope) => string> = {
   compose: (s) => composeDraftKey(s),
   composeSession: (s) => composeSessionKey(s),
   composeRow: (s) => composeRowKey(s),
+  composeFiles: (s) => composeWindowFilesChannel(s, "editor-1"),
+  newEventDraft: newEventDraftKey,
   reply: (s) => replyDraftKey("m-1", s),
   replyMeta: (s) => replyMetaKey("m-1", s),
   sendLocks: (s) => sendLocksKey(s),
@@ -67,6 +71,7 @@ const BUILDERS: Record<string, (scope: Scope) => string> = {
 
 /** The families that exist only for an identified account. */
 const KEPT_FOR_SOMEBODY: Record<string, (scope: string) => string> = {
+  organizingNoticePutOff: organizingNoticeKey,
   newsScreeningPutOff: (s) => pileNoteNotNowKey("news", s),
   receiptsScreeningPutOff: (s) => pileNoteNotNowKey("receipts", s),
   consentCache: (s) => bootCacheKey(CONSENT_BOOT_SCOPE, s),

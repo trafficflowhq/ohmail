@@ -73,6 +73,8 @@ const SHELL_FRAMES: readonly string[] = [
   `${GROUND_DIR}/boot-setup.ts`, `${GROUND_DIR}/boot-visit.ts`, `${GROUND_DIR}/boot-wake.ts`,
   `${GROUND_DIR}/door-inputs.ts`, `${GROUND_DIR}/first-run-owed.ts`, `${GROUND_DIR}/send-notices.ts`,
   `${GROUND_DIR}/update-notice.ts`, `${GROUND_DIR}/writing-inputs.ts`,
+  /* WritingMount places the sent letter in the Ohbox. */
+  `${GROUND_DIR}/use-sent-letter.ts`,
   /* The list "Show them" opens, which `MailNotices` draws, and its `useQueued`. */
   `${GROUND_DIR}/UnsavedList.tsx`,
   /* The list of the letters that ask before they go, and the notice `MailNotices` feeds for it. */

@@ -18,6 +18,13 @@ export type AddressSearchDirection = "any" | "from" | "to";
 export type SearchFilterParam =
   "folder" | "sender" | "to" | "party" | "unread" | "hasAttachments" | "dateFrom" | "dateTo";
 
+export interface SearchSender {
+  address: string;
+  name: string;
+  count: number;
+  lastAt: number;
+}
+
 export interface SearchPlaceCount {
   /** The full path passed back to the folder filter. */
   folder: string;
@@ -29,6 +36,8 @@ export interface SearchPlacesResult {
 }
 
 export interface SearchResult {
+  /** Present for a sender-only summary, including an empty directory. */
+  senders?: SearchSender[];
   items: MessageDTO[];
   /**
    * `null` when only the page was asked for (`parts: "page"`), and on a summary past its cap: the

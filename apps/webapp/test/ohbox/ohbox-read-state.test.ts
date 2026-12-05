@@ -1239,6 +1239,7 @@ describe("multi-select", () => {
       "Back to the list",
       "Close what is open",
       "Focus the menu",
+      "Keep as draft",
     ]);
     expect(escapes[0]!.disabled).toBe(true);
     expect(escapes[1]!.disabled).toBe(false);

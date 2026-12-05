@@ -1,29 +1,20 @@
 /** @vitest-environment jsdom */
 /**
- * The FACE half of the ThemeProvider (paper/mono, MONO-PLAN.md §3a): the resolution
- * order the provider promises — device pin, then adopted account face, then the Linux-device
- * detection, then paper — plus the `data-face` stamp contract (absent = paper) and the
+ * The FACE half of the ThemeProvider (paper/mono): the resolution
+ * order the provider promises — device pin, then adopted account face, then paper — plus the
+ * `data-face` stamp contract (absent = paper) and the
  * pre-paint init script executing the same order.
  *
  * Mutation-proven at authoring time: swapping the provider's `devicePin ?? accountFace`
- * resolution went red on the pin-beats-account case; dropping the `CrOS` exclusion from
- * `linuxDesktopDevice` went red on the ChromeOS case; removing the init script's account-
- * mirror read went red on the script suite.
+ * resolution went red on the pin-beats-account case;
+ * removing the init script's account-mirror read went red on the script suite.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, act } from "@testing-library/react";
-import {
-  ThemeProvider,
-  themeInitScript,
-  linuxDesktopDevice,
-  useTheme,
-  type FaceName,
-} from "@ohmail/ui";
+import { ThemeProvider, themeInitScript, useTheme, type FaceName } from "@ohmail/ui";
 import { jarDoor } from "./storage-door.js";
 
 const LINUX_UA = "Mozilla/5.0 (X" + "11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0";
-const CROS_UA = "Mozilla/5.0 (X" + "11; CrOS x86_64 14541.0.0) AppleWebKit/537.36";
-const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36";
 const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
 
 function stubPlatform(platform: string, ua: string) {
@@ -31,8 +22,7 @@ function stubPlatform(platform: string, ua: string) {
   Object.defineProperty(window.navigator, "userAgent", { value: ua, configurable: true });
 }
 
-let seen: { face: FaceName; facePreference: FaceName | null; accountFace: FaceName | null } | null =
-  null;
+let seen: { face: FaceName; facePreference: FaceName | null; accountFace: FaceName | null } | null = null;
 let controls: ReturnType<typeof useTheme> | null = null;
 
 function Probe() {
@@ -61,19 +51,6 @@ afterEach(() => {
   stubPlatform("", MAC_UA);
   seen = null;
   controls = null;
-});
-
-describe("linuxDesktopDevice", () => {
-  it("is true for a Linux desktop browser and false for Android/ChromeOS/mac", () => {
-    stubPlatform("Linux x86_64", LINUX_UA);
-    expect(linuxDesktopDevice()).toBe(true);
-    stubPlatform("Linux x86_64", CROS_UA);
-    expect(linuxDesktopDevice()).toBe(false);
-    stubPlatform("Linux armv8l", ANDROID_UA);
-    expect(linuxDesktopDevice()).toBe(false);
-    stubPlatform("MacIntel", MAC_UA);
-    expect(linuxDesktopDevice()).toBe(false);
-  });
 });
 
 describe("the axis is OPT-IN per host", () => {
@@ -105,18 +82,18 @@ describe("face resolution order", () => {
     expect(document.documentElement.dataset.face).toBeUndefined();
   });
 
-  it("a Linux device with no choice anywhere defaults to mono, device-only", () => {
+  it("a Linux device with no choice anywhere defaults to paper", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     mount();
-    expect(seen?.face).toBe("mono");
-    expect(document.documentElement.dataset.face).toBe("mono");
-    // detection is a default, not a choice — nothing is stored anywhere
+    expect(seen?.face).toBe("paper");
+    expect(document.documentElement.dataset.face).toBeUndefined();
+    // the default is not a choice — nothing is stored anywhere
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(seen?.facePreference).toBeNull();
     expect(seen?.accountFace).toBeNull();
   });
 
-  it("an explicit device pin beats the Linux detection", () => {
+  it("an explicit device pin beats the paper default", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     window.localStorage.setItem("ohmail.face", "paper");
     mount();
@@ -152,11 +129,12 @@ describe("face resolution order", () => {
   });
 
   it("keeps an explicit device choice across a reload with an account face", () => {
-    const renderFace = () => render(
-      <ThemeProvider faces preferAccountFace storage={jarDoor()}>
-        <Probe />
-      </ThemeProvider>,
-    );
+    const renderFace = () =>
+      render(
+        <ThemeProvider faces preferAccountFace storage={jarDoor()}>
+          <Probe />
+        </ThemeProvider>,
+      );
     window.localStorage.setItem("ohmail.face.account", "mono");
     const first = renderFace();
     expect(seen?.face).toBe("mono");
@@ -202,17 +180,17 @@ describe("themeInitScript's face half", () => {
     expect(document.documentElement.dataset.face).toBe("mono");
   });
 
-  it("falls back to the Linux detection, and paper stamps nothing", () => {
+  it("falls back to paper on every platform, and paper stamps nothing", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     run();
-    expect(document.documentElement.dataset.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBeUndefined();
     delete document.documentElement.dataset.face;
     stubPlatform("MacIntel", MAC_UA);
     run();
     expect(document.documentElement.dataset.face).toBeUndefined();
   });
 
-  it("an explicit paper pin on Linux stamps nothing — the prior choice wins over detection", () => {
+  it("an explicit paper pin on Linux stamps nothing", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     window.localStorage.setItem("ohmail.face", "paper");
     run();
@@ -225,16 +203,16 @@ describe("themeInitScript's face half", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
-  it("a BLOCKED storage jar still reaches the Linux detection — no paper flash on sandboxed contexts", () => {
-    // review-caught: with the reads and the detection in ONE try, a throwing getItem skipped
-    // the detection and the page flashed paper until hydration re-skinned it.
+  it("a BLOCKED storage jar keeps the paper default", () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     const original = window.localStorage.getItem.bind(window.localStorage);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window.localStorage as any).getItem = () => { throw new Error("blocked"); };
+    (window.localStorage as any).getItem = () => {
+      throw new Error("blocked");
+    };
     try {
       run();
-      expect(document.documentElement.dataset.face).toBe("mono");
+      expect(document.documentElement.dataset.face).toBeUndefined();
     } finally {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window.localStorage as any).getItem = original;

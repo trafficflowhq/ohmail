@@ -31,6 +31,8 @@ vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
   Linking: { openURL: async (url: string) => { scene.opened.push(url); } },
 }));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
+vi.mock("../src/calendar/calendar-native", () => ({ calendarNative: () => null, refreshWidgetViews: vi.fn() }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("expo-router", () => ({
   router: {
@@ -99,7 +101,6 @@ vi.mock("../src/ui/MailCalendarSwitch", () => ({ MailCalendarSwitch: () => h("bu
 vi.mock("../src/ui/MailPlaceDock", () => ({
   MailPlaceDock: (p: { children: ReactNode }) => h("div", { "data-dock": "" }, p.children),
 }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/ui/posture", () => ({
   usePosture: () => ({ sizeClass: "compact", heightClass: "full", panes: 1, split: "full", fold: "none", hinge: null }),
 }));

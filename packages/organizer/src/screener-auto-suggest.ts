@@ -3,23 +3,61 @@ import { drainScreenerLearning } from "./screener-learning.js";
 import { and, asc, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  folderState, messageInstances, messages,
-  resolveCutline, onServerPool, senderIsActiveSql, heldSenderKeysSql, heldArrivedInsideSql, senderIsDecidedSql, senderIsOwnSql, heldSortKey, type ResolvedCutline,
-  notGoneSql, readGoneMailboxIds,
-  screenerAttemptKey, storeScreenerSuggestion,
-  screenerSuggestedSenderExists, hasScreenerSuggestionForSender, screenerSuggestionExhausted,
-  screenerSuggestionRetryDue, recordScreenerSuggestionRetry,
-  readScreenerLearning, screenerLearningContext, learningSnapshotIsCurrent, screenerTopic, decisionCanBeApplied, readAccountSettings, readRequestEligibility, reverseCharge, suggestionConsentGate, ModelConsentWithdrawn,
-  type AccessPort, type AiUsageLine, type RefundObligationPort, type RefundObligationReason, type ReverseChargeFact, type SpendPort,
+  folderState,
+  messageInstances,
+  messages,
+  resolveCutline,
+  onServerPool,
+  senderIsActiveSql,
+  heldSenderKeysSql,
+  heldArrivedInsideSql,
+  senderIsDecidedSql,
+  senderIsOwnSql,
+  heldSortKey,
+  type ResolvedCutline,
+  notGoneSql,
+  readGoneMailboxIds,
+  screenerAttemptKey,
+  storeScreenerSuggestion,
+  screenerSuggestedSenderExists,
+  hasScreenerSuggestionForSender,
+  screenerSuggestionExhausted,
+  screenerSuggestionRetryDue,
+  recordScreenerSuggestionRetry,
+  readScreenerLearning,
+  screenerLearningContext,
+  learningSnapshotIsCurrent,
+  screenerTopic,
+  decisionCanBeApplied,
+  readAccountSettings,
+  readRequestEligibility,
+  reverseCharge,
+  suggestionConsentGate,
+  ModelConsentWithdrawn,
+  type AccessPort,
+  type AiUsageLine,
+  type RefundObligationPort,
+  type RefundObligationReason,
+  type ReverseChargeFact,
+  type SpendPort,
   type Tx,
 } from "@trafficflow/db";
 import { screenerUsageHook, type UsageHook } from "./ai-usage-line.js";
 import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
 import { correspondentsAmong } from "@trafficflow/core/adapters/drizzle-repo";
 import {
-  askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, capSuggestion, ModelDeclinedError, senderCheckAll, senderFacts,
+  askScreeningQuestion,
+  prepareScreeningQuestion,
+  sendScreeningQuestion,
+  screenerLearnedReason,
+  capSuggestion,
+  ModelDeclinedError,
+  senderCheckAll,
+  senderFacts,
   silentLogger,
-  type ClassifierPort, type Logger, type SenderSignals,
+  type ClassifierPort,
+  type Logger,
+  type SenderSignals,
 } from "@trafficflow/core/mail";
 
 /* SCREENER AUTO-SUGGEST — buy the model's advice about INCOMING held senders while the account's opt-in
@@ -90,22 +128,36 @@ const PROCESS_DECLINES = makeDeclineMemory();
  * with a gate and no store is a wiring fault (`refund-obligation-composition.test.ts` keeps the
  * hosted worker off it), named rather than passed over.
  */
-function sayAutoRefund(log: Logger, f: ReverseChargeFact, accountId: string, messageId: string, attempt: string): void {
+function sayAutoRefund(
+  log: Logger,
+  f: ReverseChargeFact,
+  accountId: string,
+  messageId: string,
+  attempt: string,
+): void {
   if (f.fact === "settle_failed") {
     log.warn("screener_auto_suggest_refund_settle_failed", {
-      accountId, messageId, attempt, err: f.err,
-      reason: "the refund settled and its debt could not be marked paid; the drain sends it again " +
+      accountId,
+      messageId,
+      attempt,
+      err: f.err,
+      reason:
+        "the refund settled and its debt could not be marked paid; the drain sends it again " +
         "under the same attempt, which the program reverses once",
     });
     return;
   }
   log.warn("screener_auto_suggest_refund_unrecorded", {
-    accountId, messageId, attempt, ...(f.fact === "unrecorded" ? { err: f.err } : {}),
-    reason: f.fact === "unrecorded"
-      ? "the refund obligation could not be written; the refund is still tried, and a lost " +
-        "release would leave this charge with nothing to reverse it"
-      : "a refund is owed and no obligation port was composed beside the gate, so a " +
-        "lost release would leave this charge with nothing to reverse it",
+    accountId,
+    messageId,
+    attempt,
+    ...(f.fact === "unrecorded" ? { err: f.err } : {}),
+    reason:
+      f.fact === "unrecorded"
+        ? "the refund obligation could not be written; the refund is still tried, and a lost " +
+          "release would leave this charge with nothing to reverse it"
+        : "a refund is owed and no obligation port was composed beside the gate, so a " +
+          "lost release would leave this charge with nothing to reverse it",
   });
 }
 
@@ -209,7 +261,11 @@ interface Candidate {
 }
 
 const EMPTY = (): ScreenerAutoSuggestResult => ({
-  ran: false, examined: 0, bought: 0, chargedAttempts: 0, capped: false,
+  ran: false,
+  examined: 0,
+  bought: 0,
+  chargedAttempts: 0,
+  capped: false,
 });
 
 /**
@@ -219,13 +275,16 @@ const EMPTY = (): ScreenerAutoSuggestResult => ({
  * with no worker, no lease and no network.
  */
 export async function screenerAutoSuggestPass(
-  db: Tx, deps: ScreenerAutoSuggestDeps,
+  db: Tx,
+  deps: ScreenerAutoSuggestDeps,
 ): Promise<ScreenerAutoSuggestResult> {
   const log = deps.log ?? silentLogger;
   const batch = deps.batch ?? AUTO_SUGGEST_BATCH;
   const { accountId, classifier, credits: gate } = deps;
-  const rewriteCall = deps.usageHook && deps.recordRewriteUsage
-    ? screenerUsageHook(deps.usageHook, accountId, deps.recordRewriteUsage) : undefined;
+  const rewriteCall =
+    deps.usageHook && deps.recordRewriteUsage
+      ? screenerUsageHook(deps.usageHook, accountId, deps.recordRewriteUsage)
+      : undefined;
   if (deps.access || deps.unmetered || deps.unmeteredLearning) {
     await drainScreenerLearning(db, accountId, classifier, deps.now, deps.access, rewriteCall);
   }
@@ -257,7 +316,11 @@ export async function screenerAutoSuggestPass(
   });
   const declines = deps.declines ?? PROCESS_DECLINES;
   const page = await selectCandidates(db, {
-    accountId, watermark, limit: batch, cutline, exclude: declines.heldOut(accountId, now.getTime()),
+    accountId,
+    watermark,
+    limit: batch,
+    cutline,
+    exclude: declines.heldOut(accountId, now.getTime()),
   });
 
   /* ── NO ORGANIZER, NO SPEND ────────────────────────────────────────────────────────────────
@@ -277,20 +340,28 @@ export async function screenerAutoSuggestPass(
   const organized = page.filter((c) => appliable.get(c.mailboxId) === true);
   if (organized.length < page.length) {
     log.info("screener_auto_suggest_no_organizer", {
-      accountId, dropped: page.length - organized.length,
-      reason: "no install can apply a Screener decision on these mailboxes, so their advice is " +
+      accountId,
+      dropped: page.length - organized.length,
+      reason:
+        "no install can apply a Screener decision on these mailboxes, so their advice is " +
         "not bought — the condition the manual purchase route refuses",
     });
   }
   /* NOBODY THIS ACCOUNT WROTE TO IS BOUGHT A SUGGESTION: they are not a first contact, and the
      Screener's retro lets them through. Asked once for the page, before the money question. */
-  const written = organized.length === 0 ? new Map() : await correspondentsAmong(db, {
-    accountId, senders: organized.map((c) => c.fromAddress), references: "held",
-  });
+  const written =
+    organized.length === 0
+      ? new Map()
+      : await correspondentsAmong(db, {
+          accountId,
+          senders: organized.map((c) => c.fromAddress),
+          references: "held",
+        });
   const candidates = organized.filter((c) => !written.has(c.fromAddress.trim().toLowerCase()));
   if (candidates.length < organized.length) {
     log.info("screener_auto_suggest_correspondent", {
-      accountId, skipped: organized.length - candidates.length,
+      accountId,
+      skipped: organized.length - candidates.length,
       reason: "these senders are people this account wrote to, so no advice about them is bought",
     });
   }
@@ -298,32 +369,52 @@ export async function screenerAutoSuggestPass(
   const result: ScreenerAutoSuggestResult = {
     // `capped` reads the PAGE, which is what the query answered; `examined` reads the eligible
     // set, which is what this field has always meant.
-    ...EMPTY(), ran: true, examined: candidates.length, capped: page.length >= batch,
+    ...EMPTY(),
+    ran: true,
+    examined: candidates.length,
+    capped: page.length >= batch,
   };
 
   // WHO THESE SENDERS REALLY ARE, BEFORE ANY OF THEM IS ASKED ABOUT. Deterministic, free, and
   // over the WHOLE candidate set at once because `campaign` is a fact about the set: one subject
   // arriving from unrelated strangers is invisible to a check that sees one message. The answer
   // is used twice below — as facts in the request, and as the cap on what comes back.
-  const signals = senderCheckAll(candidates.map((c) => ({
-    fromAddress: c.fromAddress,
-    fromName: c.fromName,
-    subject: c.subject,
-    snippet: c.snippet,
-    authVerdict: c.authVerdict,
-  })));
+  const signals = senderCheckAll(
+    candidates.map((c) => ({
+      fromAddress: c.fromAddress,
+      fromName: c.fromName,
+      subject: c.subject,
+      snippet: c.snippet,
+      authVerdict: c.authVerdict,
+    })),
+  );
 
   const exhaustIfNeeded = async (c: Candidate): Promise<boolean> => {
-    if (await recordScreenerSuggestionRetry(db, accountId, c.messageId, { grant: watermark, advance: true }) !== "exhausted") return false;
+    if (
+      (await recordScreenerSuggestionRetry(db, accountId, c.messageId, {
+        grant: watermark,
+        advance: true,
+      })) !== "exhausted"
+    )
+      return false;
     await storeScreenerSuggestion(db, {
-      accountId, messageId: c.messageId, destination: SCREENER, confidence: 0,
-      rationale: "", spam: false, senderReason: "none", failed: true,
+      accountId,
+      messageId: c.messageId,
+      destination: SCREENER,
+      confidence: 0,
+      rationale: "",
+      spam: false,
+      senderReason: "none",
+      failed: true,
     });
     return true;
   };
 
   for (const [index, c] of candidates.entries()) {
-    if (index > 0 && deps.until?.()) { result.capped = true; break; }
+    if (index > 0 && deps.until?.()) {
+      result.capped = true;
+      break;
+    }
     // The set-wide check above, for this candidate. Never undefined — `senderCheckAll` answers one
     // per input, in order — and an empty one would silently disarm the cap, so it is asserted.
     const checked: SenderSignals = signals[index] ?? { senderDomain: "", urgency: false };
@@ -356,19 +447,40 @@ export async function screenerAutoSuggestPass(
         return;
       }
       const attempt = chargedAttempt;
-      const { receipt } = await reverseCharge(gate, deps.obligations, {
-        accountId, action: "screener", attemptKey, attempt, reason, meta, ...usage,
-      }, (f) => sayAutoRefund(log, f, accountId, c.messageId, attempt));
+      const { receipt } = await reverseCharge(
+        gate,
+        deps.obligations,
+        {
+          accountId,
+          action: "screener",
+          attemptKey,
+          attempt,
+          reason,
+          meta,
+          ...usage,
+        },
+        (f) => sayAutoRefund(log, f, accountId, c.messageId, attempt),
+      );
       if (countedCharge && receipt === "settled") result.chargedAttempts--;
     };
     const learned = await readScreenerLearning(db, { accountId, mailboxId: c.mailboxId }, now);
     const facts = senderFacts(checked);
     const letter = {
-      fromAddress: c.fromAddress, fromName: c.fromName, subject: c.subject, snippet: c.snippet,
+      fromAddress: c.fromAddress,
+      fromName: c.fromName,
+      subject: c.subject,
+      snippet: c.snippet,
       ...(deps.ohboxBar ? { ohboxBar: deps.ohboxBar } : {}),
       ...(facts ? { senderFacts: facts } : {}),
     };
-    const input = prepareScreeningQuestion({ ...letter, ...screenerLearningContext(learned) });
+    const input = prepareScreeningQuestion({
+      ...letter,
+      ...screenerLearningContext(learned, {
+        fromAddress: c.fromAddress,
+        authVerdict: c.authVerdict,
+        topic: screenerTopic(c.subject),
+      }),
+    });
     if (!input) {
       declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
       continue;
@@ -377,7 +489,8 @@ export async function screenerAutoSuggestPass(
     try {
       if (gate) {
         const outcome = await gate.spend(accountId, "screener", attemptKey, {
-          messageId: c.messageId, ...(personalized ? { learning: true } : {}),
+          messageId: c.messageId,
+          ...(personalized ? { learning: true } : {}),
         });
         // SOMEBODY IS ALREADY BUYING THIS ONE: SKIP THE CANDIDATE, NOT THE PASS. `continue`, where every
         // other refusal `break`s — the others are properties of the ACCOUNT (empty balance, a subscription
@@ -396,11 +509,12 @@ export async function screenerAutoSuggestPass(
           // refused for the same reason — the balance, the subscription state, or the ledger — so
           // continuing would be N useless round trips per cycle, for ever, on every empty account.
           // One refused call per opted-in account per cycle is the bound this gives.
-          result.stopped = outcome.verdict === "insufficient"
-            ? "out_of_credits"
-            : outcome.verdict === "refused" && outcome.reason === "ai_disabled"
-              ? "ai_disabled"
-              : "spend_unavailable";
+          result.stopped =
+            outcome.verdict === "insufficient"
+              ? "out_of_credits"
+              : outcome.verdict === "refused" && outcome.reason === "ai_disabled"
+                ? "ai_disabled"
+                : "spend_unavailable";
           break;
         }
         // THE CLAIM IS THIS PASS'S FROM HERE, and only from here: `ok` and `duplicate` are the two
@@ -429,11 +543,14 @@ export async function screenerAutoSuggestPass(
       // where it sees every earlier commit, and the charge comes back through the obligation row
       // rather than being written off — this is the same "a spend that bought nothing" class as a
       // drafter that threw, and the same door reverses it.
-      if (!decisionCanBeApplied(await readRequestEligibility(
-        db, accountId, c.mailboxId, capabilityForKind("screener.decide"),
-      ))) {
+      if (
+        !decisionCanBeApplied(
+          await readRequestEligibility(db, accountId, c.mailboxId, capabilityForKind("screener.decide")),
+        )
+      ) {
         log.info("screener_auto_suggest_organizer_left", {
-          accountId, messageId: c.messageId,
+          accountId,
+          messageId: c.messageId,
           ...(chargedAttempt !== undefined ? { refunding: chargedAttempt } : {}),
         });
         refundOnRelease = "no_organizer";
@@ -451,8 +568,11 @@ export async function screenerAutoSuggestPass(
       // (account_id, refund:<attempt>)` plus the refund-origin trigger), so a retry cannot pay twice.
       if (await hasScreenerSuggestionForSender(db, accountId, c.fromAddress)) {
         if (chargedAttempt !== undefined) {
-          log.info("screener_auto_suggest_sender_already_advised",
-            { accountId, messageId: c.messageId, refunded: chargedAttempt });
+          log.info("screener_auto_suggest_sender_already_advised", {
+            accountId,
+            messageId: c.messageId,
+            refunded: chargedAttempt,
+          });
         }
         // THE ONE EXIT THAT REVERSES THE CHARGE. The door below names the attempt this pass was
         // told it charged, which is the stronger claim than any in-process marker: exactly-once is
@@ -466,7 +586,15 @@ export async function screenerAutoSuggestPass(
       if (countedCharge) result.chargedAttempts++;
       const beforeDispatch = async () => {
         await consent.beforeDispatch();
-        if (personalized && !(await learningSnapshotIsCurrent(db, { accountId, mailboxId: c.mailboxId }, learned, deps.now?.() ?? new Date()))) {
+        if (
+          personalized &&
+          !(await learningSnapshotIsCurrent(
+            db,
+            { accountId, mailboxId: c.mailboxId },
+            learned,
+            deps.now?.() ?? new Date(),
+          ))
+        ) {
           throw new ModelConsentWithdrawn();
         }
       };
@@ -475,12 +603,22 @@ export async function screenerAutoSuggestPass(
       try {
         const call = {
           beforeDispatch,
-          ...(deps.usageHook ? screenerUsageHook(deps.usageHook, accountId, (line) => { usageLines.push(line); }) : {}),
+          ...(deps.usageHook
+            ? screenerUsageHook(deps.usageHook, accountId, (line) => {
+                usageLines.push(line);
+              })
+            : {}),
         };
         verdict = await sendScreeningQuestion(classifier, input, call);
         if (personalized && settings.screenerAutoActAt) {
           try {
-            filing = capSuggestion(await askScreeningQuestion(classifier, letter, { ...call, beforeDispatch: consent.beforeDispatch }), checked);
+            filing = capSuggestion(
+              await askScreeningQuestion(classifier, letter, {
+                ...call,
+                beforeDispatch: consent.beforeDispatch,
+              }),
+              checked,
+            );
           } catch (err) {
             // The personalized answer is already bought. Automatic filing can wait for ordinary advice.
             deps.noteFault?.(err);
@@ -490,7 +628,10 @@ export async function screenerAutoSuggestPass(
         if (err instanceof ModelConsentWithdrawn) break;
         if (err instanceof ModelDeclinedError) {
           log.info("screener_auto_suggest_declined", {
-            accountId, messageId: c.messageId, stopReason: err.stopReason, refusalCategory: err.refusalCategory,
+            accountId,
+            messageId: c.messageId,
+            stopReason: err.stopReason,
+            refusalCategory: err.refusalCategory,
           });
           if (err.stopReason === "max_tokens") {
             if (await exhaustIfNeeded(c)) chargedAttempt ??= previousAttempt;
@@ -513,22 +654,34 @@ export async function screenerAutoSuggestPass(
       const capped = capSuggestion(verdict, checked);
       if (capped !== verdict) {
         log.info("screener_auto_suggest_sender_check", {
-          accountId, messageId: c.messageId, reason: capped.reasonCode,
+          accountId,
+          messageId: c.messageId,
+          reason: capped.reasonCode,
           from: capped.destination === verdict.destination ? undefined : verdict.destination,
         });
       }
-      const reason = personalized && !capped.reasonCode
-        ? screenerLearnedReason(input.learnedWords ?? "", verdict.topic ?? screenerTopic(c.subject), capped.destination) : undefined;
+      const reason =
+        personalized && !capped.reasonCode
+          ? screenerLearnedReason(
+              input.learnedWords ?? "",
+              verdict.topic ?? screenerTopic(c.subject),
+              capped.destination,
+            )
+          : undefined;
       await storeScreenerSuggestion(db, {
         accountId,
         messageId: c.messageId,
         destination: capped.destination,
         confidence: capped.confidence,
-        rationale: reason ? SCREENER_WEBINAR_REASON
-          : capped.rationale === SCREENER_WEBINAR_REASON ? "" : capped.rationale,
+        rationale: reason
+          ? SCREENER_WEBINAR_REASON
+          : capped.rationale === SCREENER_WEBINAR_REASON
+            ? ""
+            : capped.rationale,
         spam: capped.spam,
         // Which fact capped it: the act writes no rule on the address from the crowd's cap.
-        senderReason: capped.reasonCode ?? "none", personalized,
+        senderReason: capped.reasonCode ?? "none",
+        personalized,
         ...(verdict.topic ? { topic: verdict.topic } : {}),
         ...(filing ? { filing: { ...filing, senderReason: filing.reasonCode ?? "none" } } : {}),
       });
@@ -554,7 +707,9 @@ export async function screenerAutoSuggestPass(
 
   if (result.bought > 0 || result.stopped) {
     log.info("screener_auto_suggest", {
-      accountId, examined: result.examined, bought: result.bought,
+      accountId,
+      examined: result.examined,
+      bought: result.bought,
       chargedAttempts: result.chargedAttempts,
       ...(result.stopped ? { stopped: result.stopped } : {}),
       capped: result.capped,
@@ -571,13 +726,18 @@ export async function screenerAutoSuggestPass(
  * second thing that census has to tell apart from the one it means.
  */
 async function appliableMailboxes(
-  db: Tx, accountId: string, page: readonly Candidate[],
+  db: Tx,
+  accountId: string,
+  page: readonly Candidate[],
 ): Promise<Map<string, boolean>> {
   const appliable = new Map<string, boolean>();
   for (const mailboxId of new Set(page.map((c) => c.mailboxId))) {
-    appliable.set(mailboxId, decisionCanBeApplied(await readRequestEligibility(
-      db, accountId, mailboxId, capabilityForKind("screener.decide"),
-    )));
+    appliable.set(
+      mailboxId,
+      decisionCanBeApplied(
+        await readRequestEligibility(db, accountId, mailboxId, capabilityForKind("screener.decide")),
+      ),
+    );
   }
   return appliable;
 }
@@ -593,8 +753,12 @@ async function appliableMailboxes(
  * OLDER message and buy against different mail than the row on screen. The watermark clock is `created_at`
  * (ours), never `messages.date` (the sender's, removed from `pipeline.ts`); `ORDER BY created_at ASC`. */
 async function selectCandidates(
-  db: Tx, opts: {
-    accountId: string; watermark: Date; limit: number; cutline?: ResolvedCutline;
+  db: Tx,
+  opts: {
+    accountId: string;
+    watermark: Date;
+    limit: number;
+    cutline?: ResolvedCutline;
     /** Representatives a model declined lately ({@link DeclineMemory}), left out BEFORE the limit. */
     exclude?: readonly string[];
   },
@@ -612,98 +776,115 @@ async function selectCandidates(
      `k` was never about ordering the answer. Nothing about WHICH message represents a sender
      changes, which is what the paragraph below depends on. */
   // `account_id` LEADS the predicate rather than filtering a cross-account result.
-  const held = db.select({
-    messageId: messages.id,
-    mailboxId: messages.mailboxId,
-    fromAddress: messages.fromAddress,
-    // THE TWO THE SENDER CHECK READS BESIDE THE SUBJECT. `from_name` is the identity the sender
-    // asserted; `auth_verdict` is the one fact here nobody outside could write — NULL on every
-    // row until that column is wired, and NULL is permissive, so reading it changes nothing today
-    // and needs no second pass the day it is computed.
-    fromName: messages.fromName,
-    authVerdict: messages.authVerdict,
-    subject: messages.subject,
-    snippet: messages.snippet,
-    createdAt: messages.createdAt,
-    // CARRIED SO THE OUTER PREDICATE CAN READ THEM, and read there rather than here — see the
-    // sensitivity paragraph below for why filtering inside this `DISTINCT ON` would be a defect.
-    sortKey: sortKey.as("sort_key"),
-    rank: sql<number>`row_number() over (
+  const held = db
+    .select({
+      messageId: messages.id,
+      mailboxId: messages.mailboxId,
+      fromAddress: messages.fromAddress,
+      // THE TWO THE SENDER CHECK READS BESIDE THE SUBJECT. `from_name` is the identity the sender
+      // asserted; `auth_verdict` is the one fact here nobody outside could write — NULL on every
+      // row until that column is wired, and NULL is permissive, so reading it changes nothing today
+      // and needs no second pass the day it is computed.
+      fromName: messages.fromName,
+      authVerdict: messages.authVerdict,
+      subject: messages.subject,
+      snippet: messages.snippet,
+      createdAt: messages.createdAt,
+      // CARRIED SO THE OUTER PREDICATE CAN READ THEM, and read there rather than here — see the
+      // sensitivity paragraph below for why filtering inside this `DISTINCT ON` would be a defect.
+      sortKey: sortKey.as("sort_key"),
+      rank: sql<number>`row_number() over (
       partition by ${sender} order by ${sortKey} desc, ${messages.id} desc
     )`.as("rank"),
-    // A held letter that arrived inside the cutline, over the sender's held rows: the page's mark.
-    heldArrival: (opts.cutline
-      ? sql<number>`max(case when ${heldArrivedInsideSql(d, {
-        folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
-        arrivedAt: sql`${messages.arrivedAt}`, recordedAt: sql`${messages.createdAt}`, mailboxId: sql`${messages.mailboxId}`,
-      }, opts.cutline)} then 1 else 0 end) over (partition by ${sender})`
-      : sql<number>`0`).as("held_arrival"),
-  }).from(messages)
+      // A held letter that arrived inside the cutline, over the sender's held rows: the page's mark.
+      heldArrival: (opts.cutline
+        ? sql<number>`max(case when ${heldArrivedInsideSql(
+            d,
+            {
+              folder: sql`${folderState.desiredFolder}`,
+              deletedAt: sql`${messages.deletedAt}`,
+              date: sql`${messages.date}`,
+              arrivedAt: sql`${messages.arrivedAt}`,
+              recordedAt: sql`${messages.createdAt}`,
+              mailboxId: sql`${messages.mailboxId}`,
+            },
+            opts.cutline,
+          )} then 1 else 0 end) over (partition by ${sender})`
+        : sql<number>`0`
+      ).as("held_arrival"),
+    })
+    .from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .where(and(
-      eq(messages.accountId, opts.accountId),
-      eq(folderState.desiredFolder, SCREENER),
-      // A letter gone from the server (mail 0065) is in no list and its words are scrubbed: left out
-      // where the representative is chosen, as the queue's window does (`heldSenderReps`).
-      isNull(messages.deletedAt),
-      notGoneSql(d, messages.mailboxId, gone),
-    ));
+    .where(
+      and(
+        eq(messages.accountId, opts.accountId),
+        eq(folderState.desiredFolder, SCREENER),
+        // A letter gone from the server (mail 0065) is in no list and its words are scrubbed: left out
+        // where the representative is chosen, as the queue's window does (`heldSenderReps`).
+        isNull(messages.deletedAt),
+        notGoneSql(d, messages.mailboxId, gone),
+      ),
+    );
   const reps = held.as("reps");
   // Both query shapes include retries the person already approved before automatic suggestions began.
   const afterWatermark = sql`(${reps.createdAt} > ${d.ts(opts.watermark)}
     or ${screenerSuggestionRetryDue(opts.accountId, sql`${reps.messageId}`)})`;
   const candidates = onServerPool(db) ? heldSenderKeysSql(d, opts.accountId, gone) : undefined;
 
-  const rows = await db.select({
-    messageId: reps.messageId,
-    mailboxId: reps.mailboxId,
-    fromAddress: reps.fromAddress,
-    fromName: reps.fromName,
-    authVerdict: reps.authVerdict,
-    subject: reps.subject,
-    snippet: reps.snippet,
-  }).from(reps)
-    .where(and(
-      // Only the representative — see the window above.
-      eq(reps.rank, 1),
-      // (1) THE WATERMARK — consent began before this message did, or a retry is due.
-      afterWatermark,
-      // (2) THE PROGRESS MARKER AND PER-SENDER ENTITLEMENT, IN ONE PREDICATE: a SENDER this account holds
-      // advice about (bought by this pass earlier, the client's on-open batch, or the manual ladder) is
-      // not re-bought or re-asked. THIS ARM READ `rd.message_id = reps.messageId` AND THAT WAS THE DRAIN
-      // (SEC3-MONEY-3): the defect lived in the COMPOSITION, not the line — the representative is the
-      // sender's NEWEST held message, so a sender sending again promoted a message with no suggestion row,
-      // satisfied this predicate and the watermark, and was charged under a brand-new ledger source. No
-      // aliases, no user action after opt-in — ten senders a cycle until the balance was gone, at the
-      // choosing of anyone who can email the account.
-      sql`not ${screenerSuggestedSenderExists(dialect(db), opts.accountId, sql`lower(${reps.fromAddress})`)}`,
-      // (3) A representative that exhausted its retries is not bought again.
-      sql`not ${screenerSuggestionExhausted(opts.accountId, sql`${reps.messageId}`)}`,
-      // (4) THE CUTLINE — the same expression `GET /consent` counts through and `GET /screener`
-      // now lists through. Without it this pass bought advice about senders no surface shows,
-      // which is money spent on a question nobody is being asked. Absent ⇒ inert, so a caller
-      // that reads no settings gets the query it always had.
-      // A letter at the gate that arrived inside the cutline counts whatever its Date, as on the page.
-      opts.cutline
-        ? sql`(${reps.heldArrival} = 1 or ${senderIsActiveSql(d, opts.accountId, sql`lower(${reps.fromAddress})`, opts.cutline, gone, { candidates })})`
-        : undefined,
-      // (5) THE DECIDED PREDICATE — the same expression the queue's page excludes through, and
-      // UNCONDITIONAL for that page's reason. This pass builds its own candidate set, so arm (4)'s
-      // argument reaches it twice: a sender the Screener no longer lists is a sender no surface
-      // shows, and buying advice about them is money spent on a question nobody is asked.
-      sql`not ${senderIsDecidedSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
-      // (6) THE ACCOUNT ITSELF — its own mail at the gate is no decision, so no advice is bought on it.
-      sql`not ${senderIsOwnSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
-      // (7) A RECENT DECLINE — held out before the limit, so the page reaches the senders behind it.
-      opts.exclude && opts.exclude.length > 0 ? notInArray(reps.messageId, [...opts.exclude]) : undefined,
-      // (8) A COPY ON RECORD — the server held the letter at the last read. The reaper tombstones one
-      // left without only after a read saw it go, or hourly; the row on screen is still this letter,
-      // so the test sits outside the window and its sender waits for the reaper.
-      // Asked per representative by its id (`is true` keeps it from becoming a join the planner
-      // runs as a scan of every copy per representative).
-      sql`exists (select 1 from ${messageInstances} cr
+  const rows = await db
+    .select({
+      messageId: reps.messageId,
+      mailboxId: reps.mailboxId,
+      fromAddress: reps.fromAddress,
+      fromName: reps.fromName,
+      authVerdict: reps.authVerdict,
+      subject: reps.subject,
+      snippet: reps.snippet,
+    })
+    .from(reps)
+    .where(
+      and(
+        // Only the representative — see the window above.
+        eq(reps.rank, 1),
+        // (1) THE WATERMARK — consent began before this message did, or a retry is due.
+        afterWatermark,
+        // (2) THE PROGRESS MARKER AND PER-SENDER ENTITLEMENT, IN ONE PREDICATE: a SENDER this account holds
+        // advice about (bought by this pass earlier, the client's on-open batch, or the manual ladder) is
+        // not re-bought or re-asked. THIS ARM READ `rd.message_id = reps.messageId` AND THAT WAS THE DRAIN
+        // (SEC3-MONEY-3): the defect lived in the COMPOSITION, not the line — the representative is the
+        // sender's NEWEST held message, so a sender sending again promoted a message with no suggestion row,
+        // satisfied this predicate and the watermark, and was charged under a brand-new ledger source. No
+        // aliases, no user action after opt-in — ten senders a cycle until the balance was gone, at the
+        // choosing of anyone who can email the account.
+        sql`not ${screenerSuggestedSenderExists(dialect(db), opts.accountId, sql`lower(${reps.fromAddress})`)}`,
+        // (3) A representative that exhausted its retries is not bought again.
+        sql`not ${screenerSuggestionExhausted(opts.accountId, sql`${reps.messageId}`)}`,
+        // (4) THE CUTLINE — the same expression `GET /consent` counts through and `GET /screener`
+        // now lists through. Without it this pass bought advice about senders no surface shows,
+        // which is money spent on a question nobody is being asked. Absent ⇒ inert, so a caller
+        // that reads no settings gets the query it always had.
+        // A letter at the gate that arrived inside the cutline counts whatever its Date, as on the page.
+        opts.cutline
+          ? sql`(${reps.heldArrival} = 1 or ${senderIsActiveSql(d, opts.accountId, sql`lower(${reps.fromAddress})`, opts.cutline, gone, { candidates })})`
+          : undefined,
+        // (5) THE DECIDED PREDICATE — the same expression the queue's page excludes through, and
+        // UNCONDITIONAL for that page's reason. This pass builds its own candidate set, so arm (4)'s
+        // argument reaches it twice: a sender the Screener no longer lists is a sender no surface
+        // shows, and buying advice about them is money spent on a question nobody is asked.
+        sql`not ${senderIsDecidedSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
+        // (6) THE ACCOUNT ITSELF — its own mail at the gate is no decision, so no advice is bought on it.
+        sql`not ${senderIsOwnSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
+        // (7) A RECENT DECLINE — held out before the limit, so the page reaches the senders behind it.
+        opts.exclude && opts.exclude.length > 0 ? notInArray(reps.messageId, [...opts.exclude]) : undefined,
+        // (8) A COPY ON RECORD — the server held the letter at the last read. The reaper tombstones one
+        // left without only after a read saw it go, or hourly; the row on screen is still this letter,
+        // so the test sits outside the window and its sender waits for the reaper.
+        // Asked per representative by its id (`is true` keeps it from becoming a join the planner
+        // runs as a scan of every copy per representative).
+        sql`exists (select 1 from ${messageInstances} cr
         where cr.message_id = ${sql.identifier("reps")}.${sql.identifier(messages.id.name)}) is true`,
-    ))
+      ),
+    )
     .orderBy(asc(reps.createdAt), asc(reps.messageId))
     .limit(opts.limit);
 

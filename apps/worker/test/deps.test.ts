@@ -536,6 +536,8 @@ describe("worker dependency boundary", () => {
       // own query, and a hand-built `within` would test a copy of the bag the defect lived in. The import boundary still holds.
       "list-address-is-not-a-person.test.ts",
       "mailbox-erase-leaves-the-mail-server.imap.pg.test.ts",
+      // The binding test seals through the same service the mailbox's setup uses.
+      "mailbox-secret-binding.pg.test.ts",
       "move-before-the-walk.imap.test.ts",
       "ohbox-unscreened-press.pg.test.ts",
       // The press is `MailboxService.organizeHere` itself: the doorbell it rings beside the takeover
@@ -572,6 +574,9 @@ describe("worker dependency boundary", () => {
       // update with `applyRetro`: the subject is that the press leaves `decided_at` alone, so a copy would
       // test a copy. The import boundary still holds.
       "rule-retro-leaves-a-decided-place.test.ts",
+      // Sender-specific Screener learning checks that the retroactive walk leaves sensitive letters
+      // visible through the real ScreenerService.list door. A database query would miss its filters.
+      "rule-retro.test.ts",
       // The PATCH racing a create behind the account's rule-key lock is `RulesService`'s own door,
       // on `rule-key-converges.pg.test.ts`'s argument. The import boundary still holds.
       "rule-twins-converge.pg.test.ts",

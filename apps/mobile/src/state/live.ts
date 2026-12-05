@@ -32,7 +32,7 @@ import type {
   UnscreenedPileWire,
   WithheldMarker,
 } from "@ohmail/wire";
-import { firstContactTime, isSharedProviderDomain, owaInvitationStub, type OwaInvitationStub } from "@ohmail/client-engine";
+import { firstContactTime, isSharedProviderDomain, owaInvitationStub, type AbandonedMutation, type OwaInvitationStub } from "@ohmail/client-engine";
 import { authScreens, failedAtGateOf } from "@ohmail/client-engine";
 import { lastCheckedAt, type CheckedRow, type FiledPile, type FiledSince } from "@ohmail/client-engine";
 import type { ScheduleFilesAnswer } from "@ohmail/client-engine";
@@ -72,6 +72,7 @@ import {
   pressOverTwins,
   pressRuleId,
   pressRules,
+  ruleForReleasedSender,
   outrankCoveringDomains,
   readsPartition,
   receiptsByDay,
@@ -2605,19 +2606,23 @@ export type ReleaseRules =
   | { kind: "address" | "stands"; mutations: EngineMutation[]; domain: string };
 
 export function releaseRules(
-  reader: EntityReader, address: string, from: Folder, wanted: Folder, over?: readonly RuleDTO[],
+  reader: EntityReader, address: string, from: Folder, wanted: Folder, over?: readonly RuleDTO[], seedId?: string,
 ): ReleaseRules {
+  const namedOnly = seedId !== undefined && (wanted === FOLDER_OF_VIEW.reads || wanted === FOLDER_OF_VIEW.receipts);
   const holding = holdingRules(reader, address, from, over);
   const own = holding.filter((r) => r.kind === "sender");
   if (own.length > 0) {
     // One write per key (the web's reason): a PATCH per twin names a row the first one deleted.
     return {
       kind: "retarget",
-      mutations: oneRowPerKey(own).map((r) => ({ kind: "rule_update", ruleId: over ? pressRuleId(r, over) : r.id, destination: wanted })),
+      mutations: oneRowPerKey(own).map((r) => ({ kind: "rule_update", ruleId: over ? pressRuleId(r, over) : r.id, destination: wanted, ...(namedOnly ? { applyRetro: false } : {}) })),
     };
   }
   const wide = holding.filter((r) => r.kind !== "sender");
-  if (wide.length === 0) return { kind: "none", mutations: [] };
+  if (wide.length === 0) {
+    const create = seedId ? ruleForReleasedSender(over ?? rulesList(reader), address, wanted, seedId) : null;
+    return create ? { kind: "retarget", mutations: [create] } : { kind: "none", mutations: [] };
+  }
   const domain = ruleMatchKey(wide[0]!.match);
   const match = senderKey(address);
   const mine: RuleDTO = { ...wide[0]!, id: "", kind: "sender", match, destination: wanted, priority: 0, provenance: "manual" };
@@ -2630,7 +2635,7 @@ export function releaseRules(
     && (r.subjectContains ?? "").trim() === "" && (r.bodyContains ?? "").trim() === "" && ruleMatchesSender(r, address));
   return {
     kind: "address",
-    mutations: standing ? [] : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: true }],
+    mutations: standing ? [] : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: !namedOnly }],
     domain,
   };
 }
@@ -2663,7 +2668,7 @@ export function planPhoneRouting(
   if (!folder || intent.from === undefined) return [];
   // A press that decided no rule (our own letter among them) commits none: its sentence said so.
   const ruled = (intent as PhoneMoveIntent).holdsRule === false
-    ? [] : releaseRules(reader, intent.address, intent.from as Folder, folder, over).mutations;
+    ? [] : releaseRules(reader, intent.address, intent.from as Folder, folder, over, (intent as PhoneMoveIntent).screenerRelease ? intent.seedId : undefined).mutations;
   const rules = (intent as PhoneMoveIntent).retro === true ? [...ruled] : withoutBacklog(ruled);
   /* THE LETTER'S HALF, for a kill between the press's record and the letter's dispatch: a letter the
      press named, still in the folder the press found it in, moves with the rule. A dispatched move
@@ -2685,7 +2690,7 @@ export function planPhoneRouting(
  * Reads can sit in the Inbox, so only `found` says whether it is still where the press left it.
  * `holdsRule: false` marks a press that decides no rule: it shows no held place (`held-routing.ts`).
  */
-export type PhoneMoveIntent = RoutingIntent & { found?: string; holdsRule?: false; retro?: true };
+export type PhoneMoveIntent = RoutingIntent & { found?: string; holdsRule?: false; retro?: true; screenerRelease?: true };
 
 function foundOf(intent: RoutingIntent): string | undefined {
   const f = (intent as PhoneMoveIntent).found;
@@ -4965,7 +4970,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const segFolder = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
     const wanted = FOLDER_OF_VIEW[dest];
     const over = planOver(raw);
-    const rules = releaseRules(raw, row.address, segFolder, wanted, over);
+    const rules = releaseRules(raw, row.address, segFolder, wanted, over, row.id);
     if (rules.kind === "stands") {
       toast(refuse("liveReleaseRuleStands", row.address, rules.domain));
       return false;
@@ -4989,7 +4994,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
         : refuse("liveReleased", row.held.length, destDone(dest));
     /* THE LETTERS MOVE NOW and THE RULES ARE HELD for the undo window, as a Move's are: a rule
        mutation has no wire inverse, so the way back is to not send it yet (`held-routing.ts`).
-       `retro`: a release's rule keeps the backlog pass the release has always made. */
+       The release planner decides whether its rule can apply to earlier letters. */
     // A release that rewrites the rule moves its letters as the rule's, as a Move does (`pressRule`).
     const ruled = retargets.length > 0;
     const letters: EngineMutation[] = moveIds.map((id) => ({ kind: "move", messageId: id, folder: wanted, ...(ruled ? { pressRule: true as const } : {}) }));
@@ -4997,7 +5002,7 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
     const pressId = deps.uuid ? deps.uuid() : `${row.id}:${now().getTime()}`;
     const intent: PhoneMoveIntent = {
       v: 1, id: pressId, seedId: row.id, address: row.address, scope: "sender", dest: dest as ScreenDest,
-      messageIds: moveIds, from: segFolder, found: segFolder, retro: true, at: now().getTime(),
+      messageIds: moveIds, from: segFolder, found: segFolder, retro: true, screenerRelease: true, at: now().getTime(),
     };
     const opened = retargets.length > 0 ? await holdRouting(intent) : { held: false, superseded: false, sent: false };
     const parts = letters.map((m) => dispatch(m));
@@ -7525,14 +7530,9 @@ export function mirrorSettled(store: { getMeta<T>(key: string): T | undefined })
 }
 
 /**
- * The stale label's time, or `null` when no label is owed — the Freshness Contract's middle
- * state (INSTANT-ARCH §6.6) on this surface. `mirrorSettled` separates unknown from settled;
- * this separates settled-and-current from settled-and-stale: a mirror whose last drain is
- * older than the engine's threshold renders instantly — local rows are renderable truth — and
- * the chrome says how old ("As of Fri 09:00 · catching up") until a drain settles. The engine
- * is the one derivation (`engine.freshness()`, the same stamp `freshenStaleResume` reads), so
- * this surface cannot disagree with the webapp's strip about what stale means. Formatted here
- * through {@link setTimeLabel} — the chrome gets a sentence-ready time in the reader's own zone.
+ * The stale mirror's time, or `null` when it is current. The world keeps this diagnostic fact so
+ * Settings and sync recovery can reason about freshness, while the Ohbox chrome stays quiet like
+ * web mobile. The engine remains the one derivation (`engine.freshness()`).
  */
 export function staleAsOf(
   engine: { freshness(): { state: "unknown" | "stale" | "current"; asOf: string | null } },
@@ -7541,15 +7541,6 @@ export function staleAsOf(
 ): string | null {
   const f = engine.freshness();
   return f.state === "stale" && f.asOf !== null ? setTimeLabel(f.asOf, now, zone) : null;
-}
-
-/**
- * THE STALE LABEL'S SENTENCE. "Catching up" is an activity, so it is said only while a round is in
- * flight; otherwise the age alone — "As of Fri 09:00". It used to follow the AGE: five minutes after
- * the one drain an open phone said "catching up" with nothing running, for as long as it stayed open.
- */
-export function staleSaid(stale: string, draining: boolean): string {
-  return draining ? Copy.staleAsOf(stale) : Copy.staleAsOfIdle(stale);
 }
 
 /**
@@ -7614,9 +7605,8 @@ export function connectionSaid(verdict: ConnectionSay | null): string | null {
 }
 
 /**
- * THE TOP LINE'S ONE SENTENCE, RANKED — the TopBar renders exactly this. No network outranks
- * everything: it is WHY the link is gone and the mirror stale, and it is read from
- * the platform's door, so a paired phone — which has no connection verdict — says it too.
+ * A connection sentence for secondary surfaces that still need ranking. The native Ohbox TopBar
+ * uses `connectionSaid` directly so freshness and first-sync activity never become banners.
  */
 export function topLineSaid(o: {
   network: NetworkState;
@@ -7628,8 +7618,26 @@ export function topLineSaid(o: {
   if (o.network === "offline") return { text: Copy.networkOffline, alert: true };
   const outage = connectionSaid(o.connection);
   if (outage !== null) return { text: outage, alert: true };
-  if (o.stale !== null) return { text: staleSaid(o.stale, o.draining), alert: false };
   return o.continuing !== null ? { text: o.continuing, alert: false } : null;
+}
+
+/** Retryable terminal mutations get one automatic attempt after each completed drain. */
+export function retryableAbandonedIds(
+  rows: readonly Pick<AbandonedMutation, "id" | "retryable">[],
+  attempted: ReadonlySet<string>,
+): string[] {
+  return rows.filter((row) => row.retryable && !attempted.has(row.id)).map((row) => row.id);
+}
+
+export async function retryAfterDrain(
+  rows: readonly AbandonedMutation[],
+  attempted: Set<string>,
+  actions: Pick<WorldActions, "retryAbandoned">,
+): Promise<boolean> {
+  const ids = retryableAbandonedIds(rows, attempted);
+  for (const id of ids) attempted.add(id);
+  await Promise.allSettled(ids.map(id => actions.retryAbandoned(id)));
+  return ids.length > 0;
 }
 
 /**

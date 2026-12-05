@@ -674,7 +674,7 @@ describe("the one linter", () => {
   it("is the check: the web builds lint nothing, and the check reads the web app", async () => {
     vi.stubEnv("NEXT_PUBLIC_GITHUB_STARS", "1");
     const load = async (app: string): Promise<unknown> =>
-      (await import(pathToFileURL(path.resolve("apps", app, "next.config.mjs")).href)).default;
+      (await import(path.resolve("apps", app, "next.config.mjs"))).default;
     const web = (await load("webapp")) as () => Promise<NextBuildSwitches>;
     const api = (await load("api-vercel")) as NextBuildSwitches;
     for (const config of [await web(), api]) {

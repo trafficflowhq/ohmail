@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { accounts, changeScreenerLearning, readScreenerLearning } from "@trafficflow/db";
+import { and, eq, inArray } from "drizzle-orm";
+import { accounts, changeScreenerLearning, messages, readScreenerLearning } from "@trafficflow/db";
 import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
@@ -28,11 +28,20 @@ export async function screenerLearningSettings(
   const state = change ? await changeScreenerLearning(db, scope, change, ctx.now())
     : await readScreenerLearning(db, scope, ctx.now());
   if (!state) throw new ServiceError("not_found", 404, "Mailbox not found");
+  const recent = state.lessons.slice(-5).reverse();
+  const messageIds = recent.flatMap(lesson => lesson.senderKey && lesson.messageId ? [lesson.messageId] : []);
+  const senderRows = messageIds.length
+    ? await db.select({ id: messages.id, fromName: messages.fromName, fromAddress: messages.fromAddress })
+      .from(messages).where(and(eq(messages.accountId, scope.accountId), eq(messages.mailboxId, scope.mailboxId), inArray(messages.id, messageIds)))
+    : [];
+  const senders = new Map(senderRows.map(row => [row.id, row.fromName?.trim() || row.fromAddress]));
   return {
     enabled: state.enabled, aiEnabled: account?.aiEnabled === true,
     notice: state.notice, text: state.text, updatedAt: state.updatedAt,
-    lessons: state.lessons.slice(-5).reverse().map(({ id, kind, topic, suggested, previous, chosen }) => ({
+    lessons: recent.map(({ id, kind, topic, suggested, previous, chosen, messageId, senderName, authVerdict }) => ({
       id, kind, topic, suggested, previous, chosen,
+      ...(messageId && senders.has(messageId) ? { sender: senders.get(messageId) } : senderName ? { sender: senderName } : {}),
+      ...(authVerdict !== undefined ? { authVerdict } : {}),
     })),
   };
 }

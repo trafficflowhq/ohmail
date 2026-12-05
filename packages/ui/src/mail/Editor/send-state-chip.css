@@ -9,10 +9,10 @@
     margin-left: auto;
     margin-top: 0;
     margin-bottom: 0;
-    color: var(--accent-ink);
+    color: var(--hot-ink);
     font-size: var(--t-meta);
     font-weight: var(--w-bold);
-    line-height: var(--lh-tight);
+    line-height: var(--oh-lh-tight);
   }
 
   .oh-sendstate-words {
@@ -23,7 +23,7 @@
     padding: 0 var(--s2);
     min-height: var(--h-s);
     border-radius: var(--r-pill);
-    background: var(--accent-soft);
+    background: var(--wash);
   }
 
   .oh-sendstate-label {
@@ -141,7 +141,7 @@
     color: var(--ink);
     font-size: var(--t-meta);
     font-weight: var(--w-bold);
-    line-height: var(--lh-tight);
+    line-height: var(--oh-lh-tight);
     white-space: nowrap;
   }
 

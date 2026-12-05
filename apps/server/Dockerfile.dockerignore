@@ -31,6 +31,7 @@
 
 !apps/server
 !packages/core
+!packages/imap-admission-policy
 !packages/db
 !packages/db-mail
 !packages/services

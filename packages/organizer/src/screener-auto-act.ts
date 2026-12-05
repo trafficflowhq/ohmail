@@ -1,22 +1,67 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  accountSettings, accounts, folderState, messageInstances, messages, routingDecisions,
-  applyScreenerDecision, rerouteAdvisedLetter, rerouteUnconfirmedHeld, unconfirmedSql, recordChanges, fencedAccountWrite,
-  AccountErasedError, OrganizedElsewhereError, MailboxErasedError, MailboxNotFoundError,
-  SCREENER_SUGGESTION_PROVENANCE, type LedgerTx, type ScreenerActRefusal,
-  screenerSuggestionsBySender, automaticFilingAdmits, resolveCutline, onServerPool, senderIsActiveSql, heldSenderKeysSql, heldArrivedInsideSql, senderIsDecidedSql, heldSortKey,
-  notGoneSql, readGoneMailboxIds, readListAddressesLetIn,
-  decisionCanBeApplied, readRequestEligibility,
-  DECIDABLE_FOLDERS, SCREENER_FOLDER, SCREENER_ACT_TRIGGER_PREFIX,
-  type ResolvedCutline, type Tx,
+  accountSettings,
+  accounts,
+  folderState,
+  messageInstances,
+  messages,
+  routingDecisions,
+  applyScreenerDecision,
+  rerouteAdvisedLetter,
+  rerouteUnconfirmedHeld,
+  unconfirmedSql,
+  recordChanges,
+  fencedAccountWrite,
+  AccountErasedError,
+  OrganizedElsewhereError,
+  MailboxErasedError,
+  MailboxNotFoundError,
+  SCREENER_SUGGESTION_PROVENANCE,
+  type LedgerTx,
+  type ScreenerActRefusal,
+  screenerSuggestionsBySender,
+  automaticFilingAdmits,
+  resolveCutline,
+  onServerPool,
+  senderIsActiveSql,
+  heldSenderKeysSql,
+  heldArrivedInsideSql,
+  senderIsDecidedSql,
+  heldSortKey,
+  notGoneSql,
+  readGoneMailboxIds,
+  readListAddressesLetIn,
+  decisionCanBeApplied,
+  readRequestEligibility,
+  DECIDABLE_FOLDERS,
+  SCREENER_FOLDER,
+  SCREENER_ACT_TRIGGER_PREFIX,
+  type ResolvedCutline,
+  type Tx,
 } from "@trafficflow/db";
 import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
 import { correspondentsAmong, sendersAnsweringOwnWriting } from "@trafficflow/core/adapters/drizzle-repo";
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
-  canonicalDestination, denyMayRuleTheAddress, effectForDestination, silentLogger,
-  type Destination, type Logger,
+  canonicalDestination,
+  denyMayRuleTheAddress,
+  effectForDestination,
+  silentLogger,
+  type Destination,
+  type Logger,
 } from "@trafficflow/core/mail";
 
 /* SCREENER AUTO-ACT — for an account that gave THIS pass its own consent, file the waiting senders
@@ -26,8 +71,9 @@ import {
  * `applyScreenerDecision` — the manual Apply's and the reader drain's one implementation — so the
  * promoted rule the person undoes, the held-bag re-route that empties the Waiting count and the
  * learning signal cannot drift from the press. One exception: a deny that may not stand as a rule
- * writes none. Advice on a letter its provider did not confirm files that letter alone
- * (`rerouteUnconfirmedHeld`), as does advice on a confirmed letter whose reason is no fact about the
+ * writes none. Advice on a letter its provider did not confirm files that letter alone only when
+ * its stored reason is a positive impersonation or campaign signal (`rerouteUnconfirmedHeld`), as
+ * does advice on a confirmed letter whose reason is no fact about the
  * address — the crowd's cap, or a row stored before the reason was (`rerouteAdvisedLetter`) — each
  * filing listed under Filed automatically to put back. */
 
@@ -87,14 +133,17 @@ export interface ScreenerActConsent {
 export function screenerActConsentFrom(accountId: string): ScreenerActConsent {
   return {
     async stillGiven(tx: Tx): Promise<boolean> {
-      const rows = await tx.select({ accountId: accountSettings.accountId })
+      const rows = await tx
+        .select({ accountId: accountSettings.accountId })
         .from(accountSettings)
         .innerJoin(accounts, eq(accounts.id, accountSettings.accountId))
-        .where(and(
-          eq(accountSettings.accountId, accountId),
-          isNotNull(accountSettings.screenerAutoActAt),
-          eq(accounts.aiEnabled, true),
-        ))
+        .where(
+          and(
+            eq(accountSettings.accountId, accountId),
+            isNotNull(accountSettings.screenerAutoActAt),
+            eq(accounts.aiEnabled, true),
+          ),
+        )
         .limit(1);
       return rows.length > 0;
     },
@@ -140,8 +189,9 @@ export interface ScreenerAutoActResult {
   /** Senders left waiting because this account wrote to them — counted inside {@link kept}. */
   correspondents: number;
   /**
-   * Senders whose denying advice met a letter their provider did not confirm, filed with no rule —
-   * counted inside {@link kept}. Advice bought on such a letter files that letter alone while it is
+   * Senders whose denying advice met a letter their provider did not confirm and carried a positive
+   * impersonation or campaign signal, filed with no rule — counted inside {@link kept}. Advice
+   * bought on such a letter files that letter alone while it is
    * held, and nothing once it is gone or put back; advice that may stand as a rule files the
    * unconfirmed letters held beside it first, and a later pass writes the rule. Each filing is
    * listed under Filed automatically. At a mailbox whose provider's word ohmail does not read every
@@ -160,8 +210,17 @@ export interface ScreenerAutoActResult {
 }
 
 const EMPTY = (): ScreenerAutoActResult => ({
-  ran: false, examined: 0, filed: 0, kept: 0, failed: 0, destinations: {}, capped: false,
-  revoked: false, correspondents: 0, unconfirmedDenies: 0, crowdDenies: 0,
+  ran: false,
+  examined: 0,
+  filed: 0,
+  kept: 0,
+  failed: 0,
+  destinations: {},
+  capped: false,
+  revoked: false,
+  correspondents: 0,
+  unconfirmedDenies: 0,
+  crowdDenies: 0,
 });
 
 /** A waiting sender and the decision their stored advice amounts to. */
@@ -194,14 +253,20 @@ interface ActPlan {
  */
 export function plannedDecision(
   address: string,
-  advice: {
-    id: string; messageId: string; destination: string; confidence: number | null;
-    actRefusal?: string | null;
-    /** Required: an advice shape without the verdict must not read as confirmed. */
-    authVerdict: string | null;
-    /** Required: an advice shape without the reason must not read as one that may rule. */
-    senderReason: string | null;
-  } | undefined,
+  advice:
+    | {
+        id: string;
+        messageId: string;
+        destination: string;
+        confidence: number | null;
+        actRefusal?: string | null;
+        /** Required: an advice shape without the verdict must not read as confirmed. */
+        authVerdict: string | null;
+        /** Required: an advice shape without the reason must not read as one that may rule. */
+        senderReason: string | null;
+        personalized?: boolean;
+      }
+    | undefined,
   bars: { deny: number },
   /** A list address the person let in (mail 0150): anyone on it writes as it, so one letter is all a deny may reach. */
   letInList: boolean,
@@ -214,7 +279,26 @@ export function plannedDecision(
   const confidence = advice.confidence;
   if (confidence == null || !Number.isFinite(confidence)) return null;
   if (confidence < bars.deny) return null;
+  // Missing authentication is neutral. An automatic Quarantine move needs a positive signal that
+  // survives the missing provider stamp, such as a known impersonation or a repeated phishing
+  // campaign. A display-name/domain mismatch alone is deliberately excluded.
+  const authUnavailable =
+    advice.authVerdict === null ||
+    advice.authVerdict === "unavailable" ||
+    advice.authVerdict === "unauthenticated";
+  const positivePattern = advice.senderReason === "impersonation" || advice.senderReason === "campaign";
+  if (authUnavailable && !positivePattern) return null;
   const confirmed = advice.authVerdict === "pass";
+  /* Learned context is allowed to guide a sender-specific review, but it cannot turn one
+     category choice into an automatic Spam rule. An authenticated message needs a sender fact
+     from this very message before the 90% path may move it. */
+  if (
+    folder === "ohmail/Quarantine" &&
+    advice.personalized &&
+    confirmed &&
+    advice.senderReason !== "impersonation"
+  )
+    return null;
   return {
     address,
     appliedFolder: folder as Destination,
@@ -236,7 +320,9 @@ export function plannedDecision(
  * desktop's and a standalone phone's Screener lives.
  */
 export async function screenerAutoActPass(
-  db: Tx, deps: ScreenerAutoActDeps, nowArg?: Date,
+  db: Tx,
+  deps: ScreenerAutoActDeps,
+  nowArg?: Date,
 ): Promise<ScreenerAutoActResult> {
   const log = deps.log ?? silentLogger;
   const now = (): Date => nowArg ?? deps.now?.() ?? new Date();
@@ -253,11 +339,17 @@ export async function screenerAutoActPass(
 
   // The cutline's three answers — the suggest pass's own shape. A sender the cutline has retired
   // is not a question, so acting on advice about them would file mail no surface was asking about.
-  const [settings] = deps.settings ? [deps.settings] : await db.select({
-    screeningBaselineAt: accountSettings.screeningBaselineAt,
-    dormancyDays: accountSettings.dormancyDays,
-    screeningScope: accountSettings.screeningScope,
-  }).from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
+  const [settings] = deps.settings
+    ? [deps.settings]
+    : await db
+        .select({
+          screeningBaselineAt: accountSettings.screeningBaselineAt,
+          dormancyDays: accountSettings.dormancyDays,
+          screeningScope: accountSettings.screeningScope,
+        })
+        .from(accountSettings)
+        .where(eq(accountSettings.accountId, accountId))
+        .limit(1);
 
   const cutline = resolveCutline({
     baselineAt: settings?.screeningBaselineAt ?? null,
@@ -272,30 +364,58 @@ export async function screenerAutoActPass(
 
   // The ONE read path for stored advice, the one the Screener surface itself reads through:
   // newest-per-sender, decided in the database rather than in a loop here.
-  const advice = await screenerSuggestionsBySender(db, accountId, waiting.map((w) => w.address), false, true);
+  const advice = await screenerSuggestionsBySender(
+    db,
+    accountId,
+    waiting.map((w) => w.address),
+    false,
+    true,
+  );
   // Checked FIRST, so the correspondent reads below see a claim the backfill had not reached yet.
-  await checkUncheckedHeld(db, accountId, waiting.map((w) => w.address));
+  await checkUncheckedHeld(
+    db,
+    accountId,
+    waiting.map((w) => w.address),
+  );
   /* THE CORRESPONDENT GATE, ABOVE THE BARS: the model's 1.0 does not outrank the person having
      written to them. A sender this account wrote to is never filed by this pass, whatever the
      advice says or how sure it is; the Screener's retro admits them instead. One read per page. */
   const correspondents = await correspondentsAmong(db, {
-    accountId, senders: waiting.map((w) => w.address), references: "held",
+    accountId,
+    senders: waiting.map((w) => w.address),
+    references: "held",
   });
   // An answer to this account's mail held under a newer message: any held one keeps the act off.
   const answering = await sendersAnsweringOwnWriting(
-    db, accountId, waiting.map((w) => w.address).filter((a) => !correspondents.has(a)),
+    db,
+    accountId,
+    waiting.map((w) => w.address).filter((a) => !correspondents.has(a)),
   );
   // `List-Post` is the sender's to write: only a list the person let in keeps a deny to one letter.
-  const lists = await readListAddressesLetIn(db, accountId, waiting.map((w) => w.address));
-  const plans = new Map(waiting.map((w) => [w.address, plannedDecision(w.address, advice.get(w.address), bars, lists.has(w.address))]));
+  const lists = await readListAddressesLetIn(
+    db,
+    accountId,
+    waiting.map((w) => w.address),
+  );
+  const plans = new Map(
+    waiting.map((w) => [
+      w.address,
+      plannedDecision(w.address, advice.get(w.address), bars, lists.has(w.address)),
+    ]),
+  );
   // A deny that may not stand as a rule files its advised letter alone, so whether that letter can
   // still be filed decides, before the clock, whether its sender takes a turn. One read, only when
   // such advice is here.
-  const advisedHeld = await advisedLettersFileable(db, accountId, waiting.flatMap((w) => {
-    const p = plans.get(w.address);
-    return p && !p.standing && !correspondents.has(w.address) && !answering.has(w.address)
-      ? [{ id: p.messageId, confirmed: p.confirmed }] : [];
-  }));
+  const advisedHeld = await advisedLettersFileable(
+    db,
+    accountId,
+    waiting.flatMap((w) => {
+      const p = plans.get(w.address);
+      return p && !p.standing && !correspondents.has(w.address) && !answering.has(w.address)
+        ? [{ id: p.messageId, confirmed: p.confirmed }]
+        : [];
+    }),
+  );
 
   let planned = 0;
   /** Letters filed by denies that met an unconfirmed letter, for the line below. */
@@ -309,7 +429,10 @@ export async function screenerAutoActPass(
       continue;
     }
     const plan = plans.get(sender.address) ?? null;
-    if (!plan) { result.kept++; continue; }
+    if (!plan) {
+      result.kept++;
+      continue;
+    }
     /* A DENY THAT MAY NOT STAND AS A RULE WRITES NOTHING STANDING. A promoted deny rule wins before
        authentication is read, so one written on a forgery's advice, or on the crowd's cap (other
        first-time senders' mail with the same subject), would file the real address's mail from then
@@ -321,20 +444,28 @@ export async function screenerAutoActPass(
     const unconfirmedBeside = plan.standing && sender.unconfirmedFileable;
     if (oneLetter && !advisedHeld.has(plan.messageId)) {
       result.kept++;
-      if (plan.confirmed) result.crowdDenies++; else result.unconfirmedDenies++;
+      if (plan.confirmed) result.crowdDenies++;
+      else result.unconfirmedDenies++;
       continue;
     }
-    if (planned++ > 0 && deps.until?.()) { result.capped = true; break; }
+    if (planned++ > 0 && deps.until?.()) {
+      result.capped = true;
+      break;
+    }
 
     // Could a decision land on the mailbox this sender waits in — the shared question the suggest
     // pass asks before it spends — AND is THIS install the organizer? Both, because the second is
     // the half `applyScreenerDecision` actually writes under: acting as a READER would promote an
     // account-wide rule while the holder's own pass promotes another for the same sender.
     const eligibility = await readRequestEligibility(
-      db, accountId, sender.mailboxId, capabilityForKind("screener.decide"),
+      db,
+      accountId,
+      sender.mailboxId,
+      capabilityForKind("screener.decide"),
     );
     if (!decisionCanBeApplied(eligibility) || eligibility!.role !== "organizer") {
-      result.kept++; continue;
+      result.kept++;
+      continue;
     }
 
     try {
@@ -346,28 +477,43 @@ export async function screenerAutoActPass(
         // mid-page leaves the rest waiting. The lock also serializes a cycle tail against a failover
         // driver.
         await dialect(tx).forUpdate(
-          tx.select({ accountId: accountSettings.accountId }).from(accountSettings)
-            .where(eq(accountSettings.accountId, accountId)).limit(1),
+          tx
+            .select({ accountId: accountSettings.accountId })
+            .from(accountSettings)
+            .where(eq(accountSettings.accountId, accountId))
+            .limit(1),
         );
         if (!(await consent.stillGiven(tx))) return null;
         if (oneLetter && plan.confirmed) {
           const filed = await rerouteAdvisedLetter(tx, {
-            accountId, address: plan.address, appliedFolder: plan.appliedFolder, now: now(), messageId: plan.messageId,
+            accountId,
+            address: plan.address,
+            appliedFolder: plan.appliedFolder,
+            now: now(),
+            messageId: plan.messageId,
           });
-          if (plan.refused && filed.skipped === undefined) await clearActRefusal(tx, accountId, plan.suggestionId, now());
+          if (plan.refused && filed.skipped === undefined)
+            await clearActRefusal(tx, accountId, plan.suggestionId, now());
           return { door: "advised" as const, filed };
         }
         if (oneLetter || unconfirmedBeside) {
           const filed = await rerouteUnconfirmedHeld(tx, {
-            accountId, address: plan.address, appliedFolder: plan.appliedFolder, now: now(),
+            accountId,
+            address: plan.address,
+            appliedFolder: plan.appliedFolder,
+            now: now(),
             ...(plan.confirmed ? {} : { only: plan.messageId }),
           });
-          if (plan.refused && filed.skipped === undefined) await clearActRefusal(tx, accountId, plan.suggestionId, now());
+          if (plan.refused && filed.skipped === undefined)
+            await clearActRefusal(tx, accountId, plan.suggestionId, now());
           return { door: "unconfirmed" as const, filed };
         }
         const applied = await applyScreenerDecision(tx, {
-          accountId, scope: "sender", address: plan.address,
-          appliedFolder: plan.appliedFolder, decision: plan.decision,
+          accountId,
+          scope: "sender",
+          address: plan.address,
+          appliedFolder: plan.appliedFolder,
+          decision: plan.decision,
           triggeringActionId: `${SCREENER_ACT_TRIGGER_PREFIX}${plan.messageId}`,
           now: now(),
           // NOT A PRESS, so it does not move an account-wide cutoff — the drain's reading of
@@ -385,13 +531,16 @@ export async function screenerAutoActPass(
           // NOT A PRESS: a filing this pass makes never licenses an unsubscribe.
           decidedBy: "pass",
         });
-        if (plan.refused && applied.skipped === undefined) await clearActRefusal(tx, accountId, plan.suggestionId, now());
+        if (plan.refused && applied.skipped === undefined)
+          await clearActRefusal(tx, accountId, plan.suggestionId, now());
         return { door: "decision" as const, applied };
       });
       if (outcome === null) {
         result.revoked = true;
         log.info("screener_auto_act_revoked", {
-          accountId, examined: result.examined, applied: result.filed,
+          accountId,
+          examined: result.examined,
+          applied: result.filed,
           reason: "the consent was withdrawn during this page; the remaining senders were not filed",
         });
         break;
@@ -412,7 +561,10 @@ export async function screenerAutoActPass(
       const applied = outcome.applied;
       // A sender who has a rule under their key is not this pass's: nothing was written or filed.
       // Nor is one holding a code or a reset, under the selection's exclusion.
-      if (applied.skipped !== undefined) { result.kept++; continue; }
+      if (applied.skipped !== undefined) {
+        result.kept++;
+        continue;
+      }
       result.filed++;
       result.destinations[plan.appliedFolder] = (result.destinations[plan.appliedFolder] ?? 0) + 1;
     } catch (err) {
@@ -420,7 +572,10 @@ export async function screenerAutoActPass(
          before anything was written, and there is no suggestion row left to record a refusal on. */
       if (err instanceof AccountErasedError) {
         log.info("screener_auto_act_account_erased", {
-          accountId, code: "account_erased", examined: result.examined, applied: result.filed,
+          accountId,
+          code: "account_erased",
+          examined: result.examined,
+          applied: result.filed,
           reason: "the account was erased during this page, so nothing more is filed or recorded",
         });
         break;
@@ -432,10 +587,12 @@ export async function screenerAutoActPass(
       log.error("screener_auto_act_failed", {
         // `err` is a logger-owned slot and the class is derived there; a thrown STRING loses its
         // payload at every such site, so that one value is carried in `code` as well.
-        accountId, err,
+        accountId,
+        err,
         ...(typeof err === "string" ? { code: err.slice(0, 64) } : {}),
-        reason: "this sender was not filed and stays in the Screener carrying the same suggestion, "
-          + "so the person's own Apply still files them and the next cycle tries again",
+        reason:
+          "this sender was not filed and stays in the Screener carrying the same suggestion, " +
+          "so the person's own Apply still files them and the next cycle tries again",
       });
       await recordActRefusal(db, accountId, plan.suggestionId, actRefusalOf(err), now(), log, deps.noteFault);
     }
@@ -443,26 +600,34 @@ export async function screenerAutoActPass(
 
   if (result.correspondents > 0) {
     log.info("screener_auto_act_correspondent", {
-      accountId, skipped: result.correspondents,
-      reason: "these senders were not filed: this account wrote to them, and no suggestion "
-        + "outranks that however confident it is",
+      accountId,
+      skipped: result.correspondents,
+      reason:
+        "these senders were not filed: this account wrote to them, and no suggestion " +
+        "outranks that however confident it is",
     });
   }
   // `skipped` and `moved` are names the hardened logger keeps; any other count would be dropped.
   if (result.unconfirmedDenies > 0) {
     log.info("screener_auto_act_unconfirmed_denied", {
-      accountId, skipped: result.unconfirmedDenies, moved: unconfirmedFiled,
-      reason: "these senders were not screened out by rule: their advice met a letter whose sender "
-        + "neither their mail provider nor the domain's own signature confirmed, so no rule was written "
-        + "and only such letters were filed, each listed under Filed automatically to put back",
+      accountId,
+      skipped: result.unconfirmedDenies,
+      moved: unconfirmedFiled,
+      reason:
+        "these senders were not screened out by rule: their advice met a letter whose sender " +
+        "neither their mail provider nor the domain's own signature confirmed, so no rule was written " +
+        "and only such letters were filed, each listed under Filed automatically to put back",
     });
   }
   if (result.crowdDenies > 0) {
     log.info("screener_auto_act_crowd_denied", {
-      accountId, skipped: result.crowdDenies, moved: crowdFiled,
-      reason: "these senders were not screened out by rule: their advice rests on other first-time "
-        + "senders' mail with the same subject, or was stored before ohmail recorded why, so no rule "
-        + "was written and only the advised letter was filed, listed under Filed automatically to put back",
+      accountId,
+      skipped: result.crowdDenies,
+      moved: crowdFiled,
+      reason:
+        "these senders were not screened out by rule: their advice rests on other first-time " +
+        "senders' mail with the same subject, or was stored before ohmail recorded why, so no rule " +
+        "was written and only the advised letter was filed, listed under Filed automatically to put back",
     });
   }
   // FIELD NAMES THE HARDENED LOGGER KEEPS, asked of it rather than guessed: `filed`, `kept` and
@@ -470,8 +635,11 @@ export async function screenerAutoActPass(
   // says nothing. The destinations live in the rules the act promoted, which is a durable record.
   if (result.filed > 0 || result.failed > 0) {
     log.info("screener_auto_act", {
-      accountId, examined: result.examined, applied: result.filed,
-      failed: result.failed, capped: result.capped,
+      accountId,
+      examined: result.examined,
+      applied: result.filed,
+      failed: result.failed,
+      capped: result.capped,
     });
   }
   return result;
@@ -491,48 +659,71 @@ export function actRefusalOf(err: unknown): ScreenerActRefusal {
  * logged and never replaces the act's own error; the sender still carries its Apply either way.
  */
 async function recordActRefusal(
-  db: Tx, accountId: string, suggestionId: string, refusal: ScreenerActRefusal, at: Date, log: Logger,
+  db: Tx,
+  accountId: string,
+  suggestionId: string,
+  refusal: ScreenerActRefusal,
+  at: Date,
+  log: Logger,
   noteFault?: (err: unknown) => void,
 ): Promise<void> {
   try {
     await fencedAccountWrite(db, { accountId }, async (tx) => {
-      const rows = await tx.update(routingDecisions)
+      const rows = await tx
+        .update(routingDecisions)
         .set({ actRefusedAt: at, actRefusal: refusal, updatedAt: at })
-        .where(and(
-          eq(routingDecisions.id, suggestionId),
-          eq(routingDecisions.accountId, accountId),
-          eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
-        ))
+        .where(
+          and(
+            eq(routingDecisions.id, suggestionId),
+            eq(routingDecisions.accountId, accountId),
+            eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+          ),
+        )
         .returning({ id: routingDecisions.id });
       if (rows.length === 0) return;
-      await recordChanges(tx as unknown as LedgerTx, [{
-        accountId, entityType: "screener_suggestion" as const, entityId: suggestionId, op: "update" as const,
-      }]);
+      await recordChanges(tx as unknown as LedgerTx, [
+        {
+          accountId,
+          entityType: "screener_suggestion" as const,
+          entityId: suggestionId,
+          op: "update" as const,
+        },
+      ]);
     });
   } catch (err) {
     noteFault?.(err);
     log.error("screener_auto_act_refusal_unrecorded", {
-      accountId, err,
-      reason: "the refused act could not be recorded on its suggestion, so the Screener says nothing "
-        + "about it; the sender still carries the suggestion and its Apply",
+      accountId,
+      err,
+      reason:
+        "the refused act could not be recorded on its suggestion, so the Screener says nothing " +
+        "about it; the sender still carries the suggestion and its Apply",
     });
   }
 }
 
 /** A filing clears the refusal a previous attempt left, inside the filing's own transaction. */
 async function clearActRefusal(tx: Tx, accountId: string, suggestionId: string, at: Date): Promise<void> {
-  const rows = await tx.update(routingDecisions)
+  const rows = await tx
+    .update(routingDecisions)
     .set({ actRefusedAt: null, actRefusal: null, updatedAt: at })
-    .where(and(
-      eq(routingDecisions.id, suggestionId),
-      eq(routingDecisions.accountId, accountId),
-      isNotNull(routingDecisions.actRefusal),
-    ))
+    .where(
+      and(
+        eq(routingDecisions.id, suggestionId),
+        eq(routingDecisions.accountId, accountId),
+        isNotNull(routingDecisions.actRefusal),
+      ),
+    )
     .returning({ id: routingDecisions.id });
   if (rows.length === 0) return;
-  await recordChanges(tx as unknown as LedgerTx, [{
-    accountId, entityType: "screener_suggestion" as const, entityId: suggestionId, op: "update" as const,
-  }]);
+  await recordChanges(tx as unknown as LedgerTx, [
+    {
+      accountId,
+      entityType: "screener_suggestion" as const,
+      entityId: suggestionId,
+      op: "update" as const,
+    },
+  ]);
 }
 
 /**
@@ -541,28 +732,42 @@ async function clearActRefusal(tx: Tx, accountId: string, suggestionId: string, 
  * its row and a `message` delta repaints every mirror: the Screener row then SAYS why the act left
  * the sender waiting. Returns the senders a row was marked for. One read per page.
  */
-async function checkUncheckedHeld(db: Tx, accountId: string, senders: readonly string[]): Promise<Set<string>> {
+async function checkUncheckedHeld(
+  db: Tx,
+  accountId: string,
+  senders: readonly string[],
+): Promise<Set<string>> {
   const out = new Set<string>();
   if (senders.length === 0) return out;
   // An erased account answers at the first sender's own write below, as one account-level line.
   const marked = await fencedAccountWrite(db, { accountId }, async (tx) => {
-    const rows = await tx.select({
-      id: messages.id, fromName: messages.fromName, fromAddress: messages.fromAddress, subject: messages.subject,
-    }).from(messages)
+    const rows = await tx
+      .select({
+        id: messages.id,
+        fromName: messages.fromName,
+        fromAddress: messages.fromAddress,
+        subject: messages.subject,
+      })
+      .from(messages)
       .innerJoin(folderState, eq(folderState.messageId, messages.id))
-      .where(and(
-        eq(messages.accountId, accountId),
-        eq(folderState.desiredFolder, SCREENER_FOLDER),
-        isNull(messages.deletedAt),
-        copyOnRecord(messages.id),
-        isNull(messages.senderCheck),
-        inArray(sql`lower(${messages.fromAddress})`, [...senders]),
-      ))
+      .where(
+        and(
+          eq(messages.accountId, accountId),
+          eq(folderState.desiredFolder, SCREENER_FOLDER),
+          isNull(messages.deletedAt),
+          copyOnRecord(messages.id),
+          isNull(messages.senderCheck),
+          inArray(sql`lower(${messages.fromAddress})`, [...senders]),
+        ),
+      )
       // The backfill's page bound: a row past it stays NULL, and the door refuses over it.
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(SENDER_CHECK_BACKFILL_BATCH);
     return rows.length === 0 ? [] : writeSenderChecks(tx, accountId, rows);
-  }).catch((err: unknown) => { if (err instanceof AccountErasedError) return []; throw err; });
+  }).catch((err: unknown) => {
+    if (err instanceof AccountErasedError) return [];
+    throw err;
+  });
   for (const r of marked) out.add(r.fromAddress.toLowerCase());
   return out;
 }
@@ -574,25 +779,35 @@ async function checkUncheckedHeld(db: Tx, accountId: string, senders: readonly s
  * asks again in its own transaction.
  */
 async function advisedLettersFileable(
-  db: Tx, accountId: string, letters: ReadonlyArray<{ id: string; confirmed: boolean }>,
+  db: Tx,
+  accountId: string,
+  letters: ReadonlyArray<{ id: string; confirmed: boolean }>,
 ): Promise<Set<string>> {
   if (letters.length === 0) return new Set();
   const unconfirmed = letters.filter((l) => !l.confirmed).map((l) => l.id);
   const advised = letters.filter((l) => l.confirmed).map((l) => l.id);
   const bags: SQL[] = [];
-  if (unconfirmed.length > 0) bags.push(and(inArray(messages.id, unconfirmed), unconfirmedSql(sql`${messages.authVerdict}`))!);
+  if (unconfirmed.length > 0)
+    bags.push(and(inArray(messages.id, unconfirmed), unconfirmedSql(sql`${messages.authVerdict}`))!);
   if (advised.length > 0) bags.push(and(inArray(messages.id, advised), automaticFilingAdmits())!);
-  const rows = await db.select({ id: messages.id }).from(messages)
+  const rows = await db
+    .select({ id: messages.id })
+    .from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .where(and(
-      eq(messages.accountId, accountId),
-      inArray(messages.id, letters.map((l) => l.id)),
-      eq(folderState.desiredFolder, SCREENER_FOLDER),
-      isNull(messages.deletedAt),
-      copyOnRecord(messages.id),
-      isNull(folderState.autoFilingUndoneAt),
-      or(...bags),
-    ));
+    .where(
+      and(
+        eq(messages.accountId, accountId),
+        inArray(
+          messages.id,
+          letters.map((l) => l.id),
+        ),
+        eq(folderState.desiredFolder, SCREENER_FOLDER),
+        isNull(messages.deletedAt),
+        copyOnRecord(messages.id),
+        isNull(folderState.autoFilingUndoneAt),
+        or(...bags),
+      ),
+    );
   return new Set(rows.map((r) => r.id));
 }
 
@@ -617,7 +832,8 @@ interface WaitingSender {
  * held code or reset leaves its sender whole for the person.
  */
 async function selectWaitingSenders(
-  db: Tx, opts: { accountId: string; limit: number; cutline: ResolvedCutline },
+  db: Tx,
+  opts: { accountId: string; limit: number; cutline: ResolvedCutline },
 ): Promise<WaitingSender[]> {
   const d = dialect(db);
   const sender = sql`lower(${messages.fromAddress})`;
@@ -626,30 +842,42 @@ async function selectWaitingSenders(
   // A removed mailbox's mail is the queue's no more; the identity and provider probes below still read it.
   const gone = await readGoneMailboxIds(db, opts.accountId);
 
-  const held = db.select({
-    messageId: messages.id,
-    mailboxId: messages.mailboxId,
-    fromAddress: messages.fromAddress,
-    createdAt: messages.createdAt,
-    rank: sql<number>`row_number() over (
+  const held = db
+    .select({
+      messageId: messages.id,
+      mailboxId: messages.mailboxId,
+      fromAddress: messages.fromAddress,
+      createdAt: messages.createdAt,
+      rank: sql<number>`row_number() over (
       partition by ${sender} order by ${sortKey} desc, ${messages.id} desc
     )`.as("rank"),
-    // A held letter that arrived inside the cutline, over the sender's held rows: the page's mark.
-    heldArrival: sql<number>`max(case when ${heldArrivedInsideSql(d, {
-      folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
-      arrivedAt: sql`${messages.arrivedAt}`, recordedAt: sql`${messages.createdAt}`, mailboxId: sql`${messages.mailboxId}`,
-    }, opts.cutline)} then 1 else 0 end) over (partition by ${sender})`.as("held_arrival"),
-  }).from(messages)
+      // A held letter that arrived inside the cutline, over the sender's held rows: the page's mark.
+      heldArrival: sql<number>`max(case when ${heldArrivedInsideSql(
+        d,
+        {
+          folder: sql`${folderState.desiredFolder}`,
+          deletedAt: sql`${messages.deletedAt}`,
+          date: sql`${messages.date}`,
+          arrivedAt: sql`${messages.arrivedAt}`,
+          recordedAt: sql`${messages.createdAt}`,
+          mailboxId: sql`${messages.mailboxId}`,
+        },
+        opts.cutline,
+      )} then 1 else 0 end) over (partition by ${sender})`.as("held_arrival"),
+    })
+    .from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .where(and(
-      eq(messages.accountId, opts.accountId),
-      eq(folderState.desiredFolder, SCREENER_FOLDER),
-      // The apply door reads its bag with this filter, so a sender whose only held mail is a
-      // tombstone is not decidable by a press and must not be decidable by the act either — the
-      // rule would be promoted over an empty re-route.
-      isNull(messages.deletedAt),
-      notGoneSql(d, messages.mailboxId, gone),
-    ));
+    .where(
+      and(
+        eq(messages.accountId, opts.accountId),
+        eq(folderState.desiredFolder, SCREENER_FOLDER),
+        // The apply door reads its bag with this filter, so a sender whose only held mail is a
+        // tombstone is not decidable by a press and must not be decidable by the act either — the
+        // rule would be promoted over an empty re-route.
+        isNull(messages.deletedAt),
+        notGoneSql(d, messages.mailboxId, gone),
+      ),
+    );
   const reps = held.as("reps");
   const candidates = onServerPool(db) ? heldSenderKeysSql(d, opts.accountId, gone) : undefined;
 
@@ -661,12 +889,13 @@ async function selectWaitingSenders(
      subquery's own alias, above, and the schema column's name. */
   const repSender = sql`lower(${sql.identifier("reps")}.${sql.identifier(messages.fromAddress.name)})`;
 
-  const rows = await db.select({
-    mailboxId: reps.mailboxId,
-    fromAddress: reps.fromAddress,
-    // ANY held message of the sender, not the representative: advice is bought on one message, and
-    // the newest may be the benign one (mail 0148).
-    identityHeld: sql<boolean | number>`(${repSender} in (
+  const rows = await db
+    .select({
+      mailboxId: reps.mailboxId,
+      fromAddress: reps.fromAddress,
+      // ANY held message of the sender, not the representative: advice is bought on one message, and
+      // the newest may be the benign one (mail 0148).
+      identityHeld: sql<boolean | number>`(${repSender} in (
       select lower(im.from_address) from ${messages} im
         join ${folderState} ifs on ifs.message_id = im.id
        where im.account_id = ${opts.accountId}
@@ -674,9 +903,9 @@ async function selectWaitingSenders(
          and im.deleted_at is null
          and (im.sender_check = 'impersonation' or im.unconfirmed_hold is true)
     )) is true`,
-    // The same reach for the provider's word, in every mailbox of the account: the decision's door
-    // moves them all.
-    unconfirmedHeld: sql<boolean | number>`(${repSender} in (
+      // The same reach for the provider's word, in every mailbox of the account: the decision's door
+      // moves them all.
+      unconfirmedHeld: sql<boolean | number>`(${repSender} in (
       select lower(um.from_address) from ${messages} um
         join ${folderState} ufs on ufs.message_id = um.id
        where um.account_id = ${opts.accountId}
@@ -684,9 +913,9 @@ async function selectWaitingSenders(
          and um.deleted_at is null
          and ${unconfirmedSql(sql`um.auth_verdict`)}
     )) is true`,
-    // The deny's reach: only letters an automatic filing may move, so a put-back one neither takes a
-    // turn to file nothing nor holds back the rule of advice on a confirmed letter.
-    unconfirmedFileable: sql<boolean | number>`(${repSender} in (
+      // The deny's reach: only letters an automatic filing may move, so a put-back one neither takes a
+      // turn to file nothing nor holds back the rule of advice on a confirmed letter.
+      unconfirmedFileable: sql<boolean | number>`(${repSender} in (
       select lower(pm.from_address) from ${messages} pm
         join ${folderState} pfs on pfs.message_id = pm.id
        where pm.account_id = ${opts.accountId}
@@ -695,17 +924,19 @@ async function selectWaitingSenders(
          and pfs.auto_filing_undone_at is null
          and ${unconfirmedSql(sql`pm.auth_verdict`)}
     )) is true`,
-  }).from(reps)
-    .where(and(
-      eq(reps.rank, 1),
-      // The row on screen has a copy on record: outside the window, so a sender whose newest
-      // letter's copy is gone waits for the reaper, as the suggest pass does.
-      // Asked per representative by its id (`is true` keeps it from becoming a join the planner
-      // runs as a scan of every copy per representative).
-      sql`${copyOnRecord(sql`${sql.identifier("reps")}.${sql.identifier(messages.id.name)}`)} is true`,
-      // No sensitive held letter of the sender, with the same reach as `identityHeld`.
-      // One set, hashed: a correlated probe per sender became a nested loop.
-      sql`(${repSender} in (
+    })
+    .from(reps)
+    .where(
+      and(
+        eq(reps.rank, 1),
+        // The row on screen has a copy on record: outside the window, so a sender whose newest
+        // letter's copy is gone waits for the reaper, as the suggest pass does.
+        // Asked per representative by its id (`is true` keeps it from becoming a join the planner
+        // runs as a scan of every copy per representative).
+        sql`${copyOnRecord(sql`${sql.identifier("reps")}.${sql.identifier(messages.id.name)}`)} is true`,
+        // No sensitive held letter of the sender, with the same reach as `identityHeld`.
+        // One set, hashed: a correlated probe per sender became a nested loop.
+        sql`(${repSender} in (
         select lower(${messages.fromAddress}) from ${messages}
           join ${folderState} on ${folderState.messageId} = ${messages.id}
          where ${messages.accountId} = ${opts.accountId}
@@ -713,14 +944,16 @@ async function selectWaitingSenders(
            and ${messages.deletedAt} is null
            and not ${automaticFilingAdmits()}
       )) is not true`,
-      sql`(${reps.heldArrival} = 1 or ${senderIsActiveSql(d, opts.accountId, sql`lower(${reps.fromAddress})`, opts.cutline, gone, { candidates })})`,
-      sql`not ${senderIsDecidedSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
-    ))
+        sql`(${reps.heldArrival} = 1 or ${senderIsActiveSql(d, opts.accountId, sql`lower(${reps.fromAddress})`, opts.cutline, gone, { candidates })})`,
+        sql`not ${senderIsDecidedSql(d, opts.accountId, sql`lower(${reps.fromAddress})`)}`,
+      ),
+    )
     .orderBy(asc(reps.createdAt), asc(reps.messageId))
     .limit(opts.limit);
 
   return rows.map((r) => ({
-    address: r.fromAddress.toLowerCase(), mailboxId: r.mailboxId,
+    address: r.fromAddress.toLowerCase(),
+    mailboxId: r.mailboxId,
     // Both stores' spellings of true: a pg boolean, a sqlite integer.
     identityHeld: r.identityHeld === true || r.identityHeld === 1,
     unconfirmedHeld: r.unconfirmedHeld === true || r.unconfirmedHeld === 1,

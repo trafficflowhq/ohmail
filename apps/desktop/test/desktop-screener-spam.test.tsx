@@ -132,7 +132,7 @@ it("Desktop Spam files the inspected mail under its account and sends nothing af
       const answer = pathname === "/mailboxes"
         ? { items: [{ id: mailboxId, address: "mailbox@example.invalid", status: "connected", lastSyncAt: ISO,
           organizerRole: "organizer", organizeConsentedAt: ISO, providerConfirms }] }
-        : pathname === "/consent" ? { seedConfirmedAt: ISO, dormancyDays: 60, autoUnsubscribe: false, counts: {},
+        : pathname === "/consent" ? { seedConfirmedAt: ISO, dormancyDays: 60, autoUnsubscribe: providerConfirms, counts: {},
           screenerAcknowledgements: acknowledged.get(accountNow) ?? 0 }
         : pathname === "/consent/settings" ? { screenerAcknowledgements: acknowledged.get(accountNow) ?? 0 } : {};
       const encode = new TextEncoder();
@@ -205,7 +205,7 @@ it("Desktop Spam files the inspected mail under its account and sends nothing af
     await tick(3000);
     await pressSpam(new RegExp(subject));
   }
-  const confirmation = () => within(document.body).getByRole("dialog", { name: messages.screener.place.unsub.spam });
+  const confirmation = () => within(document.body).getByRole("dialog", { name: messages.screener.place.unsub.spamMaybe });
 
   await pressSpamOn("original-mailbox", "shared-account", "First confirmation");
   const first = within(confirmation());

@@ -53,6 +53,8 @@ beforeEach(() => {
       if (request.method === "GET" && request.url === "/drafts/d1") {
         return frame(200, JSON.stringify({ body: "Thursday works.", html: "<p>Thursday works.</p>" }));
       }
+      // Older engines save the proposal as a draft. The editor removes it after adopting the text.
+      if (request.method === "DELETE" && request.url === "/drafts/d1") return frame(204, "");
       throw new Error(`unexpected engine request: ${request.method} ${request.url}`);
     },
   };
@@ -194,6 +196,7 @@ describe("Desktop AI reply drafts", () => {
     expect(engineRequests.map(({ method, url }) => [method, url])).toEqual([
       ["POST", "/messages/m1/draft"],
       ["GET", "/drafts/d1"],
+      ["DELETE", "/drafts/d1"],
     ]);
     expect(draftNote(shell.el)).toBeNull();
   }, 15_000);
@@ -209,6 +212,7 @@ describe("Desktop AI reply drafts", () => {
     expect(engineRequests.map(({ method, url }) => [method, url])).toEqual([
       ["POST", "/messages/m1/draft"],
       ["GET", "/drafts/d1"],
+      ["DELETE", "/drafts/d1"],
     ]);
     expect(engineRequests[0]?.headers.find(([name]) => name.toLowerCase() === "idempotency-key")?.[1])
       .toBe("draft-key-1111-1111-1111-111111111111");

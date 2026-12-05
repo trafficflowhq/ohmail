@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import { createSidecar, type Sidecar } from "../../sidecar/src/engine.js";
@@ -46,22 +46,23 @@ function listed(el: HTMLElement, name: string): string[] {
 }
 
 /** What each door's Settings menu lists today, by the catalogue key of each name. */
+// Desktop folder support adds the Folders pane on all four doors.
 const SIGNED_IN = [
   "settings.general", "settings.notifications", "settings.mailboxes", "settings.screener", "settings.ai", "settings.away",
-  "settings.rules", "settings.tags", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.devices",
+  "settings.rules", "settings.tags", "settings.folders.nav", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.devices",
   "settings.security", "settings.account", "settings.about", "settings.help",
 ];
 const SEEN: Record<keyof typeof DOORS, string[]> = {
   "D-l": [
     "settings.general", "settings.notifications", "settings.mailboxes", "settings.screener", "settings.away", "settings.rules",
-    "settings.tags", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.devices", "settings.about", "settings.help",
+    "settings.tags", "settings.folders.nav", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.devices", "settings.about", "settings.help",
   ],
   "D-m": SIGNED_IN,
   // The self-hosted Account page needs server confirmation, which this fixture does not reach.
   "D-s": SIGNED_IN.filter((key) => key !== "settings.account"),
   "D-p": [
     "settings.general", "settings.notifications", "settings.mailboxes", "settings.screener", "settings.away", "settings.rules",
-    "settings.tags", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.about", "settings.help",
+    "settings.tags", "settings.folders.nav", "settings.signatures.nav", "desktopDoor.paneLabel", "settings.about", "settings.help",
   ],
 };
 
@@ -115,9 +116,9 @@ async function open(door: keyof typeof DOORS): Promise<HTMLElement> {
   root = createRoot(mount);
   await act(async () => {
     root!.render(
-      <IntlProvider locale="en" messages={messages as never} timeZone="UTC">
+      <DesktopTestLocale locale="en" messages={messages as never} timeZone="UTC">
         <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
-      </IntlProvider>,
+      </DesktopTestLocale>,
     );
   });
   await settle();

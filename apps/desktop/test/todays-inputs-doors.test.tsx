@@ -76,7 +76,9 @@ let root: ReturnType<typeof createRoot> | null = null;
 async function draw(p: DesktopFrameProps): Promise<HostContract> {
   const container = document.createElement("div");
   root ??= createRoot(container);
-  await act(async () => root!.render(h(DesktopFrame, p)));
+  await act(async () => root!.render(h(TextProvider, {
+    locale: "en", messages: WORDS.en, timeZone: "UTC", children: h(DesktopFrame, p),
+  })));
   return seen.host!;
 }
 afterEach(async () => {

@@ -23,6 +23,32 @@ import {
   scriptSync, sessionFull, syncPage, teardownConfirmEnv, tick,
 } from "../fixtures/cloud-confirm-shell.js";
 
+// The editor documents its own commands. They must never win in the frame registry.
+const writerHelp = [
+  "Escape|Keep as draft",
+  "mod+k|Link",
+  "mod+shift+c|Inline code",
+  "mod+e|Inline code",
+  "mod+alt+shift+c|Code block",
+  "mod+alt+c|Code block",
+  "mod+b|Bold",
+  "mod+shift+b|Quote",
+  "mod+shift+8|Bulleted list",
+  "mod+i|Italic",
+  "mod+shift+7|Numbered list",
+  "mod+shift+s|Strikethrough",
+  "mod+u|Underline",
+  "mod+alt+0|Paragraph",
+  "mod+alt+1|Large heading",
+  "mod+alt+2|Medium heading",
+  "mod+alt+3|Small heading",
+  "mod+z|Undo typing",
+  "mod+shift+z|Redo typing",
+  "mod+y|Redo typing",
+  "mod+я|Undo typing",
+  "mod+shift+я|Redo typing",
+].map((row) => `${row}|help`);
+
 const table = vi.hoisted(() => ({ rows: [] as string[] }));
 
 /* What the new shell BINDS: the frame's own key registry, read where the frame mounts it (its zone cursor stands in
@@ -33,7 +59,7 @@ vi.mock("@ohmail/app-logic/keys", async (load) => {
     ...real,
     ZoneCursor: () => {
       table.rows = real.useKeymap().bindings.map(
-        (b) => `${b.chord}|${b.label}|${b.disabled ? `off${b.disabledReason ? `:${b.disabledReason}` : ""}` : "on"}`,
+        (b) => `${b.chord}|${b.label}|${b.helpOnly ? "help" : b.disabled ? `off${b.disabledReason ? `:${b.disabledReason}` : ""}` : "on"}`,
       );
       return real.ZoneCursor();
     },
@@ -274,6 +300,7 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
   const expected = original.flatMap((row) => {
     const [chord, label, availability] = row.split("|") as [string, string, string];
     if (chord === "w" && label === "Switch layout (Zero / classic)") return [];
+    if (chord === "?" && window.innerWidth === 390) return [];
     if (chord === "t") {
       if (narrowOpen && label === "Tag the message") return [`t|Tag|on`];
       // When the reader has focus, its Tag wins even if rows are picked in the list.
@@ -287,6 +314,10 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
     const duplicate = expected.indexOf(retired);
     if (duplicate >= 0) expected.splice(duplicate, 1);
   }
+  expected.push(...writerHelp);
+  // A desktop place can open its mail in another window; the phone cannot.
+  if (window.innerWidth !== 390) expected.push("mod+shift+.|Open in new window|on");
+  if (picked) expected.push("q|Ask me again for the selection's senders|on");
   if (narrowOpen) expected.push("Escape|Close what is open|off"); // The beside-the-list fallback rests under the sheet.
   if (picked && !narrowOpen) {
     // The selected rows clear before the frame can close the letter beside them.
@@ -302,6 +333,7 @@ function expectSwitchTable(original: readonly string[], narrowOpen: boolean, pic
     row === "p|Pull new mail now|off" ? "p|Pull new mail now|on" :
       row === "g t|Go to Trash|off:trash_unavailable" ? "g t|Go to Trash|on" : row,
   );
+  expected.push("mod+shift+y|Draft reply|help");
   expect.soft([...table.rows].sort()).toEqual([...expected].sort());
   expect.soft(runs(table.rows)).toEqual(runs(expected));
   expect.soft(twice(enabled(table.rows)).sort()).toEqual(twice(enabled(expected)).sort());
@@ -459,16 +491,20 @@ describe("keys available in the mounted mail frame", () => {
     await key("?");
     await tick(50);
     const sheet = keySheet();
-    expect(sheet).not.toBeNull();
-    expect(within(sheet!).getByText(en.shortcuts.compose)).toBeTruthy();
-    expect(within(sheet!).getByText(en.shortcuts.undo)).toBeTruthy();
-    expect(within(sheet!).getByText(en.shortcuts.goOhbox)).toBeTruthy();
-    expect(within(sheet!).getByText(en.shortcuts.search)).toBeTruthy();
-    expect(sheet!.contains(document.activeElement)).toBe(true);
+    if (width === 390) {
+      expect(sheet).toBeNull();
+    } else {
+      expect(sheet).not.toBeNull();
+      expect(within(sheet!).getByText(en.shortcuts.compose)).toBeTruthy();
+      expect(within(sheet!).getByText(en.shortcuts.undo)).toBeTruthy();
+      expect(within(sheet!).getByText(en.shortcuts.goOhbox)).toBeTruthy();
+      expect(within(sheet!).getByText(en.shortcuts.search)).toBeTruthy();
+      expect(sheet!.contains(document.activeElement)).toBe(true);
 
-    await key("?");
-    await tick(50);
-    expect(keySheet()).toBeNull();
+      await key("?");
+      await tick(50);
+      expect(keySheet()).toBeNull();
+    }
     expect(window.location.hash).toBe("#/ohbox");
 
     await key("z");

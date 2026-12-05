@@ -21,6 +21,230 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.2] — 2026-12-05
+
+### Ask me again has a shortcut label
+
+The Ohbox selection shortcut shows its label in English and German.
+
+### Open attachments up to the download limit
+
+Attachments from a fast import use their decoded size when you open or save them.
+
+Beim Öffnen oder Speichern von Anhängen aus einem schnellen Import zählt die Grösse der dekodierten Datei.
+
+### Keep ordinary letters out of Spam when importing profiles or learning filing rules
+
+Automatic Spam filing now needs evidence on each letter it moves, also for rules that come from an imported organizer profile or that the Screener learned from your approvals. Rules you set yourself keep working exactly as before, and a profile from an older app keeps your own Spam rules as you made them.
+
+### Calendar account repair keeps the selected default and opens the affected account
+
+Repairing a calendar account keeps the calendar you chose for new events and opens the account that needs attention in Settings.
+
+### Signing out clears unsaved calendar events from the browser
+
+The browser removes the departing account’s unfinished calendar event along with its local mail drafts.
+
+### Calendar files open as unsaved event proposals
+
+The desktop app can open `.ics` and `text/calendar` files from the file manager, a running window, or a drag. The event opens in the existing calendar editor and is saved only when you add it.
+
+### Desktop calendar files stay within the size limit
+
+The desktop app checks the size of a calendar file as it opens. Files that grow past 512 KiB are refused. Only the main window receives the calendar proposal.
+
+### Calendar returns to the invitation letter after a reload
+
+Calendar now keeps the invitation letter available when you switch back to Mail after reloading the calendar view.
+
+### Calendar reading resumes after a temporary provider failure
+
+A long first reading resumes from its saved page after a timeout, throttling response, or temporary provider outage, so the same calendar pages are not requested again on web, desktop, phone, Cloud, or a self-hosted server.
+
+### Calendar Undo stays clear of the phone event controls
+
+You can open and edit another event while the previous change still offers Undo.
+
+### Calendar events settle into place when saved
+
+New, moved and resized events keep their place while a calendar write is pending. The quiet pending marker fades into the saved event, with a waiting word only when the write takes longer than a few seconds.
+
+### Choose start and end times in the calendar
+
+Choose a time in 15-minute steps or type it directly. The time field and its list use the same clock as the calendar. Each end time shows the exact duration and whether the event ends the next day. Moving the start in the picker keeps the duration.
+
+Wähle eine Uhrzeit in 15-Minuten-Schritten oder gib sie direkt ein. Das Zeitfeld und die Auswahlliste zeigen die Uhrzeit im selben Format wie der Kalender. Bei jeder Endzeit siehst du die genaue Dauer und ob der Termin am nächsten Tag endet. Wenn du den Beginn in der Zeitauswahl verschiebst, bleibt die Dauer erhalten.
+
+### A guide for connecting iCloud
+
+A new step-by-step guide explains how to connect iCloud mail and calendar with an app-specific password.
+
+### Open mail provider help from desktop setup
+
+The Infomaniak and T-Online setup links open their current help pages in your browser.
+
+### Paper is the default look and first-run setup stays clear
+
+ohmail now starts in the oh. look on every platform, with mono available when a person chooses it. First-run counts keep their explanatory sentence below them on desktop and phone in English and German. Mailbox setup links for Infomaniak and Telekom now open their current provider help pages.
+
+### Reveal nested folders when you navigate back to them
+
+The folder list opens the path to the folder you visit. A reload keeps the branches as you left them. You can open a folder even when its parent is missing from the server's list.
+
+### Folders work on every ohmail door
+
+“Use folders” now works in the desktop app, on self-hosted servers and on paired phones with the same real IMAP folder actions as Cloud. „Ordner verwenden“ funktioniert jetzt in der Desktop-App, auf selbst gehosteten Servern und auf gekoppelten Telefonen mit denselben echten IMAP-Ordneraktionen wie in der Cloud.
+
+### Update saved forwards when their original mailbox is erased
+
+A saved forward in another mailbox keeps your note. The app removes the reference to the erased message and updates the draft on synced devices.
+
+### Forward sends finish instead of staying stuck
+
+Forwarding now ends with a clear item-level failure when the original or local send path does not answer. The draft remains available with Retry and Edit, and retries reuse the same send key. Large attachments can finish downloading over a slow connection.
+
+### German account wording is consistent
+
+The invitation, window, and Google mailbox setup messages use consistent account wording in German.
+
+### Choose how to connect Gmail
+
+Gmail recommends an App Password and shows the setup steps in one sentence. Where the server offers Sign in with Google, it appears as a separate choice with its own button. The selected provider tile stays readable as you switch methods.
+
+### Import large messages without downloading file attachments
+
+Large new messages import their headers, body text and attachment metadata first. File bytes remain on the mail server until the attachment is opened, while the original whole-message path remains in place for existing and small messages.
+
+Outlook and Exchange invitations with a large agenda keep their event card and RSVP actions during import.
+
+First import reads sizes and message IDs together and fetches the text sections of similar large letters in batches. Later pages reuse the folder’s message list while the server confirms its membership is unchanged.
+
+### Calendar invitations save Exchange updates reliably
+
+Answered Microsoft Teams invitations with Exchange time zones can be added or updated in the selected calendar. The invitation card and calendar popover keep the same calendar name, explain a save refusal plainly, and keep long labels readable.
+
+### Calendar actions stay within reach in long letters
+
+When an event card falls below the first screen, a compact strip under the message header shows the event and its main action. You can answer an invitation from either place or open an attached event as a calendar proposal.
+
+### Large messages load without downloading attachments
+
+The first import reads headers and message text before file bytes, keeps MIME content such as invitations intact, and downloads files only when you open or use them. Attachment details remain searchable across web, desktop, phone, Cloud and self-hosted mailboxes.
+
+### Keep mail links and calendar files associated on Linux
+
+Linux packages register calendar files alongside the app's link schemes so both kinds of links can open ohmail.
+
+### Use the standard timeout when renaming a local mailbox
+
+The desktop app reserves its longer wait for steps that contact your mail server.
+
+### Language choices and send status use the selected look
+
+The quiet language switch uses the app’s small text size, and send controls use the active look’s accent and line height.
+
+### Cancel pending repaints when a mail view closes
+
+A deferred repaint is cancelled when the app replaces or closes the mail engine that requested it.
+
+### Transactional mail uses the ohmail 2.0 design
+
+Transactional mail now uses the current ohmail wordmark, colours, typefaces and dark-mode treatment across English and German messages. The layout keeps a plain-text part, Outlook-safe actions and a first-party logo that remains legible in dark mode.
+
+### Respect mailbox sign-out during credential repair
+
+A desktop startup repair now checks sign-out and mailbox removal before it reseals a saved password.
+
+### Keep mailbox status wording consistent
+
+The desktop names the setup action for a mailbox that nobody organizes. The phone uses the same punctuation as the web when it explains why mail is waiting to be filed.
+
+### Finish an older offline send when its delivery is confirmed
+
+If a message waits offline for more than a week, its delivery confirmation clears its original composer once the message gets through.
+
+### The organizing notice respects your setup choice
+
+After you agree to organize a mailbox, the Ohbox stays quiet while the organizer starts. If organizing stops, the notice leaves Settings within reach and remembers “Not now” when you reopen the Ohbox.
+
+### Phone Ohbox stays quiet and current
+
+On Android and iOS, Ohbox opens directly on the mail. Background sync starts reliably at launch. If the server refuses a change, you can try again or discard it at the letter or event. A draft waiting to be discarded stays listed in Drafts. Switching mail views shows the last list immediately while new rows load in the background.
+
+### Clearer free trial choice
+
+The plan page now makes the no-card 14-day trial the primary action, keeps pay-now as a quiet link, and keeps plan prices readable on narrow and wide screens.
+
+### Keep the waiting status visible when reopening a conversation
+
+If a send is still waiting for confirmation, its status comes back when you reopen the conversation.
+
+Wenn der Versand noch auf eine Bestätigung wartet, siehst du den Status wieder, sobald du das Gespräch erneut öffnest.
+
+### Reply drafts keep their conversation open
+
+Drafts open the selected reply to a conversation. The conversation stays visible when a reply is waiting to send or its first save completes.
+
+### Undo follows the latest reply draft write
+
+When a newer draft write replaces an Undo save, the earlier save leaves the newer draft’s result on screen.
+
+### Keep the confirmed reply selected until its Sent copy arrives
+
+A received message with the same message identifier no longer takes the place of the reply you sent.
+
+### Ask me again has a label in the Screener
+
+The web and desktop Screener name the action that returns a screened sender to Waiting.
+
+### The Screener keeps ordinary first-contact mail visible when provider authentication is unavailable
+
+The Screener now treats unavailable authentication and a display-name/domain mismatch as neutral, while Infomaniak authentication results are recognized and confirmed impersonation signals can still quarantine mail automatically. Der Screener behandelt nicht verfügbare Authentifizierung und eine Abweichung zwischen Anzeigename und Domain jetzt neutral, während Infomaniak-Authentifizierungsergebnisse erkannt werden und bestätigte Identitätsfälschungen weiterhin automatisch in Quarantäne verschoben werden können.
+
+Automatic Spam rules check each letter individually. An ordinary letter can stay in the Screener even when another letter from the same sender goes to Spam. Automatische Spamregeln prüfen jeden Brief einzeln. Ein gewöhnlicher Brief kann im Screener bleiben, auch wenn ein anderer Brief desselben Absenders im Spam landet.
+
+### Safer, deeper Screener learning
+
+Screener lessons now use sender, authentication, topic, and destination evidence together. Spam suggestions require sender-level evidence, and Spam letters can move directly to News or Receipts with a rule and Undo.
+
+### Search can continue from an empty result at its limit
+
+When a search reaches its result limit without showing a row, the web and phone apps explain that older matches may still exist and offer a control to look further.
+
+### Search finds mail from automated senders
+
+The From filter finds senders across your mailboxes, including services that send notifications. You can also enter a full address directly in From or To. Long names and addresses each fit on one line in the picker.
+
+### Mailbox passwords stay with their connection
+
+Newly saved mailbox passwords are authenticated for their account and mail server connection, so a copied database row cannot open the password in another mailbox. Existing saved passwords continue to work and are strengthened the next time they are saved. (desktop, web, phone, Cloud, your own server)
+
+Neu gespeicherte Mailbox-Passwörter sind an ihr Konto und ihre Mailserver-Verbindung gebunden, sodass eine kopierte Datenbankzeile das Passwort nicht in einem anderen Postfach öffnen kann. Bereits gespeicherte Passwörter funktionieren weiter und werden beim nächsten Speichern geschützt. (Desktop, Web, Telefon, Cloud, eigener Server)
+
+### New letters open in the Ohbox after Send
+
+Send a new letter and its conversation opens in the Ohbox. The letter shows its sending status in the reader, and its row stays selected when the sent copy arrives. Undo takes you back to your words. If sending fails, you can retry from the letter.
+
+### Keep the mailbox language when returning to a session
+
+The web app recognizes both spellings of the session cookies before choosing the first page’s language.
+
+### A signature cannot send an empty message
+
+New letters and replies still need message text or an attachment when a signature is present.
+
+### The reading marker follows the selected card immediately
+
+Selecting a card in News or Receipts updates the card and the marker in the same paint.
+
+### Undo keeps a sender in Spam
+
+Undoing “Not spam” during the Undo window leaves the message and its rule in Spam without changing the rule on the server.
+
+### Explain what widening the Screener window does
+
+Setup explains that widening the timeframe can bring older senders back to the Screener and that decisions move their mail.
+
 ## [2.1.1] — 2026-12-04
 
 ### Reopened drafts keep you informed
@@ -22291,7 +22515,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.2
 [2.1.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.1
 [2.1.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.0
 [2.0.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.24

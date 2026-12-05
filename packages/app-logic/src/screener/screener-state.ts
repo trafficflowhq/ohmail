@@ -22,7 +22,15 @@ import type {
   UnscreenedGroupDTO,
 } from "@ohmail/wire";
 import { SCREENER_RELEASE_MOVE_MAX } from "@trafficflow/core/rule-order";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   FOLDER_OF_VIEW,
   cardReach,
@@ -31,6 +39,7 @@ import {
   outrankCoveringDomains,
   physicalFolderOf,
   pressGained,
+  ruleForReleasedSender,
   unscreenedGroups,
   unscreenedTotalOf,
   unscreenedTotalIsFloor,
@@ -63,7 +72,10 @@ import type { SuggestionOverlay } from "./suggestion-overlay.js";
    surfaces come to describe one mailbox differently. */
 import { readerHolder, type ScreenerRole } from "../mail-state/mail-state.js";
 import {
-  isNothingOrganizes, organizerRefusalOf, organizerRefusalSentence, type OrganizerRefusal,
+  isNothingOrganizes,
+  organizerRefusalOf,
+  organizerRefusalSentence,
+  type OrganizerRefusal,
 } from "../press/organizer-refusal.js";
 import {
   armScreenerIntent,
@@ -91,7 +103,11 @@ import { browserOffline, queuedSentence } from "../press/queued-sentence.js";
 import type { Translator } from "../text/translator.js";
 import type { SpamRow } from "./spam-row.js";
 import { givenUpRowIds } from "./screener-given-up.js";
-import { spamLettersMark, useImpersonationFiled, type ImpersonationFiledNotice } from "./impersonation-filed.js";
+import {
+  spamLettersMark,
+  useImpersonationFiled,
+  type ImpersonationFiledNotice,
+} from "./impersonation-filed.js";
 
 /**
  * ONE SUBSCRIBER PER ENGINE for the abandoned list ({@link givenUpRowIds}): a module-level closure
@@ -110,11 +126,7 @@ function abandonedSubscriber(engine: OhmailEngine): (cb: () => void) => () => vo
 const NO_ABANDONED: readonly AbandonedMutation[] = [];
 
 export type { ScreenerReleaseWindow };
-import {
-  DECISION_QUIET,
-  type DecisionDestination,
-  type DecisionScope,
-} from "./decision.js";
+import { DECISION_QUIET, type DecisionDestination, type DecisionScope } from "./decision.js";
 
 export type { SpamRow };
 
@@ -134,7 +146,11 @@ export interface ScreenerText {
 }
 
 /** The outcome from the confirmed account's presentation, or null if that account no longer holds. */
-export type DecisionVerdict = (engine: OhmailEngine, decision: ScreenerIntent, retro: boolean) => StayVerdict | null;
+export type DecisionVerdict = (
+  engine: OhmailEngine,
+  decision: ScreenerIntent,
+  retro: boolean,
+) => StayVerdict | null;
 
 export interface ConfirmedBulkDecision {
   readonly scope: DecisionScope;
@@ -376,15 +392,20 @@ export interface ScreenerState {
   bulkUnsubscribeIds?: (sender: ScreenerSenderDTO, scope: DecisionScope, ids: readonly string[]) => string[];
   applyAll: (scopeOf: (s: ScreenerSenderDTO) => DecisionScope, confirmed?: ConfirmedSenders) => void;
   /** `only` limits it to the senders a question named; absent, every undecided row. */
-  markAllSpam: (scopeOf: (s: ScreenerSenderDTO) => DecisionScope, only?: (s: ScreenerSenderDTO) => boolean,
-    confirmed?: ConfirmedSenders) => void;
+  markAllSpam: (
+    scopeOf: (s: ScreenerSenderDTO) => DecisionScope,
+    only?: (s: ScreenerSenderDTO) => boolean,
+    confirmed?: ConfirmedSenders,
+  ) => void;
   /** How many senders {@link markAllSpam} moves: the loaded undecided rows, never the store total. */
   spamAllCount: number;
-  allowScreened: (sender: ScreenerSenderDTO, dest: "ohbox" | "reads") => void;
+  allowScreened: (sender: ScreenerSenderDTO, dest: "ohbox" | "reads" | "receipts") => void;
   /** Clear this sender's screening decision and put its recent letters back under Waiting. */
   askAgain: (sender: ScreenerSenderDTO, segment: "screened" | "spam") => void;
   notSpamToWaiting: (row: SpamRow) => void;
   notSpamToOhbox: (row: SpamRow) => void;
+  /** Move a Spam letter directly to one of the three keeping piles and learn that choice. */
+  notSpamToPlace: (row: SpamRow, dest: "ohbox" | "reads" | "receipts") => void;
   deleteSpam: (row: SpamRow) => void;
   /**
    * This row's decision was refused, and it is back in the queue because of that. `commit` used to
@@ -483,8 +504,15 @@ export interface PendingDecision {
 
 /** The sentences that report a decision done: said only while the answer is prompt ({@link LATE_ANSWER_MS}). */
 const DONE_KEYS: ReadonlySet<string> = new Set([
-  "toastRuled", "toastRetargeted", "toastAlreadyRuled", "toastAlreadyRuledRetro", "toastClaimed", "toastClaimedRetro",
-  "toastRuledFuture", "toastRuledMoved", "toastMoved",
+  "toastRuled",
+  "toastRetargeted",
+  "toastAlreadyRuled",
+  "toastAlreadyRuledRetro",
+  "toastClaimed",
+  "toastClaimedRetro",
+  "toastRuledFuture",
+  "toastRuledMoved",
+  "toastMoved",
 ]);
 
 const OUT_MS = 330;
@@ -515,7 +543,11 @@ const MARK_SEEN_MAX = 200;
  * piles, the demotion, the judgement — least to most consequential.
  */
 export const APPLY_PILE_ORDER: readonly DecisionDestination[] = [
-  "ohbox", "reads", "receipts", "screened", "spam",
+  "ohbox",
+  "reads",
+  "receipts",
+  "screened",
+  "spam",
 ];
 
 /**
@@ -541,7 +573,8 @@ export function hasRealSuggestion(x: ScreenerSenderDTO): boolean {
  * than rebuilt, so the identity every `useMemo` downstream compares stays stable.
  */
 export function joinSuggestion(
-  x: ScreenerSenderDTO, overlay: SuggestionOverlay | undefined,
+  x: ScreenerSenderDTO,
+  overlay: SuggestionOverlay | undefined,
 ): ScreenerSenderDTO {
   if (!overlay || x.derived !== true) return x;
   const entry = overlay.get(senderKey(x.from.address));
@@ -561,7 +594,13 @@ export function joinSuggestion(
  * the memos downstream see a stable identity across the pre-settle renders.
  */
 const UNDERIVED_SEGMENTS: ScreenerSegments = Object.freeze({
-  waiting: [], screenedOut: [], spam: [], source: "mirror", waitingTotal: 0, waitingCursor: null, failedAtGate: [],
+  waiting: [],
+  screenedOut: [],
+  spam: [],
+  source: "mirror",
+  waitingTotal: 0,
+  waitingCursor: null,
+  failedAtGate: [],
 });
 
 /** The walk past the first page: `cursor` undefined = not started, null = the queue ended. */
@@ -572,7 +611,13 @@ interface Onward {
   loading: boolean;
   failed: boolean;
 }
-const ONWARD_NONE: Onward = Object.freeze({ ask: -2, rows: [], cursor: undefined, loading: false, failed: false });
+const ONWARD_NONE: Onward = Object.freeze({
+  ask: -2,
+  rows: [],
+  cursor: undefined,
+  loading: false,
+  failed: false,
+});
 /** How many pages one press may walk past before it stops and offers the next press. */
 const ONWARD_HOPS = 8;
 
@@ -580,8 +625,12 @@ const ONWARD_HOPS = 8;
 const writesTheRule = (ms: readonly EngineMutation[]): boolean =>
   ms.some((m) => m.kind === "rule_update" || m.kind === "rule_create");
 
-const releaseMove = (messageId: string, folder: Folder, ruled: boolean): EngineMutation =>
-  ({ kind: "move", messageId, folder, ...(ruled ? { pressRule: true as const } : {}) });
+const releaseMove = (messageId: string, folder: Folder, ruled: boolean): EngineMutation => ({
+  kind: "move",
+  messageId,
+  folder,
+  ...(ruled ? { pressRule: true as const } : {}),
+});
 
 export function useScreenerState(
   engine: OhmailEngine,
@@ -633,7 +682,10 @@ export function useScreenerState(
    */
   /** `pressRefusal`: the refusal a press here would meet (`postureRefusal`), walled like `blocked`. */
   role: ScreenerRole & { pressRefusal?: OrganizerRefusal | null } = {
-    mode: "organizer", name: null, reason: null, oauthOnly: false,
+    mode: "organizer",
+    name: null,
+    reason: null,
+    oauthOnly: false,
   },
   /**
    * DECISIONS A PREVIOUS SESSION MADE THAT THE ORGANIZER HAS NOT CARRIED OUT YET.
@@ -676,7 +728,9 @@ export function useScreenerState(
   const activeMirror = useRef<{ engine: OhmailEngine; account: string | null } | null>(null);
   useLayoutEffect(() => {
     activeMirror.current = { engine, account: mirrorAccount };
-    return () => { activeMirror.current = null; };
+    return () => {
+      activeMirror.current = null;
+    };
   }, [engine, mirrorAccount]);
   const t = text.screener;
   /* The five pile names as the catalogue has them, so a toast naming a destination uses the
@@ -689,7 +743,10 @@ export function useScreenerState(
   /* The WHY of a reader's refusal — the shell's shared sentence (`organizer-refusal.ts`). */
   const tWhy = text.ohbox;
   const whyOf = (err: Parameters<typeof organizerRefusalOf>[0]): string | null =>
-    organizerRefusalSentence(organizerRefusalOf(err, { starting: role.pressRefusal?.kind === "starting" }), tWhy);
+    organizerRefusalSentence(
+      organizerRefusalOf(err, { starting: role.pressRefusal?.kind === "starting" }),
+      tWhy,
+    );
   /* "No undo — this browser cannot keep one." ONE sentence for the Screener and the delete key,
      so it lives in the namespace the durability notice uses rather than twice in two piles'. */
   const tSession = text.session;
@@ -704,7 +761,10 @@ export function useScreenerState(
    * only shape a pair of them can be driven in. `bump` is a reducer dispatch and therefore
    * stable, so the coordinator is built once.
    */
-  const windows = useMemo(() => createIntentWindows({ onChange: bump, channel: intentWindowsChannel(owner.current) }), []);
+  const windows = useMemo(
+    () => createIntentWindows({ onChange: bump, channel: intentWindowsChannel(owner.current) }),
+    [],
+  );
   /** Representatives on the pages past the first, which only the store holds — see `dispatchDecision`. */
   const onwardIds = useRef<ReadonlySet<string>>(new Set());
   const store = useRef({
@@ -772,19 +832,26 @@ export function useScreenerState(
      desktop window) holds no page, and its own derivation lists senders the store does not (a
      contact, a sender decided elsewhere), which flashed "7 waiting" at every start. A page kept
      from the last answer (a persisted mirror) is the store's word already. */
-  const storeSettled = firstPage !== null
-    || typeof engine.screenerWaitingSettled !== "function" || engine.screenerWaitingSettled();
+  const storeSettled =
+    firstPage !== null ||
+    typeof engine.screenerWaitingSettled !== "function" ||
+    engine.screenerWaitingSettled();
   const queueSettled = firstDerived && storeSettled;
   const segments = useMemo(
-    () => (queueSettled
-      ? screenerSegments(queueReader, undefined, locale, text.zone(), ownAddresses)
-      : UNDERIVED_SEGMENTS),
+    () =>
+      queueSettled
+        ? screenerSegments(queueReader, undefined, locale, text.zone(), ownAddresses)
+        : UNDERIVED_SEGMENTS,
     [queueReader, version, locale, ownAddresses, queueSettled],
   );
   const s = store.current;
   /* THE DECISIONS THE OUTBOX GAVE UP ON, so the row a given-up decision returns to says so — see
      {@link givenUpRowIds}. Read off the engine's own list, never a copy kept here. */
-  const abandonedNow = useSyncExternalStore(abandonedSubscriber(engine), () => engine.abandoned(), () => NO_ABANDONED);
+  const abandonedNow = useSyncExternalStore(
+    abandonedSubscriber(engine),
+    () => engine.abandoned(),
+    () => NO_ABANDONED,
+  );
 
   /* THE QUEUE PAST ITS FIRST PAGE — asked a page per press, held here and never in the mirror.
      Keyed to the first page's `ask`: a new first page restarts the walk from its own cursor. */
@@ -794,8 +861,14 @@ export function useScreenerState(
   const onwardRows = useMemo(() => {
     if (onwardLive.rows.length === 0) return [];
     const shown = new Set(segments.waiting.map((x) => senderKey(x.from.address)));
-    return screenerRowsOfStore(queueReader, onwardLive.rows, undefined, locale, text.zone(), ownAddresses)
-      .filter((x) => !shown.has(senderKey(x.from.address)));
+    return screenerRowsOfStore(
+      queueReader,
+      onwardLive.rows,
+      undefined,
+      locale,
+      text.zone(),
+      ownAddresses,
+    ).filter((x) => !shown.has(senderKey(x.from.address)));
   }, [onwardLive.rows, segments, queueReader, version, locale, ownAddresses]);
   const nextWaitingCursor = onwardLive.cursor === undefined ? segments.waitingCursor : onwardLive.cursor;
   /* A PRESS BRINGS SOMEBODY NEW. The rows past the page the mirror already shows are the next
@@ -806,8 +879,7 @@ export function useScreenerState(
     const ask = firstAsk;
     const start = nextWaitingCursor;
     setOnward({ ...onwardLive, ask, loading: true, failed: false });
-    const settle = (next: (cur: Onward) => Onward) =>
-      setOnward((cur) => (cur.ask === ask ? next(cur) : cur));
+    const settle = (next: (cur: Onward) => Onward) => setOnward((cur) => (cur.ask === ask ? next(cur) : cur));
     const onScreen = new Set(segments.waiting.map((x) => senderKey(x.from.address)));
     for (const r of onwardLive.rows) onScreen.add(senderKey(r.address));
     void (async () => {
@@ -822,24 +894,41 @@ export function useScreenerState(
       }
       return { rows, cursor };
     })().then(
-      (got) => settle((cur) => ({ ask, rows: [...cur.rows, ...got.rows], cursor: got.cursor, loading: false, failed: false })),
+      (got) =>
+        settle((cur) => ({
+          ask,
+          rows: [...cur.rows, ...got.rows],
+          cursor: got.cursor,
+          loading: false,
+          failed: false,
+        })),
       () => settle((cur) => ({ ...cur, loading: false, failed: true })),
     );
   };
   /* ASKED ON MOUNT, which also arms the engine to ask again at every settle that touches the
      gate, a rule or the settings, and after every decision the server takes. */
   useEffect(() => {
-    void engine.refreshScreenerWaiting().catch(() => { /* the device's own count stands, and says so */ });
+    void engine.refreshScreenerWaiting().catch(() => {
+      /* the device's own count stands, and says so */
+    });
   }, [engine]);
   // Keep the failure report tied to the current account even after leaving the Screener.
   const heldFiling = useMemo<{
-    canFile: () => boolean; onFailure: () => void; opened: boolean; blocked: boolean;
-  }>(() => ({ canFile: () => false, onFailure: () => {}, opened: false, blocked: false }), [engine, mirrorAccount]);
+    canFile: () => boolean;
+    onFailure: () => void;
+    opened: boolean;
+    blocked: boolean;
+  }>(
+    () => ({ canFile: () => false, onFailure: () => {}, opened: false, blocked: false }),
+    [engine, mirrorAccount],
+  );
   useLayoutEffect(() => {
     const wasBlocked = heldFiling.blocked;
     heldFiling.blocked = role.mode === "blocked";
-    heldFiling.canFile = () => !heldFiling.blocked &&
-      activeMirror.current?.engine === engine && activeMirror.current.account === mirrorAccount;
+    heldFiling.canFile = () =>
+      !heldFiling.blocked &&
+      activeMirror.current?.engine === engine &&
+      activeMirror.current.account === mirrorAccount;
     heldFiling.onFailure = () => {
       if (confirmedSyncEngine(engine) !== null) toast(t("heldReleaseFailed"));
     };
@@ -850,7 +939,9 @@ export function useScreenerState(
     };
   }, [engine, heldFiling, mirrorAccount, role.mode, t, toast]);
   const rereadWaiting = (): void => {
-    void engine.refreshScreenerWaiting().catch(() => { /* as above */ });
+    void engine.refreshScreenerWaiting().catch(() => {
+      /* as above */
+    });
     heldFiling.opened = true;
     engine.fileHeldDecisions(heldFiling);
   };
@@ -872,16 +963,21 @@ export function useScreenerState(
     if (scope === "sender") return [sender];
     const own = senderKey(sender.from.address);
     const domain = domainOfAddress(own);
-    return [sender, ...undecided.filter((row) => {
-      const key = senderKey(row.from.address);
-      return key !== own && domainOfAddress(key) === domain;
-    })];
+    return [
+      sender,
+      ...undecided.filter((row) => {
+        const key = senderKey(row.from.address);
+        return key !== own && domainOfAddress(key) === domain;
+      }),
+    ];
   };
 
   /** What a card press files ({@link cardReach}): its own row, then every other row still undecided on screen, off the RAW mirror. */
   const reachOf = (sender: ScreenerSenderDTO, scope: DecisionScope): CardReach => {
-    const rows = waitingInScope(sender, scope)
-      .map((row) => ({ address: row.from.address, heldIds: heldMessageIds(row) }));
+    const rows = waitingInScope(sender, scope).map((row) => ({
+      address: row.from.address,
+      heldIds: heldMessageIds(row),
+    }));
     return cardReach(engine.read(), rows, sender.from.address, scope);
   };
 
@@ -891,15 +987,28 @@ export function useScreenerState(
     if (scope === "sender" && sender.checked?.claimsOnly === true) return "none";
     const own = senderKey(sender.from.address);
     const domain = domainOfAddress(own);
-    const rows = scope === "domain"
-      ? [sender, ...undecided.filter((x) => senderKey(x.from.address) !== own && domainOfAddress(senderKey(x.from.address)) === domain)]
-      : [sender];
+    const rows =
+      scope === "domain"
+        ? [
+            sender,
+            ...undecided.filter(
+              (x) =>
+                senderKey(x.from.address) !== own && domainOfAddress(senderKey(x.from.address)) === domain,
+            ),
+          ]
+        : [sender];
     const reader = engine.read();
     // A fixture row's held mail carries its own posture and no verdict; a derived row's is the mirror's.
-    const letters = rows.flatMap((x) => x.held.map((h) => (x.derived
-      ? unsubscribeLetterOf(reader, h.id) : { posture: h.unsubscribe ?? null, authVerdict: null })));
+    const letters = rows.flatMap((x) =>
+      x.held.map((h) =>
+        x.derived ? unsubscribeLetterOf(reader, h.id) : { posture: h.unsubscribe ?? null, authVerdict: null },
+      ),
+    );
     // Armed by the press's own path: only a decide at the gate licenses a request (`atTheGate`).
-    return unsubscribeClaim({ armed: autoUnsubscribe && atTheGate(sender.id, sender.derived === true), letters });
+    return unsubscribeClaim({
+      armed: autoUnsubscribe && atTheGate(sender.id, sender.derived === true),
+      letters,
+    });
   };
 
   /**
@@ -916,8 +1025,10 @@ export function useScreenerState(
   /** A sender with a decision of its own in flight here — pressed, restored from the journal, or with the organizer. */
   const decidedHere = (address: string, except: string): boolean => {
     const k = senderKey(address);
-    for (const [pid, e] of s.pending) if (pid !== except && senderKey(e.sender.from.address) === k) return true;
-    if ((restoredIntents.current ?? []).some((r) => r.id !== except && senderKey(r.from.address) === k)) return true;
+    for (const [pid, e] of s.pending)
+      if (pid !== except && senderKey(e.sender.from.address) === k) return true;
+    if ((restoredIntents.current ?? []).some((r) => r.id !== except && senderKey(r.from.address) === k))
+      return true;
     return outstandingFor(address) !== undefined;
   };
 
@@ -955,22 +1066,32 @@ export function useScreenerState(
     folder: Folder,
   ): Promise<PressVerdict[]> => {
     if (ruleMutations.length === 0 && moveIds.length === 0) return Promise.resolve([PRESS_THREW]);
-    const rules = Promise.all(ruleMutations.map((m) => engine.mutate(m).then(pressVerdict, () => PRESS_THREW)));
-    return Promise.all([rules, moveAll(moveIds, folder, writesTheRule(ruleMutations))]).then(([rules, moves]) => [...rules, ...moves]);
+    const rules = Promise.all(
+      ruleMutations.map((m) => engine.mutate(m).then(pressVerdict, () => PRESS_THREW)),
+    );
+    return Promise.all([rules, moveAll(moveIds, folder, writesTheRule(ruleMutations))]).then(
+      ([rules, moves]) => [...rules, ...moves],
+    );
   };
 
-  const releaseWaitSentence = (
-    verdicts: readonly PressVerdict[], sender: string,
-  ): string => {
+  const releaseWaitSentence = (verdicts: readonly PressVerdict[], sender: string): string => {
     const retries = verdicts.filter((v) => v.kind === "queued" && v.wait === "retry");
     const retry = retries.find((v) => v.kind === "queued" && v.failed) ?? retries[0];
     if (retry?.kind === "queued") {
       const wait = queuedSentence(retry, browserOffline());
-      return t(wait === "failing" ? "toastReleaseRetryFailing"
-        : wait === "queued" ? "toastReleaseRetryOffline" : "toastReleaseRetryUnsent", { sender });
+      return t(
+        wait === "failing"
+          ? "toastReleaseRetryFailing"
+          : wait === "queued"
+            ? "toastReleaseRetryOffline"
+            : "toastReleaseRetryUnsent",
+        { sender },
+      );
     }
     const { holder } = tallyVerdicts(verdicts);
-    return holder ? t("toastReleaseQueued", { sender, name: holder }) : t("toastReleaseQueuedUnknown", { sender });
+    return holder
+      ? t("toastReleaseQueued", { sender, name: holder })
+      : t("toastReleaseQueuedUnknown", { sender });
   };
 
   /**
@@ -979,9 +1100,16 @@ export function useScreenerState(
    * refused but something waiting is the queued sentence, which is the one this reading exists
    * for: the row stays, and it says what it is waiting on rather than reporting a release.
    */
-  const releaseSaid = (verdicts: readonly PressVerdict[], sender: ScreenerSenderDTO, segment: "screened" | "spam"): boolean => {
+  const releaseSaid = (
+    verdicts: readonly PressVerdict[],
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+  ): boolean => {
     const tally = tallyVerdicts(verdicts);
-    if (tally.refused > 0) { refuseRelease(sender, segment); return false; }
+    if (tally.refused > 0) {
+      refuseRelease(sender, segment);
+      return false;
+    }
     if (tally.queued > 0) {
       for (const id of refusalKeys(sender)) s.refused.add(id);
       bump();
@@ -992,13 +1120,88 @@ export function useScreenerState(
     return true;
   };
 
+  const sendRuleRelease = (
+    window: ScreenerReleaseWindow,
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    wanted: Folder,
+    change: Extract<EngineMutation, { kind: "rule_update" | "rule_create" }>,
+    moveIds: string[],
+    sentence: string,
+    after?: (ok: boolean) => void,
+  ): void => {
+    const pre = engine.verbRead();
+    const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
+    const prior =
+      change.kind === "rule_update"
+        ? pre.get<RuleDTO>("rule", change.ruleId)
+        : oneRowPerKey(
+            pre
+              .list<RuleDTO>("rule")
+              .filter(
+                (r) =>
+                  r.kind === "sender" &&
+                  ruleMatchKey(r.match) === ruleMatchKey(change.match) &&
+                  !r.subjectContains?.trim() &&
+                  !r.bodyContains?.trim(),
+              ),
+          )[0];
+    const messageIds = moveIds.slice(0, SCREENER_RELEASE_MOVE_MAX);
+    const release = {
+      messageIds,
+      from,
+      to: wanted,
+      ...(change.kind === "rule_create" && prior ? { existingRuleId: prior.id } : {}),
+    };
+    const reverse = { messageIds, from: wanted, to: from };
+    void window.send({ ...change, release }).then(
+      (result) => {
+        const verdict = result.pendingWith
+          ? pressVerdict({ status: "awaiting_organizer", queuedWith: result.pendingWith })
+          : pressVerdict(result);
+        const ok = releaseSaid([verdict], sender, segment);
+        after?.(ok);
+        if (!ok || result.status !== "confirmed") return;
+        const undo: EngineMutation[] = prior
+          ? [
+              {
+                kind: "rule_update",
+                ruleId: result.entityId ?? prior.id,
+                destination: prior.destination,
+                applyRetro: false,
+                keepProvenance: true,
+                ...(!prior.enabled ? { enabled: false } : {}),
+                ...(prior.provenance === "manual" ? {} : { restoreProvenance: prior.provenance }),
+                release: reverse,
+              },
+            ]
+          : result.entityId
+            ? [{ kind: "rule_delete", ruleId: result.entityId, release: reverse }]
+            : [];
+        window.toastWithUndo(
+          sentence,
+          undo,
+          undo.length ? { undone: ts("toastRoutingUndoneRules") } : undefined,
+        );
+      },
+      () => {
+        refuseRelease(sender, segment);
+        after?.(false);
+      },
+    );
+  };
+
   /**
    * A release files the named letters and changes the sender's rule together. Undo uses the
    * same request to restore both. Back to Waiting still holds its rule removal for Undo.
    */
   const releaseWithUndo = (
-    sender: ScreenerSenderDTO, segment: "screened" | "spam", dest: "ohbox" | "reads" | "screener",
-    ruleMutations: EngineMutation[], moveIds: string[], sentence: string,
+    sender: ScreenerSenderDTO,
+    segment: "screened" | "spam",
+    dest: "ohbox" | "reads" | "receipts" | "screener",
+    ruleMutations: EngineMutation[],
+    moveIds: string[],
+    sentence: string,
     after?: (ok: boolean) => void,
   ): boolean => {
     if (!releaseWindow || (ruleMutations.length === 0 && moveIds.length === 0)) return false;
@@ -1007,62 +1210,64 @@ export function useScreenerState(
     const ruled = writesTheRule(ruleMutations);
     const change = ruleMutations[0];
     if (dest !== "screener" && change && (change.kind === "rule_update" || change.kind === "rule_create")) {
-      const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
-      const prior = change.kind === "rule_update" ? pre.get<RuleDTO>("rule", change.ruleId)
-        : oneRowPerKey(pre.list<RuleDTO>("rule").filter((r) => r.kind === "sender"
-          && ruleMatchKey(r.match) === ruleMatchKey(change.match) && !r.subjectContains?.trim() && !r.bodyContains?.trim()))[0];
-      const messageIds = moveIds.slice(0, SCREENER_RELEASE_MOVE_MAX);
-      const release = {
-        messageIds, from, to: wanted,
-        ...(change.kind === "rule_create" && prior ? { existingRuleId: prior.id } : {}),
-      };
-      const reverse = { messageIds, from: wanted, to: from };
-      void releaseWindow.send({ ...change, release }).then((result) => {
-        const verdict = result.pendingWith
-          ? pressVerdict({ status: "awaiting_organizer", queuedWith: result.pendingWith })
-          : pressVerdict(result);
-        const ok = releaseSaid([verdict], sender, segment);
-        after?.(ok);
-        if (!ok || result.status !== "confirmed") return;
-        const undo: EngineMutation[] = prior ? [{
-          kind: "rule_update", ruleId: result.entityId ?? prior.id, destination: prior.destination, applyRetro: false,
-          keepProvenance: true,
-          ...(!prior.enabled ? { enabled: false } : {}),
-          ...(prior.provenance === "manual" ? {} : { restoreProvenance: prior.provenance }),
-          release: reverse,
-        }] : result.entityId ? [{ kind: "rule_delete", ruleId: result.entityId, release: reverse }] : [];
-        releaseWindow.toastWithUndo(sentence, undo, undo.length ? { undone: ts("toastRoutingUndoneRules") } : undefined);
-      }, () => {
-        refuseRelease(sender, segment);
-        after?.(false);
-      });
+      sendRuleRelease(releaseWindow, sender, segment, wanted, change, moveIds, sentence, after);
       return true;
     }
-    const heldRuleWrite = dest === "screener" && ruleMutations.every((mutation) => mutation.kind === "rule_update");
+    const heldRuleWrite =
+      dest === "screener" && ruleMutations.every((mutation) => mutation.kind === "rule_update");
+    const changedRules = new Map<string, Extract<EngineMutation, { kind: "rule_update" | "rule_delete" }>>();
+    const priorRules: RuleDTO[] = [];
+    for (const mutation of ruleMutations) {
+      if (mutation.kind !== "rule_update" && mutation.kind !== "rule_delete") continue;
+      const prior = pre.get<RuleDTO>("rule", mutation.ruleId);
+      if (!prior) continue;
+      changedRules.set(prior.id, mutation);
+      priorRules.push(prior);
+    }
     const inverses = [
-      ...ruleMutations.flatMap((mutation): EngineMutation[] => {
-        const prior = mutation.kind === "rule_delete" || mutation.kind === "rule_update"
-          ? pre.get<RuleDTO>("rule", mutation.ruleId) : undefined;
-        if (mutation.kind === "rule_update" && dest === "screener" && prior) {
-          return [{
-            kind: "rule_update", ruleId: prior.id, destination: prior.destination, applyRetro: false,
-            keepProvenance: true,
-            release: { messageIds: moveIds, from: FOLDER_OF_VIEW.screener, to: prior.destination },
-          }];
+      ...oneRowPerKey(priorRules).flatMap((prior): EngineMutation[] => {
+        const mutation = changedRules.get(prior.id)!;
+        if (mutation.kind === "rule_update" && dest === "screener") {
+          return [
+            {
+              kind: "rule_update",
+              ruleId: prior.id,
+              destination: prior.destination,
+              applyRetro: false,
+              keepProvenance: true,
+              release: { messageIds: moveIds, from: FOLDER_OF_VIEW.screener, to: prior.destination },
+            },
+          ];
         }
         if (mutation.kind !== "rule_delete") return inverseMutations(pre, mutation);
-        return prior ? [{
-          kind: "rule_create", ruleKind: prior.kind as "sender" | "domain", match: prior.match,
-          destination: prior.destination, priority: prior.priority, applyRetro: false,
-        }] : [];
+        return [
+          {
+            kind: "rule_create",
+            ruleKind: prior.kind as "sender" | "domain",
+            match: prior.match,
+            destination: prior.destination,
+            priority: prior.priority,
+            applyRetro: false,
+          },
+        ];
       }),
-      ...(heldRuleWrite ? [] : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)))),
+      ...ruleMutations
+        .filter((mutation) => mutation.kind === "rule_create")
+        .flatMap((mutation) => inverseMutations(pre, mutation)),
+      ...(heldRuleWrite
+        ? []
+        : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)))),
     ];
     const address = sender.from.address;
-    if (heldRuleWrite) {
-      const held = ruleMutations.length > 0 && releaseWindow.hold({
-        id: crypto.randomUUID(), seedId: sender.id, address,
-        from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened, dest, messageIds: moveIds,
+    const held =
+      ruleMutations.length > 0 &&
+      releaseWindow.hold({
+        id: crypto.randomUUID(),
+        seedId: sender.id,
+        address,
+        from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened,
+        dest,
+        messageIds: moveIds,
         after: (results) => {
           const verdicts = results.map(pressVerdict);
           if (verdicts.some((verdict) => verdict.kind === "refused" || verdict.kind === "queued")) {
@@ -1071,37 +1276,36 @@ export function useScreenerState(
           }
         },
       }).held;
+    if (heldRuleWrite) {
       if (!held) {
         toast(`${sentence} ${tSession("noUndoHere")}`);
         return true;
       }
       releaseWindow.toastWithUndo(sentence, inverses, {
-        cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules"),
+        cancel: () => releaseWindow.cancel(address),
+        skipInversesOnCancel: true,
+        undone: ts("toastRoutingUndoneRules"),
       });
       return true;
     }
-    const held = ruleMutations.length > 0 && releaseWindow.hold({
-      id: crypto.randomUUID(), seedId: sender.id, address,
-      from: segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened, dest, messageIds: moveIds,
-      after: (results) => {
-        const verdicts = results.map(pressVerdict);
-        if (verdicts.some((verdict) => verdict.kind === "refused" || verdict.kind === "queued")) {
-          releaseSaid(verdicts, sender, segment);
-          after?.(false);
-        }
-      },
-    }).held;
     void moveAll(moveIds, wanted, ruled).then((verdicts) => {
       if (held && verdicts.some((verdict) => verdict.kind === "refused")) releaseWindow.cancel(address);
       const ok = releaseSaid(verdicts, sender, segment);
       after?.(ok);
       if (!ok) return;
       // A jar that refused the record sent the rule at once, so no Undo is on offer.
-      if (ruleMutations.length > 0 && !held) { toast(`${sentence} ${tSession("noUndoHere")}`); return; }
+      if (ruleMutations.length > 0 && !held) {
+        toast(`${sentence} ${tSession("noUndoHere")}`);
+        return;
+      }
       if (held) releaseWindow.restart(address);
-      releaseWindow.toastWithUndo(sentence, inverses, held
-        ? { cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules") }
-        : undefined);
+      releaseWindow.toastWithUndo(
+        sentence,
+        inverses,
+        held
+          ? { cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules") }
+          : undefined,
+      );
     });
     return true;
   };
@@ -1147,10 +1351,9 @@ export function useScreenerState(
     const sender = displayAddressee(d.from.name, d.from.address);
     // A refusal that names its reason says it, in place of "try it again", which would not help.
     const why = whyOf(err);
-    toast(
-      why ? `${t("toastDecideNotSaved", { sender })} ${why}` : t("toastDecideFailed", { sender }),
-      { duration: UNDO_MS },
-    );
+    toast(why ? `${t("toastDecideNotSaved", { sender })} ${why}` : t("toastDecideFailed", { sender }), {
+      duration: UNDO_MS,
+    });
   };
 
   /**
@@ -1185,10 +1388,7 @@ export function useScreenerState(
    * message remains carries the note. `heldMessageIds`, not `sender.held`: a fixture row's held
    * ids are not message ids (it answers `[]` there).
    */
-  const refusalKeys = (sender: ScreenerSenderDTO): string[] => [
-    sender.id,
-    ...heldMessageIds(sender),
-  ];
+  const refusalKeys = (sender: ScreenerSenderDTO): string[] => [sender.id, ...heldMessageIds(sender)];
 
   /**
    * A FRESH ATTEMPT CLEARS THE OLD NOTE — the reversal family's counterpart to the
@@ -1257,10 +1457,21 @@ export function useScreenerState(
     heldIds: entry.sender.derived === true && entry.read ? heldMessageIds(entry.sender) : [],
     from: { name: entry.sender.from.name ?? null, address: entry.sender.from.address },
     ...(entry.applyRetro !== undefined ? { applyRetro: entry.applyRetro } : {}),
-    ...(entry.confirmedIds !== undefined ? {
-      confirmedIds: [...entry.confirmedIds], inboxIds: entry.inboxIds ?? [],
-    } : {}),
-    ...(entry.seedMove ? { seed: { id: entry.seedMove.messageId, folder: entry.seedMove.folder, from: entry.seedMove.from ?? null } } : {}),
+    ...(entry.confirmedIds !== undefined
+      ? {
+          confirmedIds: [...entry.confirmedIds],
+          inboxIds: entry.inboxIds ?? [],
+        }
+      : {}),
+    ...(entry.seedMove
+      ? {
+          seed: {
+            id: entry.seedMove.messageId,
+            folder: entry.seedMove.folder,
+            from: entry.seedMove.from ?? null,
+          },
+        }
+      : {}),
     // A card press: the INBOX letters its scope shows, the domain's other senders' included (`reachOf`).
     ...(entry.confirmedIds === undefined && entry.applyRetro === undefined && entry.sender.derived === true
       ? { inboxIds: reachOf(entry.sender, entry.scope).inboxIds }
@@ -1282,8 +1493,10 @@ export function useScreenerState(
     // capsule is withdrawn rather than left standing above the decision's own outcome.
     if (entry.offer && entry.offer.ids.every((x) => !s.pending.has(x))) entry.offer.ends.abort();
     if (entry.dest === "spam") {
-      const ids = entry.confirmedIds === undefined ? null : new Set([...entry.confirmedIds, ...(entry.inboxIds ?? [])]);
-      const held = ids === null ? entry.sender.held : entry.sender.held.filter((letter) => ids.has(letter.id));
+      const ids =
+        entry.confirmedIds === undefined ? null : new Set([...entry.confirmedIds, ...(entry.inboxIds ?? [])]);
+      const held =
+        ids === null ? entry.sender.held : entry.sender.held.filter((letter) => ids.has(letter.id));
       if (held.length) s.pins = [{ ...entry.sender, held }, ...s.pins];
     }
     s.overrides.delete(id);
@@ -1308,21 +1521,43 @@ export function useScreenerState(
    * early reopens the defect at a narrower window.
    */
   // Re-read the raw folder at dispatch, and narrow the journal on every observed queue change.
-  const confirmedAtGate = (ids: readonly string[], address: string, scope: DecisionScope, derived: boolean): string[] => {
+  const confirmedAtGate = (
+    ids: readonly string[],
+    address: string,
+    scope: DecisionScope,
+    derived: boolean,
+  ): string[] => {
     const reader = engine.read();
     const key = senderKey(address);
-    const matches = (from: string) => scope === "domain"
-      ? domainOfAddress(senderKey(from)) === domainOfAddress(key) : senderKey(from) === key;
+    const matches = (from: string) =>
+      scope === "domain"
+        ? domainOfAddress(senderKey(from)) === domainOfAddress(key)
+        : senderKey(from) === key;
     return ids.filter((id) => {
       const row = reader.get<EngineMessage>("message", id);
-      if (row) return physicalFolderOf(row) === FOLDER_OF_VIEW.screener && matches(row.from.address)
-        && (mirrorAccount === null || row.accountId === mirrorAccount);
-      return !derived || waitingNow.current.some((sender) => matches(sender.from.address)
-        && sender.held.some((letter) => letter.id === id) && atTheGate(id, true));
+      if (row)
+        return (
+          physicalFolderOf(row) === FOLDER_OF_VIEW.screener &&
+          matches(row.from.address) &&
+          (mirrorAccount === null || row.accountId === mirrorAccount)
+        );
+      return (
+        !derived ||
+        waitingNow.current.some(
+          (sender) =>
+            matches(sender.from.address) &&
+            sender.held.some((letter) => letter.id === id) &&
+            atTheGate(id, true),
+        )
+      );
     });
   };
 
-  const bulkUnsubscribeIds = (sender: ScreenerSenderDTO, decisionScope: DecisionScope, ids: readonly string[]): string[] => {
+  const bulkUnsubscribeIds = (
+    sender: ScreenerSenderDTO,
+    decisionScope: DecisionScope,
+    ids: readonly string[],
+  ): string[] => {
     if (!autoUnsubscribe || (decisionScope === "sender" && sender.checked?.claimsOnly === true)) return [];
     const reader = engine.read();
     return confirmedAtGate(ids, sender.from.address, decisionScope, sender.derived === true).filter((id) => {
@@ -1335,12 +1570,20 @@ export function useScreenerState(
     const done = () => disarmScreenerIntent(d.id, owner.current);
     const derived = d.derived;
     const heldIds = d.heldIds;
-    const confirmed = d.confirmedIds === undefined ? undefined
-      : confirmedAtGate(d.confirmedIds, d.from.address, d.scope, derived);
-    const mayReport = () => activeMirror.current?.engine === engine && activeMirror.current.account === mirrorAccount
-      && confirmedSyncEngine(engine) !== null;
+    const confirmed =
+      d.confirmedIds === undefined
+        ? undefined
+        : confirmedAtGate(d.confirmedIds, d.from.address, d.scope, derived);
+    const mayReport = () =>
+      activeMirror.current?.engine === engine &&
+      activeMirror.current.account === mirrorAccount &&
+      confirmedSyncEngine(engine) !== null;
     const mayDispatch = () => confirmed === undefined || mayReport();
-    if (!mayDispatch()) { done(); forgetDecision?.(); return; }
+    if (!mayDispatch()) {
+      done();
+      forgetDecision?.();
+      return;
+    }
     /* What moved is said only while it is the moment the decision was done; the press said the decision already. */
     const sentAt = Date.now();
     const prompt = () => Date.now() - sentAt <= LATE_ANSWER_MS;
@@ -1368,28 +1611,50 @@ export function useScreenerState(
       // Another sender's letter whose own decision is in flight here is that decision's to file.
       if (confirmed !== undefined && mirrorAccount !== null && x.accountId !== mirrorAccount) return false;
       const key = senderKey(x.from.address);
-      return key === own || (confirmed === undefined || (d.scope === "domain" && domainOfAddress(key) === domainOfAddress(own)))
-        && !decidedHere(x.from.address, d.id);
+      return (
+        key === own ||
+        ((confirmed === undefined ||
+          (d.scope === "domain" && domainOfAddress(key) === domainOfAddress(own))) &&
+          !decidedHere(x.from.address, d.id))
+      );
     };
     // An Ohbox decision files them where they are: they are already there, and nothing moves.
     const cardTo = FOLDER_OF_VIEW[d.dest as ScreenDest];
     const cardFiled = card ? [...new Set(d.inboxIds ?? [])].filter(stillInInbox) : [];
-    const id = confirmed !== undefined && derived
-      ? (confirmed.includes(d.id) ? d.id : confirmed[0] ?? cardFiled[0]) : d.id;
+    const id =
+      confirmed !== undefined && derived
+        ? confirmed.includes(d.id)
+          ? d.id
+          : (confirmed[0] ?? cardFiled[0])
+        : d.id;
     if (id === undefined || (confirmed !== undefined && !confirmed.length && !cardFiled.length)) {
       done();
       forgetDecision?.();
       return;
     }
-    const cardMoves: Array<Extract<EngineMutation, { kind: "move" }>> = cardTo === FOLDER_OF_VIEW.ohbox
-      ? []
-      : cardFiled.map((m) => ({ kind: "move" as const, messageId: m, folder: cardTo, from: FOLDER_OF_VIEW.ohbox, pressRule: true as const }));
+    const cardMoves: Array<Extract<EngineMutation, { kind: "move" }>> =
+      cardTo === FOLDER_OF_VIEW.ohbox
+        ? []
+        : cardFiled.map((m) => ({
+            kind: "move" as const,
+            messageId: m,
+            folder: cardTo,
+            from: FOLDER_OF_VIEW.ohbox,
+            pressRule: true as const,
+          }));
     /* A SHEET PRESS'S LETTER OUTSIDE THE BAG, while it is still where it was pressed: marked as the
        press's (`pressRule`), which writes the sender's rule through the decision. */
     const seedMoves: Array<Extract<EngineMutation, { kind: "move" }>> = (d.seed ? [d.seed] : [])
-      .filter((x) => { const m = engine.read().get<EngineMessage>("message", x.id); return m !== undefined && (x.from === null || m.folder === x.from); })
+      .filter((x) => {
+        const m = engine.read().get<EngineMessage>("message", x.id);
+        return m !== undefined && (x.from === null || m.folder === x.from);
+      })
       .map((x) => ({
-        kind: "move" as const, messageId: x.id, folder: x.folder as Folder, ...(x.from !== null ? { from: x.from as Folder } : {}), pressRule: true as const,
+        kind: "move" as const,
+        messageId: x.id,
+        folder: x.folder as Folder,
+        ...(x.from !== null ? { from: x.from as Folder } : {}),
+        pressRule: true as const,
       }));
 
     // Where is the representative, actually? Read the RAW mirror. The queue
@@ -1406,8 +1671,10 @@ export function useScreenerState(
     // A representative only the store holds is at the gate by the store's own word: the page
     // lists only held mail, and the server resolves the id the decide carries.
     const gatePhysical = atTheGate(id, derived);
-    const onwardKey = rawRep == null && !screenerWaitingNames(engine.read(), id) && onwardIds.current.has(id)
-      ? senderKey(d.from.address) : null;
+    const onwardKey =
+      rawRep == null && !screenerWaitingNames(engine.read(), id) && onwardIds.current.has(id)
+        ? senderKey(d.from.address)
+        : null;
 
     if (gatePhysical) {
       // Gate-physical: the decide, exactly as before. Spam must ride the NO
@@ -1419,8 +1686,7 @@ export function useScreenerState(
       // Quarantine) — that pairing is the one shape the server would refuse,
       // and it cannot reach it: fixture rows exist only under
       // `FixturesAdapter`, in-process, never a socket.
-      const decision: "yes" | "no" =
-        d.dest === "screened" || (derived && d.dest === "spam") ? "no" : "yes";
+      const decision: "yes" | "no" = d.dest === "screened" || (derived && d.dest === "spam") ? "no" : "yes";
       // The destination rides the decide on BOTH branches, so the server files where the
       // user pressed on all five; nothing is composed on top but "&read", which is a flag below.
       //
@@ -1435,57 +1701,80 @@ export function useScreenerState(
       const settleOnward = (kept: boolean) => {
         if (onwardKey === null) return;
         const ask = screenerWaitingOf(engine.read())?.page.ask ?? -1;
-        for (const [k, v] of s.sentOnward) if (v.settledAsk !== null && v.settledAsk < ask) s.sentOnward.delete(k);
+        for (const [k, v] of s.sentOnward)
+          if (v.settledAsk !== null && v.settledAsk < ask) s.sentOnward.delete(k);
         if (kept) s.sentOnward.set(onwardKey, { settledAsk: ask });
         else s.sentOnward.delete(onwardKey);
         bump();
       };
-      void engine.mutate({
-        kind: "screener_decide",
-        senderId: id,
-        ...(id === d.id && d.shownSuggestionId ? { shownSuggestionId: d.shownSuggestionId } : {}),
-        decision,
-        dest: d.dest as ScreenDest,
-        ...(decision === "yes" ? { read: d.read } : {}),
-        scope: d.scope,
+      void engine
+        .mutate({
+          kind: "screener_decide",
+          senderId: id,
+          ...(id === d.id && d.shownSuggestionId ? { shownSuggestionId: d.shownSuggestionId } : {}),
+          decision,
+          dest: d.dest as ScreenDest,
+          ...(decision === "yes" ? { read: d.read } : {}),
+          scope: d.scope,
 
-        ...(retroOf !== undefined ? { applyRetro: retroOf } : {}),
-        ...(confirmed !== undefined ? { confirmedIds: confirmed } : {}),
-        ...(confirmed !== undefined || d.unsubscribeIds !== undefined ? {
-          unsubscribeIds: (d.unsubscribeIds ?? []).filter((id) => confirmed === undefined || confirmed.includes(id)),
-        } : {}),
-      }).then((res) => {
-        done();
-        if (res.status === "rolled_back" || res.status === "superseded") forgetDecision?.();
-        if (!mayDispatch()) return;
-        // A wait keeps the sender out as an answer does: the decision still stands.
-        settleOnward(pressVerdict(res).kind !== "refused");
-        if (res.status === "rolled_back") { refuse(d, res.error); return; }
-        // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
-        // or replaced, none moves.
-        const moves = res.status === "superseded" ? [] : [...cardMoves, ...seedMoves].map((m) => engine.mutate(m));
-        /* The organizer took it, and will carry it out later. `pendingWith`
-         * is present only where the server queued the decision instead of
-         * applying it: nothing moved, no rule written, the mail still in
-         * the Screener folder. Recording it here is what stops the sender
-         * coming back — without it the press undoes itself ON THE CONFIRM:
-         * the engine drops the overlay on success, the authoritative delta
-         * carries no move (there was none), and the projection offers the
-         * same sender again with nothing saying why. The mark is on the
-         * ADDRESS because the overlay's row id is gone by then. */
-        if (res.pendingWith) {
-          if (mayReport()) markQueued(d, res.pendingWith.name);
-        }
-        else if (res.status === "confirmed") {
-          if (mayReport()) engine.fileHeldDecisions(heldFiling);
-          if (moves.length === 0) explainDecision(retroOf ?? true);
-          else void Promise.allSettled(moves).then((answers) => {
-            if (answers.every((answer) => answer.status === "fulfilled" && answer.value.status === "confirmed")) {
-              explainDecision(retroOf ?? true);
+          ...(retroOf !== undefined ? { applyRetro: retroOf } : {}),
+          ...(confirmed !== undefined ? { confirmedIds: confirmed } : {}),
+          ...(confirmed !== undefined || d.unsubscribeIds !== undefined
+            ? {
+                unsubscribeIds: (d.unsubscribeIds ?? []).filter(
+                  (id) => confirmed === undefined || confirmed.includes(id),
+                ),
+              }
+            : {}),
+        })
+        .then(
+          (res) => {
+            done();
+            if (res.status === "rolled_back" || res.status === "superseded") forgetDecision?.();
+            if (!mayDispatch()) return;
+            // A wait keeps the sender out as an answer does: the decision still stands.
+            settleOnward(pressVerdict(res).kind !== "refused");
+            if (res.status === "rolled_back") {
+              refuse(d, res.error);
+              return;
             }
-          });
-        }
-      }, () => { done(); forgetDecision?.(); settleOnward(false); refuse(d); });
+            // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
+            // or replaced, none moves.
+            const moves =
+              res.status === "superseded" ? [] : [...cardMoves, ...seedMoves].map((m) => engine.mutate(m));
+            /* The organizer took it, and will carry it out later. `pendingWith`
+             * is present only where the server queued the decision instead of
+             * applying it: nothing moved, no rule written, the mail still in
+             * the Screener folder. Recording it here is what stops the sender
+             * coming back — without it the press undoes itself ON THE CONFIRM:
+             * the engine drops the overlay on success, the authoritative delta
+             * carries no move (there was none), and the projection offers the
+             * same sender again with nothing saying why. The mark is on the
+             * ADDRESS because the overlay's row id is gone by then. */
+            if (res.pendingWith) {
+              if (mayReport()) markQueued(d, res.pendingWith.name);
+            } else if (res.status === "confirmed") {
+              if (mayReport()) engine.fileHeldDecisions(heldFiling);
+              if (moves.length === 0) explainDecision(retroOf ?? true);
+              else
+                void Promise.allSettled(moves).then((answers) => {
+                  if (
+                    answers.every(
+                      (answer) => answer.status === "fulfilled" && answer.value.status === "confirmed",
+                    )
+                  ) {
+                    explainDecision(retroOf ?? true);
+                  }
+                });
+            }
+          },
+          () => {
+            done();
+            forgetDecision?.();
+            settleOnward(false);
+            refuse(d);
+          },
+        );
     } else {
       // Past the gate: a rule, not a decide (#116). The sender's mail is
       // physically in the INBOX, presented in the Screener because they are
@@ -1500,7 +1789,14 @@ export function useScreenerState(
       const sender = senderScreening(engine.read(), id, undefined, undefined, over);
       if (sender) {
         const dest = d.dest;
-        const plan = planScreeningChange(sender, dest, d.scope, true, retroOf, confirmed !== undefined ? "leave" : "decide");
+        const plan = planScreeningChange(
+          sender,
+          dest,
+          d.scope,
+          true,
+          retroOf,
+          confirmed !== undefined ? "leave" : "decide",
+        );
         // The toast's subject, not the rule's — the rule was already written from `plan`.
         const who = d.scope === "domain" ? displayDomain(sender.domain) : displayAddress(sender.address);
         const place = text.places[dest] ?? dest;
@@ -1512,46 +1808,78 @@ export function useScreenerState(
         const heldBy: { current: { name: string | null } | null } = { current: null };
         // A card press moves the INBOX letters it showed, a sheet press its own letter; a sheet's
         // backlog is the server pass's. Beside a decide they wait for its answer.
-        void dispatchScreeningChange(plan, [...cardMoves, ...seedMoves], async (m) => {
-          if (!mayDispatch()) return { status: "superseded" };
-          const press = over ? outrankCoveringDomains(over, m) : m;
-          const r = await engine.mutate(press.kind === "rule_create" ? {
-            ...press, screenerMessageId: id,
-            ...(d.shownSuggestionId ? { shownSuggestionId: d.shownSuggestionId } : {}),
-          } : press);
-          if (r.status === "rolled_back" && refused === undefined) refused = r.error;
-          if (r.status === "confirmed" && r.pendingWith) {
-            heldBy.current = r.pendingWith;
-            return { ...r, status: "awaiting_organizer" as const };
-          }
-          return r;
-        }, card ? cardFiled.length : seedMoves.length, card || plan.ruleState === "promoted").then((key) => {
-          done();
-          // Replaced by a newer press about this sender: that press says the sentence.
-          if (key === null || key === "toastOwnAddress" || key === "toastDecideRefused" || key === "toastRuleFailed") forgetDecision?.();
-          if (key === null) return;
-          if (key === "toastRuleOrganizer" && heldBy.current) {
-            if (!mayReport()) return;
-            const { name } = heldBy.current;
-            markQueued(d, name);
-            if (!d.quiet) toast(name ? t("pendingDecided", { name }) : t("pendingDecidedUnknown"));
-            return;
-          }
-          // THE SENTENCE IS UNCHANGED — `toastRuleFailed` says "… moved, but the rule couldn't be
-          // made. Future mail is unchanged.", which is strictly more informative than a generic
-          // refusal and is true: the mail moved, only the rule was lost. What was missing is the
-          // MARK. If nothing moved (a screen-in for a sender whose mail is already in the INBOX
-          // plans no `move` at all) the sender comes back into the queue, and it used to come back
-          // looking untouched while the only record faded with the toast.
-          if (key === "toastRuleFailed") markRefused(id);
-          if (key === "toastRuled" || key === "toastRetargeted" || key === "toastRuledMoved" || key === "toastRuledFuture") {
-            if (mayReport()) engine.fileHeldDecisions(heldFiling);
-            if (explainDecision(plan.retro)) return;
-          }
-          if (DONE_KEYS.has(key) && !prompt()) return;
-          const why = key === "toastRuleFailed" ? whyOf(refused) : null;
-          toast(ts(key, { sender: who, place, count: pressGained(before, shownAt(subject, dest)) }) + (why ? ` ${why}` : ""));
-        }, () => { done(); forgetDecision?.(); refuse(d); });
+        void dispatchScreeningChange(
+          plan,
+          [...cardMoves, ...seedMoves],
+          async (m) => {
+            if (!mayDispatch()) return { status: "superseded" };
+            const press = over ? outrankCoveringDomains(over, m) : m;
+            const r = await engine.mutate(
+              press.kind === "rule_create"
+                ? {
+                    ...press,
+                    screenerMessageId: id,
+                    ...(d.shownSuggestionId ? { shownSuggestionId: d.shownSuggestionId } : {}),
+                  }
+                : press,
+            );
+            if (r.status === "rolled_back" && refused === undefined) refused = r.error;
+            if (r.status === "confirmed" && r.pendingWith) {
+              heldBy.current = r.pendingWith;
+              return { ...r, status: "awaiting_organizer" as const };
+            }
+            return r;
+          },
+          card ? cardFiled.length : seedMoves.length,
+          card || plan.ruleState === "promoted",
+        ).then(
+          (key) => {
+            done();
+            // Replaced by a newer press about this sender: that press says the sentence.
+            if (
+              key === null ||
+              key === "toastOwnAddress" ||
+              key === "toastDecideRefused" ||
+              key === "toastRuleFailed"
+            )
+              forgetDecision?.();
+            if (key === null) return;
+            if (key === "toastRuleOrganizer" && heldBy.current) {
+              if (!mayReport()) return;
+              const { name } = heldBy.current;
+              markQueued(d, name);
+              if (!d.quiet) toast(name ? t("pendingDecided", { name }) : t("pendingDecidedUnknown"));
+              return;
+            }
+            // THE SENTENCE IS UNCHANGED — `toastRuleFailed` says "… moved, but the rule couldn't be
+            // made. Future mail is unchanged.", which is strictly more informative than a generic
+            // refusal and is true: the mail moved, only the rule was lost. What was missing is the
+            // MARK. If nothing moved (a screen-in for a sender whose mail is already in the INBOX
+            // plans no `move` at all) the sender comes back into the queue, and it used to come back
+            // looking untouched while the only record faded with the toast.
+            if (key === "toastRuleFailed") markRefused(id);
+            if (
+              key === "toastRuled" ||
+              key === "toastRetargeted" ||
+              key === "toastRuledMoved" ||
+              key === "toastRuledFuture"
+            ) {
+              if (mayReport()) engine.fileHeldDecisions(heldFiling);
+              if (explainDecision(plan.retro)) return;
+            }
+            if (DONE_KEYS.has(key) && !prompt()) return;
+            const why = key === "toastRuleFailed" ? whyOf(refused) : null;
+            toast(
+              ts(key, { sender: who, place, count: pressGained(before, shownAt(subject, dest)) }) +
+                (why ? ` ${why}` : ""),
+            );
+          },
+          () => {
+            done();
+            forgetDecision?.();
+            refuse(d);
+          },
+        );
       } else {
         // The representative is gone from the mirror — and this branch was
         // EMPTY. `senderScreening` answers null exactly when `reader.get("message", id)` finds nothing; this runs up to
@@ -1643,10 +1971,11 @@ export function useScreenerState(
     const claim = opts.unsubscribeIds?.length ? unsubClaimOf(sender, opts.scope) : "none";
     const unsub = claim === "none" ? "none" : claim === "sends" ? "sent" : "maysent";
     // A screen-out of a list's claims filed them alone: what it set aside, and no rule promised.
-    const claimsAlone = DECISION_QUIET.has(dest) && opts.scope === "sender" && sender.checked?.claimsOnly === true;
+    const claimsAlone =
+      DECISION_QUIET.has(dest) && opts.scope === "sender" && sender.checked?.claimsOnly === true;
     return claimsAlone
-        ? t("toastListClaims", { dest, target, brand: sender.checked!.brand })
-        : dest === "screened"
+      ? t("toastListClaims", { dest, target, brand: sender.checked!.brand })
+      : dest === "screened"
         ? t("toastScreened", { target, read: read ? "true" : "false", unsub })
         : dest === "spam"
           ? t("toastSpam", { target: displayAddress(sender.from.address), unsub })
@@ -1657,11 +1986,7 @@ export function useScreenerState(
             });
   };
 
-  const decide = (
-    sender: ScreenerSenderDTO,
-    dest: DecisionDestination,
-    opts: DecideOptions,
-  ) => {
+  const decide = (sender: ScreenerSenderDTO, dest: DecisionDestination, opts: DecideOptions) => {
     const id = sender.id;
     if (s.pending.has(id)) return;
     // THE SENDER, NOT ONLY THE ROW. A newer arrival re-mints a pending sender under a new
@@ -1687,23 +2012,36 @@ export function useScreenerState(
     const read = opts.read && !DECISION_QUIET.has(dest);
     // A manual Spam press files the waiting mail in view at the press, as Apply All does.
     // An explicit past-mail or outside-card choice still belongs to the sender sheet.
-    const inspectedIds = opts.confirmedIds ?? (
-      dest === "spam" && sender.derived === true && opts.applyRetro === undefined && opts.seedMove === undefined
+    const inspectedIds =
+      opts.confirmedIds ??
+      (dest === "spam" &&
+      sender.derived === true &&
+      opts.applyRetro === undefined &&
+      opts.seedMove === undefined
         ? [...new Set(waitingInScope(sender, opts.scope).flatMap(heldMessageIds))]
-        : undefined
-    );
+        : undefined);
     const confirmed = inspectedIds === undefined ? null : new Set(inspectedIds);
     const entry: PendingEntry = {
-      sender: confirmed === null ? sender : { ...sender, held: sender.held.filter((letter) => confirmed.has(letter.id)) },
+      sender:
+        confirmed === null
+          ? sender
+          : { ...sender, held: sender.held.filter((letter) => confirmed.has(letter.id)) },
       dest,
       read,
       scope: opts.scope,
       quiet: opts.quiet === true,
       ...(opts.applyRetro !== undefined ? { applyRetro: opts.applyRetro } : {}),
-      ...(inspectedIds !== undefined ? {
-        confirmedIds: confirmedAtGate(inspectedIds, sender.from.address, opts.scope, sender.derived === true),
-        inboxIds: reachOf(sender, opts.scope).inboxIds.filter((id) => confirmed?.has(id)),
-      } : {}),
+      ...(inspectedIds !== undefined
+        ? {
+            confirmedIds: confirmedAtGate(
+              inspectedIds,
+              sender.from.address,
+              opts.scope,
+              sender.derived === true,
+            ),
+            inboxIds: reachOf(sender, opts.scope).inboxIds.filter((id) => confirmed?.has(id)),
+          }
+        : {}),
       ...(opts.seedMove ? { seedMove: opts.seedMove } : {}),
       at: Date.now(),
       outTimer: setTimeout(() => {
@@ -1780,7 +2118,12 @@ export function useScreenerState(
   useLayoutEffect(() => {
     for (const [id, entry] of s.pending) {
       if (entry.confirmedIds === undefined) continue;
-      const gate = confirmedAtGate(entry.confirmedIds, entry.sender.from.address, entry.scope, entry.sender.derived === true);
+      const gate = confirmedAtGate(
+        entry.confirmedIds,
+        entry.sender.from.address,
+        entry.scope,
+        entry.sender.derived === true,
+      );
       const inbox = (entry.inboxIds ?? []).filter((id) => {
         const letter = engine.read().get<EngineMessage>("message", id);
         return letter?.folder === "INBOX" && letter.placeDecided !== true;
@@ -1804,8 +2147,9 @@ export function useScreenerState(
   const pendingByKey = new Map<string, PendingDecision>();
   for (const p of outstanding) pendingByKey.set(senderKey(p.subject), p);
   for (const [k, p] of s.queued) pendingByKey.set(k, p);
-  const pendingDecisions = [...pendingByKey.values()]
-    .sort((a, b) => Date.parse(b.decidedAt) - Date.parse(a.decidedAt));
+  const pendingDecisions = [...pendingByKey.values()].sort(
+    (a, b) => Date.parse(b.decidedAt) - Date.parse(a.decidedAt),
+  );
 
   /* WHICH DECISION, IF ANY, COVERS THIS SENDER. Matched on the address, and on the DOMAIN for a
      domain-scope decision: deciding a whole domain and then being asked about the next sender at
@@ -1855,20 +2199,19 @@ export function useScreenerState(
      decided sender used to render undecided — "my decision came back" for as long as the mirror
      took. An entry leaves this set the way it leaves the journal: dispatched (the optimistic
      overlay takes over), resolved by another tab, or expired at the read. */
-  const restoredKeys = new Set(
-    (restoredIntents.current ?? []).map((r) => senderKey(r.from.address)),
-  );
+  const restoredKeys = new Set((restoredIntents.current ?? []).map((r) => senderKey(r.from.address)));
   /* A later page's sender stays out until a first page asked after its decision's answer lands. */
-  const sentKeys = new Set([...s.sentOnward]
-    .filter(([, v]) => v.settledAsk === null || firstAsk <= v.settledAsk).map(([k]) => k));
+  const sentKeys = new Set(
+    [...s.sentOnward].filter(([, v]) => v.settledAsk === null || firstAsk <= v.settledAsk).map(([k]) => k),
+  );
   const senderHeld = (x: ScreenerSenderDTO): boolean => {
     const k = senderKey(x.from.address);
     return pendingKeys.has(k) || restoredKeys.has(k) || sentKeys.has(k);
   };
-  const visibleWaiting = waiting.filter((x) => (!senderHeld(x) || s.out.has(x.id))
-    && !decidedElsewhere.has(x.id) && notDecided(x));
-  const undecided = waiting.filter((x) => !senderHeld(x)
-    && !decidedElsewhere.has(x.id) && notDecided(x));
+  const visibleWaiting = waiting.filter(
+    (x) => (!senderHeld(x) || s.out.has(x.id)) && !decidedElsewhere.has(x.id) && notDecided(x),
+  );
+  const undecided = waiting.filter((x) => !senderHeld(x) && !decidedElsewhere.has(x.id) && notDecided(x));
   /**
    * THE DECIDED SENDERS, AS ROWS — the same rows the queue would have shown, on the other side of the line. Built
    * from `waiting` rather than from the decisions alone, and that is what makes them REAL rows: the mail has not
@@ -1899,9 +2242,10 @@ export function useScreenerState(
      from the device it is the rows the window happened to hold, and the meta says so. */
   const shownKeys = new Set(waiting.map((x) => senderKey(x.from.address)));
   const sentAway = [...sentKeys].filter((k) => !shownKeys.has(k)).length;
-  const waitingCount = segments.source === "store"
-    ? Math.max(0, segments.waitingTotal + overriddenCount - (waiting.length - undecided.length) - sentAway)
-    : undecided.length;
+  const waitingCount =
+    segments.source === "store"
+      ? Math.max(0, segments.waitingTotal + overriddenCount - (waiting.length - undecided.length) - sentAway)
+      : undecided.length;
   // Counted over the SAME set the bulk would act on — including the `hold` exclusion, which is
   // why this predicate must stay a copy of `applyAll`'s and not merely of "has a suggestion".
   // A queue whose every suggestion is a `hold` offers no button at all, which is honest: there
@@ -1922,9 +2266,7 @@ export function useScreenerState(
    * every time a suggestion landed, and a control whose text changes while you look at it reads as a different
    * control.
    */
-  const suggestedDests = APPLY_PILE_ORDER.filter(
-    (d) => suggestedRows.some((x) => x.ai!.dest === d),
-  );
+  const suggestedDests = APPLY_PILE_ORDER.filter((d) => suggestedRows.some((x) => x.ai!.dest === d));
   /**
    * The buy list, from the SAME set and in the SAME order. Deduped on the normalised address
    * rather than trusted distinct: the queue is one row per sender, but a spam row pulled back to
@@ -1960,8 +2302,9 @@ export function useScreenerState(
   const unsuggestedSenders = [
     ...new Set(
       undecided
-        .filter((x) => x.derived === true && (x.ai == null || x.ai.noAnswer != null)
-          && x.gatePhysical !== false)
+        .filter(
+          (x) => x.derived === true && (x.ai == null || x.ai.noAnswer != null) && x.gatePhysical !== false,
+        )
         .map((x) => senderKey(x.from.address)),
     ),
   ];
@@ -1985,8 +2328,9 @@ export function useScreenerState(
         /* `noAnswer == null`, the buy list's complement: an unanswered sender re-asks as a BUY
            (the two lists stay disjoint over one queue), while a hold — a real, paid answer — is
            re-askable here. */
-        .filter((x) => x.derived === true && x.ai != null && x.ai.noAnswer == null
-          && x.gatePhysical !== false)
+        .filter(
+          (x) => x.derived === true && x.ai != null && x.ai.noAnswer == null && x.gatePhysical !== false,
+        )
         .map((x) => senderKey(x.from.address)),
     ),
   ];
@@ -2002,7 +2346,9 @@ export function useScreenerState(
     // `senderHeld` (inside `undecided`), not a per-id read: a bulk planned over a queue holding a
     // pending sender's re-minted row would walk it into a second decision for one sender.
     // `undecided`, the set the counts are taken over: also skips a sender another tab holds.
-    const items = undecided.filter((x) => confirmed ? confirmed.has(senderKey(x.from.address)) : only?.(x) ?? true);
+    const items = undecided.filter((x) =>
+      confirmed ? confirmed.has(senderKey(x.from.address)) : (only?.(x) ?? true),
+    );
     if (!items.length || s.bulkBusy) return;
     s.bulkBusy = true;
     const total = items.length;
@@ -2013,12 +2359,17 @@ export function useScreenerState(
     s.applying = { done: 0, total };
     bump();
     const snaps: Array<{ id: string; dest: DecisionDestination; claim: UnsubscribeClaim }> = [];
-    const sendsNow = items.some((item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length);
+    const sendsNow = items.some(
+      (item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length,
+    );
     const apply = (item: ScreenerSenderDTO) => {
       const snapshot = confirmed?.get(senderKey(item.from.address));
       const dest = snapshot?.dest ?? destOf(item);
       const decisionScope = snapshot?.scope ?? scopeOf(item);
-      decide(item, dest, { read: false, scope: decisionScope, quiet: true,
+      decide(item, dest, {
+        read: false,
+        scope: decisionScope,
+        quiet: true,
         ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
       });
       // THE BULK COMMITS AS ONE: its own timer below, not one per row. Each commit is a write
@@ -2047,27 +2398,33 @@ export function useScreenerState(
       for (const { id } of snaps.slice(from, from + BULK_CHUNK)) if (s.pending.has(id)) commit(id);
       if (from + BULK_CHUNK < snaps.length) setTimeout(() => commitAll(from + BULK_CHUNK), BULK_STEP_MS);
     };
-    setTimeout(() => {
-      s.bulkBusy = false;
-      // Cleared on the same timer that raises the summary — the toast is what states the
-      // finished numbers, and a bar still on screen beside it would claim work is in flight.
-      s.applying = null;
-      bump();
-      // One clock for the whole bulk, started with its summary, so the Undo on that capsule
-      // covers every row it names for the whole window.
-      const ids = snaps.filter((x) => s.pending.has(x.id)).map((x) => x.id);
-      if (!ids.length && sendsNow) { toast(summary(snaps)); return; }
-      setTimeout(() => commitAll(), COMMIT_MS);
-      const offer = { ids, ends: new AbortController() };
-      for (const id of ids) s.pending.get(id)!.offer = offer;
-      toast(summary(snaps), {
-        action: t("toastUndo"),
-        duration: UNDO_MS,
-        undo: true,
-        onAction: () => undo(ids),
-        signal: offer.ends.signal,
-      });
-    }, sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160);
+    setTimeout(
+      () => {
+        s.bulkBusy = false;
+        // Cleared on the same timer that raises the summary — the toast is what states the
+        // finished numbers, and a bar still on screen beside it would claim work is in flight.
+        s.applying = null;
+        bump();
+        // One clock for the whole bulk, started with its summary, so the Undo on that capsule
+        // covers every row it names for the whole window.
+        const ids = snaps.filter((x) => s.pending.has(x.id)).map((x) => x.id);
+        if (!ids.length && sendsNow) {
+          toast(summary(snaps));
+          return;
+        }
+        setTimeout(() => commitAll(), COMMIT_MS);
+        const offer = { ids, ends: new AbortController() };
+        for (const id of ids) s.pending.get(id)!.offer = offer;
+        toast(summary(snaps), {
+          action: t("toastUndo"),
+          duration: UNDO_MS,
+          undo: true,
+          onAction: () => undo(ids),
+          signal: offer.ends.signal,
+        });
+      },
+      sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160,
+    );
   };
 
   /**
@@ -2087,7 +2444,7 @@ export function useScreenerState(
    */
   const applyAll = (scopeOf: (x: ScreenerSenderDTO) => DecisionScope, confirmed?: ConfirmedSenders) =>
     bulk(
-      (x) => x.ai!.dest as DecisionDestination,   // `hold` is excluded by the predicate below
+      (x) => x.ai!.dest as DecisionDestination, // `hold` is excluded by the predicate below
       scopeOf,
       (snaps) => {
         const n = (d: DecisionDestination) => snaps.filter((x) => x.dest === d).length;
@@ -2128,20 +2485,27 @@ export function useScreenerState(
       // pile with "Not spam" verbs on every row, and `undo` covers the window. It is exactly as
       // reversible as the screen-out this control always performed. `markAllSpam` stays: it
       // answers a different question ("all of this is junk") and needs no suggestions.
-      (x) => x.ai != null && x.ai.dest !== "screener", confirmed,
+      (x) => x.ai != null && x.ai.dest !== "screener",
+      confirmed,
     );
 
-  const markAllSpam = (scopeOf: (x: ScreenerSenderDTO) => DecisionScope, only?: (x: ScreenerSenderDTO) => boolean,
-    confirmed?: ConfirmedSenders) =>
+  const markAllSpam = (
+    scopeOf: (x: ScreenerSenderDTO) => DecisionScope,
+    only?: (x: ScreenerSenderDTO) => boolean,
+    confirmed?: ConfirmedSenders,
+  ) =>
     bulk(
       () => "spam",
       scopeOf,
       // The highest-volume path to the mechanism there is — forty senders in one press, every one
       // of them a reject — so this summary is where the sentence matters most, not least.
-      (snaps) => t("toastBulkSpam", {
-        count: snaps.length, unsub: snaps.some((x) => x.claim !== "none") ? "true" : "false",
-      }),
-      only, confirmed,
+      (snaps) =>
+        t("toastBulkSpam", {
+          count: snaps.length,
+          unsub: snaps.some((x) => x.claim !== "none") ? "true" : "false",
+        }),
+      only,
+      confirmed,
     );
 
   /**
@@ -2152,25 +2516,41 @@ export function useScreenerState(
    * address rule that outranks it for this sender alone (live, 2026-08-19: bare moves were re-presented by the rule).
    * @param segment the pile the sender is released FROM — named by a refusal, and where they remain if refused.
    */
-  const release = (sender: ScreenerSenderDTO, dest: "ohbox" | "reads", segment: "screened" | "spam") => {
+  const release = (
+    sender: ScreenerSenderDTO,
+    dest: "ohbox" | "reads" | "receipts",
+    segment: "screened" | "spam",
+  ) => {
     // The RAW mirror, exactly as `commit` re-reads it: rules and physical folders are locations,
     // and the projected reader answers presentations.
     const raw = engine.read();
     const wanted = FOLDER_OF_VIEW[dest];
     const segFolder = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
     const rules = releaseRules(raw, sender.from.address, segFolder, wanted);
-    if (rules.kind === "stands") { ruleStands(sender, segment, rules.domain); return; }
+    if (rules.kind === "stands") {
+      ruleStands(sender, segment, rules.domain);
+      return;
+    }
+    const create =
+      rules.kind === "none"
+        ? ruleForReleasedSender(raw.list<RuleDTO>("rule"), sender.from.address, wanted, sender.id)
+        : null;
+    const mutations = create ? [create] : rules.mutations;
     // ONE SENTENCE PER WRITE, because only one is true: no rule, their own rule retargeted, or an
     // address rule beside a domain rule that still decides everyone else there.
-    const said = { count: sender.held.length, sender: displayAddress(sender.from.address), dest: piles[dest] };
-    const sentence = rules.kind === "address"
-      ? t("toastReleasedAddress", { ...said, domain: displayDomain(rules.domain) })
-      : t(rules.kind === "retarget" ? "toastReleasedRuled" : "toastReleased", said);
+    const said = {
+      count: sender.held.length,
+      sender: displayAddress(sender.from.address),
+      dest: piles[dest],
+    };
+    const sentence =
+      rules.kind === "address"
+        ? t("toastReleasedAddress", { ...said, domain: displayDomain(rules.domain) })
+        : t(create || rules.kind === "retarget" ? "toastReleasedRuled" : "toastReleased", said);
     const moveIds = physicallyHeldIn(raw, sender, segFolder);
-    if (releaseWithUndo(sender, segment, dest, rules.mutations, moveIds, sentence)) return;
+    if (releaseWithUndo(sender, segment, dest, mutations, moveIds, sentence)) return;
     // Both halves are WATCHED: the optimistic sentence at the press, the truth when the wire has answered.
-    void releaseHeld(rules.mutations, moveIds, wanted)
-      .then((tally) => releaseSaid(tally, sender, segment));
+    void releaseHeld(mutations, moveIds, wanted).then((tally) => releaseSaid(tally, sender, segment));
     toast(sentence);
   };
 
@@ -2190,7 +2570,7 @@ export function useScreenerState(
     );
   };
 
-  const allowScreened = (sender: ScreenerSenderDTO, dest: "ohbox" | "reads") => {
+  const allowScreened = (sender: ScreenerSenderDTO, dest: "ohbox" | "reads" | "receipts") => {
     clearRefused(sender);
     if (sender.derived) {
       release(sender, dest, "screened");
@@ -2201,16 +2581,20 @@ export function useScreenerState(
     // answers `rolled_back` with nothing sent when `mutationEffects` finds no target — a sender
     // whose fixture row has been drained away between the render and the press. That rolls the
     // overlay back and put the row straight back into Screened out under a toast saying "Allowed".
-    void engine.mutate({
-      kind: "screener_decide",
-      senderId: sender.id,
-      decision: "yes",
-      dest,
-      scope: "sender",
-    }).then(
-      (res) => { if (res.status === "rolled_back") refuseRelease(sender, "screened"); },
-      () => refuseRelease(sender, "screened"),
-    );
+    void engine
+      .mutate({
+        kind: "screener_decide",
+        senderId: sender.id,
+        decision: "yes",
+        dest,
+        scope: "sender",
+      })
+      .then(
+        (res) => {
+          if (res.status === "rolled_back") refuseRelease(sender, "screened");
+        },
+        () => refuseRelease(sender, "screened"),
+      );
     toast(
       t("toastAllowed", {
         count: sender.held.length,
@@ -2227,16 +2611,42 @@ export function useScreenerState(
       const from = segment === "spam" ? FOLDER_OF_VIEW.spam : FOLDER_OF_VIEW.screened;
       const holding = holdingRules(raw, sender.from.address, from);
       const wide = holding.find((r) => r.kind !== "sender");
-      if (wide) { ruleStands(sender, segment, ruleMatchKey(wide.match)); return; }
-      const updates: EngineMutation[] = holding.length === 0 ? [{
-        kind: "rule_create", ruleKind: "sender", match: senderKey(sender.from.address),
-        destination: FOLDER_OF_VIEW.screener, applyRetro: false,
-      }] : oneRowPerKey(holding).map((r) => ({
-        kind: "rule_update", ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
-      }));
+      if (wide) {
+        ruleStands(sender, segment, ruleMatchKey(wide.match));
+        return;
+      }
+      const updates: EngineMutation[] =
+        holding.length === 0
+          ? [
+              {
+                kind: "rule_create",
+                ruleKind: "sender",
+                match: senderKey(sender.from.address),
+                destination: FOLDER_OF_VIEW.screener,
+                applyRetro: false,
+              },
+            ]
+          : oneRowPerKey(holding).map((r) => ({
+              kind: "rule_update",
+              ruleId: r.id,
+              destination: FOLDER_OF_VIEW.screener,
+              applyRetro: false,
+            }));
       const back = physicallyHeldIn(raw, sender, from);
-      if (releaseWithUndo(sender, segment, "screener", updates, back, t("toastAskAgain", { sender: senderLabel(sender) }))) return;
-      void releaseHeld(updates, back, FOLDER_OF_VIEW.screener).then((tally) => releaseSaid(tally, sender, segment));
+      if (
+        releaseWithUndo(
+          sender,
+          segment,
+          "screener",
+          updates,
+          back,
+          t("toastAskAgain", { sender: senderLabel(sender) }),
+        )
+      )
+        return;
+      void releaseHeld(updates, back, FOLDER_OF_VIEW.screener).then((tally) =>
+        releaseSaid(tally, sender, segment),
+      );
       toast(t("toastAskAgain", { sender: senderLabel(sender) }));
       return;
     }
@@ -2260,17 +2670,16 @@ export function useScreenerState(
       // future arrival is quarantined. Their own rule is retargeted to INBOX beside the moves; a
       // DOMAIN rule (a domain-scoped spam decision) stays, and an address rule outranks it.
       const rules = releaseRules(reader, row.sender.from.address, FOLDER_OF_VIEW.spam, "INBOX");
-      if (rules.kind === "stands") { ruleStands(row.sender, "spam", rules.domain); return; }
+      if (rules.kind === "stands") {
+        ruleStands(row.sender, "spam", rules.domain);
+        return;
+      }
       if (rules.kind === "address") widened = rules.domain;
       // The engine already filed this sender's held mail to Quarantine —
       // release it to the Ohbox with real move mutations.
       const quarantined = reader
         .list<EngineMessage>("message")
-        .filter(
-          (m) =>
-            m.folder === FOLDER_OF_VIEW.spam &&
-            m.from.address === row.sender.from.address,
-        );
+        .filter((m) => m.folder === FOLDER_OF_VIEW.spam && m.from.address === row.sender.from.address);
       /**
        * The pin is optimistic state, and it is the one piece the engine cannot roll back. Every other reversal on
        * this segment is undone for us — the engine drops its overlay and the derived row reappears. The pin is this
@@ -2300,11 +2709,30 @@ export function useScreenerState(
         }
         bump();
       };
-      const sentence = widened === null
-        ? t("toastNotSpamOhbox", { sender: senderLabel(row.sender) })
-        : t("toastNotSpamOhboxAddress", { sender: senderLabel(row.sender), domain: displayDomain(widened) });
-      if (releaseWithUndo(row.sender, "spam", "ohbox", rules.mutations, quarantined.map((m) => m.id), sentence, repin)) return;
-      void releaseHeld(rules.mutations, quarantined.map((m) => m.id), "INBOX").then((tally) => {
+      const sentence =
+        widened === null
+          ? t("toastNotSpamOhbox", { sender: senderLabel(row.sender) })
+          : t("toastNotSpamOhboxAddress", {
+              sender: senderLabel(row.sender),
+              domain: displayDomain(widened),
+            });
+      if (
+        releaseWithUndo(
+          row.sender,
+          "spam",
+          "ohbox",
+          rules.mutations,
+          quarantined.map((m) => m.id),
+          sentence,
+          repin,
+        )
+      )
+        return;
+      void releaseHeld(
+        rules.mutations,
+        quarantined.map((m) => m.id),
+        "INBOX",
+      ).then((tally) => {
         repin(releaseSaid(tally, row.sender, "spam"));
       });
     } else if (row.sender.derived) {
@@ -2312,20 +2740,57 @@ export function useScreenerState(
       return;
     } else {
       // The fixture decide, watched for the reason `allowScreened`'s is.
-      void engine.mutate({
+      void engine
+        .mutate({
+          kind: "screener_decide",
+          senderId: row.sender.id,
+          decision: "yes",
+          dest: "ohbox",
+          scope: "sender",
+        })
+        .then(
+          (res) => {
+            if (res.status === "rolled_back") refuseRelease(row.sender, "spam");
+          },
+          () => refuseRelease(row.sender, "spam"),
+        );
+    }
+    toast(
+      widened === null
+        ? t("toastNotSpamOhbox", { sender: senderLabel(row.sender) })
+        : t("toastNotSpamOhboxAddress", { sender: senderLabel(row.sender), domain: displayDomain(widened) }),
+    );
+  };
+
+  const notSpamToPlace = (row: SpamRow, dest: "ohbox" | "reads" | "receipts") => {
+    if (dest === "ohbox") {
+      notSpamToOhbox(row);
+      return;
+    }
+    clearRefused(row.sender);
+    if (row.pinned) {
+      s.pins = s.pins.filter((p) => p.id !== row.sender.id);
+      bump();
+    }
+    if (row.sender.derived) {
+      release(row.sender, dest, "spam");
+      return;
+    }
+    void engine
+      .mutate({
         kind: "screener_decide",
         senderId: row.sender.id,
         decision: "yes",
-        dest: "ohbox",
+        dest,
         scope: "sender",
-      }).then(
-        (res) => { if (res.status === "rolled_back") refuseRelease(row.sender, "spam"); },
+      })
+      .then(
+        (res) => {
+          if (res.status === "rolled_back") refuseRelease(row.sender, "spam");
+        },
         () => refuseRelease(row.sender, "spam"),
       );
-    }
-    toast(widened === null
-      ? t("toastNotSpamOhbox", { sender: senderLabel(row.sender) })
-      : t("toastNotSpamOhboxAddress", { sender: senderLabel(row.sender), domain: displayDomain(widened) }));
+    toast(t("toastNotSpamPlace", { sender: senderLabel(row.sender), dest: piles[dest] }));
   };
 
   const deleteSpam = (row: SpamRow) => {
@@ -2344,12 +2809,20 @@ export function useScreenerState(
   const fileFailed = async (id: string, to: "spam" | "ohbox"): Promise<void> => {
     const letter = segments.failedAtGate.find((f) => f.id === id);
     if (letter === undefined) return;
-    const move: EngineMutation = { kind: "move", messageId: id, folder: FOLDER_OF_VIEW[to], from: FOLDER_OF_VIEW.screener };
+    const move: EngineMutation = {
+      kind: "move",
+      messageId: id,
+      folder: FOLDER_OF_VIEW[to],
+      from: FOLDER_OF_VIEW.screener,
+    };
     const inverses = inverseMutations(engine.verbRead(), move);
     const sender = displayAddressee(letter.from.name, letter.from.address);
     const verdict = await engine.mutate(move).then(pressVerdict, () => PRESS_THREW);
     if (verdict.kind === "silent") return;
-    if (verdict.kind === "refused") { toast(t("toastReleaseFailed", { sender, place: t("title") }), { duration: UNDO_MS }); return; }
+    if (verdict.kind === "refused") {
+      toast(t("toastReleaseFailed", { sender, place: t("title") }), { duration: UNDO_MS });
+      return;
+    }
     if (verdict.kind === "queued") {
       toast(releaseWaitSentence([verdict], sender), { duration: UNDO_MS });
       return;
@@ -2471,11 +2944,17 @@ export function useScreenerState(
     /* AND NOT A ROW WHOSE WINDOW IS STILL OPEN IN ANOTHER TAB. It stays in the journal and in this
        snapshot: whichever way that tab resolves it, this one learns from the release. */
     const owned = windows.elsewhere(Date.now(), COMMIT_MS);
-    const named = (id: string) => raw.get<EngineMessage>("message", id) != null || screenerWaitingNames(raw, id);
-    const ready = queue.filter((r) => !owned.has(r.id) && (!r.derived || (
-      r.confirmedIds === undefined ? named(r.id)
-        : confirmedSyncEngine(engine) !== null && [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named)
-    )));
+    const named = (id: string) =>
+      raw.get<EngineMessage>("message", id) != null || screenerWaitingNames(raw, id);
+    const ready = queue.filter(
+      (r) =>
+        !owned.has(r.id) &&
+        (!r.derived ||
+          (r.confirmedIds === undefined
+            ? named(r.id)
+            : confirmedSyncEngine(engine) !== null &&
+              [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named))),
+    );
     if (ready.length === 0) return;
     restoredIntents.current = queue.filter((r) => !ready.includes(r));
     for (const r of ready) dispatchDecision({ ...r, unsubscribeIds: [] });
@@ -2487,7 +2966,7 @@ export function useScreenerState(
    * at all. A row the mirror does not hold is one `hydrateBody` will never fetch.
    */
   const bodyStall = (messageId: string): HeldBodyStall | null =>
-    (reader.get<EngineMessage>("message", messageId) ? null : "absent");
+    reader.get<EngineMessage>("message", messageId) ? null : "absent";
 
   // A pinned sender and the DERIVED row for the same address are the same sender: the
   // pin is this session's memory of a decision whose mail the mirror now reports sitting
@@ -2497,14 +2976,19 @@ export function useScreenerState(
   const spam: SpamRow[] = [
     ...s.pins.map((p) => ({ sender: p, pinned: true })),
     ...segments.spam
-      .filter((x) => !s.overrides.has(x.id) && !s.hidden.has(senderKey(x.from.address))
-        && !pinnedKeys.has(senderKey(x.from.address)))
+      .filter(
+        (x) =>
+          !s.overrides.has(x.id) &&
+          !s.hidden.has(senderKey(x.from.address)) &&
+          !pinnedKeys.has(senderKey(x.from.address)),
+      )
       .map((x) => ({ sender: x, pinned: false })),
   ];
   /* Every row `refused` may be asked about. Empty unless something was given up on, which is rare. */
-  const givenUp = givenUpRowIds(abandonedNow, abandonedNow.length === 0
-    ? []
-    : [...waiting, ...segments.screenedOut, ...spam.map((r) => r.sender)]);
+  const givenUp = givenUpRowIds(
+    abandonedNow,
+    abandonedNow.length === 0 ? [] : [...waiting, ...segments.screenedOut, ...spam.map((r) => r.sender)],
+  );
 
   /**
    * WHAT A DECIDING VERB DOES ON A MAILBOX THIS INSTALL DOES NOT ORGANIZE — say so, do nothing. ONE sentence for all
@@ -2524,9 +3008,13 @@ export function useScreenerState(
     }
     /* NOBODY HOLDS IT: no other organizer to name, so the sentence names none (the seen-once
        self-host note). */
-    toast(role.name
-      ? t("readerRefused", { name: role.name })
-      : role.reason === "no_organizer" ? t("readerRefusedNobody") : t("readerRefusedUnknown"));
+    toast(
+      role.name
+        ? t("readerRefused", { name: role.name })
+        : role.reason === "no_organizer"
+          ? t("readerRefusedNobody")
+          : t("readerRefusedUnknown"),
+    );
   };
   /**
    * WHAT A READER MAY NOT DO WHATEVER ITS ORGANIZER OFFERS — a MOVE, and the sentence says so. Releasing a
@@ -2546,12 +3034,16 @@ export function useScreenerState(
        rule. The two share the sentence — the same catalogue keys — and differ in what they
        ask, which is the honest split. A holder that stopped is nobody, by the decider. */
     const who = readerHolder(role);
-    toast(who?.nobody
-      ? t("readerMoveRefusedNobody")
-      : role.name ? t("readerMoveRefused", { name: role.name }) : t("readerMoveRefusedUnknown"));
+    toast(
+      who?.nobody
+        ? t("readerMoveRefusedNobody")
+        : role.name
+          ? t("readerMoveRefused", { name: role.name })
+          : t("readerMoveRefusedUnknown"),
+    );
   };
   const guardMove = <A extends unknown[]>(verb: (...args: A) => void) =>
-    (role.mode === "organizer" ? verb : ((..._args: A) => refuseMove()));
+    role.mode === "organizer" ? verb : (..._args: A) => refuseMove();
   /**
    * A DECIDING VERB — walled in `blocked` ONLY, and that is the whole of what the mode split
    * changed here.
@@ -2564,8 +3056,9 @@ export function useScreenerState(
   /* A TAKEOVER THIS INSTALL ASKED FOR goes through: the door keeps the decision as a rule until the
      claim lands, and answers 202 or 409 where it cannot. */
   const guard = <A extends unknown[]>(verb: (...args: A) => void) =>
-    (role.takeoverAsked !== true && (role.mode === "blocked" || isNothingOrganizes(role.pressRefusal))
-      ? ((..._args: A) => refuseReadOnly()) : verb);
+    role.takeoverAsked !== true && (role.mode === "blocked" || isNothingOrganizes(role.pressRefusal))
+      ? (..._args: A) => refuseReadOnly()
+      : verb;
 
   /* ── OHBOX MAIL FROM SENDERS NOBODY EVER DECIDED ABOUT ────────────────────────────────────
    *
@@ -2591,14 +3084,19 @@ export function useScreenerState(
     if (screening) return;
     setScreening(true);
     if (syncIdentityOf(engine) === "unconfirmed") toast(t("unscreenedWaiting"));
-    void engine.screenUnscreenedSenders(addresses)
+    void engine
+      .screenUnscreenedSenders(addresses)
       .then((count) => {
         // The count the SERVER moved, never the one on screen when the press happened: another
         // door may have decided a sender in between, and the sentence names what actually moved.
         reportScreened(toast, t, count, screenedBy);
       })
-      .catch(() => { toast(t("unscreenedFailed")); })
-      .finally(() => { setScreening(false); });
+      .catch(() => {
+        toast(t("unscreenedFailed"));
+      })
+      .finally(() => {
+        setScreening(false);
+      });
   };
 
   /* NO ROW WITHOUT MAIL TO SCREEN — and a reader never sees one either, because the server answers
@@ -2609,30 +3107,51 @@ export function useScreenerState(
      still coming in parts is a floor that grows; the row waits until both are done. */
   const decisionsRunning = s.applying !== null || s.pending.size > 0 || pendingDecisions.length > 0;
   const unscreened: UnscreenedOffer | null =
-    unscreenedTotal > 0 && unscreenedRows.length > 0 && role.mode !== "blocked"
-      && !decisionsRunning && !unscreenedReading
-      ? { total: unscreenedTotal, atLeast: unscreenedAtLeast, groups: unscreenedRows, screening, screen: pressUnscreened }
+    unscreenedTotal > 0 &&
+    unscreenedRows.length > 0 &&
+    role.mode !== "blocked" &&
+    !decisionsRunning &&
+    !unscreenedReading
+      ? {
+          total: unscreenedTotal,
+          atLeast: unscreenedAtLeast,
+          groups: unscreenedRows,
+          screening,
+          screen: pressUnscreened,
+        }
       : null;
 
   /* WHAT OHMAIL FILED TO SPAM FOR CLAIMING A COMPANY — asked at mount and again when Spam's letters change. */
   const spamMark = useMemo(() => spamLettersMark(segments.spam), [segments]);
-  const { notice: impersonationFiled, autoFiledSpam } = useImpersonationFiled(engine, role.mode === "blocked", spamMark, owner.current);
+  const { notice: impersonationFiled, autoFiledSpam } = useImpersonationFiled(
+    engine,
+    role.mode === "blocked",
+    spamMark,
+    owner.current,
+  );
 
   return {
     accountScope: scope,
     bulkUnsubscribeIds,
     impersonationFiled,
-    wasAutoFiledSpam: (id) => autoFiledSpam.has(id)
-      && engine.read().get<EngineMessage>("message", id)?.placeDecided !== true,
+    wasAutoFiledSpam: (id) =>
+      autoFiledSpam.has(id) && engine.read().get<EngineMessage>("message", id)?.placeDecided !== true,
     unscreened,
     failedAtGate: segments.failedAtGate,
-    fileFailed: guardMove((id: string, to: "spam" | "ohbox") => { void fileFailed(id, to); }),
+    fileFailed: guardMove((id: string, to: "spam" | "ohbox") => {
+      void fileFailed(id, to);
+    }),
     waiting: visibleWaiting,
     reachOf,
     domainWaitingCount: (sender) => {
-      if (!queueSettled || firstPage?.page.copyBehind === true || nextWaitingCursor !== null ||
+      if (
+        !queueSettled ||
+        firstPage?.page.copyBehind === true ||
+        nextWaitingCursor !== null ||
         (segments.source !== "store" && engine.screenerWaitingAvailable()) ||
-        waitingCount !== undecided.length) return null;
+        waitingCount !== undecided.length
+      )
+        return null;
       const domain = domainOfAddress(senderKey(sender.from.address));
       return undecided.filter((row) => domainOfAddress(senderKey(row.from.address)) === domain).length;
     },
@@ -2647,7 +3166,8 @@ export function useScreenerState(
       ...Array.from(s.decidedHere.values(), (record) => record.sender),
       ...Array.from(s.pending.values(), (entry) => senderKey(entry.sender.from.address)),
     ]).size,
-    waitingSource: segments.source === "store" ? "store" : engine.screenerWaitingAvailable() ? "device" : "local",
+    waitingSource:
+      segments.source === "store" ? "store" : engine.screenerWaitingAvailable() ? "device" : "local",
     queueAnswered: firstPage !== null,
     copyBehind: firstPage?.page.copyBehind === true,
     waitingMore: {
@@ -2693,6 +3213,7 @@ export function useScreenerState(
     askAgain: guardMove(askAgain),
     notSpamToWaiting: guardMove(notSpamToWaiting),
     notSpamToOhbox: guardMove(notSpamToOhbox),
+    notSpamToPlace: guardMove(notSpamToPlace),
     deleteSpam: guardMove(deleteSpam),
     flush,
     role,

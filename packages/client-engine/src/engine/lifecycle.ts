@@ -594,11 +594,12 @@ export abstract class EngineLifecycle extends EngineTrash {
 
   /**
    * AN ENGINE A LIVE PAGE REPLACES LETS GO OF ITS ROWS: its owner lock is released, so another engine
-   * adopts what this one left, and this one stops following the disk. Idempotent; nothing else stops.
+   * adopts what this one left. This one stops following the disk and cancels its pending repaint.
    */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelGatheredNotify();
     this.cancelSentReplyCheck?.();
     this.cancelSentReplyCheck = undefined;
     this.partLane.dropAll();

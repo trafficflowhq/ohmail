@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { durableRemove, durableSet, localStorageDoor } from "@ohmail/app-logic/storage/durable";
+import { CALENDAR_EVENT_DRAFT_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
+import { scopeSuffix, type StorageScope } from "@ohmail/app-logic/storage/scope";
 import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
 import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
@@ -9,22 +11,48 @@ import type { Props } from "./NewEvent.js";
 
 const storage = localStorageDoor("calendar.new-event-draft");
 
+export function newEventDraftKey(scope: StorageScope): string {
+  return `${CALENDAR_EVENT_DRAFT_PREFIX}${scopeSuffix(scope)}`;
+}
+
 export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
   const { route, host } = useFrame();
   const seed = useCalendarDraftSeed();
-  const storageKey = `ohmail.ui.calendar.newEventDraft.${host.session.scope ?? "local"}`;
+  const storageKey = newEventDraftKey(host.session.scope);
   const hydrated = useRef(false);
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
     const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
+    const event = seed.current?.event;
     return {
       ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
       title: seed.current?.title ?? initialTitle ?? "",
+      ...(event && {
+        day: event.day,
+        endDay: event.endDay,
+        from: event.from,
+        to: event.to,
+        allDay: event.allDay,
+        zone: event.zone,
+        place: event.place,
+        notes: event.notes,
+        repeat: event.repeat,
+        invitees: seed.current?.guests.map(({ address, name }) => ({
+          address,
+          name,
+          role: "required" as const,
+          answer: "none" as const,
+        })),
+      }),
     };
   });
   const [chosen, choose] = useState<string | null>(null);
   const [recovered, recover] = useState<DraftWriteFailure | undefined>();
   useLayoutEffect(() => {
+    if (seed.current?.event) {
+      hydrated.current = true;
+      return;
+    }
     try {
       const raw = storage.get(storageKey);
       if (raw) {
@@ -38,7 +66,7 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
       // A blocked or malformed local draft does not prevent opening a new event.
     }
     hydrated.current = true;
-  }, [storageKey]);
+  }, [seed, storageKey]);
   useEffect(() => {
     if (!hydrated.current) return;
     durableSet(storageKey, JSON.stringify({ draft: written, calendar: chosen }), "calendar.draft");
@@ -51,6 +79,6 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
   return { seed, written, setDraft, chosen, choose, recovered };
 }
 
-export function clearNewEventDraft(scope: string | null): void {
-  durableRemove(`ohmail.ui.calendar.newEventDraft.${scope ?? "local"}`, "calendar.draft");
+export function clearNewEventDraft(scope: StorageScope): void {
+  durableRemove(newEventDraftKey(scope), "calendar.draft");
 }

@@ -82,10 +82,10 @@ beforeEach(() => {
   };
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(OhmailEngine.prototype, "mutate").mockImplementation(async function patched(
-    this: OhmailEngine, m: EngineMutation,
+    this: OhmailEngine, ...args: Parameters<OhmailEngine["mutate"]>
   ): Promise<MutationResult> {
-    dispatched.push(m);
-    return REAL_MUTATE.call(this, m);
+    dispatched.push(args[0]);
+    return REAL_MUTATE.apply(this, args);
   });
 });
 
@@ -229,7 +229,7 @@ const consentTransport = {
  * records what it delivers; the spy above still runs REAL_MUTATE. The shell's own Cloud client is
  * off, as in `compose-formatting-cleared-sends.test.tsx`: the wire under test is the engine's.
  */
-async function wireShell(): Promise<{ el: HTMLElement; wire: WireRequest[]; delivered: OutboundMessage[] }> {
+async function wireShell(): Promise<{ el: HTMLElement; wire: WireRequest[]; delivered: OutboundMessage[]; close: () => Promise<void> }> {
   cloudClient = false;
   const delivered: OutboundMessage[] = [];
   const sendAdapter: OpenSendAdapter = async () => ({
@@ -278,7 +278,15 @@ async function wireShell(): Promise<{ el: HTMLElement; wire: WireRequest[]; deli
     }));
   });
   await drain();
-  return { el: container, wire, delivered };
+  return {
+    el: container, wire, delivered,
+    close: async () => {
+      await act(() => root.unmount());
+      roots.splice(roots.indexOf(root), 1);
+      engine.dispose();
+      container.remove();
+    },
+  };
 }
 
 /* ══ 1. WHAT REACHES THE WIRE ═══════════════════════════════════════════════════════════ */
@@ -304,29 +312,30 @@ describe("a message with no formatting in it leaves exactly as it always did", (
     const wire: WireRequest[] = [];
     const delivered: OutboundMessage[] = [];
     for (const [text, afterThePause] of [["Donnerstag passt.\n\nBis dann.", true], ["Kurz und gut.", false]] as const) {
-      for (const root of roots) await act(() => { root.unmount(); });
-      roots = [];
-      document.body.innerHTML = "";
       const w = await wireShell();
-      await goCompose();
-      await waitFor(() => w.el.querySelector(`${LETTER} [role="textbox"][aria-label="Message"]`) !== null, "the compose editor");
-      // Write's To is a line of people (share write-1: before, today's `#compose-to` text field): the address typed,
-      // then taken onto the line, as a person writes it.
-      const to = w.el.querySelector<HTMLInputElement>(`${LETTER} [role="combobox"][aria-label="To"]`)!;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!
-          .set!.call(to, "someone@example.test");
-        to.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      await act(async () => { to.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
-      await act(async () => { typeInto(composeSurface(w.el), text); });
-      if (afterThePause) {
-        await waitFor(() => w.wire.some((r) => r.method === "POST" && r.path === "/drafts"), "the autosave", AUTOSAVE_DELAY_MS + 6000);
+      try {
+        await goCompose();
+        await waitFor(() => w.el.querySelector(`${LETTER} [role="textbox"][aria-label="Message"]`) !== null, "the compose editor");
+        // Write's To is a line of people (share write-1: before, today's `#compose-to` text field): the address typed,
+        // then taken onto the line, as a person writes it.
+        const to = w.el.querySelector<HTMLInputElement>(`${LETTER} [role="combobox"][aria-label="To"]`)!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!
+            .set!.call(to, "someone@example.test");
+          to.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { to.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+        await act(async () => { typeInto(composeSurface(w.el), text); });
+        if (afterThePause) {
+          await waitFor(() => w.wire.some((r) => r.method === "POST" && r.path === "/drafts"), "the autosave", AUTOSAVE_DELAY_MS + 6000);
+        }
+        await clickText(w.el, "Send");
+        await waitFor(() => w.delivered.length === 1, "the delivery");
+        wire.push(...w.wire);
+        delivered.push(...w.delivered);
+      } finally {
+        await w.close();
       }
-      await clickText(w.el, "Send");
-      await waitFor(() => w.delivered.length === 1, "the delivery");
-      wire.push(...w.wire);
-      delivered.push(...w.delivered);
     }
 
     // The shell: no markup on any mutation that writes the message (`html: null` or no key).
@@ -492,7 +501,14 @@ const draftControl = (el: HTMLElement): HTMLButtonElement | null =>
 async function pressDraft(el: HTMLElement): Promise<void> {
   const b = draftControl(el);
   if (!b) throw new Error("no draft control at the reply's foot");
-  await act(async () => { b.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  const before = apiCalls.length;
+  await act(async () => { b.click(); });
+  await drain();
+  expect(apiCalls).toHaveLength(before);
+  const way = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    .find((item) => [D.verb, D.fromText, D.again].includes(item.textContent?.trim() ?? ""));
+  expect(way, "the reply's draft option").toBeTruthy();
+  await act(async () => { way!.click(); });
   await drain();
 }
 
@@ -514,13 +530,15 @@ describe("buying a drafted reply", () => {
     // The demo's letter has a reply draft on the account, which Reply opens: emptied here.
     await act(async () => { typeInto(replySurface(el)!, ""); });
     const before = dispatched.length;
-    // The one press requests the draft.
+    // Choose the source after opening the menu.
     await pressDraft(el);
     await waitFor(() => (replySurface(el)?.textContent ?? "").includes("Thursday works for me."), "the draft in the editor");
 
-    expect(apiCalls.map((c) => c.path)).toEqual([
-      expect.stringContaining("/draft"),
-      expect.stringContaining("/drafts/d1"),
+    // A host that still returns a row is read once and that temporary row is removed.
+    expect(apiCalls.map(({ path, init }) => [init?.method ?? "GET", path])).toEqual([
+      ["POST", expect.stringMatching(/^\/messages\/[^/]+\/draft$/)],
+      ["GET", "/drafts/d1"],
+      ["DELETE", "/drafts/d1"],
     ]);
     expect(apiCalls[0]!.init?.headers?.["Idempotency-Key"], "the purchase carried no key")
       .toBeTruthy();

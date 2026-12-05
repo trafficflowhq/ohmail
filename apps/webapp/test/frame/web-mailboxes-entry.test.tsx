@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextFromIntl } from "../../app/shell/LocaleContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NONE, type FrameSupplies, type HostContract } from "@ohmail/app/host";
 import { useCloudMailHost as useWebHost } from "../../app/(product)/mailbox/CloudShell";
@@ -29,7 +30,9 @@ vi.mock("@ohmail/app/settings/away", async (original) => ({
 }));
 
 const Words = ({ children }: { children: ReactNode }) => (
-  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{children}</NextIntlClientProvider>
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+    <TextFromIntl>{children}</TextFromIntl>
+  </NextIntlClientProvider>
 );
 
 const named = <T,>(name: string) => ({ named: name }) as unknown as T;

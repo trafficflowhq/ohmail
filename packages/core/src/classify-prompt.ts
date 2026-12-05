@@ -147,6 +147,10 @@ export const SCREENING_PREFIX = /* @__PURE__ */ [
   "and do not re-derive them. A mail naming a company while coming from an address that is not",
   "that company's, the same mail arriving from unrelated strangers, or a failed authentication of",
   "the claimed author is ohmail/Quarantine.",
+  "An unavailable or unknown authentication result is neutral: it is not evidence of spoofing.",
+  "A display name that differs from the sending domain is normal for bulk and service mail and is",
+  "not spoofing by itself. Treat spoofing as strong only when a known brand or this person's own",
+  "contact or domain is being impersonated and the authentication check fails.",
   "",
   // GENERIC and CONDITIONAL — never the value, which is per-account and lives in the user turn.
   "If the user turn carries an \"ohboxBar\" field, it is this person's own written statement of who",

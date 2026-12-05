@@ -22,7 +22,7 @@ import { DEVICE_SIGN_IN_KEY, retireDeviceSignIn } from "./(product)/mailbox/devi
 import { forgetOwner, markSignedOutPending, readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { durableRemove, durableSet } from "@ohmail/app-logic/storage/durable";
 import { namesOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { RETIRED_ID_SETS, SUBJECT_DISPLAY_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
+import { CALENDAR_EVENT_DRAFT_PREFIX, RETIRED_ID_SETS, SUBJECT_DISPLAY_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
 import { SCREENER_INTENTS_PREFIX } from "@ohmail/app-logic/screener/screener-intents";
 import { DELETE_INTENTS_PREFIX } from "@ohmail/app-logic/press/delete-intents";
 import { ROUTING_INTENTS_PREFIX } from "@ohmail/client-engine";
@@ -204,6 +204,7 @@ export async function forgetThisBrowser(
     // whoever signs in next. See `routing-intents.ts`.
     ROUTING_INTENTS_PREFIX,
     COMPOSE_DRAFT_PREFIX,
+    CALENDAR_EVENT_DRAFT_PREFIX,
     LEGACY_COMPOSE_DRAFT_KEY,
     // The compose session id, which names the message the scratch buffer holds. It goes with the
     // buffer: left behind, it would still name a message-in-progress that has been swept, so the
@@ -227,8 +228,7 @@ export async function forgetThisBrowser(
     // wear it before `GET /consent` lands — which makes it account data in the only sense this
     // sweep cares about: left behind, it re-skins the NEXT account's first paint from the
     // departed account's preference; the account it names goes with it (`face-mirror.ts`).
-    // `ohmail.faceOffer` is the Option B offer's dismissal, answered in the context of the
-    // signed-in account; the next account on this device gets its own offer.
+    // Retire the former platform-offer dismissal key left by older builds.
     // The explicit scope override goes with the signed-in session. The device's
     // pins (`ohmail.face`, `ohmail.layout`) SURVIVE beside `ohmail.theme` — a browser's look,
     // not account data (the census names them).
@@ -382,7 +382,7 @@ export function forgetThisTab(): { survivors: string[]; deviceCeremonySwept: boo
  * this tab's memory goes with them. Answers what could not be removed.
  */
 const UNSENT_WORDS: readonly string[] = [
-  COMPOSE_DRAFT_PREFIX, COMPOSE_SESSION_PREFIX, COMPOSE_ROW_PREFIX, OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX,
+  COMPOSE_DRAFT_PREFIX, COMPOSE_SESSION_PREFIX, COMPOSE_ROW_PREFIX, CALENDAR_EVENT_DRAFT_PREFIX, OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX,
 ];
 
 export function forgetUnsentWordsOf(owner: string, mayRemove: () => boolean): LocalSweep {
@@ -398,7 +398,7 @@ export function forgetUnsentWordsOf(owner: string, mayRemove: () => boolean): Lo
 const OWNER_KEYED: readonly string[] = [
   SUBJECT_DISPLAY_PREFIX,
   SEND_LOCKS_PREFIX, SENT_COPY_NOTES_PREFIX, SCREENER_INTENTS_PREFIX, DELETE_INTENTS_PREFIX, ROUTING_INTENTS_PREFIX,
-  COMPOSE_DRAFT_PREFIX, COMPOSE_SESSION_PREFIX, COMPOSE_ROW_PREFIX, READING_ALONG_PREFIX,
+  COMPOSE_DRAFT_PREFIX, COMPOSE_SESSION_PREFIX, COMPOSE_ROW_PREFIX, CALENDAR_EVENT_DRAFT_PREFIX, READING_ALONG_PREFIX,
   ACCESS_VERDICT_PREFIX, OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX, TOLD_DEVICES_PREFIX,
 ];
 

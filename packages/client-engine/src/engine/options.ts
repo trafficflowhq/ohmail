@@ -108,12 +108,17 @@ function defaultEngineLocks(): EngineLocks | null {
   return locks && typeof locks.request === "function" && typeof locks.query === "function" ? locks : null;
 }
 
+/** Schedules one asynchronous callback and returns a way to cancel it. */
+export type EngineWakeScheduler = (delayMs: number, work: () => void) => () => void;
+
 export interface EngineOptions {
   /** Read only the standalone calendar feed and use its snapshot for boot and cursor recovery. */
   calendarOnly?: boolean;
   adapter: EngineAdapter;
   /** Override the default platform wake-up for an idle mirror with a sent reply awaiting its copy. */
   scheduleSentReplyCheck?: (delayMs: number, check: () => Promise<void>) => () => void;
+  /** Override the default platform wake-up for a gathered repaint. */
+  scheduleBurstNotify?: EngineWakeScheduler;
   /**
    * The first key of a search warms the way to the store ({@link OhmailEngine.warmSearch}): the
    * desktop window, whose relay to a paired account drops an idle connection after 4 s. Omitted:
@@ -189,6 +194,8 @@ export interface EngineOptions {
    * load, and the entries sit visibly in `pendingMutations()` until their owner flushes.
    */
   outboxAutoReplay?: boolean;
+  /** Keep a terminal refusal on its letter when the calling surface offers item-local recovery. */
+  retainRefusedLetterChanges?: boolean;
   /**
    * A DROPPED WIRE IS THE SERVER OUT OF REACH. `true` where nothing stands between this page and
    * its server but the transport — the page a paired device opens from a desktop host — so a

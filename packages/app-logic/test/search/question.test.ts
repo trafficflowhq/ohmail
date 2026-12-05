@@ -110,6 +110,21 @@ describe("the people a text means", () => {
       "Bench Tools",
     ]);
   });
+
+  it("finds a sender by a word in its name, local part, domain, or exact address", () => {
+    const sender: AddressBookEntry = {
+      address: "noreply@forge.example",
+      name: "Forge Release Bulletin",
+      count: 4,
+      lastAt: Date.now(),
+      evidence: "they_wrote",
+    };
+    const older = { ...sender, address: "old@forge.example", lastAt: 1 };
+    const entries = [older, sender];
+    for (const query of ["bulletin", "noreply", "forge.example", sender.address]) {
+      expect(peopleFor(query, entries)[0] === sender).toBe(true);
+    }
+  });
 });
 
 describe("the filters a question sends", () => {

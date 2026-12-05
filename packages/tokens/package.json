@@ -10,6 +10,12 @@
       "node": "./dist/index.js",
       "default": "./src/index.ts"
     },
+    "./pull-mark": {
+      "types": "./src/pull-mark.ts",
+      "ohmail-source": "./src/pull-mark.ts",
+      "node": "./dist/pull-mark.js",
+      "default": "./src/pull-mark.ts"
+    },
     "./omarchy-rule": "./omarchy/rule.ts",
     "./tokens.css": "./src/tokens.css",
     "./faces.css": "./src/faces.css",

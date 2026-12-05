@@ -1,10 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import JSZip from "jszip";
+import { eq } from "drizzle-orm";
 import { attachments as attachmentsTbl, mailboxes as mailboxesTbl } from "@trafficflow/db";
 import {
   AttachmentsService, DOWNLOAD_ALL_MAX_PARTS, DOWNLOAD_ALL_MAX_BYTES, type OpenAdapter,
 } from "../src/attachments-service.js";
+import { attachmentRowsOf } from "@trafficflow/core/adapters/drizzle-repo";
 import { ServiceError } from "../src/errors.js";
 import { dbFor } from "../src/context.js";
 import { MessageGoneError } from "@trafficflow/core/adapters/imap";
@@ -59,6 +61,18 @@ describe("AttachmentsService.listForMessage / getMeta", () => {
     expect(Object.keys(items[0]!).sort()).toEqual(
       ["contentId", "contentType", "filename", "id", "inline", "messageId", "sizeBytes"],
     );
+  });
+
+  it("leaves an older unverified part without a digest after a download", async () => {
+    const { db, accountId, mailboxId, ctx } = await makeCtx();
+    const messageId = await seedMessage(db, accountId, mailboxId);
+    const id = await seedAttachment(db, accountId, messageId, { partId: "2", sizeBytes: 9 });
+    await svc.fetchBytes(ctx, id, { openAdapter: async () => ({
+      fetchPart: async () => ({ contentType: "text/plain", filename: null, body: Buffer.from("other section") }),
+      close: async () => {},
+    }) });
+    const [row] = await db.select().from(attachmentsTbl).where(eq(attachmentsTbl.id, id));
+    expect(row).toMatchObject({ contentSha256: null, sizeBytes: 9 });
   });
 
   it("getMeta returns one attachment", async () => {
@@ -273,9 +287,11 @@ describe("AttachmentsService.downloadAll (zip assembly + on-demand fetch)", () =
     const ics = await seedAttachment(db, accountId, messageId, {
       filename: null, contentType: "text/calendar; charset=utf-8; method=REQUEST", partId: "2",
     });
-    const bin = await seedAttachment(db, accountId, messageId, {
-      filename: null, contentType: "application/octet-stream", partId: "3",
-    });
+    const [file] = await db.insert(attachmentsTbl).values(attachmentRowsOf(messageId, accountId, [{
+      filename: null, contentType: "application/octet-stream", partId: "3", inline: false, contentId: null,
+      sizeBytes: 10, contentSha256: null, bytesOnDemand: true,
+    }])).returning();
+    const bin = file!.id;
 
     const openAdapter: OpenAdapter = async () => ({
       // IMAP reports no filename either — the double-nameless case the fallback exists for.
@@ -295,6 +311,15 @@ describe("AttachmentsService.downloadAll (zip assembly + on-demand fetch)", () =
     expect(single.filename).toBe("invite.ics");
     const generic = await svc.fetchBytes(ctx, bin, { openAdapter });
     expect(generic.filename).toBe(`attachment-${bin}.bin`);
+    const stored = await db.select({ sha: attachmentsTbl.contentSha256, size: attachmentsTbl.sizeBytes })
+      .from(attachmentsTbl).where(eq(attachmentsTbl.id, bin));
+    expect(stored[0]).toMatchObject({ sha: expect.any(String), size: 5 });
+    const second = await svc.fetchBytes(ctx, bin, { openAdapter });
+    expect(second.body).toEqual(new TextEncoder().encode("BYTES"));
+    await expect(svc.fetchBytes(ctx, bin, { openAdapter: async () => ({
+      fetchPart: async () => ({ contentType: "application/octet-stream", filename: null, body: Buffer.from("WRONG") }),
+      close: async () => {},
+    }) })).rejects.toMatchObject({ code: "attachment_part_mismatch" });
   });
 });
 

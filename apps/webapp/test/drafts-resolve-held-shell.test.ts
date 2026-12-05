@@ -61,8 +61,8 @@ describe("the shell asks about the hold BEFORE it opens a reply", () => {
     expect(sendAgain).toMatch(/answerHeldDraft\(d, "not_arrived", true\)/);
     expect(answer.match(/engine\.mutate\(/g)).toHaveLength(1);
     expect(answer).toMatch(/if \(starting !== shown/);
-    expect(answer).toMatch(/if \(answering\.has\(draftId\)/);
-    expect(answer).toMatch(/answering\.add\(draftId\);[\s\S]*?engine\.mutate\(\{ kind: "draft_resolve", draftId, outcome, ifUpdatedAt: starting\.updatedAt \}/);
+    expect(answer).toMatch(/if \(\s*answering\.has\(draftId\)\s*\|\|/);
+    expect(answer).toMatch(/answering\.add\(draftId\);[\s\S]*?engine\.mutate\(\s*\{ kind: "draft_resolve", draftId, outcome, ifUpdatedAt: starting\.updatedAt \}/);
     expect(answer + sendAgain + resolve).not.toMatch(/mail_send/);
     expect(
       FRAME,
@@ -88,7 +88,7 @@ describe("the shell asks about the hold BEFORE it opens a reply", () => {
       sendReply,
       "sendReply presses without naming the reply's own row, so the hold at that door is asked "
       + "about nothing and a second copy goes out under a fresh key",
-    ).toMatch(/withDone\(\{\s*heldRow: heldReplyRow\(messageId\)[,\s}]/);
+    ).toMatch(/withDone\(\{\s*heldRow:\s*heldReplyRow\(messageId\)\s*\?\?\s*replyRows\.current\.get\(messageId\)\?\.row\s*\?\?\s*readReplyMeta\(messageId, scope\)\.row\?\.id\s*\?\?\s*null,/);
     /* By the DECLARED NAME and no hook — `anchor-census.test.ts`'s rule: a census that locates a
        declaration by its memoization hook is one a codemod turns into a silent -1. */
     expect(
@@ -151,7 +151,7 @@ describe("the shell asks about the hold BEFORE it opens a reply", () => {
     expect(
       body.slice(answered),
       "the resolution must leave the durable record on a refusal or superseded answer",
-    ).toMatch(/onSettled: \(result\) => \{ if \(result\.status === "confirmed"\) release\(\); \}/);
+    ).toMatch(/onSettled: \(result\) => \{\s*if \(result\.status === "confirmed"\) release\(\);\s*\}/);
     expect(body.match(/\brelease\(\)/g), "the captured release must have one caller").toHaveLength(1);
     expect(
       /* CALLS, not mentions — a comment naming the function is not a second door. */

@@ -42,6 +42,7 @@ export interface FoundRule {
   updatedAt: Date | null;
   /** A person's Screener decision stamped it: the unsubscribe pass's licence, kept once given. */
   personDecidedAt: Date | null;
+  byOhmail: boolean | null;
 }
 
 /**
@@ -59,6 +60,7 @@ export async function findRulesByKey(
     priority: rulesTbl.priority, enabled: rulesTbl.enabled,
     subjectContains: rulesTbl.subjectContains, bodyContains: rulesTbl.bodyContains,
     provenance: rulesTbl.provenance, updatedAt: rulesTbl.updatedAt, personDecidedAt: rulesTbl.personDecidedAt,
+    byOhmail: rulesTbl.byOhmail,
   })
     .from(rulesTbl)
     .where(and(

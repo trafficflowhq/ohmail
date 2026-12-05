@@ -79,11 +79,16 @@ async function dwell(): Promise<void> {
 }
 
 /** Today's item ids, by the names the letter's own menu gives the same items. */
-const ITEM: Record<string, string> = { Reply: "reply", "Reply all": "reply_all", Forward: "forward", "Mark unread": "mark_unread" };
+const ITEM: Record<string, string> = { "Open in new window": "open_in_new_window", Reply: "reply", "Reply all": "reply_all", Forward: "forward", "Mark unread": "mark_unread" };
 /** The items of letter `of`'s own menu, read with it open and closed again. */
 async function menuOf(of: string): Promise<string[]> {
   await click(letterMenu(of), `${of}'s menu`);
-  const items = menuItems().map((el) => ITEM[(el.textContent ?? "").trim()] ?? (el.textContent ?? "").trim());
+  const items = menuItems().map((el) => {
+    const label = el.cloneNode(true) as Element;
+    for (const hint of label.querySelectorAll("kbd")) hint.remove();
+    const text = (label.textContent ?? "").trim();
+    return ITEM[text] ?? text;
+  });
   await click(letterMenu(of), `${of}'s menu again`);
   return items;
 }
@@ -432,7 +437,10 @@ describe("Mark unread in a message's ⋯, beside Reply and Forward", () => {
     await key("j");
     await key("Enter");
     await dwell();
-    expect(await menuOf("p4"), "appended after the production menu").toEqual(["reply", "forward", "mark_unread"]);
+    // The detached reader adds its action first; Mark unread still follows Reply and Forward.
+    expect(await menuOf("p4"), "appended after the production menu").toEqual([
+      "open_in_new_window", "reply", "forward", "mark_unread",
+    ]);
     await click(letterMenu("p4"), "p4's ⋯");
     const item = menuItem("Mark unread");
     expect(item?.textContent).toContain("Mark unread");

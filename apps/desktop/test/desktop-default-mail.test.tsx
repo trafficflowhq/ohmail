@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -252,7 +252,7 @@ describe("the ask stands beside the mail, in the stage's card slot, not over it"
     (globalThis as unknown as { CSS: { escape: (s: string) => string } }).CSS ??= { escape: (v: string) => v };
     pairedWindow();
     window.location.hash = "#/ohbox";
-    const el = await render(h(IntlProvider, { locale: "en", messages: messages as never, timeZone: "UTC" },
+    const el = await render(h(DesktopTestLocale, { locale: "en", messages: messages as never, timeZone: "UTC" },
       h(ThemeProvider, { storageKey: null }, h(ToastHost, null, h(DesktopGate, null)))));
     for (let i = 0; i < 40; i++) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(el.textContent, "the card is not up").toContain("Open email links with ohmail?");

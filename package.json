@@ -1,6 +1,6 @@
 {
   "name": "ohmail-desktop",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "engines": {
@@ -33,6 +33,7 @@
     "packages/core",
     "packages/db",
     "packages/db-mail",
+    "packages/imap-admission-policy",
     "packages/organizer",
     "packages/testing",
     "packages/services",

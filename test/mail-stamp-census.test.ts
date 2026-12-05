@@ -206,6 +206,14 @@ const PINNED: Record<string, { calls: number; why: string }> = {
       + "the shell hands in: when a MAILBOX last synced, and the day a standing fact became true. Neither is a "
       + "message's date.",
   },
+  "packages/app/src/mail/ground/AskingSends.tsx": {
+    calls: 1,
+    why: "The date and time a pending outgoing send was queued.",
+  },
+  "packages/app/src/write/status/Status.tsx": {
+    calls: 1,
+    why: "The time the composer confirmed that the message went out.",
+  },
   "packages/ui/src/primitives/DatePicker.tsx": {
     calls: 3,
     why: "The picker's own month and weekday NAMES for a calendar grid — a date being chosen, "
@@ -254,6 +262,10 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "`whenLabel`: the time a letter is set to come back (\"resurfaces Tuesday 4 Nov, 09:00\"), said in the "
       + "toast of the Resurface verb. A SET TIME the person chose, never the date a letter was written or received.",
+  },
+  "packages/app/src/reader/invitation-letter-view.ts": {
+    calls: 1,
+    why: "The compact invitation strip labels the calendar event's month and day in UTC.",
   },
   "packages/app/src/settings/about/AboutPane.tsx": {
     calls: 1,

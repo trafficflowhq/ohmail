@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate, LIFECYCLE_POLL_MS } from "../src/DesktopGate.js";
@@ -128,11 +129,13 @@ async function render(): Promise<HTMLElement> {
   await act(async () => {
     root!.render(
       <IntlProvider locale="en" messages={messages as never} timeZone="UTC">
-        <ThemeProvider storageKey="ohmail.theme">
-          <ToastHost>
-            <DesktopGate />
-          </ToastHost>
-        </ThemeProvider>
+        <TextProvider locale="en" messages={messages} timeZone="UTC">
+          <ThemeProvider storageKey="ohmail.theme">
+            <ToastHost>
+              <DesktopGate />
+            </ToastHost>
+          </ThemeProvider>
+        </TextProvider>
       </IntlProvider>,
     );
   });

@@ -117,14 +117,14 @@ describe("where the reader starts", () => {
     expect(paths(s)).toEqual(["/dav/", "/dav/principals/mila/"]);
   });
 
-  it("goes on to the well-known address and then to the root, and says that there is no calendar service when none of the three knows the person", async () => {
+  it("names a missing typed calendar service instead of treating it as an empty service", async () => {
     const s = await server({ wellKnown: "missing" });
-    expect(await ownNetwork().checkSignIn(signIn(s, here(s, "/somewhere/else/")), signal())).toEqual({ ok: false, reason: "no_service", retryAfterMs: null });
-    expect(paths(s)).toEqual(["/somewhere/else/", "/.well-known/caldav", "/"]);
+    expect(await ownNetwork().checkSignIn(signIn(s, here(s, "/somewhere/else/")), signal())).toEqual({ ok: false, reason: "not_found", retryAfterMs: null });
+    expect(paths(s)).toEqual(["/somewhere/else/"]);
   });
 
   it("finds a service that lives at the root of a host whose well-known address is not set up", async () => {
-    const s = await server({ context: "/", wellKnown: "missing" });
+    const s = await server({ context: "/", wellKnown: "redirect" });
     const answer = await ownNetwork().checkSignIn(signIn(s, here(s)), signal());
     expect(answer.ok && answer.value.principal).toBe(here(s, "/principals/mila/"));
     expect(paths(s)).toEqual(["/.well-known/caldav", "/", "/principals/mila/"]);
@@ -165,8 +165,8 @@ describe("where the reader starts", () => {
         return url.startsWith("http://") ? { arrived: false, reason: "address_not_allowed" } : notFound(url);
       },
     };
-    expect(await readerOver(port).checkSignIn(typedBy("http://nas.example.org:5232/mila/"), signal())).toEqual({ ok: false, reason: "no_service", retryAfterMs: null });
-    expect(asked).toEqual(["http://nas.example.org:5232/mila/", "https://nas.example.org:5232/mila/", "https://nas.example.org:5232/.well-known/caldav", "https://nas.example.org:5232/"]);
+    expect(await readerOver(port).checkSignIn(typedBy("http://nas.example.org:5232/mila/"), signal())).toEqual({ ok: false, reason: "not_found", retryAfterMs: null });
+    expect(asked).toEqual(["http://nas.example.org:5232/mila/", "https://nas.example.org:5232/mila/"]);
   });
 
   it("never asks an address typed with TLS without it, whatever fails", async () => {
@@ -238,7 +238,7 @@ describe("whom the reader tells the password", () => {
     }
     // A well-known address that redirects there: the root is still asked, and the word says where the service went.
     const s = await server({ wellKnown: `http://elsewhere.example.net:1/dav/`, rootStatus: 404 });
-    expect(await ownNetworkByName().checkSignIn(signIn(s, `http://caldav.example.test:${s.port}/`), signal())).toEqual({ ok: false, reason: "host_changed", retryAfterMs: null });
+    expect(await ownNetworkByName().checkSignIn(signIn(s, `http://caldav.example.test:${s.port}/`), signal())).toEqual({ ok: false, reason: "not_found", retryAfterMs: null });
     expect(s.seen.map((r) => [r.host, r.path])).toEqual([[`caldav.example.test:${s.port}`, "/.well-known/caldav"], [`caldav.example.test:${s.port}`, "/"]]);
   });
 
@@ -478,6 +478,12 @@ describe("what a server says instead of an answer", () => {
       expect(await ownNetwork().checkSignIn(signIn(s, here(s)), signal())).toEqual({ ok: false, reason: "throttled", retryAfterMs: expected });
       expect(s.seen.length).toBe(1);
     }
+  });
+
+  it.each([[403, "forbidden"], [404, "not_found"]] as const)("keeps a %s refusal from falling through to no service", async (status, reason) => {
+    const s = await server({ wellKnown: "missing" });
+    s.answerNext(status);
+    expect(await ownNetwork().checkSignIn(signIn(s, here(s)), signal())).toEqual({ ok: false, reason, retryAfterMs: null });
   });
 
   it("says that a server is at fault when a start answers so and no other start knows the person", async () => {

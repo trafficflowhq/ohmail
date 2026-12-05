@@ -2,6 +2,7 @@
 import { OhmailEngine, SCREENER_WAITING_TYPE } from "@ohmail/client-engine";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextFromIntl } from "../../app/shell/LocaleContext";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { en } from "../account/account-harness";
 import { ACCOUNT, closeMailPage, ISO, prepareMailPage, tick } from "../fixtures/mounted-mail-page";
@@ -40,7 +41,9 @@ it.each([
   });
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date(ISO)}>
-      <Providers owner={ACCOUNT} deferLinuxFace><CloudShell demo={false} drawMail="now" edgeOwner={ACCOUNT} /></Providers>
+      <TextFromIntl>
+        <Providers owner={ACCOUNT} deferLinuxFace><CloudShell demo={false} drawMail="now" edgeOwner={ACCOUNT} /></Providers>
+      </TextFromIntl>
     </NextIntlClientProvider>,
   );
   const headings = () => screen.queryAllByRole("heading", { name: title, level: 1 });
@@ -72,7 +75,9 @@ it("opens a server-confirmed mailbox in its saved face while consent is still pe
   try {
     render(
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date(ISO)}>
-        <Providers deferLinuxFace><CloudShell demo={false} drawMail="wait" edgeOwner={null} /></Providers>
+        <TextFromIntl>
+          <Providers deferLinuxFace><CloudShell demo={false} drawMail="wait" edgeOwner={null} /></Providers>
+        </TextFromIntl>
       </NextIntlClientProvider>,
     );
     await tick(1_000);
@@ -106,7 +111,9 @@ it("draws the stored waiting sender when Screener opens while derivation is stil
   });
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date(ISO)}>
-      <Providers owner={ACCOUNT} deferLinuxFace><CloudShell demo={false} drawMail="now" edgeOwner={ACCOUNT} /></Providers>
+      <TextFromIntl>
+        <Providers owner={ACCOUNT} deferLinuxFace><CloudShell demo={false} drawMail="now" edgeOwner={ACCOUNT} /></Providers>
+      </TextFromIntl>
     </NextIntlClientProvider>,
   );
   await tick(1_000);

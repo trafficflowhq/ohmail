@@ -1,5 +1,15 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
-import { Button, EndDot, Field, FieldStack, Icon, Menu, MenuItem, StepDots } from "@ohmail/ui/base";
+import {
+  Button,
+  EndDot,
+  Field,
+  FieldStack,
+  Icon,
+  Menu,
+  MenuItem,
+  RadioLines,
+  StepDots,
+} from "@ohmail/ui/base";
 import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { SaidWith } from "../../text/Said.js";
@@ -8,7 +18,7 @@ import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { PasswordField } from "./PasswordField.js";
 import { helpFacts } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
-import { ProviderHelp, ProviderNote } from "./ProviderNote.js";
+import { GmailPasswordGuide, ProviderNote } from "./ProviderNote.js";
 import { ProviderTiles } from "./ProviderTiles.js";
 import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
@@ -146,7 +156,6 @@ export function ManualSignIn({
     </>
   );
 }
-
 function Username({ d }: { d: Drawn }) {
   const { form, words, say } = d;
   const { typed } = form.state;
@@ -159,11 +168,6 @@ function Username({ d }: { d: Drawn }) {
     />
   ) : null;
 }
-
-/**
- * WHAT STANDS OVER THE FIELDS. A new connection: the address first, whose domain preselects a tile; the tiles; what
- * the chosen provider needs. An edit: which mailbox, and what to type. A stored setting is never shown.
- */
 export function Head({
   d,
   hideProviders = false,
@@ -213,18 +217,12 @@ export function Head({
           })}
         </SettingNote>
       ) : null}
-      {/* Gmail's App Password is the way for everyone: it comes first and says so, its guide under it. */}
-      {form.preset?.id === "gmail" && form.way === null ? (
-        <SettingNote>{[{ strong: text("mailboxes")("googleAppPasswordFirst") }]}</SettingNote>
-      ) : null}
-      {form.preset ? (
+      {form.preset && !(form.preset.id === "gmail" && subject === null && form.way !== null) ? (
         <ProviderNote preset={form.preset} picker={picker} instead={instead} help={form.way === null} />
       ) : null}
     </>
   );
 }
-
-/** An edit's fields: the password, then the corrections, each of which may stay blank. */
 function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): ReactNode {
   const { form, words, say } = d;
   return (
@@ -263,10 +261,6 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
   );
 }
 
-/**
- * A new connection's fields: the two servers on the manual entry, the username if it is not the address, the
- * password; and, where the mount asks for one, the name the mailbox's letters carry.
- */
 function NewFields({ d }: { d: Drawn }): ReactNode {
   const { form, words, say } = d;
   return (
@@ -281,7 +275,7 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
       <Username d={d} />
       <PasswordField
         label={say(words.password)}
-        hint={words.passwordHint ? say(words.passwordHint) : undefined}
+        hint={form.preset?.id !== "gmail" && words.passwordHint ? say(words.passwordHint) : undefined}
         handle={form.password}
         onChange={form.passwordChanged}
       />
@@ -297,23 +291,41 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
   );
 }
 
-/**
- * HOW THIS MAILBOX SIGNS IN: at its provider, where the shell runs that and the password way was not taken; else by
- * the credential fields, with the consents the server offered under them. Until a tile is chosen there is neither.
- */
 export function Credentials({ d }: { d: Drawn }): ReactNode {
   const { form, subject, words, say, text } = d;
   const mailboxes = text("mailboxes");
-  // An edit of a mailbox that signs in at its provider changes its name only; its sign-in is a reconnect's.
   if (subject?.signsIn === "provider" && form.facts.purpose === "edit") return <EditFields d={d} nameOnly />;
+  const google = subject === null && form.preset?.id === "gmail";
+  if (google) {
+    return (
+      <FieldStack>
+        <GoogleWayChoice d={d} />
+        {form.way !== null ? (
+          <SignInWay
+            form={form}
+            words={mailboxes}
+            press={mailboxes("googleContinue")}
+            working={say(words.signInWorking)}
+            secondWay
+          />
+        ) : (
+          <>
+            <GmailPasswordGuide preset={form.preset} picker={text("providerPicker")} />
+            <NewFields d={d} />
+            <Consents lines={form.lines} tick={form.tick} words={mailboxes} />
+          </>
+        )}
+      </FieldStack>
+    );
+  }
   if (form.way !== null) {
-    const google = form.way.provider === "google";
+    const googleWay = form.way.provider === "google";
     return (
       <SignInWay
         form={form}
         words={mailboxes}
         press={mailboxes(
-          google
+          googleWay
             ? subject !== null
               ? "googleReconnect"
               : "googleContinue"
@@ -323,70 +335,66 @@ export function Credentials({ d }: { d: Drawn }): ReactNode {
         )}
         working={say(words.signInWorking)}
         secondWay={subject === null}
-        secondHelp={
-          google && form.preset ? (
-            <ProviderHelp preset={form.preset} picker={text("providerPicker")} />
-          ) : undefined
-        }
       />
     );
   }
   if (subject === null && form.preset === null) return null;
-  const google = subject === null && form.preset?.id === "gmail";
   return (
     <FieldStack>
       {subject !== null ? <EditFields d={d} /> : <NewFields d={d} />}
       <Consents lines={form.lines} tick={form.tick} words={mailboxes} />
-      {google ? <GoogleBelow d={d} /> : null}
     </FieldStack>
   );
 }
 
-/**
- * GMAIL'S SECOND WAY, BELOW THE APP PASSWORD: Google's own sign-in, as the server allows a new one. Open: one press
- * away, with the warning Google shows for now. Paid plans only: shown, unavailable, with the plans where the mount has
- * them, or asks the administrator where no billing program is configured. Full, or not run here: nothing.
- */
-function GoogleBelow({ d }: { d: Drawn }): ReactNode {
+function GoogleWayChoice({ d }: { d: Drawn }): ReactNode {
   const { form, ask, text } = d;
   const mailboxes = text("mailboxes");
-  if (form.insteadGate === "open" && form.insteadProvider === "google")
-    return (
-      <div className="mbx-connect-part">
+  const gate =
+    form.insteadGate ?? (form.way?.provider === "google" || form.authChoice === "provider" ? "open" : null);
+  if (gate === null) return null;
+  const unavailable = gate !== "open";
+  const options = [
+    {
+      value: "password" as const,
+      label: mailboxes("googleAppPasswordFirst"),
+      ...(form.way ? { note: mailboxes("googleAppPasswordChoiceNote") } : {}),
+    },
+    ...(gate === "full"
+      ? []
+      : [
+          {
+            value: "provider" as const,
+            label: mailboxes("googleContinue"),
+            note: mailboxes(
+              unavailable
+                ? gate === "paid_plan"
+                  ? "googlePaidOnly"
+                  : "googleAdminRequired"
+                : "googleUnverifiedNote",
+            ),
+            disabled: unavailable,
+          },
+        ]),
+  ];
+  return (
+    <div className="mbx-connect-part">
+      <RadioLines
+        label={mailboxes("googleWaysLabel")}
+        options={options}
+        value={form.authChoice === "provider" || form.way?.provider === "google" ? "provider" : "password"}
+        onChange={(value) => {
+          if (value === "provider") form.byProvider();
+          else form.byPassword();
+        }}
+      />
+      {gate === "paid_plan" && ask.plans ? (
         <SettingActs>
-          <Button kind="quiet" disabled={form.busy !== null || form.state.leaving} onPress={form.signIn}>
-            {mailboxes("googleContinueInstead")}
+          <Button kind="quiet" size="s" onPress={ask.plans}>
+            {mailboxes("googleUpgrade")}
           </Button>
         </SettingActs>
-        <SettingNote>{mailboxes("googleUnverifiedNote")}</SettingNote>
-      </div>
-    );
-  if (form.insteadGate === "paid_plan")
-    return (
-      <div className="mbx-connect-part">
-        <SettingActs>
-          <Button kind="quiet" disabled>
-            {mailboxes("googleContinueInstead")}
-          </Button>
-          {ask.plans ? (
-            <Button kind="quiet" size="s" onPress={ask.plans}>
-              {mailboxes("googleUpgrade")}
-            </Button>
-          ) : null}
-        </SettingActs>
-        <SettingNote>{mailboxes("googlePaidOnly")}</SettingNote>
-      </div>
-    );
-  if (form.insteadGate === "admin_required")
-    return (
-      <div className="mbx-connect-part">
-        <SettingActs>
-          <Button kind="quiet" disabled>
-            {mailboxes("googleContinueInstead")}
-          </Button>
-        </SettingActs>
-        <SettingNote>{mailboxes("googleAdminRequired")}</SettingNote>
-      </div>
-    );
-  return null;
+      ) : null}
+    </div>
+  );
 }

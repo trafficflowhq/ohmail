@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider } from "next-intl";
+import { within } from "@testing-library/react";
+import { addressField, openSettingsConnect, secretField, serverField } from "./fixtures/settings-connect";
 import messages from "../messages/en.json";
 import { ApiError, type MailboxDTO, type SubscriptionStatus } from "../app/api-client";
-import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
  * A MISTYPED MAIL SERVER IS ANSWERED IN A SENTENCE, ON THE SCREEN WHERE IT WAS TYPED.
@@ -20,7 +20,6 @@ import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const h = React.createElement;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 
 const copy = messages.mailboxes as unknown as Record<string, string>;
@@ -32,12 +31,6 @@ const onb = messages.onboarding as unknown as Record<string, string>;
 const SENTENCE = "That incoming (IMAP) server address could not be found. Check the host name for a typo.";
 /** What it used to answer, and what may never appear on this screen again. */
 const GATE_STRING = "u is not a permitted url: host did not resolve";
-
-const QUIET: MailState = {
-  key: "quiet", clock: false, count: 0, total: null, reason: null, errorCode: null, asOf: null,
-  address: null, minutes: null, slow: false, screenerCandidate: false, pending: 0, filing: null,
-  continuesAtFolder: null, settled: true, owed: false,
-};
 
 const healthy: SubscriptionStatus = {
   subscription: {
@@ -69,14 +62,11 @@ vi.mock("../app/api-client", async () => {
     billing: { subscription: async () => healthy },
     mailboxes: {
       list: async () => ({ items: [] as MailboxDTO[] }),
+      discover: async () => null,
       probe: async () => { if (mockProbeThrows) throw mockProbeThrows; return { verdict: "ok" }; },
     },
   };
 });
-
-vi.mock("@ohmail/app-logic/mail-state/mail-state-binding", () => ({
-  useMailState: () => ({ state: QUIET, refresh: () => { /* nothing to refresh here */ } }),
-}));
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -93,15 +83,10 @@ async function settle(): Promise<void> {
 
 async function mount(): Promise<HTMLDivElement> {
   await unmount();
-  const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(h(NextIntlClientProvider, { locale: "en", messages, children: h(MailboxSection) }));
-  });
-  await settle();
-  return host;
+  return openSettingsConnect(host, root);
 }
 
 /**
@@ -132,11 +117,11 @@ async function typeInto(el: Element | null, value: string): Promise<void> {
 /** Open the connect form on the generic IMAP arm and fill the three fields the test needs. */
 async function toTypedForm(): Promise<HTMLDivElement> {
   const el = await mount();
-  await click(press(el, copy.connect!));
-  await click(press(el, picker.otherLabel!));
-  await typeInto(el.querySelector("#mb-address"), "person@example.test");
-  await typeInto(el.querySelector("#mb-imap"), "mail.typo.example");
-  await typeInto(el.querySelector("#mb-pass"), "typed-secret");
+  await click(within(el).getByRole("button", { name: picker.otherShort }));
+  await typeInto(addressField(el), "person@example.test");
+  await typeInto(serverField(el, "imap"), "mail.typo.example");
+  await typeInto(serverField(el, "smtp"), "smtp.example.test");
+  await typeInto(secretField(el), "typed-secret");
   return el;
 }
 
@@ -148,7 +133,7 @@ describe("the Mailboxes pane renders the host refusal as a sentence", () => {
     mockProbeThrows = new ApiError(400, "validation_failed", SENTENCE);
     const el = await toTypedForm();
     await click(press(el, onb.test!));
-    expect(el.textContent, "the refusal was not rendered at all").toContain(SENTENCE);
+    expect(within(el).getByRole("alert").textContent, "the refusal was not rendered at all").toContain(SENTENCE);
   });
 
   /**

@@ -139,6 +139,8 @@ describe("the hosted jobs each event starts", () => {
       "github.event.pull_request.draft": null, "github.base_ref": pr ? "main" : null, "github.event.action": null, "github.event.release.tag_name": "", "inputs.verify_only": null,
       "needs.changes.outputs.desktop": "true", "needs.changes.outputs.android": "true", "needs.changes.outputs.selfhost": "true",
       "needs.version.outputs.promote_public": "yes",
+      // The dispatch fixture represents a release the fence has accepted.
+      "needs.fence.outputs.fence": "fenced",
       "vars.OHCAL_PLAY_UPLOAD": "", "github.event.deleted": false, "inputs.play_version_code": "", ...PLAN, ...extra,
     };
   };

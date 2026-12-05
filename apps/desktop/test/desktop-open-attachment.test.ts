@@ -377,13 +377,13 @@ describe("the window is granted the command it calls", () => {
    * name and numbers a collision, and the window names none of it.
    */
   it("the save command names an attachment and a file name, and no place on the disk", () => {
-    expect(engine).toMatch(/fn save_attachment\(\s*shell: tauri::State<'_, Arc<Shell>>,\s*attachment_id: String,\s*filename: String,\s*\)/);
+    expect(engine).toMatch(/fn save_attachment<R: tauri::Runtime>\(\s*window: tauri::WebviewWindow<R>,\s*shell: tauri::State<'_, Arc<Shell>>,\s*attachment_id: String,\s*filename: String,\s*\)/);
     expect(engine, "the Downloads folder is not the framework's").toMatch(/download_dir\(\)/);
   });
 
   it("the shell composes the path and takes no filesystem permission to do it", () => {
     // The preview's command takes an id and a declared type and never a path.
-    expect(read_preview()).toMatch(/fn stage_attachment_preview\(\s*shell: tauri::State<'_, Arc<Shell>>,\s*previews: tauri::State<'_, Previews>,\s*attachment_id: String,\s*mime_type: String,\s*\)/);
+    expect(read_preview()).toMatch(/fn stage_attachment_preview<R: tauri::Runtime>\(\s*window: tauri::WebviewWindow<R>,\s*shell: tauri::State<'_, Arc<Shell>>,\s*previews: tauri::State<'_, Previews>,\s*attachment_id: String,\s*mime_type: String,\s*\)/);
     // And the grant carries no filesystem plugin permission — the write is this process's own.
     const cap = engine.match(/const LOCAL_ENGINE_CAPABILITY: &str = r#"([\s\S]*?)"#;/);
     const grant = JSON.parse(cap![1]!) as { permissions: string[] };

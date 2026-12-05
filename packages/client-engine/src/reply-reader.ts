@@ -1,6 +1,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { OPTIMISTIC_SENT_TTL_MS } from "./engine/ceilings.js";
 import { isOwnSent, messageIdKey } from "./selectors.js";
+import { recordedSentFoldersRevision } from "./sent-folders.js";
 import type { EntityReader, MirrorStore } from "./store.js";
 
 const PREFIX = "open-sent-reply:";
@@ -16,6 +17,7 @@ interface SentReply {
 interface ReplyCopies {
   readonly messages: number;
   readonly meta: number;
+  readonly sentFolders: number;
   readonly pending: Set<string>;
   readonly arrived: Map<string, EngineMessage>;
 }
@@ -45,8 +47,9 @@ function messageKey(message: EngineMessage): string | undefined {
 function replyCopies(store: EntityReader): ReplyCopies {
   const messages = store.stampOf("message");
   const meta = store.stampOf("view_meta");
+  const sentFolders = recordedSentFoldersRevision();
   const cached = copyIndexes.get(store);
-  if (cached?.messages === messages && cached.meta === meta) return cached;
+  if (cached?.messages === messages && cached.meta === meta && cached.sentFolders === sentFolders) return cached;
 
   const waiting = replyRows(store).filter(({ entity }) => entity.copyId === undefined);
   const keys = new Set(waiting.map(({ entity }) => messageKey(entity.preview)));
@@ -54,9 +57,8 @@ function replyCopies(store: EntityReader): ReplyCopies {
   if (keys.size > 0) {
     for (const message of store.list<EngineMessage>("message")) {
       const key = messageKey(message);
-      if (!key || !keys.has(key) || message.local === true) continue;
-      const previous = matching.get(key);
-      if (!previous || (!isOwnSent(previous) && isOwnSent(message))) matching.set(key, message);
+      if (!key || !keys.has(key) || message.local === true || !isOwnSent(message)) continue;
+      if (!matching.has(key)) matching.set(key, message);
     }
   }
 
@@ -72,7 +74,7 @@ function replyCopies(store: EntityReader): ReplyCopies {
     }
   }
 
-  const result = { messages, meta, pending, arrived };
+  const result = { messages, meta, sentFolders, pending, arrived };
   copyIndexes.set(store, result);
   return result;
 }

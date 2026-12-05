@@ -8,6 +8,7 @@
 // ONLY auth verdict; a 5xx, a network failure or a timeout is non-auth, or every oauth mailbox in
 // the fleet would quarantine as "bad credentials" the instant Microsoft has a bad minute. A refusal
 // of this deployment's own client is neither: `OAuthClientRefusedError`, ours.
+import { mailboxCredentialAssociatedData, type MailboxCredentialBinding } from "../mailbox-credential-binding.js";
 import { createHash } from "node:crypto";
 import type { KeyProvider } from "../crypto.js";
 import type { AccessTokenFetcherFactory, OAuthTokenProvider } from "../adapters/imap-auth.js";
@@ -633,13 +634,13 @@ export async function refreshAccessToken(p: RefreshParams, now: () => number = D
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The one-method port a host injects so a ROTATED refresh token is persisted. It receives the
- * already-encrypted envelope — the provider re-encrypts with the host's KeyProvider — so this stays
- * a pure DB write with no key material of its own. `dial` is what the site that asked for the
- * token handed {@link MicrosoftTokenProvider.forMailbox}: the write belongs to that dial.
+ * The host locks the dial's credential row, gives its identity to the sealer, and persists
+ * the resulting envelope before releasing the lock.
  */
 export type UpdateSecretPort<Dial = void> = (
-  mailboxId: string, ciphertextEnc: string, keyVersion: number, dial: Dial,
+  mailboxId: string,
+  seal: (binding: MailboxCredentialBinding) => Promise<{ ciphertext: string; keyVersion: number }>,
+  dial: Dial,
 ) => Promise<void>;
 
 /** The application registration, as the provider needs it at the moment it mints a token. */
@@ -803,8 +804,8 @@ export class MicrosoftTokenProvider<Dial = void> implements OAuthTokenProvider<D
     if (res.refreshToken) {
       // Rotation: Microsoft handed back a NEW refresh token; the old one may already be dead. Persist
       // the new one so the next dial (which re-reads the DB) uses it. Encrypt with the host's key.
-      const enc = await this.rt.keyProvider.encrypt(res.refreshToken);
-      await this.rt.updateSecret(mailboxId, enc.ciphertext, enc.keyVersion, dial);
+      const rotated = res.refreshToken;
+      await this.rt.updateSecret(mailboxId, (row) => this.rt.keyProvider.encrypt(rotated, mailboxCredentialAssociatedData(row)), dial);
     }
     this.cache.set(mailboxId, { accessToken: res.accessToken, expiresAtMs: res.expiresAtMs });
     return res.accessToken;

@@ -1,6 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["ics", "ical"],
+        "mimeType": "text/calendar",
+        "name": "iCalendar file",
+        "role": "Viewer"
+      }
+    ],
     "resources": {
       "../../../build/desktop-resources/engine": "engine",
       "../../../build/desktop-resources/runtime": "runtime",

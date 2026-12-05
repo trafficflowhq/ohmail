@@ -25,6 +25,7 @@ import { awayRoutes } from "./away.js";
 import { attachmentRoutes } from "./attachments.js";
 import { kbRoutes } from "./kb.js";
 import { tagsRoutes } from "./tags.js";
+import { foldersRoutes } from "./folders.js";
 import { draftsRoutes } from "./drafts.js";
 // Yes, Maybe or No on an invitation, sent by mail: a desktop and a phone that organize on their own answer too.
 import { invitationRoutes } from "./invitations.js";
@@ -47,64 +48,6 @@ import { helloRoutes } from "./hello.js";
  * SSE off: a finite 503 the adapter tolerates; dropping the module would answer 404 — a different
  * contract for no gain.
  */
-/**
- * The consent group with the folders flag taken out — for both doors built from this table.
- * `foldersRoutes` is spread at `routes/index.ts` and nowhere else, so the verbs exist on the
- * hosted table alone; on neither door here may the flag be raised — a standalone user who
- * switched folders on would meet four 404s. The flag and not the verbs: serving them is a
- * feature (the engine owns the IMAP connection), and a control wired to nothing is worse than an
- * absent one. At the route, not in the window, so no client can raise it; read and write both,
- * because either alone is a half-truth. Exported for its guard, which drives it over a synthetic
- * route rather than reading this file as text.
- */
-export function withoutFoldersFlag(routes: Route[]): Route[] {
-  return routes.map((r) => {
-    const isSettings = r.method === "PATCH" && r.pattern === "/consent/settings";
-    const isRead = r.method === "GET" && r.pattern === "/consent";
-    if (!isSettings && !isRead) return r;
-    return {
-      ...r,
-      handler: async (req, deps, params) => {
-        if (isSettings) {
-          /* The body is read ONCE by the wrapped handler, so the field is removed by handing it a
-             request whose body no longer carries it rather than by reading it here first — a
-             second `readBody` on the same request would consume the stream the handler needs.
-             An absent field is "untouched", which is exactly the semantics `applyConsentSettings`
-             already gives it; a PRESENT `foldersEnabled` is dropped silently rather than refused,
-             because a 400 would be a worse answer to a client asking for a feature this door does
-             not have — and no shipped client asks for it on this door except through a toggle that
-             is going away. */
-          const body = (await req.clone().json().catch(() => ({}))) as Record<string, unknown>;
-          if ("foldersEnabled" in body) {
-            const { foldersEnabled: _dropped, ...rest } = body;
-            const stripped = new Request(req.url, {
-              method: req.method,
-              headers: req.headers,
-              body: JSON.stringify(rest),
-            });
-            return r.handler(stripped, deps, params);
-          }
-          return r.handler(req, deps, params);
-        }
-        /* THE READ. The field is REMOVED, not nulled. Both spellings read as OFF in every client
-           (`foldersEnabledAt != null`), so the flag still reads off whatever the row holds. What
-           they do not share is the second fact: `null` is an axis this door CARRIES and could
-           store an instant on; ABSENT is a door with no folders axis at all. A paired client
-           cannot see this wrapper, so under `null` it drew the switch, wrote, got a 200 whose
-           echo omits the field, and read that as "off" -- a control that flips and snaps back
-           with nothing said. The PATCH echo already states the fact by omission; now both
-           halves of this door say one thing. */
-        const res = await r.handler(req, deps, params);
-        if (res.status !== 200) return res;
-        const wire = (await res.clone().json().catch(() => null)) as Record<string, unknown> | null;
-        if (wire === null || !("foldersEnabledAt" in wire)) return res;
-        const { foldersEnabledAt: _noAxisHere, ...rest } = wire;
-        return new Response(JSON.stringify(rest), { status: res.status, headers: res.headers });
-      },
-    };
-  });
-}
-
 export const localRoutes: Route[] = [
   ...healthRoutes,
   ...helloRoutes,
@@ -119,17 +62,10 @@ export const localRoutes: Route[] = [
   ...screenerRoutes,
   ...trashRoutes,
   ...screeningRoutes,
-  /**
-   * The screening window reaches the free desktop (mail 0083). `consentRoutes` was mounted by
-   * `selfHostRoutes` and the hosted table, not here — so the standalone install had no `GET
-   * /consent`, no `PATCH /consent/settings`, and no window at all: the engine's cycle screened
-   * every backfilled message regardless of age — a decade of mail into `ohmail/Screener`, one
-   * physical move at a time. Mounting it here is half the fix; the other half is `engine.ts`
-   * threading the resolved cutoff into its cycle deps, and both land together. `POST
-   * /consent/reset` and `/seed` come with it, correctly: the same account state, and this host
-   * serves exactly one account.
-   */
-  ...withoutFoldersFlag(consentRoutes),
+  ...consentRoutes,
+  /* The standalone engine owns the IMAP connection, so folder commands use the same route
+     module as the hosted table and its local worker-facing service. */
+  ...foldersRoutes,
   ...approvalRoutes,
   ...organizerRequestRoutes,
   ...triageRoutes,

@@ -1,11 +1,11 @@
 import type { EmailAddress, Page } from "@ohmail/wire";
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
 import { attachments, messageBodies, messages } from "@trafficflow/db";
 import {
   CALENDAR_FALLBACK_FILENAME, candidateSections, createLogger, decodedSectionBytes, enumerateSections, isCalendarMime, isMessageGone, referencesCid,
-  locateSections, sectionHoldsFile, transferDecoded,
+  deferredAttachmentId, locateSections, sectionHoldsFile, transferDecoded,
   type Logger, type MimeStructure, type NativeLocator,
 } from "@trafficflow/core/mail";
 import { bridgeTx, type ServiceContext } from "./context.js";
@@ -111,6 +111,9 @@ export interface FetchDeps {
 
 const defaultLog = createLogger({ service: "attachments" });
 
+const PART_MISMATCH_MESSAGE = "This attachment could not be verified: the mail server returned a different part of the message, " +
+  "so it was not downloaded. The file is still in your mailbox.";
+
 /** What the part gate reads off a row: its id, the section it asks for and the bytes' fingerprint. */
 export interface PartRow { id: string; partId: string | null; contentSha256: string | null }
 
@@ -133,8 +136,7 @@ export function verifiedPart(row: PartRow, fetched: FetchedBytes, log: Logger = 
   log.warn("attachment_part_mismatch", fields);
   throw new ServiceError(
     "attachment_part_mismatch", 409,
-    "This attachment could not be verified: the mail server returned a different part of the message, " +
-      "so it was not downloaded. The file is still in your mailbox.",
+    PART_MISMATCH_MESSAGE,
     { attachmentId: row.id, partId: row.partId, storedSha: fields.storedSha, servedSha: fields.servedSha },
     false,
   );
@@ -510,6 +512,7 @@ export class AttachmentsService {
     const rows = await ctx.db.select().from(attachments)
       .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)))
       .orderBy(asc(attachments.id));
+    // scoped-by: assertMessage above checks this message id against the signed-in account.
     const [body] = await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
       .where(eq(messageBodies.messageId, messageId)).limit(1);
     return rows.map((row) => toDTO({
@@ -564,7 +567,11 @@ export class AttachmentsService {
     // not the real guard — but when it is right it refuses an oversized part for the cost of a row
     // we had already read, with no IMAP login, no lock taken on the user's mailbox and no bytes
     // pulled. A user who clicks a 90 MB file gets a sentence naming the limit, immediately.
-    if (part.sizeBytes > ATTACHMENT_MAX_FETCH_BYTES) {
+    // A deferred part may still carry an estimate from the encoded IMAP section size.
+    // Enforce the same ceiling on its decoded bytes during the read.
+    const deferred = part.contentSha256 === null && part.partId !== null
+      && part.id === deferredAttachmentId(part.messageId, part.partId);
+    if (!deferred && part.sizeBytes > ATTACHMENT_MAX_FETCH_BYTES) {
       throw new ServiceError(
         "payload_too_large", 413,
         `this attachment is ${Math.round(part.sizeBytes / 1048576)} MiB, over the ` +
@@ -580,6 +587,15 @@ export class AttachmentsService {
       const fetched = await this.followingMove(ctx, part, { until: null }, (locator) => repairedPart(
         part, reader(adapter, locator, { maxBytes: ATTACHMENT_MAX_FETCH_BYTES }), ctx, { ...(deps.log ? { log: deps.log } : {}) },
       ));
+      if (deferred) {
+        const digest = shaOf(fetched);
+        const sizeBytes = fetched.bytes ?? fetched.body.byteLength;
+        const [pinned] = await bridgeTx(ctx.db).update(attachments).set({ contentSha256: digest, sizeBytes })
+          .where(and(eq(attachments.id, part.id), eq(attachments.accountId, ctx.accountId),
+            or(isNull(attachments.contentSha256), eq(attachments.contentSha256, digest))))
+          .returning({ id: attachments.id });
+        if (!pinned) throw new ServiceError("attachment_part_mismatch", 409, PART_MISMATCH_MESSAGE, { attachmentId: part.id }, false);
+      }
       // Prefer the DB filename (stable), then what IMAP reported; a part nameless in BOTH
       // places downloads under the type-aware fallback (invite.ics for a calendar part) rather
       // than the route's bare "attachment" — see {@link partFallbackName}.

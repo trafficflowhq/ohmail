@@ -13,7 +13,8 @@ import { recordScreenerChoice } from "./screener-learning-choice.js";
 import { recordLearningSignal } from "./learning-signal.js";
 import { ruleMatchKey, ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
 import { endOwedWalk, findRulesByKey, keptProvenance, lockAccountRuleKeys, writeRuleUnderKey, type RuleRowWrite } from "./rule-key.js";
-import { storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
+import { hasQuarantinePattern } from "./screener-suggestion.js";
+import { authScreensSql, storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
 import { auditAction } from "./staff-channels.js";
 
 /**
@@ -363,18 +364,29 @@ async function rerouteHeldBag(
  * the letter as screened out while the mailbox keeps it at the gate.
  */
 export async function rerouteOwnHeldBag(
-  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date },
+  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date; automatic?: boolean },
 ): Promise<{ rerouted: number; lastSeq: bigint | null }> {
   const key = ruleMatchKey(input.match);
   const claims = input.kind === "domain" ? domainIs(tx, key) : senderIs(key);
-  const held = await heldRows(tx, input.accountId, and(claims, eq(folderState.lastSetBy, "us")));
+  const held = await heldRows(tx, input.accountId, and(
+    claims, eq(folderState.lastSetBy, "us"),
+    input.automatic ? and(isNull(folderState.autoFilingUndoneAt), automaticFilingAdmits(input.appliedFolder)) : undefined,
+  ));
   const moved = await rerouteHeldBag(tx, input.accountId, held, input.appliedFolder, input.now);
   return { rerouted: moved.rerouted.length, lastSeq: moved.lastSeq };
 }
 
-/** Keep sensitive mail in place when a Screener suggestion leads to automatic filing. */
-export function automaticFilingAdmits(): SQL {
-  return and(eq(messages.noAi, false), isNull(messages.sensitivityCategory))!;
+/** Require evidence belonging to this letter before automatically moving it to Quarantine. */
+function quarantineEvidence(): SQL {
+  const auth = sql`${messages.authVerdict}`;
+  return sql`(not ${unconfirmedSql(auth)} or ${authScreensSql(auth)}
+    or coalesce(${messages.senderCheck}, '') = 'impersonation' or ${hasQuarantinePattern()})`;
+}
+
+/** Every automatic filing respects sensitivity. Quarantine also checks the candidate’s evidence. */
+export function automaticFilingAdmits(destination?: string): SQL {
+  return and(eq(messages.noAi, false), isNull(messages.sensitivityCategory),
+    destination === "ohmail/Quarantine" ? quarantineEvidence() : undefined)!;
 }
 
 /** What {@link rerouteUnconfirmedHeld} or {@link rerouteAdvisedLetter} did. */
@@ -390,10 +402,9 @@ export interface UnconfirmedRerouteResult {
 
 /**
  * A PASS'S DENY THAT MEETS A LETTER ITS PROVIDER DID NOT CONFIRM (the act on suggestions): files the
- * sender's held letters whose `auth_verdict` is not `pass`, NULL included (only the letter `only`
- * names, when given), and writes nothing standing: no rule, contact, learning signal, baseline, retro
- * or list brand. A promoted deny rule wins before authentication is read, so one written on a
- * forgery's advice would file the real address's mail. With no rule to undo, each letter filed gets
+ * sender's unconfirmed held letters (only the letter `only` names, when given). For Quarantine each
+ * needs its own failure, impersonation or campaign evidence. This writes nothing standing: no rule, contact, learning signal, baseline, retro
+ * or list brand. A rule promoted on a forgery's advice could file the address's later authenticated mail. With no rule to undo, each letter filed gets
  * an automatic filing's audit row and its inverse, which Filed automatically
  * lists and Put back reads. A put-back letter stays; a key with any rule is not this pass's (`skip`).
  * Fences as the decision does: the erased account, then the rule-key lock before the bag's mailbox
@@ -426,7 +437,7 @@ async function actFiling(
   tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date }, name: string, within: SQL,
 ): Promise<UnconfirmedRerouteResult> {
   const filed = await fileWithoutRule(tx, input, {
-    name, within, admits: automaticFilingAdmits(),
+    name, within, admits: automaticFilingAdmits(input.appliedFolder),
     decided: async (address) => (await findRulesByKey(tx, input.accountId, {
       kind: "sender", match: ruleMatchKey(address), subjectContains: null, bodyContains: null,
     })).length > 0,
@@ -784,8 +795,9 @@ export interface ApplyScreenerDecisionResult {
    * written or filed — only a person's press admits that sender.
    * `sensitive`: a pass's decision met sensitive held mail, such as a code or a reset,
    * and nothing was written or filed — the person decides that sender.
+   * `unconfirmed`: a held letter lacked the evidence needed to promote an automatic Spam rule.
    */
-  skipped?: "ruled" | "identity" | "sensitive";
+  skipped?: "ruled" | "identity" | "sensitive" | "unconfirmed";
   /** The subset of the held bag this decision ACTUALLY re-routed — see `decide`'s own `desired=Screener` guard. */
   rerouted: AppliedScreenerRow[];
   /** The LAST `change_log` seq this call emitted — an HTTP caller re-emits it as `X-Sync-Seq` on an idempotent replay. `null` when it emitted none. */
@@ -880,31 +892,38 @@ export async function applyScreenerDecision(
      checks its senders' rows before it decides (fail closed). A letter held for want of
      confirmation (mail 0176) is marked here too. A person's press stands; the row told them. The
      act stamps no baseline (`stampBaseline: false`). */
-  const passAdmits = decidedBy === "pass" && decision === "yes";
+  const automatic = decidedBy === "pass";
+  const readHeld = (within?: SQL) => {
+    const held = { skipPutBack: automatic, within };
+    return scope === "domain"
+      ? heldRowsForDomain(tx, accountId, domain, undefined, held)
+      : heldRowsForSender(tx, accountId, address, undefined, held);
+  };
+  const passAdmits = automatic && decision === "yes";
   if (passAdmits) {
-    const bag = scope === "domain"
-      ? await heldRowsForDomain(tx, accountId, domain, undefined, { skipPutBack: true })
-      : await heldRowsForSender(tx, accountId, address, undefined, { skipPutBack: true });
+    const bag = await readHeld();
     if (bag.some((r) => r.senderCheck !== "none" || r.unconfirmedHold)) {
       return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "identity" };
     }
   }
   /* A PASS NEVER FILES A SENSITIVE LETTER: its bag holding one (a code, a reset) leaves the sender
      whole for the person, before anything is written. A person's press still moves it. */
-  if (decidedBy === "pass") {
-    const closed = { skipPutBack: true, within: sql`not ${automaticFilingAdmits()}` };
-    const sensitive = scope === "domain"
-      ? await heldRowsForDomain(tx, accountId, domain, undefined, closed)
-      : await heldRowsForSender(tx, accountId, address, undefined, closed);
+  if (automatic) {
+    const sensitive = await readHeld(sql`not ${automaticFilingAdmits()}`);
     if (sensitive.length > 0) {
       return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "sensitive" };
     }
   }
 
-  const held = { skipPutBack: decidedBy === "pass", within: input.within };
-  const readBag = () => (scope === "domain"
-    ? heldRowsForDomain(tx, accountId, domain, undefined, held)
-    : heldRowsForSender(tx, accountId, address, undefined, held));
+  // Recheck the promotion under the mailbox locks. A neighbour may have arrived after planning.
+  if (automatic && appliedFolder === "ohmail/Quarantine") {
+    const unsupported = await readHeld(sql`not ${quarantineEvidence()}`);
+    if (unsupported.length > 0) {
+      return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "unconfirmed" };
+    }
+  }
+
+  const readBag = () => readHeld(automatic ? and(input.within, automaticFilingAdmits(appliedFolder)) : input.within);
   /* A CALLER'S BAG IS READ BEFORE THIS DECISION WRITES ANYTHING (FIX-026): the rule and the contact
      written below change what it admits, and the press moves what its offer counted. Its unchecked
      rows are checked first and the bag is asked again over the facts just written. */

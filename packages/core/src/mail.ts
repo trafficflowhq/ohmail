@@ -113,6 +113,7 @@ export * from "./away-eligibility.js";
 export * from "./sent-record.js";
 export * from "./outbound-text.js";
 export * from "./crypto.js";
+export * from "./mailbox-credential-binding.js";
 export * from "./log.js";
 // Whose fault a store's refusal of one statement is: the worker's ingest classifier and a writer
 // that keeps a letter without one of its rows read the same classes.

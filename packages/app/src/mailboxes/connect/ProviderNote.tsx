@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button } from "@ohmail/ui/base";
+import { Button, Icon } from "@ohmail/ui/base";
 import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import type { ProviderPreset } from "@ohmail/app-logic/mailboxes/connect/providers";
 import type { Text } from "../../text/index.js";
@@ -44,6 +44,7 @@ export function ProviderNote({
   /** The provider's links stand under the note: a password connects this tile here. */
   help: boolean;
 }): ReactNode {
+  if (preset.id === "gmail" && instead === null) return null;
   if (instead !== null && !help) return <SettingNote>{instead}</SettingNote>;
   return (
     <div className="mbx-connect-part">
@@ -53,6 +54,22 @@ export function ProviderNote({
       ) : null}
       <SettingNote>{instead ?? picker(`note_${preset.id}`)}</SettingNote>
       <ProviderHelp preset={preset} picker={picker} />
+    </div>
+  );
+}
+
+/** Gmail's App Password method, shown below the method choice and only while that method is selected. */
+export function GmailPasswordGuide({ preset, picker }: { preset: ProviderPreset; picker: Text }): ReactNode {
+  return (
+    <div className="mbx-connect-part">
+      <SettingNote>{picker("need_gmail")}</SettingNote>
+      <ProviderHelp preset={preset} picker={picker} />
+      <details className="mbx-manual-ports">
+        <summary className="mbx-manual-disclosure">
+          {picker("gmailEdgeSummary")} <Icon name="down" size={16} className="mbx-manual-arrow" />
+        </summary>
+        <SettingNote>{picker("note_gmail")}</SettingNote>
+      </details>
     </div>
   );
 }

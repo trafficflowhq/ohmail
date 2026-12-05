@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import messages from "../../webapp/messages/en.json";
@@ -126,7 +126,7 @@ async function render(): Promise<HTMLElement> {
   await act(async () => {
     root!.render(
       h(
-        IntlProvider,
+        DesktopTestLocale,
         { locale: "en", messages: messages as never, timeZone: "UTC" },
         h(ThemeProvider, { storageKey: "ohmail.theme" }, h(ToastHost, null, h(DesktopGate, null))),
       ),

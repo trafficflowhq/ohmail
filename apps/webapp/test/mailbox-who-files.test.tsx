@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { within } from "@testing-library/react";
 import { createElement } from "react";
 import { NextIntlClientProvider, createTranslator } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
 import type { MailboxDTO } from "../app/api-client";
@@ -84,7 +85,10 @@ async function mount(locale: "en" | "de", ...items: MailboxDTO[]): Promise<HTMLE
   const words = locale === "de" ? de : en;
   window.location.hash = "#/settings/mailboxes";
   const frame = await mountCloudShell(locale === "de"
-    ? (shell) => createElement(NextIntlClientProvider, { locale, messages: de, timeZone: "UTC", children: shell })
+    ? (shell) => createElement(NextIntlClientProvider, {
+        locale, messages: de, timeZone: "UTC",
+        children: createElement(TextProvider, { locale, messages: de, timeZone: "UTC", children: shell }),
+      })
     : undefined);
   await tick(3000);
   const pane = within(frame).getByRole("region", { name: words.settings.mailboxes });

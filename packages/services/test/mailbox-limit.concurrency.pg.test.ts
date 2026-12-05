@@ -63,12 +63,12 @@ const FAST_KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 7), 1);
  */
 class SlowKeyProvider implements KeyProvider {
   constructor(private readonly inner: KeyProvider, private readonly ms: number) {}
-  async encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }> {
+  async encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }> {
     await sleep(this.ms);
-    return this.inner.encrypt(plaintext);
+    return this.inner.encrypt(plaintext, associatedData);
   }
-  decrypt(ciphertext: string, keyVersion: number): Promise<string> {
-    return this.inner.decrypt(ciphertext, keyVersion);
+  decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string> {
+    return this.inner.decrypt(ciphertext, keyVersion, associatedData);
   }
   currentKeyVersion(): number { return this.inner.currentKeyVersion(); }
   deriveSubkey(info: string): Buffer { return this.inner.deriveSubkey(info); }

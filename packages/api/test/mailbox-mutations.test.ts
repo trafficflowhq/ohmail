@@ -3,6 +3,7 @@ import { createApp, apiRoutes, connectAttemptRecorder, type ApiDeps } from "@tra
 import { folderState, mailboxes, mailboxCredentials, messages, type Tx } from "@trafficflow/db";
 import { connectAttempts } from "@trafficflow/db/cloud";
 import { StaticKeyProvider } from "@trafficflow/services";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { and, eq } from "drizzle-orm";
 import { makeDeps, seedSession, seedMailbox, req, FIXED_NOW } from "./helpers.js";
 
@@ -62,10 +63,10 @@ describe("mailbox mutations (create / update / delete)", () => {
     expect(rows).toHaveLength(2);
     const imap = rows.find((r) => r.transport === "imap")!;
     expect(imap.secretEnc).not.toContain("mailbox-imap-password");
-    expect(await KP.decrypt(imap.secretEnc, imap.keyVersion)).toBe("mailbox-imap-password");
+    expect(await decryptMailboxCredential(KP, { ...imap, transport: "imap" })).toBe("mailbox-imap-password");
     expect(imap.meta).toEqual({ host: "imap.example", port: 993, secure: true, user: "mila" });
     const smtp = rows.find((r) => r.transport === "smtp")!;
-    expect(await KP.decrypt(smtp.secretEnc, smtp.keyVersion)).toBe("mailbox-smtp-password");
+    expect(await decryptMailboxCredential(KP, { ...smtp, transport: "smtp" })).toBe("mailbox-smtp-password");
 
     // Connecting is not agreeing to be organized: the new mailbox reads, with no consent on record.
     const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, dto.id));
@@ -109,7 +110,7 @@ describe("mailbox mutations (create / update / delete)", () => {
     const after = (await db.select().from(mailboxCredentials)
       .where(and(eq(mailboxCredentials.mailboxId, id), eq(mailboxCredentials.transport, "imap"))))[0]!;
     expect(after.secretEnc).not.toBe(before.secretEnc);           // re-encrypted
-    expect(await KP.decrypt(after.secretEnc, after.keyVersion)).toBe("after-change-password");
+    expect(await decryptMailboxCredential(KP, { ...after, transport: "imap" })).toBe("after-change-password");
   });
 
   it("PATCH /mailboxes/:id stores a name without a password and validates its shape", async () => {

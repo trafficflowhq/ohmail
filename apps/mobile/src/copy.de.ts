@@ -363,17 +363,21 @@ export const DE: Deck = {
     `${account} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Eine Administratorin oder ein Administrator `
     + `schaltet es in der ${account} Admin-Konsole ein; versuch es danach erneut. Das Passwort kann richtig sein.`,
   standaloneAuthWorkspaceBlocked: (_provider: string, account: string) =>
-    `${account} hat dieses App-Passwort abgelehnt. Bei einem Arbeits- oder Schulkonto von ${account} heißt das `
+    `${account} hat dieses App-Passwort abgelehnt. Bei einem beruflichen oder schulischen Account von ${account} heißt das `
     + `meist, dass deine Administration für Mail-Apps nur „Mit ${account} anmelden“ erlaubt oder App-Passwörter `
     + "ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen "
     + `Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, wenn dieser Server das anbietet.`,
-  standaloneProviderNote: (provider: string, account: string) =>
-    `${provider} meldet sich nur mit einem App-Passwort an, nicht mit deinem ${account}-Passwort. Schalte zuerst die `
-    + "Bestätigung in zwei Schritten ein, sonst sagt die Seite App-Passwörter, dass sie nicht verfügbar sind. Gib dem "
-    + "App-Passwort einen beliebigen Namen und füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen. "
+  standalonePasswordSteps: "Aktiviere die Bestätigung in zwei Schritten, erstelle ein App-Passwort und füge hier seine 16 Buchstaben ein.",
+  standalonePasswordHelp: "Du kannst kein App-Passwort erstellen?",
+  standaloneAppKeyLimits: (account: string) =>
+    "Du kannst die Buchstaben mit oder ohne Leerzeichen einfügen. "
     + "Manche Arbeits-, Schul- und Advanced-Protection-Konten sowie Konten, die sich nur mit "
-    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen "
-    + "Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
+    + "Sicherheitsschlüsseln anmelden, können keine App-Passwörter erstellen. Bitte deine Administratorin "
+    + `oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, `
+    + "wenn dieser Server das anbietet.",
+  standaloneProviderNote: (provider: string, account: string) =>
+    `${provider} braucht ein App-Passwort, nicht dein ${account}-Passwort. Schalte die Bestätigung in zwei Schritten ein, `
+    + "erstell ein App-Passwort und füg hier seine 16 Buchstaben ein. Manche Arbeits-, Schul- und Advanced-Protection-Accounts können keines erstellen; bitte die Administration.",
   standaloneProviderHelpLink: (account: string) => `${account} App-Passwörter`,
   standalonePrereqLink: "Bestätigung in zwei Schritten einschalten",
   standaloneNoEncryption:
@@ -562,8 +566,6 @@ export const DE: Deck = {
   pairConfirmGo: "Koppeln",
   pairConfirmCancel: "Nicht koppeln",
 
-  staleAsOf: (time: string) => `Stand ${time} · wird nachgeholt`,
-  staleAsOfIdle: (time: string) => `Stand ${time}`,
 
   connectionLost: "Verbindung verloren. Verbinde neu …",
   connectionNeedsPassword: "Dieses Postfach braucht sein Passwort erneut. Gib es ein, damit wieder synchronisiert wird.",
@@ -1286,6 +1288,8 @@ export const DE: Deck = {
   searchWholeRetry: "Ganzes Postfach erneut durchsuchen",
   searchIndexingProgress: (percent: number) => `Ältere Mails werden noch indexiert: ${percent} % erledigt.`,
   searchBounded: (n: number) => `Angezeigt werden die ${n} besten Treffer — nach Datum sortieren, um alle durchzugehen.`,
+  searchBoundedEmpty: "In den neueren Mails passt nichts.",
+  searchBoundedFurther: "Ältere Mails durchsuchen",
   searchEmptyAddressScopes: (address: string) =>
     `Eine Adresse ist ihre eigene Suche — alles, was ${address} geschickt hat, oder alles von oder an sie.`,
   searchAddressAll: "Alle",
@@ -2303,33 +2307,11 @@ export const DE: Deck = {
   /* "geht nach" + a place name has the same case problem; the web client's own heading for this
      pane asks the question instead (`screening.sectionWhere`: "Wohin ihre Mails gehen"). */
   screeningFor: (sender: string) => `Wohin die Mails von ${sender} gehen`,
-  /* Carried with the English above; see `copy.en.ts` for why these live in the deck. */
-  unsavedCount: (n: number): string =>
-    (n === 1 ? "1 Änderung konnte nicht gespeichert werden" : `${n} Änderungen konnten nicht gespeichert werden`),
-  unsavedPendingCount: (n: number): string =>
-    (n === 1 ? "1 Änderung ist noch nicht durch" : `${n} Änderungen sind noch nicht durch`),
-  unsavedQueuedWhy: "Dieses Handy konnte deinen Account nicht erreichen. Es versucht es weiter.",
-  unsavedShow: "Anzeigen",
-  unsavedHide: "Ausblenden",
+  unsavedSendAlreadyWent: "Diese Nachricht wurde bereits gesendet. Sie wurde nicht nochmal gesendet.",
   unsavedRetry: "Erneut versuchen",
   unsavedDiscard: "Verwerfen",
-  unsavedDismiss: "Schließen",
-  unsavedNoReason: "Der Server hat es abgelehnt und nicht gesagt, warum.",
-  unsavedSendAlreadyWent: "Diese Nachricht wurde bereits gesendet. Sie wurde nicht nochmal gesendet.",
-  unsavedSuperseded: "Am selben Objekt wurde inzwischen eine neuere Änderung gespeichert, deshalb lässt sich diese nicht wiederholen.",
-  unsavedKindOther: "Eine Änderung an deinem Postfach",
-  unsavedKindMove: "Eine Nachricht einsortieren",
-  unsavedKindDelete: "Eine Nachricht löschen",
-  unsavedKindTriage: "Eine Nachricht zurückstellen",
-  unsavedKindScreener: "Eine Screener-Entscheidung",
-  unsavedKindRead: "Mails als gelesen markieren",
-  unsavedKindSend: "Eine Nachricht senden",
-  unsavedKindDraft: "Einen Entwurf speichern",
-  unsavedKindDraftDiscard: "Einen Entwurf verwerfen",
-  unsavedKindSchedule: "Einen geplanten Versand abbrechen",
-  unsavedKindTag: "Eine Tag-Änderung",
-  unsavedKindFolder: "Eine Ordner-Änderung",
-  unsavedKindRule: "Eine Regel-Änderung",
+  unsavedNoReason: "Der Server hat die Änderung abgelehnt, ohne einen Grund zu nennen.",
+  unsavedSuperseded: "Inzwischen wurde eine neuere Änderung am selben Objekt gespeichert, daher kann diese nicht wiederholt werden.",
 
   screeningNote: (target: string) =>
     `Diese Nachricht wird jetzt dorthin verschoben. Wird zur Regel: Künftige Mails von ${target} werden automatisch dorthin einsortiert. Die übrigen Mails hier bleiben, wo sie sind.`,
@@ -2511,7 +2493,7 @@ export const DE: Deck = {
   filingsTitle: (mailbox: string) => `Wartet aufs Einsortieren · ${mailbox}`,
   filingsGroup: (count: number, folder: string, since: string) =>
     `${count === 1 ? "1 Nachricht wartet" : `${count} Nachrichten warten`} seit ${since} aufs Einsortieren: ${folder}`,
-  filingsWhy: (reasons: string) => `Grund: ${reasons}`,
+  filingsWhy: (reasons: string) => `Grund: ${reasons}.`,
   filingsReasonCounted: (reason: string, count: number) => `${reason} (${count})`,
   filingsNext: (at: string) => `Nächster Versuch um ${at}.`,
   filingsAt: (count: number, at: string) => `${count === 1 ? "Sie liegt" : "Sie liegen"} auf deinem Mailserver in ${at}.`,

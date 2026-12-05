@@ -5,7 +5,7 @@ import { makeTestDb } from "@trafficflow/db/testing";
 import { carryDialect } from "@trafficflow/db/dialect";
 import {
   accounts, applyScreenerDecision, changeLog, folderState, mailboxes, messageBodies, messages,
-  recordChange, rerouteAdvisedLetter, rerouteUnconfirmedHeld, rules, type Tx,
+  recordChange, rerouteAdvisedLetter, rerouteUnconfirmedHeld, routingDecisions, rules, SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, type Tx,
 } from "@trafficflow/db";
 import { autoFiledSummary, undoAutoFiled, type ServiceContext, dbFor, type Db as ServicesDb } from "@trafficflow/services";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
@@ -37,6 +37,10 @@ async function world() {
       accountId, mailboxId: mb!.id, bodyHash: `h${i}`, dedupKey: `pb:${randomUUID()}`, subject: `Weekly offers ${i}`,
       fromAddress: from, authVerdict: "unavailable", nativeLocator: { folder: SCREENER, ref: `1:${i}` },
     }).returning();
+    await tx.insert(routingDecisions).values({
+      accountId, messageId: m!.id, destination: SPAM, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
+      status: SCREENER_SUGGESTION_STATUS, senderReason: "campaign", confidence: 0.95, spam: true,
+    });
     await tx.insert(messageBodies).values({ messageId: m!.id, accountId: m!.accountId, text: "", html: null, headers: {} });
     await tx.insert(folderState).values({ messageId: m!.id, accountId: m!.accountId, desiredFolder: SCREENER, observedFolder: SCREENER, lastSetBy: "us", reconcileStatus: "reconciled", conflict: false });
     await recordChange(tx as never, { accountId, entityType: "message", entityId: m!.id, op: "create", meta: null });

@@ -64,6 +64,7 @@
       "@ohmail/tokens/omarchy-rule": ["../../packages/tokens/omarchy/rule.ts"],
       "@ohmail/tokens/mono-palettes": ["../../packages/tokens/src/design/mono-palettes.ts"],
       "@ohmail/tokens/mono-palette-sets": ["../../packages/tokens/src/design/mono-palette-sets.ts"],
+      "@ohmail/tokens/pull-mark": ["../../packages/tokens/src/pull-mark.ts"],
       "@ohmail/tokens/design": ["../../packages/tokens/src/design/tokens.ts"],
       "@ohmail/tokens": ["../../packages/tokens/src/index.ts"],
       "@ohmail/testing/adapter": ["../../packages/testing/src/adapter.ts"],
@@ -154,6 +155,7 @@
       /* The wire's vocabulary: types only, imported by the client engine and erased at build. This
          install links no workspace package, so this line is what resolves it for `tsc --noEmit`. */
       "@ohmail/wire": ["../../packages/wire/src/index.ts"],
+      "@ohmail/imap-admission-policy": ["../../packages/imap-admission-policy/src/index.ts"],
       /* The calendar reader — one of the two `@trafficflow/*` specifiers the desktop program
          compiles, read by the client engine and by the attachment strip and event card. Same
          fallback argument as the dompurify/tiptap block above: in this tree the workspace

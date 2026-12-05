@@ -220,7 +220,9 @@ describe("every address a door's page draws is the web's own", () => {
     expect(drawn.filter((href) => !allowed(href, ACCOUNT_PAGE))).toEqual([]);
     /* Not a census of nothing: every way out the card drew as a link stands here, as the route wrote it. */
     expect([...new Set(drawn)].sort()).toEqual([
-      "/", "/#/first-run", "/#pricing", "/?demo=1", "/login", "/login?next=join", "/privacy", "/terms", ACCOUNT_PAGE,
+      // Setup now has dedicated links for adding a mailbox and completing setup later.
+      "/", "/#/first-run", "/#/first-run/add", "/#pricing", "/?demo=1", "/?setup=later",
+      "/login", "/login?next=join", "/privacy", "/terms", ACCOUNT_PAGE,
     ].sort());
   }, 60000);
 });

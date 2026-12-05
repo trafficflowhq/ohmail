@@ -28,7 +28,7 @@ const planAt = (name: string) => {
 };
 
 const source = (rel: string): string =>
-  withoutComments(readFileSync(new URL(rel, import.meta.url).pathname, "utf8"));
+  withoutComments(readFileSync(new URL(rel, import.meta.url), "utf8"));
 
 describe("search stands once per posture", () => {
   it("the unfolded-landscape Duo's foot stands down — the rail's pill is the search", () => {

@@ -367,16 +367,26 @@ function verdict(c: ResolvedOAuthConfig): Pick<ResolvedOAuthConfig, "enabled" | 
  * this did: two copies of one credential write is one copy away from a predicate that differs,
  * and the `transport = 'imap'` clause (which keeps a rotation from overwriting an unrelated smtp
  * row) is not the sort of thing to state twice. It targets the mailbox's OWN imap row; the
- * ciphertext is already encrypted by the caller — this function holds no key material.
+ * sealer receives the same row identity the next reader will use.
  */
 export async function rotateMailboxOAuthSecret(
-  tx: Tx,
-  input: { mailboxId: string; ciphertext: string; keyVersion: number; now: Date },
+  db: Tx,
+  input: {
+    mailboxId: string;
+    now: Date;
+    seal: (row: { accountId: string; mailboxId: string; transport: "imap"; meta: unknown }) =>
+      Promise<{ ciphertext: string; keyVersion: number }>;
+  },
 ): Promise<void> {
-  await tx.update(mailboxCredentials)
-    .set({ secretEnc: input.ciphertext, keyVersion: input.keyVersion, updatedAt: input.now })
-    .where(and(
-      eq(mailboxCredentials.mailboxId, input.mailboxId),
-      eq(mailboxCredentials.transport, "imap"),
-    ));
+  await db.transaction(async (tx) => {
+    const target = and(eq(mailboxCredentials.mailboxId, input.mailboxId), eq(mailboxCredentials.transport, "imap"));
+    const [row] = await tx.select({
+      accountId: mailboxCredentials.accountId, mailboxId: mailboxCredentials.mailboxId, meta: mailboxCredentials.meta,
+    }).from(mailboxCredentials).where(target).for("update");
+    if (!row) return;
+    const sealed = await input.seal({ ...row, transport: "imap" });
+    await tx.update(mailboxCredentials)
+      .set({ secretEnc: sealed.ciphertext, keyVersion: sealed.keyVersion, updatedAt: input.now })
+      .where(target);
+  });
 }

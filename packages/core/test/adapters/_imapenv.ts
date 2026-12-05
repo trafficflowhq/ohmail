@@ -70,7 +70,7 @@ export async function waitFor(pred: () => boolean | Promise<boolean>, ms = 5000,
 export async function seedInbox(
   cfg: ImapConfig,
   messageId: string,
-  opts: { from?: string; subject?: string } = {},
+  opts: { from?: string; subject?: string; source?: string } = {},
 ): Promise<{ uid: number; uidValidity: string; ref: string }> {
   const c = new ImapFlow({ host: cfg.host, port: cfg.port, secure: cfg.secure, auth: cfg.auth, logger: false });
   await c.connect();
@@ -78,7 +78,7 @@ export async function seedInbox(
   let uid = 0;
   let uidValidity = "0";
   try {
-    await c.append("INBOX", eml({ from: opts.from ?? "s@x.example", subject: opts.subject ?? "mv", messageId }));
+    await c.append("INBOX", opts.source ?? eml({ from: opts.from ?? "s@x.example", subject: opts.subject ?? "mv", messageId }));
     const mb = c.mailbox;
     // Read AFTER the append and under the same lock: this is the epoch the very next command on
     // any connection will run against, which is exactly what the adapter compares the ref to.

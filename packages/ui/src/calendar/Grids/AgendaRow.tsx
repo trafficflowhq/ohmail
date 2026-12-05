@@ -129,6 +129,7 @@ export function AgendaRow(p: AgendaRowProps) {
       <span className="oh-erow-first">
         <span className="oh-erow-title">{p.title}</span>
         <span className="oh-erow-room" />
+        {p.saving ? <span className="oh-cal-save" aria-hidden /> : null}
         {p.waits ? <span className="oh-cal-wait" aria-hidden /> : null}
         {p.tag}
         <time className="oh-erow-time">{p.time}</time>

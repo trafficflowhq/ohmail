@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { vi } from "vitest";
 import { resetResumeLaneForTests } from "@ohmail/app-logic/session/resume-lane";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
@@ -100,9 +101,12 @@ export async function mountScreeningWeb(locale: "en" | "de" = "en"): Promise<HTM
   const host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
+  const messages = locale === "en" ? en : de;
   await act(async () => root!.render(
-    <NextIntlClientProvider locale={locale} messages={locale === "en" ? en : de} timeZone="UTC" now={new Date(ISO)}>
-      <ThemeProvider><ToastHost><CloudShell demo={false} /></ToastHost></ThemeProvider>
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC" now={new Date(ISO)}>
+      <TextProvider locale={locale} messages={messages} timeZone="UTC">
+        <ThemeProvider><ToastHost><CloudShell demo={false} /></ToastHost></ThemeProvider>
+      </TextProvider>
     </NextIntlClientProvider>,
   ));
   return host;

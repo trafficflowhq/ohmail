@@ -173,9 +173,8 @@ describe("the door rules, over the seam", () => {
     expect(consentDoorFor(MANAGED, "live")).toBe("cloud");
     expect(consentDoorFor(NO_FLAVOR, "live")).toBe("cloud");
     expect(consentDoorFor(LOCAL, "live")).toBe("standalone");
-    /* STANDALONE, because the far side IS one: a host mounts no folder verb, so the transport
-       declares that flag unstorable and the shell withholds the pane instead of drawing a switch
-       that snaps back. */
+    /* STANDALONE, because the far side IS one: the host keeps the same folders capability and
+       routes as the desktop window. */
     expect(consentDoorFor(PAIRED, "live")).toBe("standalone");
     expect(consentDoorFor(PAIRED, "out")).toBeNull();
   });

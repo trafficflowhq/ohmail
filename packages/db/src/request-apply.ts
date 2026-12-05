@@ -1050,6 +1050,7 @@ function ruleCreateDiff(found: FoundRule, want: ValidatedRuleCreate): Partial<ty
   }
   // A create is a person's press (the header): an inferred twin under the key becomes theirs, once.
   if (found.provenance !== "manual") diff.provenance = "manual";
+  if (found.byOhmail === true) diff.byOhmail = null;
   return diff as Partial<typeof rulesTbl.$inferInsert>;
 }
 
@@ -1220,7 +1221,10 @@ export async function applyRuleRequest(
   if (paused && found.personDecidedAt === null) set.personDecidedAt = now;
   // A person naming where the rule files makes it theirs: `people_only` refiles an inference's mail.
   // An undo (`keepProvenance`) names the old place without being a press, so it keeps the row's.
-  if (payload.set.destination !== undefined && payload.keepProvenance !== true) set.provenance = "manual";
+  if (payload.set.destination !== undefined && payload.keepProvenance !== true) {
+    set.provenance = "manual";
+    set.byOhmail = null;
+  }
   else if (payload.keepProvenance === true && payload.restoreProvenance !== undefined) {
     (set as Record<string, unknown>).provenance = restoredProvenanceSql(payload.restoreProvenance);
   }

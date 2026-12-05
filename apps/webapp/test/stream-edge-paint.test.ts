@@ -255,7 +255,12 @@ for (const width of [390, 358, 386, 620]) {
   it(`keeps the mounted receipt name, amount and timestamp whole at ${width}px`, async () => {
     const touch = width === 390;
     const viewportWidth = touch ? width : WIDTH;
-    const page = await browser.newPage({ viewport: { width: viewportWidth, height: 900 }, isMobile: touch, hasTouch: touch });
+    const page = await browser.newPage({
+      viewport: { width: viewportWidth, height: 900 },
+      isMobile: touch,
+      hasTouch: touch,
+      reducedMotion: "reduce",
+    });
     try {
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?geometry=receipts`);
@@ -263,11 +268,12 @@ for (const width of [390, 358, 386, 620]) {
       const card = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Short letter" }) });
       await card.waitFor();
       if (!touch) {
-        await page.addStyleTag({ content: `[data-receipts] [data-stream-item] { inline-size: ${width}px }` });
+        await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
         expect((await card.boundingBox())!.width).toBeCloseTo(width, 0);
       }
       const sender = card.getByRole("button", { name: /^Open-Air Kino Seeblick / });
       await sender.waitFor();
+      await page.evaluate(async () => { await document.fonts.ready; });
       const pieces = [
         card.getByText("Open-Air Kino Seeblick", { exact: true }),
         card.getByText("CHF 36.00", { exact: true }),
@@ -309,9 +315,10 @@ for (const width of [390, 358, 386, 620]) {
       if (touch) {
         // Force less than fourteen characters of actual address room in the mounted sender.
         await page.addStyleTag({ content: "[data-receipts] .oh-messagehead-address { inline-size: 60px !important }" });
-        const address = await sender.locator(".oh-messagehead-address > .oh-address").boundingBox();
-        expect(address?.width).toBeLessThanOrEqual(1);
-        expect(address?.height).toBeLessThanOrEqual(1);
+        // The header's ResizeObserver remeasures the address after the width override.
+        const address = sender.locator(".oh-messagehead-address > .oh-address");
+        await expect.poll(async () => (await address.boundingBox())?.width).toBeLessThanOrEqual(1);
+        expect((await address.boundingBox())?.height).toBeLessThanOrEqual(1);
         expect(await sender.count()).toBe(1);
       } else {
         await subject.click();
@@ -352,7 +359,7 @@ it("puts the delivered-to badge on a wide receipt and moves it to the opened nar
     try {
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?geometry=receipts&delivery`);
-      await page.addStyleTag({ content: `[data-receipts] [data-stream-item] { inline-size: ${width}px }` });
+      await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
       const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
       const subject = page.getByRole("heading", { name: "Short letter" });
       const card = stream.getByRole("article").filter({ has: subject });
@@ -378,7 +385,7 @@ it("a waiting receipt reserves room for its own body below the clip ceiling", as
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?geometry=receipts&waiting`);
-    await page.addStyleTag({ content: "[data-receipts] [data-stream-item] { inline-size: 358px }" });
+    await page.addStyleTag({ content: "[data-receipts] [data-stream-window-item] { inline-size: 358px }" });
     const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
     const card = (name: string) => stream.getByRole("article").filter({ has: page.getByRole("heading", { name }) });
     const clip = (name: string) => card(name).locator(".oh-message-clip");

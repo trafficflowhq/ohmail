@@ -78,6 +78,64 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.2" date="2026-12-05">
+      <description>
+        <ul>
+          <li>Ask me again has a shortcut label</li>
+          <li>Open attachments up to the download limit</li>
+          <li>Keep ordinary letters out of Spam when importing profiles or learning filing rules</li>
+          <li>Calendar account repair keeps the selected default and opens the affected account</li>
+          <li>Signing out clears unsaved calendar events from the browser</li>
+          <li>Calendar files open as unsaved event proposals</li>
+          <li>Desktop calendar files stay within the size limit</li>
+          <li>Calendar returns to the invitation letter after a reload</li>
+          <li>Calendar reading resumes after a temporary provider failure</li>
+          <li>Calendar Undo stays clear of the phone event controls</li>
+          <li>Calendar events settle into place when saved</li>
+          <li>Choose start and end times in the calendar</li>
+          <li>A guide for connecting iCloud</li>
+          <li>Open mail provider help from desktop setup</li>
+          <li>Paper is the default look and first-run setup stays clear</li>
+          <li>Reveal nested folders when you navigate back to them</li>
+          <li>Folders work on every ohmail door</li>
+          <li>Update saved forwards when their original mailbox is erased</li>
+          <li>Forward sends finish instead of staying stuck</li>
+          <li>German account wording is consistent</li>
+          <li>Choose how to connect Gmail</li>
+          <li>Import large messages without downloading file attachments</li>
+          <li>Calendar invitations save Exchange updates reliably</li>
+          <li>Calendar actions stay within reach in long letters</li>
+          <li>Large messages load without downloading attachments</li>
+          <li>Keep mail links and calendar files associated on Linux</li>
+          <li>Use the standard timeout when renaming a local mailbox</li>
+          <li>Language choices and send status use the selected look</li>
+          <li>Cancel pending repaints when a mail view closes</li>
+          <li>Transactional mail uses the ohmail 2.0 design</li>
+          <li>Respect mailbox sign-out during credential repair</li>
+          <li>Keep mailbox status wording consistent</li>
+          <li>Finish an older offline send when its delivery is confirmed</li>
+          <li>The organizing notice respects your setup choice</li>
+          <li>Phone Ohbox stays quiet and current</li>
+          <li>Clearer free trial choice</li>
+          <li>Keep the waiting status visible when reopening a conversation</li>
+          <li>Reply drafts keep their conversation open</li>
+          <li>Undo follows the latest reply draft write</li>
+          <li>Keep the confirmed reply selected until its Sent copy arrives</li>
+          <li>Ask me again has a label in the Screener</li>
+          <li>The Screener keeps ordinary first-contact mail visible when provider authentication is unavailable</li>
+          <li>Safer, deeper Screener learning</li>
+          <li>Search can continue from an empty result at its limit</li>
+          <li>Search finds mail from automated senders</li>
+          <li>Mailbox passwords stay with their connection</li>
+          <li>New letters open in the Ohbox after Send</li>
+          <li>Keep the mailbox language when returning to a session</li>
+          <li>A signature cannot send an empty message</li>
+          <li>The reading marker follows the selected card immediately</li>
+          <li>Undo keeps a sender in Spam</li>
+          <li>Explain what widening the Screener window does</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.1" date="2026-12-04">
       <description>
         <ul>
@@ -118,48 +176,6 @@
         <ul>
           <li>The Screener reviews claimed-company mail in the mail list style</li>
           <li>Cloud shows a worker stopping during a release</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.22" date="2026-12-02">
-      <description>
-        <ul>
-          <li>Calendar invitations keep answers on unchanged occurrences</li>
-          <li>Calendar account colours stay clear and editable</li>
-          <li>Every event on a shared calendar you can write is yours to edit</li>
-          <li>Repeating events on a shared calendar can be edited like single ones</li>
-          <li>Calendar invitation answers stay with the event you answered</li>
-          <li>Invitations show your latest answer</li>
-          <li>Mailbox erasure starts before background maintenance</li>
-          <li>Designed letters sit on their card as a rounded panel</li>
-          <li>Empty folders delete promptly</li>
-          <li>Folders with a slash in their name are read</li>
-          <li>Folders in the sidebar</li>
-          <li>Connect Gmail with "Sign in with Google"</li>
-          <li>Sign in with Google comes back and connects the mailbox, also in Firefox</li>
-          <li>Calendar preview keeps loading invitation details</li>
-          <li>Accepted repeating invitations reach the calendar</li>
-          <li>Transactional mail follows the ohmail 2.0 design</li>
-          <li>Mailbox status explains whether ohmail or a mail server needs attention</li>
-          <li>Mailboxes in one account can sync provider data together</li>
-          <li>Manual mail checks stay in view and report connection failures</li>
-          <li>A menu's choice keeps its whole word beside a long note</li>
-          <li>The bookkeeping folder gets a new organizer note every few minutes, not at every sync</li>
-          <li>A meeting moved in Outlook leaves its old place</li>
-          <li>A conversation you answered last opens the other person's Screener choices</li>
-          <li>Provider Junk mail appears in Spam</li>
-          <li>A first sync, a busy office and a returning sign-in no longer meet request limits</li>
-          <li>Move menus call the place Screened out</li>
-          <li>Spam stays in the Screener bar</li>
-          <li>Sending a reply has a clear in-place state</li>
-          <li>Sent drafts stay hidden after an offline reload</li>
-          <li>The review of the people you wrote to keeps its buttons in sight</li>
-          <li>Setup takes all your mailboxes, and the people you wrote to from each</li>
-          <li>One agreement for first setup</li>
-          <li>Choose a language during signup and setup</li>
-          <li>"Send a new link" works while signing up</li>
-          <li>Mail in Spam no longer brings old letters back into the Screener</li>
-          <li>The people you wrote to: a quiet notice, never a full-screen stop</li>
         </ul>
       </description>
     </release>

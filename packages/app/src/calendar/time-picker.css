@@ -1,0 +1,56 @@
+.calendar-time-picker {
+  position: fixed;
+  z-index: var(--oh-layer-top);
+  box-sizing: border-box;
+  width: min(232px, calc(100dvw / var(--ui-zoom, 1) - 20px));
+  padding: var(--s2);
+  border-radius: var(--r-row);
+  background: var(--sheet);
+  box-shadow: var(--float);
+  color: var(--ink);
+  font-family: var(--f-text);
+  font-size: var(--t-ui);
+  font-weight: var(--w-text);
+}
+.calendar-time-picker-list {
+  position: relative;
+  --time-row-height: 38px;
+  max-height: min(calc(7 * var(--time-row-height)), calc(100dvh / var(--ui-zoom, 1) - 20px - 2 * var(--s2)));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.calendar-time-picker-option {
+  min-height: var(--time-row-height);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-time-picker-option[aria-selected="true"] {
+  background: var(--hover);
+  font-weight: var(--w-bold);
+}
+.calendar-time-picker-option[aria-selected="true"] > :first-child::after {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: var(--s1);
+  vertical-align: middle;
+  border-radius: var(--dot-r);
+  background: var(--hot);
+  content: "";
+}
+.calendar-time-picker-option-suffix {
+  margin-inline-start: auto;
+  text-align: end;
+  white-space: normal;
+  color: var(--ink2);
+  font-size: var(--t-meta);
+  font-weight: var(--w-text);
+}
+.calendar-time-picker-empty {
+  margin: var(--s2);
+  color: var(--ink2);
+  font-size: var(--t-meta);
+}
+:root[data-touch="1"] .calendar-time-picker-list {
+  --time-row-height: 44px;
+}

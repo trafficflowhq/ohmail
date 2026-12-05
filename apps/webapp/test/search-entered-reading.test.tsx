@@ -79,7 +79,8 @@ describe("a hit opened from Search reads in its column and in the sheet", () => 
 });
 
 it("keeps the shared conversation squares and each letter's own dwell in a tag", async () => {
-  const layout = stubThreadLayout();
+  // Each letter fills the column, so scrolling to one cannot reveal another letter’s opening lines.
+  const layout = stubThreadLayout({ defaultHeight: 800 });
   try {
     const tag = {
       type: "tag", op: "create", id: "plans", seq: 900, updatedAt: ISO,

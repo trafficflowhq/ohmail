@@ -28,8 +28,8 @@ import {
  * methods.
  */
 export interface RewrapKeyProvider {
-  encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }>;
-  decrypt(ciphertext: string, keyVersion: number): Promise<string>;
+  encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }>;
+  decrypt(ciphertext: string, keyVersion: number, associatedData?: string): Promise<string>;
   currentKeyVersion(): number;
 }
 
@@ -415,6 +415,8 @@ export interface KekRewrapDeps {
   /** Per-site ceiling on rows visited in one pass. A further run picks up the remainder. */
   batchLimit?: number;
   hooks?: RewrapHooks;
+  /** Associated data for an envelope whose row identity must survive a KEK re-wrap. */
+  associatedData?(site: string, row: Record<string, unknown>): string | undefined;
   /** Called once per outcome. Receives labels and reasons only — never a value. */
   onEvent?(e: RewrapEvent): void;
 }
@@ -521,11 +523,16 @@ async function rewrapOneRow(
   try {
     return await deps.db.transaction(async (tx: LedgerTx) => {
       const locked = await tx
-        .select({ ct: site.ctCol, kv: site.kvCol })
+        .select()
         .from(site.table)
         .where(keyEq)
         .for("update");
-      const current = (locked as Array<{ ct: string | null; kv: number | null }>)[0];
+      const row = (locked as Array<Record<string, unknown>>)[0];
+      const current = row === undefined ? undefined : {
+        ct: row[site.ciphertext] as string | null,
+        kv: row[site.keyVersion] as number | null,
+      };
+      const associatedData = row === undefined ? undefined : deps.associatedData?.(site.site, row);
 
       // Deleted between selection and now — an expired ceremony pruned, a mailbox removed. Not a
       // failure: the row this pass was going to fix no longer exists to be leaked.
@@ -541,12 +548,12 @@ async function rewrapOneRow(
         return { kind: "raced", site: site.site, row: label } as const;
       }
 
-      const plaintext = await deps.keyProvider.decrypt(current.ct, fromVersion);
-      const sealed = await deps.keyProvider.encrypt(plaintext);
+      const plaintext = await deps.keyProvider.decrypt(current.ct, fromVersion, associatedData);
+      const sealed = await deps.keyProvider.encrypt(plaintext, associatedData);
 
       // THE ROUND TRIP. Not a sanity check — the only thing standing between a bad envelope and
       // the permanent loss of a secret that exists in no other place.
-      const proof = await deps.keyProvider.decrypt(sealed.ciphertext, sealed.keyVersion);
+      const proof = await deps.keyProvider.decrypt(sealed.ciphertext, sealed.keyVersion, associatedData);
       if (proof !== plaintext) {
         throw new RoundTripError();
       }

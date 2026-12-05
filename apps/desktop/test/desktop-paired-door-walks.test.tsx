@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 
 import en from "../../webapp/messages/en.json";
 import { DOOR_COPY } from "../src/door-copy.js";
@@ -30,12 +31,6 @@ import { parsePairLink } from "@ohmail/client-engine";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const h = React.createElement;
-const Intl = NextIntlClientProvider as unknown as React.FunctionComponent<{
-  locale: string;
-  messages: unknown;
-  timeZone: string;
-  children?: React.ReactNode;
-}>;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 
 /**
@@ -226,8 +221,8 @@ describe("the door is on the screen and can be pressed", () => {
     await act(async () => {
       root!.render(
         h(
-          Intl,
-          { locale: "en", messages: en, timeZone: "Europe/Zurich" },
+          DesktopTestLocale,
+          { provider: NextIntlClientProvider, locale: "en", messages: en, timeZone: "Europe/Zurich" },
           h(DoorChooser, { onEntered: () => {} }),
         ),
       );

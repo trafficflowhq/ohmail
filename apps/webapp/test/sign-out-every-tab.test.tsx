@@ -7,9 +7,10 @@
  * view switch — until it was reloaded. Two real `CloudShell`s share one jar, one wire and Node's
  * real `BroadcastChannel` here; the leave seam stands in for a navigation jsdom cannot make.
  */
+import { SENDS_ELSEWHERE_ASK_MS } from "../app/sends-elsewhere";
 import { fireEvent, within } from "@testing-library/react";
 import * as shell from "./fixtures/cloud-confirm-shell";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import {
@@ -110,6 +111,8 @@ let leaves = 0;
 let atLeave: (() => unknown) | null = null;
 let readAtLeave: unknown[] = [];
 let wire: typeof globalThis.fetch;
+
+beforeAll(shell.warmCloudShell);
 
 beforeEach(async () => {
   resetSessionTruthForTests();
@@ -236,6 +239,12 @@ const oneTick = async (): Promise<void> => {
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
 };
 
+/** Let other tabs answer the pending-send question before waiting for the revocation request. */
+async function reachLogoutDoor(): Promise<void> {
+  await shell.tick(SENDS_ELSEWHERE_ASK_MS);
+  for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+}
+
 const watchers: MutationObserver[] = [];
 
 /** Every node put on `el` from now on, read as it was added: true once any of it was mail. */
@@ -296,7 +305,7 @@ describe("a sign-out in one tab reaches every other tab of the account", { timeo
     const reply = holdTheDoor();
     const { signOut } = await import("../app/sign-out");
     const out = signOut(ACCOUNT);
-    for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+    await reachLogoutDoor();
     await oneTick();
 
     expect(shell.logoutCalls(), "the press never reached the sign-out door at its bare path").toBe(1);
@@ -320,7 +329,7 @@ describe("a sign-out in one tab reaches every other tab of the account", { timeo
     setThisTabForTest("tab-0");
     const { signOut } = await import("../app/sign-out");
     const done = signOut(ACCOUNT);
-    for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+    await reachLogoutDoor();
     expect(shell.logoutCalls(), "the press never reached the door").toBe(1);
     await oneTick();
     expect(showsMail(tab1), "tab 1 kept the mail while tab 0's door was out").toBe(false);
@@ -509,7 +518,7 @@ describe("a tab born while the sign-out is out", { timeout: 60_000 }, () => {
       const { signOut } = await import("../app/sign-out");
       const done = signOut(ACCOUNT);
       try {
-        for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+        await reachLogoutDoor();
         expect(shell.logoutCalls()).toBe(1);
         await shell.tick(JAR_WATCH_MS);
         expectSigningOut(tab);
@@ -540,7 +549,7 @@ describe("a tab born while the sign-out is out", { timeout: 60_000 }, () => {
     setThisTabForTest("tab-0");
     const { signOut } = await import("../app/sign-out");
     const done = signOut(ACCOUNT);
-    for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+    await reachLogoutDoor();
     expect(shell.logoutCalls(), "the press never reached the door").toBe(1);
 
     const asked = shell.sessionCalls();
@@ -573,7 +582,7 @@ describe("a tab born while the sign-out is out", { timeout: 60_000 }, () => {
     const { signOut } = await import("../app/sign-out");
     const done = signOut(ACCOUNT);
     try {
-      for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+      await reachLogoutDoor();
       expect(shell.logoutCalls()).toBe(1);
       expect(readOwnerMarker().kind).toBe("signed-out");
       await shell.tick(JAR_WATCH_MS);
@@ -609,7 +618,7 @@ describe("a tab born while the sign-out is out", { timeout: 60_000 }, () => {
     setThisTabForTest("tab-0");
     const { signOut } = await import("../app/sign-out");
     const done = signOut(ACCOUNT);
-    for (let i = 0; i < 200 && shell.logoutCalls() === 0; i += 1) await oneTick();
+    await reachLogoutDoor();
     expect(leaves, "sanity: the cold tab had no listener yet, so its confirm is what is measured").toBe(0);
 
     confirm();

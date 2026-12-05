@@ -99,14 +99,8 @@ export const OWED_STATEMENTS: Readonly<Record<string, readonly string[]>> = {
   "api staff read mailboxes": [
     "select \"account_id\" from \"mailboxes\" where \"mailboxes\".\"id\" = $1 limit $2",
   ],
-  "worker nothing read account_sync_state": [
-    "select \"account_id\"::text from \"account_sync_state\" where \"account_sync_state\".\"account_id\"::text > $1 order by \"account_sync_state\".\"account_id\"::text limit $2",
-    "select \"pruned_through_seq\" from \"account_sync_state\" where \"account_sync_state\".\"account_id\" = $1",
-  ],
-  "worker nothing read change_log": [
-    "update \"account_sync_state\" set \"pruned_through_seq\" = greatest(\"account_sync_state\".\"pruned_through_seq\", coalesce(( select max(\"change_log\".\"seq\") from \"change_log\" where \"change_log\".\"account_id\" = \"account_sync_state\".\"account_id\" and \"change_log\".\"created_at\" < $1::timestamptz ), #)) where \"account_sync_state\".\"account_id\" = $2",
-  ],
   "worker nothing read devices": [
+    "select distinct \"account_id\" from \"devices\" where (\"devices\".\"ip\" <> $1 and \"devices\".\"last_seen_at\" < $2::timestamptz) order by \"devices\".\"account_id\" asc limit $3",
     "select min(coalesce(\"devices\".\"last_synced_at\", \"devices\".\"created_at\")) from \"devices\" where (\"devices\".\"account_id\" = $1 and coalesce(\"devices\".\"last_synced_at\", \"devices\".\"created_at\") >= $2::timestamptz)",
   ],
   "worker nothing read mailbox_credentials": [
@@ -116,29 +110,16 @@ export const OWED_STATEMENTS: Readonly<Record<string, readonly string[]>> = {
     "select \"accounts\".\"id\" from \"accounts\" left join \"pass_progress\" on (\"pass_progress\".\"account_id\" = \"accounts\".\"id\" and \"pass_progress\".\"job\" = $1 and \"pass_progress\".\"subject_id\" = \"accounts\".\"id\") where (\"accounts\".\"erased_at\" is null and \"pass_progress\".\"done_at\" is null and exists (select # from \"messages\" where \"messages\".\"account_id\" = \"accounts\".\"id\" and \"messages\".\"deleted_at\" is null)) order by \"accounts\".\"id\" limit $2",
     "select \"accounts\".\"id\" from \"accounts\" left join \"pass_progress\" on (\"pass_progress\".\"account_id\" = \"accounts\".\"id\" and \"pass_progress\".\"job\" = $1 and \"pass_progress\".\"subject_id\" = \"accounts\".\"id\") where ((\"pass_progress\".\"done_at\" is null or \"pass_progress\".\"done_at\" < $2) and exists (select # from \"messages\" where \"messages\".\"account_id\" = \"accounts\".\"id\" and \"messages\".\"deleted_at\" is null)) order by \"accounts\".\"id\" limit $3",
   ],
-  "worker nothing read outbound_sends": [
-    "delete from \"outbound_send_fingerprints\" where (\"outbound_send_fingerprints\".\"created_at\" < $1 and not exists (select # from \"outbound_sends\" where \"outbound_sends\".\"id\" = \"outbound_send_fingerprints\".\"send_id\" and \"outbound_sends\".\"status\" = 'unverified' and \"outbound_sends\".\"resolved_by\" is null)) returning \"id\"",
-  ],
-  "worker nothing read refresh_tokens": [
-    "select \"id\" from \"sessions\" where ((\"sessions\".\"revoked_at\" < $1::timestamptz or (\"sessions\".\"revoked_at\" is null and \"sessions\".\"refresh_expires_at\" + interval '# day' * $2::int <= $3::timestamptz)) and not exists (select # from \"sessions\" live where live.family_id = \"sessions\".\"family_id\" and live.revoked_at is null and live.refresh_expires_at > $4::timestamptz) and not ((\"sessions\".\"revoked_at\" is null and \"sessions\".\"access_token_hash\" is not null and \"sessions\".\"access_expires_at\" > $5::timestamptz) or exists (select # from \"refresh_tokens\" where \"refresh_tokens\".\"session_id\" = \"sessions\".\"id\" and (\"refresh_tokens\".\"revoked_at\" is null and \"refresh_tokens\".\"expires_at\" + interval '# day' * $6::int > $7::timestamptz)))) order by \"sessions\".\"id\" asc limit $8 for update skip locked",
-  ],
   "worker nothing read sessions": [
-    "select \"id\" from \"sessions\" where ((\"sessions\".\"revoked_at\" < $1::timestamptz or (\"sessions\".\"revoked_at\" is null and \"sessions\".\"refresh_expires_at\" + interval '# day' * $2::int <= $3::timestamptz)) and not exists (select # from \"sessions\" live where live.family_id = \"sessions\".\"family_id\" and live.revoked_at is null and live.refresh_expires_at > $4::timestamptz) and not ((\"sessions\".\"revoked_at\" is null and \"sessions\".\"access_token_hash\" is not null and \"sessions\".\"access_expires_at\" > $5::timestamptz) or exists (select # from \"refresh_tokens\" where \"refresh_tokens\".\"session_id\" = \"sessions\".\"id\" and (\"refresh_tokens\".\"revoked_at\" is null and \"refresh_tokens\".\"expires_at\" + interval '# day' * $6::int > $7::timestamptz)))) order by \"sessions\".\"id\" asc limit $8 for update skip locked",
+    "select distinct \"account_id\" from \"sessions\" where (\"sessions\".\"revoked_at\" < $1::timestamptz or (\"sessions\".\"revoked_at\" is null and \"sessions\".\"refresh_expires_at\" + interval '# day' * $2::int <= $3::timestamptz)) order by \"sessions\".\"account_id\" asc limit $4",
     "select min(coalesce(\"sessions\".\"last_synced_at\", \"sessions\".\"created_at\")) from \"sessions\" where (\"sessions\".\"account_id\" = $1 and \"sessions\".\"revoked_at\" is null and \"sessions\".\"refresh_expires_at\" > $2::timestamptz and coalesce(\"sessions\".\"last_synced_at\", \"sessions\".\"created_at\") >= $3::timestamptz)",
-    "update \"devices\" set \"ip\" = $1 where \"devices\".\"id\" = any(array( select \"devices\".\"id\" from \"devices\" where (\"devices\".\"ip\" <> $2 and \"devices\".\"last_seen_at\" < $3::timestamptz) and not exists (select # from \"sessions\" where \"sessions\".\"device_id\" = \"devices\".\"id\") order by \"devices\".\"id\" limit $4 for update skip locked))",
-  ],
-  "worker nothing write account_sync_state": [
-    "update \"account_sync_state\" set \"pruned_through_seq\" = greatest(\"account_sync_state\".\"pruned_through_seq\", coalesce(( select max(\"change_log\".\"seq\") from \"change_log\" where \"change_log\".\"account_id\" = \"account_sync_state\".\"account_id\" and \"change_log\".\"created_at\" < $1::timestamptz ), #)) where \"account_sync_state\".\"account_id\" = $2",
-  ],
-  "worker nothing write devices": [
-    "update \"devices\" set \"ip\" = $1 where \"devices\".\"id\" = any(array( select \"devices\".\"id\" from \"devices\" where (\"devices\".\"ip\" <> $2 and \"devices\".\"last_seen_at\" < $3::timestamptz) and not exists (select # from \"sessions\" where \"sessions\".\"device_id\" = \"devices\".\"id\") order by \"devices\".\"id\" limit $4 for update skip locked))",
   ],
   "worker nothing write mailboxes": [
     "update \"mailboxes\" set \"last_sync_at\" = $1",
     "update \"mailboxes\" set \"last_sync_at\" = case when \"mailboxes\".\"last_sync_at\" > now() then now() - interval '# millisecond' * # else greatest(\"mailboxes\".\"last_sync_at\", now() - interval '# millisecond' * #) end where \"mailboxes\".\"id\" in (select \"mailboxes\".\"id\" from \"mailboxes\" where \"mailboxes\".\"id\" in ($…) order by \"mailboxes\".\"id\" for no key update)",
   ],
-  "worker nothing write outbound_send_fingerprints": [
-    "delete from \"outbound_send_fingerprints\" where (\"outbound_send_fingerprints\".\"created_at\" < $1 and not exists (select # from \"outbound_sends\" where \"outbound_sends\".\"id\" = \"outbound_send_fingerprints\".\"send_id\" and \"outbound_sends\".\"status\" = 'unverified' and \"outbound_sends\".\"resolved_by\" is null)) returning \"id\"",
+  "worker nothing read outbound_send_fingerprints": [
+    "select distinct \"account_id\" from \"outbound_send_fingerprints\" where \"outbound_send_fingerprints\".\"created_at\" < $1 order by \"outbound_send_fingerprints\".\"account_id\" asc limit $2",
   ],
   "worker plain read mailboxes": [
     "select \"id\", \"sync_requested_at\"::text from \"mailboxes\" where (\"mailboxes\".\"sync_requested_at\" is not null and \"mailboxes\".\"id\" not in ($…)) order by \"mailboxes\".\"sync_requested_at\" desc limit $3",

@@ -7,8 +7,10 @@
     "ReadSquares": "Row",
     "Files": "FileTile",
     "FolderFold": "FolderShelf",
+    "MovePickerFolders": "MovePicker",
     "Attach": "Composer",
     "ComposerMarks": "Composer",
+    "ComposerEditor": "Composer",
     "DraftTabs": "Composer",
     "ReadingLine": "ReadingHead",
     "SettingLine": "SettingsSheet",
@@ -409,6 +411,26 @@
       "looks": ["paper-light-desktop", "ohmarchy-light-desktop"]
     },
     { "component": "SendStatus", "state": "top" },
+    {
+      "component": "ComposerLine",
+      "state": "minimized",
+      "looks": ["paper-light-phone", "ohmarchy-dark-phone"]
+    },
+    {
+      "component": "SendStateChip",
+      "state": "sending",
+      "looks": ["paper-light-desktop", "ohmarchy-dark-desktop"]
+    },
+    {
+      "component": "SendStateChip",
+      "state": "sent",
+      "looks": ["paper-light-desktop", "ohmarchy-dark-desktop"]
+    },
+    {
+      "component": "UndoSend",
+      "state": "available",
+      "looks": ["paper-light-desktop", "ohmarchy-dark-desktop"]
+    },
     {
       "component": "AttachRoom",
       "state": "quality",

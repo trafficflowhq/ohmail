@@ -3,11 +3,9 @@
 /**
  * "USE FOLDERS" IS DRAWN ONLY WHERE THE SERVER'S OWN CONSENT READ CARRIES THE AXIS.
  *
- * A self-hosted server wraps its consent group in `withoutFoldersFlag`: the read REMOVES
- * `foldersEnabledAt` and the write drops the flag. The browser declared the flag storable for
- * every server it talks to, so a self-hosted tab drew a switch whose every press answered
- * "Couldn't save that — try again". The capability is the read's own key (the phone's rule):
- * present, null or an instant, the server can keep the flag; absent, it cannot.
+ * Hosted and self-hosted servers carry `foldersEnabledAt` in the same consent response. The
+ * capability remains the read's own key for compatibility with an older server: present, null or
+ * an instant means the server can keep the flag, and absent means it cannot.
  */
 
 import * as React from "react";
@@ -86,7 +84,7 @@ describe("the folders capability is the consent read's own key", () => {
     expect(seen).toEqual({ known: true, foldersStorable: true });
   });
 
-  it("a read WITHOUT the axis (a self-hosted server) cannot — no pane, though the wire says true", async () => {
+  it("a read WITHOUT the axis from an older server stays withheld", async () => {
     await mount(stub(WITHOUT_AXIS));
     expect(seen, "a door that drops the flag was offered its switch").toEqual({ known: true, foldersStorable: false });
   });
@@ -110,10 +108,10 @@ describe("the folders capability is the consent read's own key", () => {
       }) as typeof fetch;
     });
 
-    it("the self-hosted answer (no axis) withholds the pane", async () => {
-      answer = { ...WITHOUT_AXIS };
+    it("the self-hosted answer carries the axis and draws the pane", async () => {
+      answer = { ...WITH_AXIS };
       await mount(CLOUD_CONSENT);
-      expect(seen).toEqual({ known: true, foldersStorable: false });
+      expect(seen).toEqual({ known: true, foldersStorable: true });
     });
 
     it("the managed answer (axis present, off) draws it — the control", async () => {

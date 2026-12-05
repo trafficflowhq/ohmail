@@ -509,8 +509,13 @@ describe("the window is granted the two sibling commands as well", () => {
     // 0.9.8 turned the launch abort into a degrade, which was right and is why a mismatch now
     // produces a window whose links do nothing. The log line is the only thread back from that
     // symptom to its cause, so it is held down here by the name it must carry.
-    const reconcile = engine.slice(engine.indexOf("match resolvable_grant(LOCAL_ENGINE_CAPABILITY"));
+    const loop = engine.indexOf(
+      "for capability in [LOCAL_ENGINE_CAPABILITY, SECONDARY_PRODUCT_CAPABILITY, READING_WRITING_CAPABILITY]",
+    );
+    expect(loop, "every window grant must be reconciled").toBeGreaterThan(-1);
+    const reconcile = engine.slice(loop);
     const arm = reconcile.slice(0, reconcile.indexOf("Err(reason)"));
+    expect(arm).toContain("match resolvable_grant(capability, DECLARED_WINDOW_COMMANDS)");
     expect(arm, "the drop no longer loops over what went missing").toMatch(/for permission in &missing/);
     expect(arm, "the log line does not name the permission that was dropped")
       .toMatch(/\{permission\}/);

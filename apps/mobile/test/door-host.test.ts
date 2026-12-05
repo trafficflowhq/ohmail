@@ -57,7 +57,10 @@ vi.mock("../src/state/servers-native", () => ({
   secureKV: () => null,
 }));
 vi.mock("../src/engine/native", () => ({ nativeEngineDeps: () => phone.engineDeps }));
-vi.mock("../src/calendar/calendar-native", () => ({ calendarLifecycle: () => ({ revoke: phone.revokeCalendar }) }));
+vi.mock("../src/calendar/calendar-native", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/calendar/calendar-native")>(),
+  calendarLifecycle: () => ({ revoke: phone.revokeCalendar }),
+}));
 vi.mock("../src/switch/switch-native", () => ({ switchNative: () => null }));
 
 const ORIGIN = "https://appassets.androidplatform.net";

@@ -1,6 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
+import { TextProvider } from "@ohmail/app/text";
 import { resetResumeLaneForTests } from "@ohmail/app-logic/session/resume-lane";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
@@ -97,7 +98,9 @@ export async function mountMailPage(demo = false, locale: "en" | "de" = "en") {
   const { Providers } = await import("../../app/(product)/providers");
   const page = render(
     <NextIntlClientProvider locale={locale} messages={locale === "de" ? de : en} timeZone="UTC" now={new Date(ISO)}>
-      <Providers><CloudShell demo={demo} /></Providers>
+      <TextProvider locale={locale} messages={locale === "de" ? de : en} timeZone="UTC">
+        <Providers><CloudShell demo={demo} /></Providers>
+      </TextProvider>
     </NextIntlClientProvider>,
   );
   await tick(0);

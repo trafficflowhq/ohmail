@@ -372,6 +372,25 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
     return m!.id;
   }
 
+  it("rechecks a planned Spam promotion after a neighbour arrives without evidence", async () => {
+    const w = await seed(1);
+    const sender = w.senders[0]!;
+    const neighbour = await heldBeside(w, sender, 905, { authVerdict: null });
+    await db.update(folderState).set({ desiredFolder: "INBOX" }).where(eq(folderState.messageId, neighbour));
+    const consent: ScreenerActConsent = {
+      stillGiven: async (tx) => {
+        // Enter the held bag after planning, at the transaction's second consent read.
+        if (tx !== db) await tx.update(folderState).set({ desiredFolder: SCREENER })
+          .where(eq(folderState.messageId, neighbour));
+        return true;
+      },
+    };
+    const result = await screenerAutoActPass(db as unknown as Tx, { accountId: w.accountId, consent }, NOW);
+    expect(result).toMatchObject({ filed: 0, kept: 1, failed: 0 });
+    for (const id of [neighbour, w.ids[0]!]) expect((await intentOf(id)).desired).toBe(SCREENER);
+    expect(await ruleOf(w.accountId, sender)).toBeNull();
+  });
+
   /** A genuine letter (`pass`, backdated by its Date) and a newer one its provider did not confirm, advised to Spam. */
   async function genuineAndForged(): Promise<{
     accountId: string; mailboxId: string; genuine: string; forged: string; sender: string;
@@ -395,7 +414,7 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
     const forged = await letter(911, "unavailable", NOW);
     await db.insert(routingDecisions).values({
       accountId: w.accountId, messageId: forged, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
-      destination: SPAM, confidence: 0.95, rationale: "", spam: true, status: SCREENER_SUGGESTION_STATUS,
+      destination: SPAM, confidence: 0.95, rationale: "", spam: true, status: SCREENER_SUGGESTION_STATUS, senderReason: "impersonation",
     });
     return { accountId: w.accountId, mailboxId: w.mailboxId, genuine, forged, sender };
   }

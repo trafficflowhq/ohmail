@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NONE, type FrameSupplies, type HostContract } from "@ohmail/app/host";
 import { useCloudMailHost as useWebHost } from "../../app/(product)/mailbox/CloudShell";
@@ -14,7 +15,9 @@ import messages from "../../messages/en.json";
 
 /** The words' provider the page's every entry stands under (`LocaleShell`), as the frame's tests mount it. */
 const Words = ({ children }: { children: ReactNode }) => (
-  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{children}</NextIntlClientProvider>
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+    <TextProvider locale="en" messages={messages} timeZone="UTC">{children}</TextProvider>
+  </NextIntlClientProvider>
 );
 
 const named = <T,>(name: string) => ({ named: name }) as unknown as T;

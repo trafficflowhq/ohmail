@@ -146,8 +146,10 @@ describe("the auth family's transactions open on the erasure fence", () => {
     // has committed, and a take-back's stamp with it, fenced; an erased account's ring writes nothing.
     // 36 -> 37 with `completePasswordReset`: the link's burn, the password swap, the other sessions' revoke
     // and the audit, fenced on the link's own account; an erased account's link is refused.
+    // 37 -> 38 with the credential-checked verification resend, fenced on the account proven by the credential.
+    expect(tree.openers.some((opener) => opener.key === "auth-service.ts:resendVerificationPublic" && opener.fenced)).toBe(true);
     expect({ fenced, byCreation, named: Object.keys(UNFENCED).length, raw: tree.raw.length })
-      .toEqual({ fenced: 37, byCreation: 1, named: 3, raw: 1 });
+      .toEqual({ fenced: 38, byCreation: 1, named: 3, raw: 1 });
   });
 
   it("RED: a planted unfenced opener is named", () => {

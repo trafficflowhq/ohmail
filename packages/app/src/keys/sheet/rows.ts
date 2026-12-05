@@ -26,19 +26,28 @@ export function foldRows(
   mod: string,
   reasons: Partial<Record<DisabledReason, string>> = {},
 ): KeyHelpRow[] {
-  const rows: { label: string; chords: string[]; live: boolean; reason: string }[] = [];
+  const rows: { label: string; chords: string[]; live: boolean; helpOnly: boolean; reason: string }[] = [];
   for (const b of items) {
     const reason = b.disabled && b.disabledReason ? (reasons[b.disabledReason] ?? "") : "";
     const row = rows.find((r) => r.label === b.label);
     if (row) {
       if (!row.chords.includes(b.chord)) row.chords.push(b.chord);
       row.live = row.live || b.disabled !== true;
+      row.helpOnly = row.helpOnly && b.helpOnly === true;
       if (row.reason !== reason) row.reason = "";
-    } else rows.push({ label: b.label, chords: [b.chord], live: b.disabled !== true, reason });
+    } else
+      rows.push({
+        label: b.label,
+        chords: [b.chord],
+        live: b.disabled !== true,
+        helpOnly: b.helpOnly === true,
+        reason,
+      });
   }
   return rows.map((r) => ({
     label: r.label,
     keys: r.chords.map((c) => chordKeys(c, mod)),
+    ...(r.helpOnly ? { helpOnly: true } : {}),
     ...(!r.live ? { disabled: true } : {}),
     ...(r.reason ? { disabledReason: r.reason } : {}),
   }));

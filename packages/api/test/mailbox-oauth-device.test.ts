@@ -4,6 +4,7 @@ import { selfHostRoutes } from "@trafficflow/api/self-host";
 import { mailboxes, mailboxCredentials, refreshTokens, sessions, type Db } from "@trafficflow/db";
 import { deviceCeremonyKey, mailboxOauthDeviceCeremonies } from "@trafficflow/db/cloud";
 import { MS_AUTHORIZE_SCOPES, DEVICE_CODE_GRANT_TYPE, type FetchLike } from "@trafficflow/core";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { ImapAdapter } from "@trafficflow/core/adapters/imap";
 import { generateToken, hashToken } from "@trafficflow/services";
 import { and, eq } from "drizzle-orm";
@@ -525,7 +526,7 @@ describe("cloud 0027 — GRANTED stores the mailbox, with its DOOR recorded", ()
     // The credential is the REFRESH token, sealed — never the access token, which expires in an
     // hour and is only for the probe.
     expect(cred!.secretEnc).not.toContain("REFRESH-TOKEN-1");
-    expect(await w.deps.keyProvider.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("REFRESH-TOKEN-1");
+    expect(await decryptMailboxCredential(w.deps.keyProvider, { ...cred!, transport: "imap" })).toBe("REFRESH-TOKEN-1");
   });
 
   it("the token request is the DEVICE grant, on the public client, with no secret", async () => {

@@ -15,6 +15,8 @@ import {
   accounts, changeLog, drafts, mailboxCredentials, mailboxes, messages, messageStates,
 } from "@trafficflow/db";
 import { ScheduleService } from "@trafficflow/services/mail";
+import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
+import { StaticKeyProvider } from "@trafficflow/core";
 import { HttpAdapter, OhmailEngine, draftsList } from "@ohmail/client-engine";
 import { createSidecar, type Sidecar } from "../src/engine.js";
 import { openLocalDb } from "../src/db.js";
@@ -993,11 +995,12 @@ describe("one install, two mailboxes", () => {
       .toBeDefined();
     expect((smtp!.meta as { host?: string }).host).toBe("smtp-a.invalid");
 
-    /* THE SECRET IS THE SAME CIPHERTEXT UNDER THE SAME KEY — copied, never decrypted. One mailbox,
-       one password; re-encrypting would put the plaintext in this process for nothing, and would
-       fail outright on an install whose key can no longer open its own row, turning a state that
-       must stay recoverable by re-entering the password into one that breaks a boot. */
-    expect(smtp!.secretEnc).toBe(imap!.secretEnc);
+    const keys = StaticKeyProvider.fromSecret(Buffer.alloc(32, 7), 1);
+    const incoming = await decryptMailboxCredential(keys, { ...imap!, transport: "imap" });
+    const outgoing = await decryptMailboxCredential(keys, { ...smtp!, transport: "smtp" });
+    expect(outgoing).toBe(incoming);
+    expect(smtp!.secretEnc).not.toBe(imap!.secretEnc);
+    await expect(decryptMailboxCredential(keys, { ...smtp!, secretEnc: imap!.secretEnc, transport: "smtp" })).rejects.toThrow();
     expect(smtp!.keyVersion).toBe(imap!.keyVersion);
 
     /* AND THE INCOMING ROW RECORDS THE SERVER IT WAS PROVED AGAINST, so the next launch dials from
@@ -1244,6 +1247,27 @@ describe("one install, two mailboxes", () => {
       .where(eq(mailboxCredentials.mailboxId, seedId))).find((c) => c.transport === "smtp");
     expect(settled, "an upgrade whose settings AGREE with the saved pair wrote no row").toBeDefined();
     expect((settled!.meta as { host?: string }).host).toBe("smtp-a.invalid");
+  });
+
+  it.each(["legacy", "bound"])("re-seals a %s seed credential when the upgrade records its incoming server", async (format) => {
+    const a = makeWorld(SEED_USER, HOST_A, []);
+    const { s, dataDir } = await boot([a]);
+    const seedId = s.world.mailboxId;
+    const keys = StaticKeyProvider.fromSecret(Buffer.alloc(32, 7), 1);
+    const binding = { accountId: s.world.accountId, mailboxId: seedId, transport: "imap" as const, meta: {} };
+    const prior = await keys.encrypt("mailbox-unreached-password", format === "bound" ? mailboxCredentialAssociatedData(binding) : undefined);
+    await s.db.update(mailboxCredentials).set({
+      secretEnc: prior.ciphertext, keyVersion: prior.keyVersion, meta: {},
+    }).where(and(eq(mailboxCredentials.mailboxId, seedId), eq(mailboxCredentials.transport, "imap")));
+    await s.stop();
+    const a2 = makeWorld(SEED_USER, HOST_A, []);
+    const { s: second } = await bootBare([a2], dataDir);
+    const [row] = await second.db.select().from(mailboxCredentials).where(and(
+      eq(mailboxCredentials.mailboxId, seedId), eq(mailboxCredentials.transport, "imap"),
+    ));
+    expect(await decryptMailboxCredential(keys, { ...row!, transport: "imap" })).toBe("mailbox-unreached-password");
+    expect(row!.meta).toMatchObject({ host: HOST_A });
+    await expect(decryptMailboxCredential(keys, { ...row!, ...binding })).rejects.toThrow();
   });
 
   /* ── THE SEND, AND WHOSE SERVER IT LEAVES BY ───────────────────────────────────────────── */

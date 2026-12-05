@@ -19,14 +19,15 @@ import { useMirrorReplacing } from "../engine/context.js";
  * so `j` and `k` walk a list that stays drawn, show nothing and read nothing. The letter is named in the address,
  * and so drawn over the list, only once its row is entered (Enter, a press).
  */
-import { awaitsReplyCopy } from "@ohmail/client-engine";
+import { organizingNoticeOf } from "./organizing-notice.js";
+import { arrivalMs, awaitsReplyCopy } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
-import { useState, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { CURSOR_HINT_MS, cursorPlacementText, useCursorPlacer, useKeyBindings } from "../keys/index.js";
 import { useZoneIs, useZoneNav } from "../keys/zone-nav.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
-import { nothingOrganizesOf, type NotOrganizingYet } from "../mail-state/mail-state.js";
+import type { NotOrganizingYet } from "../mail-state/mail-state.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
 import { readAfterVerb } from "../press/after-verb.js";
 import type { ListVerbs } from "../press/list-verbs.js";
@@ -44,9 +45,26 @@ import { useOpenAndCursor } from "./live-open.js";
 import { useOhboxVerbs } from "./live-verbs.js";
 import { useOhboxList } from "./ohbox-list.js";
 import { useReplyDone } from "../writing/reply-done.js";
+import type { ComposeLanding } from "../writing/send-landing.js";
 import type { OhboxListInput, OhboxListModel, TagMenuPoint } from "./types.js";
 
 export type { ListAnswer };
+
+export function newComposeRow(rows: EngineMessage[], pending: ComposeLanding | null): EngineMessage[] {
+  if (pending === null || pending === undefined) return rows;
+  if (!pending.message.local) return rows;
+  const earlier = rows.filter((m) => m.id !== pending.storedId);
+  const pressedAt = arrivalMs(pending.message) ?? 0;
+  const at = earlier.findIndex(
+    (m) => Math.max(arrivalMs(m) ?? 0, Date.parse(m.openReadAt ?? "") || 0) <= pressedAt,
+  );
+  earlier.splice(at === -1 ? earlier.length : at, 0, pending.message);
+  return earlier;
+}
+
+function useEarlierRows(rows: EngineMessage[], landing: ComposeLanding | null) {
+  return useMemo(() => newComposeRow(rows, landing), [rows, landing]);
+}
 
 /** What only the Ohbox's seat can read: the words, the document's nodes, and what other features answer there. */
 export interface OhboxLiveOwn {
@@ -189,6 +207,7 @@ export function useOhboxLive(
   args: PlaceLiveArgs,
   own: OhboxLiveOwn,
   initialSquare: string | null = null,
+  pendingCompose: ComposeLanding | null = null,
 ): OhboxLive {
   const engine = useEngine();
   const demo = useDemoMode();
@@ -198,10 +217,11 @@ export function useOhboxLive(
   const mirror = useOhboxMirror();
   const threads = useThreadFacts();
   const where = useOpenAndCursor(args, { onRowEntered: own.onRowEntered, row: own.anchors.row });
+  const previouslySeen = useEarlierRows(mirror.ohbox.previouslySeen, pendingCompose);
   const [absoluteTime, setAbsoluteTime] = useState(false);
   const flipTime = useStableCallback(() => setAbsoluteTime((v) => !v));
   const sentLabelOf = useSentLabel(own.t);
-  const notOrganizing = demo ? null : nothingOrganizesOf(facts);
+  const notOrganizing = demo ? null : organizingNoticeOf(facts);
   const { verbs, markSeen, readSetFor, markAllRead } = useOhboxVerbs({
     args,
     mirror,
@@ -226,14 +246,14 @@ export function useOhboxLive(
     ...(own.setupHref === undefined ? {} : { setupHref: own.setupHref }),
     resurfacedRows: mirror.resurfacedRows,
     newForYou: mirror.ohbox.newForYou,
-    previouslySeen: mirror.ohbox.previouslySeen,
+    previouslySeen,
     ...threads,
     absoluteTime,
     initialSquare,
     onToggleTime: flipTime,
     tags: mirror.tags,
     now,
-    selectedId: where.selectedId,
+    selectedId: where.selectedId === pendingCompose?.id ? pendingCompose.message.id : where.selectedId,
     lastActed: verbs.lastActed,
     onSelect: where.onSelect,
     onLandAfterVerb: where.onLandAfterVerb,
@@ -298,8 +318,6 @@ export function useOhboxLive(
     notOrganizing,
     sentLabelOf,
     /* Today's rule for the switch mark's end at the Ohbox, word for word. */
-    onScreen:
-      mail.settled ||
-      mirror.resurfacedRows.length + mirror.ohbox.newForYou.length + mirror.ohbox.previouslySeen.length > 0,
+    onScreen: mail.settled || model.shown.length > 0,
   };
 }

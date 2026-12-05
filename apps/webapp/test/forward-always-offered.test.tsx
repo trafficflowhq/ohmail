@@ -76,7 +76,7 @@ const DOORS: Array<[string, RegExp]> = [
   ["packages/app/src/reader/actions/LetterMenu.tsx", /<MenuItem icon="forward" onPress=\{answers\("forward"\)\}>/],
   [
     "packages/app/src/reader/actions/use-verbs.ts",
-    /if \(message === null\) return;\s*let action = asked;\s*if \(action === "reply" \|\| action === "reply_all" \|\| action === "forward"\) \{\s*const target = \(action === "forward" \? message : replyTo\) \?\? message;\s*if \(answer !== null\) \{\s*answer\(target\.id, action\);\s*return;\s*\}/,
+    /if \(message === null\) return;\s*if \(pendingReplyCopy && \(asked === "later" \|\| asked === "aside"\)\) return;\s*let action = asked;\s*if \(action === "reply" \|\| action === "reply_all" \|\| action === "forward"\) \{\s*const target = \(action === "forward" \? message : replyTo\) \?\? message;\s*if \(answer !== null\) \{\s*answer\(target\.id, action\);\s*return;\s*\}/,
   ],
   [
     "packages/app/src/reader/keys.ts",

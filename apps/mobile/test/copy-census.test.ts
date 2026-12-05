@@ -471,12 +471,7 @@ interface CensusResult {
  * about WHO OWNS THE FILE, not about the sentence.
  */
 const ASSEMBLED_EXCEPTIONS: Record<string, string> = {
-  "src/ui/UnsavedChanges.tsx":
-    "Two middots separating INDEPENDENT labels in one line — a count beside a show/hide toggle, "
-    + "and a server sentence beside a dismiss control. Neither is a sentence assembled out of "
-    + "parts: no language reorders a count and a button, and each side is a whole deck entry on "
-    + "its own. Named here rather than narrowed away, because tolerating a lone middot in the "
-    + "rule would also tolerate one that IS joining a sentence.",
+
 };
 
 const JOINING_PUNCTUATION = /^[\s]*[\p{P}\p{S}][\p{P}\p{S}\s]*$/u;

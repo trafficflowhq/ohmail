@@ -46,6 +46,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("a person first", () => {
+  it("can filter by a whole address that has never appeared in the book", async () => {
+    const world = await search([BEN], { store: page([]), side: people, searchBy: "people" });
+    const address = "unseen@notifications.example";
+    await press("From");
+    const input = screen.getByRole("textbox", { name: "Name or address" });
+    fireEvent.change(input, { target: { value: address } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+    expect(pages(world.asked).at(-1)?.opts.filters?.sender === address).toBe(true);
+  });
+
   it("from: typed and finished takes the person into the field, and the store is asked for their mail with no words", async () => {
     const world = await search([BEN, NADJA], { store: page([BEN]), side: people, searchBy: "people" });
     await type("from:ben ");

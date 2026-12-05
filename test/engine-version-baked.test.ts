@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /* Untyped module, read through one typed door rather than a second declaration file. */
-const bundler = (await import(new URL("../scripts/engine-bundle.mjs", import.meta.url).href)) as {
+const bundlerPath = "../scripts/engine-bundle.mjs";
+const bundler = (await import(bundlerPath)) as {
   ROOT: string; buildOptionsFor(root: string): { define?: Record<string, string> };
 };
 const { ROOT, buildOptionsFor } = bundler;

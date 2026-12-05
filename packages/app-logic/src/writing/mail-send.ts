@@ -52,7 +52,7 @@ import {
 import { durableRemove, durableSet, onLocalStorageChanged } from "../storage/durable.js";
 import { retiredSignOutStorageHeld } from "../storage/storage-owner.js";
 import {
-  allSendLocks, attachSendLockDraft, claimSendLock, holdOf, markSendLockUnverified, recordForEndedSend,
+  allSendLocks, attachSendLockDraft, claimSendLock, expireSendLock, holdOf, markSendLockUnverified, recordForEndedSend,
   releaseSendLock, resumeSendLock, SEND_LOCK_FORMAT, SEND_LOCK_TTL_MS, sendFingerprint, sendIdentity, sendSubject,
   sendSubjects, unverifiedSendIntents, writeBeforeOutbox, type Hold, type SendIntent, type SendLockOwed,
 } from "./send-lock.js";
@@ -105,6 +105,9 @@ const SENT_SEEN_MS = 400;
 export const SENT_LINE_MS = 2_000;
 /** A toast that also says where the Sent copy stands: two sentences to read. */
 export const SENT_COPY_TOAST_MS = 8_000;
+
+/** A send must leave its busy state even when the local outbox or a pre-send read never settles. */
+export const SEND_SETTLE_TIMEOUT_MS = 60_000;
 
 /** A delivered send whose Sent copy the person is told about: missing, or still owed for a reason the server gave. */
 export interface SentCopyNote {
@@ -559,10 +562,10 @@ export function sendUnsettledFromLastSession(
    */
   if (unverifiedSendIntents(lane, owner).some((i) => intentNamesLatched(i, latch))) return false;
 
-  /* The lane's records. This read sweeps aged records on EVERY lane, so it keeps whatever is still
-     owed an ending (see `SendLockOwed`): before the outbox is read, that is every record. */
+  /* An engine can hand off a late result before the composer processes it. Reading the hold must
+     leave the stored claim available to the pending settlement, including after the age limit. */
   const settled = standing.settled;
-  const rows = allSendLocks(Date.now(), standing.owed, owner)
+  const rows = allSendLocks(Date.now(), standing.owed, owner, { prune: false })
     // THIS MOUNT'S OWN PRESSES ARE NOT "FROM THE LAST SESSION", and leaving them in was the whole
     // of a measured regression: every record is written by a press, so a rule that reads them all
     // refuses the very resume the record exists for — 23 cases went red saying so, four of them
@@ -1897,6 +1900,12 @@ export function useMailSend(
    * where an intent is already out under a key. Cleared on any terminal outcome, from whichever path delivered it.
    */
   const locked = useRef(new Set<string>());
+  /** Timers that turn a send with no answer into a retryable item-level failure. */
+  const sendTimeouts = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => {
+    for (const timer of sendTimeouts.current.values()) clearTimeout(timer);
+    sendTimeouts.current.clear();
+  }, []);
   /**
    * LANES THE SERVER HAS ACCEPTED — and it is STICKY, which a review had to point out. The 202 is said ONCE, by the
    * request that reserved the send. Every retry after it presents the same key against a live reservation and is
@@ -2813,6 +2822,8 @@ export function useMailSend(
          consulted: it is a diagnostic (`attachSendLockDraft`) that can name the row the
          ADAPTER made for a press carrying none, which this surface never adopted. */
       true);
+      // Once the replay has cleared the dock, its expired claim can go. Other lanes may still be owed.
+      if (recordHeld === undefined) expireSendLock(res.key, sendLockOwed(engine), owner.current);
       return;
     }
     if (res.error?.code === "send_unverified") {
@@ -3085,7 +3096,7 @@ export function useMailSend(
       if (!live || !composerReady || scanning || (engine.drainsCompleted?.() ?? 0) === 0) return;
       scanning = true;
       try {
-        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current)) {
+        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current, { prune: false })) {
           if (record.lane !== COMPOSE_SEND_KEY || !record.beforeOutbox || ownKeys.current.has(record.key)) continue;
           await recoverComposePress(record.beforeOutbox.composer, async () => {
             if (!live) return;
@@ -3297,12 +3308,45 @@ export function useMailSend(
         },
       });
       // A first-save dependency already delays dispatch. Record the press before the tab can close.
-      const send = m.draftCreateKey !== undefined ? persist() : afterPaint().then(persist);
+      let send: ReturnType<typeof persist>;
+      try {
+        send = m.draftCreateKey !== undefined ? persist() : afterPaint().then(persist);
+      } catch (error) {
+        send = Promise.reject(error);
+      }
+      let timedOutThisAttempt = false;
+      const timeout = setTimeout(() => {
+        sendTimeouts.current.delete(key);
+        timedOutThisAttempt = true;
+        // The durable key remains claimed. The visible lock is released so Retry can resume it.
+        locked.current.delete(key);
+        const ended: SendState = { phase: "failed", code: "send_timeout" };
+        const held = sentFor.current.get(key) ?? { draftId: m.draftId ?? null, session: null };
+        const about = key !== COMPOSE_SEND_KEY || stillHolds(held);
+        const shown = shownNow(key) && about;
+        const line = !shown && noteEnding(
+          key, m, ended, undefined, key === COMPOSE_SEND_KEY ? held : undefined, handedOff.current.has(key),
+        );
+        outcomeRef.current?.(key, m, false, "failed", { ended, shown, ...(line ? { line } : {}) });
+        setPhase(key, ended);
+      }, SEND_SETTLE_TIMEOUT_MS);
+      sendTimeouts.current.set(key, timeout);
       const answered = send.then((res) => {
+          const timer = sendTimeouts.current.get(key);
+          if (timer === timeout) {
+            clearTimeout(timer);
+            sendTimeouts.current.delete(key);
+          }
           absorb(key, m, res);
           if (res.status === "queued" && res.undoUntil === undefined) arm();
         })
         .catch((err: unknown) => {
+          const timer = sendTimeouts.current.get(key);
+          if (timer === timeout) {
+            clearTimeout(timer);
+            sendTimeouts.current.delete(key);
+          }
+          if (timedOutThisAttempt) return;
           // `mutate` resolves rather than throws for every outcome it models; anything that
           // gets here is a bug in the engine, and swallowing it would leave the editor stuck
           // on "Sending…" with no way out.
@@ -3319,7 +3363,7 @@ export function useMailSend(
       void answered.then(() => pressing.current.delete(answered));
       return true;
     },
-    [engine, stateFor, setPhase, absorb, arm, sessionOf, bumpLine, endLaneOn],
+    [engine, stateFor, setPhase, absorb, arm, sessionOf, bumpLine, endLaneOn, stillHolds, shownNow, noteEnding],
   );
 
   const withdrawSend = useCallback(async (key: string) => {

@@ -55,9 +55,9 @@ describe("light: a lifted float with a hair ring", () => {
     expect(seg).toContain("const paint = segmentPaint(t.scheme, t.ringed);");
     expect(seg).toContain("backgroundColor: t.c[paint.track],");
     expect(seg).toContain('backgroundColor: on ? t.c[paint.selected] : "transparent",');
-    expect(seg).toContain('on ? t.lift("l1") : null,');
+    expect(seg).toContain('on && !settings ? t.lift("l1") : null,');
     // The ring is an overlay over the padding, not a border inside the basis.
-    expect(seg).toContain("{on && paint.ring ? (");
+    expect(seg).toContain("{on && paint.ring && !settings ? (");
     expect(seg).toContain("borderRadius: t.radius.pill, borderWidth: 1, borderColor: t.c.hair }}");
   });
 });

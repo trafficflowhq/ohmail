@@ -73,6 +73,11 @@ describe("the desktop mailbox-facts seam", () => {
       id: "mb-1",
       address: "someone@example.invalid",
       displayName: "Someone",
+      service: {
+        state: "catching_up",
+        since: new Date(Date.UTC(2026, 8, 2, 10, 44)).toISOString(),
+        until: null,
+      },
       status: "connected",
       errorCode: null,
       errorDetail: "MAILBOX_PLAINTEXT_REFUSED",
@@ -176,8 +181,9 @@ describe("the desktop mailbox-facts seam", () => {
     const undeclared = keys.filter((k) => !(k in wire) && !DERIVED_NOT_FORWARDED.includes(k));
     expect(undeclared, "extend this row when MailboxFacts grows a field").toEqual([]);
 
+    const { service, ...mailbox } = wire;
     const [got] = await readMailboxFactsVia(async () =>
-      new Response(JSON.stringify({ items: [wire] }), {
+      new Response(JSON.stringify({ items: [mailbox], service }), {
         status: 200, headers: { "content-type": "application/json" },
       }) as never);
 
@@ -198,6 +204,7 @@ describe("the desktop mailbox-facts seam", () => {
     expect(got!.junkFolder).toBe("INBOX/Junk");
     expect(got!.sentFolder).toBe("INBOX.Verzonden");
     expect(got!.displayName).toBe("Someone");
+    expect(got!.service).toEqual(service);
     expect(got!.organizeConsentedAt).toBe("2026-09-02T09:00:00.000Z");
     expect(got!.gapLetters).toBe(2);
     expect(got!.gapStrangers).toBe(3);
@@ -236,6 +243,7 @@ describe("the desktop mailbox-facts seam", () => {
     expect("initialImportCompletedAt" in (got as object)).toBe(false);
     expect("pendingMoves" in (got as object)).toBe(false);
     expect("displayName" in (got as object)).toBe(false);
+    expect("service" in (got as object)).toBe(false);
   });
 
   /**

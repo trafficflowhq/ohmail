@@ -251,7 +251,7 @@ describe("refusals are the server's sentence, never a client copy of it", () => 
     };
     const { planTrial, planStartTrial, ...rest } = messages.join;
     const trial = messages.accessLock.neverStartedLead;
-    expect(trial).toMatch(/^14 days free, no card\./);
+    expect(trial).toMatch(/^Start free for 14 days\. No card is needed\./);
     const duration = trial.match(/\b(\d+)[ -]days?\b/i)?.[1];
     expect(duration).toBeDefined();
     // The same two keys own the plan step's two headings, card note, and start button.
@@ -261,6 +261,7 @@ describe("refusals are the server's sentence, never a client copy of it", () => 
     expect(planTrial).toContain("payment {No card}");
     expect(planStartTrial).toMatch(/\b14[ -]days?\b/);
     expect(planStartTrial!.match(/\d+/g)).toEqual([duration]);
+    expect(trial).toContain("Nothing is charged automatically.");
     const copy = Object.values(rest).join(" ");
     expect(copy.length, "the join namespace is empty — then this guards nothing")
       .toBeGreaterThan(400);

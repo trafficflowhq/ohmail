@@ -62,7 +62,7 @@
     "toastResurfaceDone": "Erledigt — unter „Gesehen“ abgelegt, {when}",
     "refusedOrganized": "Nichts geändert — {name} organisiert dieses Postfach, deshalb werden Stapel und Rückkehr dort gesetzt.",
     "refusedOrganizedUnknown": "Nichts geändert — Stapel und Rückkehr werden dort gesetzt, wo die Installation läuft, die dieses Postfach organisiert.",
-    "refusedNobody": "Nichts geändert: Niemand organisiert dieses Postfach. Unter Einstellungen → Postfächer gibt es den Button, um es hier zu organisieren.",
+    "refusedNobody": "Nichts geändert: Niemand organisiert dieses Postfach. Einstellungen → Postfächer → Einrichtung starten organisiert es hier.",
     "pressQueuedOrganized": "Für {name} vorgemerkt — passiert beim nächsten Durchgang.",
     "pressQueuedOrganizedUnknown": "Für den Organizer vorgemerkt — passiert beim nächsten Durchgang.",
     "pressStillRunning": "Das läuft noch — ohmail sagt Bescheid, wenn es erledigt ist.",
@@ -165,7 +165,7 @@
     "toastBulkMovedPlain": "{count} · {place}",
     "sentNote": "Deine zuletzt gesendeten Mails stehen oben mit drin. Ältere gesendete Mails bleiben auf deinem Server, du findest sie über die Suche.",
     "whyRefused": {
-      "nobody": "Niemand organisiert dieses Postfach, also wird eine Änderung von hier nicht ausgeführt. Unter Einstellungen → Postfächer gibt es den Button, um es hier zu organisieren.",
+      "nobody": "Niemand organisiert dieses Postfach, also wird eine Änderung von hier nicht ausgeführt. Einstellungen → Postfächer → Einrichtung starten organisiert es hier.",
       "starting": "Das Organisieren beginnt hier beim nächsten Durchgang — innerhalb einer Minute. Danach lassen sich Änderungen machen.",
       "outdated": "{name} organisiert dieses Postfach, und seine ohmail-Version nimmt diese Änderung von hier nicht an. Mach sie dort, oder aktualisiere ohmail darauf.",
       "outdatedUnknown": "Die Installation, die dieses Postfach organisiert, nimmt diese Änderung von hier nicht an. Mach sie dort, oder aktualisiere ohmail darauf.",

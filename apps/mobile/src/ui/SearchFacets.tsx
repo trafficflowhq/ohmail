@@ -3,7 +3,7 @@ import { ScrollView, TextInput, View } from "react-native";
 import { civilDay, dayBounds, DATE_WINDOWS, datesOf, dateWindowOf } from "@ohmail/app-logic/search/dates";
 import { useSearchPlaceInventory } from "@ohmail/app-logic/search/place-inventory";
 import { peopleFor } from "@ohmail/app-logic/search/people";
-import { shortCivilDateStamp } from "@ohmail/client-engine";
+import { shortCivilDateStamp } from "@ohmail/app-logic/search";
 import { Copy } from "../copy";
 import { addressShaped } from "../state/live";
 import type { SearchFilters, SearchOrder } from "../state/search-facets";

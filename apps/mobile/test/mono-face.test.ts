@@ -16,11 +16,8 @@
  *    mobile twin of `packages/tokens/test/faces-paper-purity.test.ts`.
  *  · **THE SCOPE LAW.** Device pin beats the account; the account beats nothing; nothing is
  *    paper. `resolveFace` is the whole of it.
- *  · **NO DETECTION ARM.** The web defaults a Linux DESKTOP to mono (plan §12, Option B).
- *    A phone gets no such default, and the scan below keeps one from arriving quietly: every
- *    Android phone reports a Linux kernel, so the web's arm ported here would flip the whole
- *    Android install to a tiling desktop face nobody asked for. Stated as the judgment it is in
- *    `src/theme/face.ts`.
+ *  · **NO DETECTION ARM.** Mono is opt-in on every platform. A phone keeps the same paper
+ *    default as the web and desktop, and the scan below keeps the no-detection contract explicit.
  *
  * MUTATIONS RUN AND RESTORED (each named at its own test):
  *  · `paletteOf` ignoring its `face` argument → the swap tests go red;

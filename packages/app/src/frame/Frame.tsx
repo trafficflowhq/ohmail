@@ -66,6 +66,7 @@ import {
 } from "./product.js";
 import { calendarDraftHomeOf, routeSpot, useKeptReader, useRouteMemory } from "./route-memory.js";
 import { fragmentOf } from "./route.js";
+import { CalendarFileChooser, useCalendarFileOpen } from "./calendar-file-open.js";
 import { HOME, noticePlaceAt, useFrameAddress } from "./frame-address.js";
 import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
@@ -111,11 +112,13 @@ function useCommands(
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);
       }
-      host.device.address.write(
-        fragment,
-        how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
-        how?.history,
-      );
+      if (fragment !== host.device.address.read()) {
+        host.device.address.write(
+          fragment,
+          how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
+          how?.history,
+        );
+      }
       setRailOpen(false);
       setOver(null);
     },
@@ -175,7 +178,8 @@ function useCommands(
         }
         const open = eventRefString(ref);
         if (isCalendarPlace(here.place)) {
-          host.device.address.write(fragmentOf({ ...here, open }), "push");
+          const fragment = fragmentOf({ ...here, open });
+          if (fragment !== host.device.address.read()) host.device.address.write(fragment, "push");
           return;
         }
         const there = memory.current.lastCalendar ?? calendarHome(layout.current);
@@ -260,6 +264,8 @@ function FrameBody({ host }: { host: FrameHost }) {
     inner.entered,
     slot.report,
   );
+  const calendarText = useText("calendar");
+  const file = useCalendarFileOpen(host, calendarPort, commands, inner.calendarDraftSeed, slot, calendarText);
   const api: FrameApi = useMemo(
     () => ({ host, route, plan, commands, report: slot.report, over, product, previousProduct }),
     [host, route, plan, commands, slot.report, over, product, previousProduct],
@@ -307,6 +313,7 @@ function FrameBody({ host }: { host: FrameHost }) {
 
   return (
     <FrameContext.Provider value={context}>
+      {file.events && <CalendarFileChooser events={file.events} cancel={file.cancel} choose={file.choose} />}
       {calendarPort !== NONE && calendarPort?.subscribeLateRefusals && (
         <CalendarWriteReports port={calendarPort} slot={slot} />
       )}

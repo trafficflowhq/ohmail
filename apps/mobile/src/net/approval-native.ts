@@ -5,6 +5,8 @@ import { challengeOf } from "../switch/digest";
 import { APP } from "../variant-native";
 import type { ApprovalBrowserExit, BrowserApprovalDeps } from "./approval";
 
+const APPROVAL_LAUNCH_COOKIE = "ohmail_approval_launch";
+
 interface SelfHostApprovalBrowser {
   openSelfHostApproval(url: string, cookie: string): Promise<ApprovalBrowserExit>;
   closeSelfHostApproval(): Promise<void>;
@@ -23,7 +25,7 @@ export function approvalBrowser(selfHosted: boolean): Pick<BrowserApprovalDeps, 
           abort();
         };
         signal.addEventListener("abort", abort, { once: true });
-        const cookie = `ohmail_approval_launch=${launch}; Path=/approve; Secure; HttpOnly; SameSite=Strict`;
+        const cookie = `${APPROVAL_LAUNCH_COOKIE}=${launch}; Path=/approve; Secure; HttpOnly; SameSite=Strict`;
         void browser.openSelfHostApproval(url, cookie).then(onClosed, () => onClosed("failed"));
         return true;
       }

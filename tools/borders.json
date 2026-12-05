@@ -6,7 +6,8 @@
     "core": { "imports": ["wire"] },
     "mail-io": { "imports": ["core", "db-mail", "db", "wire"] },
     "organizer": { "imports": ["mail-io", "core", "db-mail", "db", "wire", "cal-core", "cal-providers"] },
-    "client-engine": { "imports": ["wire", "core", "cal-core"] },
+    "imap-admission-policy": { "imports": [] },
+    "client-engine": { "imports": ["wire", "core", "cal-core", "imap-admission-policy"] },
     "app-logic": { "imports": ["client-engine", "wire", "core", "cal-core"] },
     "app": {
       "imports": ["ui", "tokens", "app-logic", "letter-body", "wire"],
@@ -15,7 +16,7 @@
     "letter-body": { "imports": ["client-engine", "core", "app-logic", "ui", "tokens", "wire"] },
     "cal-core": { "imports": ["wire", "core"] },
     "cal-providers": { "imports": ["cal-core", "wire", "core"] },
-    "db": { "imports": ["db-mail", "wire"] },
+    "db": { "imports": ["db-mail", "wire", "imap-admission-policy"] },
     "db-mail": { "imports": ["wire"] },
     "services": { "imports": ["core", "mail-io", "db", "db-mail", "wire", "cal-core", "cal-providers"] },
     "api": { "imports": ["services", "core", "mail-io", "db", "db-mail", "wire", "cal-core"] },

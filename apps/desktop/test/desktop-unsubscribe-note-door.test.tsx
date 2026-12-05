@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { within } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -123,9 +123,9 @@ async function screenerDetails(status: EngineStatus, locale: Locale): Promise<HT
   root = createRoot(el);
   await act(async () => {
     root!.render(
-      <IntlProvider locale={locale} messages={CATALOGUES[locale] as never} timeZone="UTC">
+      <DesktopTestLocale locale={locale} messages={CATALOGUES[locale] as never} timeZone="UTC">
         <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
-      </IntlProvider>,
+      </DesktopTestLocale>,
     );
   });
   const words = CATALOGUES[locale].settings;

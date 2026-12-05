@@ -58,6 +58,8 @@ export interface MenuProps {
   up?: boolean;
   /** Open above this element while keeping the trigger's horizontal alignment and focus. */
   upFrom?: Element;
+  /** Open below the whole toolbar while keeping the trigger’s horizontal alignment. */
+  belowFrom?: Element;
   right?: boolean;
   wide?: boolean;
   /** Fit an ask to its contents within the available viewport. */
@@ -280,7 +282,7 @@ export function Menu(props: MenuProps) {
 }
 
 function useMenuPosition(
-  { open, portal, avoidReport, anchor, up, upFrom, right, fit, closeWhenFull }: MenuProps,
+  { open, portal, avoidReport, anchor, up, upFrom, belowFrom, right, fit, closeWhenFull }: MenuProps,
   box: RefObject<HTMLDivElement | null>,
   closeBar: RefObject<HTMLDivElement | null>,
   setFull: (full: boolean) => void,
@@ -322,7 +324,7 @@ function useMenuPosition(
               left: r.left - room.left,
               top: (upFrom ? cssRect(upFrom).top : r.top) - room.top,
               right: r.right - room.left,
-              bottom: r.bottom - room.top,
+              bottom: (belowFrom ? cssRect(belowFrom).bottom : r.bottom) - room.top,
             };
       if (!at) return;
       const width = el.offsetWidth;
@@ -340,6 +342,7 @@ function useMenuPosition(
     observer?.observe(el);
     observer?.observe(stage);
     if (report) observer?.observe(report);
+    if (belowFrom) observer?.observe(belowFrom);
     if (upFrom) observer?.observe(upFrom);
     const window = el.ownerDocument.defaultView;
     window?.addEventListener("resize", position);
@@ -347,5 +350,21 @@ function useMenuPosition(
       observer?.disconnect();
       window?.removeEventListener("resize", position);
     };
-  }, [open, portal, avoidReport, x, y, from, up, upFrom, right, fit, closeWhenFull, box, closeBar, setFull]);
+  }, [
+    open,
+    portal,
+    avoidReport,
+    x,
+    y,
+    from,
+    up,
+    upFrom,
+    belowFrom,
+    right,
+    fit,
+    closeWhenFull,
+    box,
+    closeBar,
+    setFull,
+  ]);
 }

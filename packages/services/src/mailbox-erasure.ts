@@ -32,6 +32,7 @@ export async function lockRetainedMailboxCopies(
   const key = mailboxAddressKey(input.address);
   const matchesAddress = (row: { address: string }) => mailboxAddressKey(row.address) === key;
   const fields = { id: mailboxes.id, address: mailboxes.address };
+  // scoped-by: scope above requires mailboxes.accountId to match the requesting account.
   const candidates = await tx.select(fields).from(mailboxes).where(scope);
   const ids = candidates.filter(matchesAddress).map((row) => row.id);
   if (ids.length === 0) return [];

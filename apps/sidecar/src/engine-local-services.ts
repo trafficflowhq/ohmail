@@ -27,6 +27,7 @@ import { releaseMailboxClaim } from "@ohmail/organizer/lease";
 import type { OrganizerKind } from "@trafficflow/core/adapters/organizer-lease";
 import type { LocalAi } from "./ai-provider.js";
 import type { Diagnostic } from "./log.js";
+import { localFolderOps } from "./local-folder-ops.js";
 
 /**
  * The key provider for an install with no durable key: it refuses instead of encrypting.
@@ -245,6 +246,7 @@ export function localServices(
 ): ApiServices {
   const classifier = ai?.classifier();
   const drafter = ai?.drafter();
+  const folderOps = localFolderOps();
   return {
     sync: syncService,
     /**
@@ -373,5 +375,6 @@ export function localServices(
     // A scheduled letter's files stay in this install's own store, plain, until it goes (mail 0179).
     scheduledFiles: SCHEDULED_FILES_PLAIN,
     workflows: workflowsService,
+    ...(folderOps === undefined ? {} : { folderOps }),
   };
 }

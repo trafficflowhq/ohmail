@@ -16,7 +16,7 @@ import { MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { fireEvent, screen } from "@testing-library/react";
 import en from "../messages/en.json";
-import { act } from "./_draft-shell.js";
+import { act, message, waitFor } from "./_draft-shell.js";
 import { mountWriting, openSignature, rounds, unmountWritings } from "./_write-1-writing.js";
 
 /**
@@ -222,6 +222,38 @@ describe("SignatureBlock — a distinct, removable, editable block", () => {
   });
 });
 
+describe("a signature accompanies the words of a send", () => {
+  it("the compose press needs content before it adds the signature", async () => {
+    const recipient = message("m1").from!.address;
+    const w = await mountWriting({ scope: "compose-signature", signatures: { mb1: "Best regards" } });
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, to: recipient, subject: "Friday", body: "" }));
+    await act(async () => w.now().sendCompose());
+    await rounds(4);
+    expect(w.sent.filter((mutation) => mutation.kind === "mail_send")).toEqual([]);
+
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, body: "See you Friday." }));
+    await act(async () => w.now().sendCompose());
+    await waitFor(() => w.sent.some((mutation) => mutation.kind === "mail_send"), "letter reaches the send path");
+    expect(w.sent.filter((mutation) => mutation.kind === "mail_send")).toEqual([
+      expect.objectContaining({ body: "See you Friday.\n\nBest regards" }),
+    ]);
+  });
+
+  it("the reply press needs content before it adds the signature", async () => {
+    const w = await mountWriting({
+      scope: "reply-signature",
+      messages: [message("m1")],
+      hash: "#/ohbox",
+      signatures: { mb1: "Best regards" },
+    });
+    await act(async () => w.now().openReply("m1"));
+    expect(w.replyTo()).toBe("m1");
+    await act(async () => w.now().sendReply("m1"));
+    await rounds(4);
+    expect(w.sent.filter((mutation) => mutation.kind === "mail_send")).toEqual([]);
+  });
+});
+
 /* ══ the send paths go through the pair — the ship-what-is-shown guard ═════════════════════ */
 
 const shellSrc = (): string => {
@@ -245,9 +277,13 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     // over. Pinned in the call because a send that dropped it would ship the escaped text where
     // the block rendered a document, which is the torn mix wearing the other shape's clothes.
     // The send's options (the hand-off) follow the sealed mutation and never wrap it.
-    expect(src).toContain(
-      "mailSend.send(withWhen(withSignature(plan.mutation, sigText, sigHtml)),",
-    );
+    const compose = src.slice(src.indexOf("const sendCompose ="));
+    const hasContent = "if (sendNeedsContent(plan.mutation)) return;";
+    const seal = "const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));";
+    expect(compose).toContain(hasContent);
+    expect(compose).toContain(seal);
+    expect(compose.indexOf(hasContent)).toBeLessThan(compose.indexOf(seal));
+    expect(compose).toContain("mailSend.send(composePressed, pressOpts)");
     // The fresh-send branch is GONE by ruling: after an unverified send nothing may re-send under
     // a new key, so that second sealed call site no longer exists. Its absence is the assertion.
     expect(
@@ -256,8 +292,10 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
         + "already have gone",
     ).not.toContain("withSignature(fresh, sigText)");
     // The reply arm: seal wraps the mutation literal; the forward arm seals the same text.
-    expect(src).toContain("mailSend.send(withSignature({");
-    expect(src).toContain("withSignature(forwardSend(parent, {");
+    expect(src).toMatch(/const replyPressed = withSignature<MailSendMutation>\(\s*\{/);
+    expect(src).toMatch(/mailSend\.send\(\s*replyPressed,\s*withDone\(/);
+    expect(src).toMatch(/const fwdPressed = withLaneRow\(\s*fwdRow,\s*fwdBase,\s*withSignature\(\s*forwardSend\(parent, \{/);
+    expect(src).toMatch(/mailSend\.send\(\s*fwdPressed,\s*withDone\(/);
     // Both derive through effectiveSignature over the server-confirmed map. Counted on the
     // exact name so `effectiveSignatureHtml` cannot pad the total — they are two derivations
     // and each is asserted on its own.
@@ -278,8 +316,10 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     // not hold) is the fix; pinned as the exact expression so a reorder is caught immediately.
     const src = shellSrc();
     expect(src).toContain(
-      "const sig = autosave.draftId === d.id ? compose.sig : readReplyMeta(`draft:${d.id}`, scope).sig;",
+      'const live = d.status === "draft" && autosave.rowNow() === d.id ? composeRef.current : undefined;',
     );
+    expect(src).toContain('const meta = d.status === "draft" && !live ? readReplyMeta(`draft:${d.id}`, scope) : {};');
+    expect(src).toContain("const sig = live?.sig ?? meta.sig;");
   });
 
   it("reopening an autosaved draft reads the block state by the ROW's id — the reload-proof handle", () => {
@@ -287,8 +327,9 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     // reload) and a content key (a rich draft's local text and server-derived text
     // legitimately differ). The meta lane `draft:<rowId>` is the one handle that survives.
     const src = shellSrc();
-    expect(src).toContain("readReplyMeta(`draft:${d.id}`, scope).sig");
-    expect(src, "the sync effect that mirrors the block state to the row's lane is gone")
-      .toContain("writeReplyMeta(\n      `draft:${autosave.draftId}`,");
+    expect(src).toMatch(/const meta = d\.status === "draft" && !live \? readReplyMeta\(`draft:\$\{d\.id\}`, scope\) : \{\};\s*const sig = live\?\.sig \?\? meta\.sig;/);
+    expect(src, "the sync effect that mirrors the block state to the row's lane is gone").toMatch(
+      /const lane = `draft:\$\{autosave\.draftId\}`;\s*const \{ forwardSources, recovery, recipientText \} = readReplyMeta\(lane, scope\);\s*writeReplyMeta\(\s*lane,\s*\{ sig: sig\?\.kind !== "following" \? sig : undefined,/,
+    );
   });
 });

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import messages from "../../webapp/messages/en.json";
@@ -175,7 +176,10 @@ async function render(): Promise<HTMLElement> {
       h(
         IntlProvider,
         { locale: "en", messages: messages as never, timeZone: "UTC" },
-        h(ThemeProvider, { storageKey: "ohmail.theme" }, h(ToastHost, null, h(DesktopGate, null))),
+        h(TextProvider, {
+          locale: "en", messages, timeZone: "UTC",
+          children: h(ThemeProvider, { storageKey: "ohmail.theme" }, h(ToastHost, null, h(DesktopGate, null))),
+        }),
       ),
     );
   });

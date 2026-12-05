@@ -2,19 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
 import deMessages from "../messages/de.json";
 import { ApiError, type MailboxDTO, type SubscriptionStatus } from "../app/api-client";
+import { addressField, openSettingsConnect, secretField, serverField as server } from "./fixtures/settings-connect";
 import { within } from "@testing-library/react";
-import { MailGround, mailSettings, mailStages, NO_PANE_PARTS } from "@ohmail/app/mail";
-import type { ConsentWire, FirstRunWire, HostContract } from "@ohmail/app/host";
-import { ThemeProvider, ToastHost } from "@ohmail/ui";
-import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
-import { fakeAddress } from "../../../packages/app/test/support/fake-window.js";
-import { fakeMail } from "../../../packages/app/test/reader/support/mail.js";
-import { fakePane, ok } from "../../../packages/app/test/mailboxes/pane/support.js";
-import { MailFrame } from "../app/shell/browser-mail";
 import { personalAt } from "../../../test/support/fixture-credentials.js";
 
 /**
@@ -28,7 +20,6 @@ import { personalAt } from "../../../test/support/fixture-credentials.js";
 
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const h = React.createElement;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 
 const copy = messages.mailboxes as unknown as Record<string, string>;
@@ -122,59 +113,11 @@ function press(el: HTMLElement, prefix: string): HTMLElement {
 }
 
 async function openConnect(locale: "en" | "de" = "en"): Promise<HTMLDivElement> {
-  const [{ WEB_MAIL_PARTS }, { webConnectWire }] = await Promise.all([
-    import("../app/(product)/mailbox/mail-parts"),
-    import("../app/(product)/mailbox/connect-wire"),
-  ]);
-  const account = "connect-fixture";
-  const settings = mailSettings({ ...NO_PANE_PARTS, mailboxes: WEB_MAIL_PARTS.paneParts.mailboxes });
-  const steps = mailStages(WEB_MAIL_PARTS.stageParts);
-  const allow = ok({ emailVerified: true, access: null });
-  const { wire } = fakePane({ list: [ok([])], allowance: [allow] });
-  const connect = webConnectWire({ owner: () => account, returned: "page" });
-  const firstRun = {
-    ai: "unset", probe: connect.probe, connect: connect.connect,
-    organize: async () => "stored", complete: async () => {}, setAiEnabled: async () => {},
-    probeReason: () => null, probeMessage: () => null,
-  } as unknown as FirstRunWire;
-  const consent = { state: async () => ({
-    seedConfirmedAt: "2026-11-01T00:00:00.000Z",
-    dormancyDays: 60, blockRemoteImagesAt: null, loadTrackingPixelsAt: null,
-    onboardingCompletedAt: "2026-11-02T00:00:00.000Z", screeningBaselineAt: null,
-  }) } as unknown as ConsentWire;
-  const engine = Object.assign(fakeMail([]).engine, { storeCoverage: () => ({ state: "unknown" as const }) });
-  const { host: testHost } = fakeHost({
-    engine, service: "managed", scope: account, account, above: MailGround,
-    address: fakeAddress("#/settings/mailboxes"), places: { settings }, stages: steps,
-    features: { mailboxes: { name: "mailboxes", render: () => null } },
-    mailboxes: async () => [], wires: { mailboxes: wire, connect, firstRun, consent },
-  });
-  const frame: HostContract = {
-    ...testHost, capabilities: { ...testHost.capabilities, firstRunDoor: "cloud", mailboxes: "here" },
-  };
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  const words = locale === "de" ? deMessages : messages;
-  await act(async () => {
-    root!.render(h(NextIntlClientProvider, {
-      locale, messages: words, timeZone: "UTC",
-      children: h(ThemeProvider, { children: h(ToastHost, { children: h(MailFrame, { host: frame }) }) }),
-    }));
-  });
-  await settle();
-  const mailboxes = within(host).getByRole("region", { name: words.settings.mailboxes });
-  await click(within(mailboxes).getByRole("button", { name: words.mailboxes.connect }));
-  return within(host).getByRole<HTMLDivElement>("dialog");
+  return openSettingsConnect(host, root, locale);
 }
-
-const addressField = (el: HTMLElement) => within(el).queryByRole<HTMLInputElement>("textbox", {
-  name: (name) => [messages.onboarding.address, deMessages.onboarding.address].includes(name),
-});
-const server = (el: HTMLElement, kind: "imap" | "smtp") => within(el).queryByRole<HTMLInputElement>("textbox", {
-  name: (name) => name.toLowerCase().includes(kind),
-});
-const secretField = (el: HTMLElement) => within(el).queryByLabelText<HTMLInputElement>(/password|passwort/i);
 
 /** The connect form on the generic entry, with every field it asks for typed. */
 async function typedForm(locale: "en" | "de" = "en"): Promise<HTMLDivElement> {

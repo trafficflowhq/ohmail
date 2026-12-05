@@ -10,6 +10,8 @@ export interface InvitationCardProps {
   title: string;
   /** The time in full, and the time it replaced, struck before it. */
   when: string;
+  compactWhen?: string;
+  compactNote?: string;
   was?: string;
   /** The place, who it is from: a quiet line each. */
   lines?: readonly string[];
@@ -21,6 +23,9 @@ export interface InvitationCardProps {
   goes?: ReactNode;
   /** The way to the event on the calendar, as a word. */
   show?: { label: string; onPress?: () => void };
+  /** A one-line summary placed above a long letter. It keeps the same answer controls as the full card. */
+  compact?: boolean;
+  date?: { month: string; day: string };
 }
 
 /**
@@ -31,13 +36,60 @@ export function InvitationCard({
   kind,
   title,
   when,
+  compactWhen,
+  compactNote,
   was,
   lines,
   around,
   answers,
   goes,
   show,
+  compact = false,
+  date,
 }: InvitationCardProps) {
+  if (compact) {
+    return (
+      <div className="oh-invcard oh-invcard-compact" role="group" aria-label={kind}>
+        {date ? (
+          <span className="oh-invcard-date" aria-hidden="true">
+            <small className="oh-invcard-month">{date.month}</small>
+            <b className="oh-invcard-day">{date.day}</b>
+          </span>
+        ) : null}
+        <span className="oh-invcard-compact-main">
+          <span className="oh-invcard-heading">
+            <b className="oh-text oh-display oh-invcard-title" title={title}>
+              {title}
+            </b>
+            {compactNote && (
+              <span className="oh-invcard-note" title={compactNote}>
+                {compactNote}
+              </span>
+            )}
+            {around?.[0] ? (
+              <span className="oh-tag oh-invcard-tag" title={around[0].text}>
+                {around[0].tag}
+              </span>
+            ) : null}
+          </span>
+          {when && (
+            <span className="oh-text oh-invcard-when" title={when}>
+              <span className="oh-vh">{when}</span>
+              <span aria-hidden="true" className="oh-invcard-full-when">
+                {when}
+              </span>
+              {compactWhen && (
+                <span aria-hidden="true" className="oh-invcard-short-when">
+                  {compactWhen}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+        {answers ? <div className="oh-invcard-compact-action">{answers}</div> : null}
+      </div>
+    );
+  }
   return (
     <div className="oh-invcard">
       <p className="oh-text oh-invcard-kind">{kind}</p>

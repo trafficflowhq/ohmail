@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageSwitch } from "../src/language-switch.js";
+import { LanguageSwitch } from "../src/text/language-switch.js";
 import { TextProvider } from "../src/text/index.js";
 import type { HostLanguage } from "../src/host/device.js";
 

@@ -64,12 +64,16 @@ export type MenuCommand = (typeof MENU_COMMANDS)[number] | SettingsMenuRoute;
  */
 export const MAILTO_EVENT = "link:mailto";
 
+/** The shell's bounded text handoff for an .ics activation. */
+export const CALENDAR_FILE_EVENT = "calendar:file";
+
 /** The commands the shell registers for this file. Named once so a typo is one place. */
 const NOTIFY_COMMAND = "notify";
 const ALERTS_COMMAND = "alerts_set";
 const BADGE_COMMAND = "set_badge";
 const OPEN_COMMAND = "open_link";
 const MAILTO_CLAIM_COMMAND = "mailto_claim";
+const CALENDAR_FILE_CLAIM_COMMAND = "calendar_file_claim";
 const DEFAULT_MAIL_STATUS_COMMAND = "default_mail_status";
 const DEFAULT_MAIL_REQUEST_COMMAND = "default_mail_request";
 const UI_VITALS_COMMAND = "ui_vitals";
@@ -541,6 +545,24 @@ export async function setBadge(unread: number): Promise<void> {
  */
 export async function onMailto(poke: () => void): Promise<void> {
   await listen(MAILTO_EVENT, () => true, () => poke());
+}
+
+function calendarFileOfPayload(payload: unknown): string | null {
+  const text = (payload as { payload?: { text?: unknown } } | null)?.payload?.text;
+  return typeof text === "string" ? text : null;
+}
+
+/** Run when the shell has handed this window the contents of an opened calendar file. */
+export async function onCalendarFile(run: (text: string) => void): Promise<void> {
+  await listen(CALENDAR_FILE_EVENT, calendarFileOfPayload, run);
+}
+
+/** Claim the text held for a cold launch, once. */
+export async function claimCalendarFile(): Promise<string | null> {
+  const shell = internals();
+  if (!shell) return null;
+  const text = await shell.invoke(CALENDAR_FILE_CLAIM_COMMAND);
+  return typeof text === "string" ? text : null;
 }
 
 /**

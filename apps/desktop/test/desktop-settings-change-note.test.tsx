@@ -7,6 +7,7 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { DesktopGate } from "../src/DesktopGate.js";
 import { CLOUD_URL } from "../src/doors.js";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 
@@ -97,7 +98,10 @@ async function mount(node: React.ReactElement): Promise<void> {
   document.body.append(hostEl);
   root = createRoot(hostEl);
   await act(async () => {
-    root!.render(h(IntlProvider, { locale: "en", messages: en as never, timeZone: "UTC", children: node }));
+    root!.render(h(IntlProvider, {
+      locale: "en", messages: en as never, timeZone: "UTC",
+      children: h(TextProvider, { locale: "en", messages: en, timeZone: "UTC", children: node }),
+    }));
   });
   await settle();
 }

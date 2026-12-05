@@ -9,7 +9,7 @@
  * `shoot.mjs` serves it on a local port for as long as it runs.
  */
 import { build } from "esbuild";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -18,12 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../../../..");
 const argOut = process.argv.indexOf("--out");
 const out = resolve(repo, argOut >= 0 ? process.argv[argOut + 1] : "build/send-frames");
-const useIntl = resolve(repo, "apps/desktop/node_modules/use-intl");
-const requireFromDesktop = createRequire(resolve(repo, "apps/desktop/package.json"));
-if (!existsSync(useIntl)) {
-  console.error(`build-harness: ${useIntl} is absent: install the workspace's dependencies first`);
-  process.exit(2);
-}
+const requireFromRoot = createRequire(resolve(repo, "package.json"));
 mkdirSync(out, { recursive: true });
 
 await build({
@@ -37,9 +32,9 @@ await build({
   outfile: resolve(out, "harness.js"),
   alias: {
     "next-intl": resolve(here, "../editor-feel/intl-shim.mjs"),
-    "use-intl": useIntl,
-    "use-intl/core": requireFromDesktop.resolve("use-intl/core"),
-    // One React for the whole page: use-intl is the desktop install's and would bring that install's copy.
+    "use-intl": requireFromRoot.resolve("use-intl"),
+    "use-intl/core": requireFromRoot.resolve("use-intl/core"),
+    // The shell and its catalogue share the React from the root install.
     react: resolve(repo, "node_modules/react"),
     "react-dom": resolve(repo, "node_modules/react-dom"),
   },

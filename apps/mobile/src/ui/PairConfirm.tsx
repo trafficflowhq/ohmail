@@ -35,7 +35,6 @@ export function PairConfirm({
   const onboardingButton = useOnboardingButton();
   return (
     <OnboardingPage
-      showUnsaved
       back={back}
       actions={
         <>

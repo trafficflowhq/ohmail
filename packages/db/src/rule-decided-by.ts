@@ -14,24 +14,24 @@ export interface ActRuleFacts {
   destination: string;
   provenance: string;
   personDecidedAt: Date | null;
+  byOhmail?: boolean | null;
 }
 
 /** Sender lists are bounded per statement, well under either store's parameter ceiling. */
 const SENDERS_PER_READ = 500;
 
 /**
- * WHICH OF THESE RULES THE ACT ON SUGGESTIONS WROTE — the Rules pane's "Decided for you by ohmail".
- * A promoted sender rule no person stamped (`person_decided_at` NULL), whose sender has a decision
- * from the act INTO THIS RULE'S DESTINATION and none from anybody else. The column alone is not
- * enough: it has no backfill, so every press before mail 0128 reads NULL too, and a "Not junk"
- * rescue writes a promoted rule without it. One statement per {@link SENDERS_PER_READ} senders.
+ * Which rules ohmail decided. A person's stamp wins over the stored mark. Older Screener rules
+ * are identified by their learning records. Older unstamped Spam promotions require evidence
+ * unless a person's Screener decision records that destination.
  */
 export async function rulesTheActWrote(
   tx: Tx, accountId: string, rules: readonly ActRuleFacts[],
 ): Promise<Set<string>> {
-  const candidates = rules.filter((r) =>
-    r.provenance === "promoted" && r.kind === "sender" && r.personDecidedAt === null);
-  const out = new Set<string>();
+  const unstamped = rules.filter((r) => r.personDecidedAt === null);
+  const out = new Set(unstamped.filter((r) => r.byOhmail === true).map((r) => r.id));
+  const candidates = unstamped.filter((r) =>
+    r.byOhmail == null && r.provenance === "promoted" && r.kind === "sender");
   if (candidates.length === 0) return out;
 
   const senderOf = (match: string): string => ruleMatchKey(match);
@@ -39,6 +39,7 @@ export async function rulesTheActWrote(
   const sender = sql<string>`lower(${learningSignals.senderAddress})`;
   const act = `${SCREENER_ACT_TRIGGER_PREFIX}%`;
   const pressed = new Set<string>();
+  const pressedSpam = new Set<string>();
   const actInto = new Map<string, Set<string>>();
   for (let i = 0; i < senders.length; i += SENDERS_PER_READ) {
     const rows = await tx.select({
@@ -54,7 +55,10 @@ export async function rulesTheActWrote(
       ))
       .groupBy(sender, learningSignals.destination);
     for (const r of rows) {
-      if (Number(r.other) === 1) pressed.add(r.sender);
+      if (Number(r.other) === 1) {
+        pressed.add(r.sender);
+        if (r.destination === "ohmail/Quarantine") pressedSpam.add(r.sender);
+      }
       if (Number(r.act) === 1 && r.destination !== null) {
         const into = actInto.get(r.sender) ?? new Set<string>();
         into.add(canonicalNewsSpelling(r.destination));
@@ -64,7 +68,10 @@ export async function rulesTheActWrote(
   }
   for (const r of candidates) {
     const s = senderOf(r.match);
-    if (!pressed.has(s) && actInto.get(s)?.has(canonicalNewsSpelling(r.destination))) out.add(r.id);
+    const destination = canonicalNewsSpelling(r.destination);
+    if (destination === "ohmail/Quarantine" ? !pressedSpam.has(s) : !pressed.has(s) && actInto.get(s)?.has(destination)) {
+      out.add(r.id);
+    }
   }
   return out;
 }

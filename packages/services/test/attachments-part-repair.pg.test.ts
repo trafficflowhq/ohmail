@@ -6,7 +6,8 @@ import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { accounts, attachments, mailboxes, messages } from "@trafficflow/db";
 import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { createLogger, type Logger, type MimeStructure } from "@trafficflow/core/mail";
-import { readerFor, repairedPart, type AttachmentAdapter, type RepairRow } from "../src/attachments-service.js";
+import { attachmentRowsOf } from "@trafficflow/core/adapters/drizzle-repo";
+import { AttachmentsService, readerFor, repairedPart, type AttachmentAdapter, type RepairRow } from "../src/attachments-service.js";
 import { dbFor, type Db, type ServiceContext } from "../src/context.js";
 
 /**
@@ -75,7 +76,7 @@ describe.skipIf(!AVAILABLE)("the repair's compare-and-set on real Postgres", () 
     await owned?.close();
   });
 
-  async function seeded(partId: string | null): Promise<{ ctx: ServiceContext; row: RepairRow; stored: () => Promise<string | null> }> {
+  async function seeded(partId: string | null): Promise<{ ctx: ServiceContext; row: RepairRow; messageId: string; stored: () => Promise<string | null> }> {
     const accountId = randomUUID();
     seededAccounts.push(accountId);
     await db.insert(accounts).values({ id: accountId, name: `repair-${accountId.slice(0, 8)}` });
@@ -91,8 +92,29 @@ describe.skipIf(!AVAILABLE)("the repair's compare-and-set on real Postgres", () 
     const ctx: ServiceContext = { db: dbFor(db, accountId), accountId, userId: null, now: () => new Date(), requestId: "repair-pg" };
     const row: RepairRow = { id: a!.id, partId, contentSha256: sha(RIGHT), contentType: "application/pdf", filename: "a.pdf" };
     const stored = async () => (await db.select({ p: attachments.partId }).from(attachments).where(eq(attachments.id, a!.id)))[0]!.p;
-    return { ctx, row, stored };
+    return { ctx, row, stored, messageId: m!.id };
   }
+
+  it("two first downloads of a deferred section can only serve the same bytes", async () => {
+    const { ctx, messageId } = await seeded("2.2.1");
+    const [file] = await db.insert(attachments).values(attachmentRowsOf(messageId, ctx.accountId, [{
+      partId: "3", contentType: "application/pdf", filename: "proposal.pdf", inline: false, contentId: null,
+      sizeBytes: 8, contentSha256: null, bytesOnDemand: true,
+    }])).returning();
+    const meet = barrier(2);
+    const service = new AttachmentsService();
+    const results = await Promise.allSettled([RIGHT, WRONG].map((body) => service.fetchBytes(ctx, file!.id, {
+      openAdapter: async () => ({
+        fetchPart: async () => { await meet(); return { contentType: "application/pdf", filename: null, body }; },
+        close: async () => {},
+      }),
+    })));
+    const served = results.flatMap((result) => result.status === "fulfilled" ? [result.value.body] : []);
+    expect(served).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "attachment_part_mismatch" } });
+    const [stored] = await db.select().from(attachments).where(eq(attachments.id, file!.id));
+    expect(stored).toMatchObject({ contentSha256: sha(served[0]!), sizeBytes: served[0]!.byteLength });
+  });
 
   it("two concurrent repairs of one row both serve the file, and exactly one write lands", async () => {
     const { ctx, row, stored } = await seeded("2.2.1");

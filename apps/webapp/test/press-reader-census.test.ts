@@ -11,9 +11,9 @@ import { pressReaderSites } from "../../../scripts/lib/press-readers.mjs";
  */
 const ROOT = resolve(__dirname, "..");
 const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pressVerdict">> = {
-  "../../packages/app-logic/src/writing/compose-autosave.ts": ["refusal-only"],     // a refused save keeps the composer open
+  "../../packages/app-logic/src/writing/compose-autosave.ts": ["refusal-only", "refusal-only"], // discard recovery and a refused save keep the composer open
   "../../packages/app-logic/src/press/delete-undo.ts": ["refusal-only"],          // counts refusals and waits, says neither else
-  "../../packages/app-logic/src/writing/mail-send.ts": ["refusal-only"],            // `absorb` reads the send's own outcome
+  "../../packages/app-logic/src/writing/mail-send.ts": ["refusal-only", "refusal-only"], // recover a saved press and retain a pending send receipt
   "../../packages/app-logic/src/press/press-verdict.ts": ["says-done"],           // moveInBatches — the moved count
   "../../packages/app-logic/src/writing/reply-autosave.ts": ["refusal-only"],       // a refused save ends the attempt
   "../../packages/app-logic/src/screener/screener-state.ts": [
@@ -22,12 +22,16 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
     "refusal-only",     // allowScreened — said at the press, refused after
     "refusal-only",     // not spam — said at the press, refused after
+    "refusal-only",     // Not spam into a chosen pile rolls back the decision on refusal
   ],
   "../../packages/app-logic/src/writing/shell-compose.ts": [
+    "refusal-only",     // the adopted reply row is re-saved through the recovery path
+    "refusal-only",     // a refused create clears its persisted recovery receipt
     "says-done",        // schedule cancel
     "says-done",        // edit a scheduled draft after the cancel settles
     "says-done",        // resolve a held draft, including when reopening it
     "via-pressVerdict", // discard
+    "says-done",        // Undo restores a discarded reply as a saved draft
   ],
 };
 

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +11,7 @@ import { describe, expect, it } from "vitest";
  * environment the process is STARTED with: the shell's child on the desktop, an `ENV` line here.
  * This test is what keeps a fourth image, or a rewritten stage, from shipping without one.
  */
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /**
  * The value, and it is the ENGINE's — measured on the process that runs the local mirror. The

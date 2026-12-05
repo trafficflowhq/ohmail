@@ -4,7 +4,7 @@ import { PageCorner } from "@ohmail/ui/base";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import type { StageProps } from "./contract.js";
 import { FrameContext } from "./commands.js";
-import { LanguageSwitch } from "../language-switch.js";
+import { LanguageSwitch } from "../text/language-switch.js";
 
 /* What a stage opens (its questions, the second factor) is drawn inside it: the stage already stands over the whole
    window, and a layer drawn in the body would stand under it. */

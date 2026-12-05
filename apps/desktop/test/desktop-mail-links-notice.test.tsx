@@ -36,6 +36,7 @@ vi.mock("../../webapp/app/shell/browser-mail", async () => {
 import type { EngineStatus } from "../src/bridge-fetch.js";
 import { DEFAULT_MAIL_ASKED_KEY } from "../src/DesktopDefaultMail.js";
 import { DesktopFrame, type DesktopFrameProps } from "../src/DesktopFrame.js";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { linkSlot } from "../src/link-in.js";
 
 interface Tauri {
@@ -82,7 +83,7 @@ async function settle(): Promise<void> {
 }
 async function noticeOf(firstRunOpen: boolean): Promise<void> {
   const frame = createRoot(document.createElement("div"));
-  await act(async () => frame.render(h(DesktopFrame, props(firstRunOpen))));
+  await act(async () => frame.render(h(DesktopTestLocale, null, h(DesktopFrame, props(firstRunOpen)))));
   const entry = seen.host?.features.stageCard;
   await act(async () => frame.unmount());
   if (entry === undefined || entry === NONE || entry.notice === undefined)

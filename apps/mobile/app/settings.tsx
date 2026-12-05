@@ -86,7 +86,6 @@ import { DetailBar, PaneTop } from "../src/ui/chrome";
 import { MailCalendarSwitch } from "../src/ui/MailCalendarSwitch";
 import { MailPlaceDock } from "../src/ui/MailPlaceDock";
 import { aiSummary, AwaySettingsEntry, mailboxSummary, screenerSummary, SettingsEntry, SettingsGroup, signatureSummary } from "../src/ui/SettingsMenu";
-import { UnsavedChanges } from "../src/ui/UnsavedChanges";
 import { usePosture } from "../src/ui/posture";
 import { scaffoldPlan } from "../src/ui/scaffold/plan";
 import { YieldToMore } from "../src/ui/more-move";
@@ -536,7 +535,6 @@ function SettingsBody({ inPane, section, mailbox, returnTo }: {
       <MailPlaceDock>
         <Screen>
           <PaneTop />
-          <UnsavedChanges />
           <ViewHead title={title} attention={attention} leading={<MailCalendarSwitch />} aboveSheet />
           <Panel level="l0" style={{ flex: 1, overflow: "hidden", borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
             <Scroller avoidKeyboard contentStyle={{ paddingLeft: 0, paddingRight: 0 }}>{menu}</Scroller>
@@ -1390,7 +1388,7 @@ function PaletteRow({ palette, setPalette }: { palette: string | null; setPalett
           const swatch = choice[theme.scheme];
           return (
             <Tap key={choice.slug ?? ""} accessibilityRole="radio" accessibilityLabel={choice.name ?? Copy.paletteStandard}
-              accessibilityState={{ checked }} onPress={() => { if (!checked) setPalette(choice.slug); }}
+              accessibilityState={{ checked: checked }} onPress={() => { if (!checked) setPalette(choice.slug); }}
               style={{
                 width: mailSize.action, height: mailSize.action, borderRadius: theme.radius.row,
                 borderWidth: checked ? 2 : 1, borderColor: checked ? theme.c.ink : theme.c.hair,
