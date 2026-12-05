@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import { LAST_DRAIN_AT_META, SqlMirrorStore, mirrorDbName } from "@ohmail/client-engine";
 import { bootEngine, mirrorOwnerKey, type MobileEngineDeps } from "../src/engine/boot";
 import {
-  RECONNECT_PROMISE_MS, connectionSaid, connectionSay, mirrorSettled, staleAsOf, staleSaid,
+  RECONNECT_PROMISE_MS, connectionSaid, connectionSay, mirrorSettled, staleAsOf,
 } from "../src/state/live";
 import { resetLocaleRegisterForTests, setActiveLocale } from "../src/i18n/locale";
 import { Copy } from "../src/copy";
@@ -214,15 +214,6 @@ describe("mirrorSettled across the mirror's life", () => {
  *  · wiring dropped — removing the `staleAsOf` derivation from `world.tsx` or the render from
  *    `chrome.tsx`: the source pins fail (the house idiom where no node renderer drives hooks).
  */
-describe("staleSaid: 'catching up' is said only while a round is in flight", () => {
-  // Watched RED: a label keyed on age alone (the shipped rule) fails the idle case.
-  it("in flight: the activity; settled or failed with nothing running: the age alone", () => {
-    expect(staleSaid("Fri 09:00", true)).toBe(Copy.staleAsOf("Fri 09:00"));
-    expect(staleSaid("Fri 09:00", false)).toBe(Copy.staleAsOfIdle("Fri 09:00"));
-    expect(staleSaid("Fri 09:00", false)).not.toBe(Copy.staleAsOf("Fri 09:00"));
-  });
-});
-
 describe("staleAsOf across the mirror's life", () => {
   it("null while current, the labeled time once the stamp ages, null again at the settle", async () => {
     const fake = mailServer();
@@ -267,24 +258,14 @@ describe("staleAsOf across the mirror's life", () => {
   });
 
   // The wiring, pinned at the source — the file's own idiom for seams no node renderer drives.
-  it("the world derives it beside the settled stamp, and the chrome renders it in the shared bar", () => {
+  it("the world keeps the freshness fact for diagnostics while the chrome stays quiet", () => {
     const world = readFileSync(fileURLToPath(new URL("../src/state/world.tsx", import.meta.url)), "utf8");
     expect(world, "world.tsx no longer derives boot.staleAsOf from the engine's verdict")
       .toMatch(/staleAsOf: staleAsOf\(engine, zone, new Date\(\)\)/);
     const chrome = readFileSync(fileURLToPath(new URL("../src/ui/chrome.tsx", import.meta.url)), "utf8");
-    const live = readFileSync(fileURLToPath(new URL("../src/state/live.ts", import.meta.url)), "utf8");
-    /* The shared TopBar renders ONE ranked line, `live.ts#topLineSaid`, handed the world's label
-       and its busy flag; the ranking says the label through `staleSaid`. */
-    expect(chrome, "the shared TopBar no longer renders the label — a view can only speak about itself")
-      .toMatch(/topLineSaid\(\{[\s\S]*?stale: boot\.staleAsOf,[\s\S]*?draining: boot\.draining,[\s\S]*?\}\);/);
-    expect(chrome).toContain("{line.text}");
-    expect(live, "the ranking no longer says the freshness label")
-      .toMatch(/if \(o\.stale !== null\) return \{ text: staleSaid\(o\.stale, o\.draining\)/);
-    // "Catching up" is an activity claim: the chrome says it only while a round is in flight, and
-    // the world hands it the connection's own busy flag. The appearing direction has a clock — the
-    // memo's deps carry `freshBeat`, ticked when the engine's verdict changes by time alone.
-    expect(world, "the label's activity half no longer reads the connection's busy flag")
-      .toMatch(/draining: conn\.syncing,/);
+    expect(chrome).toContain("connectionSaid(boot.connection)");
+    expect(chrome).not.toContain("staleAsOf");
+    expect(chrome).toContain("{line}");
     /* IN THE MEMO'S DEPENDENCY ARRAY, wherever in it — the old pin required `freshBeat` to be
        the last name on its line, which is formatting, not the invariant, and a later name
        added beside it moved the pin without moving the fact. */
@@ -550,13 +531,14 @@ describe("connectionSay — the engine's connection facts, ranked", () => {
       "world.tsx grew a second interval — one live-verdict watcher, one beat",
     ).toBe(1);
 
-    /* THE TOP BAR RANKS IT ABOVE THE FRESHNESS LABEL: a lost link is WHY the mirror is stale, so
-       two lines would say one thing twice and the weaker of them would claim "catching up". */
+    /* THE TOP BAR SAYS ONLY ACTIONABLE CONNECTION FAULTS. Freshness remains a diagnostic fact in
+       the world, but the Ohbox header follows the quiet web-mobile surface. */
     const chrome = src("../src/ui/chrome.tsx");
     const ranking = src("../src/state/live.ts");
-    expect(chrome).toMatch(/topLineSaid\(\{[\s\S]*?connection: boot\.connection,[\s\S]*?\}\);/);
-    expect(ranking, "the freshness label is no longer ranked below the outage sentence")
-      .toMatch(/const outage = connectionSaid\(o\.connection\);\s*if \(outage !== null\) return[\s\S]*?if \(o\.stale !== null\)/);
+    expect(chrome).toContain("connectionSaid(boot.connection)");
+    expect(chrome).not.toContain("topLineSaid");
+    expect(ranking, "the freshness label is not ranked into a phone banner")
+      .not.toContain("staleSaid");
 
     /* AND THE PANEL THAT NAMES THIS PHONE, which is where somebody asking "is my mail being
        filed?" is already looking. It reads the WORLD's verdict rather than re-deriving one. */
@@ -574,7 +556,7 @@ describe("connectionSay — the engine's connection facts, ranked", () => {
        Settings panel does carry a platform line — the rule about notifications — so the check is
        scoped to the sentence's own expression rather than to the file. */
     for (const [name, body, needle, end] of [
-      ["chrome", chrome, "topLineSaid({", "});"],
+      ["chrome", chrome, "connectionSaid(boot.connection)", ";"],
       ["ranking", ranking, "export function topLineSaid(", "\n}\n"],
       ["settings", settings, "connectionSaid(", "\n"],
     ] as const) {

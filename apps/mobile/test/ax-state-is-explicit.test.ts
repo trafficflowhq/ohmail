@@ -98,9 +98,11 @@ describe("every accessibility state reaches native with its key", () => {
 
   it("the census reads every disabled= site, the five handed straight to a press target included", () => {
     const disabled = new Set(SITES.filter((s) => s.attr === "disabled").map((s) => s.at.replace(/:\d+$/, "")));
-    for (const f of ["src/ui/MessageReader.tsx", "src/ui/UnsavedChanges.tsx", "app/settings.tsx"]) {
+    for (const f of ["src/ui/MessageReader.tsx", "src/ui/ItemChangeNotice.tsx", "app/settings.tsx"]) {
       expect(disabled, f).toContain(f);
     }
+    expect(SITES.filter((s) => s.attr === "disabled" && s.at.startsWith("src/ui/ItemChangeNotice.tsx:")))
+      .toHaveLength(2);
     expect(SITES.filter((s) => s.attr === "disabled").length).toBeGreaterThanOrEqual(20);
   });
 

@@ -29,7 +29,12 @@ export function useReadCardActions(
   const mirror = useCalendarMirror();
   const zone = useTimeZone();
   const duplicateDraft = useOpenNewDraft(port);
-  const retry = useRetry(port, event);
+  const { plan } = useFrame();
+  const recovery = useWriteRecovery(port, event);
+  const inlineRecovery =
+    enabled && plan.device === "phone" && recovery.retry && recovery.discardWrite
+      ? [recovery.retry, recovery.discardWrite]
+      : undefined;
   const record =
     port === NONE ? undefined : port.events().find((item) => item.record.id === event.recordId)?.record;
   const calendar = mirror?.calendars.find((item) => item.id === record?.calendarId);
@@ -68,7 +73,14 @@ export function useReadCardActions(
             void setCalendar(calendar.id, { shown: false }).catch(() => report(settings("notSaved"))),
         }
       : undefined;
-  return { duplicate, hide, mail, ...removal, retry: enabled ? retry : undefined };
+  return {
+    duplicate,
+    hide,
+    mail,
+    ...removal,
+    inlineRecovery,
+    ...(enabled && !inlineRecovery ? recovery : {}),
+  };
 }
 
 export function useCalendarEventMail(
@@ -124,7 +136,11 @@ export function useCalendarEventMail(
   };
 }
 
-function useRetry(port: CalendarPort | typeof NONE, event: CalendarEventFace): PanelVerb | undefined {
+function useWriteRecovery(
+  port: CalendarPort | typeof NONE,
+  event: CalendarEventFace,
+): { retry?: PanelVerb; discardWrite?: PanelVerb } {
+  const calendar = useText("calendar");
   const t = useText("invitations");
   const e = useText("event");
   const report = useReport();
@@ -145,8 +161,51 @@ function useRetry(port: CalendarPort | typeof NONE, event: CalendarEventFace): P
           ),
       )
   )
-    return undefined;
-  return {
+    return {};
+  const run = async (dismiss: boolean) => {
+    if (
+      sending.current ||
+      !port.events().some((item) => {
+        const occurrence =
+          item.record.id === event.ref.event
+            ? item.answers?.find(
+                ({ at, refusedWriteId }) => at === event.ref.occurrence && refusedWriteId === writeId,
+              )
+            : undefined;
+        const refusal =
+          occurrence?.refusal ??
+          (item.record.id === event.recordId && item.refusedWriteId === writeId ? item.refusal : null);
+        return (
+          refusal !== null &&
+          refusal !== "version_stale" &&
+          refusal !== "earlier_refused" &&
+          (refusal === "answer_unconfirmed") === resendReply
+        );
+      })
+    )
+      return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      const heard = await pressAndHear(
+        port,
+        dismiss
+          ? { kind: "calendar_write_dismiss", writeId }
+          : {
+              kind: "calendar_write_retry",
+              writeId,
+              ...(resendReply && { resendReply: true as const }),
+            },
+      );
+      if (heard.say) report(e(heard.say));
+    } catch {
+      report(e("refusal.unknown"));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const retry: PanelVerb = {
     id: "retry",
     label: resendReply ? e("sendReplyAgain") : t("sendAgain"),
     kind: "ink",
@@ -154,43 +213,17 @@ function useRetry(port: CalendarPort | typeof NONE, event: CalendarEventFace): P
     rank: 0,
     busy,
     disabled: busy,
-    onPress: async () => {
-      if (
-        sending.current ||
-        !port.events().some((item) => {
-          const occurrence =
-            item.record.id === event.ref.event
-              ? item.answers?.find(
-                  ({ at, refusedWriteId }) => at === event.ref.occurrence && refusedWriteId === writeId,
-                )
-              : undefined;
-          const refusal =
-            occurrence?.refusal ??
-            (item.record.id === event.recordId && item.refusedWriteId === writeId ? item.refusal : null);
-          return (
-            refusal !== null &&
-            refusal !== "version_stale" &&
-            refusal !== "earlier_refused" &&
-            (refusal === "answer_unconfirmed") === resendReply
-          );
-        })
-      )
-        return;
-      sending.current = true;
-      setBusy(true);
-      try {
-        const heard = await pressAndHear(port, {
-          kind: "calendar_write_retry",
-          writeId,
-          ...(resendReply && { resendReply: true as const }),
-        });
-        if (heard.say) report(e(heard.say));
-      } catch {
-        report(e("refusal.unknown"));
-      } finally {
-        sending.current = false;
-        setBusy(false);
-      }
-    },
+    onPress: () => run(false),
   };
+  // An unconfirmed invitation reply has its own explicit resend flow.
+  if (resendReply) return { retry };
+  const discardWrite: PanelVerb = {
+    id: "discardWrite",
+    label: calendar("edit.discard"),
+    icon: "x",
+    rank: 0,
+    disabled: busy,
+    onPress: () => run(true),
+  };
+  return { retry, discardWrite };
 }

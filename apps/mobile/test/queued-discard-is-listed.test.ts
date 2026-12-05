@@ -1,25 +1,16 @@
-/**
- * A QUEUED DISCARD IS LISTED ON THE PHONE, NOT ONLY TOASTED. A draft discarded while the account
- * could not be reached waits on this phone's queue, its paint takes the draft out of Drafts, and
- * the toast said so once: at the base the draft was on the server, gone from Drafts and in no
- * strip. The phone reads the engine's `queuedDiscards()` (the browser's selector) into
- * `world.queued`, and the strip gives it Try again and Discard. Driven on the app's own
- * `bootEngine` over the loopback server; the chrome is read as source (no RN renderer here).
- */
+/** The phone keeps a waiting discard at its draft and a refused move at its letter.
+ * These requests go through the phone engine against an invented, paired loopback account. */
+import { changesForLetter } from "../src/ui/item-change";
 import type { EngineMutation } from "@ohmail/wire";
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
-  HttpAdapter, MemoryMirrorStore, OhmailEngine, OUTBOX_HOLD_CEILING_MS,
+  HttpAdapter, MemoryMirrorStore, OhmailEngine, OUTBOX_HOLD_CEILING_MS, OUTBOX_ENTRY_VERSION, OUTBOX_ABANDONED_TYPE,
 } from "@ohmail/client-engine";
-import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
 import { BearerManagerRN } from "../src/net/bearer";
 import { Copy } from "../src/copy";
-import { DE } from "../src/copy.de";
-import { EN } from "../src/copy.en";
 import { sayArg } from "../src/refusal";
 import { bootEngine, type MobileEngineDeps } from "../src/engine/boot";
-import { flushQueued, liveActions, liveDrafts } from "../src/state/live";
+import { flushQueued, liveActions, liveDrafts, retryAfterDrain } from "../src/state/live";
 import { dto, listen, mailServer } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
 
@@ -62,7 +53,7 @@ async function discardUnreachable(live: Awaited<ReturnType<typeof scene>>) {
 }
 
 describe("a draft discard that could not reach the account, on the phone", () => {
-  it("is listed while it waits: gone from Drafts, still on the server, named in the strip's list", async () => {
+  it("keeps the pending discard available to its item while the original draft remains on the server", async () => {
     const live = await scene();
     await discardUnreachable(live);
     expect(live.inDrafts(), "the discard's paint left the draft in Drafts").toEqual([]);
@@ -117,7 +108,7 @@ describe("a draft discard that could not reach the account, on the phone", () =>
 
 /* THE ROTATION OUTLASTS THE OUTBOX'S CEILING. A discard meets a lapsed access token and the bearer
    holds it until its rotation lands, which has no deadline. Past the ceiling the discard is back on
-   the queue and the strip offers Discard; once the rotation lands the bearer must not send it, since
+   the queue and the draft offers Discard; once the rotation lands the bearer must not send it, since
    DELETE /drafts/:id is for good. The real bearer and HTTP adapter over a fake server, the phone's
    host-owned replay. Mutation watched red: the replay without its check. */
 describe("a discard the bearer holds across a rotation past the outbox's ceiling", () => {
@@ -175,52 +166,50 @@ describe("a discard the bearer holds across a rotation past the outbox's ceiling
   });
 });
 
-describe("the chrome lists world.queued with its two answers", () => {
-  const src = (rel: string) => withoutComments(readFileSync(new URL(rel, import.meta.url), "utf8"));
-
-  it("the world projects the engine's selector, and its actions reach the engine's two doors", () => {
-    const world = src("../src/state/world.tsx");
-    expect(world, "the world does not project the queued discards").toContain("queued: engine.queuedDiscards(),");
-    expect(world).toContain("retryQueued: (id) => acts.retryQueued(id),");
-    expect(world).toContain("discardQueued: (key) => acts.discardQueued(key),");
-    const live = src("../src/state/live.ts");
-    expect(live).toContain("retryQueued: (id) => engine.retryQueued(id),");
-    expect(live).toContain("discardQueued: (key) => engine.withdrawQueued(key),");
-  });
-
-  it("the queued rows' Try again and Discard sit inside the scroller, and a gone row is not read", () => {
-    const ui = src("../src/ui/UnsavedChanges.tsx");
-    const open = ui.indexOf("<ScrollView");
-    const close = ui.indexOf("</ScrollView>", open);
-    const inside = ui.slice(open, close);
-    const rows = inside.slice(inside.indexOf("queued.map("));
-    expect(inside.indexOf("queued.map("), "the queued rows are not inside the scroller").toBeGreaterThan(-1);
-    expect(rows).toContain("Copy.unsavedQueuedWhy");
-    expect(rows).toContain("retryQueued(m.id)");
-    expect(rows).toContain("world.actions.discardQueued(m.key)");
-    expect(ui, "Try again reads a gone row's answer as a result").toMatch(/outcome !== null && outcome\.status === "rolled_back"/);
-    expect(ui, "the strip hides itself while a discard is waiting").toMatch(/const listed = rows\.length \+ queued\.length;/);
+describe("a letter change the paired account refuses", () => {
+  it.each(["retry", "discard"] as const)("keeps the refusal at the letter until %s", async (choice) => {
+    const live = await scene();
+    try {
+      const path = "/messages/m1/move";
+      const posts = () => live.fake.seen.filter((r) => r.method === "POST" && r.url === path).length;
+      live.fake.failNextStatus("POST", path, 422);
+      const result = await live.engine.mutate({ kind: "move", messageId: "m1", folder: "ohmail/Receipts" });
+      expect(result.status).toBe("rolled_back");
+      const [refusal] = live.engine.abandoned();
+      expect(refusal).toMatchObject({ id: result.id, retryable: false, mutation: { messageId: "m1" } });
+      expect(live.engine.read().get<{ folder: string }>("message", "m1")?.folder).toBe("INBOX");
+      if (choice === "retry") {
+        expect((await live.actions.retryAbandoned(refusal!.id)).status).toBe("confirmed");
+        expect(posts()).toBe(2);
+      } else {
+        await live.actions.discardAbandoned(refusal!.id);
+        expect(live.engine.read().get<{ folder: string }>("message", "m1")?.folder).toBe("INBOX");
+        expect(posts()).toBe(1);
+      }
+      expect(live.engine.abandoned()).toEqual([]);
+    } finally {
+      live.close();
+    }
   });
 });
 
-describe("the queued rows' words", () => {
-  /** The browser's ICU plural, rendered for `n` — the web strip's own words. */
-  const icu = (plural: string, n: number) => {
-    const arm = new RegExp(`${n === 1 ? "one" : "other"} \\{([^}]*)\\}`).exec(plural)![1]!;
-    return arm.replace("#", String(n));
-  };
 
-  it("the count is the browser's sentence word for word, in both languages", async () => {
-    const en = (await import("../../webapp/messages/en.json")).default.sync as Record<string, string>;
-    const de = (await import("../../webapp/messages/de.json")).default.sync as Record<string, string>;
-    for (const n of [1, 3]) {
-      expect(EN.unsavedPendingCount(n)).toBe(icu(en.unsavedPendingCount!, n));
-      expect(DE.unsavedPendingCount(n)).toBe(icu(de.unsavedPendingCount!, n));
-    }
-  });
-
-  it("the why names the phone, not the browser, in both languages", () => {
-    expect(EN.unsavedQueuedWhy).toBe("This phone could not reach your account. It keeps trying.");
-    expect(DE.unsavedQueuedWhy).toBe("Dieses Handy konnte deinen Account nicht erreichen. Es versucht es weiter.");
-  });
+it("recovers a previously exhausted move on the next drain without an item notice", async () => {
+  const live = await scene();
+  try {
+    const key = uuid();
+    await live.store.commitLocal([{ type: OUTBOX_ABANDONED_TYPE, id: key, entity: {
+      v: OUTBOX_ENTRY_VERSION, id: key, key, at: Date.now(), n: 1, attempts: 3,
+      mutation: { kind: "move", messageId: "m1", folder: "ohmail/Receipts" },
+      lastError: { code: "internal", status: 503, message: "" },
+    } }], []);
+    const rows = live.engine.abandoned();
+    expect(rows).toHaveLength(1);
+    expect(changesForLetter(rows, ["m1"])).toEqual([]);
+    const attempted = new Set<string>();
+    await Promise.all([retryAfterDrain(rows, attempted, live.actions), retryAfterDrain(rows, attempted, live.actions)]);
+    expect(live.fake.seen.filter(r => r.method === "POST" && r.url === "/messages/m1/move")).toHaveLength(1);
+    expect(live.engine.abandoned()).toEqual([]);
+    expect(live.engine.read().get<{folder: string}>("message", "m1")?.folder).toBe("ohmail/Receipts");
+  } finally { live.close(); }
 });

@@ -21,6 +21,8 @@ import {
   type DraftDiscardRefusal, type DraftSendAgainRefusal,
 } from "./draft-card";
 import { cancelSendPress } from "./send-cancel";
+import { changesForDraft } from "./item-change";
+import { ItemChangeNotice } from "./ItemChangeNotice";
 
 /** Which question stands on the card — one at a time, a card of open questions is noise. */
 type Asking = "discard" | "sendAgain" | null;
@@ -39,6 +41,7 @@ export function DraftReader({
   const toast = useWorldToast();
   const network = useNetworkNow();
   const row = w.drafts.find((d) => d.id === id);
+  const changes = changesForDraft(w.abandoned, w.queued, id);
   const [busy, setBusy] = useState(false);
   /** A Cancel send still being asked — `cancelSendPress`'s own latch. */
   const withdrawing = useRef(false);
@@ -102,8 +105,9 @@ export function DraftReader({
         <DetailBar title={Copy.draftsTitle} />
         <Scroller>
           <Txt variant="note" tone="ink3" style={{ padding: 20 }}>
-            {Copy.draftsRowGone}
+            {changes.length ? w.discardedDraftSubject(id) || Copy.scheduledNoSubject : Copy.draftsRowGone}
           </Txt>
+          {changes.map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}
         </Scroller>
       </Screen>
     );
@@ -215,6 +219,7 @@ export function DraftReader({
             {row.to === "" ? Copy.scheduledNoRecipient : row.to}
           </Txt>
           <Txt variant="caption" tone="ink3" tabular>{row.when}</Txt>
+          {changes.map(change => <ItemChangeNotice key={change.id} change={change} actions={w.actions} />)}
         </View>
 
         {/* A SEND WAITING TO GO says so, with the one way to stop it; its refusals are said here. */}

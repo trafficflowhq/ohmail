@@ -7,6 +7,7 @@
  * how fast. An address-shaped query that settles empty offers the address door: All · From them ·
  * To them — the device's rows, then the archive's (`useAddressArchive`), as the web address view.
  */
+import { useTabViews } from "../src/state/tab-views";
 import { MailAppearance, mailColors, mailSize } from "../src/theme/mail";
 import type { EngineMessage as StoreMessage } from "@ohmail/wire";
 import { peopleFor, type RestingSearchPerson } from "@ohmail/app-logic/search/people";
@@ -40,6 +41,7 @@ import { useLocale } from "../src/i18n/LocaleProvider";
 import { SurfaceBoundary } from "../src/ui/ErrorBoundary";
 import { holdReader, holdWhileOpen } from "../src/ui/reader-held";
 import { ReleaseOnReturn } from "../src/ui/more-pane";
+import { endMark } from "../src/engine/ui-marks";
 import type { WorldMail } from "../src/state/world";
 
 /** A row of the one list: the device's own, a store slot read at render, or one only the archive holds. */
@@ -67,10 +69,11 @@ export default function SearchScreen({ inPane = false }: { inPane?: boolean }) {
 }
 
 function SearchBody({ inPane }: { inPane: boolean }) {
+  useEffect(() => { endMark("switch", "search"); }, []);
   const t = useTheme();
   const paper = t.mail ? mailColors(t) : null;
   const locale = useLocale();
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const network = useNetworkNow();
   const searchField = useRef<TextInput>(null);
   const [q, setQ] = useState("");
@@ -377,6 +380,7 @@ function SearchBody({ inPane }: { inPane: boolean }) {
           onFilters={(value) => { setAllPeople(false); setFilters(value); }} onOrder={setOrder} /> : null}
       </View>
       <MailList
+        perfKey="search"
         groups={groups}
         rowKey={(r) => r.key}
         topFor={addr === null ? `q:${questionKey ?? trimmed}` : `a:${dir}:${addr}`}

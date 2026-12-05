@@ -35,6 +35,8 @@ import {
   type SectionListRenderItemInfo,
 } from "react-native";
 import { Copy } from "../copy";
+import { useIsFocused } from "expo-router";
+import { tabCommitted, paintMark, PROFILE_TABS } from "../engine/ui-marks";
 import { useTheme } from "../theme";
 import { mailSize } from "../theme/mail";
 import { Icon } from "./Icon";
@@ -71,6 +73,8 @@ export interface ListPlace {
 }
 
 export interface MailListProps<T> {
+  /** Route name used only by release profiling builds. */
+  perfKey?: string;
   groups: readonly ListGroup<T>[];
   rowKey: (row: T) => string;
   renderRow: (row: T) => ReactElement | null;
@@ -135,7 +139,21 @@ const ROW_VIEWABILITY = { minimumViewTime: 250, itemVisiblePercentThreshold: 10 
 type ScrollEv = NativeSyntheticEvent<NativeScrollEvent>;
 const viewOf = (e: ScrollEv) => ({ y: e.nativeEvent.contentOffset.y, height: e.nativeEvent.layoutMeasurement.height });
 
+function TabCommit({ place, measured }: { place: string; measured: { current: boolean } }) {
+  const focused = useIsFocused();
+  useLayoutEffect(() => {
+    if (!focused) return;
+    tabCommitted(place);
+    // Retained native cells keep their layout when their tab becomes visible again.
+    if (!measured.current) return;
+    const frame = requestAnimationFrame(() => paintMark(place));
+    return () => cancelAnimationFrame(frame);
+  }, [place, focused, measured]);
+  return null;
+}
+
 interface CellRules {
+  onPaint?: () => void;
   rowInset: number;
   onRowFrame: ((row: unknown, frame: RowFrame) => void) | null;
   onRowGone: ((row: unknown) => void) | null;
@@ -150,7 +168,7 @@ const CellRulesContext = createContext<CellRules>({ rowInset: 0, onRowFrame: nul
  * in the scroll content, so `y` is already in the coordinates the read-line sweeps compare.
  */
 function Cell({ children, onLayout, style, item, onFocusCapture }: CellRendererProps<unknown>) {
-  const { rowInset, onRowFrame, onRowGone } = useContext(CellRulesContext);
+  const { rowInset, onRowFrame, onRowGone, onPaint } = useContext(CellRulesContext);
   const row = !isSection(item);
   const live = useRef({ onRowFrame, onRowGone, item, frame: null as RowFrame | null });
   live.current = { ...live.current, onRowFrame, onRowGone, item };
@@ -162,6 +180,7 @@ function Cell({ children, onLayout, style, item, onFocusCapture }: CellRendererP
   }, [row]);
   const measure = (e: LayoutChangeEvent) => {
     onLayout?.(e);
+    if (row) onPaint?.();
     if (row && onRowFrame !== null) {
       const frame = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
       live.current.frame = frame;
@@ -266,6 +285,7 @@ function SurfacedScroll({
 }
 
 export function MailList<T>({
+  perfKey,
   groups,
   rowKey,
   renderRow,
@@ -350,9 +370,15 @@ export function MailList<T>({
     [sections, rowLayout, headH],
   );
 
+  const measured = useRef(false);
+  const onPaint = useMemo(() => PROFILE_TABS && perfKey ? () => {
+    measured.current = true;
+    paintMark(perfKey);
+  } : undefined, [perfKey]);
   const rules = useMemo<CellRules>(() => {
     const k = keeper.current;
     return {
+      onPaint,
       rowInset: flush ? mailSize.rowInset : rowInset,
       onRowFrame: onRowFrame || k ? (row, frame) => {
         k?.frame(keyOf.current(row as T), frame.y, frame.height);
@@ -363,7 +389,7 @@ export function MailList<T>({
         onRowGone?.(row as T);
       } : null,
     };
-  }, [rowInset, onRowFrame, onRowGone, keeping, flush]);
+  }, [rowInset, onRowFrame, onRowGone, keeping, flush, onPaint]);
 
   const renderItem = useCallback(
     ({ item }: SectionListRenderItemInfo<T, PlannedSection<T>>) => renderRow(item),
@@ -443,6 +469,7 @@ export function MailList<T>({
   );
   const list = (
     <CellRulesContext.Provider value={rules}>
+      {PROFILE_TABS && perfKey ? <TabCommit place={perfKey} measured={measured} /> : null}
       <SectionList<T, PlannedSection<T>>
         ref={listRef}
         accessibilityRole="list"
@@ -457,7 +484,7 @@ export function MailList<T>({
           <View onLayout={onHead}>{scrollHead}{sheetHead}</View>
         )}
         ListFooterComponent={footer}
-        ListEmptyComponent={empty !== undefined && empty !== null ? <View>{empty}</View> : undefined}
+        ListEmptyComponent={empty !== undefined && empty !== null ? <View onLayout={onPaint}>{empty}</View> : undefined}
         stickySectionHeadersEnabled={false}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={onViewableItemsChanged ? ROW_VIEWABILITY : undefined}

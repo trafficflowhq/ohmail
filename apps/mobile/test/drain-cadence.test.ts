@@ -225,6 +225,18 @@ describe("an open, foreground, paired phone keeps draining", () => {
 });
 
 describe("no timer runs in the background; the foreground drains at once", () => {
+  it("treats the launch's not-yet-reported AppState as foreground", async () => {
+    const phone = await pairedPhone();
+    const clock = handClock();
+    const app = lifecycle(null as unknown as string);
+    cleanups.push(keepDraining({ round: phone.round, lifecycle: app.source, timers: clock.timers }));
+    expect(clock.pending(), "the initial AppState gap left sync permanently unarmed").toEqual([FOREGROUND_DRAIN_MS]);
+    phone.fake.addMessage(arrival("m-before-appstate"));
+    clock.advance(FOREGROUND_DRAIN_MS);
+    await phone.landed();
+    expect(phone.has("m-before-appstate"), "the launch gap left the mirror on an old cursor").toBe(true);
+  });
+
   it("backgrounded before the cadence starts: nothing armed, nothing asked", async () => {
     const phone = await pairedPhone();
     const clock = handClock();

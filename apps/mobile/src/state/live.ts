@@ -32,7 +32,7 @@ import type {
   UnscreenedPileWire,
   WithheldMarker,
 } from "@ohmail/wire";
-import { firstContactTime, isSharedProviderDomain, owaInvitationStub, type OwaInvitationStub } from "@ohmail/client-engine";
+import { firstContactTime, isSharedProviderDomain, owaInvitationStub, type AbandonedMutation, type OwaInvitationStub } from "@ohmail/client-engine";
 import { authScreens, failedAtGateOf } from "@ohmail/client-engine";
 import { lastCheckedAt, type CheckedRow, type FiledPile, type FiledSince } from "@ohmail/client-engine";
 import type { ScheduleFilesAnswer } from "@ohmail/client-engine";
@@ -7530,14 +7530,9 @@ export function mirrorSettled(store: { getMeta<T>(key: string): T | undefined })
 }
 
 /**
- * The stale label's time, or `null` when no label is owed — the Freshness Contract's middle
- * state (INSTANT-ARCH §6.6) on this surface. `mirrorSettled` separates unknown from settled;
- * this separates settled-and-current from settled-and-stale: a mirror whose last drain is
- * older than the engine's threshold renders instantly — local rows are renderable truth — and
- * the chrome says how old ("As of Fri 09:00 · catching up") until a drain settles. The engine
- * is the one derivation (`engine.freshness()`, the same stamp `freshenStaleResume` reads), so
- * this surface cannot disagree with the webapp's strip about what stale means. Formatted here
- * through {@link setTimeLabel} — the chrome gets a sentence-ready time in the reader's own zone.
+ * The stale mirror's time, or `null` when it is current. The world keeps this diagnostic fact so
+ * Settings and sync recovery can reason about freshness, while the Ohbox chrome stays quiet like
+ * web mobile. The engine remains the one derivation (`engine.freshness()`).
  */
 export function staleAsOf(
   engine: { freshness(): { state: "unknown" | "stale" | "current"; asOf: string | null } },
@@ -7546,15 +7541,6 @@ export function staleAsOf(
 ): string | null {
   const f = engine.freshness();
   return f.state === "stale" && f.asOf !== null ? setTimeLabel(f.asOf, now, zone) : null;
-}
-
-/**
- * THE STALE LABEL'S SENTENCE. "Catching up" is an activity, so it is said only while a round is in
- * flight; otherwise the age alone — "As of Fri 09:00". It used to follow the AGE: five minutes after
- * the one drain an open phone said "catching up" with nothing running, for as long as it stayed open.
- */
-export function staleSaid(stale: string, draining: boolean): string {
-  return draining ? Copy.staleAsOf(stale) : Copy.staleAsOfIdle(stale);
 }
 
 /**
@@ -7619,9 +7605,8 @@ export function connectionSaid(verdict: ConnectionSay | null): string | null {
 }
 
 /**
- * THE TOP LINE'S ONE SENTENCE, RANKED — the TopBar renders exactly this. No network outranks
- * everything: it is WHY the link is gone and the mirror stale, and it is read from
- * the platform's door, so a paired phone — which has no connection verdict — says it too.
+ * A connection sentence for secondary surfaces that still need ranking. The native Ohbox TopBar
+ * uses `connectionSaid` directly so freshness and first-sync activity never become banners.
  */
 export function topLineSaid(o: {
   network: NetworkState;
@@ -7633,8 +7618,26 @@ export function topLineSaid(o: {
   if (o.network === "offline") return { text: Copy.networkOffline, alert: true };
   const outage = connectionSaid(o.connection);
   if (outage !== null) return { text: outage, alert: true };
-  if (o.stale !== null) return { text: staleSaid(o.stale, o.draining), alert: false };
   return o.continuing !== null ? { text: o.continuing, alert: false } : null;
+}
+
+/** Retryable terminal mutations get one automatic attempt after each completed drain. */
+export function retryableAbandonedIds(
+  rows: readonly Pick<AbandonedMutation, "id" | "retryable">[],
+  attempted: ReadonlySet<string>,
+): string[] {
+  return rows.filter((row) => row.retryable && !attempted.has(row.id)).map((row) => row.id);
+}
+
+export async function retryAfterDrain(
+  rows: readonly AbandonedMutation[],
+  attempted: Set<string>,
+  actions: Pick<WorldActions, "retryAbandoned">,
+): Promise<boolean> {
+  const ids = retryableAbandonedIds(rows, attempted);
+  for (const id of ids) attempted.add(id);
+  await Promise.allSettled(ids.map(id => actions.retryAbandoned(id)));
+  return ids.length > 0;
 }
 
 /**

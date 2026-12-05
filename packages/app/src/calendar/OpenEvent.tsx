@@ -175,9 +175,9 @@ function OpenEventCard({
         {...(edit && !blocked && !reply ? { edit } : {})}
         editor={event.failedCreate ? <FailedCreate port={port} event={event} /> : undefined}
         foot={
-          event.failedCreate || (reply && !event.replyUnconfirmed)
+          (event.failedCreate || (reply && !event.replyUnconfirmed)) && !readActions.inlineRecovery
             ? null
-            : renderCardFoot(edit, panel, blocked)
+            : renderCardFoot(edit, panel, blocked, readActions.inlineRecovery)
         }
         {...readCardDetails(event, { when, rows, maps, invited, canEdit: current !== null }, t)}
         tags={[...proposal.tags, ...eventTags(event, t), ...overlapTags(event, events ?? [], zone, zones, t)]}

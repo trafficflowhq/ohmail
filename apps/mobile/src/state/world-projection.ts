@@ -325,6 +325,7 @@ export function createProjector(): { project(inp: ProjectionInputs): Projected; 
       get scheduled() {
         return kept("scheduled", [engine, stamp, v], () => liveScheduled(raw, v));
       },
+      discardedDraftSubject: (id) => engine.store.get<{ subject: string }>("draft", id)?.subject,
       get drafts() {
         /* A send's state is read against THIS run's clock, never the kept view's: the view is kept
            for the day, and a send left `sending` turns interrupted ten minutes later. */

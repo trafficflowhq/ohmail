@@ -22,6 +22,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { TabViewsProvider } from "./tab-views";
 import { SCREENER_ACKNOWLEDGEMENTS, type ScreenerAcknowledgement } from "@ohmail/app-logic/consent/screener-acknowledgements";
 import { AppState } from "react-native";
 
@@ -112,6 +113,7 @@ import {
   SCREENING_UNANSWERED,
   SCREENING_UNSUPPLIED,
   staleAsOf,
+  retryAfterDrain,
   readerZone,
   soleMessageMailbox,
   stableActions,
@@ -206,13 +208,12 @@ export interface World {
     settled: boolean;
     syncFailure: RefusalArg | null;
     /**
-     * The stale label's sentence-ready time ("Fri 09:00", the reader's zone), or null when the
-     * mirror is current or has never settled — `live.ts#staleAsOf`, the Freshness Contract's
-     * middle state. Non-null means the chrome owes "As of <time> · catching up" until a drain
-     * settles; the derivation clears it in the same world re-derive that applies the drain.
+     * The stale mirror's sentence-ready time ("Fri 09:00", the reader's zone), or null when the
+     * mirror is current or has never settled. The world keeps this diagnostic fact for recovery
+     * and Settings while the Ohbox header stays quiet like web mobile.
      */
     staleAsOf: string | null;
-    /** A sync round is in flight (`conn.syncing`) — the only time the label may say "catching up". */
+    /** A sync round is in flight (`conn.syncing`). */
     draining: boolean;
     /**
      * WHETHER THE MAIL SERVER CAN BE REACHED — the engine's own answer, ranked into one verdict
@@ -237,18 +238,14 @@ export interface World {
     setAside: string | null;
   };
   /**
-   * Changes the server would not take — the phone's half of the web's "could not be saved"
-   * strip. Parity is a rule, not a nicety: the engine gives up on a verb after a bounded number
-   * of server-answered failures and moves it out of the replay set, so a phone that did not
-   * render this list would drop the user's work silently while the browser explained it. Read
-   * per derivation from the engine's value-cached `abandoned()`, so it is correct on the first
-   * render after a boot — when nothing has been dispatched and the only evidence is on disk.
+   * Changes the engine has given up on. The world retains these rows for item-level recovery and
+   * automatically retries retryable entries once after each completed drain. They never become a
+   * global banner.
    */
   abandoned: readonly AbandonedMutation[];
   /**
-   * DRAFT DISCARDS WAITING ON THIS PHONE'S QUEUE — the engine's `queuedDiscards()`, the selector
-   * the browser's strip reads. The discard's paint erases the draft from Drafts while the request
-   * waits, so the strip beside the abandoned rows is the only place it is still named.
+   * Draft discards waiting on this phone's queue. The engine's reconnect flush resolves these
+   * rows in the background while the draft surface owns any temporary state.
    */
   queued: readonly QueuedChange[];
   /**
@@ -392,6 +389,7 @@ export interface World {
    * entities, so a message begun on the web is here — and an unconfirmed send made ON THIS
    * PHONE has, for the first time, a surface that says so.
    */
+  discardedDraftSubject(id: string): string | undefined;
   drafts: WorldDraft[];
   /** Who the composer's recipient fields suggest — the web's address book over this mirror (`live.ts#liveAddressBook`). */
   addressBook: readonly AddressBookEntry[];
@@ -755,6 +753,7 @@ function emptyWorld(actions: WorldActions, accountFace: FaceName | null = null):
     tags: [],
     tagged: { count: () => 0, items: () => ({ rows: [], unread: 0, total: 0 }) },
     scheduled: [],
+    discardedDraftSubject: () => undefined,
     drafts: [],
     addressBook: [],
     folders: {
@@ -900,6 +899,9 @@ export function WorldProvider({ children }: { children: ReactNode }) {
   );
 
   /* THE SENDS WAITING TO GO — Drafts lists them as such; the engine keeps the array while it holds. */
+  const subscribeOutbox = useCallback((changed: () => void) => engine?.subscribe(changed) ?? (() => undefined), [engine]);
+  const abandoned = useSyncExternalStore(subscribeOutbox, () => engine?.abandoned() ?? EMPTY_ABANDONED);
+  const queued = useSyncExternalStore(subscribeOutbox, () => engine?.queuedDiscards() ?? EMPTY_QUEUED);
   const waitingSends = useSyncExternalStore(
     useCallback((cb: () => void) => (engine ? engine.subscribe(cb) : () => undefined), [engine]),
     () => (engine ? engine.waitingSends() : NO_WAITING),
@@ -1656,6 +1658,8 @@ export function WorldProvider({ children }: { children: ReactNode }) {
    *  again (a persistent 500 or a ten-minute `send_in_flight` would loop hot); the next
    *  drain's start clears the latch, because a fresh drain is the next connectivity proof. */
   const tried = useRef(new Set<string>());
+  /** Given-up rows get one quiet retry per completed drain. A failed retry stays item-local. */
+  const autoRetried = useRef(new Set<string>());
   /** Keys whose kept-back words were already said — see `flushQueued`'s `onEarlierGoing`. */
   const saidGoing = useRef(new Set<string>());
   useEffect(() => {
@@ -1663,6 +1667,16 @@ export function WorldProvider({ children }: { children: ReactNode }) {
     /* A completed drain: a kept draft sent or deleted on another device takes its files with it. */
     else if (letters && acts) sweepLetters(letters, ownedLetters(), acts.draftLeft);
   }, [conn.syncing]);
+  useEffect(() => {
+    if (conn.syncing) {
+      autoRetried.current.clear();
+      return;
+    }
+    if (engine === null || acts === null || flushing.current === engine) return;
+    void retryAfterDrain(abandoned, autoRetried.current, acts).then(retried => {
+      if (retried && backendEngineRef.current === engine) setOutcomeSeq(n => n + 1);
+    });
+  }, [conn.syncing, engine, acts, outcomeSeq, abandoned]);
   useEffect(() => {
     if (conn.syncing || engine === null || acts === null || flushing.current === engine) return;
     const pending = engine.pendingMutations();
@@ -2030,7 +2044,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
         /* THE DOOR'S OWN WORD, re-read per derivation like the two above. It is NOT in this
            memo's dependency array and cannot be: the door read is module state, not React
            state, so there is nothing here to depend on. The watcher below is what re-derives
-           when it moves — the same one the stale label uses, the same beat, one writer. */
+           when it moves — the same freshness diagnostic, the same beat, one writer. */
         connection: connectionSay(standaloneHereFor(session), new Date(), zone),
         /* ONE read of the door for both verdicts would be one call; this is a second call to the
            same module state in the same synchronous derivation, which is one moment. See the
@@ -2038,8 +2052,8 @@ export function WorldProvider({ children }: { children: ReactNode }) {
         firstSync: firstSyncSay(standaloneHereFor(session)),
         setAside: setAsideSaid(standaloneHereFor(session)),
       },
-      abandoned: engine.abandoned(),
-      queued: engine.queuedDiscards(),
+      abandoned,
+      queued,
       face: {
         account: shownFace,
         known: accountFaceKnown,
@@ -2059,7 +2073,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
       sendSettlement: settlementOf,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projected, engine, session, actions, zone, conn.syncing, conn.syncError, outcomeSeq,
+  }, [projected, abandoned, queued, engine, session, actions, zone, conn.syncing, conn.syncError, outcomeSeq,
     outcomeOf, settlementOf, shownFace, accountFaceKnown, facePending, applyFaceAllDevices, chooseFace,
     autoAct, autoActPending, setAutoActOn, seed, sigMore, writeSignatureNow, draftConsent, sessionKey, screenerConsent, rememberScreener]);
 
@@ -2103,7 +2117,9 @@ export function WorldProvider({ children }: { children: ReactNode }) {
 
   return (
     <WorldContext.Provider value={world}>
-      <WorldToastContext.Provider value={worldToast}>{children}</WorldToastContext.Provider>
+      <TabViewsProvider world={world} projection={projected} scope={session} locale={locale} zone={zone}>
+        <WorldToastContext.Provider value={worldToast}>{children}</WorldToastContext.Provider>
+      </TabViewsProvider>
     </WorldContext.Provider>
   );
 }

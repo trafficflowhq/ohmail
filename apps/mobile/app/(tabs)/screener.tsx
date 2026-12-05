@@ -1,3 +1,4 @@
+import { LetterChangeNotices } from "../../src/ui/ItemChangeNotice";
 /**
  * Screener — the consent gate, and the heart of the product.
  *
@@ -7,6 +8,7 @@
  * row. Advice appears only when the server sent a filing suggestion. The
  * shelf's rows go through `MailList`, which mounts a window of them.
  */
+import { useTabViews } from "../../src/state/tab-views";
 import { SCREENER_ACKNOWLEDGEMENTS } from "@ohmail/app-logic/consent/screener-acknowledgements";
 import { screenerMode } from "@ohmail/app-logic/mail-state/mail-state";
 import { postureRefusal, rulesPostureOf, screenerPressRefused } from "@ohmail/app-logic/press/rules-posture";
@@ -107,7 +109,7 @@ function ScreenerBody() {
   /* Subscribed to the language, so a switch in Settings redraws this screen instead of
      waiting for the next navigation — see `src/i18n/LocaleProvider.tsx`. */
   const locale = useLocale();
-  const w = useWorld();
+  const w = useTabViews(useWorld());
   const t = useTheme();
   const { sizeClass } = usePosture();
   const compactPaper = t.mail === true && sizeClass === "compact";
@@ -278,6 +280,7 @@ function ScreenerBody() {
               open: () => { if (availableRow(target)) setRowMenu(target); },
               accept,
             } : undefined} />
+          <LetterChangeNotices world={w} ids={row.held.map(letter => letter.id)} />
           {row.ai && !compactPaper ? (
             <Tap
               accessibilityRole="button" onPress={() => startApply(row.routeKey)}
@@ -310,6 +313,7 @@ function ScreenerBody() {
     <Screen>
       <TopBar />
       <MailList
+        perfKey="screener"
         groups={[{ key: seg, rows, padTop: 8 }]}
         rowKey={(row) => row.routeKey}
         renderRow={renderRow}
