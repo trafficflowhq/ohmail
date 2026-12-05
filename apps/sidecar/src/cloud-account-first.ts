@@ -76,7 +76,7 @@ function partOf(url: URL): string {
   if (url.searchParams.get("places") === "1") return "places";
   if (url.searchParams.has("cursor")) return "next";
   const p = url.searchParams.get("parts");
-  return p === "page" || p === "estimate" || p === "summary" ? p : "both";
+  return p === "page" || p === "estimate" || p === "summary" || p === "senders" ? p : "both";
 }
 
 /** The account's own `ms` on a JSON answer, or null. */
@@ -118,7 +118,7 @@ export async function answerAccountFirst(req: Request, hit: Hit, deps: AccountFi
     });
   }
   void answer?.body?.cancel().catch(() => undefined);
-  const refused = cursor !== null || kind === "address" || kind === "places";
+  const refused = cursor !== null || kind === "address" || kind === "places" || kind === "senders";
   deps.log?.("cloud_search_from_mirror", {
     status: answer === null ? null : answer.status,
     reason: refused

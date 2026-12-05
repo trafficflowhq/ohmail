@@ -62,7 +62,7 @@
     "toastResurfaceDone": "Done — filed under Earlier at {when}",
     "refusedOrganized": "Nothing changed — {name} organizes this mailbox, so piles and returns are set where it runs.",
     "refusedOrganizedUnknown": "Nothing changed — piles and returns are set where the install that organizes this mailbox runs.",
-    "refusedNobody": "Nothing changed — nothing organizes this mailbox. Settings → Mailboxes has the button to organize it here.",
+    "refusedNobody": "Nothing changed — nothing organizes this mailbox. Settings → Mailboxes → Run setup starts organizing it here.",
     "pressQueuedOrganized": "Queued for {name} — it happens on the next pass.",
     "pressQueuedOrganizedUnknown": "Queued for the organizer — it happens on the next pass.",
     "pressStillRunning": "Still working on that — ohmail says so when it is done.",
@@ -165,7 +165,7 @@
     "toastBulkMovedPlain": "{count} · {place}",
     "sentNote": "Your recent sent mail is included above. Older sent mail stays on your server — find it in Search.",
     "whyRefused": {
-      "nobody": "Nothing organizes this mailbox, so a change made here is not carried out. Settings → Mailboxes has the button to organize it here.",
+      "nobody": "Nothing organizes this mailbox, so a change made here is not carried out. Settings → Mailboxes → Run setup starts organizing it here.",
       "starting": "Organizing here starts on its next pass — within a minute. Changes can be made once it has.",
       "outdated": "{name} organizes this mailbox, and its version of ohmail can't take this change from here. Make it there, or update ohmail on it.",
       "outdatedUnknown": "The install that organizes this mailbox can't take this change from here. Make it there, or update ohmail on it.",

@@ -15,8 +15,15 @@
  * The question asked starts the search mark (`beginSearch`), which the device's first paint ends.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { addressBook, type AddressBookEntry, type EntityReader, type SearchHit } from "@ohmail/client-engine";
-import type { EngineMessage } from "@ohmail/wire";
+import {
+  addressBook,
+  searchSenderBook,
+  type OhmailEngine,
+  type AddressBookEntry,
+  type EntityReader,
+  type SearchHit,
+} from "@ohmail/client-engine";
+import type { EngineMessage, SearchSender } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
 import { usePartition } from "../consent/partition.js";
 import { atStamp, useDemoMode, useDerivedVersion, useEngine } from "../engine/context.js";
@@ -42,7 +49,7 @@ function peopleFrom(
   ownAddresses: readonly string[],
 ): () => readonly AddressBookEntry[] {
   let book: readonly AddressBookEntry[] | undefined;
-  return () => (book ??= addressBook(presented, { exclude: ownAddresses }));
+  return () => (book ??= addressBook(presented, { exclude: ownAddresses, includeRobots: true }));
 }
 
 function usePeople(
@@ -54,6 +61,17 @@ function usePeople(
     () => atStamp(version, peopleFrom(presented, ownAddresses)),
     [presented, version, ownAddresses],
   );
+}
+
+function useSenderDirectory(engine: OhmailEngine) {
+  const reader = engine.read();
+  const stamp = reader.stampOf("message");
+  const local = useMemo(() => {
+    let rows: SearchSender[] | undefined;
+    return atStamp(stamp, () => (rows ??= searchSenderBook(reader)));
+  }, [reader, stamp]);
+  const archive = useStableCallback(() => engine.searchSenders());
+  return useMemo(() => ({ local, archive }), [local, archive]);
 }
 
 /** What only Search's seat can read: the words, the field and the scroller, the host's answers. */
@@ -78,6 +96,7 @@ export interface SearchLiveOwn {
 
 /** What the seat stands beside the list: the model and the facts its words are said from. */
 export interface SearchLive {
+  readonly senders: ReturnType<typeof useSenderDirectory>;
   readonly model: SearchListModel;
   readonly archiveHit: SearchHit["message"] | null;
   /** The day the stamps beside the list are said from. */
@@ -152,6 +171,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     replaceWords(words, matches ? openId : null);
   });
   const people = usePeople(presented, ownAddresses);
+  const senders = useSenderDirectory(engine);
   const model = useSearchList({
     engine,
     scope: args.scope,
@@ -190,6 +210,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     now,
     placeOf,
     junk,
+    senders,
     junkReadable: !demo && foldersEnabled && own.junkWire,
     people,
   };

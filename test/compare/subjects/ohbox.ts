@@ -20,9 +20,9 @@ const KEYS = [
   "hold=1&open=ben-kiln&screen=ohbox",
   "device=fold&hold=1&open=ben-kiln&screen=ohbox",
   "device=foldl&hold=1&open=ben-kiln&screen=ohbox",
-  "face=mono&hold=1&open=ben-kiln&screen=ohbox",
+  "face=ohmarchy&hold=1&open=ben-kiln&screen=ohbox",
   "hold=1&open=ben-kiln&scheme=dark&screen=ohbox",
-  "face=mono&hold=1&open=ben-kiln&scheme=dark&screen=ohbox",
+  "face=ohmarchy&hold=1&open=ben-kiln&scheme=dark&screen=ohbox",
   "device=phone&screen=ohbox",
   "device=phone&screen=ohbox&show=swipe-read",
   "device=phone&screen=ohbox&show=swipe-later",
@@ -43,7 +43,8 @@ export const subjects: Subject[] = KEYS.map((key) => ({
   open: async (p) => {
     const html = await document();
     await p.route(`${ORIGIN}/**`, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }));
-    await p.goto(`${ORIGIN}/?${key}`);
+    // The archived reference uses the previous name for the Mono face.
+    await p.goto(`${ORIGIN}/?${key.replace("face=ohmarchy&", "face=mono&")}`);
     /* The reference's Done stands on Petra's row under the pointer. */
     if (key.includes("show=rowdone")) await p.hover('[role="option"][data-id="petra-talk"]');
     /* A touch state is a finger held down on the phone's list. */

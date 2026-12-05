@@ -1741,6 +1741,8 @@ const TABLE = {
   searchWholeRetry: "Search your whole mailbox again",
   searchIndexingProgress: (percent: number) => `Older mail is still being indexed — ${percent} % done.`,
   searchBounded: (n: number) => `Showing the ${n} best matches — sort by date to walk them all.`,
+  searchBoundedEmpty: "Nothing in recent mail matches.",
+  searchBoundedFurther: "Search older mail",
   searchEmptyAddressScopes: (address: string) =>
     `An address is its own search — everything ${address} sent, or anything from or to them.`,
   searchAddressAll: "All",

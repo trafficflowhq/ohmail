@@ -12,6 +12,8 @@ import { createHash } from "node:crypto";
 const NOT_THE_STATE = new Set(["bare", "fast", "keys"]);
 /** The seven links every screen has: one named state in every theme, scheme and size. */
 export const LINKS = ["desktop", "phone", "fold", "landscape", "mono", "dark", "mono_dark"];
+// Older reference tags used these link names. Keep the spelling of the tag being captured.
+const ARCHIVED_LINK = new Map([["mono", "ohmarchy"], ["mono_dark", "ohmarchy_dark"]]);
 
 /**
  * A state's key: its address's query with the parameters sorted and the framing ones left out.
@@ -68,7 +70,10 @@ export function deriveRegistry(source, at) {
   for (const s of source.screens) {
     const group = label(s.group);
     for (const st of s.states ?? []) add(st.url, { group, label: label(st.label), kind: "state" });
-    for (const name of LINKS) if (s.links?.[name]) add(s.links[name], { group, label: `${label(s.title)}, ${name.replace("_", " ")}`, kind: "variant", link: name });
+    for (const current of LINKS) {
+      const name = s.links?.[current] ? current : (ARCHIVED_LINK.get(current) ?? current);
+      if (s.links?.[name]) add(s.links[name], { group, label: `${label(s.title)}, ${name.replace("_", " ")}`, kind: "variant", link: name });
+    }
   }
   /* The lists beside the screens are the reference's own check lists: their titles and labels are its
      notes, written for whoever keeps it. Such a state crosses with its key and its group and no words. */

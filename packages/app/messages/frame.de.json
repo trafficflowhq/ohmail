@@ -303,6 +303,14 @@
     "copied": "Kopiert"
   },
   "frame": {
+    "windows": {
+      "dismiss": "Schließen",
+      "open": "In neuem Fenster öffnen",
+      "popupsBlocked": "Dein Browser hat das neue Fenster blockiert.",
+      "openFailed": "Das Fenster konnte nicht geöffnet werden.",
+      "wrongAccount": "Dieses Fenster gehört zu einem anderen Account.",
+      "draftStayed": "Der Entwurf ist noch hier geöffnet."
+    },
     "awayNoticeTitle": "Abwesenheitsantwort ist an",
     "awayNoticeDismiss": "Nicht jetzt",
     "products": {

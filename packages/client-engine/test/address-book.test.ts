@@ -48,6 +48,18 @@ describe("where the addresses come from", () => {
     expect(book[0]).toMatchObject({ address: "lena@example.invalid", name: "Lena Eichspan", count: 1 });
   });
 
+  it("can include robot-like senders for a sender search", () => {
+    const book = addressBook(
+      readerOf([
+        msg({ from: who("noreply@forge.example", "Forge") }),
+      ]),
+      { includeRobots: true },
+    );
+    expect(book).toMatchObject([
+      { address: "noreply@forge.example", name: "Forge", evidence: "they_wrote" },
+    ]);
+  });
+
   it("takes TO and CC as well — people in a thread who never wrote to you directly", () => {
     const book = addressBook(readerOf([
       msg({

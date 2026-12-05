@@ -303,6 +303,14 @@
     "copied": "Copied"
   },
   "frame": {
+    "windows": {
+      "dismiss": "Dismiss",
+      "open": "Open in new window",
+      "popupsBlocked": "Your browser blocked the new window.",
+      "openFailed": "The window could not open.",
+      "wrongAccount": "This window belongs to a different account.",
+      "draftStayed": "The draft is still open here."
+    },
     "awayNoticeTitle": "Away responder is on",
     "awayNoticeDismiss": "Not now",
     "products": {

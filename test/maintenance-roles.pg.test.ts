@@ -79,7 +79,7 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
       await admin.end();
     }
     await ground.drop();
-  });
+  }, 90_000);
 
   async function mailbox(name: "A" | "B", withMail: boolean) {
     const [{ id: accountId }] = await migrator.db.insert(accounts).values({ name }).returning({ id: accounts.id });

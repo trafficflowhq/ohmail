@@ -16,6 +16,7 @@ export {
   normalizeRepeatPosition,
   draftRepeatShape,
   repeatShapeAt,
+  platformZoneName,
   storedTimeOf,
   wallInstants,
   weekOf,

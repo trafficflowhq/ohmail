@@ -311,6 +311,15 @@ describe("the screen and the three nav entries, in the structure idiom", () => {
     expect(screen).toContain("w.search.warm");
   });
 
+  it("an empty bounded result says to look further and wires that control to the walker", () => {
+    expect(screen).toContain("store.bounded && store.length === 0");
+    expect(screen).toContain("Copy.searchBoundedEmpty");
+    expect(screen).toContain("Copy.searchBoundedFurther");
+    expect(screen).toContain("onPress={store.loadMore}");
+    expect(Copy.searchBoundedEmpty).toBe("Nothing in recent mail matches.");
+    expect(Copy.searchBoundedFurther).toBe("Search older mail");
+  });
+
   it("the warm effect runs ONCE per visit — a dependency the render rebuilds is a loop", () => {
     /*
      * Measured on an Android device: `useEffect(() => warm(), [warm])` over `w.search.warm`

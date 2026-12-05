@@ -131,9 +131,14 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
               words: { invitation: placed.id },
             });
           } else {
+            if (target) view.choose(target.id);
             pending.current = {
               ...withLetterAnswer(face, answer),
-              invitation: { ...props, chosenCalendarId: target?.id },
+              invitation: {
+                ...props,
+                invitation: { ...invitation, answer: confirmed ?? invitation.answer },
+                chosenCalendarId: target?.id,
+              },
             };
             commands.go({ place: "day", sub: face.ref.day, open: face.id, words: { invitation: face.id } });
           }
@@ -382,15 +387,10 @@ export function PendingInvitationControls({
   if (props.from) rows.push({ label: t("edit.from"), text: props.from });
   rows.push({
     label: t("actions.openLetter"),
-    children: (
-      <Button
-        kind="quiet"
-        size="s"
-        onPress={() => commands.go({ place: "ohbox", open: invitation.message.id })}
-      >
-        {invitation.message.subject}
-      </Button>
-    ),
+    link: {
+      label: invitation.message.subject,
+      onPress: () => commands.go({ place: "ohbox", open: invitation.message.id }),
+    },
   });
   return render({
     event: view.placed || (view.face && withLetterAnswer(view.face, actions.answer)),

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HttpAdapter } from "../src/adapters/http-adapter.js";
+import { IMAP_ADMISSION_WINDOW_MS } from "@ohmail/imap-admission-policy";
+import { ATTACHMENT_HEADERS_TIMEOUT_MS, HttpAdapter } from "../src/adapters/http-adapter.js";
 import { OhmailEngine } from "../src/engine.js";
 import type { AttachmentsOutcome } from "../src/engine.js";
 
@@ -315,19 +316,41 @@ describe("the deadline is opt-in per call, and the calls that DON'T have one are
     ).toBe(false);
   });
 
-  it("the BYTE fetch is NOT bounded — giving up here does not release the server's IMAP slot", async () => {
+  it("waits beyond the IMAP admission window before giving up on silent attachment headers", async () => {
     freezeTimers();
-    const adapter = new HttpAdapter({ baseUrl: "/api", fetch: () => new Promise<Response>(() => {}) });
+    const t = hungTransport();
+    const adapter = new HttpAdapter({ baseUrl: "/api", fetch: t.fetch });
+    const read = adapter.fetchAttachment("a1");
+    const refusal = expect(read).rejects.toMatchObject({ code: "timeout", retryable: true });
 
-    let settled = false;
-    void adapter.fetchAttachment("a1").then(() => { settled = true; }, () => { settled = true; });
-    await vi.advanceTimersByTimeAsync(A_LONG_TIME_MS);
+    // This connection-cost route holds an IMAP slot. A client abort cannot return it, so an
+    // early retry could count twice against the mailbox cap and cause a mailbox_busy refusal.
+    expect(ATTACHMENT_HEADERS_TIMEOUT_MS).toBeGreaterThan(IMAP_ADMISSION_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(ATTACHMENT_HEADERS_TIMEOUT_MS - 1);
+    expect(t.signals[0]?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await refusal;
+    expect(t.signals[0]?.aborted).toBe(true);
+    expect(t.calls).toBe(1);
+  });
 
-    // `GET /attachments/:id` is `cost: "connection"`: it holds a slot in `imap-admission` for up
-    // to `IMAP_ADMISSION_WINDOW_MS` (90 s), and a CLIENT that stops waiting does not hand that
-    // slot back. A deadline here plus the retry it invites would double-count against the
-    // per-mailbox cap and produce a `mailbox_busy` the user caused by being told to try again.
-    expect(settled, "a client-side deadline on a `cost: \"connection\"` route is not a free action").toBe(false);
+  it("lets a streaming attachment finish after the header deadline", async () => {
+    freezeTimers();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const response = new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller;
+        stream.enqueue(Uint8Array.of(1));
+      },
+    }));
+    const adapter = new HttpAdapter({ baseUrl: "/api", fetch: async () => response });
+    const bytes = adapter.fetchAttachment("a1").then((blob) => blob.arrayBuffer());
+    const delivered = expect(bytes).resolves.toEqual(Uint8Array.of(1, 2).buffer);
+    void delivered.catch(() => {}); // Observe a premature rejection while advancing the clock.
+    await vi.advanceTimersByTimeAsync(ATTACHMENT_HEADERS_TIMEOUT_MS + 1);
+    stream.enqueue(Uint8Array.of(2));
+    stream.close();
+    await delivered;
   });
 
   it("MUTATIONS are NOT bounded — an aborted write is ambiguous in a way a read never is", async () => {

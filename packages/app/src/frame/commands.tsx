@@ -116,7 +116,10 @@ export interface FrameInner {
   readonly connection: Feed<ConnectionFeed>;
   /** A letter handed to `write`, taken once by the place that writes. */
   readonly draft: { current: LinkedDraft | null };
-  readonly calendarInvitation: { current: import("../calendar/faces.js").CalendarEventFace | null };
+  readonly calendarInvitation: {
+    current: import("../calendar/faces.js").CalendarEventFace | null;
+    destination: Feed<{ messageId: string; calendarId: string } | null>;
+  };
   readonly calendarDraftSeed: { current: CalendarDraftSeed | null };
   /** The letter a `go` named as entered, until the place that lists it takes the word or the address moves on. */
   readonly entered: Feed<EnteredTarget | null>;

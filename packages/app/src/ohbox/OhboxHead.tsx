@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
-import { usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
+import { organizingNoticeKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
@@ -131,9 +131,7 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
   const t = useText("ohbox");
   const { host } = useFrame();
   const scope = host.session.scope;
-  const dismissed = usePersistedIdSet(
-    scope === null ? null : `ohmail.ui.ohbox.organizingNotice.notNow.${scope}`,
-  );
+  const dismissed = usePersistedIdSet(scope === null ? null : organizingNoticeKey(scope));
   const no = beside.notOrganizing;
   const first = no?.mailboxes[0];
   let notice: FrameNotice | null = null;

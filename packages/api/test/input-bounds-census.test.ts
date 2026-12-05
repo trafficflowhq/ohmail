@@ -2146,6 +2146,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { bounded: "READ_CHUNK (500) — an explicit slice of the caller's id array, the same arithmetic and the same number as consent-seed's WRITE_CHUNK" },
     count: 1,
   },
+  "screener-learning-settings.ts :: messageIds": {
+    origin: { bounded: "Screener learning slices to the five most recent stored lessons, each with at most one message id" },
+    count: 1,
+  },
   "screener-service.ts :: messageIds": { origin: { bounded: "one screener page's ids" }, count: 1 },
   // The page's claims-alone probe (mail 0150): subsets of one `clampLimit`ed page's rows.
   "screener-service.ts :: [...letIn]": { origin: { bounded: "the list senders of one screener page a person let in" }, count: 1 },

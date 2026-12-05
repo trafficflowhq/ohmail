@@ -263,6 +263,10 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     why: "`whenLabel`: the time a letter is set to come back (\"resurfaces Tuesday 4 Nov, 09:00\"), said in the "
       + "toast of the Resurface verb. A SET TIME the person chose, never the date a letter was written or received.",
   },
+  "packages/app/src/reader/invitation-letter-view.ts": {
+    calls: 1,
+    why: "The compact invitation strip labels the calendar event's month and day in UTC.",
+  },
   "packages/app/src/settings/about/AboutPane.tsx": {
     calls: 1,
     why: "The build date shown in About uses the viewer's local date and time. It is an app version date.",

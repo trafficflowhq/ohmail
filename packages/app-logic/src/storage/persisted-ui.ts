@@ -174,6 +174,12 @@ export const UI_KEYS = {
   columns: "ohmail.ui.columns",
 } as const;
 
+/** Dismissal is kept only when the frame names an account. */
+export function organizingNoticeKey(scope: string): string {
+  if (typeof scope !== "string" || scope === "") throw new Error("ohmail: an organizing notice has no owner");
+  return `ohmail.ui.ohbox.organizingNotice.notNow.${scope}`;
+}
+
 /**
  * The Search result order, per account and per device. Per account because two people sharing a
  * browser must not inherit each other's preferences — the rule `boot-cache.ts` keys on, for a weaker

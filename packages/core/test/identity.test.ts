@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   normalizeMessageId, bodyHash, canonicalId, legacyDedupKey,
   messageFingerprint, fingerprintDedupKey, isFingerprintDedupKey, verifiesLegacyIdentity,
+  messageFingerprintV2, fingerprintV2DedupKey,
   type FingerprintInput,
 } from "../src/identity.js";
 import type { AttachmentMeta } from "../src/types.js";
@@ -245,5 +246,23 @@ describe("a husk stored under the runtime's own Date reading", () => {
     expect(before).not.toBe(fingerprintDedupKey(messageFingerprint(fresh)));
     expect(isHuskSameMessage({ id: "m", dedupKey: before, messageIdHeader: null }, fresh)).toBe(true);
     expect(isHuskSameMessage({ id: "m", dedupKey: "fp1:other", messageIdHeader: null }, fresh)).toBe(false);
+  });
+});
+
+describe("slim identity", () => {
+  it("uses the real headers, structure and raw part bytes for slim and full retries", () => {
+    const structure = {
+      type: "multipart/mixed", encoding: null, params: { boundary: "b" }, id: null,
+      disposition: null, size: 123, children: [
+        { type: "text/plain", encoding: "7bit", params: { charset: "utf-8" }, id: null, disposition: null, size: 4, children: [] },
+        { type: "application/pdf", encoding: "base64", params: {}, id: null,
+          disposition: { type: "attachment", params: { filename: "a.pdf" } }, size: 99, children: [] },
+      ],
+    } as const;
+    const headers = Buffer.from("Message-ID: <m@x>\r\nSubject: s\r\n\r\n", "latin1");
+    const full = { headersRaw: headers, structure, parts: [{ section: "1", contentType: "text/plain", raw: Buffer.from("body", "latin1") }] };
+    const slim = { headersRaw: Buffer.from(headers), structure, parts: [{ section: "1", contentType: "text/plain", raw: Buffer.from("body", "latin1") }] };
+    expect(fingerprintV2DedupKey(messageFingerprintV2(slim))).toBe(fingerprintV2DedupKey(messageFingerprintV2(full)));
+    expect(messageFingerprintV2({ ...slim, parts: [{ ...slim.parts[0]!, raw: Buffer.from("other", "latin1") }] })).not.toBe(messageFingerprintV2(full));
   });
 });

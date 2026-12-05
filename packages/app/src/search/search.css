@@ -57,3 +57,9 @@
   color: inherit;
   background: transparent;
 }
+
+.sr-person-list {
+  max-height: min(40dvh, calc(6 * var(--h-l)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

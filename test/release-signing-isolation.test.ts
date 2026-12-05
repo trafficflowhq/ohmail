@@ -135,7 +135,7 @@ describe("the release signing job is isolated", () => {
       if (re.source === "\\bgh release\\b" || re.source === "\\bcurl\\b") continue;
       expect(re.test(refence.body), `the refence job runs ${re.source}`).toBe(false);
     }
-    expect(refence.body).toMatch(/^ {4}if: github\.event_name == 'release' && github\.event\.action == 'released'$/m);
+    expect(refence.body).toMatch(/^ {4}if: github\.event_name == 'release' && github\.event\.action == 'released' && needs\.fence\.outputs\.fence != 'older-release'$/m);
   });
 
   it("puts the private keys in exactly one step of exactly one job", () => {

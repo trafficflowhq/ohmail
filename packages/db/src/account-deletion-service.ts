@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, like, ne, or, sql, type S
 import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { dialect } from "./dialect/index.js";
+import { mailboxRowsInIdOrder } from "./mailbox-row-order.js";
 // The calendar's tables by name: this sweep is outside the phone's engine, whose schema has none.
 import {
   calAlarms, calAttendees, calCalendars, calConnections, calCredentials, calEvents, calLinks, calSettings,
@@ -260,8 +261,9 @@ export async function acceptAccountErasure(
     // The same lock order as a mailbox erase. Writers that rely on the mailbox fence see its stamp
     // even before the account sweep removes the mailbox row.
     await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
-    await tx.update(mailboxes).set({ status: "disabled", erasedAt: sql`coalesce(${mailboxes.erasedAt}, ${dialect(tx).ts(now)})` })
-      .where(eq(mailboxes.accountId, accountId));
+    const d = dialect(tx);
+    await tx.update(mailboxes).set({ status: "disabled", erasedAt: sql`coalesce(${mailboxes.erasedAt}, ${d.ts(now)})` })
+      .where(mailboxRowsInIdOrder(d, eq(mailboxes.accountId, accountId)));
     // Keep the evidence before revoking access, under the session lock used by refresh rotation.
     await tx.execute(sql`select count(*) from (select 1 from ${sessions}
       where ${sessions.accountId} = ${accountId} order by ${sessions.id} for update) locked`);
@@ -406,8 +408,14 @@ function erasurePage(table: PgTable, where: SQL | undefined, limit: number | und
 }
 
 export async function deleteAccount(ctx: ErasureContext, opts: ErasureOptions = {}): Promise<DeleteAccountResult> {
-  return ctx.db.transaction(async (tx) => {
-    const result = await sweepAccount(ctx, tx as unknown as LedgerTx, opts);
+  return ctx.db.transaction(async (raw) => {
+    const tx = raw as unknown as LedgerTx;
+    // Stamp and lock the account before cleanup, retaining the first stamp on retry.
+    await tx.update(accounts)
+      .set({ erasedAt: sql`coalesce(${accounts.erasedAt}, ${ctx.now().toISOString()}::timestamptz)` })
+      .where(eq(accounts.id, ctx.accountId));
+    await checkErasureWarning(tx, ctx.accountId, opts.warnedFor);
+    const result = await sweepAccount(ctx, tx, opts);
     if (opts.billingOutcome !== undefined) {
       const state = recordBillingOutcome({ ...erasureProgress(opts), complete: true,
         deleted: result.deleted, redacted: result.redacted, stagingTicketsExpired: result.stagingTicketsExpired,
@@ -449,24 +457,9 @@ async function sweepAccount(
     };
     const page = (table: PgTable, where: SQL | undefined) =>
       erasurePage(table, where, checkpoint ? remaining : undefined);
-    const drop = (key: string, run: () => PromiseLike<unknown>) => step(key, deleted, run);
+    // A Drizzle delete starts when awaited. Finished steps can discard their query.
+    const drop = (key: string, query: PromiseLike<unknown>) => step(key, deleted, () => query);
 
-    /**
-     * The erasure fence's stamp — the FIRST statement. `accounts` survives erasure, so nothing
-     * structural refuses a LATE settings writer: a consent PATCH in flight could recreate rows a
-     * millisecond after the catalog sweep counted zero. The stamp is the interlock: it takes the
-     * account row's exclusive lock at the top of this transaction; every settings writer opens by
-     * reading the row `FOR SHARE` and refuses on a stamp (`erasure-fence.ts`). Whichever side
-     * wins, zero rows survive. `coalesce` keeps a retried erasure on the FIRST stamp. The instant
-     * travels as ISO text: a Date in a raw `sql` fragment is refused by postgres-js while PGlite
-     * accepts it — the driver split the pg suite exists to catch.
-     */
-    if (!checkpoint) {
-      await tx.update(accounts)
-        .set({ erasedAt: sql`coalesce(${accounts.erasedAt}, ${ctx.now().toISOString()}::timestamptz)` })
-        .where(eq(accounts.id, accountId));
-      await checkErasureWarning(tx, accountId, opts.warnedFor);
-    }
     const warnedFor = opts.warnedFor;
 
     /**
@@ -479,10 +472,10 @@ async function sweepAccount(
      * nothing, and a knob write inserting afresh queues on it while holding nothing, so no cycle
      * forms.
      */
-    await drop("account_settings", () => tx.delete(accountSettings).where(page(accountSettings, eq(accountSettings.accountId, accountId))));
+    await drop("account_settings", tx.delete(accountSettings).where(page(accountSettings, eq(accountSettings.accountId, accountId))));
     // The calendar's settings beside the account's own, and for the same reason: a switch's write
     // takes the settings stamp first, so the settings rows go before the counter.
-    await drop("cal_settings", () => tx.delete(calSettings).where(page(calSettings, eq(calSettings.accountId, accountId))));
+    await drop("cal_settings", tx.delete(calSettings).where(page(calSettings, eq(calSettings.accountId, accountId))));
 
     /**
      * The user- and mailbox-keyed predicates are SUBQUERIES, not materialized id lists. Both
@@ -497,25 +490,22 @@ async function sweepAccount(
     const ownMailboxIds = tx.select({ id: mailboxes.id })
       .from(mailboxes).where(eq(mailboxes.accountId, accountId));
 
+    // A direct erasure and thread backfill take the same structural lock before touching mail.
+    // The accepted, sliced erasure has already fenced the account and disabled its mailboxes.
     if (!checkpoint) {
-      // ── SERIALIZE AGAINST THE THREAD BACKFILL, before any lock this transaction takes. ──
-      // See {@link ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}: erasure and the backfill lock `threads`
-      // and `messages` in opposite orders for reasons neither can give up, so instead of racing
-      // to acquire them, whichever gets here first finishes its whole sweep before the other
-      // proceeds. Releases at COMMIT, same as every advisory lock this repo takes for this.
-      // scoped-by: an advisory lock keyed by this account's own id — no row is read or written
+      // scoped-by: this advisory lock is keyed by the account id.
       await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
+    }
 
-      // ── THE MAILBOX ROWS, FOR UPDATE, before any delete. Every ingest commit takes its mailbox row
-      // first (the lease fence, the liveness read, or a new message's own key to it), so this orders
-      // them all behind the erasure: one in flight commits first and is swept below, a later one waits
-      // and is refused by the parent it no longer has. Without it a first sync committed a message and
-      // its body between the body and message deletes (23503 on the body's key), or held the counter
-      // row this transaction deletes (40P01). After the thread-structure lock, as the mailbox sweep.
-      await tx.select({ id: mailboxes.id }).from(mailboxes)
-        .where(eq(mailboxes.accountId, accountId))
-        .orderBy(asc(mailboxes.id))
-        .for("update");
+    // The deletion page can only shrink as other steps spend its budget. Lock that page
+    // before taking any of its child rows, in the same order used by mailbox writers.
+    const ownMailboxes = eq(mailboxes.accountId, accountId);
+    await tx.select({ id: mailboxes.id }).from(mailboxes)
+      .where(page(mailboxes, ownMailboxes))
+      .orderBy(asc(mailboxes.id))
+      .for("update");
+
+    if (!checkpoint) {
       // THE CALENDAR'S CONNECTIONS, FOR UPDATE, after the mailboxes: a calendar writer's fence
       // (`@trafficflow/db/calendar` `holdCalendarConnection`) holds the account's row, its mailbox's
       // and its connection's FOR SHARE in that order, so one in flight commits first and is swept
@@ -550,12 +540,12 @@ async function sweepAccount(
     // ruling on the table READABLE — the erasure census asks for a written ruling per table, and
     // "it happens to cascade from the row below" is not one somebody auditing this can see.
     // The owed Sent copies (a delivered message's bytes) go the same way, and first.
-    await drop("outbound_sent_copies", () => tx.delete(outboundSentCopies).where(page(outboundSentCopies, eq(outboundSentCopies.accountId, accountId))));
+    await drop("outbound_sent_copies", tx.delete(outboundSentCopies).where(page(outboundSentCopies, eq(outboundSentCopies.accountId, accountId))));
     // A scheduled letter's kept files, before the drafts that name them.
-    await drop("scheduled_send_files", () => tx.delete(scheduledSendFiles).where(page(scheduledSendFiles, eq(scheduledSendFiles.accountId, accountId))));
-    await drop("outbound_send_fingerprints", () => tx.delete(outboundSendFingerprints).where(page(outboundSendFingerprints, eq(outboundSendFingerprints.accountId, accountId))));
-    await drop("outbound_sends", () => tx.delete(outboundSends).where(page(outboundSends, eq(outboundSends.accountId, accountId))));
-    await drop("drafts", () => tx.delete(drafts).where(page(drafts, eq(drafts.accountId, accountId))));
+    await drop("scheduled_send_files", tx.delete(scheduledSendFiles).where(page(scheduledSendFiles, eq(scheduledSendFiles.accountId, accountId))));
+    await drop("outbound_send_fingerprints", tx.delete(outboundSendFingerprints).where(page(outboundSendFingerprints, eq(outboundSendFingerprints.accountId, accountId))));
+    await drop("outbound_sends", tx.delete(outboundSends).where(page(outboundSends, eq(outboundSends.accountId, accountId))));
+    await drop("drafts", tx.delete(drafts).where(page(drafts, eq(drafts.accountId, accountId))));
 
     // 2. Everything hanging off a message. TAGS FIRST, before `messages`: `message_tags` FKs both
     // `messages` and `tags` with `ON DELETE no action`, so deleting either parent while an
@@ -567,28 +557,28 @@ async function sweepAccount(
     // `mailboxes` too: it FKs both, so a missed line fails erasure LOUDLY rather than retaining a
     // list of what somebody unsubscribed from.
     // Child before parent: the marks reference the record by foreign key.
-    await drop("unsubscribe_examined", () => tx.delete(unsubscribeExamined).where(page(unsubscribeExamined, eq(unsubscribeExamined.accountId, accountId))));
-    await drop("unsubscribe_records", () => tx.delete(unsubscribeRecords).where(page(unsubscribeRecords, eq(unsubscribeRecords.accountId, accountId))));
-    await drop("message_tags", () => tx.delete(messageTags).where(page(messageTags, eq(messageTags.accountId, accountId))));
-    await drop("tags", () => tx.delete(tags).where(page(tags, eq(tags.accountId, accountId))));
-    await drop("attachments", () => tx.delete(attachments).where(page(attachments, eq(attachments.accountId, accountId))));
-    await drop("tracker_events", () => tx.delete(trackerEvents).where(page(trackerEvents, eq(trackerEvents.accountId, accountId))));
-    await drop("message_states", () => tx.delete(messageStates).where(page(messageStates, eq(messageStates.accountId, accountId))));
+    await drop("unsubscribe_examined", tx.delete(unsubscribeExamined).where(page(unsubscribeExamined, eq(unsubscribeExamined.accountId, accountId))));
+    await drop("unsubscribe_records", tx.delete(unsubscribeRecords).where(page(unsubscribeRecords, eq(unsubscribeRecords.accountId, accountId))));
+    await drop("message_tags", tx.delete(messageTags).where(page(messageTags, eq(messageTags.accountId, accountId))));
+    await drop("tags", tx.delete(tags).where(page(tags, eq(tags.accountId, accountId))));
+    await drop("attachments", tx.delete(attachments).where(page(attachments, eq(attachments.accountId, accountId))));
+    await drop("tracker_events", tx.delete(trackerEvents).where(page(trackerEvents, eq(trackerEvents.accountId, accountId))));
+    await drop("message_states", tx.delete(messageStates).where(page(messageStates, eq(messageStates.accountId, accountId))));
     // The invitations' identities (mail 0204). They would go with their letters; named, so the
     // receipt counts them and the sweep does not rest on a cascade.
-    await drop("message_invitations", () => tx.delete(messageInvitations).where(page(messageInvitations, eq(messageInvitations.accountId, accountId))));
+    await drop("message_invitations", tx.delete(messageInvitations).where(page(messageInvitations, eq(messageInvitations.accountId, accountId))));
     // BEFORE `routing_decisions`, since mail 0118 gave `routing_decision_id` a real key.
-    await drop("approvals", () => tx.delete(approvals).where(page(approvals, eq(approvals.accountId, accountId))));
+    await drop("approvals", tx.delete(approvals).where(page(approvals, eq(approvals.accountId, accountId))));
     // `routing_decisions` is also where a BOUGHT SCREENER SUGGESTION lives — same table, told
     // apart by `input_provenance` (see `screener-suggestion.ts`). One delete covers both.
-    await drop("routing_decisions", () => tx.delete(routingDecisions).where(page(routingDecisions, eq(routingDecisions.accountId, accountId))));
+    await drop("routing_decisions", tx.delete(routingDecisions).where(page(routingDecisions, eq(routingDecisions.accountId, accountId))));
     // BEFORE `messages` AND before `mailboxes` — this table FKs BOTH, `ON DELETE no action`, and
     // every sync writes it. It is the row that says WHERE a message physically is on the server
     // (folder, uidvalidity, uid), one per copy, so it is mail-locator data and it goes.
-    await drop("message_instances", () => tx.delete(messageInstances).where(page(messageInstances, eq(messageInstances.accountId, accountId))));
+    await drop("message_instances", tx.delete(messageInstances).where(page(messageInstances, eq(messageInstances.accountId, accountId))));
     // BEFORE `mailboxes`, which it FKs `ON DELETE no action`. Content-free by design — a
     // coordinate and a code — but a coordinate into somebody's mailbox is still theirs.
-    await drop("message_failures", () => tx.delete(messageFailures).where(page(messageFailures, eq(messageFailures.accountId, accountId))));
+    await drop("message_failures", tx.delete(messageFailures).where(page(messageFailures, eq(messageFailures.accountId, accountId))));
     // `message_bodies`, `folder_state` and `flag_state` key off the MESSAGE, not the account. A
     // SUBQUERY — this used to be a materialized id list: one bind parameter PER MESSAGE, three
     // times over, and PostgreSQL refuses a statement with more than 65 535 parameters, so
@@ -600,20 +590,20 @@ async function sweepAccount(
     const ownMessageIds = tx.select({ id: messages.id })
       .from(messages).where(eq(messages.accountId, accountId));
     // scoped-by: ownMessageIds — the account-scoped messages subquery two lines up
-    await drop("message_bodies", () => tx.delete(messageBodies).where(page(messageBodies, inArray(messageBodies.messageId, ownMessageIds))));
+    await drop("message_bodies", tx.delete(messageBodies).where(page(messageBodies, inArray(messageBodies.messageId, ownMessageIds))));
     // The search documents (mail 0125) carry the body's words, so they go with the bodies —
     // before `messages`, which they reference. Keyed by the account like the row itself.
-    await drop("message_search", () => tx.delete(messageSearch).where(page(messageSearch, eq(messageSearch.accountId, accountId))));
+    await drop("message_search", tx.delete(messageSearch).where(page(messageSearch, eq(messageSearch.accountId, accountId))));
     // scoped-by: ownMessageIds — the account-scoped messages subquery above
-    await drop("folder_state", () => tx.delete(folderState).where(page(folderState, inArray(folderState.messageId, ownMessageIds))));
+    await drop("folder_state", tx.delete(folderState).where(page(folderState, inArray(folderState.messageId, ownMessageIds))));
     // `folder_state`'s twin for the `\Seen` flag, and it has no `account_id` either — which is
     // why the catalog sweep could never have seen it. Read state is user data.
     // scoped-by: ownMessageIds — the account-scoped messages subquery above
-    await drop("flag_state", () => tx.delete(flagState).where(page(flagState, inArray(flagState.messageId, ownMessageIds))));
+    await drop("flag_state", tx.delete(flagState).where(page(flagState, inArray(flagState.messageId, ownMessageIds))));
 
     // ── 3. Notes, then their parents ────────────────────────────────────────────
-    await drop("thread_notes", () => tx.delete(threadNotes).where(page(threadNotes, eq(threadNotes.accountId, accountId))));
-    await drop("contact_notes", () => tx.delete(contactNotes).where(page(contactNotes, eq(contactNotes.accountId, accountId))));
+    await drop("thread_notes", tx.delete(threadNotes).where(page(threadNotes, eq(threadNotes.accountId, accountId))));
+    await drop("contact_notes", tx.delete(contactNotes).where(page(contactNotes, eq(contactNotes.accountId, accountId))));
     // BEFORE `messages`, since mail 0118 — the composite account key on `message_id` is a real
     // reference now, where this table carried a bare id nothing checked. The reasons below are
     // unchanged; only the position is newly load-bearing.
@@ -624,16 +614,16 @@ async function sweepAccount(
     // `account-deletion.test.ts` enumerates (every table with an `account_id` column, failing on any
     // surviving row),
     // so both go, and both were red in that sweep until they did.
-    await drop("away_replies", () => tx.delete(awayReplies).where(page(awayReplies, eq(awayReplies.accountId, accountId))));
-    await drop("messages", () => tx.delete(messages).where(page(messages, eq(messages.accountId, accountId))));
-    await drop("threads", () => tx.delete(threads).where(page(threads, eq(threads.accountId, accountId))));
-    await drop("contacts", () => tx.delete(contacts).where(page(contacts, eq(contacts.accountId, accountId))));
+    await drop("away_replies", tx.delete(awayReplies).where(page(awayReplies, eq(awayReplies.accountId, accountId))));
+    await drop("messages", tx.delete(messages).where(page(messages, eq(messages.accountId, accountId))));
+    await drop("threads", tx.delete(threads).where(page(threads, eq(threads.accountId, accountId))));
+    await drop("contacts", tx.delete(contacts).where(page(contacts, eq(contacts.accountId, accountId))));
     // The addresses the account's mail named as lists, and the brands it consented there (mail 0150).
-    await drop("list_addresses", () => tx.delete(listAddresses).where(page(listAddresses, eq(listAddresses.accountId, accountId))));
+    await drop("list_addresses", tx.delete(listAddresses).where(page(listAddresses, eq(listAddresses.accountId, accountId))));
     // The stored-body byte counter (mail 0062). AFTER `message_bodies`, whose bytes it counts:
     // a number derived from mail somebody erased is itself residue, and the catalog sweep
     // enumerates this table by its `account_id` column, so forgetting this line is a red test.
-    await drop("account_storage", () => tx.delete(accountStorage).where(page(accountStorage, eq(accountStorage.accountId, accountId))));
+    await drop("account_storage", tx.delete(accountStorage).where(page(accountStorage, eq(accountStorage.accountId, accountId))));
 
     // ── 4. Mailboxes — the credentials go with them ─────────────────────────────
     // Subqueries for the same reason the message-keyed deletes above use them: the SELF-HOST
@@ -641,17 +631,17 @@ async function sweepAccount(
     // list here has no ceiling either — smaller in practice than the message list and the same
     // shape, which is the whole argument for preferring the subquery everywhere rather than
     // only where a count is known to be large.
-    await drop("mailbox_credentials", () => tx.delete(mailboxCredentials).where(page(mailboxCredentials, inArray(mailboxCredentials.mailboxId, ownMailboxIds))));
+    await drop("mailbox_credentials", tx.delete(mailboxCredentials).where(page(mailboxCredentials, inArray(mailboxCredentials.mailboxId, ownMailboxIds))));
     // The folder COMMANDS before the folder inventory they reference (mail 0074). The FK
     // would CASCADE these with the inventory rows anyway; the delete is explicit so the
     // erasure receipt counts them and the ruling is written where the census looks — a
     // rename target is the user's own words, not residue to leave to a side effect.
-    await drop("folder_ops", () => tx.delete(folderOps).where(page(folderOps, inArray(folderOps.mailboxId, ownMailboxIds))));
+    await drop("folder_ops", tx.delete(folderOps).where(page(folderOps, inArray(folderOps.mailboxId, ownMailboxIds))));
     // The junk rescues beside them, and for the same reason: each row is a command the person
     // pressed, naming their Junk folder and one coordinate in it. No foreign key to `messages`
     // — Junk never enters the mirror — so nothing else would take them.
-    await drop("junk_rescues", () => tx.delete(junkRescues).where(page(junkRescues, inArray(junkRescues.mailboxId, ownMailboxIds))));
-    await drop("mailbox_folders", () => tx.delete(mailboxFolders).where(page(mailboxFolders, inArray(mailboxFolders.mailboxId, ownMailboxIds))));
+    await drop("junk_rescues", tx.delete(junkRescues).where(page(junkRescues, inArray(junkRescues.mailboxId, ownMailboxIds))));
+    await drop("mailbox_folders", tx.delete(mailboxFolders).where(page(mailboxFolders, inArray(mailboxFolders.mailboxId, ownMailboxIds))));
     // BEFORE `mailboxes`, since mail 0118 — the composite account key on `mailbox_id` is a real
     // reference now. Both rows still OUTLIVE the mailbox everywhere else: nothing but an account
     // erasure deletes a mailbox row, a removal leaves the tombstone.
@@ -662,7 +652,7 @@ async function sweepAccount(
     // the message and the mailbox row), so nothing cascades it and this line is the only thing
     // that removes it. The catalog sweep enumerates every table with an `account_id` column, so
     // this was red there until it landed.
-    await drop("organizer_requests", () => tx.delete(organizerRequests).where(page(organizerRequests, eq(organizerRequests.accountId, accountId))));
+    await drop("organizer_requests", tx.delete(organizerRequests).where(page(organizerRequests, eq(organizerRequests.accountId, accountId))));
     // The other half of that channel (mail 0094): what the ORGANIZER published, cached here by an
     // install that only READS this mailbox. `doc` is the whole profile document, so it holds the
     // screener list's CORRESPONDENT ADDRESSES, the person's own rule text and the away-responder
@@ -670,61 +660,63 @@ async function sweepAccount(
     // bag. It is keyed by mailbox and has no foreign key (the same design as the row above: the
     // cache has to outlive the mailbox row it names), so nothing cascades it and this line is the
     // only thing that removes it.
-    await drop("mailbox_profile_mirror", () => tx.delete(mailboxProfileMirror).where(page(mailboxProfileMirror, eq(mailboxProfileMirror.accountId, accountId))));
-    await drop("screener_learning", () => tx.delete(screenerLearning).where(page(screenerLearning, eq(screenerLearning.accountId, accountId))));
-    await drop("mailboxes", () => tx.delete(mailboxes).where(page(mailboxes, eq(mailboxes.accountId, accountId))));
+    await drop("mailbox_profile_mirror", tx.delete(mailboxProfileMirror).where(page(mailboxProfileMirror, eq(mailboxProfileMirror.accountId, accountId))));
+    await drop("screener_learning", tx.delete(screenerLearning).where(page(screenerLearning, eq(screenerLearning.accountId, accountId))));
+    await drop("mailboxes", tx.delete(mailboxes).where(
+      mailboxRowsInIdOrder(dialect(tx), page(mailboxes, ownMailboxes) ?? ownMailboxes, "update"),
+    ));
     // Where the account's one-time passes stood (mail 0203): its mailboxes' rows and its own.
     // AFTER `mailboxes` and `account_settings`, on purpose: the table has no key into either, and
     // a pass writes its row holding its mailbox's row or the settings row. This transaction has
     // waited for that write by the time it gets here, and a write that comes later finds no
     // mailbox and an erased account (`pass-progress.ts`).
-    await drop("pass_progress", () => tx.delete(passProgress).where(page(passProgress, eq(passProgress.accountId, accountId))));
+    await drop("pass_progress", tx.delete(passProgress).where(page(passProgress, eq(passProgress.accountId, accountId))));
 
     // ── THE CALENDAR (mail 0205), children before the rows they hang on. Rows first, then the
     // counter below, as every writer takes them: below the counter this would deadlock with one.
-    await drop("cal_attendees", () => tx.delete(calAttendees).where(page(calAttendees, eq(calAttendees.accountId, accountId))));
-    await drop("cal_alarms", () => tx.delete(calAlarms).where(page(calAlarms, eq(calAlarms.accountId, accountId))));
-    await drop("cal_writes", () => tx.delete(calWrites).where(page(calWrites, eq(calWrites.accountId, accountId))));
-    await drop("cal_suggestions", () => tx.delete(calSuggestions).where(page(calSuggestions, eq(calSuggestions.accountId, accountId))));
-    await drop("cal_links", () => tx.delete(calLinks).where(page(calLinks, eq(calLinks.accountId, accountId))));
-    await drop("cal_events", () => tx.delete(calEvents).where(page(calEvents, eq(calEvents.accountId, accountId))));
-    await drop("cal_calendars", () => tx.delete(calCalendars).where(page(calCalendars, eq(calCalendars.accountId, accountId))));
-    await drop("cal_push_channels", () => tx.delete(calPushChannels).where(page(calPushChannels, eq(calPushChannels.accountId, accountId))));
-    await drop("cal_credentials", () => tx.delete(calCredentials).where(page(calCredentials, eq(calCredentials.accountId, accountId))));
-    await drop("cal_connections", () => tx.delete(calConnections).where(page(calConnections, eq(calConnections.accountId, accountId))));
+    await drop("cal_attendees", tx.delete(calAttendees).where(page(calAttendees, eq(calAttendees.accountId, accountId))));
+    await drop("cal_alarms", tx.delete(calAlarms).where(page(calAlarms, eq(calAlarms.accountId, accountId))));
+    await drop("cal_writes", tx.delete(calWrites).where(page(calWrites, eq(calWrites.accountId, accountId))));
+    await drop("cal_suggestions", tx.delete(calSuggestions).where(page(calSuggestions, eq(calSuggestions.accountId, accountId))));
+    await drop("cal_links", tx.delete(calLinks).where(page(calLinks, eq(calLinks.accountId, accountId))));
+    await drop("cal_events", tx.delete(calEvents).where(page(calEvents, eq(calEvents.accountId, accountId))));
+    await drop("cal_calendars", tx.delete(calCalendars).where(page(calCalendars, eq(calCalendars.accountId, accountId))));
+    await drop("cal_push_channels", tx.delete(calPushChannels).where(page(calPushChannels, eq(calPushChannels.accountId, accountId))));
+    await drop("cal_credentials", tx.delete(calCredentials).where(page(calCredentials, eq(calCredentials.accountId, accountId))));
+    await drop("cal_connections", tx.delete(calConnections).where(page(calConnections, eq(calConnections.accountId, accountId))));
 
     // ── 5. Automation, knowledge, preferences ───────────────────────────────────
-    await drop("workflow_runs", () => tx.delete(workflowRuns).where(page(workflowRuns, eq(workflowRuns.accountId, accountId))));
-    await drop("workflows", () => tx.delete(workflows).where(page(workflows, eq(workflows.accountId, accountId))));
-    await drop("workflow_proposals", () => tx.delete(workflowProposals).where(page(workflowProposals, eq(workflowProposals.accountId, accountId))));
-    await drop("kb_entries", () => tx.delete(kbEntries).where(page(kbEntries, eq(kbEntries.accountId, accountId))));
-    await drop("snippets", () => tx.delete(snippets).where(page(snippets, eq(snippets.accountId, accountId))));
-    await drop("notify_rules", () => tx.delete(notifyRules).where(page(notifyRules, eq(notifyRules.accountId, accountId))));
-    await drop("away_sender_state", () => tx.delete(awaySenderState).where(page(awaySenderState, eq(awaySenderState.accountId, accountId))));
-    await drop("away_responders", () => tx.delete(awayResponders).where(page(awayResponders, eq(awayResponders.accountId, accountId))));
-    await drop("rules", () => tx.delete(rules).where(page(rules, eq(rules.accountId, accountId))));
+    await drop("workflow_runs", tx.delete(workflowRuns).where(page(workflowRuns, eq(workflowRuns.accountId, accountId))));
+    await drop("workflows", tx.delete(workflows).where(page(workflows, eq(workflows.accountId, accountId))));
+    await drop("workflow_proposals", tx.delete(workflowProposals).where(page(workflowProposals, eq(workflowProposals.accountId, accountId))));
+    await drop("kb_entries", tx.delete(kbEntries).where(page(kbEntries, eq(kbEntries.accountId, accountId))));
+    await drop("snippets", tx.delete(snippets).where(page(snippets, eq(snippets.accountId, accountId))));
+    await drop("notify_rules", tx.delete(notifyRules).where(page(notifyRules, eq(notifyRules.accountId, accountId))));
+    await drop("away_sender_state", tx.delete(awaySenderState).where(page(awaySenderState, eq(awaySenderState.accountId, accountId))));
+    await drop("away_responders", tx.delete(awayResponders).where(page(awayResponders, eq(awayResponders.accountId, accountId))));
+    await drop("rules", tx.delete(rules).where(page(rules, eq(rules.accountId, accountId))));
     // The rules the person removed (mail 0178): each row names a rule's key, the person's own words.
-    await drop("rule_removals", () => tx.delete(ruleRemovals).where(page(ruleRemovals, eq(ruleRemovals.accountId, accountId))));
-    await drop("graduations", () => tx.delete(graduations).where(page(graduations, eq(graduations.accountId, accountId))));
-    await drop("learning_signals", () => tx.delete(learningSignals).where(page(learningSignals, eq(learningSignals.accountId, accountId))));
+    await drop("rule_removals", tx.delete(ruleRemovals).where(page(ruleRemovals, eq(ruleRemovals.accountId, accountId))));
+    await drop("graduations", tx.delete(graduations).where(page(graduations, eq(graduations.accountId, accountId))));
+    await drop("learning_signals", tx.delete(learningSignals).where(page(learningSignals, eq(learningSignals.accountId, accountId))));
 
     // ── 6. Sync plumbing and the operational trail ──────────────────────────────
-    await drop("change_log", () => tx.delete(changeLog).where(page(changeLog, eq(changeLog.accountId, accountId))));
-    await drop("account_sync_state", () => tx.delete(accountSyncState).where(page(accountSyncState, eq(accountSyncState.accountId, accountId))));
-    await drop("audit_log", () => tx.delete(auditLog).where(page(auditLog, eq(auditLog.accountId, accountId))));
-    await drop("idempotency_keys", () => tx.delete(idempotencyKeys).where(page(idempotencyKeys, eq(idempotencyKeys.accountId, accountId))));
-    await drop("push_subscriptions", () => tx.delete(pushSubscriptions).where(page(pushSubscriptions, eq(pushSubscriptions.accountId, accountId))));
+    await drop("change_log", tx.delete(changeLog).where(page(changeLog, eq(changeLog.accountId, accountId))));
+    await drop("account_sync_state", tx.delete(accountSyncState).where(page(accountSyncState, eq(accountSyncState.accountId, accountId))));
+    await drop("audit_log", tx.delete(auditLog).where(page(auditLog, eq(auditLog.accountId, accountId))));
+    await drop("idempotency_keys", tx.delete(idempotencyKeys).where(page(idempotencyKeys, eq(idempotencyKeys.accountId, accountId))));
+    await drop("push_subscriptions", tx.delete(pushSubscriptions).where(page(pushSubscriptions, eq(pushSubscriptions.accountId, accountId))));
     // The worker's suggest-owed mark (cloud 0039): scheduling priority only, but keyed by the
     // account — and `accounts` is RETAINED as a pseudonymous row, so the FK's cascade never fires
     // for an erasure. Without this line the mark would outlive the person it schedules work for.
-    await drop("screener_suggest_owed", () => tx.delete(screenerSuggestOwed).where(page(screenerSuggestOwed, eq(screenerSuggestOwed.accountId, accountId))));
+    await drop("screener_suggest_owed", tx.delete(screenerSuggestOwed).where(page(screenerSuggestOwed, eq(screenerSuggestOwed.accountId, accountId))));
     // A lower storage limit's hold (cloud 0055): limits and a date, keyed by the account, same reason.
-    await drop("account_storage_holds", () => tx.delete(accountStorageHolds).where(page(accountStorageHolds, eq(accountStorageHolds.accountId, accountId))));
+    await drop("account_storage_holds", tx.delete(accountStorageHolds).where(page(accountStorageHolds, eq(accountStorageHolds.accountId, accountId))));
     // The storage estimate's snapshot, the card's dismissal and mail switch, and the storage mails
     // sent (cloud 0057): counts, limits and instants, keyed by the account, the same reason.
-    await drop("mailbox_storage_stats", () => tx.delete(mailboxStorageStats).where(page(mailboxStorageStats, eq(mailboxStorageStats.accountId, accountId))));
-    await drop("account_storage_prefs", () => tx.delete(accountStoragePrefs).where(page(accountStoragePrefs, eq(accountStoragePrefs.accountId, accountId))));
-    await drop("storage_mail_sent", () => tx.delete(storageMailSent).where(page(storageMailSent, eq(storageMailSent.accountId, accountId))));
+    await drop("mailbox_storage_stats", tx.delete(mailboxStorageStats).where(page(mailboxStorageStats, eq(mailboxStorageStats.accountId, accountId))));
+    await drop("account_storage_prefs", tx.delete(accountStoragePrefs).where(page(accountStoragePrefs, eq(accountStoragePrefs.accountId, accountId))));
+    await drop("storage_mail_sent", tx.delete(storageMailSent).where(page(storageMailSent, eq(storageMailSent.accountId, accountId))));
     // The account's own preferences — the dormancy dial, the Ohbox posture, and
     // `seed_confirmed_at`, which is the CONSENT EVENT of onboarding — were deleted FIRST, at
     // the top of this transaction: consent to something is a record about a person and there
@@ -739,14 +731,14 @@ async function sweepAccount(
     // A ceremony holds the KEK-wrapped PKCE verifier for a mailbox connect that was in flight,
     // plus `return_to`. Unconsumed, it is a live half of a consent flow for an account with no
     // users left to finish it.
-    await drop("mailbox_oauth_ceremonies", () => tx.delete(mailboxOauthCeremonies).where(page(mailboxOauthCeremonies, eq(mailboxOauthCeremonies.accountId, accountId))));
+    await drop("mailbox_oauth_ceremonies", tx.delete(mailboxOauthCeremonies).where(page(mailboxOauthCeremonies, eq(mailboxOauthCeremonies.accountId, accountId))));
     // Its DEVICE-CODE sibling (cloud 0027), for the identical reason and with a sharper edge: this
     // row holds the KEK-wrapped `device_code`, which is a BEARER CREDENTIAL for the whole ceremony
     // rather than a PKCE verifier that buys nothing on its own. Same `accounts` FK, same absent
     // cascade, so the same silence — and the opportunistic prune only runs when somebody starts
     // ANOTHER device ceremony on this deployment, which on an account that has just erased itself
     // may be never.
-    await drop("mailbox_oauth_device_ceremonies", () => tx.delete(mailboxOauthDeviceCeremonies).where(page(mailboxOauthDeviceCeremonies, eq(mailboxOauthDeviceCeremonies.accountId, accountId))));
+    await drop("mailbox_oauth_device_ceremonies", tx.delete(mailboxOauthDeviceCeremonies).where(page(mailboxOauthDeviceCeremonies, eq(mailboxOauthDeviceCeremonies.accountId, accountId))));
     // What an entitlements program holds is erased by THAT program: attempt claims, setup pools,
     // the suspension note and the customer email belong to whoever operates metering, reached
     // through the port's `releaseAccount`, which both callers make BEFORE this transaction (the
@@ -774,7 +766,7 @@ async function sweepAccount(
     // Where nothing drains (`drainsRefunds` absent), a kept row would be inert, so all of it goes.
     let retainedPending = checkpoint?.retainedPending ?? 0;
     if (opts.drainsRefunds === true) {
-      await drop("credit_refund_obligations", () => tx.delete(creditRefundObligations).where(page(creditRefundObligations, and(
+      await drop("credit_refund_obligations", tx.delete(creditRefundObligations).where(page(creditRefundObligations, and(
         eq(creditRefundObligations.accountId, accountId), isNotNull(creditRefundObligations.settledAt)))));
       if (!finished.has("pending_refunds")) {
         retainedPending = n(await tx.update(creditRefundObligations)
@@ -786,7 +778,7 @@ async function sweepAccount(
         }
       }
     } else {
-      await drop("credit_refund_obligations", () => tx.delete(creditRefundObligations).where(page(creditRefundObligations, eq(creditRefundObligations.accountId, accountId))));
+      await drop("credit_refund_obligations", tx.delete(creditRefundObligations).where(page(creditRefundObligations, eq(creditRefundObligations.accountId, accountId))));
     }
 
     // The wall's notice ledger (cloud 0040). Deleted, never left to the FK CASCADE: the account
@@ -796,14 +788,14 @@ async function sweepAccount(
     // word and three instants, so ohmail can show afterwards that the warning went out; the worker
     // deletes it ten years after the erasure (`pruneErasedNotices`). The nightly pass skips erased
     // accounts by `erased_at`, so nothing re-inserts one.
-    await drop("account_lifecycle_notices", () => tx.delete(accountLifecycleNotices).where(page(accountLifecycleNotices, and(
+    await drop("account_lifecycle_notices", tx.delete(accountLifecycleNotices).where(page(accountLifecycleNotices, and(
       eq(accountLifecycleNotices.accountId, accountId),
       ...(warnedFor !== undefined
         ? [or(ne(accountLifecycleNotices.kind, "erasure_week"), ne(accountLifecycleNotices.anchor, warnedFor))]
         : []),
     ))));
     // How connecting a mailbox ended (cloud 0054): the managed API's record, written through the fence.
-    await drop("connect_attempts", () => tx.delete(connectAttempts).where(page(connectAttempts, eq(connectAttempts.accountId, accountId))));
+    await drop("connect_attempts", tx.delete(connectAttempts).where(page(connectAttempts, eq(connectAttempts.accountId, accountId))));
 
     // ── 7. Sessions, devices, and every credential the user holds ───────────────
     if (!checkpoint) {
@@ -840,28 +832,28 @@ async function sweepAccount(
       await reopen("refresh_tokens", () => tx.select({ id: refreshTokens.id }).from(refreshTokens)
         .where(eq(refreshTokens.accountId, accountId)).limit(1));
     }
-    await drop("refresh_tokens", () => tx.delete(refreshTokens).where(page(refreshTokens, eq(refreshTokens.accountId, accountId))));
-    await drop("sessions", () => tx.delete(sessions).where(page(sessions, eq(sessions.accountId, accountId))));
-    await drop("devices", () => tx.delete(devices).where(page(devices, eq(devices.accountId, accountId))));
+    await drop("refresh_tokens", tx.delete(refreshTokens).where(page(refreshTokens, eq(refreshTokens.accountId, accountId))));
+    await drop("sessions", tx.delete(sessions).where(page(sessions, eq(sessions.accountId, accountId))));
+    await drop("devices", tx.delete(devices).where(page(devices, eq(devices.accountId, accountId))));
     // Pairing tokens are CREDENTIALS THE USER MINTED (mail 0059): a live device-pair token
     // still opens this account, a live invite token still opens this server, and the label is
     // the user's own words. All of it goes — and it must go BEFORE the `users` delete below,
     // whose FK (`created_by_user_id`) would otherwise refuse the erasure outright. First-boot
     // tokens (creator NULL) belong to no user and are untouched.
-    await drop("pairing_tokens", () => tx.delete(pairingTokens).where(page(pairingTokens, inArray(pairingTokens.createdByUserId, ownUserIds))));
+    await drop("pairing_tokens", tx.delete(pairingTokens).where(page(pairingTokens, inArray(pairingTokens.createdByUserId, ownUserIds))));
     const ownLoginTokens = eq(loginTokens.accountId, accountId);
-    const dropLoginTokens = () => drop("login_tokens", () => tx.delete(loginTokens).where(page(loginTokens, ownLoginTokens)));
+    const dropLoginTokens = () => drop("login_tokens", tx.delete(loginTokens).where(page(loginTokens, ownLoginTokens)));
     if (!checkpoint) await dropLoginTokens();
-    await drop("oauth_auth_codes", () => tx.delete(oauthAuthCodes).where(page(oauthAuthCodes, inArray(oauthAuthCodes.userId, ownUserIds))));
-    await drop("recovery_codes", () => tx.delete(recoveryCodes).where(page(recoveryCodes, inArray(recoveryCodes.userId, ownUserIds))));
-    await drop("totp_secrets", () => tx.delete(totpSecrets).where(page(totpSecrets, inArray(totpSecrets.userId, ownUserIds))));
-    await drop("webauthn_credentials", () => tx.delete(webauthnCredentials).where(page(webauthnCredentials, inArray(webauthnCredentials.userId, ownUserIds))));
+    await drop("oauth_auth_codes", tx.delete(oauthAuthCodes).where(page(oauthAuthCodes, inArray(oauthAuthCodes.userId, ownUserIds))));
+    await drop("recovery_codes", tx.delete(recoveryCodes).where(page(recoveryCodes, inArray(recoveryCodes.userId, ownUserIds))));
+    await drop("totp_secrets", tx.delete(totpSecrets).where(page(totpSecrets, inArray(totpSecrets.userId, ownUserIds))));
+    await drop("webauthn_credentials", tx.delete(webauthnCredentials).where(page(webauthnCredentials, inArray(webauthnCredentials.userId, ownUserIds))));
     // Nullable userId, and since cloud 0038 a real key to `users` — so this delete is no longer
     // only about an unconsumed ceremony outliving the user it was started for: without it the
     // `users` delete below is refused outright. NULL rows are left, which is the key's own
     // reading of them.
-    await drop("webauthn_challenges", () => tx.delete(webauthnChallenges).where(page(webauthnChallenges, and(isNotNull(webauthnChallenges.userId), inArray(webauthnChallenges.userId, ownUserIds)))));
-    await drop("credentials", () => tx.delete(credentials).where(page(credentials, inArray(credentials.userId, ownUserIds))));
+    await drop("webauthn_challenges", tx.delete(webauthnChallenges).where(page(webauthnChallenges, and(isNotNull(webauthnChallenges.userId), inArray(webauthnChallenges.userId, ownUserIds)))));
+    await drop("credentials", tx.delete(credentials).where(page(credentials, inArray(credentials.userId, ownUserIds))));
     // EVERY THROTTLE ROW THAT NAMES THIS ACCOUNT'S PEOPLE (`throttle-keys.ts`): by user id
     // (`user:`, `factor-day:`, `notice:factor:`), by the keyed hash of each address (`pw:<hA>:`,
     // `known:<hA>:`, `pwa:<hA>`, `notice:ceiling:<hA>`, the hashed `email:` and the mail quota's
@@ -885,14 +877,14 @@ async function sweepAccount(
     }
     // Load it now's admission names the account itself, by its keyed hash (`live-body-admit.ts`).
     if (opts.throttleKeys) exact.push(`live-body:${opts.throttleKeys.client(accountId)}`);
-    await drop("auth_throttle", () => tx.delete(authThrottle).where(page(authThrottle, or(
+    await drop("auth_throttle", tx.delete(authThrottle).where(page(authThrottle, or(
       eq(authThrottle.noticeAccountId, accountId),
       ...(exact.length === 0 ? [] : [inArray(authThrottle.key, exact)]),
       ...prefixes.map((pattern) => like(authThrottle.key, pattern)),
       probeRowsOfAccount(accountId),
     ))));
     // The counters that name one of this account's rows carry its id since cloud 0101.
-    await drop("account_counters", () => tx.delete(accountCounters).where(page(accountCounters, eq(accountCounters.accountId, accountId))));
+    await drop("account_counters", tx.delete(accountCounters).where(page(accountCounters, eq(accountCounters.accountId, accountId))));
     // ── 7b. THE SIGNUP FUNNEL — pseudonymised, not deleted ─────────────────────
     // `invites.email` and `waitlist.email` are the only thing in either row that names a person,
     // and neither table is in the account's foreign-key graph — deliberately, so an erasure never
@@ -946,10 +938,10 @@ async function sweepAccount(
     }
     const ownAudit = eq(authEvents.accountId, accountId);
     await reopen("auth_events", () => tx.select({ id: authEvents.id }).from(authEvents).where(ownAudit).limit(1));
-    await drop("auth_events", () => tx.delete(authEvents).where(page(authEvents, ownAudit)));
+    await drop("auth_events", tx.delete(authEvents).where(page(authEvents, ownAudit)));
 
     // ── 8. The users themselves ─────────────────────────────────────────────────
-    await drop("users", () => tx.delete(users).where(page(users, eq(users.accountId, accountId))));
+    await drop("users", tx.delete(users).where(page(users, eq(users.accountId, accountId))));
 
     // ── 9. The account survives, pseudonymously ─────────────────────────────────
     // Not a soft delete: there is nothing personal left to protect. The row is the

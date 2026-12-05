@@ -220,6 +220,46 @@ it("adds one compact invitation strip above a long letter and shares its answer 
   expect(result.replies).toHaveLength(2);
 });
 
+it("keeps the compact strip when remeasuring a letter at reduced text size", async () => {
+  const slot = ".rd-invitation-compact-slot";
+  const stripHeight = 48;
+  const zoom = 0.75;
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+  let remeasure: (() => void) | undefined;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly read: () => void) {}
+    observe(target: Element) { if (target.matches(".rd-invitation")) remeasure = this.read; }
+    unobserve() {}
+    disconnect() {}
+  });
+  const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.matches("[data-reading-scroll]")) return new DOMRect(0, 0, 640, 480 * zoom);
+    if (this.matches(".rd-invitation .oh-invcard")) {
+      const compact = this.closest("article")?.querySelector(`${slot} .oh-invcard-compact`);
+      return new DOMRect(0, 0, 640, (486 + (compact ? stripHeight : 0)) * zoom);
+    }
+    return rect.call(this);
+  });
+  const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.matches(slot) && this.childElementCount ? stripHeight : height.call(this);
+  });
+  const root = document.documentElement.style;
+  const previous = root.getPropertyValue("--ui-zoom");
+  try {
+    const { sheet } = await reader();
+    expect(sheet.querySelector(".oh-invcard-compact")).not.toBeNull();
+    expect(remeasure).toBeTypeOf("function");
+    root.setProperty("--ui-zoom", String(zoom));
+    await act(async () => { remeasure?.(); });
+    expect(sheet.querySelector(".oh-invcard-compact")).not.toBeNull();
+  } finally {
+    root.setProperty("--ui-zoom", previous);
+    offset.mockRestore();
+    geometry.mockRestore();
+  }
+});
+
 it("answers a mail invitation, saves it in the chosen calendar and shows the answer", async () => {
   const result = await reader();
   const { card } = result;
@@ -247,6 +287,46 @@ it("opens a pending invitation on its day and shows an overlapping event", async
   const pending = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
   expect(pending.getByText("Goes to")).toBeTruthy();
   expect(pending.getByRole("button", { name: "Maybe" })).toBeTruthy();
+});
+
+it("keeps the destination chosen in the calendar preview when reopening its letter", async () => {
+  const { card } = await reader();
+  fireEvent.click(card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  const preview = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
+  fireEvent.click(preview.getByRole("button", { name: "Studio" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Personal" }));
+  fireEvent.click(preview.getByRole("button", { name: "Quarterly planning" }));
+  await tick(500);
+  expect(within(screen.getByRole("region", { name: "Open message" })).getByRole("button", { name: "Personal" })).toBeTruthy();
+});
+
+it("can retry from the preview as soon as the mail reply is confirmed", async () => {
+  const result = await reader({ refuseWrite: true });
+  fireEvent.click(result.card.getByRole("button", { name: "Yes" }));
+  await tick(1200);
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  const preview = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
+  expect(preview.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(preview.getByRole("button", { name: "Add to calendar" }));
+  await tick(1200);
+  expect(result.replies).toHaveLength(1);
+  expect(result.writes).toHaveLength(2);
+});
+
+it("files an already answered change over the earlier personal copy", async () => {
+  const result = await reader({
+    copy: { ...filedEvent, start: time("10"), end: time("11") },
+    invitation: { ...asks, sequence: 1, answer: "accepted", answeredAt: ISO },
+  });
+  fireEvent.click(result.card.getByRole("button", { name: "Retry calendar update" }));
+  await tick(1200);
+  expect(result.replies).toEqual([]);
+  expect(result.writes).toMatchObject([{
+    kind: "calendar_event_update", eventId: filedEvent.id,
+    change: { start: { value: "20261027T140000" }, end: { value: "20261027T150000" } },
+  }]);
 });
 
 it("can add the invitation from its Calendar preview when the letter's details arrive after opening", async () => {
@@ -409,7 +489,9 @@ it.each(choices)("explains the failed calendar filing after %s and can retry wit
   const result = await reader({ selfhost: true, refuseWrite: true });
   fireEvent.click(result.card.getByRole("button", { name: label }));
   await tick(1_200);
-  expect(result.card.getByText(/Your reply was sent. The event could not be added to your calendar./)).toBeTruthy();
+  expect(result.card.getByText(
+    "Your reply was sent. The event could not be added to your calendar. Choose a calendar you can edit, or ask for permission to edit this one.",
+  )).toBeTruthy();
   fireEvent.click(result.card.getByRole("button", { name: "Add to calendar" }));
   await tick(1_200);
   expect(result.replies).toEqual([{ answer, basis: null }]);

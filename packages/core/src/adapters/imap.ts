@@ -53,7 +53,7 @@ import XOAuth2 from "nodemailer/lib/xoauth2/index.js";
 // `../mail.js`, not `../index.js`: the IMAP adapter needs the mail half only, and the default
 // barrel would pull the classifier and drafter prompts into every artifact that opens a mailbox.
 import {
-  messageFingerprint, normalizeMessageId, normalizeMime, isStorableMessageId,
+  messageFingerprint, messageFingerprintV2, normalizeMessageId, normalizeMime, isStorableMessageId,
   fingerprintDedupKey, isFingerprintDedupKey, legacyDedupKey, runtimeDedupKey, verifiesLegacyIdentity,
   type Change, type NativeLocator, type AdapterPort, type NormalizedMessage,
   // The folder-scan port this class also satisfies. It arrives from the same mail-half entry as
@@ -64,10 +64,10 @@ import {
   // the service layer can recognise the refusal without importing this file (and `imapflow` with
   // it); `MessageGoneError` is built from it here so the class and the predicate cannot drift.
   MESSAGE_GONE_CODE,
-  type MimeStructure,
+  type MimeStructure, type AttachmentMeta,
 } from "../mail.js";
 import { structureOf } from "./imap-structure.js";
-import { enumerateSections } from "../mime-sections.js";
+import { enumerateSections, locateSections, transferDecoded } from "../mime-sections.js";
 import { googleAppPassword } from "./google-auth.js";
 import {
   WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES,
@@ -109,7 +109,7 @@ import { makeProfileIo, type ProfileImapClient, type ProfileIo } from "./organiz
 import { decideFolderRole, type FolderRole, type RoleContext, type RoleFolder } from "./folder-roles.js";
 // The HARD per-message ceiling `normalizeMime` enforces after a download — imported so
 // `fetchCapped` can enforce the same number BEFORE the download, from RFC822.SIZE alone.
-import { MAX_RAW_MESSAGE_BYTES } from "../mime.js";
+import { MAX_RAW_MESSAGE_BYTES, withCalendarMethod } from "../mime.js";
 import { mailDate } from "../mail-date.js";
 // THE CEILINGS ON SERVER-CHOSEN VALUES. `imap-bounds.ts` carries the whole argument — the short
 // version is that the user picks their own mail server and the worker process is shared, so every
@@ -1047,12 +1047,129 @@ export const DEFAULT_FETCH_RAW_MAX_BYTES = 8 * 1024 * 1024;
  * deciding whether a message is genuinely old.
  */
 interface InternalCreate {
-  folder: string; uidValidity: bigint; uid: number; raw: Buffer; seen: boolean; messageId: string | null;
+  folder: string; uidValidity: bigint; uid: number; raw: Buffer; seen: boolean; messageId: string | null; rfc822Size?: number;
   internalDate?: Date;
   /** Refused on size: `raw` is the header block alone — see {@link Change.oversizeBytes}. */
   oversizeBytes?: number;
   /** The server's BODYSTRUCTURE from the same FETCH as `raw` — see {@link Change.structure}. */
   structure?: MimeStructure;
+  fingerprintV2?: string;
+  useFingerprintV2?: boolean;
+  attachments?: AttachmentMeta[];
+}
+
+/** Messages above this size use the header/structure slim path only when their Message-ID is new. */
+export const SLIM_IMPORT_THRESHOLD_BYTES = 1024 * 1024;
+export const IMPORT_INLINE_IMAGE_MAX_BYTES = 128 * 1024;
+/** Rolling provider allowance for historical import. A restart conservatively reserves half. */
+export const IMPORT_BANDWIDTH_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
+
+function contentIdOf(node: MimeStructure): string | null {
+  return node.id?.replace(/[<>]/g, "").trim() || null;
+}
+
+function isFileNode(node: MimeStructure): boolean {
+  if (node.type.toLowerCase() === "message/rfc822") return true;
+  return node.disposition?.type.toLowerCase() === "attachment"
+    || node.disposition?.params.filename !== undefined
+    || node.params.name !== undefined;
+}
+
+function slimAttachments(structure: MimeStructure, html: string, parts: ReadonlyMap<string, Buffer>): AttachmentMeta[] {
+  const sections = enumerateSections(structure) ?? [];
+  const nestedMessage = (section: string): boolean => sections.some((entry) =>
+    entry.kind === "rfc822" && section.startsWith(`${entry.section}.`));
+  return sections.flatMap(({ section, node, kind }) => {
+    if (nestedMessage(section)) return [];
+    const type = node.type.toLowerCase();
+    const cid = contentIdOf(node);
+    if (kind !== "leaf" && type !== "message/rfc822") return [];
+    if (!isFileNode(node) && type !== "text/calendar"
+      && !(type.startsWith("image/") && cid !== null)) return [];
+    const bytes = parts.get(section);
+    const decoded = bytes === undefined ? undefined : Buffer.from(transferDecoded(bytes, node.encoding) ?? bytes);
+    const filename = node.disposition?.params.filename ?? node.params.name ?? null;
+    const inline = Boolean(cid && html.includes(`cid:${cid}`))
+      || (node.disposition?.type.toLowerCase() === "inline" && filename === null);
+    return [{
+      filename: filename?.trim() || null,
+      contentType: withCalendarMethod(type, node.params.method),
+      ...(bytes === undefined && (isFileNode(node) || type.startsWith("image/")) ? { bytesOnDemand: true as const } : {}),
+      sizeBytes: decoded?.length ?? (node.encoding?.toLowerCase() === "base64" ? Math.round((node.size ?? 0) * 0.75) : node.size ?? 0),
+      partId: section,
+      contentId: cid,
+      inline,
+      contentSha256: decoded === undefined ? null : createHash("sha256").update(decoded).digest("hex"),
+    }];
+  });
+}
+
+function decodeTextPart(raw: Buffer, node: MimeStructure): string {
+  const transferred = transferDecoded(raw, node.encoding) ?? raw;
+  const charset = node.params.charset ?? "utf-8";
+  try { return new TextDecoder(charset).decode(transferred); }
+  catch { return new TextDecoder("utf-8", { fatal: false }).decode(transferred); }
+}
+
+function parameterText(params: Readonly<Record<string, string>>): string {
+  return Object.entries(params).map(([key, value]) => `; ${key}="${value.replace(/"/g, "\\\"")}"`).join("");
+}
+
+function partHeaders(node: MimeStructure): string {
+  const lines = [`Content-Type: ${node.type}${parameterText(node.params)}`];
+  if (node.encoding) lines.push(`Content-Transfer-Encoding: ${node.encoding}`);
+  if (node.id) lines.push(`Content-ID: <${node.id.replace(/[<>]/g, "")}>`);
+  if (node.disposition) lines.push(`Content-Disposition: ${node.disposition.type}${parameterText(node.disposition.params)}`);
+  return lines.join("\r\n");
+}
+
+function slimSource(headers: Buffer | undefined, structure: MimeStructure, parts: ReadonlyMap<string, Buffer>): Buffer {
+  const head = (headers ?? Buffer.alloc(0)).toString("latin1").trimEnd();
+  const render = (node: MimeStructure, section: string, includeHeaders: boolean): string => {
+    const type = node.type.toLowerCase();
+    if (type.startsWith("multipart/") && node.children.length > 0) {
+      const boundary = node.params.boundary ?? `ohmail-${section.replace(/\./g, "-")}`;
+      const children = node.children.map((child, index) => {
+        const childSection = section === "" ? String(index + 1) : `${section}.${index + 1}`;
+        return `--${boundary}\r\n${render(child, childSection, true)}\r\n`;
+      }).join("");
+      const body = `${children}--${boundary}--`;
+      return includeHeaders ? `${partHeaders(node)}\r\n\r\n${body}` : body;
+    }
+    const body = parts.get(section);
+    const bodyText = body === undefined ? "" : body.toString("latin1");
+    return includeHeaders ? `${partHeaders(node)}\r\n\r\n${bodyText}` : bodyText;
+  };
+  const rootType = structure.type.toLowerCase();
+  const body = rootType.startsWith("multipart/") ? render(structure, "", false) : render(structure, "1", false);
+  return Buffer.from(`${head}\r\n\r\n${body}\r\n`, "latin1");
+}
+
+function nonFileSections(structure: MimeStructure): Set<string> {
+  const sections = enumerateSections(structure) ?? [];
+  return new Set(sections.flatMap(({ section, node, kind }) => {
+    const type = node.type.toLowerCase();
+    if (kind !== "leaf" || isFileNode(node)) return [];
+    if (sections.some((entry) => entry.kind === "rfc822" && section.startsWith(`${entry.section}.`))) return [];
+    return type.startsWith("text/") || type === "message/delivery-status" || type === "message/disposition-notification"
+      ? [section] : [];
+  }));
+}
+
+function fingerprintV2ForSource(raw: Buffer, structure: MimeStructure): string | null {
+  const located = locateSections(raw, structure);
+  if (!located.ok) return null;
+  const wanted = nonFileSections(structure);
+  const parts = located.sections.filter((part) => wanted.has(part.section)).map((part) => ({
+    section: part.section, contentType: part.node.type, raw: raw.subarray(part.start, part.end),
+  }));
+  const separator = raw.indexOf("\r\n\r\n");
+  const lfSeparator = separator < 0 ? raw.indexOf("\n\n") : -1;
+  const header = separator >= 0
+    ? raw.subarray(0, separator + 4)
+    : lfSeparator >= 0 ? raw.subarray(0, lfSeparator + 2) : null;
+  if (header === null) return null;
+  return messageFingerprintV2({ headersRaw: header, structure, parts });
 }
 
 /**
@@ -1064,10 +1181,19 @@ interface InternalCreate {
  */
 const STRUCTURE_FREE_LAST_RESORT = { uid: true, flags: true, source: true, internalDate: true } as const;
 
-/** The tree, when the server answered one; carried only when present. */
-function structureField(bodyStructure: unknown): { structure?: MimeStructure } {
+/** A whole-message read can also prove the identity of a previously slimmed letter. */
+function wholeSourceFields(raw: Buffer, bodyStructure: unknown, declaredSize = 0): Pick<InternalCreate, "structure" | "fingerprintV2"> {
   const structure = structureOf(bodyStructure);
-  return structure === undefined ? {} : { structure };
+  if (structure === undefined) return {};
+  if (Math.max(raw.length, declaredSize) <= SLIM_IMPORT_THRESHOLD_BYTES) return { structure };
+  const fingerprintV2 = fingerprintV2ForSource(raw, structure);
+  return fingerprintV2 === null ? { structure } : { structure, fingerprintV2 };
+}
+interface ImportWindowMetadata {
+  uidValidity: string;
+  dates: Map<number, number>;
+  sizes: Map<number, number>;
+  messageIds: Map<number, string>;
 }
 interface InternalDelete { folder: string; uidValidity: bigint; uid: number; messageId: string | null; }
 
@@ -1207,11 +1333,17 @@ export function correlateMoves(creates: InternalCreate[], deletes: InternalDelet
     if (d && !used.has(d)) {
       used.add(d);
       moves.push({
-        type: "move", locator: { folder: c.folder, ref: makeRef(c.uidValidity, c.uid) }, raw: c.raw, seen: c.seen,
+        type: "move", locator: {
+          folder: c.folder, ref: makeRef(c.uidValidity, c.uid),
+          ...(c.rfc822Size !== undefined ? { rfc822Size: c.rfc822Size } : {}),
+        }, raw: c.raw, seen: c.seen,
         ...(c.oversizeBytes !== undefined ? { oversizeBytes: c.oversizeBytes } : {}),
         // The tree rides with the source here too: a move whose message the store does not hold is
         // planned as new, and without it its files would keep mailparser's ids for no reason.
         ...(c.structure !== undefined ? { structure: c.structure } : {}),
+        ...(c.attachments !== undefined ? { attachments: c.attachments } : {}),
+        ...(c.fingerprintV2 !== undefined ? { fingerprintV2: c.fingerprintV2 } : {}),
+        ...(c.useFingerprintV2 === true ? { useFingerprintV2: true } : {}),
       });
     } else {
       pureCreates.push(c);
@@ -1328,6 +1460,19 @@ function knownPrint(known: readonly KnownEntry[], aside: readonly MessageSite[])
   for (const k of known) mix(k.uid, k.seen === true ? 1 : k.seen === false ? 2 : 3);
   for (const a of aside) mix(a.uid, 4 + (Number(a.uidValidity) % 0x7fff));
   return `${known.length}:${aside.length}:${sum}:${xor}`;
+}
+
+/** ImapFlow otherwise serializes UID arrays as one decimal token per message. Pack adjacent
+ * UIDs just before the wire, preserving the exact membership of each bounded body request. */
+function packBodyFetchUids(client: ImapFlow): void {
+  const fetch = client.fetch.bind(client);
+  client.fetch = (range, query, options) => {
+    if (options?.uid && Array.isArray(range) && range.length > 1 && (query.source || query.bodyStructure || query.bodyParts)) {
+      const [packed] = uidSetChunks(range, range.length, range.length);
+      return fetch(packed!.set, query, options);
+    }
+    return fetch(range, query, options);
+  };
 }
 
 /** Every row stream of this connection pulled in slices of the event loop (`slicedFetch`). */
@@ -1536,7 +1681,7 @@ function eachUidOnce(uids: readonly number[]): number[] {
 }
 
 /** A candidate copy's identity, from its own bytes: what {@link provesLetter} compares. */
-interface LetterProof { n: NormalizedMessage; fp: string; runtime: string | null; legacy: string }
+interface LetterProof { n: NormalizedMessage; fp: string; fp2: string | null; runtime: string | null; legacy: string }
 
 /**
  * Is this copy the asked letter? The keys ingest stores and looks up (`resolveExisting`): the
@@ -1544,6 +1689,7 @@ interface LetterProof { n: NormalizedMessage; fp: string; runtime: string | null
  */
 function provesLetter(p: LetterProof | null, a: LetterAsk): boolean {
   if (p === null) return false;
+  if (a.dedupKey.startsWith("fp2:")) return p.fp2 === a.dedupKey;
   if (isFingerprintDedupKey(a.dedupKey)) return p.fp === a.dedupKey || p.runtime === a.dedupKey;
   return p.legacy === a.dedupKey && verifiesLegacyIdentity(a.legacy, p.n);
 }
@@ -1667,6 +1813,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    */
   private readonly quietReads = new Map<string, QuietRead>();
 
+  /** The last complete UID listing for a folder still draining. A fresh SELECT can prove
+   * membership stayed fixed; flags are still read from the server on their normal path. */
+  private importMembership?: { folder: string; epoch: string; uidNext: number; uids: number[]; atMs: number };
+
   /**
    * Where the last pass's byte budget ran out. In memory beside {@link ImapAdapter.flagDrain} and
    * for the same reason: losing it costs the next pass its lead, never a message — every folder
@@ -1685,6 +1835,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * queue position is a migration and a write per cycle for something a counter answers.
    */
   private flagCycle = 0;
+  /** Import bytes are in memory because no existing mailbox-state slot can hold this without DDL. */
+  private importBudgetWindow = { startedAt: Date.now(), used: IMPORT_BANDWIDTH_BUDGET_BYTES / 2 };
   /**
    * Folder → the arrival dates this drain has learned, and the epoch they belong to. See {@link
    * ImapAdapter.arrivalDatesFor}; the ordering rule is {@link arrivalKey}. Keyed by `uidValidity`
@@ -1694,7 +1846,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * sequenced wrong. In memory only, for {@link FlagDrain}'s reason: losing it costs one metadata
    * refetch, never mail.
    */
-  private readonly dateCache = new Map<string, { uidValidity: string; dates: Map<number, number> }>();
+  private readonly dateCache = new Map<string, ImportWindowMetadata>();
   /**
    * `true` once {@link connect} has fully returned — the guard on the `close` arm of {@link
    * guardAsyncErrors}. The listener is attached BEFORE the dial, so without this flag a
@@ -1922,6 +2074,18 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return boundSearchResult(found as number[] | false);
   }
 
+  private historicalImportRemaining(): number {
+    const now = this.now();
+    if (now - this.importBudgetWindow.startedAt >= 24 * 60 * 60 * 1000) {
+      this.importBudgetWindow = { startedAt: now, used: 0 };
+    }
+    return Math.max(0, IMPORT_BANDWIDTH_BUDGET_BYTES - this.importBudgetWindow.used);
+  }
+
+  private accountHistoricalImport(bytes: number): void {
+    this.importBudgetWindow.used = Math.min(IMPORT_BANDWIDTH_BUDGET_BYTES, this.importBudgetWindow.used + Math.max(0, bytes));
+  }
+
   constructor(private readonly config: ImapConfig, private readonly opts: ImapAdapterOpts = {}) {}
 
   async connect(): Promise<void> {
@@ -1956,6 +2120,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         this.guardAsyncErrors();
       } else {
         this.client = new ImapFlow(imapFlowOptions({ ...this.config, auth: resolvedAuth }, { logger: this.opts.logger }));
+        packBodyFetchUids(this.client);
         sliceRowStreams(this.client);
         answerForTheAskedMessage(this.client);
         readServerDates(this.client);
@@ -3104,7 +3269,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (over || (typeof declared === "number" && (declared > MAX_RAW_MESSAGE_BYTES || total < declared))) return null;
     try {
       const n = await normalizeMime(Buffer.concat(chunks));
-      return { n, fp: fingerprintDedupKey(messageFingerprint(n)), runtime: runtimeDedupKey(n), legacy: legacyDedupKey(n.canonical) };
+      const shape = await this.bounded(this.client.fetchOne(String(uid), { uid: true, bodyStructure: true }, { uid: true }));
+      const structure = structureOf(shape === false ? undefined : shape?.bodyStructure);
+      return {
+        n,
+        fp: fingerprintDedupKey(messageFingerprint(n)),
+        fp2: structure === undefined ? null : (() => {
+          const fp = fingerprintV2ForSource(Buffer.concat(chunks), structure);
+          return fp === null ? null : `fp2:${fp}`;
+        })(),
+        runtime: runtimeDedupKey(n), legacy: legacyDedupKey(n.canonical),
+      };
     } catch {
       return null;
     }
@@ -3511,7 +3686,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private async enumerateUids(folder?: string): Promise<number[]> {
     const mb = this.client.mailbox as MailboxObject | false;
     if (!mb || mb.exists === 0) return [];
-    return eachUidOnce(await boundedCollect(this.client.fetch("1:*", { uid: true }), {
+    // Membership is tracked by UID. The full UID range covers every extant message, including after expunges.
+    return eachUidOnce(await boundedCollect(this.client.fetch("1:*", { uid: true }, { uid: true }), {
       max: IMAP_ENUM_MAX_UIDS, bound: "enumerate_uids",
       deadline: this.readDeadline(), folder,
       // `notify` is true only for the non-throwing ("stop") disposition.
@@ -3621,10 +3797,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   /**
-   * The arrival date of the candidate UIDs, cached per (folder, epoch). A separate fetch from
-   * the RFC822.SIZE one: sizes are needed only for messages past the count cap, dates for the
-   * candidates — widening the size fetch would silently unbound it. Cached, because re-asking a
-   * shrinking set every pass is O(n²/batch) over a drain. Newest UID first and PACKED into ranges
+   * Read INTERNALDATE, ENVELOPE and RFC822.SIZE together. Cache the ordering key, size and
+   * Message-ID per (folder, epoch) so later pages reuse the same listing.
+   * Newest UID first and PACKED into ranges
    * ({@link uidSetChunks}). Two clocks stop it between commands: once `want` candidates are dated,
    * {@link ImapAdapter.DATE_READ_PASS_MS}; in any case no new command once the pass has spent
    * {@link ImapAdapter.DATE_LOOKUP_SHARE} of its clock. The rest wait for later passes.
@@ -3634,11 +3809,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     curUidValidity: bigint,
     uids: readonly number[],
     want: number,
-  ): Promise<Map<number, number>> {
+  ): Promise<ImportWindowMetadata> {
     const epoch = String(curUidValidity);
     let entry = this.dateCache.get(folder);
     if (!entry || !sameEpoch(epochOf(entry.uidValidity), epochOf(epoch))) {
-      entry = { uidValidity: epoch, dates: new Map<number, number>() };
+      entry = { uidValidity: epoch, dates: new Map(), sizes: new Map(), messageIds: new Map() };
       this.dateCache.set(folder, entry);
     }
 
@@ -3652,12 +3827,35 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (dated >= want && this.now() - startedMs >= ImapAdapter.DATE_READ_PASS_MS) break;
       commands += 1;
       const asked = new Set(chunk.uids);
-      for await (const m of this.client.fetch(
-        chunk.set, { uid: true, internalDate: true, envelope: true }, { uid: true },
-      )) {
-        // A flag change carries no date: it neither dates nor undates a candidate.
-        if (!askedRow(m, asked, "date")) continue;
-        entry.dates.set(m.uid, arrivalKey(m.internalDate, m.envelope?.date));
+      const missingDates = new Set<number>();
+      await boundedCollect(this.client.fetch(
+        chunk.set, { uid: true, internalDate: true, envelope: true, size: true }, { uid: true },
+      ), {
+        max: IMAP_ENUM_MAX_UIDS, bound: "enumerate_uids", deadline: this.readDeadline(), folder,
+        onAbandon: (_notify, because) => this.retireConnection(because),
+        map: (m) => {
+          if (askedRow(m, asked, "size")) {
+            entry.sizes.set(m.uid, m.size!);
+            if (!entry.dates.has(m.uid)) missingDates.add(m.uid);
+          }
+          // A flag change carries no date: it neither dates nor undates a candidate.
+          if (!askedRow(m, asked, "date")) return;
+          entry.dates.set(m.uid, arrivalKey(m.internalDate, m.envelope?.date));
+          missingDates.delete(m.uid);
+          if (m.envelope?.messageId) {
+            const id = normalizeMessageId(m.envelope.messageId);
+            if (id !== null && isStorableMessageId(id)) entry.messageIds.set(m.uid, id);
+          }
+        },
+      });
+      // Some servers return just the size for a combined request. Recover the missing
+      // ordering fields for those replies without changing the normal window's command count.
+      if (missingDates.size > 0) {
+        for await (const m of this.client.fetch(
+          chunk.set, { uid: true, internalDate: true, envelope: true }, { uid: true },
+        )) {
+          if (askedRow(m, missingDates, "date")) entry.dates.set(m.uid, arrivalKey(m.internalDate, m.envelope?.date));
+        }
       }
       // A UID the server did not answer for (expunged between enumeration and now) is recorded
       // as 0 rather than left missing, or it would be re-asked on every pass for ever.
@@ -3668,8 +3866,37 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // Prune: a UID that is no longer a candidate has been ingested (or has gone away) and its
     // date will never be consulted again.
     const live = new Set(uids);
-    for (const u of [...entry.dates.keys()]) if (!live.has(u)) entry.dates.delete(u);
-    return entry.dates;
+    for (const u of entry.dates.keys()) {
+      if (live.has(u)) continue;
+      entry.dates.delete(u);
+      entry.sizes.delete(u);
+      entry.messageIds.delete(u);
+    }
+    return entry;
+  }
+
+  /**
+   * On a cold, bounded UID window, the metadata replies themselves can establish membership.
+   * Each size is an actual answer for one UID below the SELECT's UIDNEXT. Only a complete
+   * count against EXISTS suffices. On a partial answer enumerate normally and reuse the dates.
+   */
+  private async firstImportUids(folder: string, mb: MailboxObject, messages: number): Promise<number[] | undefined> {
+    const exists = mb.exists;
+    const span = mb.uidNext - 1;
+    const maxUids = this.config.dateReadCommandSize ?? ImapAdapter.DATE_FETCH_MAX_UIDS;
+    if (!Number.isSafeInteger(span) || exists <= 0 || span < exists || span > Math.min(maxUids, ImapAdapter.DATE_FETCH_MAX_UIDS)
+      || this.dateCache.has(folder) || !epochOf(mb.uidValidity).known) return;
+    // A narrow caller only prepays its own page. In a full-size import the initial dense
+    // range would already be read in one command by the arrival-date lookup.
+    if (span > messages && (messages < DEFAULT_SYNC_BATCH_MAX_MESSAGES || span !== exists)) return;
+    const possible = Array.from({ length: span }, (_, i) => i + 1);
+    const metadata = await this.arrivalDatesFor(folder, mb.uidValidity, possible, Math.min(messages, span));
+    if (metadata.sizes.size === exists && mb.exists === exists && mb.uidNext === span + 1) return [...metadata.sizes.keys()];
+    // A missing reply to this speculative range is not an expunged known UID. When the UID
+    // enumeration finds it, let the normal lookup recover its date before choosing the page.
+    for (const uid of possible) {
+      if (!metadata.sizes.has(uid) && metadata.dates.get(uid) === 0) metadata.dates.delete(uid);
+    }
   }
 
   /**
@@ -3748,9 +3975,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * ({@link DEFAULT_SYNC_BATCH_MAX_MESSAGES}). "Newest first" used to mean "highest UID first",
    * and a UID is an arrival counter, not a clock — this sort decides page 1 of a fresh account's
    * bootstrap (commits allocate `change_log.seq` in array order), and measured, the newest mail
-   * did not arrive until page 4 of 34. {@link arrivalKey} is the sort key. Sizes still come from
-   * a bounded RFC822.SIZE pre-fetch; the byte cap and anti-stall rule are untouched; at least one
-   * message is always taken.
+   * did not arrive until page 4 of 34. {@link arrivalKey} is the sort key. The same bounded listing
+   * supplies RFC822.SIZE for the byte cap and its single-message anti-stall rule.
    */
   private async fetchCappedKeeping(
     uids: number[],
@@ -3758,6 +3984,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     curUidValidity: bigint,
     budget: { messages: number; bytes: number },
     arrivalFrom?: number,
+    getKnownMessageIds?: () => ReadonlySet<string>,
   ): Promise<CappedFetch> {
     /* AN OVERRUN KEEPS WHAT ARRIVED. The connection is retired, so the fetch ends here; the
        messages already read are handed back with the breach, newest first, and the caller stores
@@ -3765,7 +3992,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
        asked for one). Any other refusal is thrown. */
     const fetched: InternalCreate[] = [];
     try {
-      return await this.fetchCapped(fetched, uids, folder, curUidValidity, budget, arrivalFrom);
+      return await this.fetchCapped(fetched, uids, folder, curUidValidity, budget, arrivalFrom, getKnownMessageIds);
     } catch (err) {
       if (!(err instanceof ImapBoundExceeded) || err.bound !== "body_overrun"
         || err.folder !== folder) throw err;
@@ -3781,8 +4008,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     curUidValidity: bigint,
     budget: { messages: number; bytes: number },
     arrivalFrom?: number,
+    getKnownMessageIds?: () => ReadonlySet<string>,
   ): Promise<CappedFetch> {
     if (uids.length === 0) {
+      this.dateCache.delete(folder);
       return { fetched, truncated: false, unanswered: [], oversize: [], budgetSpent: false };
     }
     // ── THE ANTI-STALL RULE IS THIS FOLDER'S; THE BUDGET IS THE WHOLE PASS'S ──────────────────
@@ -3799,7 +4028,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       return { fetched, truncated: true, unanswered: [], oversize: [], budgetSpent: true };
     }
 
-    const dates = await this.arrivalDatesFor(folder, curUidValidity, uids, Math.max(1, budget.messages));
+    const { dates, sizes, messageIds } = await this.arrivalDatesFor(folder, curUidValidity, uids, Math.max(1, budget.messages));
     // Only DATED candidates compete for the page. An undated one waits for a later pass, and the
     // page counts against ALL candidates, so the cursor stays held for it (`truncated`).
     const dated = uids.filter((u) => dates.has(u));
@@ -3810,15 +4039,15 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const slice = newestFirst.slice(0, Math.max(1, budget.messages));
     let truncated = slice.length < uids.length;
 
-    // RFC822.SIZE first: bytes are the budget that actually protects the container, and
-    // learning them costs one metadata fetch over an already count-capped list.
-    const sizes = new Map<number, number>();
-    const sliced = new Set(slice);
-    for await (const m of this.client.fetch(slice, { uid: true, size: true }, { uid: true })) {
-      if (!askedRow(m, sliced, "uid")) continue;
-      // A stated size is never overwritten by a flag change, which states none; no size reads 0.
-      if (askedRow(m, sliced, "size")) sizes.set(m.uid, m.size as number);
-      else if (!sizes.has(m.uid)) sizes.set(m.uid, 0);
+    // A partial listing can omit SIZE. Only retry the missing sizes for this page.
+    const missingSizes = slice.filter((uid) => !sizes.has(uid));
+    if (missingSizes.length > 0) {
+      const sliced = new Set(missingSizes);
+      for await (const m of this.client.fetch(missingSizes, { uid: true, size: true }, { uid: true })) {
+        if (!askedRow(m, sliced, "uid")) continue;
+        if (askedRow(m, sliced, "size")) sizes.set(m.uid, m.size as number);
+        else if (!sizes.has(m.uid)) sizes.set(m.uid, 0);
+      }
     }
 
     const take: number[] = [];
@@ -3867,7 +4096,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
     const bodyDeadline = this.readDeadline();
     const unanswered = take.length === 0
-      ? [] : await this.fetchSized(fetched, take, sizes, folder, curUidValidity, bodyDeadline);
+      ? [] : await this.fetchSized(fetched, take, sizes, folder, curUidValidity, bodyDeadline, messageIds, getKnownMessageIds);
     const rest = await this.fetchUnsized(fetched, unsized, folder, curUidValidity, budget.bytes, bodyDeadline);
     if (rest.truncated) truncated = true;
     unanswered.push(...rest.unanswered);
@@ -3921,7 +4150,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
               ? { internalDate: m.internalDate }
               : {}),
-            ...structureField(m.bodyStructure),
+            ...wholeSourceFields(raw, m.bodyStructure),
           };
         }
         if (streamed > ImapAdapter.UNSIZED_COMMAND_CEILING) {
@@ -3952,10 +4181,116 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return { truncated: false, unanswered };
   }
 
+  /** Fetch only the real headers, BODYSTRUCTURE and non-file MIME parts for a new large letter. */
+  private async fetchSlim(
+    take: readonly number[], folder: string, curUidValidity: bigint, deadline: ImapDeadline,
+    knownMessageIds: ReadonlySet<string>, sizes?: ReadonlyMap<number, number>,
+  ): Promise<{ creates: InternalCreate[]; unanswered: number[] }> {
+    const asked = new Set(take);
+    const metadata = new Map<number, FetchMessageObject>();
+    for await (const m of this.client.fetch(
+      [...take], { uid: true, flags: true, internalDate: true, bodyStructure: true, headers: true }, { uid: true },
+    )) {
+      deadline.check(folder);
+      if (askedRow(m, asked, "headers") && m.bodyStructure) metadata.set(m.uid, m);
+    }
+    const structures = new Map<number, { structure: MimeStructure; messageId: string }>();
+    const requests = new Map<string, number[]>();
+    const unanswered: number[] = [];
+    for (const uid of take) {
+      const m = metadata.get(uid);
+      const structure = m === undefined ? undefined : structureOf(m.bodyStructure);
+      const id = m?.headers ? messageIdFromRaw(m.headers) : null;
+      if (m === undefined || structure === undefined || id === null || knownMessageIds.has(messageIdKey(id))) {
+        unanswered.push(uid);
+        continue;
+      }
+      structures.set(uid, { structure, messageId: id });
+      const sections = (enumerateSections(structure) ?? []);
+      const nestedMessage = (section: string): boolean => sections.some((entry) =>
+        entry.kind === "rfc822" && section.startsWith(`${entry.section}.`));
+      const requestedSections = sections.flatMap(({ section, node, kind }) => {
+        if (nestedMessage(section)) return [];
+        if (kind === "rfc822") return [`${section}.HEADER`];
+        if (kind !== "leaf") return [];
+        const type = node.type.toLowerCase();
+        const cid = contentIdOf(node);
+        const inline = type.startsWith("image/") && cid !== null
+          && (node.size ?? Number.MAX_SAFE_INTEGER) <= IMPORT_INLINE_IMAGE_MAX_BYTES;
+        return ((!isFileNode(node) && type.startsWith("text/"))
+          || (!isFileNode(node) && (type === "message/delivery-status" || type === "message/disposition-notification"))
+          || inline) ? [section] : [];
+      });
+      const shape = requestedSections.join(",");
+      const group = requests.get(shape);
+      if (group) group.push(uid);
+      else requests.set(shape, [uid]);
+    }
+    const bodies = new Map<number, Map<string, Buffer>>();
+    for (const [shape, uids] of requests) {
+      if (shape === "") continue;
+      const sections = shape.split(",");
+      const group = new Set(uids);
+      // BODY.PEEK preserves the transfer encoding needed by both the MIME parser and fp2.
+      for await (const m of this.client.fetch(uids, { uid: true, bodyParts: sections }, { uid: true })) {
+        deadline.check(folder);
+        if (!askedRow(m, group, "uid")) continue;
+        if (!m.bodyParts) continue;
+        const map = bodies.get(m.uid) ?? new Map<string, Buffer>();
+        for (const section of sections) {
+          const raw = m.bodyParts.get(section.toLowerCase());
+          if (raw === undefined) continue;
+          map.set(section, raw);
+        }
+        bodies.set(m.uid, map);
+      }
+      for (const uid of uids) {
+        if (bodies.get(uid)?.size === sections.length) continue;
+        structures.delete(uid);
+        unanswered.push(uid);
+      }
+    }
+    const creates: InternalCreate[] = [];
+    for (const uid of take) {
+      const m = metadata.get(uid);
+      const kept = structures.get(uid);
+      if (!m || !kept) continue;
+      const { structure, messageId } = kept;
+      const parts = bodies.get(uid) ?? new Map<string, Buffer>();
+      const sections = enumerateSections(structure) ?? [];
+      const keptSections = nonFileSections(structure);
+      const textParts = sections.filter(({ section, kind, node }) =>
+        kind === "leaf" && keptSections.has(section) && node.type.toLowerCase().startsWith("text/"));
+      const body = slimSource(m.headers, structure, parts);
+      const textForInline = !sections.some(({ node }) => contentIdOf(node) !== null) ? "" : textParts.map(({ section, node }) => {
+        const b = parts.get(section); return b === undefined ? "" : decodeTextPart(b, node);
+      }).join("\n");
+      const attachments = slimAttachments(structure, textForInline, parts);
+      creates.push({
+        folder, uidValidity: curUidValidity, uid, raw: body,
+        rfc822Size: sizes?.get(uid),
+        seen: m.flags?.has("\\Seen") ?? false,
+        messageId,
+        ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime()) ? { internalDate: m.internalDate } : {}),
+        structure, attachments,
+        fingerprintV2: messageFingerprintV2({
+          headersRaw: wholeHeadBlock(Buffer.isBuffer(m.headers) ? m.headers : Buffer.alloc(0)) ?? Buffer.alloc(0), structure,
+          parts: [...parts].filter(([section]) => keptSections.has(section)).map(([section, raw]) => ({
+            section,
+            contentType: (sections.find((s) => s.section === section)?.node.type ?? ""),
+            raw,
+          })),
+        }),
+        useFingerprintV2: true,
+      });
+    }
+    return { creates, unanswered };
+  }
+
   /** The sized take's body fetch, byte-accounted against what each message declared. */
   private async fetchSized(
     fetched: InternalCreate[], take: number[], sizes: ReadonlyMap<number, number>, folder: string,
-    curUidValidity: bigint, bodyDeadline: ImapDeadline,
+    curUidValidity: bigint, bodyDeadline: ImapDeadline, messageIds: ReadonlyMap<number, string>, getKnownMessageIds?: () => ReadonlySet<string>,
   ): Promise<number[]> {
 
     /**
@@ -3972,16 +4307,39 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
      * inside its own ceiling. It names a UID only when its command asked for exactly one that did
      * not arrive; otherwise no one message is to blame and none is set aside.
      */
-    const declaredTotal = take.reduce((sum, uid) => sum + (sizes.get(uid) ?? 0), 0);
+    const wholeTake: number[] = [];
+    const slimTake: number[] = [];
+    let knownMessageIds: ReadonlySet<string> | undefined;
+    for (const uid of take) {
+      const id = messageIds.get(uid);
+      if (getKnownMessageIds && id && (sizes.get(uid) ?? 0) > SLIM_IMPORT_THRESHOLD_BYTES) {
+        knownMessageIds ??= getKnownMessageIds();
+        if (!knownMessageIds.has(messageIdKey(id))) {
+          slimTake.push(uid);
+          continue;
+        }
+      }
+      // A partial or unusable envelope cannot establish a new identity: read the original.
+      wholeTake.push(uid);
+    }
+    if (slimTake.length > 0 && knownMessageIds) {
+      const slim = await this.fetchSlim(slimTake, folder, curUidValidity, bodyDeadline, knownMessageIds, sizes);
+      fetched.push(...slim.creates);
+      wholeTake.push(...slim.unanswered);
+    }
+    if (wholeTake.length === 0) return [];
+    const declaredTotal = wholeTake.reduce((sum, uid) => sum + (sizes.get(uid) ?? 0), 0);
     const batchCeiling = bodyOverrunCeiling(declaredTotal);
     let streamedBytes = 0;
     /** The UIDs a create was made for: the first reply with its bytes wins, nothing else does. */
     const answered = new Set<number>();
-    const asked = new Set(take);
+    const asked = new Set(wholeTake);
+    // Reuse the Message-ID from this epoch's listing when every requested UID supplied it.
+    const needEnvelope = wholeTake.some((uid) => !messageIds.has(uid));
 
     for await (const m of this.client.fetch(
-      take,
-      { uid: true, flags: true, envelope: true, source: true, internalDate: true, bodyStructure: true },
+      wholeTake,
+      { uid: true, flags: true, envelope: needEnvelope, source: true, internalDate: true, bodyStructure: true },
       { uid: true },
     )) {
       bodyDeadline.check(folder);
@@ -4005,8 +4363,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (first) fetched.push({
         folder, uidValidity: curUidValidity, uid: m.uid,
         raw: sourceBytes(m),
+        rfc822Size: declared,
         seen: m.flags?.has("\\Seen") ?? false,
-        messageId: normalizeMessageId(m.envelope?.messageId ?? null),
+        messageId: messageIds.get(m.uid) ?? normalizeMessageId(m.envelope?.messageId ?? null),
         // The fetch already asks for `internalDate` (it is in the field list above, for the
         // ordering key); this carries it to the pipeline instead of discarding it. Guarded on the
         // instance and on validity because a server may answer without one, or with garbage. An
@@ -4018,11 +4377,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
           ? { internalDate: m.internalDate }
           : {}),
-        ...structureField(m.bodyStructure),
+        ...wholeSourceFields(sourceBytes(m), m.bodyStructure, declared),
       });
       if (streamedBytes > batchCeiling) {
         const because = new ImapBoundExceeded("body_overrun", batchCeiling, streamedBytes, folder,
-          take.length === 1 && !answered.has(take[0]!) ? { uidValidity: String(curUidValidity), uid: take[0]! } : undefined);
+          wholeTake.length === 1 && !answered.has(wholeTake[0]!) ? { uidValidity: String(curUidValidity), uid: wholeTake[0]! } : undefined);
         this.retireConnection(because);
         throw because;
       }
@@ -4055,7 +4414,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // envelope is wanted for one value, the Message-ID, and the raw source carries it. A UID
     // still absent after that is returned to the caller, which must record it durably BEFORE the
     // cursor crosses it (`ChangeBatch.unanswered`).
-    const withheld = take.filter((u) => !answered.has(u));
+    const withheld = wholeTake.filter((u) => !answered.has(u));
     let unanswered: number[] = [];
     if (withheld.length > 0) {
       const again = new Set(withheld);
@@ -4087,13 +4446,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           fetched.push({
             folder, uidValidity: curUidValidity, uid: m.uid,
             raw,
+            rfc822Size: declaredRetry,
             seen: m.flags?.has("\\Seen") ?? false,
             // From the RAW HEADERS, because the envelope is the field this retry exists to avoid.
             messageId: messageIdFromRaw(raw),
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
               ? { internalDate: m.internalDate }
               : {}),
-            ...structureField(m.bodyStructure),
+            ...wholeSourceFields(raw, m.bodyStructure, declaredRetry),
           });
         }
         if (streamedBytes > batchCeiling) {
@@ -4384,6 +4744,15 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (ok) stored.set(name, ok);
       else unreadableCursors.push(name);
     }
+    let knownIds: Set<string> | undefined;
+    const accountKnownMessageIds = (): ReadonlySet<string> => {
+      if (knownIds) return knownIds;
+      knownIds = new Set();
+      for (const folder of stored.values()) {
+        for (const row of folder.known) if (row.messageId) knownIds.add(messageIdKey(row.messageId));
+      }
+      return knownIds;
+    };
     const {
       folders: scanFolders, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
       listed: listedPaths,
@@ -4697,6 +5066,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // whether or not it produced a row. `enumFloorUid` is what this pass actually looked at:
         // below it, "not in currentSet" means "not enumerated", not "expunged".
         let currentUids: number[];
+        let reusedMembership = false;
         let enumFloorUid = 0;
         /** Below this no UID may be a create — the Sent watermark; 0 everywhere else. */
         let createFloorUid = 0;
@@ -4708,7 +5078,18 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           }
         } else if (!isSent) {
           // Proved quiet: the server holds exactly the known-set, so it stands in for the read.
-          currentUids = quiet ? [...knownMap.keys()] : await this.enumerateUids(folder);
+          const previous = this.importMembership;
+          if (quiet) currentUids = [...knownMap.keys()];
+          else if (freshKeys && previous?.folder === folder && previous.uidNext === selected.uidNext
+            && sameEpoch(epochOf(previous.epoch), liveEpoch) && previous.uids.length === selected.exists
+            && this.now() - previous.atMs < IMAP_QUIET_FULL_READ_MS) {
+            currentUids = previous.uids;
+            reusedMembership = true;
+          } else {
+            const initial = freshKeys && !uidValidityChanged && effectiveKnown.size === 0
+              ? await this.firstImportUids(folder, mb, budget.messages) : undefined;
+            currentUids = initial ?? await this.enumerateUids(folder);
+          }
         } else {
           const watermark = uidValidityChanged ? 0 : (prev?.uidNext ?? 0);
           if (watermark > 0) {
@@ -4777,13 +5158,43 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             if (heldNow !== null && d.messageId !== null && !heldNow.has(messageIdKey(d.messageId))) provedGone.add(d);
           }
         };
+        // A window that also carries the arrival watermark is the newest pass. Its current mail
+        // must not be held behind the historical import allowance, even when the allowance was
+        // spent by an earlier folder. Only a window below that watermark consumes the allowance.
+        const historicalBacklog = windowed && !historyDone && moreWindows && arrivalFrom === undefined;
+        const importRemaining = historicalBacklog ? this.historicalImportRemaining() : Infinity;
+        const fetchBudget = historicalBacklog
+          ? { messages: Math.min(messageCap, budget.messages), bytes: Math.min(budget.bytes, importRemaining) }
+          : budget;
+        const capped = historicalBacklog && importRemaining <= 0
+          ? { fetched: [], truncated: unknownUids.length > 0, unanswered: [], oversize: [], budgetSpent: false }
+          : await this.fetchCappedKeeping(
+            unknownUids, folder, curUidValidity,
+            // A newest arrival window is always admitted when the shared historical allowance is
+            // exhausted. The ordinary batch budget still applies whenever it has room.
+            arrivalFrom !== undefined
+              ? { messages: Math.max(1, fetchBudget.messages), bytes: Math.max(1, fetchBudget.bytes) }
+              : fetchBudget,
+            arrivalFrom, uidValidityChanged ? undefined : accountKnownMessageIds,
+          );
         const {
           fetched, truncated, unanswered: withheldUids, oversize: refusedOnSize, budgetSpent,
           overrun: breach,
-        } = await this.fetchCappedKeeping(unknownUids, folder, curUidValidity, budget, arrivalFrom);
+        } = capped;
+        if (!windowed && !isSent && !quiet && !reusedMembership && truncated && freshKeys && liveEpoch.known
+          && selected.exists === currentUids.length && selected.exists === mb.exists && selected.uidNext > 0
+          && currentUids.every((uid) => uid < selected.uidNext)) {
+          this.importMembership = {
+            folder, epoch: liveEpoch.value, uidNext: selected.uidNext, uids: currentUids, atMs: this.now(),
+          };
+        } else if (this.importMembership?.folder === folder && (!reusedMembership || !truncated)) {
+          this.importMembership = undefined;
+        }
         creates.push(...fetched);
+        const fetchedBytes = fetched.reduce((n, f) => n + f.raw.length, 0);
         budget.messages -= fetched.length;
-        for (const f of fetched) budget.bytes -= f.raw.length;
+        budget.bytes -= fetchedBytes;
+        if (historicalBacklog) this.accountHistoricalImport(fetchedBytes);
         /* AN OVERRUN ENDS THE PASS HERE AND DISCARDS NOTHING READ: the connection is retired, so
            the pass returns the earlier folders' work and this folder's mail that arrived. A breach
            naming no message (a batch total) sets nothing aside. A folder whose stored cursor names
@@ -4812,7 +5223,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // be, so the pass ends with what it has. Every folder from here keeps its STORED cursor —
         // absent from `newFolders` is "leave the row alone" (`sync.ts` iterates what is present) —
         // so the next pass re-derives exactly this work against a fresh budget, leading here.
-        if (budgetSpent) {
+        if (budgetSpent && arrivalFrom === undefined) {
           stoppedAt = {
             folder,
             uidValidity: String(curUidValidity),
@@ -5198,7 +5609,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // exists.
       creates: correlated.creates.map((c): Change => ({
         type: "create",
-        locator: { folder: c.folder, ref: makeRef(c.uidValidity, c.uid) },
+        locator: {
+          folder: c.folder, ref: makeRef(c.uidValidity, c.uid),
+          ...(c.rfc822Size !== undefined ? { rfc822Size: c.rfc822Size } : {}),
+        },
         raw: c.raw,
         seen: c.seen,
         // The server's receive time, for the pipeline's screening cutoff. Only on pure creates:
@@ -5217,6 +5631,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         ...(junkFolder !== null && c.folder === junkFolder ? { junk: true } : {}),
         ...(c.oversizeBytes !== undefined ? { oversizeBytes: c.oversizeBytes } : {}),
         ...(c.structure !== undefined ? { structure: c.structure } : {}),
+        ...(c.fingerprintV2 !== undefined ? { fingerprintV2: c.fingerprintV2 } : {}),
+        ...(c.useFingerprintV2 === true ? { useFingerprintV2: true } : {}),
+        ...(c.attachments !== undefined ? { attachments: c.attachments } : {}),
       })),
       moves: correlated.moves,
       flagChanges,
@@ -5331,7 +5748,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           answered.add(m.uid);
           creates.push({
             type: "create",
-            locator: { folder, ref: makeRef(curUidValidity, m.uid) },
+            locator: { folder, ref: makeRef(curUidValidity, m.uid), ...(sizes.has(m.uid) ? { rfc822Size: sizes.get(m.uid) } : {}) },
             raw: sourceBytes(m),
             seen: m.flags?.has("\\Seen") ?? false,
             // Same stamp, same guard as `changesSince` — a re-read must reach the gate with the
@@ -5343,7 +5760,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             // route a retried Sent message through `new` instead of `own_copy` and file the user's
             // own reply as an inbound message.
             ...(sent !== null && folder === sent ? { ownAuthored: true } : {}),
-            ...structureField(m.bodyStructure),
+            ...wholeSourceFields(sourceBytes(m), m.bodyStructure, sizes.get(m.uid)),
           });
         }
       }
@@ -5364,14 +5781,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           answered.add(m.uid);
           creates.push({
             type: "create",
-            locator: { folder, ref: makeRef(curUidValidity, m.uid) },
+            locator: { folder, ref: makeRef(curUidValidity, m.uid), ...(sizes.has(m.uid) ? { rfc822Size: sizes.get(m.uid) } : {}) },
             raw: sourceBytes(m),
             seen: m.flags?.has("\\Seen") ?? false,
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
               ? { internalDate: m.internalDate }
               : {}),
             ...(sent !== null && folder === sent ? { ownAuthored: true } : {}),
-            ...structureField(m.bodyStructure),
+            ...wholeSourceFields(sourceBytes(m), m.bodyStructure, sizes.get(m.uid)),
           });
         };
         for await (const m of this.client.fetch(
