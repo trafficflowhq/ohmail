@@ -92,7 +92,7 @@ export async function stampMailboxErasure(
   // The sweep clears links in drafts that are themselves going to be erased.
   const retainedDraft = notInArray(drafts.mailboxId, args.erasingMailboxIds ?? [mailboxId]);
   const replies = await eraseReplyHistory(tx, accountId, mailboxId, retainedDraft);
-  const forwards = n(await tx.update(drafts)
+  const forwards = await tx.update(drafts)
     // A forward drafted there of a message here: its note stays, its original goes.
     .set({ forwardOfMessageId: null, forwardParts: null })
     .where(and(
@@ -100,19 +100,20 @@ export async function stampMailboxErasure(
       retainedDraft,
       isNotNull(drafts.forwardOfMessageId),
       exists(tx.select({ one: sql`1` }).from(messages).where(and(
-        eq(messages.id, drafts.forwardOfMessageId), eq(messages.mailboxId, mailboxId),
+        eq(messages.accountId, accountId), eq(messages.id, drafts.forwardOfMessageId), eq(messages.mailboxId, mailboxId),
       ))),
-    )));
+    )).returning({ id: drafts.id });
+  const changedDraftIds = [...new Set([...replies.changed, ...forwards].map(({ id }) => id))];
   // THE RESPONSE CACHE, AT THE STAMP: a stored DTO is a second copy of a draft, and a retry
   // served it for as long as the sweep ran. From this commit a replay of THIS mailbox answers 410;
   // a response that names only another mailbox keeps replaying.
-  await eraseIdempotentResponses(tx, accountId, now, { mailboxId, updatedDraftIds: replies.changed.map(({ id }) => id) });
+  await eraseIdempotentResponses(tx, accountId, now, { mailboxId, updatedDraftIds: changedDraftIds });
   const [m] = await tx.select({ c: countOf() }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.mailboxId, mailboxId)));
   const [d] = await tx.select({ c: countOf() }).from(drafts)
     .where(and(eq(drafts.accountId, accountId), eq(drafts.mailboxId, mailboxId)));
-  const seq = await publishUnanchoredReplies(tx as LedgerTx, accountId, replies.changed);
-  return { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored: replies.detached + forwards, seq, done: false };
+  const seq = await publishUnanchoredDrafts(tx as LedgerTx, accountId, changedDraftIds);
+  return { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored: replies.detached + forwards.length, seq, done: false };
 }
 
 /** Remove source words from both versions while the source messages still exist. */
@@ -162,8 +163,8 @@ async function eraseReplyHistory(tx: Tx, accountId: string, mailboxId: string, r
   return { changed, detached };
 }
 
-async function publishUnanchoredReplies(tx: LedgerTx, accountId: string, rows: Array<{ id: string }>): Promise<bigint | null> {
-  const seqs = await recordChanges(tx, rows.map(({ id }) => ({
+async function publishUnanchoredDrafts(tx: LedgerTx, accountId: string, ids: readonly string[]): Promise<bigint | null> {
+  const seqs = await recordChanges(tx, ids.map((id) => ({
     accountId, entityType: "draft", entityId: id, op: "update", meta: null,
   })));
   return seqs.at(-1) ?? null;
@@ -304,11 +305,12 @@ async function eraseMessages(
   await lockAccountStorage(tx, d, accountId);
   // A reply or a forward drafted in a SIBLING mailbox after the stamp: it keeps its text, loses its anchor.
   const replies = await eraseReplyHistory(tx, accountId, mailboxId, ne(drafts.mailboxId, mailboxId), ids);
-  const forwards = n(await tx.update(drafts).set({ forwardOfMessageId: null, forwardParts: null })
+  const forwards = await tx.update(drafts).set({ forwardOfMessageId: null, forwardParts: null })
     .where(and(
       eq(drafts.accountId, accountId), ne(drafts.mailboxId, mailboxId),
       inArray(drafts.forwardOfMessageId, ids),
-    )));
+    )).returning({ id: drafts.id });
+  const changedDraftIds = [...new Set([...replies.changed, ...forwards].map(({ id }) => id))];
   const seqs = await recordChanges(tx, ids.map((id) => ({
     accountId, entityType: "message" as const, entityId: id, op: "delete" as const, meta: null,
   })));
@@ -373,9 +375,9 @@ async function eraseMessages(
 
   // scoped-by: ids — a page of this mailbox's messages read by the step
   await drop("messages", tx.delete(messages).where(inArray(messages.id, ids)));
-  const replySeq = await publishUnanchoredReplies(tx, accountId, replies.changed);
-  return { messagesErased: ids.length, draftsUnanchored: replies.detached + forwards,
-    seq: replySeq ?? threadSeq ?? seqs.at(-1) ?? null };
+  const draftSeq = await publishUnanchoredDrafts(tx, accountId, changedDraftIds);
+  return { messagesErased: ids.length, draftsUnanchored: replies.detached + forwards.length,
+    seq: draftSeq ?? threadSeq ?? seqs.at(-1) ?? null };
 }
 
 /**

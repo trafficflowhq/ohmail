@@ -263,7 +263,7 @@ for (const width of [390, 358, 386, 620]) {
       const card = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Short letter" }) });
       await card.waitFor();
       if (!touch) {
-        await page.addStyleTag({ content: `[data-receipts] [data-stream-item] { inline-size: ${width}px }` });
+        await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
         expect((await card.boundingBox())!.width).toBeCloseTo(width, 0);
       }
       const sender = card.getByRole("button", { name: /^Open-Air Kino Seeblick / });
@@ -352,7 +352,7 @@ it("puts the delivered-to badge on a wide receipt and moves it to the opened nar
     try {
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?geometry=receipts&delivery`);
-      await page.addStyleTag({ content: `[data-receipts] [data-stream-item] { inline-size: ${width}px }` });
+      await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
       const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
       const subject = page.getByRole("heading", { name: "Short letter" });
       const card = stream.getByRole("article").filter({ has: subject });
@@ -378,7 +378,7 @@ it("a waiting receipt reserves room for its own body below the clip ceiling", as
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?geometry=receipts&waiting`);
-    await page.addStyleTag({ content: "[data-receipts] [data-stream-item] { inline-size: 358px }" });
+    await page.addStyleTag({ content: "[data-receipts] [data-stream-window-item] { inline-size: 358px }" });
     const stream = page.getByRole("region", { name: "Receipts stream", exact: true });
     const card = (name: string) => stream.getByRole("article").filter({ has: page.getByRole("heading", { name }) });
     const clip = (name: string) => card(name).locator(".oh-message-clip");

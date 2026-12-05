@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
-import { Dot, Slot } from "../../../../src/base/index.js";
+import { Button, Dot, Slot } from "../../../../src/base/index.js";
 import {
   Attach,
   AttachRoom,
   Composer,
+  ComposerLine,
   DraftControl,
   DraftTabs,
   Recipients,
+  SendStateChip,
   SendStatus,
+  UndoSend,
   type ComposerMark,
   type ComposerProps,
   type DraftControlProps,
@@ -131,6 +134,30 @@ const CAME =
   "Buongiorno Giulia\n\nThursday before noon is fine; Ben will be at the atelier to take the carton. The delivery address is unchanged.\n\nCould you send me the tracking number once it has left Milan?\n\nThank you,\nMila";
 
 export const editor: KitSubject[] = [
+  {
+    ...sheet("ComposerLine/minimized", ".oh-composerline", () => (
+      <ComposerLine
+        label="Reply to Giulia Ferrari"
+        person={W.GIULIA}
+        words={CAME.replace(/\s+/g, " ").slice(0, 160)}
+        placeholder="Reply to Giulia Ferrari"
+        expand={{ label: "Expand" }}
+        send={<Button icon="send">Send</Button>}
+      />
+    )),
+    width: 374,
+  },
+  inside("SendStateChip/sending", ".oh-sendstate", () => (
+    <SendStateChip state="sending" dot>
+      Sending…
+    </SendStateChip>
+  )),
+  inside("SendStateChip/sent", ".oh-sendstate", () => (
+    <SendStateChip state="sent" dot>
+      Sent · 09:24
+    </SendStateChip>
+  )),
+  inside("UndoSend/available", ".oh-undosend", () => <UndoSend label="Undo" left={3100} window={5000} />),
   sheet("Composer/blank", ".oh-composer", (look) =>
     column(
       look,

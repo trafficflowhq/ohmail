@@ -3,7 +3,7 @@ import {
   requireUuid, parseReaderLocale, parseReaderZone,
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
-import { lookupIdempotent } from "../idempotency.js";
+import { draftCreateOf, lookupIdempotent } from "../idempotency.js";
 import { answer, answerBuilt } from "../responses.js";
 import { makeSendAdapter } from "../send-adapter.js";
 import { SEND_KEY_MAX, sendDepsOf, sendKeyOf } from "../send-deps.js";
@@ -192,9 +192,8 @@ export const draftsRoutes: Route[] = [
         if (key.length <= SEND_KEY_MAX && receipt === null) {
           throw new ServiceError("draft_create_missing", 404, "draft create not found");
         }
-        const created = receipt?.responseJson as { id?: unknown; status?: unknown; contentRevision?: unknown } | null;
-        if (!receipt || receipt.responseStatus !== 201 || receipt.erasedAt || created?.status !== "draft"
-          || typeof created.id !== "string" || typeof created.contentRevision !== "string") {
+        const created = draftCreateOf(receipt);
+        if (created === null) {
           throw new ServiceError("not_found", 404, "draft not found");
         }
         const dto = await drafts(deps).get(ctx, created.id);

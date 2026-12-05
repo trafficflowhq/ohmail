@@ -428,17 +428,34 @@ describe("OpenCode Go drafts through the desktop's draft wire", () => {
     expect(row, "the mail did not arrive at all").toBeDefined();
 
     const wire = draftReplyVia(
-      (path, init) => l.client.fetch(path, { ...init, headers: { ...auth(l), ...(init?.headers as Record<string, string>) } }),
+      (path, init) => {
+        const headers = new Headers(auth(l));
+        new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+        return l.client.fetch(path, { ...init, headers });
+      },
       () => true,
       "noModelHere",
     );
-    const { draftId } = await wire.create(row!.id, randomUUID());
+    expect(await wire.create(row!.id, randomUUID())).toMatchObject({
+      proposal: { body: expect.stringContaining("Thursday works.") },
+    });
+
+    // A caller that still requests a stored draft can read the result through the same wire.
+    const stored = await l.client.fetch(`/messages/${row!.id}/draft`, {
+      method: "POST",
+      headers: { ...auth(l), "idempotency-key": randomUUID() },
+      body: JSON.stringify({ proposalOnly: false }),
+    });
+    expect(stored.status).toBe(202);
+    const { draftId } = await stored.json() as { draftId: string };
     expect(await wire.read(draftId)).toMatchObject({ body: expect.stringContaining("Thursday works.") });
 
     const drafts = m.calls.filter((c) => c.url === "https://opencode.ai/inference/go/v1/chat/completions"
       && c.body.includes("kbEntries"));
-    expect(drafts).toHaveLength(1);
-    expect(JSON.parse(drafts[0]!.body)).toMatchObject({ model: "kimi-k3" });
-    expect(drafts[0]!.headers.authorization).toBe(`Bearer ${goKey}`);
+    expect(drafts).toHaveLength(2);
+    for (const draft of drafts) {
+      expect(JSON.parse(draft.body)).toMatchObject({ model: "kimi-k3" });
+      expect(draft.headers.authorization).toBe(`Bearer ${goKey}`);
+    }
   }, 60_000);
 });

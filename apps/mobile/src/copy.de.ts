@@ -363,7 +363,7 @@ export const DE: Deck = {
     `${account} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Eine Administratorin oder ein Administrator `
     + `schaltet es in der ${account} Admin-Konsole ein; versuch es danach erneut. Das Passwort kann richtig sein.`,
   standaloneAuthWorkspaceBlocked: (_provider: string, account: string) =>
-    `${account} hat dieses App-Passwort abgelehnt. Bei einem Arbeits- oder Schulkonto von ${account} heißt das `
+    `${account} hat dieses App-Passwort abgelehnt. Bei einem beruflichen oder schulischen Account von ${account} heißt das `
     + `meist, dass deine Administration für Mail-Apps nur „Mit ${account} anmelden“ erlaubt oder App-Passwörter `
     + "ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen "
     + `Administrator, App-Passwörter zu erlauben, oder nutze „Mit ${account} anmelden“, wenn dieser Server das anbietet.`,
@@ -2511,7 +2511,7 @@ export const DE: Deck = {
   filingsTitle: (mailbox: string) => `Wartet aufs Einsortieren · ${mailbox}`,
   filingsGroup: (count: number, folder: string, since: string) =>
     `${count === 1 ? "1 Nachricht wartet" : `${count} Nachrichten warten`} seit ${since} aufs Einsortieren: ${folder}`,
-  filingsWhy: (reasons: string) => `Grund: ${reasons}`,
+  filingsWhy: (reasons: string) => `Grund: ${reasons}.`,
   filingsReasonCounted: (reason: string, count: number) => `${reason} (${count})`,
   filingsNext: (at: string) => `Nächster Versuch um ${at}.`,
   filingsAt: (count: number, at: string) => `${count === 1 ? "Sie liegt" : "Sie liegen"} auf deinem Mailserver in ${at}.`,

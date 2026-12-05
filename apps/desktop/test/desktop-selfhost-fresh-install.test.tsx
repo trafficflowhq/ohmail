@@ -2,6 +2,7 @@
 import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import en from "../../webapp/messages/en.json";
@@ -243,7 +244,8 @@ describe("the middle door on a fresh install, through the chooser", () => {
     root = createRoot(mount);
     await act(async () => {
       root!.render(
-        h(NextIntlClientProvider, {
+        h(DesktopTestLocale, {
+          provider: NextIntlClientProvider,
           locale: "en",
           messages: en as never,
           timeZone: "Europe/Zurich",

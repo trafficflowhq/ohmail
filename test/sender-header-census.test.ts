@@ -204,6 +204,10 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["inReplyTo", "references"], classes: ["display"],
     why: "an invitation's answer carries the outgoing chain `send-service.ts` wrote from the parent WE hold, or none when an id is no plain token; it groups nothing",
   },
+  "packages/services/src/drafting-service.ts": {
+    terms: ["messageIdHeader"], classes: ["threading-corroborated"],
+    why: "the draft's thread context consults the auto-reply record and requires a copy in the account's Sent folder",
+  },
   "packages/services/src/away-responder-pass.ts": {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],
     why: "the reply's own outgoing headers, plus RFC 3834 loop markers read off the incoming message",
@@ -297,6 +301,14 @@ const CLASSIFIED: Record<string, Row> = {
   },
 
   // ── the client engine ─────────────────────────────────────────────────────────────────
+  "packages/client-engine/src/index.ts": {
+    terms: ["messageIdKey"], classes: ["display"],
+    why: "re-exports the normalizer without using it to compare rows",
+  },
+  "packages/client-engine/src/reply-reader.ts": {
+    terms: ["messageIdHeader", "messageIdKey"], classes: ["threading-corroborated"],
+    why: "the selected reply follows a copy in its own account and mailbox's Sent folder",
+  },
   "packages/client-engine/src/selectors.ts": {
     terms: ["messageIdHeader", "messageIdKey"], classes: ["threading-corroborated"],
     why: "`twinKeyOf` asks `mayGroupByMessageId`, so only our own outbound copies collapse",

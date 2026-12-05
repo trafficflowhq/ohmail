@@ -546,6 +546,9 @@ const ALLOWLIST: Record<string, string> = {
     "for a real creator is refused by that key; a creator-less token is the self-host first-boot " +
     "invite, which belongs to the server rather than to any account",
 
+  "packages/db/src/google-mail-seats.ts insert authEvents":
+    "the provider callback supplies the transaction held by withAccountTx; the grant writer takes a project-wide seat lock inside it",
+
   // ── A private writer whose every call site is inside the door ──────────────────────────────
   // `organizeHere` is the consent write — the very table and the very race `erasure-fence.ts` was
   // written about — and it opens through `withAccountTx`. These two helpers take its `tx`. The
@@ -834,6 +837,14 @@ describe("the erasure fence census", () => {
         "through `withAccountTx` (packages/services/src/context.ts), or add it to ALLOWLIST in " +
         "this file with the reason it legitimately runs without a session.",
     ).toEqual([]);
+    // The Google grant writer receives the callback's already-fenced account transaction.
+    const route = "packages/api/src/routes/mail-oauth-google.ts";
+    const found = serverSources().filter((file) =>
+      /\brecordGoogleMailSignIn\s*\(/.test(withoutComments(read(file)))).sort();
+    expect(found).toEqual([route, "packages/db/src/google-mail-seats.ts"]);
+    const source = withoutComments(read(route));
+    expect(hits(source, String.raw`\brecordGoogleMailSignIn\s*\(`)).toHaveLength(1);
+    expect(source).toMatch(/withAccountTx\(ctx, async \(tx\) => recordGoogleMailSignIn\(\s*tx as unknown as Tx, ctx\.accountId,/);
   });
 
   it("a fenced door writing a MAILBOX's row asks the fence about the mailbox too", () => {
@@ -1428,6 +1439,14 @@ describe("the erasure fence census", () => {
     expect(read(FENCE), "the calendar fence's fencedAccountWrite is no longer the seam's")
       .toMatch(/import\s*\{[^}]*\bfencedAccountWrite\b[^}]*\}\s*from\s*"\.\.\/erasure-fence\.js"/);
 
+    // Resuming a committed disconnect uses the account fence even after its provider credential is gone.
+    const [sweepAt, sweepEnd] = bodyOf(conn, "export async function sweepDisconnectedCalendar");
+    expect(sweepAt).toBeGreaterThan(-1);
+    const sweep = conn.slice(sweepAt, sweepEnd);
+    expect(hits(sweep, OPENERS).map(([, match]) => match[0].replace(/\s/g, ""))).toEqual(["fencedAccountWrite("]);
+    expect(sweep).toMatch(/if \(key\.accountId !== db\.accountId\) throw/);
+    expect(sweep).toMatch(/fencedAccountWrite\(db\[BOUND\], \{ accountId: key\.accountId \}, \(tx\) =>\s*sweepCalendarConnectionStep\(tx as unknown as LedgerTx,/);
+
     // (iii) NOTHING ELSE IN THE FOLDER OPENS A TRANSACTION OR HOLDS A HANDLE TO OPEN ONE ON.
     const files = serverSources().filter((f) => f.startsWith(FOLDER));
     expect(files, "the calendar sync's folder is gone").toContain(CONNECTION);
@@ -1441,7 +1460,7 @@ describe("the erasure fence census", () => {
       const src = withoutComments(raw);
       const at = (i: number) => `${f}:${lineOf(src, i)}`;
       for (const [i, m] of hits(src, OPENERS)) {
-        if (declared(src, i) || (f === CONNECTION && i > inAt && i < inEnd)) continue;
+        if (declared(src, i) || (f === CONNECTION && ((i > inAt && i < inEnd) || (i > sweepAt && i < sweepEnd)))) continue;
         loose.push(`${at(i)} opens a transaction (${m[0].replace(/\s/g, "")}) outside inConnection`);
       }
       for (const [i] of hits(src, String.raw`\[\s*(?:BOUND|POOL)\s*\]`)) {

@@ -12,6 +12,8 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { STORED_KEYS } from "../packages/client-engine/src/stored-keys.js";
+import { composeWindowFilesChannel } from "../packages/app-logic/src/writing/compose-window-files.js";
+import { newEventDraftKey } from "../packages/app/src/calendar/new-event-draft.js";
 import { routingIntentsKey } from "@ohmail/client-engine";
 import { unsubscribeSeenKey } from "@ohmail/app-logic/screener";
 import { composeDraftKey, composeRowKey, composeSessionKey } from "@ohmail/app-logic/writing/compose";
@@ -45,6 +47,8 @@ const BUILDERS: Record<string, (scope: Scope) => string> = {
   compose: (s) => composeDraftKey(s),
   composeSession: (s) => composeSessionKey(s),
   composeRow: (s) => composeRowKey(s),
+  composeFiles: (s) => composeWindowFilesChannel(s, "editor-1"),
+  newEventDraft: newEventDraftKey,
   reply: (s) => replyDraftKey("m-1", s),
   replyMeta: (s) => replyMetaKey("m-1", s),
   sendLocks: (s) => sendLocksKey(s),

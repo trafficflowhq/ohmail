@@ -148,7 +148,25 @@ describe("no control declares a disabled state on a primitive that keeps its ful
   });
 
   it("every one is a Button, a Tap, a TapRow or a Segmented", () => {
-    expect(CONTROLS.filter((c) => !DIMS.has(c.tag))).toEqual([]);
+    const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+    // The shared sheet rows, More rows, signature actions and glass icons forward disabled
+    // to the same press primitives. A disabled More row always takes TapRow's branch.
+    const sheet = read("src/ui/Sheet.tsx");
+    expect(sheet).toMatch(/const row = \{\s*onPress,\s*disabled,/);
+    expect(sheet).toMatch(/<Tap key="button" \{\.\.\.row\}/);
+    expect(sheet).toMatch(/<Tap key="checkbox" \{\.\.\.row\}/);
+    const more = read("src/ui/MoreNav.tsx");
+    expect(more).toContain("const Row = nativeFeedback && !disabled ? DrawerTapRow : TapRow;");
+    expect(more).toMatch(/<Row\s+onPress=\{onPress\}\s+disabled=\{disabled\}/);
+    const signature = read("src/ui/ComposeSignature.tsx");
+    expect(signature.match(/<Button\b[^>]*\bdisabled=\{disabled\}/g)).toHaveLength(2);
+    expect(signature).toMatch(/<Tap\s+onPress=\{onRemove\}\s+disabled=\{disabled\}/);
+    expect(read("src/ui/glass/GlassIconButton.tsx")).toMatch(/<Tap\b[^>]*\bdisabled=\{disabled\}/);
+
+    const wrappers = new Set(["SheetRow", "Nav", "ComposeSignature", "GlassIconButton"]);
+    expect(CONTROLS.filter(({ tag, at }) =>
+      !DIMS.has(tag) && !wrappers.has(tag) && !(tag === "Row" && at.startsWith("src/ui/MoreNav.tsx:")),
+    )).toEqual([]);
   });
 
   it("the census refuses a raw Pressable and admits the primitives, driven", () => {

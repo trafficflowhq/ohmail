@@ -1039,11 +1039,19 @@ export function useScreenerState(
       return true;
     }
     const heldRuleWrite = dest === "screener" && ruleMutations.every((mutation) => mutation.kind === "rule_update");
+    const changedRules = new Map<string, Extract<EngineMutation, { kind: "rule_update" | "rule_delete" }>>();
+    const priorRules: RuleDTO[] = [];
+    for (const mutation of ruleMutations) {
+      if (mutation.kind !== "rule_update" && mutation.kind !== "rule_delete") continue;
+      const prior = pre.get<RuleDTO>("rule", mutation.ruleId);
+      if (!prior) continue;
+      changedRules.set(prior.id, mutation);
+      priorRules.push(prior);
+    }
     const inverses = [
-      ...ruleMutations.flatMap((mutation): EngineMutation[] => {
-        const prior = mutation.kind === "rule_delete" || mutation.kind === "rule_update"
-          ? pre.get<RuleDTO>("rule", mutation.ruleId) : undefined;
-        if (mutation.kind === "rule_update" && dest === "screener" && prior) {
+      ...oneRowPerKey(priorRules).flatMap((prior): EngineMutation[] => {
+        const mutation = changedRules.get(prior.id)!;
+        if (mutation.kind === "rule_update" && dest === "screener") {
           return [{
             kind: "rule_update", ruleId: prior.id, destination: prior.destination, applyRetro: false,
             keepProvenance: true,
@@ -1051,11 +1059,13 @@ export function useScreenerState(
           }];
         }
         if (mutation.kind !== "rule_delete") return inverseMutations(pre, mutation);
-        return prior ? [{
+        return [{
           kind: "rule_create", ruleKind: prior.kind as "sender" | "domain", match: prior.match,
           destination: prior.destination, priority: prior.priority, applyRetro: false,
-        }] : [];
+        }];
       }),
+      ...ruleMutations.filter((mutation) => mutation.kind === "rule_create")
+        .flatMap((mutation) => inverseMutations(pre, mutation)),
       ...(heldRuleWrite ? [] : moveIds.flatMap((messageId) => inverseMutations(pre, releaseMove(messageId, wanted, ruled)))),
     ];
     const address = sender.from.address;
@@ -1076,7 +1086,7 @@ export function useScreenerState(
         return true;
       }
       releaseWindow.toastWithUndo(sentence, inverses, {
-        cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules"),
+        cancel: () => releaseWindow.cancel(address), undone: ts("toastRoutingUndoneRules"), skipInversesOnCancel: true,
       });
       return true;
     }

@@ -183,14 +183,19 @@ describe("the dark toggle stands in the host's header when the host offers a slo
     /* Sync now stays with the sync value; Edit and Remove share the actions at the foot of the same row. */
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("packages/app/src/mailboxes/pane/RowLines.tsx", "utf8");
-    const row = src.slice(src.indexOf('<div className="mbx-row-lines">'), src.indexOf("\n    </div>"));
-    const synced = row.match(/<SettingLine\s+label=\{say\(\{ key: "lineSynced" \}\)\}[\s\S]*?<\/SettingLine>/)?.[0];
-    expect(synced).toContain('say({ key: "syncNow" })');
-    const acts = [...row.matchAll(/<div className="mbx-pane-acts">([\s\S]*?)<\/div>/g)]
-      .map(([, content]) => content)
-      .find((content) => content?.includes('say({ key: "remove" })'));
-    expect(acts).toContain('say({ key: "edit" })');
-    expect(row.indexOf(synced!)).toBeLessThan(row.indexOf(acts!));
+    const status = src.slice(src.indexOf("function Status("), src.indexOf("function Presses("));
+    expect(status).toMatch(/onPress=\{\(\) => model\.acts\.resync\(m\.id\)\}\s*>\s*\{say\(\{ key: "syncNow" \}\)\}/);
+    expect(status).toMatch(/mbx-status-when">\{when\}.*mbx-status-act">\{act\}/s);
+    const presses = src.slice(src.indexOf("function Presses("), src.indexOf("export function RowLines("));
+    expect(presses).toContain('say({ key: "edit" })');
+    expect(presses).toContain('say({ key: "remove" })');
+    expect(presses).toContain("<Checks {...props} edit={edit} remove={remove} />");
+    expect(presses).toContain("<RowActs remove={remove}>{edit}</RowActs>");
+    const checks = readFileSync("packages/app/src/mailboxes/pane/Checks.tsx", "utf8");
+    expect(checks).toMatch(/<RowActs remove=\{props\.remove\}>[\s\S]*?\{props\.edit\}\s*<\/RowActs>/);
+    expect(checks).toMatch(/className="mbx-acts">[\s\S]*?className="mbx-acts-do">\{children\}[\s\S]*?className="mbx-acts-remove">\{remove\}/);
+    const row = src.slice(src.indexOf('<div className="mbx-row-lines">'));
+    expect(row).toMatch(/<Status \{\.\.\.props\} \/>[\s\S]*?<Presses \{\.\.\.props\} \/>/);
   });
 
   it("the held Screener card passes its header slot", async () => {

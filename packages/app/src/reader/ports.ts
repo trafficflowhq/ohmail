@@ -123,6 +123,8 @@ export interface ReaderReply {
    * each a sheet at the conversation's end. Absent: none is drawn.
    */
   readonly Sent?: ComponentType<{ readonly letters: readonly string[] }>;
+  /** Whether the conversation currently draws an outgoing reply card. */
+  readonly useHasOutgoingReply?: (letters: readonly string[]) => boolean;
   /**
    * The conversation's own copies of the messages `Sent` still draws: not drawn beside them. Absent: none.
    */

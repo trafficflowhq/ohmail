@@ -193,7 +193,7 @@ describe("the rich editor", () => {
     const original = await screen.findByText("Earlier message");
     expect(surface().contains(original)).toBe(true);
     expect(original.closest('[contenteditable="false"]')).toBeTruthy();
-    fireEvent.click(mark(history.edit));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
     expect(original.closest('[contenteditable="false"]')).toBeNull();
     expect(m.said).toEqual([]);
     const editor = (surface() as HTMLElement & { editor: TiptapEditor }).editor;
@@ -208,9 +208,12 @@ describe("the rich editor", () => {
 
     cleanup();
     const reopened = mount(rich, edited, history);
+    // The saved text is in the folded DOM as soon as the editor mounts.
+    await screen.findByRole("textbox", { name: W.text });
     fireEvent.click(mark(history.show));
+    const editHistory = await screen.findByRole("button", { name: history.edit });
     expect(surface().contains(await screen.findByText("Edited message"))).toBe(true);
-    fireEvent.click(mark(history.edit));
+    fireEvent.click(editHistory);
     await act(async () => {
       fireEvent.click(mark(history.restore));
     });

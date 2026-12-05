@@ -209,7 +209,7 @@ const SITES: Site[] = [
       // Each mailbox row shows the role supplied by the server.
       { file: FIRST_RUN_LIVE, fn: "useFirstRunLive", call: /facts\.flatMap\(\(m\) => rowOf\(m,/ },
       { file: FIRST_RUN_LIVE, fn: "rowOf", call: /\borganizerRole: m\.organizerRole\b/ },
-      { file: MAILBOX_STEP, fn: "MailboxStep", call: /row\.organizerRole === "reader"\s*\? say\("onboarding\.readerTag"\)/ },
+      { file: MAILBOX_STEP, fn: "MailboxStep", call: /row\.organizerRole === "reader" && row\.organizedBy != null\s*\? say\("onboarding\.readerTag"\)/ },
     ] },
   { file: "apps/desktop/src/install-role.ts",
     keys: ["DOOR_COPY.mailboxWhyReadsNamed", "DOOR_COPY.mailboxWhyReads", "DOOR_COPY.mailboxWhyReadsNobody"],

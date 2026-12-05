@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useMemo } from "react";
 import { createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
 import { NextIntlClientProvider } from "next-intl";
+import { TextFromIntl } from "../../app/shell/LocaleContext";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { MailGround, mailSettings, NO_PANE_PARTS } from "@ohmail/app/mail";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
@@ -54,7 +55,9 @@ function SettingsFrame({ scope, pane, account }: { scope: string; pane: "ai" | "
 function view(scope: string, pane: "ai" | "away", account: string | null = scope) {
   return (
     <NextIntlClientProvider messages={words} locale="en" timeZone="UTC">
-      <ThemeProvider><ToastHost><SettingsFrame scope={scope} pane={pane} account={account} /></ToastHost></ThemeProvider>
+      <TextFromIntl>
+        <ThemeProvider><ToastHost><SettingsFrame scope={scope} pane={pane} account={account} /></ToastHost></ThemeProvider>
+      </TextFromIntl>
     </NextIntlClientProvider>
   );
 }

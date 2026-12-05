@@ -35,13 +35,13 @@ const WEB_ROOT = "apps/webapp/app";
  * passkey verifiers, and the single-use login token, challenge and recovery code. A route checks
  * one when its handler reaches a name here through the call graph of the API and services source.
  * The graph is keyed by NAME, so two functions sharing one are one node: that can only widen the
- * set. What it cannot see is a single-use token checked behind neither the throttle nor a session
- * mint, and the mint is the second arm: `credentialSubject`, held to its handlers by
- * `packages/api/test/account-header-census.test.ts`.
+ * set. Password and other credential handlers also declare `credentialSubject`, held to their
+ * handlers by `packages/api/test/account-header-census.test.ts`. A rate limiter alone establishes
+ * no credential verdict.
  */
 const PRIMITIVES = [
-  "throttleReserve", "verifyTotp", "verifyAssertion", "consumeLoginToken", "peekLoginToken", "consumeChallenge",
-  "spendRecoveryCode",
+  "verifyTotp", "verifyAssertion", "consumeLoginToken", "peekLoginToken", "consumeChallenge",
+  "spendRecoveryCode", "stepUpRecoveryCode", "changePassword",
 ];
 
 /**
@@ -278,7 +278,8 @@ describe("every route that checks a factor or a single-use credential is never r
   it("the derivation reads non-zero, and the routes beside it stay refreshable", () => {
     const v = census(RUNTIME, SCAN, mayRefreshFor);
     for (const key of ["POST /auth/login", "POST /auth/step-up/totp", "POST /auth/step-up/webauthn/verify", "POST /pair/redeem",
-      "POST /auth/2fa/totp/verify", "POST /auth/2fa/recovery-codes/verify", "POST /auth/refresh"]) {
+      "POST /auth/2fa/totp/verify", "POST /auth/2fa/recovery-codes/verify", "POST /auth/refresh",
+      "POST /auth/password", "POST /auth/step-up/recovery-code"]) {
       expect(v.credential.has(key), `${key} is not derived as a credential route`).toBe(true);
     }
     // Lapsed sessions on these must still recover: a mint, a step-up gated confirm, a read.
@@ -304,15 +305,17 @@ describe("every route that checks a factor or a single-use credential is never r
       rel: `${ROUTES_ROOT}planted.ts`,
       text: `export const planted = [{ method: "POST", pattern: "/auth/confirm-by-code", relay: true, cost: "ceremony",
         handler: async (req, deps) => json(await auth(deps).stepUpTotp(serviceContext(deps, req), await readBody(req)), 200) },
-        { method: "POST", pattern: "/auth/claim-by-link", relay: false, cost: "ceremony", handler: async () => json({}, 200) }];`,
+        { method: "POST", pattern: "/auth/claim-by-link", relay: false, cost: "ceremony", handler: async () => json({}, 200) },
+        { method: "POST", pattern: "/throttled", handler: async (request) => json(await throttleReserve(request), 200) }];`,
     };
     const planted = scan([...SOURCES, plantSource]);
     const runtime: RuntimeRoute[] = [...RUNTIME, { method: "POST", pattern: "/auth/confirm-by-code" },
-      { method: "POST", pattern: "/auth/claim-by-link", options: { credentialSubject: true } }];
+      { method: "POST", pattern: "/auth/claim-by-link", options: { credentialSubject: true } },
+      { method: "POST", pattern: "/throttled" }];
     const real = new Set(census(RUNTIME, SCAN, mayRefreshFor).refusals);
     expect(census(runtime, planted, mayRefreshFor).refusals.filter((r) => !real.has(r))).toEqual([
       "POST /auth/claim-by-link (credentialSubject)",
-      "POST /auth/confirm-by-code (throttleReserve verifyTotp)",
+      "POST /auth/confirm-by-code (verifyTotp)",
     ]);
     const everything = census(RUNTIME, SCAN, () => true);
     const covered = [...everything.credential.keys()].filter((k) => allowed(k.slice(k.indexOf(" ") + 1)) === undefined);
@@ -340,8 +343,8 @@ describe("every route that checks a factor or a single-use credential is never r
   it("POSITIVE CONTROL: a planted verdict built as `unauthorized` is refused by route, function and sentence", () => {
     const plant: Source = {
       rel: `${ROUTES_ROOT}planted-verdict.ts`,
-      text: `async function plantedVerify(b) { await throttleReserve(b); throw new ServiceError("unauthorized", 401, "two-factor verification failed"); }
-async function plantedGate(b) { await throttleReserve(b); throw new ServiceError("unauthorized", 401, "no active session"); }
+      text: `async function plantedVerify(b) { await verifyTotp(b); throw new ServiceError("unauthorized", 401, "two-factor verification failed"); }
+async function plantedGate(b) { await verifyTotp(b); throw new ServiceError("unauthorized", 401, "no active session"); }
 export const planted = [
   { method: "POST", pattern: "/auth/confirm-by-code", handler: async (req) => json(await plantedVerify(await readBody(req)), 200) },
   { method: "POST", pattern: "/auth/gate-by-code", handler: async (req) => json(await plantedGate(await readBody(req)), 200) },

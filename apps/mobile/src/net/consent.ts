@@ -527,7 +527,7 @@ export function phoneDraftWire(session: DraftSession | null, allowed = true): Dr
         || (typeof reply.createdAt === "string" && reply.createdAt !== reply.updatedAt)) throw new Error();
       // A proposal someone opened and edited in Drafts belongs to that editor now.
       const guard = new URLSearchParams({ ifContentRevision: reply.contentRevision });
-      await request(`${path}/conditional?${guard}`, { method: "DELETE" });
+      await request(path + "/conditional?" + guard.toString(), { method: "DELETE" });
       return draftBody(reply);
     },
     discard: (id) => session.fetch(base + "/drafts/" + encodeURIComponent(id), { method: "DELETE" }),

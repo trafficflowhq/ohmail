@@ -81,12 +81,15 @@ describe("one derivation, every consumer — no instance folds by a rule of its 
     const head = stripComments(readSource(write + "head/People.tsx"));
     const letter = stripComments(readSource(write + "Letter.tsx"));
     const reply = stripComments(readSource(write + "Reply.tsx"));
+    const replyHead = stripComments(readSource(write + "head/ReplyHead.tsx"));
     const readsBoth = /rows\.cc\.trim\(\) !== "" \|\| rows\.bcc\.trim\(\) !== ""/g;
     expect(head.match(readsBoth)).toHaveLength(1);
     expect(head).toMatch(/allOpen === true \|\| opened \|\| rows\.cc/);
     expect(letter).toMatch(/<People\b/);
-    expect(reply).toMatch(/<People[\s\S]*?\ballOpen\b/);
-    for (const source of [letter, reply]) {
+    // Writing inside a conversation builds its recipient rows in ReplyPeople.
+    expect(reply).toMatch(/<ReplyPeople\b/);
+    expect(replyHead).toMatch(/<People[^>]*\ballOpen\b/);
+    for (const source of [letter, reply, replyHead]) {
       expect(source).not.toMatch(/\.trim\(\) !== ""\s*\|\|.*\.trim\(\) !== ""/);
     }
   });

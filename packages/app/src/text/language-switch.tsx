@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { LOCALES, type AppLocale } from "@ohmail/app-logic/text/locale";
 import { Seg } from "@ohmail/ui/base";
-import type { HostLanguage } from "./host/device.js";
-import { NONE, type None } from "./host/contract.js";
+import type { HostLanguage } from "../host/device.js";
+import { NONE, type None } from "../host/contract.js";
 
 /** The quiet language choice shared by the account doors and the first-run stage. */
 export function LanguageSwitch({ language }: { language: HostLanguage | None | null }): ReactNode {

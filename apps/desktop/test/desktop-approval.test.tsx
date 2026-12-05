@@ -120,12 +120,13 @@ afterEach(async () => {
 async function mount(cloudAction: "configure" | "signIn"): Promise<{ el: HTMLElement; entered: unknown[] }> {
   vi.resetModules();
   const { DoorChooser } = await import("../src/DoorChooser.js");
+  const { DesktopTestLocale } = await import("./_test-locale.js");
   const entered: unknown[] = [];
   mountPoint = document.createElement("div");
   document.body.appendChild(mountPoint);
   root = createRoot(mountPoint);
   await act(async () => {
-    root!.render(h(DoorChooser, { start: "cloud", cloudAction, onEntered: (r: unknown) => entered.push(r) }));
+    root!.render(h(DesktopTestLocale, null, h(DoorChooser, { start: "cloud", cloudAction, onEntered: (r: unknown) => entered.push(r) })));
   });
   return { el: mountPoint, entered };
 }
@@ -354,10 +355,11 @@ describe("the wait belongs to the engine, not to the chooser", () => {
   it("CONTROL: a chooser that opens on the doors asks the engine nothing about a browser approval", async () => {
     vi.resetModules();
     const { DoorChooser } = await import("../src/DoorChooser.js");
+    const { DesktopTestLocale } = await import("./_test-locale.js");
     mountPoint = document.createElement("div");
     document.body.appendChild(mountPoint);
     root = createRoot(mountPoint);
-    await act(async () => { root!.render(h(DoorChooser, { start: "doors", onEntered: () => undefined })); });
+    await act(async () => { root!.render(h(DesktopTestLocale, null, h(DoorChooser, { start: "doors", onEntered: () => undefined }))); });
     expect(asked.some((a) => a.payload?.url === "/health")).toBe(false);
   });
 });
@@ -389,11 +391,12 @@ describe("a press the gate re-routes keeps its wait", () => {
   const shared = async () => {
     vi.resetModules();
     const { DoorChooser } = await import("../src/DoorChooser.js");
+    const { DesktopTestLocale } = await import("./_test-locale.js");
     mountPoint = document.createElement("div");
     document.body.appendChild(mountPoint);
     root = createRoot(mountPoint);
     const render = async (key: string, cloudAction: "configure" | "signIn") => {
-      await act(async () => { root!.render(h(DoorChooser, { key, start: "cloud", cloudAction, onEntered: () => undefined })); });
+      await act(async () => { root!.render(h(DesktopTestLocale, null, h(DoorChooser, { key, start: "cloud", cloudAction, onEntered: () => undefined }))); });
     };
     return { el: mountPoint, render };
   };

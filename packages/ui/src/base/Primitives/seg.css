@@ -51,7 +51,7 @@
     height: var(--h-s);
     color: inherit;
     background: transparent;
-    font-size: var(--t-hint);
+    font-size: var(--t-meta);
     font-weight: var(--w-text);
   }
   /* The current choice stays findable without a fill: full ink, and a thin line under it, over the quieter rest. */

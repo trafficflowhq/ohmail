@@ -98,5 +98,6 @@
       "syncBlockedSince": null,
       "takeoverAuthorizedAt": null
     }
-  ]
+  ],
+  "service": null
 }

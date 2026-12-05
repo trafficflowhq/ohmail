@@ -156,9 +156,12 @@ describe("the search ranking rule is shared, not copied", () => {
     /* ARCHIVE-024: the phone's Search asks the store through the engine's own list walker
        (`w.store.searchWalker`) — the forward alone, and no screen or door of the phone's. The
        other names are tests' fake stores answering the capability the walker reaches. */
+    const calendarOnly = "apps/mobile/test/calendar-only-sync.test.ts";
     expect(seam.sort()).toEqual([
-      FORWARDER, "apps/mobile/test/search-estimate.test.ts", CATALOGUE_READER,
+      FORWARDER, calendarOnly, "apps/mobile/test/search-estimate.test.ts", CATALOGUE_READER,
     ]);
+    expect(readFileSync(join(ROOT, calendarOnly), "utf8"))
+      .toMatch(/expect\(first\.engine\.serverSearchAvailable\(\)\)\.toBe\(false\)/);
     expect(catalogueReaders).toEqual([CATALOGUE_READER]);
     /* THE LIST ARRIVED, WHICH THIS ROW SAID IT WOULD. What is forbidden is not reading the result
        shapes — a screen that shows results must — but ORDERING them: the engine ranks, the phone

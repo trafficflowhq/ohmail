@@ -47,12 +47,9 @@ const REMAINDER: ReadonlyArray<readonly [string, number, string]> = [
   ["app-logic/writing/mail-send.ts", 1,
    "a settled reply's one after-effect — clearing the answered message's Answer Later. Nothing is "
    + "claimed about it: the sentence the person reads is the send's own"],
-  ["app-logic/writing/shell-compose.ts", 3,
-   "the discarded reply seed and two watched scheduled-send cancellations"],
-  ["app-logic/writing/draft-creates.ts", 1,
-   "the copy a landed create left beside its editor's row, or of a message a Discard or confirmed send "
-   + "ended; no sentence rides it; a refused delete leaves one more draft, never a lost one"],
-
+  ["app-logic/writing/shell-compose.ts", 4,
+   "the discarded reply seed, two watched scheduled-send cancellations and the reply Discard Undo save; "
+   + "the Undo reports a failed save and offers the draft again"],
 ];
 
 /**
@@ -95,7 +92,7 @@ const REPORTED = [
   {
     file: "writing/shell-compose.ts", declaration: "discardDraftRow",
     steps: [
-      /const res = await engine\.mutate\(\{ kind: "draft_discard", draftId, \.\.\.version \}/,
+      /const res = await engine\.mutate\(\s*\{ kind: "draft_discard", draftId, \.\.\.version \}/,
       /res\.status === "rolled_back" && res\.error\?\.code === "send_recorded"/,
       /return pressVerdict\(res\)/,
     ],
@@ -205,7 +202,7 @@ describe("the shell's dispatch seam", () => {
     const folderNotice = read("../../app/src/folder/FolderRailPrompts.tsx", "folderRowCommands");
     expect(folderNotice).toContain("writable.run(folderCommands.dismiss(folder.id), folder)");
     const answer = read("writing/shell-compose.ts", "answerHeldDraft");
-    expect(answer).toMatch(/const res = await engine\.mutate\(\{ kind: "draft_resolve", draftId, outcome,/);
+    expect(answer).toMatch(/const res = await engine\.mutate\(\s*\{ kind: "draft_resolve", draftId, outcome,/);
     expect(answer).toMatch(/if \(res\.status !== "confirmed"\)/);
     expect(answer).toMatch(/if \(stillCurrent\(\)\) openDraft/);
     expect(REMAINDER.reduce<number>((n, [, count]) => n + count, REPORTED.length),

@@ -15,10 +15,15 @@ import type { ConsentTransport } from "@ohmail/app-logic/consent/consent-state";
 import type { ServerHello } from "../../app/hello";
 import messages from "../../messages/en.json";
 
-/** The words' provider the page's every entry stands under (`LocaleShell`), as the frame's tests mount it. */
-const Words = ({ children }: { children: ReactNode }) => (
-  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{children}</NextIntlClientProvider>
-);
+/** Import the shared provider after each module reset so it shares the host's text context. */
+async function loadWords() {
+  const { TextProvider } = await import("@ohmail/app/text");
+  return ({ children }: { children: ReactNode }) => (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <TextProvider locale="en" messages={messages} timeZone="UTC">{children}</TextProvider>
+    </NextIntlClientProvider>
+  );
+}
 
 const flavor = vi.hoisted(() => ({
   selfHost: false,
@@ -149,7 +154,7 @@ async function hostOf(selfHost: boolean, server = { pairing: true, remoteImages:
     server, invites: selfHost, subscriptionPage: !selfHost, withdrawManage: () => undefined, storageBlock: !selfHost,
     account: "acct-1", firstRun: undefined, mailboxFacts, resolve: async () => ({ kind: "none" }) as never, confirmed: () => undefined,
   };
-  const { result } = renderHook(() => useWebHost(mirror, words, frame), { wrapper: Words });
+  const { result } = renderHook(() => useWebHost(mirror, words, frame), { wrapper: await loadWords() });
   return { host: result.current, read: { inputs: readBack(result.current), mailboxFacts, factories } };
 }
 
@@ -300,7 +305,7 @@ async function pageAsking(hellos: Array<ServerHello | null>) {
     invites: false, subscriptionPage: true, withdrawManage: () => undefined, storageBlock: true,
     account: "acct-1", firstRun: undefined, mailboxFacts: async () => [], resolve: async () => ({ kind: "none" }) as never, confirmed: () => undefined,
   };
-  const page = renderHook(() => useWebHost(engine, { ...words, server: useServerWords(false) }, frame), { wrapper: Words });
+  const page = renderHook(() => useWebHost(engine, { ...words, server: useServerWords(false) }, frame), { wrapper: await loadWords() });
   return { page, wire: () => readBack(page.result.current).imageWire, WEB_IMAGES };
 }
 

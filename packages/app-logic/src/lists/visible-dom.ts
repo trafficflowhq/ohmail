@@ -17,11 +17,15 @@ export function inHiddenPile(el: Element): boolean {
 
 /** The first match outside every hidden pile, in document order. */
 export function queryVisible<E extends Element = HTMLElement>(selector: string, root: ParentNode = document): E | null {
-  for (const el of root.querySelectorAll<E>(selector)) if (!inHiddenPile(el)) return el;
+  const matches = root.querySelectorAll<E>(selector);
+  for (let index = 0; index < matches.length; index++) {
+    const el = matches.item(index);
+    if (!inHiddenPile(el)) return el;
+  }
   return null;
 }
 
 /** Every match outside every hidden pile, in document order. */
 export function queryAllVisible<E extends Element = HTMLElement>(selector: string, root: ParentNode = document): E[] {
-  return [...root.querySelectorAll<E>(selector)].filter((el) => !inHiddenPile(el));
+  return Array.from(root.querySelectorAll<E>(selector)).filter((el) => !inHiddenPile(el));
 }

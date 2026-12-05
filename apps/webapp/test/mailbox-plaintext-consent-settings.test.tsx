@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider } from "next-intl";
+import { within } from "@testing-library/react";
+import { addressField, openSettingsConnect, secretField, serverField } from "./fixtures/settings-connect";
 import messages from "../messages/en.json";
 import { ApiError, type MailboxDTO, type SubscriptionStatus } from "../app/api-client";
-import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
  * SETTINGS → MAILBOXES AND A HOME MAIL SERVER (R23-07).
@@ -19,18 +19,11 @@ import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const h = React.createElement;
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 
 const copy = messages.mailboxes as unknown as Record<string, string>;
 const picker = messages.providerPicker as unknown as Record<string, string>;
 const onb = messages.onboarding as unknown as Record<string, string>;
-
-const QUIET: MailState = {
-  key: "quiet", clock: false, count: 0, total: null, reason: null, errorCode: null, asOf: null,
-  address: null, minutes: null, slow: false, screenerCandidate: false, pending: 0, filing: null,
-  continuesAtFolder: null, settled: true, owed: false,
-};
 
 const healthy = {
   subscription: {
@@ -69,6 +62,7 @@ vi.mock("../app/api-client", async () => {
     billing: { subscription: async () => healthy },
     mailboxes: {
       list: async () => ({ items: [] as MailboxDTO[] }),
+      discover: async () => null,
       probe: async (body: { imap: Record<string, unknown> }) => {
         mockProbeCalls += 1;
         mockProbed.push(body);
@@ -85,10 +79,6 @@ vi.mock("../app/api-client", async () => {
     },
   };
 });
-
-vi.mock("@ohmail/app-logic/mail-state/mail-state-binding", () => ({
-  useMailState: () => ({ state: QUIET, refresh: () => { /* nothing to refresh here */ } }),
-}));
 
 const noTls = (transport: "imap" | "smtp", plaintext: "offered" | "not_private"): ApiError =>
   new ApiError(400, "mailbox_probe_failed", "server sentence", {
@@ -124,41 +114,32 @@ function press(el: HTMLElement, prefix: string): HTMLElement {
 
 /** The connect form typed; the incoming host is `mail.home.arpa`, the outgoing one `outgoing`. */
 async function typedForm(outgoing = "smtp.home.arpa"): Promise<HTMLDivElement> {
-  const { MailboxSection } = await import("../app/(product)/mailbox/MailboxSection.js");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(h(NextIntlClientProvider, { locale: "en", messages, children: h(MailboxSection) }));
-  });
-  await settle();
-  await click(press(host, copy.connect!));
-  await click(press(host, picker.otherLabel!));
-  await typeInto(host.querySelector("#mb-address"), "person@example.test");
-  await typeInto(host.querySelector("#mb-imap"), "mail.home.arpa");
-  await typeInto(host.querySelector("#mb-smtp"), outgoing);
-  await typeInto(host.querySelector("#mb-pass"), "app-password-fixture");
-  return host;
+  const form = await openSettingsConnect(host, root);
+  await click(within(form).getByRole("button", { name: picker.otherShort }));
+  await typeInto(addressField(form), "person@example.test");
+  await typeInto(serverField(form, "imap"), "mail.home.arpa");
+  await typeInto(serverField(form, "smtp"), outgoing);
+  await typeInto(secretField(form), "app-password-fixture");
+  return form;
 }
 
 /** Submit the typed form and answer whatever confirmation stands between it and the create. */
 async function connectOnce(el: HTMLElement): Promise<void> {
-  await submit(el.querySelector("#mb-address")!.closest("form"));
-  if (el.querySelector("#mb-acct-pw")) {
-    await typeInto(el.querySelector("#mb-acct-pw"), "account-password");
-    await submit(el.querySelector("form.acct-confirm"));
-  }
-  if (el.querySelector("#mb-code")) {
-    await typeInto(el.querySelector("#mb-code"), "123456");
-    await submit(el.querySelector("#mb-code")!.closest("form"));
-  }
+  await submit(addressField(el)!.closest("form"));
+
 }
 
 /** The consent line for a label, or `null` when it is not offered. */
-function line(el: HTMLElement, label: string): HTMLInputElement | null {
-  const row = [...el.querySelectorAll("label")].find((l) => (l.textContent ?? "").includes(label));
-  return row?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null;
+function line(el: HTMLElement, label: string): HTMLElement | null {
+  return within(el).queryByRole("switch", { name: label });
 }
+
+const factorField = (): HTMLInputElement | null =>
+  host?.querySelector<HTMLInputElement>('[autocomplete="one-time-code"]') ?? null;
+
 
 beforeEach(() => {
   mockCreates = []; mockCreated = []; mockProbes = []; mockProbeCalls = 0; mockStepUps = 0; mockProbed = [];
@@ -187,7 +168,7 @@ describe("Settings → Mailboxes, a home server without TLS on either half", () 
     // The refusal names the protocol that refused, and does not read as the IMAP one.
     expect(el.querySelector('[role="alert"]')?.textContent).toBe(
       copy.probe_tls_unavailable!.replace("{protocol}", "SMTP"));
-    expect(line(el, copy.insecureConsentLabel!)!.checked).toBe(true);
+    expect(line(el, copy.insecureConsentLabel!)!.getAttribute("aria-checked")).toBe("true");
 
     await click(line(el, copy.insecureConsentLabelSmtp!)!);
     await connectOnce(el);
@@ -225,14 +206,14 @@ describe("Test connection on a home server without TLS", () => {
     mockProbes = [noTls("imap", "offered")];
     const el = await typedForm();
     await click(press(el, onb.test!));
-    expect(el.querySelector(".set-verdict.bad")?.textContent).toContain(
+    expect(within(el).getByRole("alert").textContent).toContain(
       copy.probe_tls_unavailable!.replace("{protocol}", "IMAP"));
     expect(el.textContent).not.toContain("certificate was refused");
     // Ticking the line clears the verdict it answered, so the press is a fresh test.
     await click(line(el, copy.insecureConsentLabel!)!);
     await click(press(el, onb.test!));
     expect(mockProbed[1]!.imap.allowInsecure, "the test did not dial what the connect would").toBe(true);
-    expect(el.querySelector(".set-verdict.ok")).not.toBeNull();
+    expect(within(el).getByText(onb.probeOkDetail!)).toBeTruthy();
   });
 });
 
@@ -241,15 +222,15 @@ describe("Test connection on a stale second factor (R23-07)", () => {
     mockProbes = [new ApiError(403, "step_up_required", "recent two-factor authentication required")];
     const el = await typedForm();
     await click(press(el, onb.test!));
-    expect(el.querySelector('[data-testid="step-up-prompt"]'), "no step-up prompt after the test was refused").not.toBeNull();
+    expect(factorField(), "no step-up prompt after the test was refused").not.toBeNull();
     expect(el.textContent).not.toContain("recent two-factor authentication required");
 
-    await typeInto(el.querySelector("#stepup-code"), "123456");
-    await submit(el.querySelector("#stepup-code")!.closest("form"));
+    await typeInto(factorField(), "123456");
+    await submit(factorField()!.closest("form"));
     expect(mockStepUps).toBe(1);
     expect(mockProbeCalls, "the test did not run again after the factor").toBe(2);
-    expect(el.querySelector('[data-testid="step-up-prompt"]')).toBeNull();
-    expect(el.querySelector(".set-verdict.ok")).not.toBeNull();
+    expect(factorField()).toBeNull();
+    expect(within(el).getByText(onb.probeOkDetail!)).toBeTruthy();
   });
 
   it("a second refusal after a verified factor is said, never asked again", async () => {
@@ -257,9 +238,9 @@ describe("Test connection on a stale second factor (R23-07)", () => {
     mockProbes = [stale(), stale()];
     const el = await typedForm();
     await click(press(el, onb.test!));
-    await typeInto(el.querySelector("#stepup-code"), "123456");
-    await submit(el.querySelector("#stepup-code")!.closest("form"));
-    expect(el.querySelector('[data-testid="step-up-prompt"]')).toBeNull();
-    expect(el.querySelector(".set-verdict.bad")?.textContent).toContain(messages.devices.stepUpExpired);
+    await typeInto(factorField(), "123456");
+    await submit(factorField()!.closest("form"));
+    expect(factorField()).toBeNull();
+    expect(within(el).getByRole("alert").textContent).toContain(messages.devices.stepUpExpired);
   });
 });

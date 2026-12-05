@@ -63,9 +63,9 @@ const BY_KEY_LOOKUPS: Readonly<Record<string, {
 /** Every `applied: true` answer, by the function that gives it, with what makes the state hold. */
 const APPLIED_SITES: Readonly<Record<string, { ops: readonly string[]; why: string }>> = {
   applyMessageMove: {
-    ops: ["-"],
-    why: "the desired-state upsert is unconditional — a move to where the message already is "
-      + "still writes, so the row names the request's destination at every return",
+    ops: ["-", "-"],
+    why: "a repeated Trash move has already reached the requested observed and desired folder. "
+      + "Every other applied move writes the requested destination through the desired-state upsert.",
   },
   applyRuleRequest: {
     ops: ["create", "unchanged", "update", "delete", "update"],
@@ -184,6 +184,11 @@ describe("request-apply.ts — the by-key census", () => {
       expect([...ops].sort(), `${fn}: an unclassified applied answer`)
         .toEqual([...APPLIED_SITES[fn]!.ops].sort());
     }
+    // The no-write success requires Trash to be both the observed and the desired destination.
+    const { sf, fn } = fnIn("packages/db/src/request-apply.ts", "applyMessageMove");
+    const body = fn.getText(sf);
+    expect(body).toContain("const settledTrash = toTrash && fs?.observedFolder === to && fs.desiredFolder === to;");
+    expect(body).toMatch(/if \(settledTrash\) return \{ applied: true, messageId: msg\.id, from, to, lastSeq: null \};/);
   });
 
   it("6. the belt takes the account's rule-key lock before it reads a press's legs", () => {

@@ -198,13 +198,18 @@ describe("a death between the reconnect's read of it and its listener's subscrip
 
   it("adopt's listener answers a late death as it answers any: teardown, `ended`, the Forget when erased", () => {
     const text = withoutComments(readFileSync(join(APP, "src/net/connection.tsx"), "utf8"));
-    const at = text.indexOf("offDead.current = session.bearer?.onSessionDead((why) => {");
+    const at = text.indexOf("const dead = session.bearer?.onSessionDead((why) => {");
     expect(at, "adopt subscribes the dead signal").toBeGreaterThan(-1);
-    const body = text.slice(at, text.indexOf("}) ?? null;", at));
+    const end = text.indexOf("const reviewWidgetIdentity", at);
+    expect(end).toBeGreaterThan(at);
+    const body = text.slice(at, end);
     expect(body).toContain("teardown(session)");
     expect(body).toContain('enter({ k: "ended", reason: deathRefusal(why) })');
     expect(body).toContain('forgetProfile(env, session.profile.id, { closed, revoke: async () => true, erased: why === "erased" })');
-    expect(text.indexOf('enter({ k: "live", session })', at), "and paints `live` after subscribing").toBeGreaterThan(at);
+    const live = text.indexOf('enter({ k: "live", session })', end);
+    const cleanUp = text.indexOf("offDead.current = () => { dead?.(); renewed?.(); };", end);
+    expect(cleanUp).toBeGreaterThan(end);
+    expect(live, "and paints `live` after installing the subscription cleanup").toBeGreaterThan(cleanUp);
   });
 });
 

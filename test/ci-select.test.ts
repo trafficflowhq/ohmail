@@ -163,6 +163,7 @@ describe("the scope: the paths that make a pull request whole", () => {
 
   it("computes the harness from test/setup's own imports", () => {
     expect(setupClosure(ROOT)).toEqual([
+      "packages/app-logic/src/writing/undo-window.ts",
       "packages/db/src/test-services.ts", "packages/db/src/testing.ts", "scripts/lib/lane-greenmail-env.mjs",
       "scripts/lib/pg-url-own.mjs", "test/support/ci-shards.mjs", "test/support/service-needs.mjs", "test/support/services.ts",
     ]);
@@ -178,6 +179,7 @@ describe("the scope: the paths that make a pull request whole", () => {
       ["test/setup/services.global.ts", /the test harness/],
       ["test/support/services.ts", /the test harness/],
       ["packages/db/src/testing.ts", /the test harness/],
+      ["packages/app-logic/src/writing/undo-window.ts", /the test harness/],
       ["scripts/lib/pg-url-own.mjs", /the test harness/],
       ["test/support/ci-shards.json", /the shard map/],
       ["test/support/ci-shards-sqlite.json", /the shard map/],

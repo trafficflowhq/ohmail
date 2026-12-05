@@ -145,10 +145,10 @@ describe("the cycle tail yields to new mail", () => {
   // (the tail is a queue entry), and once released B is visited BEFORE the walk's next slice.
   it("serves a wake that rang during a tail slice before the walk's next slice", async () => {
     const db = makeDb(DB);
-    const { fleet, probe, a, b } = await warm(db);
-    probe.parkAt((s) => s.section === "rule_retro" && s.index === 0);
-    fleet.signal.get(a.mailboxId)!();
-    await waitFor(() => probe.parked, 20_000, "a slice of the next walk to park");
+    const { fleet, probe, b } = await warm(db, {}, async (_accountId, first) => {
+      first.parkAt((s) => s.section === "rule_retro" && s.index === 0);
+    });
+    await waitFor(() => probe.parked, 20_000, "a slice of the first walk to park");
 
     const rang = fleet.trace.length;
     fleet.signal.get(b.mailboxId)!();
@@ -251,7 +251,8 @@ describe("the cycle tail yields to new mail", () => {
     const from = probe.slices.length;
     await waitFor(() => phases.length > walks + 1, 30_000, "a whole walk under the budget");
     const walk = probe.slices.slice(from);
-    const start = walk.findIndex((s) => s.section === "workflow" && s.index === 0);
+    // The requested-erasure section now begins the tail walk.
+    const start = walk.findIndex((s) => s.section === "mailbox_erasure" && s.index === 0);
     const end = walk.findIndex((s, i) => i > start && s.section === "mailbox_erasure" && s.index === 0);
     expect(start >= 0 && end > start, "no whole walk was recorded").toBe(true);
     const visits = fleet.trace.filter((e, i) => e.event === "sync_start" && i >= walk[start]!.pos && i < walk[end]!.pos);

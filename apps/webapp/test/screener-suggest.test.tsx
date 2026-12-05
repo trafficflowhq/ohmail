@@ -271,7 +271,11 @@ async function mountView(
       now: NOW,
       children: h(ThemeProvider, {
         storage: THEME_DOOR,
-        children: h(ToastHost, { children: h(EngineProvider, { engine, demo: false, children: h(WebScreener) }) }),
+        children: h(ToastHost, {
+          children: h(TextFromIntl, {
+            children: h(EngineProvider, { engine, demo: false, children: h(WebScreener) }),
+          }),
+        }),
       }),
     }));
   });

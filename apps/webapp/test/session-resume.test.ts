@@ -509,7 +509,7 @@ describe("the refresh client", () => {
 
   it("api-client refreshes once and retries once, never in a loop", () => {
     const src = read("../app/api-client.ts");
-    expect(src).toMatch(/if \(!isRecoverable\(err\.status, err\.code\) \|\| !mayRefreshFor\(path\)\) throw err;/);
+    expect(src).toMatch(/if \(opts\.noRefresh \|\| !isRecoverable\(err\.status, err\.code\) \|\| !mayRefreshFor\(path\)\) throw err;/);
     // One refresh, and anything but `resumed` ends it: a fault as `session_unchecked`, a refusal as itself,
     // or as the storage-owner refusal when another account signed in while the renewal waited for the lock (whose
     // question is asked inside it). A request a renewal overtook takes the new jar (`sessionMints`, or another
@@ -801,9 +801,9 @@ describe("the resume route is internal, exactly like /mailbox", () => {
     expect(src).not.toMatch(/auth\.session\(/);
     expect(src).toMatch(/outcome\.kind === "owner"/);
     // …or back to the desktop approval this tab kept (`approve/approval-return.ts`), an id and
-    // never a URL, then the named continuation (`login/continuation.ts`), then the app as always.
+    // never a URL, except on a fresh join. Then take the named continuation (`login/continuation.ts`), then the app as always.
     expect(src).toMatch(/proceed\(`\/\$\{window\.location\.hash\}`, "replace"\)/);
-    expect(src).toMatch(/const back = takeApprovalReturn\(\);\s+if \(back !== null\) router\[how\]\(back\);\s+else if \(next !== null\) leaveFor\(next\);\s+else router\[how\]\(fallback\);/);
+    expect(src).toMatch(/const back = freshJoinSignIn \? null : takeApprovalReturn\(\);\s+if \(back !== null\) router\[how\]\(back\);\s+else if \(next !== null\) leaveFor\(next\);\s+else router\[how\]\(fallback\);/);
   });
 
   it("RESUME_ROUTE is `/resume` and is an OWN_PATH", () => {

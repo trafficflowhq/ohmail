@@ -8,6 +8,8 @@ import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TextProvider } from "@ohmail/app/text";
+import { en as messages } from "../../../test/support/web-catalogues.js";
 
 /** What the case reads of the host the window hands its frame: the entries and the wires, by name. */
 interface Handed {
@@ -53,7 +55,9 @@ const props = (s: EngineStatus): DesktopFrameProps => ({
 let root: ReturnType<typeof createRoot> | null = null;
 async function hostOf(p: DesktopFrameProps): Promise<Handed> {
   root ??= createRoot(document.createElement("div"));
-  await act(async () => root!.render(h(DesktopFrame, p)));
+  await act(async () => root!.render(h(TextProvider, {
+    locale: "en", messages, timeZone: "UTC", children: h(DesktopFrame, p),
+  })));
   if (seen.host === null) throw new Error("the window handed the frame no host");
   return seen.host;
 }

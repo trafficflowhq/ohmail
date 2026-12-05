@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -61,7 +61,7 @@ interface Released {
   contacts: never; tags: never;
 }
 const FIXTURE = fileURLToPath(new URL("./fixtures/released/1.0.11/organizer-profile.mjs", import.meta.url));
-const released = (await import(/* @vite-ignore */ pathToFileURL(FIXTURE).href)) as Released;
+const released = (await import(/* @vite-ignore */ FIXTURE)) as Released;
 
 const atOldHeads = throwawayDb("released_rewrite_old");
 const atThisTree = throwawayDb("released_rewrite_new");

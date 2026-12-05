@@ -4,7 +4,7 @@
  * letter this device holds stands here under that letter, in the reader's column, and is written on there. Any other
  * open draft is the composer's, which its seat stands here.
  */
-import { heldSentence, isHeld, useDraftsModel } from "@ohmail/app-logic/drafts";
+import { heldSentence, isHeld, useDraftsModel, type DraftsDoor } from "@ohmail/app-logic/drafts";
 import type { EngineDraft } from "@ohmail/wire";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
@@ -14,22 +14,41 @@ import type { PaneProps } from "../frame/contract.js";
 import { FrameContext } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
-import { useWritingIfMounted } from "../write/above.js";
 import { HeldSendAnswers } from "../write/HeldSendAnswers.js";
 
 export function DraftsReading(props: PaneProps) {
   const { route } = props;
   const model = useDraftsModel();
   const t = useText("drafts");
-  const reader = useContext(FrameContext)?.api.host.features.reader ?? NONE;
+  const host = useContext(FrameContext)?.api.host;
+  const reader = host?.features.reader ?? NONE;
+  const scope = host?.session.scope;
   const open = route.open === null ? null : (model.drafts.find((d) => d.id === route.open) ?? null);
   const replyUnder =
     open !== null && !isHeld(model.door, open) && model.door.repliesHere(open)
       ? open.inReplyToMessageId
       : null;
-  useOpenReply(replyUnder === null ? null : open, replyUnder, model.door.open);
-  if (replyUnder !== null && reader !== NONE)
-    return <reader.Reading {...props} route={{ ...route, open: replyUnder }} />;
+  const lastReply = useRef<{
+    row: string;
+    letter: string;
+    scope: typeof scope;
+    engine: NonNullable<typeof host>["engine"];
+  } | null>(null);
+  if (replyUnder !== null && open !== null && host !== undefined) {
+    lastReply.current = { row: open.id, letter: replyUnder, scope, engine: host.engine };
+  } else if (
+    open !== null ||
+    lastReply.current?.row !== route.open ||
+    lastReply.current?.scope !== scope ||
+    lastReply.current?.engine !== host?.engine
+  ) {
+    lastReply.current = null;
+  }
+  useOpenReply(replyUnder === null ? null : open, model.door.open);
+  // The draft can leave the list when its send queues or its first save takes a permanent id.
+  const letter = lastReply.current?.letter ?? null;
+  if (letter !== null && reader !== NONE)
+    return <reader.Reading {...props} route={{ ...route, open: letter }} />;
   if (open !== null && isHeld(model.door, open)) {
     const subject = open.subject.trim() || t("noSubject");
     return (
@@ -79,12 +98,7 @@ export function DraftsReading(props: PaneProps) {
  * The reply of the open row is opened once for each time its row is opened, a reload included; a reply the person
  * closed stays closed until the row is pressed again.
  */
-function useOpenReply(
-  draft: EngineDraft | null,
-  letter: string | null,
-  openRow: (draft: EngineDraft) => void,
-): void {
-  const replyTo = useWritingIfMounted()?.replyTo;
+function useOpenReply(draft: EngineDraft | null, openRow: DraftsDoor["open"]): void {
   const opened = useRef<string | null>(null);
   const id = draft?.id ?? null;
   useEffect(() => {
@@ -94,10 +108,11 @@ function useOpenReply(
     }
     if (opened.current === id || draft === null) return;
     opened.current = id;
-    if (replyTo === letter) return;
     /* After the change of place has settled: the composer closes a reply when the place it stood on is left. */
-    queueMicrotask(() => openRow(draft));
-  }, [id, draft, letter, replyTo, openRow]);
+    queueMicrotask(() => {
+      if (opened.current === id) openRow(draft);
+    });
+  }, [id, draft, openRow]);
 }
 
 function HeldDraftActions({ note, verbs }: { note: string; verbs: readonly PanelVerb[] }) {
