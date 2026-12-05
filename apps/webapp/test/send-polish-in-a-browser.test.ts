@@ -11,7 +11,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
@@ -278,4 +278,113 @@ describe("a phone's docked reply: Discard beside Send", () => {
         await page.context().close();
       }
     }, 90_000);
+});
+
+const NEW_SUBJECT = "A fresh kiln note";
+const NEW_BODY = "Please keep the blue test tile.";
+async function freshFrame(page: Page, name: string) {
+  const folder = process.env.OHMAIL_SEND_FRAMES;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  await page.screenshot({
+    path: join(folder, name + ".png"),
+    mask: [page.getByText(/[^\s]+@[^\s]+|Tössfeldstrasse/), page.locator('input[type="email"]')],
+    maskColor: "#dad6ce",
+  });
+}
+
+async function sendFresh(page: Page, frames = false) {
+  const w = WORDS.en.write;
+  await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+  const to = page.getByRole("group", { name: w.to, exact: true }).locator("input").first();
+  await to.fill(await page.evaluate(() => window.__sf.recipient));
+  await to.press("Enter");
+  await page.getByRole("textbox", { name: w.subject, exact: true }).fill(NEW_SUBJECT);
+  await page.locator('.oh-composer [contenteditable="true"][role="textbox"]').fill(NEW_BODY);
+  if (frames) await freshFrame(page, "01-write");
+  const send = page.getByRole("button", { name: w.send, exact: true }).first();
+  if (!frames) {
+    await send.click();
+    return;
+  }
+  const morph = await page.evaluateHandle(() => {
+    const seen = { played: false };
+    const watch = new MutationObserver(() => {
+      if (document.querySelector("[data-morphing]")) {
+        seen.played = true;
+        watch.disconnect();
+      }
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-morphing"] });
+    return seen;
+  });
+  await send.click();
+  await page.waitForFunction((seen) => seen.played, morph, { timeout: 3000 });
+  await freshFrame(page, "02-morph");
+  await morph.dispose();
+}
+
+describe("fresh letter landing", () => {
+  it("opens the selected row from Search and keeps its node through confirmation and stored sync", async () => {
+    const page = await open(1440, 900);
+    try {
+      await page.evaluate(() => { location.hash = "#/search"; });
+      await sendFresh(page, true);
+      const row = page.getByRole("option", { name: new RegExp(NEW_SUBJECT), selected: true });
+      await row.waitFor({ timeout: 4500 });
+      await page.waitForFunction(() => location.hash.startsWith("#/ohbox/m/"), undefined, { timeout: 4500 });
+      const pending = await row.elementHandle();
+      await row.evaluate((node, subject) => {
+        const monitor = new MutationObserver(() => {
+          const matching = [...document.querySelectorAll('[role="option"]')].filter((r) => r.textContent?.includes(subject));
+          if (!node.isConnected || matching.length !== 1) node.setAttribute("data-lost-continuity", "");
+        });
+        monitor.observe(document.body, { childList: true, subtree: true });
+      }, NEW_SUBJECT);
+      await freshFrame(page, "03-selected");
+      expect(await page.locator("[data-outgoing-text]").innerText()).toContain(NEW_BODY);
+      await page.waitForFunction(() => window.__sf.delivered.length === 1);
+      await page.evaluate(() => window.__sf.fileSent());
+      await page.waitForFunction(() => location.hash.endsWith("/m/filed-letter"));
+      expect(await row.count()).toBe(1);
+      expect(await row.getAttribute("data-lost-continuity")).toBeNull();
+      expect(await row.evaluate((node, original) => node === original, pending)).toBe(true);
+      expect(await page.locator("[data-reading-scroll]").last().innerText()).toContain(NEW_BODY);
+      await freshFrame(page, "04-stored");
+    } finally { await page.context().close(); }
+  }, 45_000);
+
+  it("returns the words to Write when Undo is pressed in the phone reader", async () => {
+    const page = await open(390, 844);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await sendFresh(page);
+      await page.waitForFunction(() => location.hash.startsWith("#/ohbox/m/"), undefined, { timeout: 4300 });
+      await page.getByRole("button", { name: WORDS.en.write.undo.word, exact: true }).click();
+      const editor = page.locator('.oh-composer [contenteditable="true"][role="textbox"]');
+      await editor.waitFor();
+      expect(await editor.innerText()).toBe(NEW_BODY);
+      expect(await page.getByRole("textbox", { name: WORDS.en.write.subject }).inputValue()).toBe(NEW_SUBJECT);
+      expect(await page.evaluate(() => window.__sf.delivered.length)).toBe(0);
+    } finally { await page.context().close(); }
+  }, 45_000);
+
+  it("keeps a refused letter and its retry in the selected reader", async () => {
+    const page = await open(1280, 800);
+    try {
+      await page.evaluate(() => { window.__sf.outcome = "failed"; });
+      await sendFresh(page);
+      const failed = page.locator('[data-outgoing="failed"]');
+      await failed.waitFor({ timeout: 15000 });
+      const row = page.getByRole("option", { name: new RegExp(NEW_SUBJECT), selected: true });
+      expect(await row.count()).toBe(1);
+      expect(await page.evaluate(() => location.hash.startsWith("#/ohbox/m/"))).toBe(true);
+      const before = await row.elementHandle();
+      expect(await failed.innerText()).toContain(NEW_BODY);
+      await page.evaluate(() => { window.__sf.outcome = "sent"; });
+      await failed.getByRole("button", { name: WORDS.en.write.status.tryAgain }).click();
+      await page.waitForFunction(() => window.__sf.delivered.length === 1);
+      expect(await row.evaluate((node, original) => node === original, before)).toBe(true);
+    } finally { await page.context().close(); }
+  }, 45_000);
 });
