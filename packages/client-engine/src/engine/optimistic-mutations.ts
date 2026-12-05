@@ -75,6 +75,14 @@ interface DispatchOptions {
 }
 
 export abstract class EngineOptimisticMutations extends EngineAttachments {
+  private composeKey: string | null = null;
+  private composeReceipt = { press: 0, header: null as string | null };
+
+  /** The latest immediate new letter pressed on this engine. Replays and sends from another window cannot replace it. */
+  localComposeReceipt(): Readonly<{ press: number; header: string | null }> {
+    return this.composeReceipt;
+  }
+
   // ── optimistic mutations ─────────────────────────────────────────────────
 
   protected cancelSentReplyCheck?: () => void;
@@ -343,6 +351,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
      */
     // A press under a key whose send just confirmed sends the row that send made, never a second one.
     const confirmedRow = enriched.kind === "mail_send" && opts.key !== undefined ? this.confirmedRows.get(key)?.saved : undefined;
+    if (enriched.kind === "mail_send" && enriched.inReplyTo === null && !enriched.forwardOf && !enriched.sendAt && !opts.restored) {
+      this.composeKey = key;
+      this.composeReceipt = { press: this.composeReceipt.press + 1, header: null };
+    }
     const pending: PendingMutation = {
       id, key, mutation: filingMutation(enriched), at: this.now().getTime(), n: this.outboxSeq++,
       ...(opts.onSettled ? { onSettled: opts.onSettled } : {}),
@@ -1975,6 +1987,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        */
       // Publish the receipt with the Sent copy so Drafts can drop the delivered row immediately.
       const delivered = p.mutation.kind === "mail_send" && await this.rememberConfirmedSend(p, outcome);
+      if (p.key === this.composeKey && outcome.providerMessageId) {
+        this.composeReceipt = { ...this.composeReceipt, header: outcome.providerMessageId };
+      }
       const painted = p.mutation.kind === "mail_send" && await this.materializeSentOverlay(p.mutation, outcome);
       const released = this.endHoldAnswered(p.mutation);
       if (delivered || painted || released) {

@@ -23,6 +23,7 @@
  * keys': they pass the compose door, `goCompose`, which this composer registers); the restart hold's relay and the
  * notices (the ground's feeders, beside this mount); the Drafts place.
  */
+import { useSentLetter } from "./use-sent-letter.js";
 import { useMemo, useRef, type ReactNode } from "react";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { ComposerContext, useComposer } from "@ohmail/app-logic/writing/composer-record";
@@ -79,7 +80,7 @@ function WritingOver({
   /* The account's sendable addresses: empty while its mailboxes cannot be seen, never a guess. */
   const options = useMemo(() => (facts === null ? [] : optionsFromFacts(facts)), [facts]);
   /* Checked here against the screen's own port: what the composer's adapter answers is what `write` reads. */
-  const writing: Writing = writingOf(compose, {
+  const composition: Writing = writingOf(compose, {
     engine,
     scope,
     replyTo,
@@ -91,6 +92,13 @@ function WritingOver({
     t,
     presented: composer.presented,
   });
+  const writing = useSentLetter(
+    composition,
+    composer.presented,
+    engine,
+    scope,
+    composer.undoSendMs !== undefined,
+  );
   /* What one send may carry and whether a draft's price is said are the host's own answers. */
   const ceiling = host.capabilities.sendCeiling;
   const metered = host.capabilities.service === "managed";
