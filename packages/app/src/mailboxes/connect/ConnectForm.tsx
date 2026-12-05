@@ -109,7 +109,7 @@ function Opened({
   if (page && step.choosing)
     return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;
   const asking = form.asking;
-  const standalone = page !== undefined && kind === "standalone";
+  const standalone = page !== undefined && kind === "standalone" && !form.microsoftOnly;
   const material = (
     <div className="mbx-connect-part" data-page-filling-form={manual || standalone ? "" : undefined}>
       {leave.leaving ? (
@@ -184,7 +184,7 @@ function useConnectStep(
   const [manualOpen, setManualOpen] = useState(() => form.state.typed.byHand);
   const hasManualStep = kind === "join" || kind === "firstRun";
   const manual = manualOpen && form.preset?.manual === true;
-  const choosing = !showCredentials || (manualOpen && !manual);
+  const choosing = !showCredentials || (manualOpen && !manual && !form.microsoftOnly);
   const title = useRef<HTMLHeadingElement>(null);
   const returning = useRef(false);
   const formNode = useRef<HTMLFormElement>(null);

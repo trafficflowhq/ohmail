@@ -46,8 +46,7 @@ export function doorOf(ways: SignInWays, provider: SignInProvider): SignInDoor {
 
 /**
  * HOW A TILE CONNECTS HERE: by the provider's redirect, by a code typed at the provider (only where the shell runs
- * that ceremony from this form), or by a password. The password fields are the second way on a tile that signs in,
- * taken by an explicit press (`secondWay`).
+ * that ceremony from this form), or by a password where the provider supports it.
  */
 export function wayOf(
   preset: string | null,
@@ -81,7 +80,9 @@ export function newWaysOf(
   readonly gate: SignInGate | null;
 } {
   const byPassword =
-    choice === "provider" ? false : choseAppSecret || (preset !== null && PASSWORD_FIRST.has(preset));
+    preset !== "microsoft" &&
+    choice !== "provider" &&
+    (choseAppSecret || (preset !== null && PASSWORD_FIRST.has(preset)));
   const gate = newSignInGate(preset, ways);
   const open = gate === null || gate === "open";
   return {

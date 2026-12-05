@@ -7,8 +7,8 @@
  * An address at a preset's own domain, or Proton's, is answered from the table at once. Any other domain
  * is looked up after a pause in typing or when the address field is left, through `POST /mailboxes/discover`
  * where the surface has it: the domain only, never the part before the @. The answer preselects a tile the
- * person can change; a tile chosen by hand is never overridden, except the manual tile pressed before the
- * answer came, which gives way to a preset the answer names. A slow or failed lookup is no answer, so
+ * person can change. Microsoft email requires provider sign-in, so a Microsoft guess takes precedence.
+ * A manual tile pressed before a lookup answers also gives way to a preset the answer names. A slow or failed lookup is no answer, so
  * nothing waits on it. The guess only ever fills fields: the surface's own choose runs `hostsFor`, and the
  * probe decides what is dialled.
  */
@@ -99,16 +99,17 @@ export function useAddressFirst({
   const shown = useRef({ chosen, choose });
   shown.current = { chosen, choose };
   useEffect(() => {
-    if (byHand.current) return;
+    if (byHand.current && want !== "microsoft") return;
     const { chosen: on, choose: take } = shown.current;
     if (want !== null) {
+      if (want === "microsoft" && want !== on) byHand.current = false;
       auto.current = want;
       if (want !== on) take(want);
     } else if (auto.current !== null) {
       if (on === auto.current) take(null);
       auto.current = null;
     }
-  }, [want]);
+  }, [want, chosen]);
 
   const lookUp = useCallback((): void => {
     const { address: typed, domain: d, lookup: ask } = live.current;
