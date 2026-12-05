@@ -13,10 +13,12 @@ import type {
   Facets,
   MessageDTO,
   SearchPlacesResult,
+  SearchSender,
   SearchResult,
   AddressSearchDirection as WireAddressSearchDirection,
 } from "@ohmail/wire";
 import { ServiceError } from "./errors.js";
+import { senderDirectory } from "./search-senders.js";
 import { storeProbe } from "./store-probe.js";
 import { afterSettings, afterSettingsRead } from "./settings-first.js";
 import { importOpen, storeStillImporting, truthy } from "./search-coverage.js";
@@ -250,7 +252,7 @@ export const SEARCH_QUERY_MAX_CHARS = 200;
  * {@link SUMMARY_EXACT_CAP} matches; past it `total` is a lower bound and the facets are the
  * candidates' (`totalExact` false).
  */
-export const SEARCH_PARTS = ["both", "page", "summary", "estimate"] as const;
+export const SEARCH_PARTS = ["both", "page", "summary", "estimate", "senders"] as const;
 export type SearchParts = (typeof SEARCH_PARTS)[number];
 
 /** Narrow an untrusted string to a {@link SearchParts}. */
@@ -737,6 +739,19 @@ export class SearchService {
   private static folderOf(id: SQL): SQL {
     return sql`coalesce((select fq.desired_folder from folder_state fq where fq.message_id = ${id}),
       (select mq.native_locator->>'folder' from messages mq where mq.id = ${id}), 'INBOX')`;
+  }
+
+  /** Read the sender directory once when From opens. Keystrokes match these rows locally. */
+  private async senders(ctx: ServiceContext): Promise<SearchSender[]> {
+    const d = dialect(ctx.db);
+    // Apply the mirror's one-day clock allowance when choosing a sender's display name.
+    const nameCutoff = d.ts(new Date(ctx.now().getTime() + 86_400_000));
+    const query = senderDirectory(this.letters, this.whereSql(d, ctx.accountId, {}), nameCutoff);
+    const rows = await this.inSession(ctx, d, { tier: "exact", preferIndexes: false, statementTimeoutMs: SUMMARY_EXACT_TIMEOUT_MS },
+      (db) => d.exec(db, query));
+    return rows.map(([address, name, count, last]) => ({
+      address: String(address), name: String(name), count: Number(count), lastAt: millisOf(last) ?? 0,
+    }));
   }
 
   /** The folder filter uses paths across all of the account's mailboxes. Count that same corpus. */
@@ -2123,6 +2138,13 @@ export class SearchService {
     const ms = (): number => Math.round(performance.now() - t0);
     // Each part reads the store's coverage in its own session statement; the latest part's stands.
     const cov = (p: Coverage) => (p.importing ? { importing: true as const } : {});
+    if (parts === "senders") {
+      const senders = await this.senders(ctx);
+      return {
+        senders, total: senders.reduce((sum, s) => sum + s.count, 0), items: [], facets: null,
+        totalExact: true, tier: "exact", nextCursor: null, bounded: false, ms: ms(),
+      };
+    }
     if (parts === "summary") {
       const s = await this.summary(ctx, opts);
       return {

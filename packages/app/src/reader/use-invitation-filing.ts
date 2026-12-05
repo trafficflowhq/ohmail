@@ -19,7 +19,7 @@ export function useInvitationFiling(
   { target, copy }: LetterView,
   live: { current: boolean },
 ) {
-  const text = useText("event");
+  const text = useText("readerInvitation");
   const [press, setPress] = useState<{ key: string; act: CalendarAct } | null>(null);
   const [saveError, setSaveError] = useState(false);
   const write = copy?.writes
@@ -69,14 +69,47 @@ export function useInvitationFiling(
   };
   const canFile =
     port !== NONE && !!target && !!props.invitation.calendarEventId && !!personalFields(props, "accepted");
-  const maySave = retry ? port !== NONE && !!target : canFile && (!copy || refusal !== null);
+  const changed = !!(
+    copy &&
+    target &&
+    answer &&
+    copy.sequence < props.invitation.sequence &&
+    filingAct(props, answer, target.id, copy)
+  );
+  const maySave = retry ? port !== NONE && !!target : canFile && (!copy || changed || refusal !== null);
   return {
     canFile,
     maySave: retryable && maySave,
-    failed: refusal && text(refusal),
+    failed: refusal && text(filingHelp(refusal)),
     waiting,
     save,
   };
+}
+
+function filingHelp(reason: string) {
+  switch (reason) {
+    case "refusal.off":
+      return "filingHelp.enable";
+    case "fault.signIn":
+    case "refusal.connection":
+      return "filingHelp.settings";
+    case "fault.notAllowed":
+    case "refusal.readOnly":
+      return "filingHelp.access";
+    case "fault.notKept":
+    case "refusal.tooLarge":
+    case "refusal.invalid":
+      return "filingHelp.details";
+    case "fault.gone":
+    case "fault.stale":
+    case "fault.versionUnknown":
+    case "fault.earlier":
+    case "refusal.gone":
+    case "refusal.replay":
+      return "filingHelp.refresh";
+    default:
+      return "filingHelp.retry";
+  }
 }
 
 function personalFields(props: InvitationLetterProps, answer: InvitationAnswer) {
@@ -119,6 +152,7 @@ function filingAct(
     sameTime(record.end, fields.end) &&
     record.title === fields.title &&
     record.place === fields.place &&
+    record.repeat === fields.repeat &&
     record.busy === fields.busy
   )
     return null;
@@ -134,6 +168,7 @@ function filingAct(
       place: fields.place,
       title: fields.title,
       busy: fields.busy,
+      ...(fields.repeat !== record.repeat && { repeat: fields.repeat }),
     },
   };
 }

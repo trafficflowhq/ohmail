@@ -59,6 +59,8 @@ export interface Rule {
    * learning's promotion. Absent reads as not decided: the sensitivity lift's side.
    */
   personDecided?: boolean;
+  /** The automatic Screener pass promoted this sender rule. */
+  byOhmail?: boolean;
   enabled: boolean;
   /**
    * A second term, and it is a CONJUNCTION — `null` for every rule without one: from this address
@@ -219,6 +221,8 @@ export interface KnownSenders {
 }
 
 export interface EvaluateRulesInput {
+  /** The backlog walk checked this letter’s stored evidence, or a person requested its release. */
+  authorizedQuarantineRuleId?: string;
   msg: NormalizedMessage;
   rules: readonly Rule[];
   /** `contacts` for the account — see {@link KnownSenders}. */
@@ -284,7 +288,7 @@ export interface RuleDecision {
    * by a person's address-level consent it rides along. Absent when the input had none.
    */
   identity?: IdentityFact;
-  /** The hold is {@link EvaluateRulesInput.ownedUnconfirmed}'s: written as `unconfirmed_hold` where it places the letter. */
+  /** A hold for missing confirmation. The Waiting list uses it even when this sender has a rule. */
   unconfirmed?: true;
 }
 
@@ -826,6 +830,9 @@ export function authVerdictFromHeaders(
 ): AuthVerdict {
   if (trustedAuthservIds.size === 0) return "unavailable";
 
+  // ARC-Authentication-Results is not read because the sender can add it before the provider's
+  // boundary. Received-SPF is not a fallback either: SPF alone says nothing durable about the
+  // author's domain and is commonly broken by forwarding.
   const values = headerValues(headers, AUTH_RESULTS_HEADER);
   if (values === null) return "unavailable";
 
@@ -1199,10 +1206,17 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   const held: RuleDecision | null = hold ? { ...screened, ...rides }
     : unconfirmed ? { ...screened, ...rides, unconfirmed: true } : null;
 
+  const deny = (rule: Rule): RuleDecision => {
+    if (rule.byOhmail && rule.destination === "ohmail/Quarantine" && rule.id !== input.authorizedQuarantineRuleId
+      && auth !== "pass" && !authScreens(auth) && identity === null) {
+      return { ...screened, unconfirmed: true };
+    }
+    return { destination: rule.destination, matchedRuleId: rule.id, source: "rule" };
+  };
   const winner = winningRule(rules, msg, author);
   if (winner) {
     const denies = winner.effect === "deny" || effectForDestination(winner.destination) === "deny";
-    if (denies) return { destination: winner.destination, matchedRuleId: winner.id, source: "rule" };
+    if (denies) return deny(winner);
     if (authScreens(auth)) return screened;
     if (held) return held;
     const demoted = policyDemotion(msg, winner, ohboxPolicy);
@@ -1213,13 +1227,13 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   /* A RULE THAT DID NOT CLAIM THIS MESSAGE STILL DECIDED ABOUT THIS PERSON ({@link standingRule}).
      A narrowed rule left the sender's other mail at the gate while every consent surface read them
      as decided, so one message was in the Ohbox by the rule and behind a waiting row by the gate at
-     once. A DENIAL is carried out — above `auth` as every denial is, and never weakened. An
+     once. A denial follows the same evidence check as a matching rule. An
      ADMISSION admits and does not PLACE: the standing arm is reached only when a term did not
      match, so filing to that rule's destination would make the term inert for this sender. The
      admitted message takes the ordinary post-gate path, exactly as a known correspondent's does. */
   const standing = standingRule(rules, author);
   if (standing && effectForDestination(standing.destination) === "deny") {
-    return { destination: standing.destination, matchedRuleId: standing.id, source: "rule" };
+    return deny(standing);
   }
   // One line for a standing allow, an inferred contact and a stranger.
   if (held) return held;

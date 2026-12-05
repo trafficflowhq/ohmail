@@ -883,6 +883,7 @@ export default defineConfig({
          edge in this program — `packages/app-logic/src/storage/durable.ts` re-exports it and the desktop
          compiles that file — and the leaf keeps the engine barrel out of the marketing bundle
          over in the web app. `tsconfig.json`'s `paths` carries the same pair. */
+      { find: "@ohmail/imap-admission-policy", replacement: r("../../packages/imap-admission-policy/src/index.ts") },
       { find: "@ohmail/client-engine/durable", replacement: r("../../packages/client-engine/src/durable.ts") },
       { find: "@ohmail/client-engine/send-fingerprint", replacement: r("../../packages/client-engine/src/send-fingerprint.ts") },
       { find: "@ohmail/client-engine/html-tree-budget", replacement: r("../../packages/client-engine/src/html-tree-budget.ts") },

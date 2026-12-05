@@ -13,6 +13,8 @@ export interface SaidLine {
   readonly warn?: boolean;
   /** Its one press: ask the whole mailbox again. */
   readonly again?: boolean;
+  /** Its one press: continue walking past the relevance bound. */
+  readonly further?: boolean;
 }
 
 export interface Said {
@@ -52,8 +54,13 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
   const lines = verdictLines(model, t, locale);
   if (model.storeIndexing !== null)
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
-  if (model.bounded !== null)
-    lines.push({ say: t("saidBounded", { count: model.bounded.toLocaleString(locale) }) });
+  if (model.bounded !== null) {
+    lines.push(
+      model.length === 0
+        ? { say: t("saidBoundedEmpty"), further: true }
+        : { say: t("saidBounded", { count: model.bounded.toLocaleString(locale) }) },
+    );
+  }
   const v = model.verdict;
   if (v.kind === "matched") {
     const total = new Intl.NumberFormat(locale).format(v.count.n);

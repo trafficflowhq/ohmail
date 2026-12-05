@@ -20,6 +20,25 @@ const when = (over: Partial<Record<"day" | "starts" | "allDay", () => void>> = {
 });
 
 describe("the event form", () => {
+  it("keeps a time editable while giving it the date chip's popup affordance", () => {
+    const open = vi.fn();
+    render(
+      <EventForm
+        rows={[
+          {
+            id: "when",
+            items: [{ kind: "time", value: "19:15", label: "Starts", onPress: open, expanded: true }],
+          },
+        ]}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "Starts" });
+    expect(field.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(field.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(field);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it("lets its line of text offer while it is typed in: the field is the list's combobox, and its element is handed out", () => {
     const at = createRef<HTMLInputElement>();
     function Form() {

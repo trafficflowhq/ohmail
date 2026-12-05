@@ -14,6 +14,9 @@
       "path": "./packages/db-mail"
     },
     {
+      "path": "./packages/imap-admission-policy"
+    },
+    {
       "path": "./packages/db"
     },
     {

@@ -1013,7 +1013,6 @@ packages/organizer/src/profile.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/reconcile-refusal.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/request-drain.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/rule-pass.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/rule-retro.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-auto-act.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-auto-suggest.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-correspondent-retro.ts	prettier	1	ruling:organizer-cut
@@ -1161,7 +1160,6 @@ packages/organizer/test/rule-retro-reads-the-one-own-set.test.ts	prettier	1	ruli
 packages/organizer/test/rule-retro-stamp-delta.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/rule-retro-subject.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-act-store-fault.pg.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/screener-auto-act-twins.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-suggest-no-organizer.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.test.ts	prettier	1	ruling:organizer-cut

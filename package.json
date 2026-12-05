@@ -33,6 +33,7 @@
     "packages/core",
     "packages/db",
     "packages/db-mail",
+    "packages/imap-admission-policy",
     "packages/organizer",
     "packages/testing",
     "packages/services",

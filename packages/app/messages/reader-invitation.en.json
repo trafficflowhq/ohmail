@@ -12,15 +12,23 @@
     "on": "{title} is on {calendar}",
     "answerPending": "The answer is still being sent",
     "answerUnverified": "We couldn't confirm whether your reply was sent. Check Sent before answering again.",
-    "calendarDisabled": "Calendar is unavailable on this server.",
+    "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",
     "calendarRequired": "Connect a writable calendar before answering this invitation.",
-    "detailsUnavailable": "The event details needed to save this invitation are unavailable.",
+    "detailsUnavailable": "The event details needed to save this invitation are unavailable. Ask the organizer for an updated invitation.",
     "calendarRefused": "Your reply was sent. The event could not be added to your calendar. {reason}",
     "calendarUpdateRefused": "Your reply was sent. The change could not be saved to your calendar. {reason}",
     "calendarPending": "Your reply was sent. The calendar update is pending.",
     "connect": "Connect a calendar",
     "add": "Add to calendar",
     "retryUpdate": "Retry calendar update",
-    "destination": "Goes to"
+    "destination": "Goes to",
+    "filingHelp": {
+      "access": "Choose a calendar you can edit, or ask for permission to edit this one.",
+      "settings": "Open Calendar settings and reconnect this calendar.",
+      "enable": "Turn on Calendar in Settings, then try again.",
+      "refresh": "Open your calendar to see the latest version before trying again.",
+      "details": "Check the event details in the invitation. If they are wrong, ask the organizer for an updated invitation.",
+      "retry": "Try adding the event again in a moment."
+    }
   }
 }

@@ -5,7 +5,7 @@ import type { Logger } from "./log.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
 import { searchBodyOf, type MessageSearchInput } from "./message-search.js";
 import {
-  fingerprintDedupKey, isStorableMessageId, legacyDedupKey, messageFingerprint, runtimeDedupKey, sameLetterBesideDate,
+  fingerprintDedupKey, fingerprintV2DedupKey, isStorableMessageId, legacyDedupKey, messageFingerprint, runtimeDedupKey, sameLetterBesideDate,
   verifiesLegacyIdentity,
 } from "./identity.js";
 import { classifySensitivity, type SensitivityResult } from "./sensitive.js";
@@ -895,16 +895,33 @@ async function filedOnArrivalBound(p: NewPlan, deps: Pick<CommitDeps, "repo" | "
  */
 async function resolveExisting(
   repo: RepoPort, accountId: string, mailboxId: string, normalized: NormalizedMessage,
-  ownAuthored: boolean, ownAddresses: ReadonlySet<string> | undefined,
+  ownAuthored: boolean, ownAddresses: ReadonlySet<string> | undefined, lookupV2: string | null = null,
+  storeV2 = false, fallback?: { size?: number; internalDate?: Date },
 ): Promise<{ key: string; existing: StoredMessage | null; upgrade?: DedupKeyUpgrade }> {
   const { fp: fpKey, prior: priorKey, legacy: legacyKey } = dedupKeysOf(normalized);
+  const lookupFingerprint = lookupV2 === null ? fpKey : fingerprintV2DedupKey(lookupV2);
   // All three keys in one statement where the store can; the priority below is the same either way.
   const found = repo.findByDedupKeys === undefined ? null
-    : await repo.findByDedupKeys(mailboxId, priorKey === null ? [fpKey, legacyKey] : [fpKey, priorKey, legacyKey]);
+    : await repo.findByDedupKeys(mailboxId, priorKey === null ? [lookupFingerprint, fpKey, legacyKey] : [lookupFingerprint, fpKey, priorKey, legacyKey]);
   const lookup = async (k: string): Promise<StoredMessage | null> =>
     found !== null ? found.get(k) ?? null : repo.findByDedupKey(mailboxId, k);
-  const onFingerprint = await lookup(fpKey);
-  if (onFingerprint) return { key: fpKey, existing: onFingerprint };
+  const onFingerprint = await lookup(lookupFingerprint);
+  if (onFingerprint) return { key: lookupFingerprint, existing: onFingerprint };
+  const onFp1 = lookupFingerprint === fpKey ? null : await lookup(fpKey);
+  if (onFp1) return storeV2 && lookupV2 !== null
+    ? { key: lookupFingerprint, existing: onFp1, upgrade: { messageId: onFp1.id, from: fpKey, to: lookupFingerprint } }
+    : { key: fpKey, existing: onFp1 };
+
+  if (storeV2 && lookupV2 !== null && normalized.canonical.messageIdHeader !== null && fallback?.size !== undefined
+    && fallback.internalDate !== undefined) {
+    const candidates = await repo.findByMessageIdHeader(accountId, mailboxId, normalized.canonical.messageIdHeader);
+    const match = candidates.find((c) => c.row.nativeLocator.rfc822Size === fallback.size
+      && c.row.arrivedAt instanceof Date && c.row.arrivedAt.getTime() === fallback.internalDate!.getTime());
+    if (match) return {
+      key: lookupFingerprint, existing: match.row,
+      upgrade: { messageId: match.row.id, from: match.row.dedupKey, to: lookupFingerprint },
+    };
+  }
 
   // Step 1b: the key a row stored before mail-date.ts carries, its Date line read by the runtime.
   const prior = priorKey === null ? null : await lookup(priorKey);
@@ -947,7 +964,7 @@ async function resolveExisting(
   // Either nothing was stored under the legacy key, or a row was and it is NOT this message. Both
   // are "new", and both are stored under the NEW key — so a forged `mid:` gets its own row rather
   // than joining somebody else's.
-  return { key: fpKey, existing: null };
+  return { key: storeV2 && lookupV2 !== null ? lookupFingerprint : fpKey, existing: null };
 }
 
 /** The three keys {@link resolveExisting} looks a message up by: fingerprint, the pre-mail-date key, legacy. */
@@ -1191,8 +1208,13 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
 
   // `parsed` is this same source already parsed by a caller that needed its keys first.
   const normalized = parsed ?? await normalizeMime(change.raw, { log: deps.log });
+  const lookupV2 = change.fingerprintV2 ?? null;
   const { key, existing, upgrade } =
-    await resolveExisting(repo, accountId, mailboxId, normalized, change.ownAuthored === true, deps.ownAddresses);
+    await resolveExisting(
+      repo, accountId, mailboxId, normalized, change.ownAuthored === true, deps.ownAddresses,
+      lookupV2, change.useFingerprintV2 === true,
+      { size: change.locator.rfc822Size, internalDate: change.internalDate },
+    );
 
   // Correlate against any outstanding move we issued for this message.
   const pendingMoveFolders = new Set<string>();
@@ -1234,6 +1256,10 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   const outcome = classifyDedup({ change, dedupKey: key, existing, pendingMoveFolders, evidence, sentFolder });
 
   if (outcome.kind === "new") {
+    if (change.attachments !== undefined) {
+      normalized.attachments = change.attachments;
+      normalized.hasAttachments = countRealFiles(change.attachments) > 0;
+    }
     assignServerSections(change, normalized, deps.log);
     const sensitivity = classifySensitivity(normalized);
     const arrivalLocator = change.locator;

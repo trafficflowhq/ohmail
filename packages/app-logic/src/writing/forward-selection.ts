@@ -32,6 +32,9 @@ export function selectionSubject(messages: readonly EngineMessage[], countLabel:
 /** A draft keeps the reference and its label. The original bytes are read from the account. */
 export type ForwardSource = Omit<DraftForwardSource, "sha256"> & { sha256?: string };
 
+/** A forward's source collection cannot hold the composer open while a provider stays silent. */
+export const FORWARD_SOURCE_LOAD_TIMEOUT_MS = 45_000;
+
 const sourcesOfFiles = new WeakMap<ComposeAttachment, DraftForwardSource>();
 
 export function forwardSourceOf(file: ComposeAttachment): DraftForwardSource | undefined {
@@ -117,24 +120,62 @@ export async function loadForwardSources(
   fetchSource: (id: string, maxBytes: number) => Promise<Blob>,
   stillHere: () => boolean,
 ): Promise<ComposeAttachment[] | null> {
-  const attachments: ComposeAttachment[] = [];
-  let remaining = cap;
-  for (const source of sources) {
-    if (remaining <= 0) throw new MutationRejectedError("Attachment limit reached", { status: 413 });
-    const blob = await fetchSource(source.id, Math.min(remaining, FORWARD_MAX_RAW_BYTES));
-    if (!stillHere()) return null;
-    if (blob.size > remaining) throw new MutationRejectedError("Attachment limit reached", { status: 413 });
-    remaining -= blob.size;
-    const file = {
-      filename: source.filename,
-      contentType: "message/rfc822",
-      contentBase64: await readAsBase64(blob),
-    };
-    const sha256 = await originalDigest(blob, file.contentBase64);
-    if (source.sha256 !== undefined && source.sha256 !== sha256) throw new Error("Original message changed");
-    sourcesOfFiles.set(file, { ...source, sha256 });
-    attachments.push(file);
-    if (!stillHere()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = (async (): Promise<ComposeAttachment[] | null> => {
+    const attachments: ComposeAttachment[] = [];
+    let remaining = cap;
+    for (const source of sources) {
+      if (remaining <= 0) throw new MutationRejectedError("Attachment limit reached", { status: 413 });
+      let blob: Blob;
+      try {
+        blob = await fetchSource(source.id, Math.min(remaining, FORWARD_MAX_RAW_BYTES));
+      } catch (error) {
+        if (error instanceof MutationRejectedError && (error.status === 403 || error.status === 413))
+          throw error;
+        if (error instanceof MutationRejectedError && error.code === "forward_original_unavailable")
+          throw error;
+        throw new MutationRejectedError("The original could not be loaded, so it was not forwarded.", {
+          status: 409,
+          code: "forward_original_unavailable",
+          retryable: false,
+        });
+      }
+      if (!stillHere()) return null;
+      if (blob.size > remaining) throw new MutationRejectedError("Attachment limit reached", { status: 413 });
+      remaining -= blob.size;
+      const file = {
+        filename: source.filename,
+        contentType: "message/rfc822",
+        contentBase64: await readAsBase64(blob),
+      };
+      const sha256 = await originalDigest(blob, file.contentBase64);
+      if (source.sha256 !== undefined && source.sha256 !== sha256)
+        throw new Error("Original message changed");
+      sourcesOfFiles.set(file, { ...source, sha256 });
+      attachments.push(file);
+      if (!stillHere()) return null;
+    }
+    return attachments;
+  })();
+  work.catch(() => {
+    /* a source that answers after the deadline has no reader */
+  });
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new MutationRejectedError("The original could not be loaded, so it was not forwarded.", {
+            status: 409,
+            code: "forward_original_unavailable",
+            retryable: false,
+          }),
+        ),
+      FORWARD_SOURCE_LOAD_TIMEOUT_MS,
+    );
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
-  return attachments;
 }

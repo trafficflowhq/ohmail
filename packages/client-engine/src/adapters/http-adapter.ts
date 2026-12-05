@@ -1,3 +1,4 @@
+import { IMAP_ADMISSION_WINDOW_MS } from "@ohmail/imap-admission-policy";
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/core/drain-policy";
 import { requireDraftQuoteEcho } from "./draft-quote-echo.js";
@@ -332,6 +333,9 @@ export const SERVER_VIEW_OF: Record<OhmailView, ServerMessageView | null> = {
  * link (~8 s floor) and stays short of "the app is broken, reload".
  */
 export const ATTACHMENT_LIST_TIMEOUT_MS = 12_000;
+
+/** Allow the admission slot to expire before inviting a retry on silent response headers. */
+export const ATTACHMENT_HEADERS_TIMEOUT_MS = IMAP_ADMISSION_WINDOW_MS + 15_000;
 
 /**
  * How long the client waits for `GET /messages/:id/attachments`. `fetch`
@@ -1405,6 +1409,9 @@ export class HttpAdapter implements EngineAdapter {
       Partial<SearchResult> & { answeredFrom?: unknown; totalEstimate?: unknown };
     // `facets` is read as the store keys it (folder paths, sender addresses); the view labels it.
     return {
+      ...(opts.parts === "senders" && Array.isArray(wire.senders) && wire.senders.every((s) =>
+        s && typeof s.address === "string" && typeof s.name === "string" && Number.isSafeInteger(s.count) &&
+        s.count > 0 && Number.isFinite(s.lastAt)) ? { senders: wire.senders } : {}),
       items: Array.isArray(wire.items) ? wire.items : [],
       total: typeof wire.total === "number" ? wire.total : (wire.items?.length ?? 0),
       // `similar` only when the server says so, and every other reading — absent, unknown
@@ -1650,13 +1657,7 @@ export class HttpAdapter implements EngineAdapter {
    * false-ish and is filtered in the engine.
    */
 
-  /**
-   * The only bounded call in this file ({@link ATTACHMENT_LIST_TIMEOUT_MS} via {@link HttpAdapter.withDeadline}), for
-   * a reason rather than by omission — see `request()` for the arguments against a blanket deadline: this call is the
-   * cheapest thing to abandon in the protocol (a GET, one indexed row, no effect, no IMAP slot), and its silence is
-   * total — the strip renders `loading` as nothing, so a hang draws a paperclip over an empty message for as long as
-   * the tab lives.
-   */
+  /** Metadata and byte reads use explicit deadlines. Mutations stay unbounded because an aborted write is ambiguous. */
   /**
    * One group off the wire, narrowed here rather than trusted. A row missing its rule id or its
    * count is DROPPED rather than rendered as a group with no identity or a press that names
@@ -1924,12 +1925,18 @@ export class HttpAdapter implements EngineAdapter {
    * reading the body as a Blob first would turn a 413's explanatory JSON into a "file" the surface would happily hand
    * the user as a download named after their PDF. `rejectionOf` carries the server's `code` through, which is what
    * lets the engine tell the size ceiling (`payload_too_large` → the `too_large` state, a sentence about the limit)
-   * apart from a mail server that is simply down (`upstream_unavailable` → `failed`, a retry is reasonable).
+   * apart from a mail server that is simply down (`upstream_unavailable` → `failed`, a retry is reasonable). The
+   * header deadline outlasts the IMAP admission window because a client abort cannot release a server slot.
+   * Once headers arrive, a large attachment can finish streaming at the speed of the connection.
    */
   async fetchAttachment(attachmentId: string): Promise<Blob> {
-    const res = await this.call("GET /attachments/:id", { params: { id: attachmentId }, urgent: true });
+    const res = await this.withDeadline(ATTACHMENT_HEADERS_TIMEOUT_MS, (signal) =>
+      this.call("GET /attachments/:id", {
+        params: { id: attachmentId }, urgent: true, ...(signal ? { signal } : {}),
+      }),
+    );
     if (!res.ok) throw await this.rejectionOf(res, "read");
-    return await responseBlob(res);
+    return responseBlob(res);
   }
 
   fetchForwardSource(messageId: string, maxBytes: number): Promise<Blob> {
