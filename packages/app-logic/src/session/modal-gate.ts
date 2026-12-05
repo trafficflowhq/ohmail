@@ -131,7 +131,7 @@ export const KEY_BESIDE = "data-key-beside";
  * {@link isModalOpen}'s, for the destructive keys.
  */
 export function pageModal(doc: Document): HTMLElement | null {
-  const all = [...doc.querySelectorAll<HTMLElement>('[aria-modal="true"]')]
+  const all = Array.from(doc.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
     .filter((el) => !el.matches(READING_SURFACE) && !el.hasAttribute(KEY_PEEK) && showing(el));
   return all[all.length - 1] ?? null;
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -111,7 +112,9 @@ describe("the paired door's cards say what waits", () => {
     await act(async () => {
       root!.render(
         <IntlProvider locale="en" messages={en as never} timeZone="UTC">
-          <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          <TextProvider locale="en" messages={en} timeZone="UTC">
+            <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          </TextProvider>
         </IntlProvider>,
       );
     });

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // NODE RUNS THE FILE THE EXPORTS MAP NAMES.
@@ -17,7 +18,7 @@ import { describe, expect, it } from "vitest";
 // the ones that match neither. This census holds the invariant that makes the class unrepresentable:
 // a leaf Node resolves to `src/` may carry no relative import. `apps/worker/test/dist-import-graph.test.ts`
 // is the expensive half — it starts the built worker and reads how the import settled.
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 // The roots whose modules Node executes unbundled. A browser graph is NOT one of them.
 const NODE_ROOTS = [

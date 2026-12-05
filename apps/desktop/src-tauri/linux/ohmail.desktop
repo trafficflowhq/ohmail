@@ -22,4 +22,4 @@ Icon={{icon}}
 Name={{name}}
 Terminal=false
 Type=Application
-MimeType=text/calendar;
+MimeType=text/calendar;{{mime_type}}

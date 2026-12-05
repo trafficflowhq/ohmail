@@ -427,12 +427,12 @@ export const adminRoutes: Route[] = [
     relay: false,  /* the hosted console's own surface */
     cost: COST,
     options: OPTIONS,
-    // The read closes over the parked reader alone, never `deps`: the staff read reaches only
-    // its five-key context and that one bounded capability.
+    // The staff read reaches only its context and the capabilities this handler hands it.
     handler: (req, deps, params) => {
       const parked = deps.admin?.parkedAccounts;
       const seatCap = deps.googleMail?.seatCap;
-      return adminRoute("overview", "read.overview", (_req, ctx) => overview(ctx, parked, seatCap, deps.keyProvider), { roles: "any" })(req, deps, params);
+      const keyProvider = deps.keyProvider;
+      return adminRoute("overview", "read.overview", (_req, ctx) => overview(ctx, parked, seatCap, keyProvider), { roles: "any" })(req, deps, params);
     },
   },
   {

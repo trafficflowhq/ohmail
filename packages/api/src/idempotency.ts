@@ -68,6 +68,16 @@ export async function lookupIdempotent(
   return readIdempotencyKey(db as unknown as Tx, accountId, key, now);
 }
 
+/** A draft lookup by its create key needs the original identity and revision. */
+export function draftCreateOf(found: StoredIdempotent | null): { id: string; contentRevision: string } | null {
+  if (!found || found.erasedAt || found.responseStatus !== 201) return null;
+  const created = found.responseJson as { id?: unknown; status?: unknown; contentRevision?: unknown } | null;
+  if (created?.status !== "draft" || typeof created.id !== "string" || typeof created.contentRevision !== "string") {
+    return null;
+  }
+  return { id: created.id, contentRevision: created.contentRevision };
+}
+
 /**
  * THE ONE PLACE A STORED RESPONSE BECOMES A RESPONSE.
  *

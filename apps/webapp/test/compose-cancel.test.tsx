@@ -674,7 +674,8 @@ describe("the shell is the consumer, not just the harness", () => {
     expect(body!, "cancelling leaves the message in the local scratch buffer")
       .toContain("clearComposeDraft(scope)");
     expect(body!, "cancelling leaves the message in the form").toContain("EMPTY_COMPOSE");
-    expect(body!, "cancelling does not leave the compose view").toMatch(/go\("ohbox"\)/);
+    // Discarding a contact draft replaces the entry so browser Back reaches the source letter.
+    expect(body!, "cancelling does not leave the compose view").toMatch(/go\("ohbox", \{ replace: true \}\)/);
   });
 
   /**
@@ -703,7 +704,7 @@ describe("the shell is the consumer, not just the harness", () => {
       shell,
       "the compose settle no longer consults the settled mutation's draftId — a send that made "
         + "its own row leaves the adopted one in Drafts",
-    ).toMatch(/kind: "sentByMirror", rowId: m\.draftId \?\? null/);
+    ).toMatch(/kind: "sentByMirror",\s*rowId: m\.draftId \?\? null/);
     expect(
       shell,
       "the settle handler is not the autosave hook's own ending — release-vs-discard is "
@@ -719,7 +720,7 @@ describe("the shell is the consumer, not just the harness", () => {
       "a reply seeded from a Drafts row keeps that row after delivery — the sent reply sits in "
         + "Drafts as a phantom",
     ).toMatch(/replySeedDrafts\.current\.get\(key\)/);
-    expect(shell).toMatch(/kind: "draft_discard", draftId: seeded/);
+    expect(shell).toMatch(/kind: "draft_discard",\s*draftId: seeded/);
   });
 
   /** A picked file counts as something to restore even when the fields are empty. It does not make attachment bytes eligible for autosave. */

@@ -116,34 +116,34 @@ describe("the first stamp is this mailbox's own business", () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
 
-    // E shares B's account. Once B is parked in its turn, E cannot enter another lane.
-    // Hold E's dial until that turn starts, then wait for E to join the roster before stopping.
-    // This keeps E in the rotation and unvisited regardless of parallel attach completion order.
+    // A completes its first batch while B holds one of two lanes. C then takes the freed
+    // lane. Only after both lanes are parked do we let E join the roster.
     const A = await seedMailbox(db);
     const B = await seedMailbox(db);
-    const E = await seedMailbox(db, B.accountId);
-    const names = new Map([[A.mailboxId, "A"], [B.mailboxId, "B"], [E.mailboxId, "E"]]);
+    const C = await seedMailbox(db);
+    const E = await seedMailbox(db);
+    const names = new Map([[A.mailboxId, "A"], [B.mailboxId, "B"], [C.mailboxId, "C"], [E.mailboxId, "E"]]);
 
-    // A: enough messages for several 40-message batches, so its FIRST cycle is truncated and it still owes a
-    // backlog at the moment of the assertion. That matters — a mailbox stamped only after its
-    // backlog drained would satisfy a weaker version of this claim.
     fleet.behave(A.mailboxId, { deliver: mail(120, "a"), batchSize: 40 });
-    let release = (): void => { /* replaced below */ };
-    const parked = new Promise<void>((resolve) => { release = resolve; });
-    let releaseDial = (): void => { /* replaced below */ };
-    const dial = new Promise<void>((resolve) => { releaseDial = resolve; });
-    releases.push(() => release(), () => releaseDial());
-    fleet.behave(B.mailboxId, { deliver: mail(1, "b"), syncGate: parked });
-    fleet.behave(E.mailboxId, { deliver: mail(1, "e"), gate: dial });
+    const bSync = Promise.withResolvers<void>();
+    const cDial = Promise.withResolvers<void>();
+    const cSync = Promise.withResolvers<void>();
+    const eDial = Promise.withResolvers<void>();
+    releases.push(bSync.resolve, cDial.resolve, cSync.resolve, eDial.resolve);
+    fleet.behave(B.mailboxId, { deliver: mail(1, "b"), syncGate: bSync.promise });
+    fleet.behave(C.mailboxId, { gate: cDial.promise, syncGate: cSync.promise });
+    fleet.behave(E.mailboxId, { deliver: mail(1, "e"), gate: eDial.promise });
 
     const roster = Promise.withResolvers<RunningWorker>();
-    const starting = startWorker(cfgFor(fleet), { onInitialRoster: roster.resolve });
+    const starting = startWorker(cfgFor(fleet, { cycleLanes: 2 }), { onInitialRoster: roster.resolve });
     closers.push(async () => { await (await starting).stop(); });
     const worker = await Promise.race([roster.promise, starting]);
     await waitFor(() => fleet.indicesOf(B.mailboxId, "sync_start").length > 0, 30_000, "B to enter its parked turn");
-    releaseDial();
+    cDial.resolve();
+    await waitFor(() => fleet.indicesOf(C.mailboxId, "sync_start").length > 0, 30_000, "C to take the second lane");
+    eDial.resolve();
     await starting;
-    await waitFor(() => worker.stats().mailboxes === 3, 30_000, "E to join the active roster");
+    await waitFor(() => worker.stats().mailboxes === 4, 30_000, "E to join the active roster");
 
     // ── THE OBSERVATION POINT, AND WHY IT MOVED ───────────────────────────────────
     //
@@ -216,7 +216,8 @@ describe("the first stamp is this mailbox's own business", () => {
     // still inside `changesSince` would leave `stop()`'s own detaches closing adapters mid-batch.
     // What it does NOT change is which write is skipped, which is the whole of this claim.
     const stopping = worker.stop();
-    release();
+    bSync.resolve();
+    cSync.resolve();
     await stopping;
 
     const [aAfter] = await db.select().from(mailboxes).where(eq(mailboxes.id, A.mailboxId));

@@ -183,6 +183,8 @@ export interface DraftFromMessageDeps {
   idempotency?: DraftCreateIdempotency;
 }
 
+type ProposedReplyContext = Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">;
+
 interface DraftWork<T> {
   window: ReturnType<typeof draftWindow>;
   input: DraftInput;
@@ -237,7 +239,7 @@ export class DraftingService {
     ctx: ServiceContext,
     messageId: string,
     deps: DraftFromMessageDeps,
-    store: (proposal: DraftProposal, context: Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">,
+    store: (proposal: DraftProposal, context: ProposedReplyContext,
       idempotency?: DraftCreateIdempotency) => Promise<T>,
   ): Promise<T> {
     // Measured from the TOP with `Date.now()`, not `ctx.now()`: a frozen test clock would switch
@@ -341,7 +343,7 @@ export class DraftingService {
     ctx: ServiceContext,
     body: UntrustedBody<DraftFromTextBody>,
     deps: DraftFromMessageDeps,
-    store: (proposal: DraftProposal, context: Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">,
+    store: (proposal: DraftProposal, context: ProposedReplyContext,
       idempotency?: DraftCreateIdempotency) => Promise<T>,
   ): Promise<T> {
     const window = draftWindow(this.opts.invocationBudgetMs, Date.now(), this.opts.admission);

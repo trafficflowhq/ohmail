@@ -58,7 +58,7 @@ function copies(): Copy[] {
 }
 
 async function load(file: string, build: "esm" | "cjs"): Promise<Parser> {
-  const mod = build === "cjs" ? createRequire(file)(file) : await import(/* @vite-ignore */ pathToFileURL(file).href);
+  const mod = build === "cjs" ? createRequire(file)(file) : await import(/* @vite-ignore */ file);
   return mod.Parser as Parser;
 }
 

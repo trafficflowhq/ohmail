@@ -629,9 +629,9 @@ describe("a selection offers the verbs a single message does", () => {
         `the selection cannot ${verb} — labels were ${labels.join(" · ")}`,
       ).toBe(true);
     }
-    // …and NOT Reply, Reply all or Forward, none of which mean anything over a set.
-    expect(labels.join(" · ")).not.toContain("Reply");
-    expect(labels.join(" · ")).not.toContain("Forward");
+    // Forward as attachments takes the selected set; a reply still belongs to one message.
+    expect(labels.filter((label) => label.startsWith("Forward"))).toHaveLength(1);
+    expect(labels.filter((label) => label.startsWith("Reply"))).toEqual([]);
   });
 
   it("the three horizons queue every picked message, in one sentence", async () => {

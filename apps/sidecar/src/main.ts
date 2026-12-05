@@ -3,7 +3,7 @@ import { type Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { blankRepairModeFrom } from "@trafficflow/core/mail";
 import { makeDnsDkimKeys } from "@trafficflow/core/adapters/dkim-keys";
-import { QuitLeftOpenError, type QuitReport, type Sidecar, type SidecarConfig } from "./engine-types.js";
+import type { QuitReport, Sidecar, SidecarConfig } from "./engine.js";
 import { armFirstPageGate } from "./first-page-gate.js";
 import type { CloudSidecar, CloudSidecarConfig } from "./cloud-engine.js";
 import {
@@ -17,6 +17,7 @@ import { serveOverStdio, type StdioHost } from "./host.js";
 import { createSidecarLog, createSidecarLogger, diagnosticFor, type Diagnostic } from "./log.js";
 import { resolveVitalsIntervalMs } from "./vitals.js";
 import type { PhaseHeader } from "./protocol.js";
+import { BAKED_ENGINE_VERSION } from "./release-version.js";
 
 /**
  * The runnable sidecar — the process the desktop shell spawns (`node --import tsx src/main.ts` in
@@ -522,6 +523,7 @@ export function localShutdown(deps: LocalShutdownDeps): {
           requests,
         });
       } catch (err) {
+        const { QuitLeftOpenError } = await import("./engine.js");
         if (err instanceof QuitLeftOpenError) report = err.report;
         log("shutdown_failed", { err: err instanceof QuitLeftOpenError ? err.cause : err });
         outcome = "left_open";
@@ -739,10 +741,7 @@ export async function runCloudSidecar(): Promise<void> {
   };
 
   try {
-    const [{ createCloudSidecar }, { BAKED_ENGINE_VERSION }] = await Promise.all([
-      import("./cloud-engine.js"),
-      import("./engine-classifiers.js"),
-    ]);
+    const { createCloudSidecar } = await import("./cloud-engine.js");
     // Same single-voiced window as the local door's — see `bootPhaseEmitter`.
     cloud = await createCloudSidecar({
       ...cloudConfigFromEnv(), log, onPhase: bootPhaseEmitter(stdout),

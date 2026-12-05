@@ -147,7 +147,13 @@ describe("the send hold is answered in one place, and every write site asks", ()
       // is the one status that settles rather than parks. The predicate supplied the fact; these
       // two decide what to do with it.
       "../../../../packages/app-logic/src/writing/compose-autosave.ts": [
-        'if (hold.kind === "parked" && hold.status === "sent") {',
+        // Cross-device draft recovery reads confirmed rows and revision stamps.
+        'if (row?.status !== "sent") return id === discarded || tombstoned(engine, id) ? {} : undefined;',
+        'if (row?.status !== "draft" || sendNamesRow(engine, COMPOSE_SEND_KEY, id)) return undefined;',
+        'if (id === discarded || engine.confirmedDraft?.(id)?.status === "sent" || tombstoned(engine, id)) {',
+        'if (copy?.status !== "draft" || !copy.contentRevision) return null;',
+        'if (sent?.status !== "sent" || !sent.contentRevision) continue;',
+        'if ((hold.kind === "parked" && hold.status === "sent") || engine.confirmedDraft?.(held)?.status === "sent") {',
         // The same fact read live: the status witness (no record of this browser's) saying `sent`.
         'if (hold.kind === "parked" && hold.by === "status" && hold.status === "sent") {',
       ],
@@ -160,21 +166,32 @@ describe("the send hold is answered in one place, and every write site asks", ()
         // than by name so that a comparison added here to answer the hold question about THIS
         // row still has to be classified: the assertion below is an exact list, not a subset.
         'return status === "sent" || status === "unverified" || status === "pending" ? status : undefined;',
+        // Send checks that the persisted draft revision still carries the words the person pressed.
+        'const savedDraft = source?.status === "draft" && source.contentRevision && source.contentRevision === m.ifContentRevision',
       ],
       // The comparison order follows the composer. The projection is scanned too, so its
       // consumer cannot introduce a second answer to the hold question.
       "../../../../packages/app-logic/src/writing/shell-compose.ts": [
+        // Cross-device reply recovery distinguishes an absent row from its stored revision.
+        'if (row?.status !== "draft") return true;',
+        'if (row?.status !== "draft" || !row.contentRevision) return;',
         // Reads the HOLD's own answer, as the composer's sent-elsewhere read does: a `sent` by status
         // is another device's send, and Reply ends the lane's row as a delete ends it.
-        'const sentElsewhere = hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";',
+        'hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";',
+        // Recovery resolves a previously adopted reply row before offering its words.
+        'row?.status === "draft" &&',
+        '} else if (row?.status !== "draft") {',
+        'if (row?.status !== "draft") return false;',
         // WHICH ROW TO ASK ABOUT, not whether it is held. A message can carry an ordinary reply
         // draft AND a row a send left unconfirmed; handing the press the ordinary one would ask
         // the predicate a question it answers `free` and send beside the held row. The verdict is
         // still `holdOf`'s — `replySendState` asks it about the row this line picks.
-        'drafts.find((d) => d.inReplyToMessageId === messageId && d.status !== "draft"',
+        'd.status !== "draft" &&',
         // Not the hold: it decides whether this device's own editor state may seed the reopened
         // form, which is about where the block state was last written, not about a send.
-        'if (d.status !== "draft") return {};',
+        'const live = d.status === "draft" && autosave.rowNow() === d.id ? composeRef.current : undefined;',
+        'const meta = d.status === "draft" && !live ? readReplyMeta(`draft:${d.id}`, scope) : {};',
+        'const pickedNames = !live && d.status === "draft" ? d.attachmentNames : undefined;',
         // A resolution cannot change a confirmed sent row or cancel an appointment.
         'if (starting !== shown || starting.status === "sent" || starting.status === "scheduled") return;',
         // Reopen only the changed, newly confirmed draft after resolving the held send.
@@ -207,6 +224,10 @@ describe("the send hold is answered in one place, and every write site asks", ()
         + "hold question, ask holdOf instead; if it is something else, name it above.",
       ).toEqual(allowed);
     }
+    const shell = SHELL("../../../../packages/app-logic/src/writing/shell-compose.ts");
+    expect(shell).toMatch(/const sentElsewhere =\s*hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";/);
+    expect(shell).toMatch(/if \(\s*row\?\.status === "draft" &&\s*\(!shared\.revision \|\| shared\.revision === row\.contentRevision\)/);
+    expect(shell).toMatch(/drafts\.find\(\s*\(d\) =>\s*d\.inReplyToMessageId === messageId &&\s*d\.status !== "draft"/);
     expect(SHELL("../../../../packages/app-logic/src/writing/send-lock.ts"), "the predicate stopped being defined in one place")
       .toMatch(/export function holdOf\(/);
   });
@@ -583,17 +604,17 @@ describe("what a site may do under each answer", () => {
       "a create beside a row that IS written down no longer refuses on `unknown` — that is the "
       + "reload duplicate: the adoption waits, this hook holds no row, and the timer mints a second",
     ).toMatch(
-      /if \(row === null && readComposeRow\(owner\.current\) !== null && hold\.kind === "unknown"\) return \{ kind: "nothing" \};/,
+      /if \(row === null && !asNew && readComposeRow\(owner\.current\) !== null\) return \{ kind: "nothing" \};/,
     );
     /* AND THE LIST'S DELETE, which was the write site the census did not count. */
     const decideDraftDiscard = sliceOfDeclaration(shell, "decideDraftDiscard");
-    expect(decideDraftDiscard).toMatch(/discardDecision\(holdOf\(engine, \{[\s\S]{0,320}\}, scope\)\)/);
-    expect(decideDraftDiscard).toMatch(/return decision\.kind === "refuse" \? decision : \{ kind: "go" \}/);
+    expect(decideDraftDiscard).toMatch(/discardDecision\(\s*holdOf\(\s*engine,\s*\{[\s\S]{0,320}\},\s*scope,?\s*\),?\s*\)/);
+    expect(decideDraftDiscard).toMatch(/return decision\.kind === "refuse" \? decision : \(\{ kind: "go" \} as const\);/);
     const discardDraftRow = sliceOfDeclaration(shell, "discardDraftRow");
     expect(discardDraftRow, "the Drafts list's Delete writes without asking the predicate")
-      .toMatch(/const decision = decideDraftDiscard\(draftId\);\s*if \(decision\.kind === "refuse"\) return \{ kind: "blocked", why: decision\.why \};[\s\S]+engine\.mutate\(\{ kind: "draft_discard", draftId, \.\.\.version \},/);
+      .toMatch(/const decision = decideDraftDiscard\(draftId\);\s*if \(decision\.kind === "refuse"\) return \{ kind: "blocked", why: decision\.why \};[\s\S]+engine\.mutate\(\s*\{ kind: "draft_discard", draftId, \.\.\.version \},/);
     expect(sliceOfDeclaration(shell, "discardDraft")).toMatch(
-      /const v = await discardDraftRow\(listed\);[\s\S]+case "blocked": setDiscardRefusal\(/,
+      /const v = await discardDraftRow\(listed\);[\s\S]+case "blocked":\s*setDiscardRefusal\(/,
     );
     expect(shell, "the race the server refuses by name is not told to anybody")
       .toMatch(/res\.error\?\.code === "send_recorded"/);
@@ -602,7 +623,7 @@ describe("what a site may do under each answer", () => {
       .toMatch(/if \(hold\.by === "status" && hold\.status === "sent"\) return state;/);
     expect(autosave, "a row the server calls `sent` is still held, so the surface stays parked on "
       + "a send that is finished")
-      .toMatch(/if \(hold\.kind === "parked" && hold\.status === "sent"\) \{/);
+      .toMatch(/if \(hold\.kind === "parked" && hold\.by === "status" && hold\.status === "sent"\) \{/);
     expect(shell, "the reopen stopped failing closed on an answer nobody has")
       .toMatch(/const parked = hold\.kind !== "free";/);
     expect(send, "the press stopped admitting `unknown` — a browser that refuses this app its own "
@@ -683,8 +704,9 @@ describe("a compose's ending is written in one place", () => {
     expect(
       codeReleases.length,
       "the doors that replace the message on screen are the only places that forget the binding: "
-      + "the reopen's parked arm, replaceComposer (Compose, Write-to, a mail link), and the handoff to another window",
-    ).toBe(3);
+      + "the reopened draft, a replacement compose, leaving a recovered copy, and handoff to another window",
+    ).toBe(4);
+    expect(shell).toMatch(/releaseRecoveredRef\.current = \(\) => \{\s+recoveredCopyOpen\.current = false;\s+autosave\.release\(\);/);
     const detach = withoutComments(sliceOfDeclaration(shell, "detachCompose"));
     expect(detach, "the source editor releases only after the new window takes its binding")
       .toMatch(/if \(!opened\) return false;\s*if \(draftFrame\.current === frame && autosave\.epochNow\(\) === epoch\) \{\s*autosave\.release\(\);/);

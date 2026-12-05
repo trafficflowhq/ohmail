@@ -1517,7 +1517,8 @@ describe("what the panel that names this phone reads", () => {
     const src = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "..", "app/settings.tsx"), "utf8");
     const door = src.indexOf("const here = standaloneHereFor({ standalone: w.standalone })");
     const cards = src.indexOf("here !== null");
-    expect(src).toMatch(/const roster = mailbox && w\.mailboxes\.rows\.some[\s\S]*?: w\.mailboxes\.rows;/);
+    expect(src).toMatch(/const roster = mailbox\s*\? w\.mailboxes\.rows\.filter\(\(row\) => row\.id === mailbox\)\s*: w\.mailboxes\.rows;/);
+    expect(src).toContain("if (mailbox && roster.length === 0) return null;");
     const roster = src.indexOf(": roster.map((row) => ({");
     expect(door, "the panel never asks the door").toBeGreaterThan(-1);
     expect(cards).toBeGreaterThan(door);

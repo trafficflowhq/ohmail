@@ -229,6 +229,24 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.compose.files.", family: true, store: "channel", owner: "web",
+    at: ["packages/app-logic/src/writing/compose-window-files.ts"],
+    holds: "the per-composer channel used by windows to coordinate draft files",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.ui.calendar.newEventDraft.", family: true, store: "localStorage", owner: "web",
+    at: ["packages/app-logic/src/storage/persisted-ui.ts"],
+    holds: "the calendar selection and unsaved event fields for the current account or device",
+    words: true, erased: "sign-out", mark: "kept",
+  },
+  {
+    key: "ohmail:last-mail-route", store: "sessionStorage", owner: "web",
+    at: ["packages/app/src/frame/route-memory.ts"],
+    holds: "the last mail route in this tab",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.compose.composer", store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/writing/compose.ts"],
     holds: "which composer this tab is, an id",
@@ -427,6 +445,12 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.session.shownCleanupNotice", store: "localStorage", owner: "web",
+    at: ["apps/webapp/app/pending-sign-out-storage.ts"],
+    holds: "the last sign-out cleanup notice this browser showed",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.session.scopeCleanup.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/storage/storage-owner.ts"],
     holds: "sign-out cleanup still owed for an account, isolated scope or retired local storage",
@@ -589,6 +613,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "__calendarOnly", store: "indexedDB", owner: "engine",
+    at: ["packages/client-engine/src/idb.ts"],
+    holds: "the metadata flag marking a database prepared for the calendar-only copy",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail-mirror:", family: true, store: "indexedDB", owner: "engine",
     at: ["packages/client-engine/src/idb.ts"],
     holds: "one account's device copy of its mail: records, the outbox of queued acts, the sync cursor (`cursor`), its owner (`__owner`) and its generation (`__gen`)",
@@ -617,6 +647,12 @@ export const STORED_KEYS = [
     at: ["packages/client-engine/src/idb.ts"],
     holds: "the same copy on the phone, one SQLite file per account. The file is named by this name encoded (`dbFileName`, apps/mobile/src/engine/boot.ts: each character outside A-Z a-z 0-9 . - as `_<hex>_`, then `.db`) and opened in apps/mobile/src/engine/native.ts. Under the phone's shell it is read once, handed to the shell's page's copy and removed (apps/mobile/src/shell/old-copy.ts)",
     words: true, erased: "both", mark: { rewritten: "ohmail-mirror:" },
+  },
+  {
+    key: "ohmail_approval_launch", store: "cookie", owner: "phone",
+    at: ["apps/webapp/app/(product)/approve/page.tsx", "apps/mobile/src/net/approval-native.ts"],
+    holds: "the short-lived launch proof for a desktop approval opened from the phone",
+    words: false, erased: "never", mark: "kept",
   },
   {
     key: "tf_session", store: "cookie", owner: "server",
@@ -944,7 +980,7 @@ export const STORED_KEYS = [
   },
   {
     key: "pgdata", store: "file", owner: "desktop-engine",
-    at: ["apps/sidecar/src/db.ts", "apps/sidecar/src/store-copies.ts", "apps/desktop/src-tauri/src/engine.rs"],
+    at: ["apps/sidecar/src/db.ts", "apps/sidecar/src/store-copies.ts", "apps/desktop/src-tauri/src/engine.rs", "apps/desktop/src-tauri/src/config.rs"],
     holds: "the engine's store: the mail, rules and settings of the accounts on this computer",
     words: true, erased: "account-erase", mark: "kept",
   },
@@ -1009,8 +1045,14 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "node-compile-cache", store: "file", owner: "desktop-shell",
+    at: ["apps/desktop/src-tauri/src/engine.rs"],
+    holds: "the compiled JavaScript cache used when starting the desktop engine",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "store-generation.json", store: "file", owner: "desktop-engine",
-    at: ["apps/sidecar/src/db.ts"],
+    at: ["apps/sidecar/src/db.ts", "apps/desktop/src-tauri/src/config.rs"],
     holds: "which run of the store this is, so a cursor of an ended run is refused",
     words: false, erased: "never", mark: "kept",
   },
@@ -1040,7 +1082,7 @@ export const STORED_KEYS = [
   },
   {
     key: "cloud-session-refused.json", store: "file", owner: "desktop-engine",
-    at: ["apps/sidecar/src/cloud-engine.ts"],
+    at: ["apps/sidecar/src/cloud-engine.ts", "apps/desktop/src-tauri/src/config.rs"],
     holds: "that the account's server refused this install's session, and when",
     words: false, erased: "sign-out", mark: "kept",
   },
@@ -1263,6 +1305,12 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohcal-widget-visible", store: "file", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/android/src/main/java/app/ohmail/calendar/CalendarStore.kt"],
+    holds: "the pairing whose widgets may show calendar details",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohcal-widget-cleanup", store: "file", owner: "phone",
     at: ["apps/mobile/modules/ohmail-calendar/ios/CalendarStore.swift"],
     holds: "an owed wipe of local widget and reminder state, cleared after native cleanup succeeds",
@@ -1317,6 +1365,66 @@ export const STORED_KEYS = [
     key: "app.ohmail.calendar.CalendarWidgetWeek", store: "identifier", owner: "phone",
     at: ["apps/mobile/plugins/calendar-native.js"],
     holds: "the Android provider the launcher associates with placed Week widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "app.ohmail.calendar.MailWidgetOhbox", store: "identifier", owner: "phone",
+    at: ["apps/mobile/plugins/calendar-native.js"],
+    holds: "the Android provider the launcher associates with placed Ohbox widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "app.ohmail.calendar.MailWidgetDoorbell", store: "identifier", owner: "phone",
+    at: ["apps/mobile/plugins/calendar-native.js"],
+    holds: "the Android provider the launcher associates with placed Doorbell widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "app.ohmail.calendar.MailWidgetAnswerLater", store: "identifier", owner: "phone",
+    at: ["apps/mobile/plugins/calendar-native.js"],
+    holds: "the Android provider the launcher associates with placed Answer Later widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.ohbox", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/ios-widget/OhmailWidget.swift"],
+    holds: "the iOS kind the system associates with placed Ohbox widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.doorbell", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/ios-widget/OhmailWidget.swift"],
+    holds: "the iOS kind the system associates with placed Doorbell widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.later", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/ios-widget/OhmailWidget.swift"],
+    holds: "the iOS kind the system associates with placed Answer Later widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.unread", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/ios-widget/OhmailWidget.swift"],
+    holds: "the iOS kind the system associates with placed Unread widgets",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "app.ohmail.pull.OhmailPullModule", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-pull/expo-module.config.json"],
+    holds: "the class the Android app uses to load the native pull module",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail-preview", store: "identifier", owner: "phone",
+    at: ["apps/mobile/modules/ohmail-calendar/android/src/main/java/app/ohmail/calendar/MailWidgets.kt"],
+    holds: "the mobile preview scheme used when opening the app from a widget",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail_api_next", store: "identifier", owner: "server",
+    at: ["packages/db/src/row-security/logins.ts"],
+    holds: "the replacement database login role used during API credential rotation",
     words: false, erased: "never", mark: "kept",
   },
   {

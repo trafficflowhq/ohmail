@@ -595,12 +595,22 @@ describe("the LOW rows beside it", () => {
     const s = await scene();
     expect((await s.actions.sendReply("m-1", "First reply.", false)).outcome).toBe("sent");
     const first = s.wire[s.wire.length - 1]!;
+    expect(typeof first.key, "the first send has a wire key").toBe("string");
     s.net.set("offline");
-    await s.actions.sendReply("m-2", "Placeholder to Bo.", false);
-    // The first reply's row as the engine keeps it for its echo: same key, its row, confirmed.
-    const [row] = s.engine.read().list("outbox_entry") as Array<Record<string, unknown> & { id: string; mutation: Record<string, unknown> }>;
-    const kept = { ...row!, key: first.key, mutation: { ...row!.mutation, inReplyTo: "m-1", body: "First reply." }, createdRow: { id: first.row, revision: null }, confirmed: true };
-    await s.store.commitLocal([{ type: "outbox_entry", id: row!.id, entity: kept }] as never, [] as never);
+    expect((await s.actions.sendReply("m-2", "Placeholder to Bo.", false)).outcome).toBe("queued");
+    const records = s.store.entries<{
+      id: string; key: string; n: number; at: number; mutation: Record<string, unknown>;
+    }>("outbox_entry").map(({ entity }) => entity);
+    const row = records.find((r) => r.key === first.key) ?? records.find((r) => r.mutation.inReplyTo === "m-2");
+    expect(row, "an outbox row to restore as a confirmed send").toBeDefined();
+    // An older build recorded confirmation without a delivery receipt. That row is restored to
+    // the queue, so a re-press must distinguish it from a send that is still waiting to go.
+    const kept = {
+      v: 3, id: row!.id, n: row!.n, at: row!.at, key: first.key,
+      mutation: { ...row!.mutation, inReplyTo: "m-1", body: "First reply." },
+      createdRow: { id: first.row, revision: null }, confirmed: true, wired: true,
+    };
+    await s.store.commitLocal([{ type: "outbox_entry", id: kept.id, entity: kept }], []);
     s.store.close();
     const after = await s.boot();
     expect(after.engine.pendingMutations().some((p) => p.key === first.key && (p as { confirmed?: true }).confirmed === true), "premise: the kept send is restored").toBe(true);

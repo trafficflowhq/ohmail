@@ -18,6 +18,7 @@ import {
   type SyncParams,
 } from "@ohmail/client-engine";
 import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
+import { continuedReply, rememberSentReply } from "../src/reply-reader.js";
 
 /**
  * ═══ SENT MAIL LIVES IN THE OHBOX, AND IT IS THERE THE MOMENT YOU PRESS SEND ═════════════
@@ -596,5 +597,30 @@ it("releases filing at the Sent-copy retry deadline, even without a mailbox copy
     before.dispose();
     after.dispose();
     vi.useRealTimers();
+  }
+});
+
+it("keeps a reply waiting when an incoming message reuses the confirmation's message id", async () => {
+  const source = msg({ id: "source", folder: "INBOX" });
+  const messageIdHeader = "<pending-reply>";
+  const preview = msg({ id: "preview", folder: "Sent", messageIdHeader, local: true });
+  const incoming = msg({ id: "incoming", folder: "INBOX", messageIdHeader });
+  const copy = msg({ id: "sent-copy", folder: "Envoyés" as Folder, messageIdHeader });
+  const store = await mirrorOf([source, incoming]);
+  await rememberSentReply(store, source.id, preview, NOW.getTime() + 60_000);
+
+  expect(awaitsReplyCopy(store, source.id)).toBe(true);
+  expect(continuedReply(store, preview.id)?.id).toBe(preview.id);
+  await store.applyChanges([
+    { type: "message", op: "create", id: copy.id, seq: 9_999, updatedAt: copy.updatedAt, entity: copy },
+  ]);
+  expect(awaitsReplyCopy(store, source.id)).toBe(true);
+  const engine = new OhmailEngine({ adapter: new FixturesAdapter(), store });
+  try {
+    engine.setSentFolders([{ id: copy.mailboxId, sentFolder: copy.folder }]);
+    expect(awaitsReplyCopy(store, source.id)).toBe(false);
+    expect(continuedReply(store, preview.id)?.id).toBe(copy.id);
+  } finally {
+    engine.setSentFolders([]);
   }
 });

@@ -3462,7 +3462,7 @@ const TABLE = {
   filingsTitle: (mailbox: string) => `Waiting to be filed · ${mailbox}`,
   filingsGroup: (count: number, folder: string, since: string) =>
     `${count === 1 ? "1 message waits" : `${count} messages wait`} to be filed into ${folder} since ${since}`,
-  filingsWhy: (reasons: string) => `Why: ${reasons}`,
+  filingsWhy: (reasons: string) => `Why: ${reasons}.`,
   filingsReasonCounted: (reason: string, count: number) => `${reason} (${count})`,
   filingsNext: (at: string) => `Next try at ${at}.`,
   filingsAt: (count: number, at: string) => `${count === 1 ? "It is" : "They are"} in ${at} on your mail server.`,

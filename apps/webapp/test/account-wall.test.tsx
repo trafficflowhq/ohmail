@@ -615,12 +615,13 @@ describe("the first paint after sign-in waits for the verdict", async () => {
     const { hydrateRoot } = await import("react-dom/client");
     const { CloudShell } = await import("../app/(product)/mailbox/CloudShell");
     const { ToastHost } = await import("@ohmail/ui");
+    const { TextFromIntl } = await import("../app/shell/LocaleContext");
     localStorage.setItem(`ohmail.access.${OWNER}`, "open");
     walled = false;
     const tree = () => React.createElement(NextIntlClientProvider, {
       locale: "en", messages: en, timeZone: "UTC", now: new Date(shell.ISO),
       children: React.createElement(ThemeProvider, { storageKey: null,
-        children: React.createElement(ToastHost, { children: React.createElement(CloudShell, { demo: false }) }) }),
+        children: React.createElement(ToastHost, { children: React.createElement(TextFromIntl, { children: React.createElement(CloudShell, { demo: false }) }) }) }),
     });
     const host = document.createElement("div");
     host.innerHTML = renderToString(tree());

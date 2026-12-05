@@ -10,6 +10,7 @@ import { seedConsentFor, seedPinFor } from "./credential-host.js";
 import { LeaseUnavailableError, leaseRefusalIsNamed } from "@ohmail/organizer/lease";
 import type { SidecarImapConfig } from "./engine-types.js";
 import { ConnectionReplacedError, LOCAL_CONNECTION_DEAD_AFTER_MS } from "./engine-reconnect.js";
+import { BAKED_ENGINE_VERSION } from "./release-version.js";
 
 /**
  * Did the server refuse the encrypted way in — the TLS twin of {@link credentialsRefused}.
@@ -166,10 +167,7 @@ export function drainFailureKeepsTheLogin(err: unknown): boolean {
   return name !== "MailboxRemovedError" && name !== "LeaderFencedError";
 }
 
-declare const __OHMAIL_ENGINE_VERSION__: string | undefined;
-/** The app version both engine bundlers bake in (`define`); undefined where the engine runs unbundled. */
-export const BAKED_ENGINE_VERSION: string | undefined =
-  typeof __OHMAIL_ENGINE_VERSION__ === "string" ? __OHMAIL_ENGINE_VERSION__ : undefined;
+export { BAKED_ENGINE_VERSION };
 
 /**
  * THE ENGINE'S BUILD AS THE LOOP'S VERSION LABEL: the commit where the shell or the app has one,

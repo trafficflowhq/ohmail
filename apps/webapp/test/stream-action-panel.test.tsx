@@ -104,5 +104,6 @@ it("both registered streams bind the action panel to their open reading", () => 
   // The panel is the card's at the reading line (the stream's cursor); with no cursor yet, the addressed card's.
   expect(model).toMatch(/actionId:\s*selected\s*\?\?\s*openId/);
   expect(column.match(/<reader\.Actions\b/g)).toHaveLength(1);
-  expect(column).toContain("foot={panel}");
+  // The phone layout made visibility an input to the same panel in the column foot.
+  expect(column).toContain("foot={streamPanel(state, phone, state.panelVisible)}");
 });

@@ -129,7 +129,7 @@ export interface ShellDispatch {
   toastWithUndo: (
     sentence: string,
     inverses: readonly EngineMutation[] | (() => EngineMutation[]),
-    held?: { cancel?: () => boolean; undone: string },
+    held?: { cancel?: () => boolean; undone: string; skipInversesOnCancel?: boolean },
     claim?: UndoClaim,
     owner?: UndoOwner,
   ) => void;
@@ -478,7 +478,7 @@ export function useShellDispatch({
   const toastWithUndo = useStableCallback((
     sentence: string,
     given: readonly EngineMutation[] | (() => EngineMutation[]),
-    held?: { cancel?: () => boolean; undone: string },
+    held?: { cancel?: () => boolean; undone: string; skipInversesOnCancel?: boolean },
     claim?: UndoClaim,
     owner?: UndoOwner,
   ) => {
@@ -491,7 +491,9 @@ export function useShellDispatch({
     }
     const fire = (cancelled: boolean) => {
       if (owner?.signal.aborted) return;
-      const inverses = typeof offer === "function" ? undoInOrder(offer()) : offer;
+      const inverses = cancelled && held?.skipInversesOnCancel
+        ? []
+        : typeof offer === "function" ? undoInOrder(offer()) : offer;
       if (inverses.length === 0) {
         toast(cancelled && held ? held.undone : t("ohbox.toastUndoExpired"));
         return;

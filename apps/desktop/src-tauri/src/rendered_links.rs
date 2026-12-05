@@ -55,9 +55,9 @@ pub const OWN_LINKS: [&str; 10] = [
     "https://login.yahoo.com/account/security",
     "https://app.fastmail.com/settings/security/apppasswords",
     "https://support.gmx.com/pop-imap/imap/index.html",
-    "https://www.infomaniak.com/en/support/faq/2224",
+    "https://www.infomaniak.com/en/support/faq/2427/sync-your-emails-across-all-your-devices",
     "https://hilfe.web.de/pop-imap/einschalten.html",
-    "https://www.telekom.de/hilfe/festnetz-internet-tv/e-mail/e-mail-server-e-mail-protokolle-und-e-mail-einrichtung/imap/einrichtung-imap",
+    "https://homepagecenter.telekom.de/hilfe/uebersicht-der-server",
     "https://myaccount.google.com/signinoptions/twosv",
 ];
 

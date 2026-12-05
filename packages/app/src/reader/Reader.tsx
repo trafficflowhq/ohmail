@@ -138,6 +138,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   } = view;
   const back = phone ? readerBack(from, text("reader")("back"), commands) : undefined;
   /* A message still drawn as on its way stands for its own copy until it has said that it went. */
+  const letters = messages.map((m) => m.id);
   const copies = useSentCopies(reply, messages);
   const calendarAction = useCalendarAction(opened, host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
@@ -149,7 +150,6 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const latest = newestFirst ? 0 : messages.length - 1;
   const eachSubject = readSubjectDisplay(host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
-  const letters = messages.map((m) => m.id);
   const current = walk.here < 0 ? latest : walk.here;
   /* On a phone the subject stands in the bar, beside the way back, so the letter has the height under it. */
   const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
@@ -202,6 +202,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             key={openId}
             verbs={verbs}
             conversation={threaded}
+            outgoingLetters={letters}
             room={room}
             keys={keysHere ? opened : null}
             reply={replyVerbs}

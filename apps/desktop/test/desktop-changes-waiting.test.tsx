@@ -4,6 +4,7 @@ import { within } from "@testing-library/react";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -175,7 +176,9 @@ describe("where the person reads it", () => {
     await act(async () => {
       root!.render(
         <IntlProvider locale={locale} messages={(locale === "de" ? de : en) as never} timeZone="UTC">
-          <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          <TextProvider locale={locale} messages={(locale === "de" ? de : en)} timeZone="UTC">
+            <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          </TextProvider>
         </IntlProvider>,
       );
     });

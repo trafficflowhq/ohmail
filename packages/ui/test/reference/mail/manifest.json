@@ -1,10 +1,10 @@
 {
   "shard": {
     "id": "kit-mail",
-    "file": "kit-mail-73819da01a97.14.tar.gz",
-    "revision": 14,
-    "sha256": "7448f40feef8fdfe1b1c366cf8119fd2028c4ab65cc5894c300bad813d24a96e",
-    "bytes": 11243161,
+    "file": "kit-mail-73819da01a97.15.tar.gz",
+    "revision": 15,
+    "sha256": "8025fa65563d2654b3dcfc4e60beb05ee1f5654a730c1201e890d24a40965c73",
+    "bytes": 11278222,
     "urls": []
   },
   "rows": [
@@ -1183,6 +1183,36 @@
       "stateHash": "e87140a1c9708b6f",
       "source": "dfe157ed3759fa55",
       "studioCommit": "73819da01a972966b4d64dea5b656d1dc6f81eee"
+    },
+    {
+      "key": "ComposerLine/minimized@ohmarchy-dark-phone",
+      "file": "d43aa80a216ce55f",
+      "png": {
+        "sha256": "70de765af6947d72b163dcc0f17e65b8884fdabf8efdbae3ae2d5a749bb2fb1f",
+        "w": 748,
+        "h": 112,
+        "scale": 2
+      },
+      "scene": { "sha256": "47fade3cc2bbd9cd97dde92593c3243ed207bf05d57e651fc35dbc375e67870e" },
+      "stateHash": "d41cc3af98886d1b",
+      "source": "6e6ddb24c47f18bf",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
+      "key": "ComposerLine/minimized@paper-light-phone",
+      "file": "9b932b4eb3d2d9b5",
+      "png": {
+        "sha256": "c2bf9bb32991d3fc379aed7bc5c0f2b1c6bb86b2d6e6f5d00eab8670a773a6a3",
+        "w": 748,
+        "h": 120,
+        "scale": 2
+      },
+      "scene": { "sha256": "b015f89a83a44d030d48c1680854cbc9145d1355e31f72815b81b5f75c73c741" },
+      "stateHash": "d41cc3af98886d1b",
+      "source": "6e6ddb24c47f18bf",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
     },
     {
       "key": "ContactCard/card@ohmarchy-dark-desktop",
@@ -5777,6 +5807,66 @@
       "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21"
     },
     {
+      "key": "SendStateChip/sending@ohmarchy-dark-desktop",
+      "file": "bb08edb31021dfa0",
+      "png": {
+        "sha256": "dfaa14f4e69d88eda6d7273c2d7c207fb2edc9ff076b628316108667fc0c9d49",
+        "w": 96,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "2ce24339f1f25382d36ce2b23e9f83dfd2113b3d93ab3636baf95f869da08d56" },
+      "stateHash": "2df28ca7074fe6cd",
+      "source": "4e13a0d6317bd1a7",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
+      "key": "SendStateChip/sending@paper-light-desktop",
+      "file": "903878c3c0ff3cf8",
+      "png": {
+        "sha256": "1e8f2fb5bea89c769da6c402e87ff0b6b1a7f4ed8e96ce2ef0c01e86573b7cc5",
+        "w": 94,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "bbb8aef5d71a3cee18c63249a6ca6dab59e6140b81633fb2d106d7249e48b32a" },
+      "stateHash": "2df28ca7074fe6cd",
+      "source": "4e13a0d6317bd1a7",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
+      "key": "SendStateChip/sent@ohmarchy-dark-desktop",
+      "file": "89f7be7498c54869",
+      "png": {
+        "sha256": "f2e6671a081784be1f93f78fb93d41bf5378ebc4a81950556360b2cc7dca1296",
+        "w": 117,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "4eb4a2a46aa09f6fed4a98ddf5ba492830cd718763efdbd15aadb3a17df65514" },
+      "stateHash": "0711c16ead21abdd",
+      "source": "8e37f45db3dea51c",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
+      "key": "SendStateChip/sent@paper-light-desktop",
+      "file": "a51cc34f143f68bd",
+      "png": {
+        "sha256": "b7fc0becbad7e265990cd3359b460845994b791478e45bca9547134d016a09a3",
+        "w": 100,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "1210f772b876da4b3b1ae4621c9456b730d229d8a725ee8a47c843ca9dbb58b5" },
+      "stateHash": "0711c16ead21abdd",
+      "source": "8e37f45db3dea51c",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
       "key": "SendStatus/foot@ohmarchy-light-desktop",
       "file": "4bd429517f8f1306",
       "png": {
@@ -8183,6 +8273,36 @@
       "stateHash": "d19d6d6a7977a53a",
       "source": "c9cb3597a6b66129",
       "studioCommit": "c1c58adeab0fb0d78adac3180649d642aa82dc21"
+    },
+    {
+      "key": "UndoSend/available@ohmarchy-dark-desktop",
+      "file": "26a420215e4428fb",
+      "png": {
+        "sha256": "65694d583ac2f0cbc4bb1e1b084d2fab091c8278b0d855af12ecfbd4c711f9b1",
+        "w": 53,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "60a617283d0fe0925946493a365eeb1d542a23a172af4e5bd0c90557b042f7a2" },
+      "stateHash": "85410ef828516ed0",
+      "source": "43a4a73e356b4751",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
+    },
+    {
+      "key": "UndoSend/available@paper-light-desktop",
+      "file": "1cc29777ed7d07ce",
+      "png": {
+        "sha256": "b44e6911aa325b63119da51a990a40c676f4d8634d22136e76e8cc4a9c3fb167",
+        "w": 55,
+        "h": 28,
+        "scale": 1
+      },
+      "scene": { "sha256": "3da091df579847662983c364dc829a0cca8e19a116cb6171deaf985a4cc0e19a" },
+      "stateHash": "85410ef828516ed0",
+      "source": "43a4a73e356b4751",
+      "studioCommit": null,
+      "kitCommit": "54eda9ed9ac0a1dea97092912aef456a22cbf890"
     }
   ]
 }

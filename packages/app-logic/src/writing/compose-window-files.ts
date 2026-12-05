@@ -3,9 +3,13 @@ import { scopeSuffix, type StorageScope } from "../storage/scope.js";
 
 const RECEIVE_MS = 30_000;
 
+export function composeWindowFilesChannel(owner: StorageScope, id: string): string {
+  return `ohmail.compose.files.${scopeSuffix(owner)}.${id}`;
+}
+
 function openChannel(owner: StorageScope, id: string): BroadcastChannel | null {
   try {
-    return new BroadcastChannel(`ohmail.compose.files.${scopeSuffix(owner)}.${id}`);
+    return new BroadcastChannel(composeWindowFilesChannel(owner, id));
   } catch {
     return null;
   }

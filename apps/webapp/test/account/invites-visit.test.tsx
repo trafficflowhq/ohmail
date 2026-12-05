@@ -123,6 +123,8 @@ describe("one visit to Settings › Invites asks the server the same things, in 
       `${MINT} {grant,label}`,
       `${MINT} {grant,label}`,
       `${LIST} {}`,
+      // Copy keeps the original gesture and then verifies that the invite is still open.
+      `${LIST} {}`,
       `${MINT} {grant}`,
       `${REVOKE} {}`,
       `${LIST} {}`,

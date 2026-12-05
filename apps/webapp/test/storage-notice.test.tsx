@@ -122,6 +122,7 @@ async function mount(which: "card" | "pane", locale: "en" | "de" = "en"): Promis
   const { account, forgetAccess } = await import("../app/api-client");
   forgetAccess();
   const { CloudShell } = await import("../app/(product)/mailbox/CloudShell");
+  const { TextFromIntl } = await import("../app/shell/LocaleContext");
   const { THEME_DOOR } = await import("../app/shell/face-mirror");
   rememberOwner();
   history.replaceState(null, "", which === "pane" ? "#/settings/storage" : "#/ohbox");
@@ -130,7 +131,7 @@ async function mount(which: "card" | "pane", locale: "en" | "de" = "en"): Promis
       locale, messages: locale === "en" ? en : de, timeZone: "UTC",
       children: h(ThemeProvider, {
         storage: THEME_DOOR,
-        children: h(CloudShell, { demo: false }),
+        children: h(TextFromIntl, { children: h(CloudShell, { demo: false }) }),
       }),
     }));
   });

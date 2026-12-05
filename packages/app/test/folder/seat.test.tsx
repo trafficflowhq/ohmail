@@ -891,6 +891,8 @@ describe("first level only, and the opened-set", () => {
     const aKey = foldersOpenedKey(a);
     const bKey = foldersOpenedKey(b);
     const projects = JSON.stringify(["mb-1|Projects"]);
+    const opened = JSON.stringify(["mb-1|Projects/Acme", "mb-1|Projects"]);
+    const innerOnly = JSON.stringify(["mb-1|Projects/Acme"]);
     const nested = "#/folder/year-id";
     const mount = async (scope: string, first: string) => {
       const seated = listSeat({
@@ -919,42 +921,51 @@ describe("first level only, and the opened-set", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem");
     const branchWrites = () => writes.mock.calls.filter(([key]) => key === aKey || key === bKey);
     try {
-      const arrival = await mount(a, nested);
+      const arrival = await mount(a, "#/ohbox");
+      expect(arrival.names()).toEqual(["Projects"]);
+      act(() => arrival.address.visit(nested));
+      await settle();
       expect(arrival.names()).toEqual(["Projects", "Acme", "2026"]);
       expect(arrival.tree.getByRole("button", { name: "2026" }).getAttribute("aria-current")).toBe("page");
-      expect(branchWrites()).toEqual([]);
+      expect(localStorage.getItem(aKey)).toBe(opened);
+      expect(branchWrites().every(([key]) => key === aKey)).toBe(true);
 
       fireEvent.click(arrival.tree.getByRole("button", { name: "Collapse Projects" }));
       await settle();
       expect(arrival.names()).toEqual(["Projects"]);
       expect(arrival.address.read()).toBe(nested);
-      fireEvent.click(arrival.tree.getByRole("button", { name: "Expand Projects" }));
-      expect(arrival.names()).toEqual(["Projects", "Acme", "2026"]);
-      expect(localStorage.getItem(aKey)).toBe(projects);
-      fireEvent.click(arrival.tree.getByRole("button", { name: "Collapse Projects" }));
-      expect(arrival.names()).toEqual(["Projects"]);
-      expect(branchWrites()).toEqual([
-        [aKey, "[]"],
-        [aKey, projects],
-        [aKey, "[]"],
+      expect(localStorage.getItem(aKey)).toBe(innerOnly);
+      const writesAfterClose = branchWrites().length;
+      cleanup();
+
+      const returned = await mount(a, nested);
+      expect(returned.names()).toEqual(["Projects"]);
+      expect(returned.address.read()).toBe(nested);
+      expect(branchWrites()).toHaveLength(writesAfterClose);
+
+      fireEvent.click(returned.tree.getByRole("button", { name: "Expand Projects" }));
+      expect(returned.names()).toEqual(["Projects", "Acme", "2026"]);
+      expect(localStorage.getItem(aKey)).toBe(opened);
+      fireEvent.click(returned.tree.getByRole("button", { name: "Collapse Projects" }));
+      expect(returned.names()).toEqual(["Projects"]);
+      expect(branchWrites().slice(writesAfterClose)).toEqual([
+        [aKey, opened],
+        [aKey, innerOnly],
       ]);
 
-      act(() => arrival.address.visit("#/ohbox"));
-      expect(arrival.names()).toEqual(["Projects"]);
-      act(() => arrival.address.visit(nested));
-      expect(arrival.names()).toEqual(["Projects", "Acme", "2026"]);
-      expect(branchWrites()).toHaveLength(3);
+      act(() => returned.address.visit("#/ohbox"));
+      expect(returned.names()).toEqual(["Projects"]);
+      act(() => returned.address.visit(nested));
+      await settle();
+      expect(returned.names()).toEqual(["Projects", "Acme", "2026"]);
+      expect(localStorage.getItem(aKey)).toBe(opened);
       cleanup();
 
-      const homeA = await mount(a, "#/ohbox");
-      expect(homeA.names()).toEqual(["Projects"]);
-      cleanup();
       const homeB = await mount(b, "#/ohbox");
       expect(homeB.names()).toEqual(["Projects", "Acme"]);
-      expect(localStorage.getItem(aKey)).toBe("[]");
       expect(localStorage.getItem(bKey)).toBe(projects);
-      expect(branchWrites()).toHaveLength(3);
-      expect([arrival.mail, homeA.mail, homeB.mail].flatMap(sent)).toEqual([]);
+      expect(branchWrites().every(([key]) => key === aKey)).toBe(true);
+      expect([arrival.mail, returned.mail, homeB.mail].flatMap(sent)).toEqual([]);
     } finally {
       writes.mockRestore();
     }

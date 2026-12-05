@@ -510,6 +510,7 @@ export class AttachmentsService {
     const rows = await ctx.db.select().from(attachments)
       .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)))
       .orderBy(asc(attachments.id));
+    // scoped-by: assertMessage above checks this message id against the signed-in account.
     const [body] = await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
       .where(eq(messageBodies.messageId, messageId)).limit(1);
     return rows.map((row) => toDTO({

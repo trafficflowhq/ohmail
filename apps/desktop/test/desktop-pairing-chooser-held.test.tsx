@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import fs from "node:fs";
@@ -191,9 +191,9 @@ async function pairFromFirstRun(shell: ReturnType<typeof fakeShell>): Promise<st
   root = createRoot(el);
   await act(async () => {
     root!.render(
-      <IntlProvider locale="en" messages={messages as never} timeZone="UTC">
+      <DesktopTestLocale locale="en" messages={messages as never} timeZone="UTC">
         <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
-      </IntlProvider>,
+      </DesktopTestLocale>,
     );
   });
   await until("the first-run chooser", () => text().includes(DOOR_COPY.chooserTitle), 5_000);
@@ -343,9 +343,9 @@ describe("a paired door with no session is never offered the ohmail Cloud sign-i
     root = createRoot(el);
     await act(async () => {
       root!.render(
-        <IntlProvider locale="en" messages={messages as never} timeZone="UTC">
+        <DesktopTestLocale locale="en" messages={messages as never} timeZone="UTC">
           <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
-        </IntlProvider>,
+        </DesktopTestLocale>,
       );
     });
     await until("the gate's first auth answer", () => shape() !== "boot" && !shape().startsWith("other:"), 10_000);

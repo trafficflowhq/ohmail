@@ -689,6 +689,8 @@ describe("the Rust side", () => {
       "attachment_preview_tests.rs",
       // Opening calendar files as proposals adds one local reader for an OS-delivered file.
       "calendar_file.rs",
+      // The calendar-file tests were split out of the reader into their own Rust module.
+      "calendar_file_tests.rs",
       // Which door this install came in by, and the environment each one composes. Compiled only
       // under `local-engine`, like `engine.rs` — asserted below, because a feature-off shell
       // configures nothing and must carry no way to.

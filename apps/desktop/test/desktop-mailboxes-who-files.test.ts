@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider, createTranslator } from "use-intl";
+import { createTranslator } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { findByRole, queryByRole, within } from "@testing-library/react";
 import { OhmailEngine } from "@ohmail/client-engine";
@@ -112,7 +113,7 @@ async function render(
   root = createRoot(mountPoint);
   await act(async () => {
     root!.render(h(
-      IntlProvider,
+      DesktopTestLocale,
       { locale, messages: catalogue as never, timeZone: "UTC" } as never,
       h(ThemeProvider, { storageKey: "ohmail.theme" } as never,
         h(ToastHost, null, h(DesktopFrame, {

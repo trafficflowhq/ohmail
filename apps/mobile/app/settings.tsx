@@ -1390,7 +1390,7 @@ function PaletteRow({ palette, setPalette }: { palette: string | null; setPalett
           const swatch = choice[theme.scheme];
           return (
             <Tap key={choice.slug ?? ""} accessibilityRole="radio" accessibilityLabel={choice.name ?? Copy.paletteStandard}
-              accessibilityState={{ checked }} onPress={() => { if (!checked) setPalette(choice.slug); }}
+              accessibilityState={{ checked: checked }} onPress={() => { if (!checked) setPalette(choice.slug); }}
               style={{
                 width: mailSize.action, height: mailSize.action, borderRadius: theme.radius.row,
                 borderWidth: checked ? 2 : 1, borderColor: checked ? theme.c.ink : theme.c.hair,

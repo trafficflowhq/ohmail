@@ -73,9 +73,11 @@ describe("the network's return, relayed to the local engine", () => {
   });
 
   it("the window entry arms it, once, on the window", () => {
-    // A module-scope call begins its line: a mention inside a comment block is indented or quoted.
     const main = readFileSync(resolve(process.cwd(), "apps/desktop/src/main.tsx"), "utf8");
-    expect(main.match(/^startNetworkReturnRelay\(\{$/gm) ?? []).toHaveLength(1);
-    expect(main).toMatch(/^startNetworkReturnRelay\(\{\n {2}target: window,\n {2}isLocalDoor: .*\.mode === "local"/m);
+    expect(main.match(/^[^\n]*\bstartNetworkReturnRelay\(\{$/gm) ?? []).toHaveLength(1);
+    // Only a primary window posts on return. Detached readers and composers share its engine.
+    expect(main).toMatch(
+      /^if \(secondary\?\.kind !== "reader" && secondary\?\.kind !== "compose"\) startNetworkReturnRelay\(\{\n {2}target: window,\n {2}isLocalDoor: .*\.mode === "local"/m,
+    );
   });
 });

@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { cleanup, within } from "@testing-library/react";
+import { mountStage } from "./_first-run-stage.js";
+import { TextProvider } from "@ohmail/app/text";
 import { ToastHost } from "@ohmail/ui";
 import { withoutCommentsAndLiterals } from "../../../scripts/lib/source-scan.mjs";
 import en from "../messages/en.json";
@@ -111,7 +114,9 @@ vi.mock("../app/api-client", async () => {
     },
     mailboxes: {
       list: async () => ({ items: rig.listed }),
-      create: door("mailboxes.create", {}),
+      create: door("mailboxes.create", { id: "mb1", address: "person@example.test" }),
+      oauthAvailability: async () => ({ available: false }),
+      discover: async () => null,
       update: door("mailboxes.update", {}),
       remove: door("mailboxes.remove", undefined),
       erase: door("mailboxes.erase", { mailboxId: "mb1", erasing: false, messages: 0, drafts: 0, draftsUnanchored: 0 }),
@@ -128,12 +133,14 @@ beforeEach(() => {
   rig.calls = [];
   rig.script = {};
   rig.listed = [];
+  window.history.replaceState(null, "", "/");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(async () => {
   for (const root of roots) await act(() => { root.unmount(); });
   roots = [];
+  cleanup();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
 });
@@ -156,10 +163,14 @@ async function render(node: React.ReactElement): Promise<HTMLElement> {
   document.body.appendChild(host);
   const root = createRoot(host);
   roots.push(root);
+  const now = new Date(Date.UTC(2026, 8, 27, 9));
   await act(async () => {
     root.render(h(NextIntlClientProvider, {
-      locale: "en", messages: en, timeZone: "UTC", now: new Date("2026-09-27T09:00:00.000Z"),
-      children: h(ToastHost, null, node),
+      locale: "en", messages: en, timeZone: "UTC", now,
+      children: h(TextProvider, {
+        locale: "en", messages: en, timeZone: "UTC", now,
+        children: h(ToastHost, null, node),
+      }),
     }));
   });
   await settle();
@@ -193,9 +204,9 @@ async function submit(form: Element | null): Promise<void> {
 }
 
 /** The pane's step-up: today's prompt, or the one dialog where a page stands on it. */
-const prompt = (el: HTMLElement): Element | null => el.querySelector('[data-testid="step-up-prompt"], [role="dialog"]');
+const prompt = (el: HTMLElement): Element | null => el.querySelector('[data-testid="step-up-prompt"], [role="dialog"]:has(.way-step-up-form)');
 const codeField = (el: HTMLElement): HTMLInputElement | null =>
-  el.querySelector<HTMLInputElement>('#stepup-code, [role="dialog"] input');
+  el.querySelector<HTMLInputElement>('#stepup-code, .way-step-up-form input[autocomplete="one-time-code"]');
 const called = (name: string) => rig.calls.filter((c) => c.name === name);
 
 /** The prompt's code path, the one a fresh-code person takes. */
@@ -237,18 +248,31 @@ async function mailboxes(listed: MailboxDTO[]): Promise<HTMLElement> {
 
 const PANES: Pane[] = [
   {
-    name: "MailboxSection: connect", verb: "mailboxes.create", signIn: dev.stepUpExpired!,
+    name: "Add a mailbox from Settings", verb: "mailboxes.create", signIn: dev.stepUpExpired!,
     walk: async () => {
-      const el = await mailboxes([]);
-      await waitFor(() => [...el.querySelectorAll("button")].some((b) => b.textContent?.trim().startsWith(mb.connect!)), "Connect");
-      await click(press(el, mb.connect!));
-      await click(press(el, picker.otherLabel!));
-      await typeInto(el.querySelector("#mb-address"), EMAIL);
-      await typeInto(el.querySelector("#mb-imap"), "mail.example.test");
-      await typeInto(el.querySelector("#mb-smtp"), "smtp.example.test");
-      await typeInto(el.querySelector("#mb-pass"), "app-password-fixture");
-      await submit(el.querySelector("#mb-address")!.closest("form"));
-      return el;
+      const settings = await mailboxes([]);
+      await waitFor(() => [...settings.querySelectorAll("button")].some((b) => b.textContent?.trim().startsWith(mb.connect!)), "Connect");
+      await click(press(settings, mb.connect!));
+      expect(location.hash).toBe("#/first-run/add");
+      const { webConnectWire } = await import("../app/(product)/mailbox/connect-wire.js");
+      const { StepUp } = await import("../app/(product)/mailbox/StepUp.js");
+      const stage = await mountStage({
+        rows: [], at: location.hash, door: "cloud", service: "managed",
+        connect: webConnectWire({ owner: () => "acct-1", returned: "page" }),
+        factor: (ask) => h(NextIntlClientProvider, {
+          locale: "en", messages: en, timeZone: "UTC",
+          children: h(StepUp, { ...ask, expectedOwner: "acct-1" }),
+        }),
+      });
+      await click(press(stage.el, picker.otherShort!));
+      const fields = within(stage.el);
+      const address = fields.getByLabelText(en.onboarding.address);
+      await typeInto(address, EMAIL);
+      await typeInto(fields.getByLabelText(en.onboarding.imapHost), "mail.example.test");
+      await typeInto(fields.getByLabelText(en.onboarding.smtpHost), "smtp.example.test");
+      await typeInto(fields.getByLabelText(en.onboarding.password), "app-password-fixture");
+      await submit(address.closest("form"));
+      return stage.el;
     },
   },
   {

@@ -11,6 +11,7 @@ import {
   CALENDAR_OAUTH_CODE_MAX_CHARS, CALENDAR_OAUTH_ERROR_DESCRIPTION_MAX_CHARS,
   CALENDAR_OAUTH_ERROR_MAX_CHARS, CALENDAR_OAUTH_STATE_CHARS,
 } from "../src/calendar/oauth.js";
+import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
 import { SEND_KEY_MAX } from "../src/send-deps.js";
 import { CALENDAR_WRITE_LIMITS } from "@trafficflow/db/calendar";
 import { CALDAV_PASSWORD_MAX_CHARS, CALDAV_USER_MAX_CHARS } from "../../services/src/calendar/connect.js";
@@ -169,7 +170,8 @@ function readingHelpers(): Set<string> {
         if (READS_INPUT.test(node.getText(ast))) helpers.add(node.name.text);
         continue;
       }
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer
+          && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
         if (READS_INPUT.test(node.getText(ast))) helpers.add(node.name.text);
       }
     }
@@ -228,7 +230,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   // Gmail's capability read: one deployment fact, no caller input.
   "GET /mail/oauth/google/availability",
   "DELETE /calendar/connections/:id",
-  "POST /calendar/writes/:id/retry",
   "DELETE /calendar/writes/:id",
   "GET /health",
   "GET /hello",
@@ -335,8 +336,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "GET /messages/:id",
   "GET /messages/:id/body",
   // Load it now: nothing on the wire but the id; the places read and the size ceiling are the server's.
-  "GET /messages/:id/live-body",
-  "POST /messages/:id/draft",
   "DELETE /messages/:id",
   /* mail 0099 — put a deleted message back where it was. `PATH_PARAMS_ONLY`, and by the same
      argument as its neighbour above: NO BODY, no query, nothing on the wire but the id
@@ -371,7 +370,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   // Clearing a refused "Not junk": no body, no query, nothing on the wire but the command's id.
   "DELETE /screener/junk/rescue/:id",
   "GET /folders/:id/summary",
-  "GET /drafts/:id",
   "DELETE /drafts/:id",
   "DELETE /drafts/:id/schedule",
   "GET /workflows",
@@ -488,6 +486,17 @@ interface Disposition {
  * usually arrives beside a free-text name.
  */
 const CENSUS: Readonly<Record<string, Disposition>> = {
+  // The public verification resend uses the original sign-up credentials and locale.
+  "POST /auth/verify-email/resend-public": { bounds: [PASSWORD_MAX_LENGTH] },
+  // Draft-from-message reads only the conversation choice.
+  "POST /messages/:id/draft": { scalarsOnly: true },
+  // Forward as attachment serves EML only up to the shared raw-message ceiling.
+  "GET /messages/:id/live-body": { bounds: [FORWARD_MAX_RAW_BYTES] },
+  // A lost draft-create answer can be recovered by a bounded creation key.
+  "GET /drafts/:id": { bounds: [SEND_KEY_MAX] },
+  // Explicitly resending an invitation reply carries a bounded calendar write key.
+  "POST /calendar/writes/:id/retry": { bounds: [CALENDAR_WRITE_LIMITS.keyChars] },
+
   // The handoff wrapper accepts one closed-set pane or one size-checked encrypted reference.
   "GET /auth/session": { scalarsOnly: true },
   // ── the wall's nightly sweep and its erase door (cloud 0040): a scheduler's shared secret and
@@ -1147,6 +1156,8 @@ const SERVICES_SRC = resolve(__dirname, "../../services/src");
    and the response-cache primitive it scopes to the mailbox. */
 const MOVED_FROM_SERVICES = [
   resolve(__dirname, "../../db/src/mailbox-erasure.ts"),
+  // The bounded account erasure now runs in the database package on both the worker and the API.
+  resolve(__dirname, "../../db/src/account-deletion-service.ts"),
   resolve(__dirname, "../../db/src/idempotency.ts"),
 ];
 
@@ -1308,6 +1319,12 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
 };
 
 const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
+  // Forward as attachment adds EML and a caller-selected byte limit checked before reading.
+  "routes/attachments.ts#format": "closed-set",
+  "routes/attachments.ts#maxBytes": "clamped",
+  // The draft-create recovery lookup selects one alternate read by a fixed word.
+  "routes/drafts.ts#by": "closed-set",
+
   "routes/approvals.ts#cursor": "identifier",
   // `=== "all"` is the whole comparison: one word widens the window, anything else is the
   // default. Never parsed as a number, never reaches a query.
@@ -1703,6 +1720,39 @@ type ArrayOrigin =
  * its expression is one the file already uses.
  */
 const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>> = {
+  "auth/auth-service.ts :: liveBefore.map(({ id }) => id)": {
+    origin: { bounded: "verification resend retires the recipient's still-live links; issuance is limited by the per-recipient mail quota and the verification link lifetime" },
+    count: 1,
+  },
+  "calendar/snapshot.ts :: nearestRows(db, accountId, span, q.rankAt, q.window.maxRows)": {
+    origin: { subquery: "the ranked calendar snapshot selects nearest event IDs under its row window" },
+    count: 1,
+  },
+  "calendar/writes.ts :: removed": {
+    origin: { bounded: "dismissing a calendar reply takes the queued followers, or those followers and the write itself, under CALENDAR_WRITE_LIMITS.openPerAccount" },
+    count: 1,
+  },
+  "drafts-service.ts :: sources.map(({ id }) => id)": {
+    origin: { caller: "the checked Forward as attachment sources, capped by the forward-source validator before checking ownership" },
+    count: 1,
+  },
+  "mailbox-erasure.ts :: parents": {
+    origin: { subquery: "the account's messages and threads joined to the erased mailbox's source selection" },
+    count: 1,
+  },
+  "mailbox-erasure.ts :: sourceIds": {
+    origin: { subquery: "the source messages of the erased mailbox or its bounded sweep page" },
+    count: 1,
+  },
+  "mailbox-erasure.ts :: sourceThreads": {
+    origin: { subquery: "the threads of the erased mailbox's source messages or the same sweep page" },
+    count: 1,
+  },
+  "mailbox-erasure.ts :: tracked": {
+    origin: { bounded: "source markers from the current and alternate draft HTML, each limited by DRAFT_BODY_MAX_BYTES" },
+    count: 1,
+  },
+
   "consent-reset.ts :: RESETTABLE_SUGGESTION_STATUSES": {
     origin: { bounded: "three fixed status literals for the ordinary, personalized and failed suggestion rows" },
     count: 1,
@@ -1741,14 +1791,15 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { bounded: "the events one feed page's builder found, never more than the ids it was asked for" },
     count: 1,
   },
-  "calendar/writes.ts :: [\"pending\", \"refused\"]": { origin: "constant", count: 3 },
+  "calendar/writes.ts :: [\"pending\", \"refused\"]": { origin: "constant", count: 4 },
   "calendar/writes.ts :: followers": {
     origin: { bounded: "the open writes that wait on one write (of its event, and a press's second part), at most the account's open writes, `CALENDAR_WRITE_LIMITS.openPerAccount` (200)" },
     count: 1,
   },
+  // The calendar dismiss path accounts for the removed subset separately when it keeps a reply.
   "calendar/writes.ts :: going": {
     origin: { bounded: "one write and the open writes that wait on it, at most one more than the account's open writes (`openPerAccount`, 200)" },
-    count: 2,
+    count: 1,
   },
   // ── CLOSED 2026-09-01. All four were `unbounded` and are now subqueries. ────────────────────
   // The messageIds entry was the critical one and its old disposition is worth keeping in view:
@@ -1776,7 +1827,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     // for the drafts that FORWARD a deleted message, unanchored beside the replies; 22 → 21 for
     // `away_responder_sent`, which mail 0202 dropped; 21 → 22 for `message_invitations` (mail
     // 0204), deleted with the letters of the same page.
-    count: 22,
+    count: 23,
   },
   // The response cache at a mailbox erasure: the account's live keys (a 24-hour window) and the
   // ids their stored answers name, both walked in slices of `ID_CHUNK` (500).
@@ -1808,9 +1859,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { subquery: "a `select unsubscribe_records.id where message_id in <the page>` inside the predicate" },
     count: 1,
   },
+  // Bounded account erasure also checks the same seven tables for a remaining page.
   "account-deletion-service.ts :: ownUserIds": {
     origin: { subquery: "a `select users.id where account_id = …` inside the predicate — no id is materialized" },
-    count: 9,
+    count: 15,
   },
   // The settings record's three device numbers (`device-numbers.ts`): both counts go through the
   // per-user indexes by way of the account's users.
@@ -1825,7 +1877,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   // The throttle keys an address as a keyed hash the database cannot compute (the subkey is the
   // server's), so they are built here from the erased account's own users: seven per user.
   "account-deletion-service.ts :: exact": {
-    origin: { bounded: "seven keys per user of the ONE account being erased, read in this transaction" },
+    origin: { bounded: "up to nine keys per user and one account key, read in the fenced account erasure" },
     count: 1,
   },
   "admin-service.ts :: accountIds": { origin: { bounded: "one admin page, bounded by ADMIN_MAX_PAGE_SIZE" }, count: 2 },

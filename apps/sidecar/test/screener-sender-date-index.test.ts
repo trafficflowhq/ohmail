@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: PGLITE_STANDUP_BUDGET_MS * 4, hookTimeout: PGLITE_ST
  * Without the conjunct the generic plan cannot use the range. Without a baseline there is no range,
  * and the answer is the same.
  */
-const NOW = Date.now();
+const NOW = Date.UTC(2026, 8, 15, 12);
 const DAY = 86_400_000;
 const QUIET = 600;
 const OLD_PER_QUIET = 12;

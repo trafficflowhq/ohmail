@@ -305,7 +305,8 @@ describe("the History place is reachable, and gated like every other mail route"
     /* The entry navigates through the pair's own `go` (it closes the drawer first), and `go`
        is the push — the mechanism moved, the destination did not. */
     expect(more).toContain('go("/history")');
-    expect(more).toContain("router.push(path)");
+    expect(more).toMatch(/function moreRows\([^\n]+push = router\.push\)/);
+    expect(more).toContain("else push(path);");
     expect(more).toContain("label={Copy.history}");
     expect(more).toContain("sub={Copy.historyNavSub}");
     /* The count is absent DELIBERATELY (the browser's `rail-history.test.tsx` holds the same

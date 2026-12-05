@@ -53,6 +53,7 @@ it("keeps the saved draft when a Restore started on another row answers late", a
   const words = en.write.history;
   await composerOn(s, first.id, first.subject);
   fireEvent.click(await screen.findByRole("button", { name: words.show }));
+  fireEvent.click(await screen.findByRole("button", { name: words.edit }));
   fireEvent.click(await screen.findByRole("button", { name: words.restore }));
   await waitFor(() => started, "the original is being read");
   await composerOn(s, second.id, second.subject);

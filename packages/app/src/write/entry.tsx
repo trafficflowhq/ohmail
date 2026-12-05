@@ -43,6 +43,10 @@ export function writeEntry(parts: WriteParts): WriteEntry {
       </WritePartsContext.Provider>
     );
   }
+  function useHasOutgoingReply(letters: readonly string[]): boolean {
+    const writing = useWriting();
+    return letters.some((id) => writing.outgoing(id) !== null);
+  }
   /** The conversation's own copies of the messages still drawn as on their way. */
   function useSentCopies(messages: readonly EngineMessage[]): ReadonlySet<string> {
     const writing = useWriting();
@@ -95,6 +99,7 @@ export function writeEntry(parts: WriteParts): WriteEntry {
     reply: {
       Sheet,
       Sent,
+      useHasOutgoingReply,
       useSentCopies,
       useTarget,
       useSendPhase,

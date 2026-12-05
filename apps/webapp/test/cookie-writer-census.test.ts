@@ -75,7 +75,7 @@ process.env.NEXT_PUBLIC_API_BASE = "/api";
 /**
  * The functions that emit `Set-Cookie` for a session, and the shared helpers that call them.
  *
- * The last three are WRAPPERS, and they are not here on anybody's memory: the wrapper case below
+ * The last four are WRAPPERS, and they are not here on anybody's memory: the wrapper case below
  * derives the same set from the source and fails if the two disagree.
  */
 const WRITER_NAMES = [
@@ -85,14 +85,15 @@ const WRITER_NAMES = [
   "webSession",
   "enrollmentSession",
   "enrollmentResult",
+  // Accepted and completed account erasure share the clearing response.
+  "erasureReply",
 ] as const;
 
 /** The three that actually emit the header. Everything else reaches the jar through one of them. */
 const BASE_WRITERS = ["sessionCookies", "enrollmentCookies", "clearSessionCookies"] as const;
 
 /**
- * The writers that ESTABLISH a session, as opposed to clearing one. `clearSessionCookies` is the
- * only one of the six that empties the jar; every other one puts a session into it.
+ * The writers that establish a session. Account erasure and the direct clear only empty the jar.
  */
 const ESTABLISHING_WRITERS = [
   "sessionCookies", "enrollmentCookies", "webSession", "enrollmentSession", "enrollmentResult",
@@ -102,7 +103,8 @@ const ESTABLISHING_WRITERS = [
 const CLEARS_ONLY_EXPECTED = ["/auth/logout", "/auth/refresh/logout", "/account"] as const;
 
 /** The wrappers, as the derivation should find them — the same list, minus the three above. */
-const WRAPPERS = ["webSession", "enrollmentSession", "enrollmentResult"] as const;
+const WRAPPERS = ["webSession", "enrollmentSession", "enrollmentResult", "erasureReply"] as const;
+const CLEARING_WRITERS = ["clearSessionCookies", "erasureReply"] as const;
 
 /**
  * The modules the server writes session cookies FROM, today — pinned so a writer appearing in a
@@ -341,6 +343,8 @@ function writerOffences(file: RouteFile): string[] {
     const p = n.parent;
     if (isCallee(n)) return;
     if (ts.isFunctionDeclaration(p) && p.name === n) return;
+    if (ts.isVariableDeclaration(p) && p.name === n && p.initializer
+        && (ts.isArrowFunction(p.initializer) || ts.isFunctionExpression(p.initializer))) return;
     if (ts.isImportSpecifier(p)) {
       // `import { sessionCookies }` is how a route reaches one. `import { sessionCookies as set }`
       // is the same function under a name no call site spells, which is what this exists for.
@@ -635,7 +639,7 @@ describe("the scan's own blind spots, pinned rather than implied", () => {
   it("the client's adopt list is the server's ESTABLISHING routes, not merely its writers", async () => {
     const files = readRouteFiles(ROUTES_DIR);
     const establishing = new Set(cookieWritersIn(files, ESTABLISHING_WRITERS));
-    const clearing = cookieWritersIn(files, ["clearSessionCookies"]).filter((p) => !establishing.has(p));
+    const clearing = cookieWritersIn(files, CLEARING_WRITERS).filter((p) => !establishing.has(p));
 
     expect([...establishing].length, "no route appeared to establish a session — the scan is broken")
       .toBeGreaterThan(4);

@@ -10,6 +10,8 @@ export interface KeyHelpRow {
   label: string;
   /** Whether all spellings of this shortcut are unavailable here. */
   disabled?: boolean;
+  /** Whether every chord is documented for another context. */
+  helpOnly?: boolean;
   /** Its spellings; each is the keys of one chord, as they are printed. */
   keys: readonly (readonly string[])[];
   /** For an inert row, the reason its shortcuts do nothing here. */
@@ -79,6 +81,7 @@ export function KeyHelp({
                   <p
                     key={row.label}
                     className="oh-text oh-keyhelp-row"
+                    data-help-only={row.helpOnly ? "" : undefined}
                     aria-disabled={row.disabled || row.disabledReason ? true : undefined}
                     aria-description={row.disabledReason}
                     title={row.disabledReason}

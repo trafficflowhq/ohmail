@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { within } from "@testing-library/react";
 
@@ -203,7 +204,9 @@ describe("Settings → Desktop → Sign out, read where it lands", () => {
     await act(async () => {
       root!.render(
         <IntlProvider locale={locale} messages={(locale === "de" ? de : en) as never} timeZone="UTC">
-          <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          <TextProvider locale={locale} messages={(locale === "de" ? de : en)} timeZone="UTC">
+            <ThemeProvider storageKey="ohmail.theme"><ToastHost><DesktopGate /></ToastHost></ThemeProvider>
+          </TextProvider>
         </IntlProvider>,
       );
     });

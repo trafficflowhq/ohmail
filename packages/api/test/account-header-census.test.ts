@@ -493,11 +493,16 @@ describe("the sign-in and token routes name the credential, not the session", ()
     // These responses deliberately name no account. Requesting a link must keep the same answer
     // for known and unknown addresses. Completing a reset revokes sessions and leaves sign-in
     // to the usual ceremony, so neither response should inherit the caller's session account.
-    const resetRoutes = apiRoutes.filter((r) =>
-      /\.(requestPasswordReset|completePasswordReset)\(/.test(r.handler.toString()));
-    const resetKeys = resetRoutes.map((r) => `${r.method} ${r.pattern}`).sort();
-    expect(resetKeys).toEqual(["POST /auth/password/reset", "POST /auth/password/reset/complete"]);
-    for (const route of resetRoutes) {
+    // The credential-checked verification resend likewise answers without naming an account.
+    const recoveryRoutes = apiRoutes.filter((r) =>
+      /\.(requestPasswordReset|completePasswordReset|resendVerificationPublic)\(/.test(r.handler.toString()));
+    const recoveryKeys = recoveryRoutes.map((r) => `${r.method} ${r.pattern}`).sort();
+    expect(recoveryKeys).toEqual([
+      "POST /auth/password/reset",
+      "POST /auth/password/reset/complete",
+      "POST /auth/verify-email/resend-public",
+    ]);
+    for (const route of recoveryRoutes) {
       expect(route.options?.public).toBe(true);
       expect(mints(route)).toEqual([]);
     }
@@ -518,9 +523,9 @@ describe("the sign-in and token routes name the credential, not the session", ()
 
     expect(
       flagged,
-      "public session minters and password reset ceremonies must carry `credentialSubject`; " +
+      "public session minters and recovery ceremonies must carry `credentialSubject`; " +
         "the set is derived from the route handlers",
-    ).toEqual([...publicMinters, ...resetKeys].sort());
+    ).toEqual([...publicMinters, ...recoveryKeys].sort());
 
     // Every seam must still be reachable — a renamed helper would silently shrink the derived set
     // and this census would agree with the flags while covering less.

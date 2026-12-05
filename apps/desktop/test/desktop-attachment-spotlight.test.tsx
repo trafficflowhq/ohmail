@@ -4,6 +4,7 @@ import * as React from "react";
 import { act as rtlAct, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import type { SaveRefusal } from "@ohmail/app-logic/reader/attachments";
 import { enableDesktopAttachments } from "../../webapp/app/shell/open-attachment.js";
@@ -179,17 +180,19 @@ async function mount(): Promise<void> {
   window.history.replaceState(null, "", "#/ohbox/m/m1");
   const idle = () => undefined;
   render(h(IntlProvider, { locale: "en", messages, timeZone: "UTC",
-    children: h(ThemeProvider, {
-      children: h(ToastHost, { children: h(DesktopFrame, {
-        engine, status: { state: "serving", mode: "local", mailboxId: "mb-1" },
-        session: "live", sessionRefused: false, sealFailed: false, paired: false, hostLabel: null,
-        freshness: null, account: null, storage: null, mayLinkOut: true, manageOffered: false,
-        withdrawManage: idle, rereadAccess: idle, reuseSweeps: [], recheckSweeps: async () => undefined,
-        ai: null, setAi: idle, onStatus: idle, openOverlay: idle, takeOver: idle,
-        firstRunOpen: false, firstRun: undefined, takesMailLinks: true, scope: "mb-1",
-        onUnread: idle, liveBody: async () => ({ kind: "refused", reason: "gone" } as const),
-        links: linkSlot(), connection: { read: () => null, subscribe: () => idle },
-      }) }),
+    children: h(TextProvider, { locale: "en", messages, timeZone: "UTC",
+      children: h(ThemeProvider, {
+        children: h(ToastHost, { children: h(DesktopFrame, {
+          engine, status: { state: "serving", mode: "local", mailboxId: "mb-1" },
+          session: "live", sessionRefused: false, sealFailed: false, paired: false, hostLabel: null,
+          freshness: null, account: null, storage: null, mayLinkOut: true, manageOffered: false,
+          withdrawManage: idle, rereadAccess: idle, reuseSweeps: [], recheckSweeps: async () => undefined,
+          ai: null, setAi: idle, onStatus: idle, openOverlay: idle, takeOver: idle,
+          firstRunOpen: false, firstRun: undefined, takesMailLinks: true, scope: "mb-1",
+          onUnread: idle, liveBody: async () => ({ kind: "refused", reason: "gone" } as const),
+          links: linkSlot(), connection: { read: () => null, subscribe: () => idle },
+        }) }),
+      }),
     }),
   }));
   await settle();

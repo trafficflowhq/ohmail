@@ -179,8 +179,15 @@ export async function rosterStartSection(scope: EngineScope, config: SidecarConf
        * dialled, so a rollback finds a `meta.host` its `credentialIsForeign` agrees with. MERGED,
        * never replaced: the blob may already carry `smtpHost` or an OAuth block. */
       try {
+        // Rebinding the incoming credential writes its secret. Lock the mailbox first.
+        const origin: CredentialOrigin = {
+          row: "already-there", signedOutAt: await scope.signedOutAtOf(seedRow.id),
+        };
         const recorded = await scope.db.transaction(async (tx) => {
-          const [row] = await dialect(scope.db).forUpdate(tx
+          const d = dialect(scope.db);
+          await fenceSignedOutMailbox(tx as unknown as Tx, d, seedRow.id, origin);
+          await fenceErasedMailbox(tx as unknown as Tx, d, seedRow.id);
+          const [row] = await d.forUpdate(tx
             .select()
             .from(mailboxCredentials)
             .where(and(

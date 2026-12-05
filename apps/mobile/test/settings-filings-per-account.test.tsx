@@ -31,6 +31,7 @@ vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
   Linking: { openURL: async (url: string) => { scene.opened.push(url); } },
 }));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("expo-router", () => ({
   router: {

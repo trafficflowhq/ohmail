@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 
 import en from "../../webapp/messages/en.json";
 import { providerById } from "../../webapp/app/shell/providers.js";
@@ -818,8 +819,8 @@ describe("the door chooser's local form", () => {
     await act(async () => {
       root!.render(
         h(
-          NextIntlClientProvider,
-          { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
+          DesktopTestLocale,
+          { provider: NextIntlClientProvider, locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
           h(DoorChooser, { start: "local", onEntered: () => {} }),
         ),
       );

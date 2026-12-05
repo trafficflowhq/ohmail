@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
+import { NextIntlClientProvider } from "next-intl";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider } from "next-intl";
 
 import messages from "../../webapp/messages/en.json";
 import { DISTRIBUTIONS, isPreview, linksOutToBilling, selfUpdates } from "../src/distribution.js";
@@ -46,6 +46,7 @@ afterEach(async () => {
 /** Render the lock with the distribution module replaced, and hand back the rendered anchors. */
 async function lockAnchors(distribution: string): Promise<string[]> {
   vi.resetModules();
+  const { DesktopTestLocale } = await import("./_test-locale.js");
   vi.doMock("../src/distribution.js", () => ({
     DISTRIBUTIONS: ["direct", "mas"],
     DISTRIBUTION: distribution,
@@ -70,7 +71,8 @@ async function lockAnchors(distribution: string): Promise<string[]> {
   await act(() => {
     /* Children in the props and `messages as never`, the way every sibling desktop render test
        hands the catalogue over: a JSON import widens past the provider's `AbstractIntlMessages`. */
-    root?.render(h(NextIntlClientProvider, {
+    root?.render(h(DesktopTestLocale, {
+      provider: NextIntlClientProvider,
       locale: "en",
       messages: messages as never,
       timeZone: "UTC",
@@ -85,6 +87,7 @@ async function lockAnchors(distribution: string): Promise<string[]> {
 /** The Cloud door's words and presses under one distribution. */
 async function cloudDoor(distribution: string): Promise<{ text: string; buttons: string[] }> {
   vi.resetModules();
+  const { DesktopTestLocale } = await import("./_test-locale.js");
   vi.doMock("../src/distribution.js", () => ({
     DISTRIBUTIONS: ["direct", "mas"],
     DISTRIBUTION: distribution,
@@ -100,7 +103,8 @@ async function cloudDoor(distribution: string): Promise<{ text: string; buttons:
   document.body.appendChild(host);
   root = createRoot(host as HTMLDivElement);
   await act(() => {
-    root?.render(h(NextIntlClientProvider, {
+    root?.render(h(DesktopTestLocale, {
+      provider: NextIntlClientProvider,
       locale: "en",
       messages: messages as never,
       timeZone: "UTC",
@@ -114,6 +118,7 @@ async function cloudDoor(distribution: string): Promise<{ text: string; buttons:
 /** The mark every screen carries and Settings → About, under one distribution, as their text. */
 async function markAndAbout(distribution: string, commit: string): Promise<{ mark: string; about: string }> {
   vi.resetModules();
+  const { DesktopTestLocale } = await import("./_test-locale.js");
   vi.doMock("../src/distribution.js", () => ({
     DISTRIBUTIONS: ["direct", "mas", "preview"],
     DISTRIBUTION: distribution,
@@ -134,7 +139,7 @@ async function markAndAbout(distribution: string, commit: string): Promise<{ mar
     document.body.appendChild(host);
     root = createRoot(host as HTMLDivElement);
     await act(() => {
-      root?.render(h(NextIntlClientProvider, { locale: "en", messages: messages as never, timeZone: "UTC", children: node }));
+      root?.render(h(DesktopTestLocale, { provider: NextIntlClientProvider, locale: "en", messages: messages as never, timeZone: "UTC", children: node }));
     });
     return (host as HTMLDivElement).textContent ?? "";
   };

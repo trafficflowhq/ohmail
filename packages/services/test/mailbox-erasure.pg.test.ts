@@ -402,9 +402,17 @@ describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign key
     const target = await db.select().from(mailboxes)
       .where(eq(mailboxes.id, seeded.mailboxId)).limit(1);
 
-    const { erased } = await eraseViaDoor(ctx, seeded.mailboxId, { confirmAddress: target[0]!.address });
-
-    expect(erased.draftsUnanchored).toBe(1);
+    const stamp = await svc.delete(ctx, seeded.mailboxId, { erase: { confirmAddress: target[0]!.address } });
+    expect(stamp.erasing).toMatchObject({ draftsUnanchored: 1, done: false });
+    const updates = await db.select().from(changeLog).where(and(
+      eq(changeLog.accountId, seeded.accountId), eq(changeLog.entityType, "draft"),
+      eq(changeLog.entityId, forward!.id), eq(changeLog.op, "update"),
+    ));
+    expect(updates, "the mirror needs the forward's changed draft at the stamp").toHaveLength(1);
+    const swept = await eraseOwedMailbox(db as never, dialect(db as never), {
+      accountId: seeded.accountId, mailboxId: seeded.mailboxId, now: () => NOW, maxSteps: 50,
+    });
+    expect(swept.draftsUnanchored).toBe(0);
     const after = await db.select().from(drafts).where(eq(drafts.id, forward!.id));
     expect(after, "the sibling's unsent forward was deleted, not unanchored").toHaveLength(1);
     expect(after[0]!.forwardOfMessageId).toBeNull();

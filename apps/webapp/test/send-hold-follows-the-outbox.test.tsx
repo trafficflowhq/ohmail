@@ -223,16 +223,25 @@ describe("the composer's hold follows the outbox", () => {
   }, 30_000);
 
   for (const known of [false, true]) it(`before the outbox is read the hold's read deletes nothing on any lane (outbox ${known ? "known: both swept, the control" : "unread"})`, async () => {
-    const { claimSendLock, sendLocksKey, SEND_LOCK_FORMAT } = await import("@ohmail/app-logic/writing/send-lock");
+    const { claimSendLock, resumeSendLock, sendLocksKey, SEND_LOCK_FORMAT } = await import("@ohmail/app-logic/writing/send-lock");
     const { sendUnsettledFromLastSession } = await import("@ohmail/app-logic/writing/mail-send");
     for (const [lane, key] of [["compose", "k-compose"], ["m-1", "k-reply"]] as const) {
       claimSendLock({ v: SEND_LOCK_FORMAT, lane, key, at: Date.now(), draftId: null, fp: `fp-${lane}`, session: "s-1", ...(lane === "compose" ? { bfp: "bfp-1" } : {}) } as never, () => false, null);
     }
-    const aged = (JSON.parse(window.localStorage.getItem(sendLocksKey(null)) ?? "[]") as Array<{ at: number }>).map((r) => ({ ...r, at: r.at - 8 * DAY }));
+    const lanes = () => (JSON.parse(window.localStorage.getItem(sendLocksKey(null)) ?? "[]") as Array<{ lane: string }>)
+      .map((r) => r.lane);
+    const aged = (JSON.parse(window.localStorage.getItem(sendLocksKey(null)) ?? "[]") as Array<{ at: number }>)
+      .map((r) => ({ ...r, at: r.at - 8 * DAY }));
     window.localStorage.setItem(sendLocksKey(null), JSON.stringify(aged));
-    const held = sendUnsettledFromLastSession("compose", { fp: "bfp-1", session: "s-1" }, new Set(), false, null, { settled: () => known, owed: () => !known });
-    const lanes = (JSON.parse(window.localStorage.getItem(sendLocksKey(null)) ?? "[]") as Array<{ lane: string }>).map((r) => r.lane);
-    expect({ held, lanes }).toEqual(known ? { held: false, lanes: [] } : { held: true, lanes: ["compose", "m-1"] });
+    const standing = { settled: () => known, owed: () => !known };
+    const held = sendUnsettledFromLastSession("compose", { fp: "bfp-1", session: "s-1" }, new Set(), false, null, standing);
+    expect({ held, lanes: lanes() }).toEqual({ held: !known, lanes: ["compose", "m-1"] });
+
+    // A new press sweeps expired and settled rows. Reading the hold leaves them available to the late-result collector.
+    expect(resumeSendLock("m-2", {
+      fp: "fp-new", subjects: [], draftId: null, session: "s-2",
+    }, Date.now(), standing.owed, null)).toBeNull();
+    expect(lanes()).toEqual(known ? [] : ["compose", "m-1"]);
   });
 
   it("every web discard of an unsaved change goes through the one door", async () => {
