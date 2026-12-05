@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct, CalendarSettingsWire } from "@ohmail/app-logic/calendar";
+import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
+import dayDe from "../../messages/day.de.json" with { type: "json" };
 import { letter } from "../reader/support/mail.js";
 import {
   draftTimes,
@@ -799,6 +801,74 @@ it("shows the overnight end date, opens its picker and refuses equal times", asy
       event: expect.objectContaining({ end: expect.objectContaining({ value: "20261119T010000" }) }),
     }),
   );
+});
+
+it("opens a keyboard-first time list from both fields and keeps the end duration visible", async () => {
+  mountFrame("#/cal/week/2026-11-16?panel=new", world(), NONE);
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  const start = form.getByRole<HTMLInputElement>("textbox", { name: "Start time" });
+  fireEvent.click(start);
+  const picker = within(screen.getByRole("dialog", { name: "Start time" }));
+  expect(picker.getByRole("option", { name: "09:00" })).toBeTruthy();
+  fireEvent.change(start, { target: { value: "9pm" } });
+  expect(picker.getByRole("option", { name: "21:00" })).toBeTruthy();
+  expect(picker.queryByRole("option", { name: "09:00" })).toBeNull();
+  fireEvent.change(start, { target: { value: "9" } });
+  expect(picker.getByRole("option", { name: "09:00" })).toBeTruthy();
+  fireEvent.keyDown(start, { key: "ArrowDown" });
+  expect(start.value).toBe("09:15");
+  fireEvent.keyDown(start, { key: "Enter" });
+  expect(screen.queryByRole("dialog", { name: "Start time" })).toBeNull();
+  const end = form.getByRole<HTMLInputElement>("textbox", { name: "End time" });
+  fireEvent.click(end);
+  const endPicker = within(screen.getByRole("dialog", { name: "End time" }));
+  expect(endPicker.getByRole("option", { name: "10:15 · 1 h" })).toBeTruthy();
+  fireEvent.keyDown(end, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "End time" })).toBeNull();
+});
+
+it.each(["en", "de"] as const)("lists exact end times and identifies tomorrow in %s", async (locale) => {
+  const german = locale === "de";
+  mountFrame("#/cal/week/2026-12-04?panel=new&slot=1155-1215", world(), NONE, {
+    locale,
+    words: german ? { ...calendarDe, ...dayDe } : {},
+  });
+  const label = german ? calendarDe.calendar.create.to : "End time";
+  const field = await screen.findByRole<HTMLInputElement>("textbox", { name: label });
+  expect(field.value).toBe("20:15");
+  fireEvent.click(field);
+  const times = within(screen.getByRole("dialog", { name: label }));
+  const rows = times.getAllByRole("option");
+  expect(times.getByRole("option", { selected: true }).textContent).toBe(
+    field.value + (german ? " · 1 Std." : " · 1 h"),
+  );
+  expect(rows).toHaveLength(95);
+  const expected = german
+    ? [
+        "19:30 · 15 Min.",
+        "19:45 · 30 Min.",
+        "20:00 · 45 Min.",
+        "20:15 · 1 Std.",
+        "20:30 · 1 Std. 15 Min.",
+        "20:45 · 1 Std. 30 Min.",
+      ]
+    : [
+        "19:30 · 15 min",
+        "19:45 · 30 min",
+        "20:00 · 45 min",
+        "20:15 · 1 h",
+        "20:30 · 1 h 15 min",
+        "20:45 · 1 h 30 min",
+      ];
+  expect(rows.slice(0, 6)).toEqual(expected.map((name) => times.getByRole("option", { name })));
+  const midnight = times.getByRole("option", {
+    name: german ? "00:00 · nächster Tag · 4 Std. 45 Min." : "00:00 · next day · 4 h 45 min",
+  });
+  fireEvent.click(midnight);
+  expect(
+    screen.getByRole("button", { name: german ? calendarDe.calendar.create.endDate : "End date" })
+      .textContent,
+  ).toContain("5");
 });
 
 it.each([

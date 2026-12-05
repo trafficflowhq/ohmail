@@ -171,6 +171,10 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "bounded_bytes",
     why: "three sites: the BODY fetch, the withheld retry and its structure-free last resort, over the already-capped `take`; all count arriving bytes against IMAP_BODY_OVERRUN_FACTOR per message and against the batch's declared total, because every byte ceiling above it trusts a number the server chose. The BODYSTRUCTURE beside the source is server-sized like the ENVELOPE: the read clock bounds it while imapflow parses, and structureOf keeps at most MAX_STRUCTURE_NODES nodes",
   },
+  "fetchSlim|fetch": {
+    how: "bounded_bytes",
+    why: "header and BODYSTRUCTURE metadata is limited to the sized new-message batch, and each selected non-file section is fetched only for that bounded UID set under the pass deadline",
+  },
   "fetchUnsized|fetch": {
     how: "bounded_bytes",
     why: "three sites, one UID each, for messages the server stated no RFC822.SIZE for: every row is capped at the MIME ceiling (messageOverrunCeiling) and every row of a command, another UID's included, counts against UNSIZED_COMMAND_CEILING, which retires the connection; the next UID is asked only while the bytes that arrived leave pass budget, so a pass overshoots by at most one capped message",
@@ -181,7 +185,7 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   },
   "arrivalDatesFor|fetch": {
     how: "bounded_by_input",
-    why: "chunked over `misses`, a subset of the UID list `enumerateUids` already bounded",
+    why: "the combined date, size and envelope listing is chunked over enumerated candidates or one bounded cold UID window; boundedCollect checks row count and the clock, and any partial-date retry stays inside that chunk",
   },
   "readArrivals|fetch": {
     how: "bounded_read",
@@ -313,6 +317,7 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   "uidsHeld|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "messageIdsGone|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "findLetters|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
+  "letterProof|fetchOne": { how: "single_message", why: "one candidate UID's BODYSTRUCTURE, fetched under the existing findLetters candidate and read-clock bounds" },
   "sourceFingerprintOf|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "setFlags|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "watch|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },

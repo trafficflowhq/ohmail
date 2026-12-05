@@ -166,7 +166,9 @@ const TIME_VALUE: Readonly<Record<CalendarTime["kind"], RegExp>> = {
   zoned: /^\d{8}T\d{6}$/,
   floating: /^\d{8}T\d{6}$/,
 };
-const ZONE_NAME = /^[A-Za-z0-9_+\-/]+$/;
+/* IANA names use slashes, while Exchange invitations use Windows names such as
+ * "W. Europe Standard Time" and "Pacific Standard Time (Mexico)". */
+const ZONE_NAME = /^[A-Za-z0-9_+./() -]+$/;
 
 function timeOf(v: unknown): CalendarTime | null {
   if (!isObject(v) || typeof v.kind !== "string" || !Object.hasOwn(TIME_VALUE, v.kind)) return null;

@@ -40,6 +40,18 @@ const SCREENER_FILING_PROVENANCE = "screener_filing_advice";
 /** Exhausted retries for this message. An explicit purchase can replace this inert row. */
 export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
+/** A filing verdict supplies evidence only for the letter on which it was bought. */
+export function hasQuarantinePattern(): SQL {
+  return sql`coalesce((
+    select rd.destination = 'ohmail/Quarantine' and rd.sender_reason in ('impersonation', 'campaign')
+      from ${routingDecisions} rd
+     where rd.account_id = ${messages.accountId} and rd.message_id = ${messages.id}
+       and rd.input_provenance in (${SCREENER_SUGGESTION_PROVENANCE}, ${SCREENER_FILING_PROVENANCE})
+       and rd.status = ${SCREENER_SUGGESTION_STATUS}
+     order by rd.created_at desc, rd.id desc limit 1
+  ), false)`;
+}
+
 const SCREENER_RETRY = "screener_suggestion_retry";
 const RETRY_STATES = ["retry_due", "retry_once", "retry_twice"] as const;
 

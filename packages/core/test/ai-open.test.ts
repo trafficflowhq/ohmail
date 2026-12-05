@@ -81,6 +81,12 @@ describe("the screening question — the Ohbox bar raised in a report", () => {
     expect(SCREENING_PREFIX).not.toMatch(/service mail they personally have to\s*\n?\s*act on/);
   });
 
+  it("treats unavailable auth and a display-name/domain mismatch as neutral", () => {
+    expect(SCREENING_PREFIX).toMatch(/unavailable or unknown authentication result is neutral/i);
+    expect(SCREENING_PREFIX).toMatch(/display name that differs from the sending domain is normal/i);
+    expect(SCREENING_PREFIX).toMatch(/known brand or this person's own[\s\S]*authentication check fails/i);
+  });
+
   it("names Reads as where automated notifications go, including the urgent-sounding ones", () => {
     // Without a stated home, "not INBOX" has five candidates and the model picks by tone.
     expect(SCREENING_PREFIX).toMatch(/ohmail\/News:[\s\S]*automated notification/);

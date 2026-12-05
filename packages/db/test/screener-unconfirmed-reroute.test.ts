@@ -5,7 +5,8 @@ import { makeTestDb } from "../src/testing.js";
 import { carryDialect } from "../src/dialect/index.js";
 import type { Tx } from "../src/change-log.js";
 import { AccountErasedError } from "../src/erasure-fence.js";
-import { accounts, auditLog, changeLog, contacts, folderState, learningSignals, mailboxes, messages, rules } from "../src/schema.js";
+import { SCREENER_LEARNED_SUGGESTION_STATUS, SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS } from "../src/screener-suggestion.js";
+import { accounts, auditLog, changeLog, contacts, folderState, learningSignals, mailboxes, messages, routingDecisions, rules } from "../src/schema.js";
 import { applyScreenerDecision, rerouteAdvisedLetter, rerouteUnconfirmedHeld, SCREENER_FOLDER } from "../src/screener-apply.js";
 
 /**
@@ -32,11 +33,11 @@ async function world() {
     return { accountId, mailboxId: mb!.id };
   };
   const own = await newAccount();
-  /** One held letter of `from`, checked clean, its provider's verdict as given. */
+  /** One held letter of `from`, with a checked impersonation signal and its provider's verdict as given. */
   const letter = async (from: string, authVerdict: string | null, at = own): Promise<string> => {
     const [m] = await db.insert(messages).values({
       accountId: at.accountId, mailboxId: at.mailboxId, bodyHash: "h", dedupKey: `unc:${randomUUID()}`,
-      subject: "Your receipt", fromAddress: from, authVerdict, senderCheck: "none",
+      subject: "Your receipt", fromAddress: from, authVerdict, senderCheck: "impersonation",
       nativeLocator: { folder: SCREENER_FOLDER, ref: `1:${Math.floor(Math.random() * 1e6)}` },
     }).returning();
     await db.insert(folderState).values({
@@ -66,7 +67,7 @@ async function world() {
 }
 
 describe("a pass's deny on a letter its provider did not confirm", () => {
-  it("files only the unconfirmed letters, NULL included, and writes nothing standing", async () => {
+  it("files only unconfirmed letters with their own evidence, NULL included, and writes nothing standing", async () => {
     const w = await world();
     const genuine = await w.letter(SENDER, "pass");
     const unconfirmed = [
@@ -82,6 +83,26 @@ describe("a pass's deny on a letter its provider did not confirm", () => {
     expect(await w.ofAccount.rules(), "a rule was written").toEqual([]);
     expect(await w.ofAccount.contacts(), "a contact was written").toEqual([]);
     expect(await w.ofAccount.signals(), "a learning signal was written").toEqual([]);
+  });
+
+  it("uses only the current filing evidence on each letter of a mixed bag", async () => {
+    const w = await world();
+    const campaign = await w.letter(SENDER, null);
+    const cleared = await w.letter(SENDER, "unavailable");
+    const learned = await w.letter(SENDER, null);
+    const failed = await w.letter(SENDER, "fail");
+    await w.db.update(messages).set({ senderCheck: "none" }).where(eq(messages.accountId, w.own.accountId));
+    const verdict = (messageId: string, senderReason: string, status = SCREENER_SUGGESTION_STATUS, days = 0) => ({
+      accountId: w.own.accountId, messageId, senderReason, status, destination: SPAM, confidence: 0.95,
+      inputProvenance: SCREENER_SUGGESTION_PROVENANCE, createdAt: new Date(NOW.getTime() + days * 86_400_000),
+    });
+    await w.db.insert(routingDecisions).values([
+      verdict(campaign, "campaign"), verdict(cleared, "impersonation"), verdict(cleared, "none", SCREENER_SUGGESTION_STATUS, 1),
+      verdict(learned, "impersonation", SCREENER_LEARNED_SUGGESTION_STATUS),
+    ]);
+    await w.file();
+    expect(await w.ofAccount.moves()).toEqual([campaign, failed].sort());
+    for (const id of [cleared, learned]) expect(await w.desiredOf(id)).toBe(SCREENER_FOLDER);
   });
 
   it("never moves a letter the person put back, and reads no other account's letters", async () => {
@@ -169,6 +190,7 @@ describe("a pass's deny on a letter its provider did not confirm", () => {
     const w = await world();
     const genuine = await w.letter(SENDER, "pass");
     const forged = await w.letter(SENDER, "unavailable");
+    await w.db.update(messages).set({ senderCheck: "none" }).where(eq(messages.accountId, w.own.accountId));
     const r = await w.inTx((tx) => applyScreenerDecision(tx, {
       accountId: w.own.accountId, scope: "sender", address: SENDER, appliedFolder: SPAM, decision: "no",
       triggeringActionId: `screener:${forged}`, now: NOW, overExisting: "converge", decidedBy: "person",

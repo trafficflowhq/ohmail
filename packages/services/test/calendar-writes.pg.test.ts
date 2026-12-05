@@ -1,3 +1,5 @@
+import { DEFAULT_LIMITS, readCalendar, storedTimeOf } from "@ohmail/cal-core";
+import { changedTeamsRequest } from "../../cal-core/test/corpus/changed-teams.js";
 import { availabilityOf } from "../src/calendar/availability.js";
 import { randomUUID } from "node:crypto";
 import { dbFor } from "../src/context.js";
@@ -921,6 +923,33 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(await rowsOf(w.accountId)).toMatchObject([{ op: "create", eventId, payload: { act: { event: { invitees: [] } } } }]);
     expect(await db.select().from(calAttendees).where(eq(calAttendees.eventId, eventId))).toEqual([]);
     const wrongStart = { ...body, event: { ...body.event, start: { kind: "instant", value: "20261201T103000Z" } } };
+    expect(await refusal(recordCalendarWrite(ctx(w.accountId), "different-time", wrongStart))).toBe("409 calendar_read_only");
+  });
+
+  it.each(["google", "microsoft", "caldav"])("files a changed Teams request once at the invited time on %s", async (provider) => {
+    const w = await world({ provider });
+    const mailbox = await mailboxAt(db, w.accountId);
+    const read = readCalendar(changedTeamsRequest.lines.join("\r\n"), DEFAULT_LIMITS);
+    if (!read.ok) throw new Error("Unreadable Teams fixture");
+    const event = read.calendar.events[0]!;
+    const start = storedTimeOf(event.start!);
+    const end = storedTimeOf(event.end!);
+    const messageId = await invitationLetter(db, w.accountId, mailbox, {
+      uid: event.uid!, sequence: event.sequence!, startRaw: start.value, startsAt: new Date("2026-12-11T10:00:00Z"),
+    });
+    const [invitation] = await db.select().from(messageInvitations).where(eq(messageInvitations.messageId, messageId));
+    const eventId = invitationCalendarId(invitation!);
+    const body = { kind: "calendar_event_create", eventId, calendarId: w.calendarId, invitationMessageId: messageId,
+      event: { ...FIELDS, title: event.summary, start, end, alarms: [] } };
+    expect(await refusal(recordCalendarWrite(ctx(w.accountId), "unanswered", body))).toBe("409 calendar_read_only");
+    await db.update(messageInvitations).set({ answer: "accepted" }).where(eq(messageInvitations.messageId, messageId));
+    const first = await recordCalendarWrite(ctx(w.accountId), "save-invitation", body);
+    const again = await recordCalendarWrite(ctx(w.accountId), "save-invitation", body);
+    expect(again.answer.write).toEqual(first.answer.write);
+    expect(first.answer.write?.state).toBe("pending");
+    expect(await rowsOf(w.accountId)).toMatchObject([{ op: "create", eventId, payload: { act: { event: { start: { zone: "Europe/Berlin", value: "20261211T110000" }, end: { zone: "Europe/Berlin", value: "20261211T120000" }, invitees: [] } } } }]);
+    expect(await db.select().from(calAttendees).where(eq(calAttendees.eventId, eventId))).toEqual([]);
+    const wrongStart = { ...body, event: { ...body.event, start: { kind: "instant", value: "20261211T103000Z" } } };
     expect(await refusal(recordCalendarWrite(ctx(w.accountId), "different-time", wrongStart))).toBe("409 calendar_read_only");
   });
 

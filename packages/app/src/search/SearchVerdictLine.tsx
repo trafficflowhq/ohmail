@@ -14,7 +14,13 @@ export function SearchVerdictLine({ model, lines }: { model: SearchListModel; li
           warn={line.warn}
           busy={line.busy}
           said={line.said}
-          act={line.again ? { label: t("saidAgain"), quiet: !line.warn, onPress: model.retry } : undefined}
+          act={
+            line.again
+              ? { label: t("saidAgain"), quiet: !line.warn, onPress: model.retry }
+              : line.further
+                ? { label: t("saidBoundedFurther"), quiet: true, onPress: model.nearEnd }
+                : undefined
+          }
         >
           {line.say}
         </ListLine>

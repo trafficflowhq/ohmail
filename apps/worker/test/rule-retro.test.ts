@@ -12,6 +12,7 @@ import {
 import { carryDialect } from "@trafficflow/db/dialect";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
 import { clearOrganizerStandDown, clearOwedRetroFences } from "../src/mailboxes.js";
+import { dbFor, ScreenerService, type Db as ServicesDb } from "@trafficflow/services";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import {
   planChange, commitChange, UNMETERED_STORAGE_CAP, type Change,
@@ -1655,12 +1656,13 @@ describe("the act's own walk never files a sensitive letter", () => {
   /** A one-time code from `from` in `folder`, as the detector stores it. */
   const code = async (w: World, from: string, folder: string) => {
     const id = await seedMessage(w, { from, folder });
-    await w.db.update(messages).set({ sensitivityCategory: "otp" }).where(eq(messages.id, id));
+    await w.db.update(messages).set({ sensitivityCategory: "otp", authVerdict: "pass" }).where(eq(messages.id, id));
     return id;
   };
   /** The act's Spam decision about `from`, its rule owed a walk over past mail. */
   const actDenies = async (w: World, from: string) => {
-    await seedMessage(w, { from, folder: "ohmail/Screener" });
+    const advised = await seedMessage(w, { from, folder: "ohmail/Screener" });
+    await w.db.update(messages).set({ authVerdict: "pass" }).where(eq(messages.id, advised));
     const r = await w.db.transaction((tx) => applyScreenerDecision(carryDialect(w.db, tx), {
       accountId: w.accountId, scope: "sender", address: from, appliedFolder: "ohmail/Quarantine", decision: "no",
       triggeringActionId: `${SCREENER_ACT_TRIGGER_PREFIX}${randomUUID()}`, now: NOW, stampBaseline: false,
@@ -1668,6 +1670,31 @@ describe("the act's own walk never files a sensitive letter", () => {
     }));
     return r.createdRuleId!;
   };
+
+  it("checks a promoted Spam rule against each earlier letter and each new arrival", async () => {
+    const w = await newWorld();
+    const from = "shop@letters.example";
+    const ordinary = await seedMessage(w, { from, folder: OHBOX });
+    const failed = await seedMessage(w, { from, folder: OHBOX });
+    await w.db.update(messages).set({ authVerdict: "fail" }).where(eq(messages.id, failed));
+    expect(await actDenies(w, from)).toBeTruthy();
+    await run(w);
+    expect.soft(await desiredOf(w, ordinary)).toBe(OHBOX);
+    expect(await desiredOf(w, failed)).toBe("ohmail/Quarantine");
+    const raw = Buffer.from(`From: ${from}\r\nSubject: A question\r\n\r\nCould you help?`);
+    const arrival = await w.db.transaction(async (tx) => {
+      const repo = makeDrizzleRepo(tx as never);
+      const deps = { repo, accountId: w.accountId, mailboxId: w.mailboxId, readerMode: false };
+      const plan = await planChange({ type: "create", locator: { folder: "INBOX", ref: "1:73" }, raw }, deps);
+      expect(plan.new?.desired).toBe("ohmail/Screener");
+      return commitChange(plan, { ...deps, storageCap: UNMETERED_STORAGE_CAP });
+    });
+    const page = await new ScreenerService({}).list({
+      db: dbFor(w.db as unknown as ServicesDb, w.accountId), accountId: w.accountId,
+      userId: null, requestId: randomUUID(), now: () => new Date(),
+    });
+    expect(page.items.map((item) => item.id)).toContain(arrival.messageId);
+  });
 
   it("leaves a held code and an Ohbox code where they are", async () => {
     const w = await newWorld();

@@ -24,7 +24,7 @@ export interface InvitationWritten {
 /** `contacts.source`: who made the row. NULL (a row older than the column) reads as `person`. */
 export type ContactSource = "person" | "inferred";
 
-export interface NativeLocator { folder: string; ref: string; } // IMAP ref = `${uidvalidity}:${uid}`
+export interface NativeLocator { folder: string; ref: string; rfc822Size?: number; } // IMAP ref = `${uidvalidity}:${uid}`
 
 export type ChangeType = "create" | "move" | "flag" | "delete";
 export interface Change {
@@ -80,6 +80,12 @@ export interface Change {
    * create, or an adapter that carries none — every attachment keeps mailparser's id.
    */
   structure?: MimeStructure;
+  /** fp2 for a slim body, computed from one canonical input set by the adapter. */
+  fingerprintV2?: string;
+  /** The source was intentionally slimmed and must be stored under fp2. */
+  useFingerprintV2?: boolean;
+  /** Attachment metadata from BODYSTRUCTURE when file bytes were not fetched. */
+  attachments?: AttachmentMeta[];
 }
 
 export interface AdapterPort {
@@ -151,6 +157,7 @@ export interface StoredMessage {
   bodyHash: string;
   subject: string;
   fromAddress: string;
+  arrivedAt?: Date | null;
   /**
    * The conversation this row already belongs to, or null (mail 0026).
    *
