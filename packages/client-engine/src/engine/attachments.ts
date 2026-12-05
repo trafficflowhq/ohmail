@@ -658,6 +658,8 @@ export abstract class EngineAttachments extends EngineHydration {
   /** The working half of {@link OhmailEngine.loadInlineImages}, behind its single-flight gate. */
   protected async fetchInlineImages(messageId: string, contentIds: readonly string[], retry: ReadonlySet<string>): Promise<void> {
     await this.loadAttachments(messageId);
+    // Closing the letter clears its request. A late list can still answer, but it must not start fetching pictures.
+    if (!this.inlineImageAsks.has(messageId)) return;
     const held = this.attachmentLists.get(messageId);
     if (held?.state !== "ready") return;
 

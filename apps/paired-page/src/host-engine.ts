@@ -61,6 +61,7 @@ export function createHostClientEngine(bearer: BearerManager, opts: HostClientEn
       ...(opts.onUnkept ? { onUnkept: opts.onUnkept } : {}),
     }),
     storePolicy: DESKTOP_WINDOW,
+    inlineImageUrls: "object",
     outboxTransportIsUnreachable: true,
     // A desktop host without the Cancel route, said once per send.
     onWithdrawUnsupported: () =>
