@@ -52,7 +52,7 @@ import {
 import { durableRemove, durableSet, onLocalStorageChanged } from "../storage/durable.js";
 import { retiredSignOutStorageHeld } from "../storage/storage-owner.js";
 import {
-  allSendLocks, attachSendLockDraft, claimSendLock, holdOf, markSendLockUnverified, recordForEndedSend,
+  allSendLocks, attachSendLockDraft, claimSendLock, expireSendLock, holdOf, markSendLockUnverified, recordForEndedSend,
   releaseSendLock, resumeSendLock, SEND_LOCK_FORMAT, SEND_LOCK_TTL_MS, sendFingerprint, sendIdentity, sendSubject,
   sendSubjects, unverifiedSendIntents, writeBeforeOutbox, type Hold, type SendIntent, type SendLockOwed,
 } from "./send-lock.js";
@@ -2822,6 +2822,8 @@ export function useMailSend(
          consulted: it is a diagnostic (`attachSendLockDraft`) that can name the row the
          ADAPTER made for a press carrying none, which this surface never adopted. */
       true);
+      // Once the replay has cleared the dock, its expired claim can go. Other lanes may still be owed.
+      if (recordHeld === undefined) expireSendLock(res.key, sendLockOwed(engine), owner.current);
       return;
     }
     if (res.error?.code === "send_unverified") {

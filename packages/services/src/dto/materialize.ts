@@ -5,7 +5,7 @@ import {
   senderDomainOf, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
-import { readProfileApplied, subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
+import { profileRuleByOhmail, readProfileApplied, subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
 import { reasonDetail, suggestionAdvice } from "../screener-advice.js";
 import {
   accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind,
@@ -1162,6 +1162,7 @@ function profileRuleToDTO(mailboxId: string, at: number, e: unknown, asOf: strin
   const term = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
   // The rule's own age where the organizer published it; the read's otherwise.
   const age = typeof r.updatedAt === "string" && writtenInstant(r.updatedAt) ? r.updatedAt : asOf;
+  const personDecided = typeof r.personDecidedAt === "string" && writtenInstant(r.personDecidedAt);
   return {
     // The document is written in canonical order, so the index names the same rule on every read.
     id: `profile:${mailboxId}:${at}`,
@@ -1177,10 +1178,8 @@ function profileRuleToDTO(mailboxId: string, at: number, e: unknown, asOf: strin
     createdAt: age,
     updatedAt: age,
     retro: { requestedAt: null, doneAt: null, from: null },
-    // The published document carries no mark, so a holder's rule read here reads as a person's.
-    byOhmail: false,
-    // Its stamp does: a person decided it where it was made.
-    ...(typeof r.personDecidedAt === "string" && writtenInstant(r.personDecidedAt) ? { personDecided: true as const } : {}),
+    byOhmail: profileRuleByOhmail(r.destination, personDecided, r.provenance, r.byOhmail) === true,
+    ...(personDecided ? { personDecided: true as const } : {}),
   };
 }
 

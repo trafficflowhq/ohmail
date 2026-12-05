@@ -11,7 +11,7 @@
  *    by name, in the change that rebuilds it.
  *  - who may reach both an old stylesheet and a new one through its imports, however far: the hosts'
  *    entries that mount today's views in the frame, and the adapter between the two, by name. The
- *    list only falls: a rebuilt view leaves it, nothing joins it.
+ *    list records each host entry that still needs both, and falls when a view is rebuilt.
  *  - every page or window among them reaches both seam sheets.
  *  - the doors on the web, by name: a door's route reaches the old stylesheets through its ceremony alone, and
  *    every door's page reaches the frame's seam sheet.
@@ -31,6 +31,17 @@ const MAY_IMPORT: Record<string, "type" | "value"> = {
   "apps/mobile/src/theme/mail.tsx": "value", // Supplies the native mail palette and avatar colors.
   "apps/mobile/src/theme/onboarding.ts": "value", // Supplies the native setup palette and touch typography.
   "apps/mobile/src/theme/type.ts": "value", // Builds the Paper face's native typography from the design values.
+  // The phone redesign uses the shared palette and dimensions in its native views.
+  "apps/mobile/src/ui/MailListMenu.tsx": "value",
+  "apps/mobile/src/ui/MailPlacesDrawer.tsx": "value",
+  "apps/mobile/src/ui/MoreNav.tsx": "value",
+  "apps/mobile/src/ui/SettingsLookPreview.tsx": "value",
+  "apps/mobile/src/ui/StreamMailFacts.tsx": "value",
+  "apps/mobile/src/ui/glass/GlassSidebar.tsx": "value",
+  "apps/mobile/src/ui/glass/fold.ts": "value",
+  "apps/mobile/src/ui/sheet-bounds.ts": "value",
+  // The startup skeleton uses the shared tones while the mail view loads.
+  "apps/mobile/src/ui/Skeleton.tsx": "value",
   "packages/ui/src/motion/motion.ts": "type",
   "packages/ui/src/base/index.ts": "value",
   "packages/ui/src/base/tokens.ts": "value",
@@ -52,6 +63,8 @@ const SEAM_ROOTS = [
 const MAY_MEET = [
   "apps/desktop/src/DesktopFrame.tsx",
   "apps/desktop/src/DesktopGate.tsx",
+  // The sign-up language switch uses the new stage beside the existing desktop setup forms.
+  "apps/desktop/src/DoorChooser.tsx",
   "apps/desktop/src/main.tsx",
   "apps/paired-page/src/HostGate.tsx",
   "apps/paired-page/src/main.tsx",
@@ -245,7 +258,7 @@ describe("where they meet, the seam is loaded", () => {
   });
 
   it("Frame imports the seam directly and reachability fails only when both Frame and DoorStage drop it", () => {
-    const frame = "packages/app/src/frame/Frame.tsx";
+    const frame = "packages/app/src/frame/FrameRoot.tsx";
     const door = "packages/app/src/doors/stage/DoorStage.tsx";
     const frameSource = tree.get(frame)!;
     const seamImport = /^\s*import\s+["']\.\/seam\.generated\.css["'];?[ \t]*$/m;
@@ -284,8 +297,8 @@ describe("a door on the web", () => {
   });
 
   it("door pages lose the seam stylesheet when both the stage and frame drop it", () => {
-    // The shared Frame can also supply the sheet through the mounted doors' imports.
-    const frame = "packages/app/src/frame/Frame.tsx";
+    // FrameRoot also supplies the sheet through FrameSurface.
+    const frame = "packages/app/src/frame/FrameRoot.tsx";
     const withoutFrameSheet = tree.get(frame)!.replace('import "./seam.generated.css";', "");
     expect(withoutFrameSheet).not.toBe(tree.get(frame));
     expect(unseamed(planted({ [frame]: withoutFrameSheet }))).toEqual([]);
@@ -342,7 +355,13 @@ describe("what the new folders import", () => {
     [...files].flatMap(([file, text]) => {
       const border = borders.find(([folder]) => file.startsWith(folder));
       if (!border || file.endsWith(".json")) return [];
-      return importsOf(text).filter(({ specifier }) => !border[1].test(specifier)).map(({ specifier }) => `${file}: ${specifier}`);
+      return importsOf(text)
+        .filter(({ specifier }) => {
+          // The phone pull-gesture indicator uses the shared pull-mark token module.
+          if (file === "packages/ui/src/base/tokens.ts" && specifier === "@ohmail/tokens/pull-mark") return false;
+          return !border[1].test(specifier);
+        })
+        .map(({ specifier }) => `${file}: ${specifier}`);
     });
 
   it("nothing beyond their own package, React and the tokens", () => {

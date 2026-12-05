@@ -35,6 +35,11 @@ export function asAuthVerdict(raw: string | null | undefined): AuthVerdict | nul
     : null;
 }
 
+/** Authentication or an impersonation finding about this individual arrival. */
+export function automaticQuarantineAdmits(auth: AuthVerdict | null, identity: IdentityFact | null): boolean {
+  return auth === "pass" || authScreens(auth) || identity !== null;
+}
+
 export interface Rule {
   id: string;
   kind: RuleKind;
@@ -59,7 +64,7 @@ export interface Rule {
    * learning's promotion. Absent reads as not decided: the sensitivity lift's side.
    */
   personDecided?: boolean;
-  /** The automatic Screener pass promoted this sender rule. */
+  /** An automatic decision wrote this rule. */
   byOhmail?: boolean;
   enabled: boolean;
   /**
@@ -1208,7 +1213,7 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
 
   const deny = (rule: Rule): RuleDecision => {
     if (rule.byOhmail && rule.destination === "ohmail/Quarantine" && rule.id !== input.authorizedQuarantineRuleId
-      && auth !== "pass" && !authScreens(auth) && identity === null) {
+      && !automaticQuarantineAdmits(auth, identity)) {
       return { ...screened, unconfirmed: true };
     }
     return { destination: rule.destination, matchedRuleId: rule.id, source: "rule" };

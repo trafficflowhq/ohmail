@@ -14,7 +14,8 @@ import { asServiceRefusal } from "./erasure-fence.js";
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
 /** A promotion nobody pressed: the only row a graduation may write over (never a person's). */
-const promotedByNobody = (row: FoundRule): boolean => row.provenance === "promoted" && row.personDecidedAt === null;
+const promotedByNobody = (row: FoundRule): boolean =>
+  row.provenance === "promoted" && row.personDecidedAt === null && row.byOhmail !== false;
 
 // Re-exported rather than re-declared: `packages/db/src/learning-signal.ts` is now the ONE
 // definition (see its own header for why — the worker's request drain needs the write and may
@@ -110,10 +111,11 @@ export class LearningService {
         const w: RuleRowWrite = {};
         if (canonicalDestination(row.destination) !== canonicalDestination(p.destination)) w.destination = p.destination;
         if (!row.enabled) w.enabled = true;
+        if (w.destination !== undefined || w.enabled === true) w.byOhmail = true;
         // The backlog walk is asked for only where this promotion switched the rule on.
         return w.enabled === true ? { ...w, ...retro } : w;
       },
-      insert: { destination: p.destination, provenance: "promoted", enabled: true, retroRequestedAt: now },
+      insert: { destination: p.destination, provenance: "promoted", byOhmail: true, enabled: true, retroRequestedAt: now },
     });
   }
 

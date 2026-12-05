@@ -11,7 +11,7 @@ import {
 import { classifySensitivity, type SensitivityResult } from "./sensitive.js";
 import { MESSAGE_PREVIEW_LIMIT, redactAiMail } from "./ai-credential-redaction.js";
 import {
-  NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, autoReplySuppression,
+  NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, autoReplySuppression, automaticQuarantineAdmits,
   dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, screenerAdmits,
   unsubscribeHeaderState, type KnownSenders, type OhboxPolicy, type Rule,
 } from "./rules.js";
@@ -1634,7 +1634,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       if (result) {
         const patternKey = `sender:${normalized.from.address}→${result.destination}`;
         const graduated = await routing.isGraduated(accountId, patternKey, "route");
-        const autoApplied = !sensitivity.flags.no_ai && graduated && result.confidence >= AUTO_APPLY_CONFIDENCE_BAR;
+        const canFile = canonicalDestination(result.destination) !== "ohmail/Quarantine"
+          || automaticQuarantineAdmits(authVerdict, senderCheck);
+        const autoApplied = canFile && !sensitivity.flags.no_ai && graduated && result.confidence >= AUTO_APPLY_CONFIDENCE_BAR;
         if (autoApplied) desired = result.destination;
         ai = { result, patternKey, graduated, autoApplied };
       }

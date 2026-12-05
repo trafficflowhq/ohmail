@@ -364,11 +364,14 @@ async function rerouteHeldBag(
  * the letter as screened out while the mailbox keeps it at the gate.
  */
 export async function rerouteOwnHeldBag(
-  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date },
+  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date; automatic?: boolean },
 ): Promise<{ rerouted: number; lastSeq: bigint | null }> {
   const key = ruleMatchKey(input.match);
   const claims = input.kind === "domain" ? domainIs(tx, key) : senderIs(key);
-  const held = await heldRows(tx, input.accountId, and(claims, eq(folderState.lastSetBy, "us")));
+  const held = await heldRows(tx, input.accountId, and(
+    claims, eq(folderState.lastSetBy, "us"),
+    input.automatic ? and(isNull(folderState.autoFilingUndoneAt), automaticFilingAdmits(input.appliedFolder)) : undefined,
+  ));
   const moved = await rerouteHeldBag(tx, input.accountId, held, input.appliedFolder, input.now);
   return { rerouted: moved.rerouted.length, lastSeq: moved.lastSeq };
 }

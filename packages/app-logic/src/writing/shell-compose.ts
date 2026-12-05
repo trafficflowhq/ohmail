@@ -153,6 +153,7 @@ import {
   SEND_IN_FLIGHT_PHASES,
   sendKeyOf,
   sendLockOwed,
+  sendNeedsContent,
   sendPendingInDurableOutbox,
   sendPendingInOutbox,
   sentCopyNoteOf,
@@ -3189,6 +3190,16 @@ export function useShellCompose({
   const sendReply = useStableCallback((messageId: string, andDone: SendAndDonePlan | null = null) => {
     const withDone = <T extends object>(o: T): T => (andDone !== null ? { ...o, andDone } : o);
     if (messageId !== replyTo || missingReplyFiles.length > 0) return;
+    if (
+      replyMode !== "forward" &&
+      sendNeedsContent({
+        kind: "mail_send",
+        inReplyTo: messageId,
+        body: replyBody.text,
+        attachments: replyAttachments,
+      })
+    )
+      return;
     if (replyMode !== "forward" && draftReply?.preview !== undefined && draftReply.messageId === messageId)
       return;
     // A forward of a row the mirror does not hold reads the row its open resolved (`openForward`).
@@ -4778,6 +4789,7 @@ export function useShellCompose({
       setComposeForwardSaid(true);
       return;
     }
+    if (sendNeedsContent(plan.mutation)) return;
     const sigText = effectiveSignature(
       compose.sig ?? SIG_FOLLOWING,
       consent.signaturesKnown ? consent.signatures : {},

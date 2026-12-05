@@ -593,7 +593,10 @@ export class RulesService {
        in News under the rule just pressed. `manual` is what every explicit rule already is. */
     const keepProvenance = this.validKeepProvenance(patch.keepProvenance);
     const restoreProvenance = this.validRestoreProvenance(patch.restoreProvenance, keepProvenance, patch.destination !== undefined);
-    if (patch.destination !== undefined && !keepProvenance) set.provenance = "manual";
+    if (patch.destination !== undefined && !keepProvenance) {
+      set.provenance = "manual";
+      set.byOhmail = null;
+    }
     else if (restoreProvenance !== undefined) set.provenance = restoredProvenanceSql(restoreProvenance as never);
     const applyRetro = this.validApplyRetro(patch.applyRetro);
     /**

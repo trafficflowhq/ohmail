@@ -922,6 +922,7 @@ export const rules = sqliteTable("rules", {
   // Mail 0167: a Rules-page Change's re-filing, its canonical origin and press; see the pg twin. LAST.
   refileFrom: text("refile_from"),
   refileAt: integer("refile_at", { mode: "timestamp_ms" }),
+  byOhmail: integer("by_ohmail", { mode: "boolean" }),
 }, (t) => ({
   /**
    * The owed-work probe, run once per account per worker cycle. Without it that is a full scan

@@ -10,15 +10,18 @@ import {
 } from "@trafficflow/db/testing";
 import {
   PROFILE_FOUND_AUDIT_ACTION, accountSettings, accounts, auditLog, contacts, fencedAccountWrite, mailboxProfileMirror, mailboxes,
-  statePreference, tags, type LedgerTx, type Tx,
+  statePreference, tags, messages, folderState, reconcileRuleCreate, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { schema } from "@trafficflow/db/cloud";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import {
-  isMalformedProfile, makeProfileIo, parseProfileMessage, profileFingerprint, readProfilePreferences,
+  formatProfileMessage, isMalformedProfile, makeProfileDoc, makeProfileIo, parseProfileMessage, profileCopyKey, profileFingerprint,
+  readOrganizerProfile, readProfilePreferences,
   type OrganizerProfileDoc, type ParsedProfileMessage,
 } from "@trafficflow/core/adapters/organizer-profile";
-import { serializeOrganizerProfile } from "@trafficflow/core/adapters/organizer-profile-store";
+import { applyOrganizerProfile, importRefusalFor, profileOfferLocator, serializeOrganizerProfile } from "@trafficflow/core/adapters/organizer-profile-store";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+import { planChange } from "@trafficflow/core/mail";
 import { OrganizerProfileSync, syncProfileMirror } from "@ohmail/organizer/profile";
 import { memoryImapServer } from "../../../packages/core/test/adapters/_metaworld.js";
 import { makeStoreAtOldHeads, plantAccount } from "../../../packages/db/test/_store-at-old-heads.js";
@@ -105,6 +108,123 @@ describe.skipIf(!PG_UP)("a released organizer rewrites the settings copy this tr
     await atOldHeads.drop();
     await atThisTree.drop();
   }, MIGRATED_DB_TEARDOWN_BUDGET_MS);
+
+  const spam = "ohmail/Quarantine";
+  const waiting = "ohmail/Screener";
+  const sender = ["alerts", "rewrite.example"].join("@");
+  const makeDoc = (payload: Parameters<typeof makeProfileDoc>[0], updatedAt = BORN) =>
+    makeProfileDoc(payload, { updatedAt, producer: { kind: "local", version: "test" }, preferences: {} });
+
+  async function currentMailbox() {
+    const accountId = randomUUID();
+    await newDb.insert(accounts).values({ id: accountId, name: "profile transfer" });
+    const [mailbox] = await newDb.insert(mailboxes).values({
+      accountId, provider: "imap", address: [accountId, "rewrite.example"].join("@"), organizerRole: "organizer",
+    }).returning({ id: mailboxes.id });
+    return { accountId, mailboxId: mailbox!.id };
+  }
+
+  async function olderReaderOf(doc: OrganizerProfileDoc) {
+    const { accountId, mailboxId } = await plantAccount(oldSql, randomUUID());
+    const server = memoryImapServer({ prefix: "INBOX.", folders: ["INBOX.ohmail", META] });
+    await server.append(META, formatProfileMessage(doc, { installId: THIS }));
+    const oldIo = () => released.makeProfileIo(server, toServerPath, { installId: RELEASED, mailboxId });
+    let now = BORN.getTime();
+    const organizer = new released.OrganizerProfileSync({
+      db: oldDb, accountId, mailboxId, flushIntervalMs: INTERVAL_MS, now: () => new Date(now),
+      adapter: { profileIo: oldIo },
+      self: { installId: RELEASED, kind: "local" }, producerVersion: "1.0.11",
+    });
+    const tick = async () => {
+      now += INTERVAL_MS + 60_000;
+      await organizer.onOrganize();
+    };
+    await tick();
+    const found = await released.readOrganizerProfile(oldIo());
+    expect(found.state).toBe("found");
+    expect(found.doc).toBeTruthy();
+    const question = await released.latestProfileFoundMarker(oldDb, accountId, mailboxId);
+    expect(question).toMatchObject({ state: "found", heldForImport: true, fingerprint: expect.any(String) });
+    return { accountId, mailboxId, server, doc: found.doc, key: question!.fingerprint!, tick };
+  }
+
+  it("keeps a Rules-page Spam decision after a released organizer republishes it", async () => {
+    const writer = await currentMailbox();
+    await fencedAccountWrite(newDb, { accountId: writer.accountId }, (tx) => reconcileRuleCreate(tx, {
+      accountId: writer.accountId, now: BORN,
+      create: { op: "create", key: { kind: "sender", match: sender, subjectContains: null, bodyContains: null },
+        destination: spam, enabled: true, applyRetro: false },
+    }));
+    const payload = await serializeOrganizerProfile(newDb, writer.accountId, writer.mailboxId);
+    expect(payload.rules[0]).toMatchObject({ provenance: "manual", byOhmail: false });
+    expect(payload.rules[0]?.personDecidedAt).toBeUndefined();
+    const older = await olderReaderOf(makeDoc(payload));
+    await released.fencedAccountWrite(oldDb, { accountId: older.accountId }, (tx) => released.applyOrganizerProfile(tx, {
+      accountId: older.accountId, mailboxId: older.mailboxId, doc: older.doc, fingerprint: older.key, now: BORN,
+    }));
+    const republished = await released.serializeOrganizerProfile(oldDb, older.accountId, older.mailboxId) as typeof payload;
+    expect(republished.rules[0]).toMatchObject({ provenance: "manual", destination: spam });
+    expect(republished.rules[0]?.byOhmail).toBeUndefined();
+    expect(republished.rules[0]?.personDecidedAt).toBeUndefined();
+    await older.tick();
+    await older.tick();
+    await older.tick();
+    const receiver = await currentMailbox();
+    const io = makeProfileIo(older.server, toServerPath, { installId: "receiving-install", mailboxId: receiver.mailboxId });
+    const read = await readOrganizerProfile(io);
+    if (read.state !== "found") throw new Error("The republished profile was not found.");
+    expect(read.installId).toBe(RELEASED);
+    expect(read.doc.rules[0]?.byOhmail).toBeUndefined();
+
+    const [held] = await newDb.insert(messages).values({
+      ...receiver, bodyHash: randomUUID(), dedupKey: randomUUID(), subject: "Appointment",
+      fromAddress: sender, nativeLocator: { folder: waiting, ref: "1:2" },
+    }).returning({ id: messages.id });
+    await newDb.insert(folderState).values({
+      accountId: receiver.accountId, messageId: held!.id, desiredFolder: waiting, observedFolder: waiting,
+      lastSetBy: "us", reconcileStatus: "reconciled",
+    });
+    await fencedAccountWrite(newDb, receiver, (tx) => applyOrganizerProfile(tx as LedgerTx, {
+      ...receiver, doc: read.doc, fingerprint: profileFingerprint(read.doc), now: BORN,
+    }));
+    const [placement] = await newDb.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.messageId, held!.id));
+    expect.soft(placement?.folder).toBe(spam);
+    const arrival = await planChange({
+      type: "create", locator: { folder: "INBOX", ref: "1:3" },
+      raw: Buffer.from(`From: ${sender}\r\nSubject: A question\r\n\r\nCan we talk tomorrow?`),
+    }, { ...receiver, repo: makeDrizzleRepo(newDb as never), readerMode: false });
+    expect(arrival.new?.authVerdict).toBe("unavailable");
+    expect(arrival.new?.desired).toBe(spam);
+  });
+
+  it.each([true, false])("accepts a released organizer's saved import offer for a rule marked %s", async (byOhmail) => {
+    const doc = makeDoc({
+      screener: [], rules: [{ kind: "sender", match: sender, destination: spam, enabled: true, priority: 0,
+        provenance: byOhmail ? "promoted" : "manual", byOhmail }],
+      notifyRules: [], awayResponder: null, tagNames: [], signature: null,
+    });
+    const older = await olderReaderOf(doc);
+    const io = makeProfileIo(older.server, toServerPath, { installId: RELEASED, mailboxId: older.mailboxId });
+    const fresh = await readOrganizerProfile(io);
+    if (fresh.state !== "found") throw new Error("The offered profile was not found.");
+    expect(fresh.doc.rules[0]?.byOhmail).toBe(byOhmail);
+    expect(importRefusalFor(fresh, older.key)).toBeNull();
+    expect(profileCopyKey(fresh.doc, THIS)).not.toBe(older.key);
+    const changed = { ...fresh.doc, rules: fresh.doc.rules.map((rule) => ({ ...rule, byOhmail: !byOhmail })) };
+    expect(importRefusalFor({ ...fresh, doc: changed }, older.key)).toBe("changed");
+
+    // A newer copy can be beside the one the released organizer offered.
+    const later = makeDoc({ ...doc, tagNames: ["Later"] }, new Date(BORN.getTime() + INTERVAL_MS));
+    await older.server.append(META, formatProfileMessage(later, { installId: RELEASED }));
+    const retain = profileOfferLocator({
+      mailboxId: older.mailboxId, state: "found", heldForImport: true, installId: THIS,
+      updatedAt: doc.updatedAt, fingerprint: profileCopyKey(fresh.doc, THIS),
+    }, older.key);
+    expect(retain?.fingerprint).toBe(older.key);
+    const offered = await readOrganizerProfile(io, { retain });
+    expect(offered).toMatchObject({ state: "found", installId: THIS, doc: { updatedAt: doc.updatedAt } });
+  });
 
   /**
    * One walk of one mailbox between the two installs; `states` is whether the person states anything,
