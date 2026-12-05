@@ -36,9 +36,16 @@ function LearnedCard({
             const topic = t(`learning.topics.${lesson.topic}`);
             const previous = lesson.previous ?? lesson.suggested;
             const chosen = t(`learning.places.${lesson.chosen}`);
-            const label = previous
-              ? t("learning.moved", { topic, from: t(`learning.places.${previous}`), to: chosen })
-              : t("learning.chosen", { topic, to: chosen });
+            const label = lesson.sender
+              ? previous
+                ? t("learning.specificMoved", {
+                    sender: lesson.sender,
+                    topic,
+                    from: t(`learning.places.${previous}`),
+                    to: chosen,
+                  })
+                : t("learning.specificChosen", { sender: lesson.sender, topic, to: chosen })
+              : t("learning.retired");
             return (
               <SettingLine key={lesson.id} label={label}>
                 <Button kind="quiet" size="s" disabled={busy} onPress={() => forget(lesson.id)}>

@@ -333,6 +333,7 @@
     "toastReleasedAddress": "{dest} — {count} zurückgehaltene Nachrichten von {sender} freigegeben. Der Absender ist hier ab jetzt zugelassen; die Regel für {domain} sortiert alle anderen dort weiterhin aus.",
     "toastNotSpamOhbox": "Kein Spam — in die Ohbox einsortiert. {sender} ist jetzt zugelassen.",
     "toastNotSpamOhboxAddress": "Kein Spam — in die Ohbox einsortiert. {sender} ist ab jetzt zugelassen; die Regel für {domain} sortiert alle anderen dort weiterhin aus.",
+    "toastNotSpamPlace": "Kein Spam — in {dest} einsortiert.",
     "toastNotSpamWaiting": "Kein Spam — {sender} steht wieder unter „Wartend“.",
     "toastAskAgain": "Noch einmal fragen — {sender} steht wieder unter „Wartend“.",
     "toastDeleted": "Gelöscht — {sender}.",

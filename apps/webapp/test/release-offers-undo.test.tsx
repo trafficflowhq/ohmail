@@ -238,3 +238,26 @@ describe("Not spam, back to Waiting", () => {
     expect(s.folder()).toBe("ohmail/Screener");
   });
 });
+
+describe("filing Spam directly", () => {
+  it.each([
+    [copy.pileReads, "ohmail/News"],
+    [copy.pileReceipts, "ohmail/Receipts"],
+  ] as const)("creates the %s rule for this sender and undoes both changes", async (label, destination) => {
+    const s = await mount(message("m4", SPAMMER, SPAM), rule("elsewhere", OWN, SCREENED), copy.segSpam);
+    await s.press(label);
+    const create = { method: "POST", path: "/api/rules", body: {
+      kind: "sender", match: SPAMMER, destination, applyRetro: false, screenerMessageId: "m4",
+      release: release("m4", SPAM, destination),
+    } };
+    expect(s.rules()).toEqual([create]);
+    expect(s.moves()).toEqual([]);
+    expect(s.row()).toBeNull();
+    await s.undo();
+    await windowCloses();
+    expect(s.rules()).toEqual([create, { method: "DELETE", path: "/api/rules/r-new",
+      body: { release: release("m4", destination, SPAM) },
+    }]);
+    expect(s.row()).not.toBeNull();
+  });
+});

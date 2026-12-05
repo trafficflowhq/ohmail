@@ -1,4 +1,5 @@
 import { matchingScreenerTopics } from "./screener-topics.js";
+import { createHash } from "node:crypto";
 
 /** A bounded, mailbox-local history. References are minted by ohmail and stay on this host. */
 export interface ScreenerLesson {
@@ -13,6 +14,14 @@ export interface ScreenerLesson {
   previous: string | null;
   chosen: string;
   topic: string;
+  /** Hashed sender identity. Legacy lessons omit this and are never used as learned context. */
+  senderKey?: string;
+  /** Hashed sender domain. Kept beside the sender identity for safe repeated-domain evidence. */
+  domainKey?: string;
+  /** Authentication outcome recorded with the choice. */
+  authVerdict?: string | null;
+  /** Display name is safe to show in settings when the sender supplied one. */
+  senderName?: string | null;
 }
 
 export interface ScreenerLearningState {
@@ -32,6 +41,16 @@ export interface ScreenerLearningState {
 
 export const SCREENER_LESSON_LIFETIME_MS = 30 * 86_400_000;
 export const SCREENER_LESSON_LIMIT = 32;
+export const SCREENER_LESSON_GENERALIZATION_MIN = 3;
+
+export function screenerIdentityKey(value: string): string {
+  return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
+}
+
+export function screenerDomainOf(address: string): string {
+  const at = address.lastIndexOf("@");
+  return at >= 0 ? address.slice(at + 1).trim().toLowerCase() : "";
+}
 
 /** Keep independently recognizable lessons. Rebuild ambiguous wording from the remaining history. */
 export function noteWithoutTopic(state: ScreenerLearningState, topic: string) {

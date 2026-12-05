@@ -622,7 +622,7 @@ describe("the senders kept out", () => {
     expect(asked.decided).toBeUndefined();
   });
 
-  it("Spam offers Not spam, back to the Screener or to the Ohbox", () => {
+  it("Spam offers Not spam, Ohbox, News and Receipts directly", () => {
     const back: string[] = [];
     const detection = { source: "engine", confidence: 0.98, reason: "An unsafe link", label: "Spam" };
     const row = { sender: sender("spam1", "Prize Desk", { segment: "spam", detection }), pinned: false };
@@ -630,7 +630,8 @@ describe("the senders kept out", () => {
       modelOf(asked, {
         spam: [row] as never,
         askAgain: ((s: { id: string }) => back.push(`waiting ${s.id}`)) as never,
-        notSpamToOhbox: ((r: { sender: { id: string } }) => back.push(`ohbox ${r.sender.id}`)) as never,
+        notSpamToPlace: ((r: { sender: { id: string } }, dest: string) =>
+          back.push(`${dest} ${r.sender.id}`)) as never,
       }),
       { at: "#/screener/spam" },
     );
@@ -638,7 +639,9 @@ describe("the senders kept out", () => {
     expect(within(screen.getByRole("listbox", { name: "Screener" })).getByText("Auto-detected")).toBeTruthy();
     fireEvent.click(within(panel()).getByRole("button", { name: "Screener" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Ohbox" }));
-    expect(back).toEqual(["waiting spam1", "ohbox spam1"]);
+    fireEvent.click(within(panel()).getByRole("button", { name: "News" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Receipts" }));
+    expect(back).toEqual(["waiting spam1", "ohbox spam1", "reads spam1", "receipts spam1"]);
   });
 
   it("an install that may not move this mailbox's mail draws no verb there", () => {

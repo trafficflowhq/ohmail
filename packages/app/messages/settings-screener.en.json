@@ -19,6 +19,9 @@
       "failed": "Could not load or change Screener learning.",
       "moved": "{topic}: {from} → {to}",
       "chosen": "{topic} → {to}",
+      "specificMoved": "From {sender}: {topic}: {from} → {to}",
+      "specificChosen": "From {sender}: {topic} → {to}",
+      "retired": "Older broad lesson retired",
       "topics": {
         "webinar": "Webinar invitation",
         "receipt": "Shop receipt",

@@ -47,6 +47,7 @@ export type EvaluateRulesInputKeysArePinned = Expect<
   Equal<
     keyof EvaluateRulesInput,
     "msg" | "rules" | "knownSenders" | "auth" | "ohboxPolicy" | "ownAddresses" | "identity" | "ownedUnconfirmed"
+    | "authorizedQuarantineRuleId"
   >
 >;
 
@@ -77,12 +78,17 @@ export type OwnAddressesIsRequired = Expect<
 >;
 
 /**
- * TWO-QUATER — `ownedUnconfirmed` is the one OPTIONAL field, on purpose: an arrival door's fact (the
+ * TWO-QUATER — `ownedUnconfirmed` is OPTIONAL, on purpose: an arrival door's fact (the
  * ingest and the gap catch-up's screen pass it), which a re-evaluation pass never computes, so its
  * absence must read as no hold there rather than be a value every walk has to invent.
  */
 export type OwnedUnconfirmedIsOptional = Expect<
   Equal<Extract<RequiredKeys<EvaluateRulesInput>, "ownedUnconfirmed">, never>
+>;
+
+/** The backlog walk may supply the one rule for which it checked this letter. */
+export type QuarantineAuthorizationIsOptional = Expect<
+  Equal<Pick<EvaluateRulesInput, "authorizedQuarantineRuleId">, { authorizedQuarantineRuleId?: string }>
 >;
 
 /** THREE — and so is `Rule.effect`. */

@@ -40,6 +40,18 @@ const SCREENER_FILING_PROVENANCE = "screener_filing_advice";
 /** Exhausted retries for this message. An explicit purchase can replace this inert row. */
 export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
+/** A filing verdict supplies evidence only for the letter on which it was bought. */
+export function hasQuarantinePattern(): SQL {
+  return sql`coalesce((
+    select rd.destination = 'ohmail/Quarantine' and rd.sender_reason in ('impersonation', 'campaign')
+      from ${routingDecisions} rd
+     where rd.account_id = ${messages.accountId} and rd.message_id = ${messages.id}
+       and rd.input_provenance in (${SCREENER_SUGGESTION_PROVENANCE}, ${SCREENER_FILING_PROVENANCE})
+       and rd.status = ${SCREENER_SUGGESTION_STATUS}
+     order by rd.created_at desc, rd.id desc limit 1
+  ), false)`;
+}
+
 const SCREENER_RETRY = "screener_suggestion_retry";
 const RETRY_STATES = ["retry_due", "retry_once", "retry_twice"] as const;
 
@@ -237,6 +249,8 @@ export interface StoredSenderSuggestion {
   authVerdict: string | null;
   /** The fact that capped the verdict, or `none`; NULL on a row stored before mail 0156. */
   senderReason: string | null;
+  /** True when the suggestion used mailbox learning context. */
+  personalized?: boolean;
   failed?: true;
 }
 
@@ -267,6 +281,7 @@ export async function screenerSuggestionsBySender(
   const shown = db.select({
     id: routingDecisions.id,
     messageId: routingDecisions.messageId,
+    destination: routingDecisions.destination,
     actRefusal: routingDecisions.actRefusal,
   }).from(routingDecisions).where(and(
     eq(routingDecisions.accountId, accountId),
@@ -285,7 +300,10 @@ export async function screenerSuggestionsBySender(
       else ${routingDecisions.actRefusal} end`.as("suggestion_act_refusal") : routingDecisions.actRefusal,
     authVerdict: messages.authVerdict,
     senderReason: routingDecisions.senderReason,
-    status: routingDecisions.status,
+    // The filing row is ordinary advice even when it agrees with the visible learned verdict.
+    status: forFiling ? sql<string>`case when ${shown.destination} = ${routingDecisions.destination}
+      then ${SCREENER_LEARNED_SUGGESTION_STATUS} else ${routingDecisions.status} end`.as("advice_status")
+      : routingDecisions.status,
     rank: sql<number>`row_number() over (
       partition by ${sender}
       order by case when ${routingDecisions.status} = ${SCREENER_SUGGESTION_FAILED} then 1 else 0 end,
@@ -338,6 +356,7 @@ export async function screenerSuggestionsBySender(
       actRefusal: r.actRefusal ?? null,
       authVerdict: r.authVerdict ?? null,
       senderReason: r.senderReason ?? null,
+      personalized: r.status === SCREENER_LEARNED_SUGGESTION_STATUS,
       ...(r.status === SCREENER_SUGGESTION_FAILED ? { failed: true } : {}),
     });
   }

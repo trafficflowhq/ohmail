@@ -1069,7 +1069,7 @@ export { outrankCoveringDomains } from "./address-rank.js";
 // A rule's `match` as every reader keys it — the router's and the queue SQL's key, spaces only.
 export { ruleMatchKey } from "@trafficflow/core/rule-order";
 export { PROFILE_APPLIED_MAX, PROFILE_RULES_SENT_MAX } from "./profile-bound.js";
-export { pressRuleId, pressRules, rulesShown, type RulesShown } from "./rules-shown.js";
+export { pressRuleId, pressRules, ruleForReleasedSender, rulesShown, type RulesShown } from "./rules-shown.js";
 export {
   pressGained,
   pressOutcome,

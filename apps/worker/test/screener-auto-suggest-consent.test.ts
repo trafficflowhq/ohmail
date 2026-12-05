@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { carryDialect } from "@trafficflow/db/dialect";
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { makeAnthropicClient, makeHaikuClassifier } from "@trafficflow/core";
-import { accounts, accountSettings, messages, changeScreenerLearning, updateScreenerLearning, screenerAttemptKey, UNMETERED_ACCESS, type AccessPort } from "@trafficflow/db";
+import { accounts, accountSettings, folderState, messages, readScreenerLearning, screenerLearningContext, recordScreenerChoice, changeScreenerLearning, updateScreenerLearning, screenerAttemptKey, UNMETERED_ACCESS, type AccessPort } from "@trafficflow/db";
 import { makeDeclineMemory, screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { NOW, gateInto, held, obligationsInto, world } from "./_auto-suggest-world.js";
 
@@ -109,11 +111,25 @@ it("refunds a managed background suggestion when account AI turns Off after the 
   expect(events).toEqual(["owe", "refund", "settle"]);
 });
 
-it.each([false, true])("charges learning only when it supplied context (%s)", async (learned) => {
+async function priorReceipt(scope: Awaited<ReturnType<typeof world>>, sender: string) {
+  const messageId = await held(scope, sender, 0);
+  await scope.db.update(messages).set({ subject: "Previous receipt" }).where(eq(messages.id, messageId));
+  await scope.db.update(folderState).set({ desiredFolder: "ohmail/Receipts", observedFolder: "ohmail/Receipts" })
+    .where(eq(folderState.messageId, messageId));
+  await scope.db.transaction(tx => recordScreenerChoice(carryDialect(scope.db, tx), scope, {
+    messageId, actionId: randomUUID(), decisionId: randomUUID(), chosen: "ohmail/Receipts", at: NOW,
+  }));
+}
+
+it.each(["empty", "legacy note only", "matching receipt"])("charges learning only when it supplied context (%s)", async evidence => {
   const scope = await world();
+  const learned = evidence === "matching receipt";
   await changeScreenerLearning(scope.db, scope, { kind: "notice" }, NOW);
-  if (learned) await updateScreenerLearning(scope.db, scope, state => ({ ...state, text: "Keep receipts." }));
-  const messageId = await held(scope, "held@fixture.test", 1);
+  const sender = "held@fixture.test";
+  if (learned) await priorReceipt(scope, sender);
+  if (evidence === "legacy note only") await updateScreenerLearning(scope.db, scope, state => ({ ...state, text: "Keep receipts." }));
+  const messageId = await held(scope, sender, 1);
+  await scope.db.update(messages).set({ subject: "Another receipt" }).where(eq(messages.id, messageId));
   const credits = gateInto([]);
   credits.answer({ verdict: "ok", charged: true, attempt: "2", chargedCredits: learned ? 2 : 1 });
   const ask = vi.fn(async (_input: import("@trafficflow/core").ClassifierInput) => advice);
@@ -122,15 +138,20 @@ it.each([false, true])("charges learning only when it supplied context (%s)", as
   });
   expect(result.bought).toBe(1);
   expect(credits.spends[0]?.meta).toEqual({ messageId, ...(learned ? { learning: true } : {}) });
-  expect(ask).toHaveBeenCalledWith(expect.objectContaining({ ...(learned ? { learnedWords: "Keep receipts." } : {}) }), expect.anything());
+  expect(ask).toHaveBeenCalledWith(expect.objectContaining({ ...(learned ? { learnedWords: "For similar receipt mail, the person chose ohmail/Receipts." } : {}) }), expect.anything());
   if (!learned) expect(ask.mock.calls[0]?.[0]).not.toHaveProperty("learnedWords");
 });
 
 it("buys ordinary automatic advice once when the learned prompt would exceed the budget", async () => {
   const scope = await world();
-  await updateScreenerLearning(scope.db, scope, state => ({ ...state, notice: false, text: "界".repeat(680) }));
-  const messageId = await held(scope, "long@fixture.test", 1);
-  await scope.db.update(messages).set({ subject: "界".repeat(1_750) }).where(eq(messages.id, messageId));
+  const sender = "long@fixture.test";
+  await changeScreenerLearning(scope.db, scope, { kind: "notice" }, NOW);
+  await priorReceipt(scope, sender);
+  expect(screenerLearningContext(await readScreenerLearning(scope.db, scope, NOW), {
+    fromAddress: sender, topic: "receipt",
+  }).learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
+  const messageId = await held(scope, sender, 1);
+  await scope.db.update(messages).set({ subject: "Receipt " + "界".repeat(1_789) }).where(eq(messages.id, messageId));
   const credits = gateInto([]);
   const ask = vi.fn(async (_input: import("@trafficflow/core").ClassifierInput) => advice);
   const result = await screenerAutoSuggestPass(scope.db, {

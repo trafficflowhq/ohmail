@@ -511,12 +511,15 @@ const TABLE = {
     + `16 letters; if they are right, ask your administrator to allow App Passwords, or use Sign in with ${account}`
     + " if this server offers it.",
   /* The provider's note before the press, and its two links, from the table (the web's `note_<id>`). */
+  standalonePasswordSteps: "Turn on 2-Step Verification, create an App Password and paste its 16 letters here.",
+  standalonePasswordHelp: "Can't create an App Password?",
+  standaloneAppKeyLimits: (account: string) =>
+    "You can paste the letters with or without the spaces. Some work, school and Advanced Protection "
+    + "accounts, and accounts that sign in with security keys only, cannot create App Passwords. Ask your "
+    + `administrator to allow App Passwords, or use Sign in with ${account} if this server offers it.`,
   standaloneProviderNote: (provider: string, account: string) =>
-    `${provider} signs in only with an App Password, not your ${account} password. Turn on 2-Step Verification `
-    + "first, or the App Passwords page says it is not available. Give the App Password any name, then paste its "
-    + "16 letters here, with or without the spaces. Some work, school and Advanced Protection accounts, and "
-    + "accounts that sign in with security keys only, cannot create App Passwords. Ask your administrator to allow App "
-    + "Passwords, or use Sign in with Google if this server offers it.",
+    `${provider} needs an App Password, not your ${account} password. Turn on 2-Step Verification, create an App `
+    + "Password, then paste its 16 letters here. Some work, school and Advanced Protection accounts cannot create one; ask your administrator.",
   standaloneProviderHelpLink: (account: string) => `${account} App Passwords`,
   standalonePrereqLink: "Turn on 2-Step Verification",
   standaloneNoEncryption:

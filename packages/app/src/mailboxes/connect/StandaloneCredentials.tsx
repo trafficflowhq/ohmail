@@ -9,7 +9,7 @@ import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { Outcome } from "./Lines.js";
 import { PasswordField } from "./PasswordField.js";
-import { ProviderHelp } from "./ProviderNote.js";
+import { GmailPasswordGuide, ProviderHelp } from "./ProviderNote.js";
 import { ServerFields } from "./ServerFields.js";
 
 const credentialSentences = { ordinary: "form.iAm", app: "form.iAmAppPassword" } as const;
@@ -76,6 +76,8 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
       ) : null}
       {preset?.manual === true ? (
         <StandaloneServerSettings d={d} />
+      ) : preset?.id === "gmail" ? (
+        <GmailPasswordGuide preset={preset} picker={picker} />
       ) : preset ? (
         <div className="mbx-connect-part">
           <div className="mbx-standalone-hints">

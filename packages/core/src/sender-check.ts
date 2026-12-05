@@ -928,6 +928,8 @@ export function senderFacts(s: SenderSignals): string | undefined {
     lines.push(`- the same subject arrived from ${s.campaign.count} unrelated first-time senders`);
   }
   if (s.urgency) lines.push("- the subject or preview presses for action within a deadline");
-  if (s.auth) lines.push(`- authentication of the claimed author: ${s.auth}`);
+  // `unavailable` is absence of a trusted provider statement. It must stay out of the model's
+  // evidence block so a missing stamp cannot become a spoof signal.
+  if (s.auth && s.auth !== "unavailable") lines.push(`- authentication of the claimed author: ${s.auth}`);
   return ["Facts ohmail checked — not for you to re-derive:", ...lines].join("\n");
 }
