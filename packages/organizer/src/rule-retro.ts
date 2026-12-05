@@ -484,13 +484,13 @@ export async function ruleRetroPass(
         const rules: Rule[] = await pageRepo.listRules(rule.accountId);
         const known: KnownSenders = await pageRepo.knownSenders(rule.accountId);
 
-        const byTheAct = rules.some((r) => r.id === rule.id && r.byOhmail === true);
+        const automatic = rules.some((r) => r.id === rule.id && r.byOhmail === true);
         const candidates = await selectCandidates(tx, {
           rule,
           ownAddresses: own,
           limit: batch,
           afterId,
-          byTheAct,
+          automatic,
         });
         if (deps.turn) await deps.turn();
 
@@ -513,7 +513,7 @@ export async function ruleRetroPass(
             rules,
             knownSenders: known,
             ownAddresses: ownSet,
-            authorizedQuarantineRuleId: byTheAct ? rule.id : undefined,
+            authorizedQuarantineRuleId: automatic ? rule.id : undefined,
             // The fact from the row's column, or computed when it was never checked — never the
             // rebuilt message, whose name is null (`rule-pass.ts`). A held claim stays held.
             identity: identityOfRow(c),
@@ -866,7 +866,7 @@ async function selectCandidates(
     ownAddresses: readonly string[];
     limit: number;
     afterId: string | null;
-    byTheAct: boolean;
+    automatic: boolean;
   },
 ): Promise<RetroRow[]> {
   const { rule } = opts;
@@ -1006,10 +1006,9 @@ async function selectCandidates(
       },
       SCREENING_AUTH_VERDICTS,
     )})`);
-  // 6 — THE ACT ON SUGGESTIONS' RULE LEAVES WHAT THE PERSON PUT BACK (mail 0138): it re-walks the
-  // sender's backlog, and a filing the person undid is not an automatic decision's to make again.
-  // Sensitive mail stays in place during the automatic walk. A person's release can move it.
-  if (opts.byTheAct) {
+  // An automatic rule leaves what the person put back. Sensitive mail stays in place and
+  // Spam filing requires evidence on each letter. A person's release can move held mail.
+  if (opts.automatic) {
     filters.push(isNull(folderState.autoFilingUndoneAt));
     if (!isReleaseRun(rule)) filters.push(automaticFilingAdmits(rule.destination));
   }

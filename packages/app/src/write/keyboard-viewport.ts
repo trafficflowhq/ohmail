@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useState, type RefObject } from "react";
-import { uiZoom } from "@ohmail/ui";
+import { uiZoom } from "@ohmail/ui/viewport";
 import { readingScroller } from "@ohmail/ui/mail";
 import { FrameContext } from "../frame/commands.js";
 import { NONE } from "../host/contract.js";

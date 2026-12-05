@@ -1696,6 +1696,146 @@ describe("the act's own walk never files a sensitive letter", () => {
     expect(page.items.map((item) => item.id)).toContain(arrival.messageId);
   });
 
+  const spam = "ohmail/Quarantine";
+  const waiting = "ohmail/Screener";
+  const sender = ["appointments", "letters.example"].join("@");
+  const depsOf = (w: World) => ({
+    repo: makeDrizzleRepo(w.db as never), accountId: w.accountId, mailboxId: w.mailboxId, readerMode: false,
+  });
+  const incoming = (ref: string, authentication = ""): Change => ({
+    type: "create", locator: { folder: OHBOX, ref },
+    raw: Buffer.from(`${authentication}From: Taylor <${sender}>\r\nSubject: Appointment\r\n\r\nCould we move our appointment to Thursday?`),
+  });
+
+  it.each(["current", "legacy", "replacement"] as const)("preserves per-letter Spam evidence when importing a %s profile", async (version) => {
+    const writer = await newWorld();
+    expect(await actDenies(writer, sender)).toBeTruthy();
+    expect((await planChange(incoming("1:84"), depsOf(writer))).new?.desired).toBe(waiting);
+    const { applyOrganizerProfile, serializeOrganizerProfile } =
+      await import("@trafficflow/core/adapters/organizer-profile-store");
+    const { formatProfileMessage, makeProfileDoc, parseProfileMessage, profileFingerprint } =
+      await import("@trafficflow/core/adapters/organizer-profile");
+    const payload = await serializeOrganizerProfile(writer.db as never, writer.accountId, writer.mailboxId);
+    if (version === "legacy") {
+      // The older profile format carried neither the automatic mark nor a person's stamp.
+      payload.rules = payload.rules.map(({ kind, match, destination, priority, enabled, provenance }) =>
+        ({ kind, match, destination, priority, enabled, provenance }));
+    }
+    const written = makeProfileDoc(payload, { updatedAt: NOW, producer: { kind: "local", version: "test" }, preferences: {} });
+    const parsed = parseProfileMessage(formatProfileMessage(written, { installId: randomUUID() }));
+    if (!parsed || !("doc" in parsed) || !parsed.doc) throw new Error("Profile did not round-trip.");
+    const doc = parsed.doc;
+
+    const receiver = await newWorld();
+    if (version === "legacy") {
+      // This install already imported the rule before profiles carried its provenance.
+      await receiver.db.insert(rules).values({
+        accountId: receiver.accountId, kind: "sender", match: sender, destination: spam, provenance: "promoted",
+      });
+    }
+    if (version === "replacement") {
+      const chosen = await seedMessage(receiver, { from: sender, folder: waiting });
+      const press = await receiver.db.transaction((tx) => applyScreenerDecision(carryDialect(receiver.db, tx), {
+        accountId: receiver.accountId, scope: "sender", address: sender, appliedFolder: READS, decision: "yes",
+        triggeringActionId: "screener:press:" + chosen, now: NOW, stampBaseline: false, overExisting: "converge", decidedBy: "person",
+      }));
+      expect(press.createdRuleId).toBeTruthy();
+      expect(await desiredOf(receiver, chosen)).toBe(READS);
+      expect((await depsOf(receiver).repo.listRules(receiver.accountId))[0]).toMatchObject({
+        destination: READS, personDecided: true,
+      });
+    }
+    const ordinary = await seedMessage(receiver, { from: sender, folder: waiting });
+    const failed = await seedMessage(receiver, { from: sender, folder: waiting });
+    await receiver.db.update(messages).set({ authVerdict: "fail" }).where(eq(messages.id, failed));
+    await receiver.db.transaction((tx) => applyOrganizerProfile(carryDialect(receiver.db, tx) as never, {
+      accountId: receiver.accountId, mailboxId: receiver.mailboxId, doc, fingerprint: profileFingerprint(doc), now: NOW,
+    }));
+    expect.soft(await desiredOf(receiver, ordinary)).toBe(waiting);
+    expect(await desiredOf(receiver, failed)).toBe(spam);
+    const arrival = await planChange(incoming("1:85"), depsOf(receiver));
+    expect(arrival.new?.authVerdict).toBe("unavailable");
+    expect.soft(arrival.new?.desired).toBe(waiting);
+    expect((await depsOf(receiver).repo.listRules(receiver.accountId))[0]?.byOhmail).toBe(true);
+    if (version !== "legacy") expect(doc.rules).toMatchObject([{ byOhmail: true }]);
+  });
+
+  it.each(["manual", "promoted"] as const)("keeps a person's %s Spam rule when transferring a profile", async (provenance) => {
+    const writer = await newWorld();
+    await writer.db.insert(rules).values({
+      accountId: writer.accountId, kind: "sender", match: sender, destination: spam, provenance,
+      personDecidedAt: provenance === "promoted" ? NOW : null,
+    });
+    const { applyOrganizerProfile, serializeOrganizerProfile } =
+      await import("@trafficflow/core/adapters/organizer-profile-store");
+    const { makeProfileDoc, profileFingerprint } = await import("@trafficflow/core/adapters/organizer-profile");
+    const payload = await serializeOrganizerProfile(writer.db as never, writer.accountId, writer.mailboxId);
+    const doc = makeProfileDoc(payload, { updatedAt: NOW, producer: { kind: "local", version: "test" }, preferences: {} });
+    const receiver = await newWorld();
+    const ordinary = await seedMessage(receiver, { from: sender, folder: waiting });
+    await receiver.db.transaction((tx) => applyOrganizerProfile(carryDialect(receiver.db, tx) as never, {
+      accountId: receiver.accountId, mailboxId: receiver.mailboxId, doc, fingerprint: profileFingerprint(doc), now: NOW,
+    }));
+    expect(await desiredOf(receiver, ordinary)).toBe(spam);
+    expect((await planChange(incoming("1:89"), depsOf(receiver))).new?.desired).toBe(spam);
+  });
+
+  async function learnSpam(w: World) {
+    const { learningService, patternKeyFor } = await import("@trafficflow/services");
+    const ctx = {
+      db: dbFor(w.db as unknown as ServicesDb, w.accountId), accountId: w.accountId, userId: null,
+      requestId: randomUUID(), now: () => NOW,
+    };
+    const pattern = { senderAddress: sender, destination: spam };
+    for (let i = 0; i < 3; i++) {
+      await learningService.record(ctx, { ...pattern, kind: "approval", label: "positive", triggeringActionId: randomUUID() });
+    }
+    const key = patternKeyFor(pattern)!;
+    expect(await learningService.isGraduated(ctx, key)).toBe(true);
+    return () => learningService.promoteOrDemote(ctx, key);
+  }
+
+  it("checks earlier letters and arrivals after individual approvals promote a Spam rule", async () => {
+    const w = await newWorld();
+    const ordinary = await seedMessage(w, { from: sender });
+    const failed = await seedMessage(w, { from: sender });
+    await w.db.update(messages).set({ authVerdict: "fail" }).where(eq(messages.id, failed));
+    const promote = await learnSpam(w);
+    await promote();
+
+    await run(w);
+    expect.soft(await desiredOf(w, ordinary)).toBe(OHBOX);
+    expect(await desiredOf(w, failed)).toBe(spam);
+    const arrival = await planChange(incoming("1:86"), depsOf(w));
+    expect(arrival.new?.authVerdict).toBe("unavailable");
+    expect.soft(arrival.new?.desired).toBe(waiting);
+    expect(await depsOf(w).repo.listRules(w.accountId)).toMatchObject([
+      { provenance: "promoted", destination: spam, byOhmail: true },
+    ]);
+  });
+
+  it("keeps a graduated Spam classification pending if authentication is unavailable", async () => {
+    const w = await newWorld();
+    await learnSpam(w);
+    await w.db.insert(contacts).values({ accountId: w.accountId, address: sender, source: "person" });
+    const deps = depsOf(w);
+    expect(await deps.repo.listRules(w.accountId)).toHaveLength(0);
+    const classification = {
+      ...deps, routing: deps.repo,
+      classifier: { classify: async () => ({ destination: spam, confidence: 0.95, rationale: "", spam: true }) },
+    };
+    const arrival = await planChange(incoming("1:87"), classification);
+    expect(arrival.new?.authVerdict).toBe("unavailable");
+    expect.soft(arrival.new?.desired).toBe(OHBOX);
+    expect(arrival.new?.ai).toMatchObject({ graduated: true, autoApplied: false });
+    const authserv = "mx.letters.example";
+    const trusted = await planChange(incoming("1:88",
+      `Authentication-Results: ${authserv}; dkim=pass header.d=letters.example\r\n`),
+      { ...classification, trustedAuthservIds: new Set([authserv]) });
+    expect(trusted.new?.authVerdict).toBe("pass");
+    expect(trusted.new?.desired).toBe(spam);
+  });
+
   it("leaves a held code and an Ohbox code where they are", async () => {
     const w = await newWorld();
     await actDenies(w, "deals@shop.test");

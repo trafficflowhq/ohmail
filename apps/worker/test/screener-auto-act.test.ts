@@ -1062,6 +1062,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     await settingsRow(w);
     const sender = "accounts@shop.test";
     const reset = await heldSensitive(w, sender, "password_reset", "unavailable");
+    await suggest(w, reset, SPAM, 0.95, "campaign");
     const advised = await held(w, sender);
     await later(advised);
     await suggest(w, advised, SPAM, 0.95);

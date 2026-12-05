@@ -484,6 +484,11 @@ export function releaseSendLock(
   return !kept.some((r) => mine(r) && r.v <= SEND_LOCK_FORMAT);
 }
 
+/** Forget an expired claim once its replay result has been applied. */
+export function expireSendLock(key: string, owed: SendLockOwed, owner: StorageScope): void {
+  dropSendLocks((record) => (record.key === key ? "aged" : null), owed, Date.now(), owner);
+}
+
 /** Live and owed claims, oldest first. Readers can leave expired claims for a subsequent write. */
 export function allSendLocks(
   nowMs: number,

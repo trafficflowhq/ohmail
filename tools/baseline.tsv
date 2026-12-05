@@ -1556,7 +1556,6 @@ packages/wire/src/complete.ts	prettier	1	wire
 packages/wire/src/mail.ts	prettier	1	wire
 packages/wire/src/mailboxes.ts	prettier	1	wire
 packages/wire/src/mirror.ts	prettier	1	wire
-packages/wire/src/organizing.ts	prettier	1	wire
 packages/wire/src/readings.ts	prettier	1	wire
 packages/wire/src/reasons.ts	prettier	1	wire
 packages/wire/src/records.ts	prettier	1	wire

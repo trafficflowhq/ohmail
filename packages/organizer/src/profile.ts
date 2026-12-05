@@ -21,12 +21,12 @@ import { DEFAULT_STALE_AFTER_MS, clockSkewBoundMs } from "@trafficflow/core/adap
 /* The one post-pass fact — see `flushBeforeLeaving`. `lease.ts` imports nothing from here. */
 import { leaseStoodDown, type OrganizerWriteAuthority } from "./lease.js";
 import {
-  adoptProfilePreferences, adoptableProfilePreferences, applyOrganizerProfile, importRefusalFor, readStatedPreferences,
+  adoptProfilePreferences, adoptableProfilePreferences, applyOrganizerProfile, importRefusalFor, profileOfferLocator, readStatedPreferences,
   serializeOrganizerProfile, serializeOrganizerProfileCounted,
 } from "@trafficflow/core/adapters/organizer-profile-store";
 import {
   PROFILE_FOUND_READ_MAX, PROFILE_KEPT_MAX, PROFILE_VERSION, ProfileUnavailableError, isEmptyProfilePayload, isStatedInstant, makeProfileDoc, oversizedProfileList,
-  listedProfileSeconds, localSaysWhatAFingerprintSays, namesCopy, ownCopy, payloadFingerprintOf, profileCopyKey, profileFingerprint, profileGateView, readFoundCopies, readOrganizerProfile, signatureReceipt, tidyOrganizerProfile,
+  listedProfileSeconds, localSaysWhatAFingerprintSays, namesCopy, namesProfileCopy, ownCopy, payloadFingerprintOf, profileCopyKey, profileFingerprint, profileGateView, readFoundCopies, readOrganizerProfile, signatureReceipt, tidyOrganizerProfile,
   writeOrganizerProfile,
   type FoundRead, type OrganizerProfileDoc, type OrganizerProfilePayload, type ProfileGateView, type ProfileIo, type ProfileOp,
   type ProfileReadResult, type ProfileTidyMode, type ProfileLocator, profileLocatorOf, type ProfileScreening,
@@ -797,7 +797,7 @@ export class OrganizerProfileSync {
     if (ownCopy(m.installId, Math.floor(at / 1000), deps.self.installId, await this.ownSince(), await this.owns())) return null;
     if (await profileImportWriteReleased(deps.db, { accountId: deps.accountId, mailboxId: deps.mailboxId, fingerprint: m.fingerprint })) return null;
     const read = await readOrganizerProfile(io, { retain: { installId: m.installId, second: Math.floor(at / 1000), fingerprint: m.fingerprint } });
-    if (read.state !== "found" || read.installId !== m.installId || !namesCopy(m.fingerprint, profileCopyKey(read.doc, read.installId))) return null;
+    if (read.state !== "found" || read.installId !== m.installId || !namesProfileCopy(m.fingerprint, read.doc, read.installId)) return null;
     if (localSaysWhatTheDocumentSays(local, read.doc) || onlyAWindow(read.installId, read.doc, deps.self.installId)) return null;
     return { doc: read.doc, installId: m.installId, fingerprint: profileCopyKey(read.doc, read.installId) };
   }
@@ -1396,7 +1396,7 @@ export class OrganizerProfileSync {
     const foreignRead = read.state === "found" && !(await this.isOwn(read));
     const stillAsks =
       (marker.state === "found" && read.state === "found" && marker.fingerprint !== null
-        && namesCopy(marker.fingerprint, profileCopyKey(read.doc, read.installId))
+        && namesProfileCopy(marker.fingerprint, read.doc, read.installId)
         && foreignRead && !onlyAWindow(read.installId, read.doc, deps.self.installId)
         && (local === null || !localSaysWhatTheDocumentSays(local, read.doc)))
       || (marker.state === "newer" && read.state === "newer" && read.v === marker.v);
@@ -1936,7 +1936,9 @@ export class OrganizerProfileSync {
     let read: ProfileReadResult;
     try {
       // THE DOCUMENT THE PERSON WAS SHOWN, by locator: this install's own may be newer beside it.
-      const at = this.locators.get(fingerprint) ?? [...this.locators.values()].find((l) => namesCopy(fingerprint, l.fingerprint));
+      const at = this.locators.get(fingerprint)
+        ?? [...this.locators.values()].find((l) => namesCopy(fingerprint, l.fingerprint))
+        ?? profileOfferLocator(await latestProfileFoundMarker(deps.db, deps.accountId, deps.mailboxId), fingerprint);
       read = await readOrganizerProfile(io, at === undefined ? undefined : { retain: at });
     } catch (err) {
       log("organizer_profile_import_retry", { mailboxId: deps.mailboxId, accountId: deps.accountId, err });

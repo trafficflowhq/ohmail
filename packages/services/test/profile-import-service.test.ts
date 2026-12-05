@@ -16,7 +16,8 @@ import {
 } from "@trafficflow/core/adapters/organizer-profile";
 import { effectiveMailboxSignatures } from "../src/consent-seed.js";
 import { serializeOrganizerProfile } from "@trafficflow/core/adapters/organizer-profile-store";
-import { awayScopeFitsAudience, type AwayPile } from "@trafficflow/core/mail";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+import { awayScopeFitsAudience, planChange, type AwayPile } from "@trafficflow/core/mail";
 import { PROFILE_IMPORT_MAX, profileImportService, type ProfileImportApplied } from "../src/profile-import-service.js";
 import { mailboxService } from "../src/mailbox-service.js";
 import { ServiceError } from "../src/errors.js";
@@ -1413,13 +1414,55 @@ describe("the screen-outs an import writes reach the mail this organizer held at
   const where = async (w: World, id: string) =>
     (await w.db.select().from(folderState).where(eq(folderState.messageId, id)))[0]!;
 
+  it("offers a change of Spam filing intent and applies the intent in the confirmed copy", async () => {
+    const w = await world();
+    const sender = ["appointments", "profile.example"].join("@");
+    const spam = "ohmail/Quarantine";
+    const waiting = "ohmail/Screener";
+    const profile = (byOhmail: boolean) => doc({
+      screener: [], rules: [{ kind: "sender", match: sender, destination: spam,
+        enabled: true, priority: 0, provenance: "promoted", byOhmail }],
+      notifyRules: [], awayResponder: null, tagNames: [], signature: null,
+    });
+    const automatic = profile(true);
+    const manual = profile(false);
+    const automaticKey = profileCopyKey(automatic, "someone-elses-install");
+    const arrival = (ref: string) => planChange({
+      type: "create", locator: { folder: "INBOX", ref },
+      raw: Buffer.from(`From: ${sender}\r\nSubject: Appointment\r\n\r\nCan we talk tomorrow?`),
+    }, { accountId: w.accountId, mailboxId: w.mailboxId, repo: makeDrizzleRepo(w.db as never), readerMode: false });
+
+    const ordinary = await held(w, sender);
+    await inlineApply(w.ctx, w.mailboxId, { fingerprint: automaticKey }, { read: foundReader(automatic).read });
+    expect((await where(w, ordinary)).desiredFolder).toBe(waiting);
+    const neutral = await arrival("1:4");
+    expect(neutral.new?.authVerdict).toBe("unavailable");
+    expect(neutral.new?.desired).toBe(waiting);
+
+    const manualKey = await seedHeldMarker(w, manual);
+    expect.soft(await profileImportService.candidate(w.ctx, w.mailboxId)).toMatchObject({
+      state: "found", fingerprint: manualKey,
+    });
+    await expect.soft(profileImportService.apply(w.ctx, w.mailboxId,
+      { fingerprint: automaticKey }, { read: foundReader(manual).read })).rejects.toMatchObject({ code: "profile_changed" });
+    expect.soft((await where(w, ordinary)).desiredFolder).toBe(waiting);
+
+    await inlineApply(w.ctx, w.mailboxId, { fingerprint: manualKey }, { read: foundReader(manual).read });
+    expect((await where(w, ordinary)).desiredFolder).toBe(spam);
+    expect((await arrival("1:5")).new?.desired).toBe(spam);
+    expect(await profileImportService.candidate(w.ctx, w.mailboxId)).toEqual({ state: "none" });
+  });
+
   it("files this organizer's gate filings where the screen-out says, and nothing a hand or another install placed", async () => {
     const w = await world();
     const screened: OrganizerProfilePayload = {
       ...PAYLOAD,
       rules: [
         { kind: "sender", match: "Spammer@Example.com", destination: "ohmail/Screened", priority: 0, enabled: true, provenance: "promoted" },
-        { kind: "domain", match: "junk.example", destination: "ohmail/Quarantine", priority: 0, enabled: true, provenance: "promoted" },
+        {
+          kind: "domain", match: "junk.example", destination: "ohmail/Quarantine",
+          priority: 0, enabled: true, provenance: "promoted", personDecidedAt: new Date(Date.UTC(2026, 7, 10)).toISOString(),
+        },
         { kind: "sender", match: "narrow@example.com", destination: "ohmail/Screened", priority: 0, enabled: true, provenance: "manual", subjectContains: "[promo]" },
       ],
     };

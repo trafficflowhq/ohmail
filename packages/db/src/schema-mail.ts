@@ -1071,6 +1071,8 @@ export const rules = pgTable("rules", {
    */
   refileFrom: text("refile_from"),
   refileAt: timestamp("refile_at", { withTimezone: true }),
+  // NULL leaves provenance to older Screener records.
+  byOhmail: boolean("by_ohmail"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("rules_id_account_uq").on(t.id, t.accountId),
   /**

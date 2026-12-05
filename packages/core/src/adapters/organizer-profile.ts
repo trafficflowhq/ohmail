@@ -156,6 +156,8 @@ export interface ProfileRuleEntry {
    * it receives and never clears one it holds. `PROFILE_VERSION` does not move (field-level both ways).
    */
   personDecidedAt?: string;
+  /** Whether ohmail decided this rule. Older documents omit the field. */
+  byOhmail?: boolean;
   /**
    * WHEN THE RULE LAST CHANGED — `rules.updated_at`, an ISO 8601 instant. It describes the write, not
    * the configuration, so it sits outside the canonical form and the fingerprint (as the envelope's
@@ -363,8 +365,18 @@ export interface ApplicableProfileRule {
   bodyContains: string | null;
   /** The person's stamp the document carries; `null` when it carries none or an unreadable one. */
   personDecidedAt: Date | null;
+  byOhmail: boolean | null;
   /** The rule's age the document carries; `null` when it carries none or an unreadable one. */
   updatedAt: Date | null;
+}
+
+/** Legacy Spam rules need a stamp or recorded manual provenance to file without evidence on each letter. */
+export function profileRuleByOhmail(
+  destination: string, personDecided: boolean, provenance: unknown, mark: unknown,
+): boolean | null {
+  if (personDecided) return null;
+  if (typeof mark === "boolean") return mark;
+  return destination === "ohmail/Quarantine" ? provenance !== "manual" : null;
 }
 
 const PROFILE_RULE_KINDS = new Set(["sender", "domain", "header"]);
@@ -406,11 +418,12 @@ export function applicableProfileRule(r: ProfileRuleEntry): ApplicableProfileRul
   if (hasNul(provenance)) return null;
   // A stamp that is not an instant is not a decision anybody can be held to: absent, not refused.
   const stamp = typeof r.personDecidedAt === "string" ? new Date(r.personDecidedAt) : null;
+  const personDecidedAt = stamp !== null && Number.isFinite(stamp.getTime()) ? stamp : null;
   const age = typeof r.updatedAt === "string" ? new Date(r.updatedAt) : null;
   return {
     kind: r.kind, match: r.match, destination: r.destination, priority: r.priority,
     enabled: r.enabled === true, provenance, subjectContains, bodyContains,
-    personDecidedAt: stamp !== null && Number.isFinite(stamp.getTime()) ? stamp : null,
+    personDecidedAt, byOhmail: profileRuleByOhmail(r.destination, personDecidedAt !== null, r.provenance, r.byOhmail),
     updatedAt: age !== null && Number.isFinite(age.getTime()) ? age : null,
   };
 }
@@ -487,6 +500,7 @@ export function profileGateView(doc: OrganizerProfilePayload): ProfileGateView {
       destination, effect: effectForDestination(destination), priority: a.priority,
       provenance: a.provenance as Rule["provenance"], enabled: a.enabled,
       subjectContains: a.subjectContains, bodyContains: a.bodyContains,
+      ...(a.byOhmail === true ? { byOhmail: true } : {}),
     });
   });
   // The document states no list addresses; the routing hold asks the store's own (`documentKeeps`).
@@ -575,6 +589,7 @@ function normalizeRule(r: ProfileRuleEntry): ProfileRuleEntry {
     ...(r.bodyContains === undefined || r.bodyContains === null ? {} : { bodyContains: r.bodyContains }),
     // Present only when stamped: an unstamped rule keeps the bytes it had before the key existed.
     ...(r.personDecidedAt === undefined || r.personDecidedAt === null ? {} : { personDecidedAt: r.personDecidedAt }),
+    ...(typeof r.byOhmail === "boolean" ? { byOhmail: r.byOhmail } : {}),
   };
 }
 
@@ -792,6 +807,29 @@ export function namesCopy(name: string, key: string): boolean {
   return name === key || (!name.includes("~") && name === contentKeyOf(key));
 }
 
+/**
+ * The settings a reader without the automatic mark saw. It can stand for these settings only
+ * when the remaining provenance and stamp express the same filing intent.
+ */
+function compatibleUnmarkedRules(rules: readonly ProfileRuleEntry[]): ProfileRuleEntry[] | null {
+  if (!rules.some((rule) => typeof rule.byOhmail === "boolean")) return null;
+  for (const rule of rules) {
+    const { destination, provenance, personDecidedAt, byOhmail } = rule;
+    const stamped = typeof personDecidedAt === "string" && isWrittenInstant(personDecidedAt);
+    const marked = profileRuleByOhmail(destination, stamped, provenance, byOhmail) === true;
+    const unmarked = profileRuleByOhmail(destination, stamped, provenance, undefined) === true;
+    if (marked !== unmarked) return null;
+  }
+  return rules.map(({ byOhmail, ...rule }) => rule);
+}
+
+/** A saved offer can use a released reader's key when its view approved the same filing intent. */
+export function namesProfileCopy(name: string, doc: OrganizerProfileDoc, installId: string | null): boolean {
+  if (namesCopy(name, profileCopyKey(doc, installId))) return true;
+  const rules = compatibleUnmarkedRules(doc.rules);
+  return rules !== null && namesCopy(name, profileCopyKey({ ...doc, rules }, installId));
+}
+
 /** The payload fingerprint a {@link profileCopyKey} begins with: the key itself when it records no removal. */
 export function payloadFingerprintOf(key: string): string {
   const content = contentKeyOf(key);
@@ -817,9 +855,11 @@ export function localSaysWhatAFingerprintSays(local: OrganizerProfilePayload, ke
   // A store holds no removals: what it says is the copy's payload.
   const fingerprint = payloadFingerprintOf(key);
   const v = profileFingerprintVersion(fingerprint);
-  if (profileFingerprint(local, v) === fingerprint) return true;
+  const matches = (payload: OrganizerProfilePayload) => profileFingerprint(payload, v) === fingerprint;
   const unstated = { ...local, screener: local.screener.map(({ address, name }) => (name === undefined ? { address } : { address, name })) };
-  return profileFingerprint(unstated, v) === fingerprint;
+  if (matches(local) || matches(unstated)) return true;
+  const rules = compatibleUnmarkedRules(local.rules);
+  return rules !== null && (matches({ ...local, rules }) || matches({ ...unstated, rules }));
 }
 
 /**
@@ -1292,16 +1332,21 @@ function readPayload(raw: Record<string, unknown>): OrganizerProfilePayload {
       const personDecidedAt = asString(o.personDecidedAt);
       // The same for the rule's age: anything else reads as absent, never refused.
       const updatedAt = asString(o.updatedAt);
+      const provenance = asString(o.provenance);
+      // Preserve the old fingerprint default while requiring evidence when provenance was unstated.
+      const byOhmail = typeof o.byOhmail === "boolean" ? o.byOhmail
+        : provenance === null && destination === "ohmail/Quarantine" ? true : undefined;
       rules.push({
         kind, match, destination,
         // Clamped into the one bound, so an imported rule is one every other door accepts.
         priority: typeof o.priority === "number" && Number.isFinite(o.priority)
           ? Math.min(Math.max(Math.round(o.priority), 0), RULE_PRIORITY_MAX) : 0,
         enabled: typeof o.enabled === "boolean" ? o.enabled : true,
-        provenance: asString(o.provenance) ?? "manual",
+        provenance: provenance ?? "manual",
         ...(subjectContains === null ? {} : { subjectContains }),
         ...(bodyContains === null ? {} : { bodyContains }),
         ...(personDecidedAt !== null && isWrittenInstant(personDecidedAt) ? { personDecidedAt } : {}),
+        ...(byOhmail === undefined ? {} : { byOhmail }),
         ...(updatedAt !== null && isWrittenInstant(updatedAt) ? { updatedAt } : {}),
       });
     }
@@ -2400,7 +2445,7 @@ function locatedIn(view: ProfileView, at: ProfileLocator | undefined): ProfileEn
   if (at === undefined) return null;
   return view.entries.find((e) => e.record !== null && !isMalformedProfile(e.record) && e.record.status === "ok"
     && e.shape.installId === at.installId && e.shape.dateSecond === at.second
-    && namesCopy(at.fingerprint, profileCopyKey(e.record.doc!, e.record.installId))) ?? null;
+    && namesProfileCopy(at.fingerprint, e.record.doc!, e.record.installId)) ?? null;
 }
 
 /**
