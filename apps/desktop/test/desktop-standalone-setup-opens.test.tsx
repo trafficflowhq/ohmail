@@ -572,7 +572,7 @@ describe("connecting a mailbox in desktop setup", () => {
 
   type RequestBody = { address: string; imap: Record<string, unknown>; smtp: Record<string, unknown> };
 
-  async function open(mode: "add" | "seed", refusal = false, pending?: Promise<void>) {
+  async function open(mode: "add" | "seed", refusal = false, pending?: Promise<void>, fillCredentials = true) {
     const writes: { path: string; method: string; body: RequestBody }[] = [];
     const first = { id: "mbx-first", address: "first@inbox.example" };
     const rows = mode === "add" ? [first] : [];
@@ -627,7 +627,7 @@ describe("connecting a mailbox in desktop setup", () => {
       field(copy.smtpHost, outgoing + ":465");
       field(copy.password, login);
     }
-    await fill();
+    if (fillCredentials) await fill();
     return { writes, commands: pipe.commands, asked: pipe.asked, field, fill };
   }
 
@@ -638,8 +638,23 @@ describe("connecting a mailbox in desktop setup", () => {
     await act(async () => { fireEvent.click(button()!); });
   }
 
+  async function openAfterCheckingMicrosoft(mode: "seed" | "add") {
+    const opened = await open(mode, false, undefined, false);
+    const addressField = screen.getByRole("textbox", { name: copy.address });
+    fireEvent.change(addressField, { target: { value: ["fixture", "live.ca"].join("@") } });
+    await press(en.providerPicker.microsoftShort);
+    expect(screen.getByText("Signing in with Microsoft is not set up here.")).toBeTruthy();
+    expect(screen.queryByLabelText(copy.password)).toBeNull();
+    expect(screen.queryByRole("button", { name: en.mailboxes.oauthContinue })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.test })).toBeNull();
+    expect(opened.writes).toEqual([]);
+    await press(copy.back);
+    await opened.fill();
+    return opened;
+  }
+
   it("ADD posts to the local add route and never reconfigures the install", async () => {
-    const { writes, commands, asked } = await open("add");
+    const { writes, commands, asked } = await openAfterCheckingMicrosoft("add");
     await press(copy.connect);
     expect(asked.filter((call) => call.startsWith("POST ") && call.includes("/mailboxes"))).toEqual(["POST /local/mailboxes"]);
     expect(commands).not.toContain("engine_configure");
@@ -656,7 +671,7 @@ describe("connecting a mailbox in desktop setup", () => {
   });
 
   it("SEED reconfigures the install", async () => {
-    const { commands, asked } = await open("seed");
+    const { commands, asked } = await openAfterCheckingMicrosoft("seed");
     await press(en.join.manualConnect);
     expect(commands).toContain("engine_configure");
     expect(asked).not.toContain("POST /local/mailboxes");

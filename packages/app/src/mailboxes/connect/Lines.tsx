@@ -97,7 +97,11 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
 export function Acts({ d, manual, atFoot }: { d: Drawn; manual?: boolean; atFoot?: boolean }): ReactNode {
   const { form, ask, subject, words, say } = d;
   // A sign-in way has its own press; only an edit of such a mailbox's name sends through these.
-  if ((form.way !== null && form.facts.purpose !== "edit") || (subject === null && form.preset === null))
+  if (
+    form.microsoftOnly ||
+    (form.way !== null && form.facts.purpose !== "edit") ||
+    (subject === null && form.preset === null)
+  )
     return null;
   const { busy } = form;
   const submit =
