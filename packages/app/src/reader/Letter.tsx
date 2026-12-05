@@ -3,7 +3,7 @@
  * rule's facts; the text stands in its own block; the body's own controls stand in the head and above the text.
  */
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   LetterHistory,
   LetterViews,
@@ -107,6 +107,7 @@ export function Letter({
   card,
 }: LetterViewProps) {
   const [t, messageText] = [useText("reader"), useText("message")];
+  const content = useLetterContent({ message, offMirrorBody, opened, look, unread, reading, presented }, t);
   const {
     parts,
     body,
@@ -124,10 +125,9 @@ export function Letter({
     loaded,
     loadedRemote,
     scheme,
-    owner,
     setNotice,
     setControls,
-  } = useLetterContent({ message, offMirrorBody, opened, look, unread, reading, presented }, t);
+  } = content;
   const text = (
     <Body
       {...letterPictures(message, loadedRemote, parts.pictures, parts.files, reading, presented, current)}
@@ -137,7 +137,7 @@ export function Letter({
       html={loaded ? loaded.html : body.html}
       subject={message.subject}
       scheme={scheme}
-      owner={owner}
+      owner={content.owner}
       onNotice={setNotice}
       onControls={setControls}
     />
@@ -194,6 +194,7 @@ export function Letter({
         after={invitation || history ? <LetterAfter invitation={invitation} history={history} /> : undefined}
         files={files}
       >
+        {invitation && <div className="rd-invitation-compact-slot" ref={content.invitationSlot} />}
         <div data-read-body="">
           {textFirst ? null : textState}
           {text}
@@ -260,11 +261,13 @@ function useLetterContent(
   const history = controls.find((c) => c.id === "history");
   const Body = parts.body;
   const Invitation = parts.invitation;
+  const invitationSlot = useRef<HTMLDivElement>(null);
   const renderedText = loaded ? loaded.text : body.text;
   /* What the shell says of the letter's invitation stands below and outside its text. */
   const invitation =
     Invitation === NONE ? null : (
       <Invitation
+        topSlot={invitationSlot}
         messageId={message.id}
         message={message}
         invitationWithoutEvent={message.invitationWithoutEvent === true}
@@ -284,6 +287,7 @@ function useLetterContent(
     views,
     history,
     invitation,
+    invitationSlot,
     Body,
     renderedText,
     loaded,

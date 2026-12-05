@@ -119,3 +119,11 @@
 .rd-invitation:not(:empty) {
   margin-block-start: var(--s4);
 }
+
+.rd-invitation-compact-slot {
+  display: flow-root;
+}
+
+.rd-invitation-compact-slot:empty {
+  display: none;
+}
