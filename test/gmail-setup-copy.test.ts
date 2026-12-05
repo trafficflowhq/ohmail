@@ -52,9 +52,11 @@ describe("Google's refused sign-in, said alike everywhere", () => {
   it("the note and its links: the table, the web and the phone", () => {
     const pp = en.providerPicker as unknown as Record<string, string>;
     const dp = de.providerPicker as unknown as Record<string, string>;
+    expect(EN.standalonePasswordSteps).toBe(pp[`need_${preset.id}`]);
+    expect(DE.standalonePasswordSteps).toBe(dp[`need_${preset.id}`]);
     expect(pp[`note_${preset.id}`]).toBe(preset.note);
-    expect(EN.standaloneProviderNote(...names)).toBe(preset.note);
-    expect(DE.standaloneProviderNote(...names)).toBe(dp[`note_${preset.id}`]);
+    expect(EN.standaloneAppKeyLimits(preset.account!)).toBe(preset.note);
+    expect(DE.standaloneAppKeyLimits(preset.account!)).toBe(dp[`note_${preset.id}`]);
     expect(pp[`prereq_${preset.id}`]).toBe(preset.prereqLabel);
     expect(EN.standalonePrereqLink).toBe(preset.prereqLabel);
     expect(DE.standalonePrereqLink).toBe(dp[`prereq_${preset.id}`]);
@@ -65,7 +67,7 @@ describe("Google's refused sign-in, said alike everywhere", () => {
   it("an account that cannot create an App Password is given the administrator and Google sign-in paths", () => {
     const dp = de.providerPicker as unknown as Record<string, string>;
     const en_ = [preset.note, GOOGLE_AUTH_REFUSAL.app_password_required, GOOGLE_AUTH_REFUSAL.invalid,
-      EN.standaloneProviderNote(...names), EN.standaloneAuthAppOnly(...names), EN.standaloneAuthInvalid(...names)];
+      EN.standaloneAppKeyLimits(preset.account!), EN.standaloneAuthAppOnly(...names), EN.standaloneAuthInvalid(...names)];
     for (const s of en_) {
       expect(s).toMatch(/Advanced Protection/);
       expect(s).toMatch(/accounts that sign in with security keys only/);
@@ -73,7 +75,7 @@ describe("Google's refused sign-in, said alike everywhere", () => {
       expect(s).toMatch(/Ask your administrator to allow App Passwords, or use Sign in with Google if this server offers it\.$/);
     }
     const de_ = [dp[`note_${preset.id}`]!, DM[`probe_auth_${preset.id}_app_password_required`]!, DM[`probe_auth_${preset.id}_invalid`]!,
-      DE.standaloneProviderNote(...names), DE.standaloneAuthAppOnly(...names), DE.standaloneAuthInvalid(...names)];
+      DE.standaloneAppKeyLimits(preset.account!), DE.standaloneAuthAppOnly(...names), DE.standaloneAuthInvalid(...names)];
     for (const s of de_) {
       expect(s).toMatch(/Advanced.Protection/);
       expect(s).toMatch(/nur mit Sicherheitsschlüsseln/);

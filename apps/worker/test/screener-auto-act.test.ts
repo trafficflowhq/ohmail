@@ -34,9 +34,9 @@ import { repoWithFailingMethod } from "../../../packages/organizer/test/_fault.j
  *   (f) a refused act is recorded on the suggestion row, on this store, and a filing clears it.
  *   (j) a deny that meets a letter its provider did not confirm writes no rule: a promoted deny
  *       rule wins before authentication is read, so one bought on a forgery's advice would screen
- *       out the real address it names. Advice bought on such a letter files that letter alone,
- *       never the address's other or later mail, and every filing without a rule is listed under
- *       Filed automatically, where Put back returns it for good.
+ *       out the real address it names. Advice with an explicit impersonation signal files that
+ *       letter alone, never the address's other or later mail, and every filing without a rule is
+ *       listed under Filed automatically, where Put back returns it for good.
  *   (k) a deny that rests on other senders' mail writes no rule either: the crowd's cap (one subject
  *       from other first-time senders) is no fact about this address, so advice capped by it, or
  *       stored before the reason was, files the advised letter alone, as in (j).
@@ -141,6 +141,19 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     } });
     expect((await run()).filed).toBe(1);
     expect(await desiredOf(messageId)).toBe("ohmail/Screened");
+  });
+
+  it.each(["pass", "unavailable"])("keeps a learned Spam suggestion out of automatic filing with %s auth and no sender signal", async (auth) => {
+    const w = await newWorld();
+    await settingsRow(w);
+    const sender = "billing@merchant.example";
+    const id = await held(w, sender);
+    await db.update(messages).set({ subject: "Invoice", authVerdict: auth }).where(eq(messages.id, id));
+    const spam = { destination: SPAM, confidence: 0.99, spam: true, rationale: "", senderReason: "none" };
+    await storeScreenerSuggestion(db, { accountId: w.accountId, messageId: id, ...spam, personalized: true, filing: spam });
+    await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
+    expect(await desiredOf(id)).toBe(SCREENER);
+    expect(await rulesFor(w, sender)).toHaveLength(0);
   });
 
   // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -460,15 +473,25 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     return id;
   }
 
-  it("(h) a denying plan on an unconfirmed brand sender files the letter to Spam and writes no rule", async () => {
+  it("(h) a denying plan with an explicit impersonation signal files the unconfirmed letter to Spam and writes no rule", async () => {
     const w = await newWorld();
     await settingsRow(w);
     const m = await heldWithVerdict(w, "service@paypal.com", "unavailable");
-    await suggest(w, m, SPAM, 0.95);
+    await suggest(w, m, SPAM, 0.95, "impersonation");
     const r = await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
     expect(await desiredOf(m)).toBe(SPAM);
     expect(await rulesFor(w, "service@paypal.com"), "a rule was written on an unconfirmed letter").toHaveLength(0);
     expect(r).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1 });
+  });
+
+  it("(h) a plain first-contact question with unavailable auth stays visible in the Screener", async () => {
+    const w = await newWorld();
+    await settingsRow(w);
+    const m = await heldWithVerdict(w, "person@private.example", "unavailable");
+    await suggest(w, m, SPAM, 0.95, "none");
+    const r = await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
+    expect(await desiredOf(m)).toBe(SCREENER);
+    expect(r).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 0 });
   });
 
   // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -507,7 +530,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     await settingsRow(w);
     const sender = "service@paypal.com";
     const { genuine, forged } = await genuineAndForged(w, sender, "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     const r = await act(w);
     expect(await desiredOf(genuine), "the genuine letter rode the forgery's deny").toBe(SCREENER);
     expect(await accountRules(w), "a standing rule was written on a forgery's advice").toEqual([]);
@@ -523,7 +546,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "service@paypal.com", "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     await act(w);
     // Every held letter is confirmed now, and the stored advice is still the forgery's.
     const again = await act(w);
@@ -550,7 +573,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "anna@studio-nord.example", "unavailable");
-    await suggest(w, forged, "ohmail/Screened", 0.95);
+    await suggest(w, forged, "ohmail/Screened", 0.95, "impersonation");
     const r = await act(w);
     expect(await desiredOf(genuine), "the genuine letter rode the forgery's screen-out").toBe(SCREENER);
     expect(await accountRules(w), "a screen-out rule was written on a forgery's advice").toEqual([]);
@@ -562,7 +585,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "offers@shop.test", null);
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     const r = await act(w);
     expect(await desiredOf(forged), "a NULL letter read as confirmed").toBe(SPAM);
     expect(await desiredOf(genuine)).toBe(SCREENER);
@@ -597,7 +620,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     await db.update(messages).set({ date: new Date("2020-01-01T00:00:00Z") }).where(eq(messages.id, first));
     const forged = await heldWithVerdict(w, sender, "unavailable");
     await db.update(messages).set({ date: new Date(Date.now() + 60_000) }).where(eq(messages.id, forged));
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     expect(await act(w)).toMatchObject({ examined: 1, filed: 0, kept: 1, unconfirmedDenies: 1 });
     expect(await desiredOf(forged)).toBe(SPAM);
     expect(await desiredOf(first), "a letter rode advice bought on another letter").toBe(SCREENER);
@@ -615,28 +638,39 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     expect(await accountRules(w)).toEqual([]);
   });
 
-  it("MUTATION-WATCH (j): advice on a confirmed letter files every unconfirmed letter held beside it first, then the sender under the act's rule", async () => {
+  it.each(["none", "impersonation"] as const)("checks each unconfirmed neighbour before promoting confirmed advice (%s)", async (reason) => {
     const w = await newWorld();
     await settingsRow(w);
-    const sender = "service@paypal.com";
-    const genuine = await held(w, sender);
-    const unconfirmed = [await heldWithVerdict(w, sender, "unavailable"), await heldWithVerdict(w, sender, null)];
-    await suggest(w, genuine, SPAM, 0.95);
-    expect(await act(w)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1 });
-    for (const id of unconfirmed) expect(await desiredOf(id), "an unconfirmed letter beside confirmed advice waited").toBe(SPAM);
-    expect(await desiredOf(genuine)).toBe(SCREENER);
+    const sender = "help@letters.example";
+    const advised = await held(w, sender);
+    const neighbours = [await heldWithVerdict(w, sender, null), await heldWithVerdict(w, sender, "unavailable")];
+    if (reason === "impersonation") {
+      // Ingest's identity check runs on each letter's own display name before the act.
+      for (const id of neighbours) await db.update(messages).set({ fromName: "PostFinance" }).where(eq(messages.id, id));
+    }
+    await suggest(w, advised, SPAM, 0.95);
+    expect(await act(w)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1, failed: 0 });
+    expect(await desiredOf(advised)).toBe(SCREENER);
     expect(await accountRules(w)).toEqual([]);
-    // Every held letter confirmed now, and the advice the sender's own: the rule.
-    expect(await act(w)).toMatchObject({ filed: 1, unconfirmedDenies: 0 });
-    expect(await desiredOf(genuine)).toBe(SPAM);
-    expect(await accountRules(w)).toMatchObject([{ kind: "sender", match: sender, destination: SPAM, provenance: "promoted" }]);
+    for (const id of neighbours) expect(await desiredOf(id)).toBe(reason === "none" ? SCREENER : SPAM);
+    const second = await act(w);
+    if (reason === "none") {
+      expect(second).toMatchObject({ filed: 0, kept: 1, failed: 0 });
+      for (const id of neighbours) expect(await desiredOf(id)).toBe(SCREENER);
+      expect(await movedIds(w)).toEqual([]);
+      expect(await accountRules(w)).toEqual([]);
+    } else {
+      expect(second).toMatchObject({ filed: 1, unconfirmedDenies: 0, failed: 0 });
+      expect(await desiredOf(advised)).toBe(SPAM);
+      expect(await accountRules(w)).toMatchObject([{ kind: "sender", match: sender, destination: SPAM, provenance: "promoted" }]);
+    }
   });
 
   it("MUTATION-WATCH (j): a letter filed with no rule is listed under Filed automatically, and put back it is never filed again", async () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "anna@studio-nord.example", "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     await act(w);
     expect((await autoFiledSummary(db, w.accountId)).items.map((i) => [i.messageId, i.to]),
       "the filing is not listed, so nothing puts it back").toEqual([[forged, SPAM]]);
@@ -654,7 +688,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     await settingsRow(w);
     const putBack = await heldWithVerdict(w, "anna@studio-nord.example", "unavailable");
     await db.update(folderState).set({ autoFilingUndoneAt: new Date() }).where(eq(folderState.messageId, putBack));
-    await suggest(w, putBack, SPAM, 0.95);
+    await suggest(w, putBack, SPAM, 0.95, "campaign");
     // Waiting since later, so walked second.
     const later = await held(w, "deals@shop.test");
     await db.update(messages).set({ createdAt: new Date(Date.now() + 60_000) }).where(eq(messages.id, later));
@@ -693,7 +727,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     // CONTROL in the same account: an address with an unconfirmed letter of its own is filed in part.
     const mixed = "service@paypal.com";
     const { genuine, forged } = await genuineAndForged(w, mixed, "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
 
     const r = await act(w);
     expect(await rulesFor(w, whole), "a confirmed sender's deny was cut for another sender's letter").toHaveLength(1);
@@ -712,7 +746,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const { genuine, forged } = await genuineAndForged(w, "service@paypal.com", "unavailable");
     const putBack = await heldWithVerdict(w, "service@paypal.com", "unavailable");
     await db.update(folderState).set({ autoFilingUndoneAt: new Date() }).where(eq(folderState.messageId, putBack));
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     const r = await act(w);
     expect(await desiredOf(putBack), "an automatic filing moved a letter the person put back").toBe(SCREENER);
     expect(await desiredOf(forged)).toBe(SPAM);
@@ -731,7 +765,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const genuine = await held(w, sender);
     await db.update(messages).set({ date: new Date("2020-01-01T00:00:00Z") }).where(eq(messages.id, genuine));
     const forged = await heldWithVerdict({ accountId: w.accountId, mailboxId: other!.id }, sender, "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     const r = await act(w);
     expect(await desiredOf(forged)).toBe(SPAM);
     expect(await desiredOf(genuine), "the genuine letter rode the other mailbox's forgery").toBe(SCREENER);
@@ -743,7 +777,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "service@paypal.com", "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     // A store fault at every held letter's move, on both stores; nothing else throws.
     type Fn = (...a: unknown[]) => unknown;
     const moveFault = <H extends object>(h: H): H => new Proxy(h, {
@@ -774,7 +808,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { genuine, forged } = await genuineAndForged(w, "service@paypal.com", "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     await act(w);
     // Waiting since earlier, so walked first: the stored advice is the forgery's, and only the genuine letter is held.
     const later = await held(w, "deals@shop.test");
@@ -790,7 +824,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const w = await newWorld();
     await settingsRow(w);
     const { forged } = await genuineAndForged(w, "service@paypal.com", "unavailable");
-    await suggest(w, forged, SPAM, 0.95);
+    await suggest(w, forged, SPAM, 0.95, "impersonation");
     const lines: string[] = [];
     const log = createLogger({ service: "worker", level: "info", sink: (line) => { lines.push(line); } });
     await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN, log });
@@ -955,17 +989,18 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     expect(r).toMatchObject({ filed: 1, crowdDenies: 0 });
   });
 
-  it("(k) on an unconfirmed letter the stored reason changes nothing: none, campaign and NULL each file that letter alone, as (j)", async () => {
+  it("(k) on an unconfirmed letter only a positive campaign signal permits automatic filing", async () => {
     for (const reason of ["none", "campaign", null]) {
       const w = await newWorld();
       await settingsRow(w);
       const { genuine, forged } = await genuineAndForged(w, "anna@studio-nord.example", "unavailable");
       await suggest(w, forged, SPAM, 0.95, reason);
       const r = await act(w);
-      expect(await desiredOf(forged), String(reason)).toBe(SPAM);
+      const positive = reason === "campaign";
+      expect(await desiredOf(forged), String(reason)).toBe(positive ? SPAM : SCREENER);
       expect(await desiredOf(genuine), String(reason)).toBe(SCREENER);
       expect(await accountRules(w)).toEqual([]);
-      expect(r, String(reason)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1, crowdDenies: 0 });
+      expect(r, String(reason)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: positive ? 1 : 0, crowdDenies: 0 });
     }
   });
 
@@ -1104,7 +1139,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     const advised = await heldWithVerdict(w, sender, "unavailable");
     const live = await held(w, sender);
     await later(live);
-    await suggest(w, advised, SPAM, 0.95);
+    await suggest(w, advised, SPAM, 0.95, "campaign");
     await copyGone(advised);
     const r = await act(w);
     expect(await desiredOf(advised), "a letter the server no longer holds was filed alone").toBe(SCREENER);
@@ -1138,20 +1173,23 @@ describe("plannedDecision — advice becomes the decision a press would make, or
   const bars = { deny: SCREENER_ACT_DENY_BAR };
   const plan = (
     destination: string, confidence: number | null, authVerdict: string | null = "pass", senderReason: string | null = "none",
-    letInList = false,
-  ) => plannedDecision("who@x.test", { id: "s1", messageId: "m1", destination, confidence, authVerdict, senderReason }, bars, letInList);
+    letInList = false, personalized = false,
+  ) => plannedDecision("who@x.test", { id: "s1", messageId: "m1", destination, confidence, authVerdict, senderReason, personalized }, bars, letInList);
 
   it("the advice is confirmed only when its letter's provider said pass", () => {
     expect(plan(SPAM, 0.95)).toMatchObject({ decision: "no", confirmed: true });
-    for (const verdict of ["unavailable", "unauthenticated", "fail", null]) {
-      expect(plan(SPAM, 0.95, verdict), String(verdict)).toMatchObject({ decision: "no", confirmed: false });
+    expect(plan(SPAM, 0.95, "fail")).toMatchObject({ decision: "no", confirmed: false });
+    for (const verdict of ["unavailable", "unauthenticated", null]) {
+      expect(plan(SPAM, 0.95, verdict), String(verdict)).toBeNull();
     }
   });
 
   it("a deny stands as a rule only on a confirmed letter and a reason about that letter", () => {
     for (const reason of ["none", "impersonation", "brand_mismatch"]) {
       expect(plan(SPAM, 0.95, "pass", reason), reason).toMatchObject({ decision: "no", standing: true });
-      expect(plan(SPAM, 0.95, "unavailable", reason), reason).toMatchObject({ decision: "no", standing: false });
+      const result = plan(SPAM, 0.95, "unavailable", reason);
+      if (reason === "impersonation") expect(result, reason).toMatchObject({ decision: "no", standing: false });
+      else expect(result, reason).toBeNull();
     }
     for (const reason of ["campaign", "auth_fail", "correspondent", null, "unknown"]) {
       expect(plan(SPAM, 0.95, "pass", reason), String(reason)).toMatchObject({ decision: "no", confirmed: true, standing: false });
@@ -1181,6 +1219,12 @@ describe("plannedDecision — advice becomes the decision a press would make, or
     expect(plan("ohmail/Screened", 0.95)).toMatchObject({ decision: "no", appliedFolder: "ohmail/Screened" });
   });
 
+  it("does not auto-quarantine a plain first-contact letter when auth is unavailable", () => {
+    expect(plan(SPAM, 0.95, "unavailable", "none")).toBeNull();
+    expect(plan(SPAM, 0.95, "unavailable", "brand_mismatch")).toBeNull();
+    expect(plan(SPAM, 0.95, "unavailable", "impersonation")).not.toBeNull();
+  });
+
   it("refuses the gate itself, an invention, and a confidence that is not a number", () => {
     expect(plan(SCREENER, 1)).toBeNull();
     expect(plan("ohmail/Nowhere", 1)).toBeNull();
@@ -1192,5 +1236,19 @@ describe("plannedDecision — advice becomes the decision a press would make, or
   it("the bar is a floor, not a ceiling — exactly at it acts, a hair under it does not", () => {
     expect(plan(SPAM, SCREENER_ACT_DENY_BAR)).not.toBeNull();
     expect(plan(SPAM, SCREENER_ACT_DENY_BAR - 1e-9)).toBeNull();
+  });
+
+  it.each(["unavailable", "unauthenticated", null])("keeps learned Spam advice waiting with %s authentication and no positive signal", (auth) => {
+    for (const reason of [null, "none", "brand_mismatch"]) {
+      expect(plan(SPAM, 0.99, auth, reason, false, true)).toBeNull();
+    }
+    expect(plan(SPAM, 0.99, auth, "impersonation", false, true)).toMatchObject({ confirmed: false, standing: false });
+  });
+
+  it("does not let one learned invoice category cross the Spam gate for an authenticated sender", () => {
+    expect(plan(SPAM, 0.99, "pass", "none", false, true)).toBeNull();
+    expect(plan(SPAM, SCREENER_ACT_DENY_BAR, "pass", "campaign", false, true)).toBeNull();
+    expect(plan(SPAM, 0.99, "pass", "brand_mismatch", false, true)).toBeNull();
+    expect(plan(SPAM, SCREENER_ACT_DENY_BAR, "pass", "impersonation", false, true)).not.toBeNull();
   });
 });

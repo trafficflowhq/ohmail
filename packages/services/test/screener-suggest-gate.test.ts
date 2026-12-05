@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { randomUUID } from "node:crypto";
-import { accounts, changeScreenerLearning, readScreenerLearning, routingDecisions, updateScreenerLearning, type LedgerTx, type Tx } from "@trafficflow/db";
+import { accounts, changeScreenerLearning, readScreenerLearning, screenerLearningContext, recordScreenerChoice, routingDecisions, updateScreenerLearning, type LedgerTx, type Tx } from "@trafficflow/db";
+import { carryDialect } from "@trafficflow/db/dialect";
 import { CLASSIFY_DESTINATIONS } from "@trafficflow/core/mail";
 import type { ClassifierPort, ClassifierInput, ClassifierResult, Destination } from "@trafficflow/core";
 import { ScreenerService, screenerLearningSettings, setScreeningPreference } from "../src/index.js";
@@ -414,6 +415,29 @@ describe("remainingCredits — the balance the run left behind", () => {
   });
 });
 
+async function priorChoice(w: Awaited<ReturnType<typeof billable>>, sender: string, subject: string, chosen: Destination) {
+  const messageId = await seedMessage(w.db, w.accountId, w.mailboxId, { from: sender, subject, folder: chosen });
+  await w.db.transaction(tx => recordScreenerChoice(carryDialect(w.db, tx), w, {
+    messageId, actionId: randomUUID(), decisionId: randomUUID(), chosen, at: NOW,
+  }));
+}
+
+it("quotes and charges the ordinary price for a legacy mailbox note alone", async () => {
+  const w = await billable();
+  const sender = "legacy@example.test";
+  await seedMessage(w.db, w.accountId, w.mailboxId, { from: sender });
+  await updateScreenerLearning(w.db, w, state => ({ ...state, notice: false, text: "Keep receipts." }));
+  const classifier = new Stub(REPORTED);
+  const svc = service(w, classifier);
+  const quote = await svc.suggest(w.ctx, { senders: [sender], dryRun: true });
+  expect(quote.quotedCredits).toBe(1);
+  expect(quote.quoteGrant?.pairs[0]?.learning).toBeUndefined();
+  const bought = await svc.suggest(w.ctx, { senders: [sender], quoteGrant: quote.quoteGrant?.proof, maxCredits: 1 });
+  expect(bought.charged).toBe(1);
+  expect(w.gate.spends[0]?.meta?.learning).toBeUndefined();
+  expect(classifier.seen[0]).not.toHaveProperty("learnedWords");
+});
+
 it("prices and charges learning only when the mailbox contributes context", async () => {
   const w = await billable();
   const { ctx, accountId, mailboxId } = w;
@@ -438,9 +462,9 @@ it("prices and charges learning only when the mailbox contributes context", asyn
   expect(quoteCalls).toEqual([]);
 
   for (const sender of ["one@fixture.test", "two@fixture.test"]) {
-    await seedMessage(w.db, accountId, mailboxId, { from: sender, subject: sender.startsWith("one") ? "An upcoming gathering" : "A video session" });
+    await priorChoice(w, sender, "Previous webinar", "ohmail/Screened");
+    await seedMessage(w.db, accountId, mailboxId, { from: sender, subject: sender.startsWith("one") ? "An upcoming webinar" : "A video webinar" });
   }
-  await updateScreenerLearning(w.db, w, state => ({ ...state, text: "Screen out webinar invitations." }));
   const senders = ["one@fixture.test", "two@fixture.test"];
   const warm = await svc.suggest(ctx, { senders, dryRun: true });
   expect(warm.quotedCredits).toBe(3);
@@ -455,7 +479,7 @@ it("prices and charges learning only when the mailbox contributes context", asyn
   expect(bought.suggestions[0]).toMatchObject({ learnedReason: "webinar", rationale: "" });
   const first = bought.suggestions[0]!;
   await svc.decide(ctx, first.messageId, { decision: "yes", shownSuggestionId: first.id });
-  const [lesson] = (await readScreenerLearning(w.db, w, NOW))!.lessons;
+  const lesson = (await readScreenerLearning(w.db, w, NOW))!.lessons.find(row => row.messageId === first.messageId);
   expect(lesson).toMatchObject({ kind: "correction", topic: "webinar" });
   const remaining = bought.suggestions[1]!.id!;
   for (const edit of [{ kind: "forget", id: lesson!.id }, { kind: "reset" }, { kind: "enable", enabled: false }]) {
@@ -468,33 +492,45 @@ it("prices and charges learning only when the mailbox contributes context", asyn
 it("keeps suggestions in progress during a learning update and refunds the provider's two-credit debit", async () => {
   const w = await billable();
   await changeScreenerLearning(w.db, w, { kind: "notice" }, NOW);
-  await updateScreenerLearning(w.db, w, state => ({ ...state, text: "Keep receipts." }));
   const senders = ["first@fixture.test", "second@fixture.test"];
-  for (const sender of senders) await seedMessage(w.db, w.accountId, w.mailboxId, { from: sender });
+  for (const sender of senders) {
+    await priorChoice(w, sender, "Previous receipt", "ohmail/Receipts");
+    await seedMessage(w.db, w.accountId, w.mailboxId, { from: sender, subject: "Another receipt" });
+  }
   w.gate.answer({ verdict: "ok", charged: true, attempt: "2", chargedCredits: 2 });
   w.gate.answerOnce({ verdict: "ok", charged: true, attempt: "1", chargedCredits: 1 });
+  const learnedInputs = new Map<string, string | undefined>();
   const classify: ClassifierPort["classify"] = async input => {
-    expect(input.learnedWords).toBe("Keep receipts.");
+    learnedInputs.set(input.from.address, input.learnedWords);
     if (input.from.address === senders[1]) throw new Error("Synthetic provider failure");
-    await updateScreenerLearning(w.db, w, state => ({ ...state, text: "Keep invoices.", revision: state.revision + 1 }));
+    await priorChoice(w, senders[1]!, "Revised receipt", "ohmail/News");
     return { destination: "ohmail/Receipts", confidence: 0.9, rationale: "Receipt", spam: false, topic: "other" };
   };
   const svc = new ScreenerService({ classifier: { classify }, adapter: new FakeAdapter(), credits: w.gate,
     pricing: { ...PLANE_PRICING, quoteScreenerLearning: async () => 3 } });
   const bought = await svc.suggest(w.ctx, { senders });
+  expect(senders.map(sender => learnedInputs.get(sender))).toEqual([
+    "For similar receipt mail, the person chose ohmail/Receipts.",
+    "For similar receipt mail, the person chose ohmail/Receipts.",
+  ]);
   expect(bought.suggestions.map(s => s.sender)).toEqual([senders[0]]);
   expect(bought.charged).toBe(1);
   expect(w.gate.releases.filter(r => r.refund).map(r => r.attempt)).toEqual(["2"]);
   const first = bought.suggestions[0]!;
   await svc.decide(w.ctx, first.messageId, { decision: "yes", shownSuggestionId: first.id });
-  expect((await readScreenerLearning(w.db, w, NOW))!.lessons[0]).toMatchObject({ kind: "correction", topic: "other" });
+  expect((await readScreenerLearning(w.db, w, NOW))!.lessons.find(row => row.messageId === first.messageId)).toMatchObject({ kind: "correction", topic: "other" });
 });
 
 it("quotes and charges one credit when the learned context would exceed the prompt budget", async () => {
   const w = await billable();
   const from = "long@fixture.test";
-  await seedMessage(w.db, w.accountId, w.mailboxId, { from, subject: "界".repeat(1_750) });
-  await updateScreenerLearning(w.db, w, state => ({ ...state, notice: false, text: "界".repeat(680) }));
+  await changeScreenerLearning(w.db, w, { kind: "notice" }, NOW);
+  await priorChoice(w, from, "Previous receipt", "ohmail/Receipts");
+  expect(screenerLearningContext(await readScreenerLearning(w.db, w, NOW), {
+    fromAddress: from, topic: "receipt",
+  }).learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
+  // The ordinary question fits with this multibyte subject. Adding the matching lesson exceeds the limit.
+  await seedMessage(w.db, w.accountId, w.mailboxId, { from, subject: "Receipt " + "界".repeat(1_789) });
   const classifier = new Stub({ destination: "ohmail/News", confidence: 0.9, spam: false, rationale: "" });
   const svc = new ScreenerService({
     classifier, adapter: new FakeAdapter(), credits: w.gate, pricing: PLANE_PRICING,

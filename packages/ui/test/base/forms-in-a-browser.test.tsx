@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
+import { entryCss } from "../compare/harness.js";
 import type { Told } from "./forms-in-a-browser.page.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
@@ -154,6 +155,36 @@ describe("Enter in a form's field while its submit button is under way", () => {
 });
 
 describe("the tiles of a choice by the keys", () => {
+  it("shows the selected provider colours from the first frame, even for a dimmed option", async () => {
+    const page = await mount();
+    try {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.addStyleTag({ content: await entryCss("base") });
+      await page.locator("html").evaluate((root) => root.setAttribute("data-face", "paper"));
+      for (const name of ["Gmail", "Yahoo"]) {
+        const tile = page.getByRole("button", { name, pressed: false });
+        await tile.hover();
+        const painted = await tile.evaluate(async (el) => {
+          const sample = document.createElement("span");
+          sample.style.cssText = "color:var(--on-pick);background:var(--pick)";
+          el.append(sample);
+          const colors = (node: Element) => [
+            getComputedStyle(node).backgroundColor,
+            getComputedStyle(node).color,
+          ];
+          const selected = colors(sample);
+          (el as HTMLButtonElement).click();
+          await Promise.resolve();
+          return { first: colors(el), selected };
+        });
+        expect(await page.getByRole("button", { name, pressed: true }).isEnabled()).toBe(true);
+        expect(painted.first).toEqual(painted.selected);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("are one stop of Tab: the arrows, Home and End move the keys between them, and Tab leaves the group", async () => {
     const page = await mount();
     try {

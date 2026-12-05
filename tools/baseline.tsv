@@ -567,7 +567,6 @@ packages/app-logic/src/press/routing-undo.ts	react-hooks/exhaustive-deps	1	lift-
 packages/app-logic/src/press/rules-posture.ts	prettier	1	lift-a
 packages/app-logic/src/press/sender-audit.ts	prettier	1	lift-a
 packages/app-logic/src/press/sender-screening.ts	max-lines	1	lift-a
-packages/app-logic/src/press/sender-screening.ts	prettier	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	prettier	1	lift-a
@@ -607,7 +606,6 @@ packages/app-logic/src/screener/screener-intents.ts	no-restricted-globals	1	ruli
 packages/app-logic/src/screener/screener-intents.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/screener-state.ts	max-lines	1	ruling:lift-b-screener
 packages/app-logic/src/screener/screener-state.ts	max-lines-per-function	2	ruling:lift-b-screener
-packages/app-logic/src/screener/screener-state.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/screener-state.ts	react-hooks/exhaustive-deps	10	ruling:lift-b-screener
 packages/app-logic/src/screener/screener-suggest.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/screener/screener-suggest.ts	max-lines-per-function	3	ruling:composition-lift
@@ -1013,9 +1011,6 @@ packages/organizer/src/profile.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/reconcile-refusal.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/request-drain.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/rule-pass.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/rule-retro.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/screener-auto-act.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/screener-auto-suggest.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-correspondent-retro.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-impersonation.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/sender-check-backfill.ts	prettier	1	ruling:organizer-cut
@@ -1161,7 +1156,6 @@ packages/organizer/test/rule-retro-reads-the-one-own-set.test.ts	prettier	1	ruli
 packages/organizer/test/rule-retro-stamp-delta.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/rule-retro-subject.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-act-store-fault.pg.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/screener-auto-act-twins.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-suggest-no-organizer.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.test.ts	prettier	1	ruling:organizer-cut
@@ -1574,7 +1568,6 @@ packages/wire/src/routes.ts	eslint:unused-directive	2	wire
 packages/wire/src/routes.ts	ohmail/no-inline-config	2	wire
 packages/wire/src/routes.ts	prettier	1	wire
 packages/wire/src/screener-answers.ts	prettier	1	wire
-packages/wire/src/screener.ts	prettier	1	wire
 packages/wire/src/workflows.ts	prettier	1	wire
 packages/wire/test/types-only.test.ts	prettier	1	wire
 scripts/lane-db.d.mts	ohmail/declared-dependency	1	unassigned

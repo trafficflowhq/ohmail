@@ -333,6 +333,7 @@
     "toastReleasedAddress": "{dest} — {count} held from {sender} released. They are allowed here from now on; the rule for {domain} still screens everyone else there.",
     "toastNotSpamOhbox": "Not spam — filed to Ohbox. {sender} is allowed now.",
     "toastNotSpamOhboxAddress": "Not spam — filed to Ohbox. {sender} is allowed from now on; the rule for {domain} still screens everyone else there.",
+    "toastNotSpamPlace": "Not spam — filed to {dest}.",
     "toastNotSpamWaiting": "Not spam — {sender} is back in Waiting.",
     "toastAskAgain": "Ask me again — {sender} is back in Waiting.",
     "toastDeleted": "Deleted — {sender}.",

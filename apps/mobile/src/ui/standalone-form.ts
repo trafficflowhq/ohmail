@@ -185,9 +185,12 @@ function linksOf(preset: ProviderPreset): readonly ProviderLink[] {
  */
 export function appPasswordNote(
   fields: Pick<StandaloneFields, "address" | "imapHost">,
-): { readonly text: string; readonly links: readonly ProviderLink[] } | null {
+): { readonly text: string; readonly steps?: string; readonly links: readonly ProviderLink[] } | null {
   const preset = appPasswordPresetFor(fields.address, fields.imapHost);
   if (preset === null || preset.appPassword !== true) return null;
+  if (preset.authHints) return {
+    steps: Copy.standalonePasswordSteps, text: Copy.standaloneAppKeyLimits(preset.account ?? preset.label), links: linksOf(preset),
+  };
   return { text: Copy.standaloneProviderNote(preset.label, preset.account ?? preset.label), links: linksOf(preset) };
 }
 

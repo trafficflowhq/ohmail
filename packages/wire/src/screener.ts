@@ -8,7 +8,7 @@ import type { SenderCheckDTO } from "./mail.js";
 import type { OhmailView } from "./mirror.js";
 
 export interface ScreenerItem {
-  id: string;                     // the screener entry id (the representative message id when derived)
+  id: string; // the screener entry id (the representative message id when derived)
   messageId: string;
   /**
    * THE SENDER'S IDENTITY FACT (mail 0148), aggregated over every held message of theirs: one
@@ -33,7 +33,8 @@ export interface ScreenerItem {
   subject: string;
   snippet: string;
   receivedAt: ISODateTime;
-  aiSuggestion: {                 // AI pre-suggestion (reuses the injected classifier)
+  aiSuggestion: {
+    // AI pre-suggestion (reuses the injected classifier)
     // `hold` ⇒ the model declined to place this sender, so the decision belongs to the person
     // reading the Screener. A surface may show it; a BULK control may never act on it. See
     // `screener-advice.ts`'s SCREEN_DISPOSITION for why this is three-valued and not two.
@@ -53,7 +54,7 @@ export interface ScreenerItem {
     destination: Folder;
     /** The model's own hard "no". Separated from `ohmail/Screened` so junk can be named as junk. */
     spam: boolean;
-    confidence: number;           // 0..1
+    confidence: number; // 0..1
     rationale: string;
     id?: string;
     learnedReason?: "webinar";
@@ -74,7 +75,7 @@ export interface ScreenerItem {
     reasonBrand?: string;
     /** How many unrelated senders carried this subject, for `campaign`. Absent otherwise. */
     reasonCount?: number;
-  } | null;                       // null while unclassified / when AI is unavailable
+  } | null; // null while unclassified / when AI is unavailable
   updatedAt: ISODateTime;
 }
 
@@ -231,7 +232,11 @@ export interface ScreenerSenderDTO {
    * `brand` may then be a domain (`admin.ch`), where the address names no one brand.
    */
   checked?: {
-    reason: "impersonation" | "unverified"; brand: string; domainShared: boolean; domain: string; list?: true;
+    reason: "impersonation" | "unverified";
+    brand: string;
+    domainShared: boolean;
+    domain: string;
+    list?: true;
     claimsOnly?: true;
   };
   /**
@@ -336,18 +341,40 @@ export interface ScreenerSenderDTO {
   updatedAt: ISODateTime;
 }
 
-
 /** The exact held letters an interactive price approved for a single request. */
 export interface ScreenerQuoteGrant {
   readonly proof: string;
-  readonly pairs: ReadonlyArray<{ readonly sender: string; readonly messageId: string; readonly learning?: true }>;
+  readonly pairs: ReadonlyArray<{
+    readonly sender: string;
+    readonly messageId: string;
+    readonly learning?: true;
+  }>;
 }
 
 /** The generic, non-identifying topic of a Screener suggestion. */
 export type ScreenerTopic =
-  | "receipt" | "invoice" | "order" | "delivery" | "travel" | "newsletter" | "promotion"
-  | "webinar" | "event" | "social" | "job" | "survey" | "security" | "family" | "banking"
-  | "health" | "government" | "subscription" | "community" | "personal" | "work" | "other";
+  | "receipt"
+  | "invoice"
+  | "order"
+  | "delivery"
+  | "travel"
+  | "newsletter"
+  | "promotion"
+  | "webinar"
+  | "event"
+  | "social"
+  | "job"
+  | "survey"
+  | "security"
+  | "family"
+  | "banking"
+  | "health"
+  | "government"
+  | "subscription"
+  | "community"
+  | "personal"
+  | "work"
+  | "other";
 
 export type ScreenerLearningEdit =
   | { kind: "enable"; enabled: boolean }
@@ -368,5 +395,8 @@ export interface ScreenerLearningView {
     suggested: string | null;
     previous: string | null;
     chosen: string;
+    /** Sender identity for a specific lesson. Legacy broad lessons omit this field. */
+    sender?: string;
+    authVerdict?: string | null;
   }>;
 }

@@ -437,8 +437,8 @@ describe("applyScreenerDecision", () => {
   for (const [decision, appliedFolder] of [["no", "ohmail/Quarantine"]] as const) {
     it(`a pass's ${decision} over a held one-time code writes nothing (\`sensitive\`); a press files it`, async () => {
       const db = await makeTestDb();
-      const code = await seedHeldMessage(db, { fromAddress: "login@shop.example", senderCheck: "none", sensitivityCategory: "otp" });
-      const benign = await seedHeldMessage(db, { fromAddress: "login@shop.example", senderCheck: "none", mailboxId: code.mailboxId });
+      const code = await seedHeldMessage(db, { fromAddress: "login@shop.example", senderCheck: "none", authVerdict: "pass", sensitivityCategory: "otp" });
+      const benign = await seedHeldMessage(db, { fromAddress: "login@shop.example", senderCheck: "none", authVerdict: "pass", mailboxId: code.mailboxId });
       const decide = (decidedBy: "pass" | "person") => db.transaction((tx) => applyScreenerDecision(carryDialect(db, tx), {
         accountId: ACCT, scope: "sender", address: "login@shop.example", appliedFolder, decision,
         triggeringActionId: `screener:${decidedBy}:${code.messageId}`, now: NOW, stampBaseline: false,
@@ -494,9 +494,9 @@ describe("applyScreenerDecision", () => {
   it("rerouteUnconfirmedHeld leaves a sensitive letter where it is and files the rest", async () => {
     const db = await makeTestDb();
     const reset = await seedHeldMessage(db, {
-      fromAddress: "accounts@shop.example", sensitivityCategory: "password_reset", authVerdict: "unavailable",
+      fromAddress: "accounts@shop.example", sensitivityCategory: "password_reset", authVerdict: "fail",
     });
-    const other = await seedHeldMessage(db, { fromAddress: "accounts@shop.example", authVerdict: "unavailable", mailboxId: reset.mailboxId });
+    const other = await seedHeldMessage(db, { fromAddress: "accounts@shop.example", authVerdict: "fail", mailboxId: reset.mailboxId });
     const r = await db.transaction((tx) => rerouteUnconfirmedHeld(carryDialect(db, tx), {
       accountId: ACCT, address: "accounts@shop.example", appliedFolder: "ohmail/Quarantine", now: NOW,
     }));

@@ -5,8 +5,9 @@ import { NO_TRUSTED_AUTHSERV_IDS } from "./rules.js";
  * is demote-only and decides from `trustedAuthservIds` — an EMPTY set short-circuits every
  * message to `"unavailable"`, so without this the forged-`From` demotion can never fire. The IMAP
  * host is the key: a fact about the provider that HOLDS the mailbox, attested by TLS. Gmail
- * (`mx.google.com`) and Microsoft (`mx.microsoft.com`) are named; every other host resolves to
- * {@link NO_TRUSTED_AUTHSERV_IDS} — nothing demoted, the correct fail-open. The reader takes the
+ * (`mx.google.com`), Microsoft (`mx.microsoft.com`) and Infomaniak (`mx.infomaniak.com`) are
+ * named; every other host resolves to {@link NO_TRUSTED_AUTHSERV_IDS} — nothing demoted, the
+ * correct fail-open. The reader takes the
  * topmost field and nothing below it. Microsoft's own stamp there carries no authserv-id and is
  * indistinguishable from one a sender typed, so a Microsoft mailbox reads `"unavailable"`; the id
  * stays mapped for {@link providerBrand}, which names Microsoft's own reports.
@@ -17,6 +18,9 @@ const GMAIL_AUTHSERV_IDS: ReadonlySet<string> = new Set(["mx.google.com"]);
 
 /** Microsoft's authserv-id — Exchange Online, Microsoft 365 and consumer Outlook.com. */
 const MICROSOFT_AUTHSERV_IDS: ReadonlySet<string> = new Set(["mx.microsoft.com"]);
+
+/** Infomaniak's hosted MX service stamps the provider report as `mx.infomaniak.com`. */
+const INFOMANIAK_AUTHSERV_IDS: ReadonlySet<string> = new Set(["mx.infomaniak.com"]);
 
 /**
  * IMAP host → the authserv-id set that provider signs with. Hosts are the ones our own
@@ -33,6 +37,8 @@ const PROVIDER_AUTHSERV_IDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   // Outlook.com host that still resolves onto the same service.
   ["outlook.office365.com", MICROSOFT_AUTHSERV_IDS],
   ["imap-mail.outlook.com", MICROSOFT_AUTHSERV_IDS],
+  // Infomaniak's hosted IMAP service stamps its MX authserv-id.
+  ["mail.infomaniak.com", INFOMANIAK_AUTHSERV_IDS],
 ]);
 
 /**

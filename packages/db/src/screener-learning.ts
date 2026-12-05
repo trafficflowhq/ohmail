@@ -4,7 +4,13 @@ import type { Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
 import { fencedAccountWrite, MailboxErasedError } from "./erasure-fence.js";
 import { mailboxes, screenerLearning } from "./schema-mail.js";
-import { SCREENER_LESSON_LIFETIME_MS, type ScreenerLearningState } from "./screener-learning-state.js";
+import {
+  SCREENER_LESSON_GENERALIZATION_MIN,
+  SCREENER_LESSON_LIFETIME_MS,
+  screenerDomainOf,
+  screenerIdentityKey,
+  type ScreenerLearningState,
+} from "./screener-learning-state.js";
 
 export type { ScreenerLearningState, ScreenerLesson } from "./screener-learning-state.js";
 
@@ -118,15 +124,55 @@ export async function resetAccountScreenerLearning(tx: Tx, accountId: string, no
 }
 
 /** The only historical evidence disclosed with a fresh suggestion. */
-export function screenerLearningContext(state: ScreenerLearningState | null) {
+export interface ScreenerLearningLetter {
+  fromAddress: string;
+  authVerdict?: string | null;
+  topic: string;
+}
+
+/**
+ * Return learned context only when the current letter shares the complete evidence key. A
+ * sender-specific lesson is enough for that sender. Generalization is deliberately slower and
+ * needs three distinct senders at one domain with the same authentication outcome, topic and
+ * destination. Legacy lessons have no identity key and therefore contribute nothing here.
+ */
+export function screenerLearningContext(state: ScreenerLearningState | null, letter?: ScreenerLearningLetter) {
+  if (!letter) {
+    if (!screenerLearningEnabled(state) || state.rebuilding) return {};
+    const recentCorrections = state.lessons.flatMap(lesson => {
+      const suggested = lesson.previous ?? lesson.suggested;
+      return (lesson.kind === "correction" || lesson.kind === "reversal") && suggested !== null
+        ? [{ suggested, chosen: lesson.chosen, topic: isScreenerTopic(lesson.topic) ? lesson.topic : "other" }] : [];
+    }).slice(-5);
+    return {
+      ...(state.text ? { learnedWords: state.text } : {}),
+      ...(recentCorrections.length ? { recentCorrections } : {}),
+    };
+  }
   if (!screenerLearningEnabled(state) || state.rebuilding) return {};
-  const recentCorrections = state.lessons.flatMap(lesson => {
+  const senderKey = screenerIdentityKey(letter.fromAddress);
+  const domain = screenerDomainOf(letter.fromAddress);
+  const domainKey = domain ? screenerIdentityKey(domain) : "";
+  const authVerdict = letter.authVerdict ?? null;
+  const matching = state.lessons.filter(lesson =>
+    lesson.senderKey !== undefined && lesson.domainKey !== undefined &&
+    lesson.topic === letter.topic &&
+    lesson.authVerdict === authVerdict &&
+    (lesson.senderKey === senderKey || (domainKey !== "" && lesson.domainKey === domainKey)),
+  );
+  const exact = matching.filter(lesson => lesson.senderKey === senderKey);
+  const evidence = exact.length ? exact : matching;
+  const chosen = evidence.at(-1)?.chosen;
+  if (!chosen || !isScreenerTopic(letter.topic) || evidence.some(lesson => lesson.chosen !== chosen)) return {};
+  if (exact.length === 0 && new Set(evidence.map(lesson => lesson.senderKey)).size < SCREENER_LESSON_GENERALIZATION_MIN) return {};
+  const recentCorrections = evidence.flatMap(lesson => {
     const suggested = lesson.previous ?? lesson.suggested;
     return (lesson.kind === "correction" || lesson.kind === "reversal") && suggested !== null
       ? [{ suggested, chosen: lesson.chosen, topic: isScreenerTopic(lesson.topic) ? lesson.topic : "other" }] : [];
   }).slice(-5);
   return {
-    ...(state.text ? { learnedWords: state.text } : {}),
+    // The mailbox note can include unrelated senders and retired lessons.
+    learnedWords: `For similar ${letter.topic} mail, the person chose ${chosen === "ohmail/Screened" ? "to screen out the letter" : chosen}.`,
     ...(recentCorrections.length ? { recentCorrections } : {}),
   };
 }

@@ -25,12 +25,15 @@
     height: auto;
     min-height: var(--h-xl);
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
     text-align: center;
+    /* Switch the foreground and background together when selection moves. */
+    transition-property: transform, opacity;
   }
   /* It does not fit what was typed: no ground, the second ink. Its ring stays, so the grid keeps its shape. */
-  .oh-choicetiles-tile[data-dim] > .oh-button,
-  .oh-choicetiles-tile[data-dim] > .oh-button:hover {
+  .oh-choicetiles-tile[data-dim] > .oh-button[aria-pressed="false"] {
     background: transparent;
     color: var(--ink2);
   }

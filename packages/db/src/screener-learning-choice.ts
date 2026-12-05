@@ -8,7 +8,14 @@ import { destinationIsDecision } from "./screener-cutline.js";
 import {
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS,
 } from "./screener-suggestion.js";
-import { noteWithoutTopic, SCREENER_LESSON_LIFETIME_MS, SCREENER_LESSON_LIMIT, type ScreenerLesson } from "./screener-learning-state.js";
+import {
+  noteWithoutTopic,
+  screenerDomainOf,
+  screenerIdentityKey,
+  SCREENER_LESSON_LIFETIME_MS,
+  SCREENER_LESSON_LIMIT,
+  type ScreenerLesson,
+} from "./screener-learning-state.js";
 import { withScreenerLearning, type ScreenerLearningScope } from "./screener-learning.js";
 
 function ref(value: string): string {
@@ -40,7 +47,7 @@ export async function recordScreenerChoice(tx: Tx, scope: ScreenerLearningScope,
     const lessons = recent(state.lessons, choice.at);
     const decisionId = ref(choice.decisionId);
     if (lessons.some(lesson => lesson.id === id || lesson.decisionId === decisionId)) return state;
-    const [mail] = await tx.select({ subject: messages.subject }).from(messages)
+    const [mail] = await tx.select({ subject: messages.subject, fromAddress: messages.fromAddress, fromName: messages.fromName, authVerdict: messages.authVerdict }).from(messages)
       .innerJoin(accounts, eq(accounts.id, messages.accountId))
       .where(and(eq(messages.id, choice.messageId), eq(messages.accountId, scope.accountId),
         eq(messages.mailboxId, scope.mailboxId), eq(accounts.aiEnabled, true)));
@@ -63,10 +70,15 @@ export async function recordScreenerChoice(tx: Tx, scope: ScreenerLearningScope,
       )).orderBy(desc(routingDecisions.createdAt)).limit(1);
     const answerTopic = offer?.topic ?? priorAdvice?.topic;
     const topic = isScreenerTopic(answerTopic) ? answerTopic : screenerTopic(mail.subject);
+    const domain = screenerDomainOf(mail.fromAddress);
     const lesson: ScreenerLesson = {
       id, decisionId, messageRef: ref(choice.messageId), messageId: choice.messageId, revision: state.revision + 1, at: choice.at.getTime(),
       kind: screenerLessonKind(chosen, suggested, null),
       suggested, chosen, previous: null, topic,
+      senderKey: screenerIdentityKey(mail.fromAddress),
+      domainKey: domain ? screenerIdentityKey(domain) : "",
+      authVerdict: mail.authVerdict ?? null,
+      senderName: mail.fromName ?? null,
     };
     return { ...state, revision: state.revision + 1, lessons: [...lessons, lesson].slice(-SCREENER_LESSON_LIMIT) };
   });

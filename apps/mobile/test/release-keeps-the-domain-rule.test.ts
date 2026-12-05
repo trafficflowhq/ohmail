@@ -223,6 +223,37 @@ describe("Not spam inside the routing window", () => {
     return dispatched;
   };
 
+  it.each([["reads", "ohmail/News"], ["receipts", "ohmail/Receipts"]] as const)(
+    "creates a sender rule for %s when no Spam rule held the letter", async (dest, folder) => {
+      const s = await scene([]);
+      try {
+        const committed = windowed(s, 60);
+        expect(await s.actions.release(spamRow(s), dest, "spam")).toBe(true);
+        expect(s.lastOpts()?.undo).toEqual(expect.any(Function));
+        await committed;
+        const writes = ruleWire(s.fake);
+        expect(writes.map(r => r.method)).toEqual(["POST"]);
+        expect(JSON.parse(writes[0]!.body)).toMatchObject({ kind: "sender", match: PRESSED.address, destination: folder,
+          applyRetro: false, screenerMessageId: "q1" });
+        expect(moveWire(s.fake)).toEqual([`/messages/q1/move ${folder} pressRule`]);
+      } finally { s.store.close(); s.fake.server.close(); }
+    },
+  );
+
+  it.each(["sender", "domain"] as const)("direct filing under a %s rule leaves earlier mail alone", async kind => {
+    const match = kind === "sender" ? PRESSED.address : DOMAIN;
+    const s = await scene([ruleDto("r-existing", kind, match, QUARANTINE)]);
+    try {
+      const committed = windowed(s, 60);
+      expect(await s.actions.release(spamRow(s), "reads", "spam")).toBe(true);
+      await committed;
+      const writes = ruleWire(s.fake);
+      expect(writes.map(r => r.method)).toEqual([kind === "sender" ? "PATCH" : "POST"]);
+      expect(JSON.parse(writes[0]!.body)).toMatchObject({ destination: "ohmail/News", applyRetro: false });
+      expect(moveWire(s.fake)).toEqual(["/messages/q1/move ohmail/News pressRule"]);
+    } finally { s.store.close(); s.fake.server.close(); }
+  });
+
   it("holds the rule, offers Undo, and Undo sends no rule and moves the letter back", async () => {
     const s = await scene([ruleDto("r-dom", "domain", DOMAIN, QUARANTINE)]);
     try {

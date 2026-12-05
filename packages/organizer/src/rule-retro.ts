@@ -1,14 +1,48 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
-  approvals, auditAction, auditLog, automaticFilingAdmits, drafts, folderState, isRefileRun, mailboxes, messageBodies,
-  heldUnconfirmedOnlySql, messageStates, messages, OwnAddressesPerPass, PARKED_FENCE_PREFIX, pendingRefileFrom, personSkipSql, recordChange,
-  recordRuleDelta, rules as rulesTbl, rulesTheActWrote, weAnsweredThisSenderWhere,
-  type LedgerTx, type RefileState, type Tx,
+  approvals,
+  auditAction,
+  auditLog,
+  automaticFilingAdmits,
+  drafts,
+  folderState,
+  isRefileRun,
+  mailboxes,
+  messageBodies,
+  heldUnconfirmedOnlySql,
+  messageStates,
+  messages,
+  OwnAddressesPerPass,
+  PARKED_FENCE_PREFIX,
+  pendingRefileFrom,
+  personSkipSql,
+  recordChange,
+  recordRuleDelta,
+  rules as rulesTbl,
+  weAnsweredThisSenderWhere,
+  type LedgerTx,
+  type RefileState,
+  type Tx,
 } from "@trafficflow/db";
 import {
-  DEFAULT_OHBOX_POLICY, ORGANIZED_FOLDERS, REFILE_HOLD_MS, SCREENING_AUTH_VERDICTS, authVerdictFromHeaders,
-  canonicalDestination, evaluateRules, identityOfRow, ROWS_PER_TURN, silentLogger, turnsEvery, WRITES_PER_TURN,
-  type Destination, type KnownSenders, type Logger, type LoopTurn, type NormalizedMessage, type Rule,
+  DEFAULT_OHBOX_POLICY,
+  ORGANIZED_FOLDERS,
+  REFILE_HOLD_MS,
+  SCREENING_AUTH_VERDICTS,
+  authVerdictFromHeaders,
+  canonicalDestination,
+  evaluateRules,
+  identityOfRow,
+  ROWS_PER_TURN,
+  silentLogger,
+  turnsEvery,
+  WRITES_PER_TURN,
+  type Destination,
+  type KnownSenders,
+  type Logger,
+  type LoopTurn,
+  type NormalizedMessage,
+  type Rule,
   /* The mail leaf, never the barrel: the local engines bundle this pass, and a value import from
      the barrel carries the model half into them (the engine census refuses the build). */
 } from "@trafficflow/core/mail";
@@ -66,9 +100,11 @@ const SCREENER_GATE: Destination = "ohmail/Screener";
  * shown is the number that moves.
  */
 function isReleaseRun(rule: OwedRule): boolean {
-  return rule.releaseHeldAt !== null
-    && rule.retroRequestedAt !== null
-    && rule.releaseHeldAt.getTime() === rule.retroRequestedAt.getTime();
+  return (
+    rule.releaseHeldAt !== null &&
+    rule.retroRequestedAt !== null &&
+    rule.releaseHeldAt.getTime() === rule.retroRequestedAt.getTime()
+  );
 }
 
 /**
@@ -191,13 +227,6 @@ interface OwedRule {
    * forward and leaves the licence behind, which is exactly when the narrowing must lift.
    */
   retroRequestedAt: Date | null;
-  /**
-   * `rules.provenance` and `rules.person_decided_at`, for `rulesTheActWrote`: the act on
-   * suggestions' rule is an automatic decision, whose walk leaves a message the person put back from
-   * automatic filing where they put it (mail 0138).
-   */
-  provenance: string;
-  personDecidedAt: Date | null;
   /** `rules.refile_from` / `refile_at`: a Rules-page Change's re-filing while `isRefileRun`. */
   refileFrom: string | null;
   refileAt: Date | null;
@@ -214,8 +243,12 @@ function refileHeld(rule: Pick<OwedRule, "refileAt" | "retroRequestedAt">, now: 
 /** The rule's re-filing state as {@link pendingRefileFrom} reads it, at a cursor and a count. */
 function refileState(rule: OwedRule, retroCursor: string | null, retroMoved: number): RefileState {
   return {
-    refileFrom: rule.refileFrom, refileAt: rule.refileAt, retroRequestedAt: rule.retroRequestedAt,
-    retroDoneAt: rule.retroDoneAt, retroMoved, retroCursor,
+    refileFrom: rule.refileFrom,
+    refileAt: rule.refileAt,
+    retroRequestedAt: rule.retroRequestedAt,
+    retroDoneAt: rule.retroDoneAt,
+    retroMoved,
+    retroCursor,
   };
 }
 
@@ -229,7 +262,9 @@ function refileState(rule: OwedRule, retroCursor: string | null, retroMoved: num
  * against real Postgres, because an embedded database cannot exercise them.
  */
 export async function ruleRetroPass(
-  db: Tx, deps: RuleRetroDeps, now: Date = new Date(),
+  db: Tx,
+  deps: RuleRetroDeps,
+  now: Date = new Date(),
 ): Promise<RuleRetroResult> {
   const log = deps.log ?? silentLogger;
   const batch = deps.batch ?? RULE_RETRO_BATCH;
@@ -267,12 +302,19 @@ export async function ruleRetroPass(
     sql`not (${rulesTbl.refileAt} is not null and ${rulesTbl.refileAt} = ${rulesTbl.retroRequestedAt}
       and ${rulesTbl.retroRequestedAt} > ${dialect(db).ts(new Date(now.getTime() - REFILE_HOLD_MS))})`,
   ];
-  const owed = await db.select({ id: rulesTbl.id, accountId: rulesTbl.accountId })
-    .from(rulesTbl).where(and(...owedFilters))
+  const owed = await db
+    .select({ id: rulesTbl.id, accountId: rulesTbl.accountId })
+    .from(rulesTbl)
+    .where(and(...owedFilters))
     .orderBy(asc(rulesTbl.createdAt), asc(rulesTbl.id));
 
   const result: RuleRetroResult = {
-    rules: 0, examined: 0, moved: 0, kept: 0, completed: 0, capped: false,
+    rules: 0,
+    examined: 0,
+    moved: 0,
+    kept: 0,
+    completed: 0,
+    capped: false,
   };
   if (owed.length === 0) return result;
 
@@ -288,7 +330,9 @@ export async function ruleRetroPass(
     return async (accountId: string): Promise<string[]> => {
       const hit = cache.get(accountId);
       if (hit) return hit;
-      const ownRows = await db.select({ address: mailboxes.address }).from(mailboxes)
+      const ownRows = await db
+        .select({ address: mailboxes.address })
+        .from(mailboxes)
         .where(eq(mailboxes.accountId, accountId));
       const fresh = ownRows.map((r) => r.address.toLowerCase());
       cache.set(accountId, fresh);
@@ -301,7 +345,10 @@ export async function ruleRetroPass(
   const checked = turnsEvery(ROWS_PER_TURN, deps.turn);
   const written = turnsEvery(WRITES_PER_TURN, deps.turn);
   for (const row of owed) {
-    if (result.moved >= budget) { result.capped = true; break; }
+    if (result.moved >= budget) {
+      result.capped = true;
+      break;
+    }
     result.rules++;
     // `own` is every address the account has a mailbox for, and it feeds the we-answered shield only:
     // a reply sent from a mailbox the person later removed is still their reply. The router reads the
@@ -322,7 +369,10 @@ export async function ruleRetroPass(
     /** The last page found the walk parked and did not walk; see {@link stampRetroDone}. */
     let stillParked = false;
     for (; pages < maxPages; pages++) {
-      if (result.moved >= budget) { result.capped = true; break; }
+      if (result.moved >= budget) {
+        result.capped = true;
+        break;
+      }
       // Each page transaction starts on a turn of its own, apart from the pass or page before it.
       if (deps.turn) await deps.turn();
 
@@ -337,29 +387,59 @@ export async function ruleRetroPass(
         // two. It is also the revoke check (a disabled/deleted rule stops at the next page boundary).
         // Lock order is consistent: `rules` before `folder_state`, both before the
         // `account_sync_state` counter `recordChange` takes — the order every other writer uses.
-        const [live] = await d.forUpdate(tx.select({
-          id: rulesTbl.id, accountId: rulesTbl.accountId, kind: rulesTbl.kind,
-          match: rulesTbl.match, destination: rulesTbl.destination, cursor: rulesTbl.retroCursor,
-          releaseHeldAt: rulesTbl.releaseHeldAt, retroRequestedAt: rulesTbl.retroRequestedAt,
-          provenance: rulesTbl.provenance, personDecidedAt: rulesTbl.personDecidedAt,
-          refileFrom: rulesTbl.refileFrom, refileAt: rulesTbl.refileAt,
-          retroDoneAt: rulesTbl.retroDoneAt, retroMoved: rulesTbl.retroMoved,
-        }).from(rulesTbl)
-          .where(and(
-            eq(rulesTbl.id, row.id),
-            eq(rulesTbl.enabled, true),
-            isNotNull(rulesTbl.retroRequestedAt),
-            ...(deps.force ? [] : [isNull(rulesTbl.retroDoneAt)]),
-          ))
-          .limit(1));
+        const [live] = await d.forUpdate(
+          tx
+            .select({
+              id: rulesTbl.id,
+              accountId: rulesTbl.accountId,
+              kind: rulesTbl.kind,
+              match: rulesTbl.match,
+              destination: rulesTbl.destination,
+              cursor: rulesTbl.retroCursor,
+              releaseHeldAt: rulesTbl.releaseHeldAt,
+              retroRequestedAt: rulesTbl.retroRequestedAt,
+              refileFrom: rulesTbl.refileFrom,
+              refileAt: rulesTbl.refileAt,
+              retroDoneAt: rulesTbl.retroDoneAt,
+              retroMoved: rulesTbl.retroMoved,
+            })
+            .from(rulesTbl)
+            .where(
+              and(
+                eq(rulesTbl.id, row.id),
+                eq(rulesTbl.enabled, true),
+                isNotNull(rulesTbl.retroRequestedAt),
+                ...(deps.force ? [] : [isNull(rulesTbl.retroDoneAt)]),
+              ),
+            )
+            .limit(1),
+        );
         if (!live) {
-          return { gone: true, rows: 0, moved: 0, kept: 0, cursor: null, resumedFrom: null, done: false, parked: false };
+          return {
+            gone: true,
+            rows: 0,
+            moved: 0,
+            kept: 0,
+            cursor: null,
+            resumedFrom: null,
+            done: false,
+            parked: false,
+          };
         }
 
         const rule = live as OwedRule;
         // A Change made since the probe: leave it to a later cycle, unstamped.
         if (refileHeld(rule, now)) {
-          return { gone: true, rows: 0, moved: 0, kept: 0, cursor: null, resumedFrom: null, done: false, parked: false };
+          return {
+            gone: true,
+            rows: 0,
+            moved: 0,
+            kept: 0,
+            cursor: null,
+            resumedFrom: null,
+            done: false,
+            parked: false,
+          };
         }
 
         // A WALK PARKED at the end of the mailboxes this install organizes ({@link parkedFence})
@@ -369,14 +449,25 @@ export async function ruleRetroPass(
         let afterId = rule.cursor;
         const parkedAt = parkedSince(rule.cursor);
         if (parkedAt !== null) {
-          const boxes = await tx.select({ role: mailboxes.organizerRole, eventAt: mailboxes.organizerEventAt })
+          const boxes = await tx
+            .select({ role: mailboxes.organizerRole, eventAt: mailboxes.organizerEventAt })
             .from(mailboxes)
             .where(and(eq(mailboxes.accountId, rule.accountId), ne(mailboxes.status, "disabled")));
-          const rearm = boxes.every((m) => m.role === "organizer")
-            || boxes.some((m) => m.role === "organizer" && m.eventAt != null && m.eventAt.getTime() > parkedAt.getTime());
+          const rearm =
+            boxes.every((m) => m.role === "organizer") ||
+            boxes.some(
+              (m) => m.role === "organizer" && m.eventAt != null && m.eventAt.getTime() > parkedAt.getTime(),
+            );
           if (!rearm) {
             return {
-              gone: false, rows: 0, moved: 0, kept: 0, cursor: null, resumedFrom: rule.cursor, done: true, parked: true,
+              gone: false,
+              rows: 0,
+              moved: 0,
+              kept: 0,
+              cursor: null,
+              resumedFrom: rule.cursor,
+              done: true,
+              parked: true,
             };
           }
           afterId = null;
@@ -393,12 +484,13 @@ export async function ruleRetroPass(
         const rules: Rule[] = await pageRepo.listRules(rule.accountId);
         const known: KnownSenders = await pageRepo.knownSenders(rule.accountId);
 
-        // The act on suggestions' own rule, read exactly (`rulesTheActWrote`: its decision, and none
-        // from anybody else) — a "Not junk" rescue and a promotion also leave `person_decided_at` NULL.
-        const byTheAct = rule.provenance === "promoted" && rule.personDecidedAt === null
-          && (await rulesTheActWrote(tx, rule.accountId, [rule])).has(rule.id);
+        const byTheAct = rules.some((r) => r.id === rule.id && r.byOhmail === true);
         const candidates = await selectCandidates(tx, {
-          rule, ownAddresses: own, limit: batch, afterId, byTheAct,
+          rule,
+          ownAddresses: own,
+          limit: batch,
+          afterId,
+          byTheAct,
         });
         if (deps.turn) await deps.turn();
 
@@ -411,10 +503,17 @@ export async function ruleRetroPass(
         for (const c of candidates) {
           // The budget is enforced PER ROW, not per page, so the cap is exact and the cursor
           // resumes at the last row this pass actually decided about — never past one it skipped.
-          if (result.moved + moved >= budget) { capped = true; break; }
+          if (result.moved + moved >= budget) {
+            capped = true;
+            break;
+          }
 
           const decision = evaluateRules({
-            msg: ruleInputOf(c), rules, knownSenders: known, ownAddresses: ownSet,
+            msg: ruleInputOf(c),
+            rules,
+            knownSenders: known,
+            ownAddresses: ownSet,
+            authorizedQuarantineRuleId: byTheAct ? rule.id : undefined,
             // The fact from the row's column, or computed when it was never checked — never the
             // rebuilt message, whose name is null (`rule-pass.ts`). A held claim stays held.
             identity: identityOfRow(c),
@@ -445,8 +544,12 @@ export async function ruleRetroPass(
           // depends on their agreeing is one refactor away from filing mail into `null`.
           const to = decision.destination;
           // In either News spelling a message already at the router's place stays: no move.
-          if (decision.source !== "rule" || (decision.matchedRuleId !== rule.id && !releaseRun) || to === null
-            || canonicalDestination(to) === canonicalDestination(c.desiredFolder)) {
+          if (
+            decision.source !== "rule" ||
+            (decision.matchedRuleId !== rule.id && !releaseRun) ||
+            to === null ||
+            canonicalDestination(to) === canonicalDestination(c.desiredFolder)
+          ) {
             kept++;
             continue;
           }
@@ -458,7 +561,10 @@ export async function ruleRetroPass(
           // the client already reads. The physical move's own inverse is written by
           // `reconcileFolders` (`recordAudit("reconcile.move", …)`) one layer down.
           await recordChange(tx, {
-            accountId: rule.accountId, entityType: "message", entityId: c.messageId, op: "move",
+            accountId: rule.accountId,
+            entityType: "message",
+            entityId: c.messageId,
+            op: "move",
             meta: { from: c.desiredFolder, to },
           });
           // The undo the account is owed, in the record a person can be shown — the same row
@@ -467,10 +573,14 @@ export async function ruleRetroPass(
           // this?" is answerable; the change row above is cause-less and indistinguishable from a
           // hand move. The physical move's own inverse stays `reconcileFolders`' to write.
           await tx.insert(auditLog).values({
-            accountId: rule.accountId, action: auditAction("rule_retro_move"),
+            accountId: rule.accountId,
+            action: auditAction("rule_retro_move"),
             payload: {
-              mailboxId: c.mailboxId, messageId: c.messageId,
-              from: c.desiredFolder, to, ruleId: rule.id,
+              mailboxId: c.mailboxId,
+              messageId: c.messageId,
+              from: c.desiredFolder,
+              to,
+              ruleId: rule.id,
             },
             inverse: { messageId: c.messageId, from: to, to: c.desiredFolder },
           });
@@ -492,7 +602,8 @@ export async function ruleRetroPass(
            * lock sits. `retro_moved` advances UNCONDITIONALLY in the same statement (it counts written
            * rows; a reset re-opens the WALK, not the history), so the two cannot disagree.
            */
-          const [after] = await tx.update(rulesTbl)
+          const [after] = await tx
+            .update(rulesTbl)
             .set({
               retroCursor: sql`case when ${rulesTbl.retroCursor} is not distinct from ${rule.cursor}
                                then ${d.castUuid(lastId)} else ${rulesTbl.retroCursor} end`,
@@ -502,14 +613,21 @@ export async function ruleRetroPass(
             .returning({ cursor: rulesTbl.retroCursor, moved: rulesTbl.retroMoved });
           // A re-filing's first move ends its origin (`pendingRefileFrom`), which `RuleDTO.retro.from`
           // reads: announced in this transaction, as the stamp announces its own.
-          if (after && pendingRefileFrom(refileState(rule, rule.cursor, rule.retroMoved))
-            !== pendingRefileFrom(refileState(rule, after.cursor, after.moved))) {
+          if (
+            after &&
+            pendingRefileFrom(refileState(rule, rule.cursor, rule.retroMoved)) !==
+              pendingRefileFrom(refileState(rule, after.cursor, after.moved))
+          ) {
             await recordRuleDelta(tx as unknown as LedgerTx, rule.accountId, [rule.id], "update");
           }
         }
 
         return {
-          gone: false, rows: candidates.length, moved, kept, cursor: lastId,
+          gone: false,
+          rows: candidates.length,
+          moved,
+          kept,
+          cursor: lastId,
           // The fence this page RESUMED from, read under the rule's own lock — the honest
           // starting point for the decision's compare-and-set when this page advanced nothing.
           resumedFrom: rule.cursor,
@@ -519,7 +637,10 @@ export async function ruleRetroPass(
         };
       });
 
-      if (page.gone) { exhausted = false; break; }
+      if (page.gone) {
+        exhausted = false;
+        break;
+      }
       // What the decision below compares the fence against: the value the pass resumed from when
       // no page advanced it, and the last committed page's own cursor when one did.
       walkedTo = page.cursor ?? page.resumedFrom;
@@ -527,19 +648,28 @@ export async function ruleRetroPass(
       result.examined += page.rows;
       result.moved += page.moved;
       result.kept += page.kept;
-      if (page.done) { exhausted = true; break; }
-      if (page.rows === 0) { exhausted = true; break; }
+      if (page.done) {
+        exhausted = true;
+        break;
+      }
+      if (page.rows === 0) {
+        exhausted = true;
+        break;
+      }
     }
 
     if (pages >= maxPages) {
       log.warn("rule_retro_truncated", {
-        ruleId: row.id, accountId: row.accountId, maxPages,
-        reason: "one rule's backlog exceeded a cycle's page bound — `retro_done_at` is NOT " +
+        ruleId: row.id,
+        accountId: row.accountId,
+        maxPages,
+        reason:
+          "one rule's backlog exceeded a cycle's page bound — `retro_done_at` is NOT " +
           "written, so the next cycle resumes from `retro_cursor`",
       });
       continue;
     }
-    if (!exhausted) continue;   // the budget ran out mid-rule; resume next cycle.
+    if (!exhausted) continue; // the budget ran out mid-rule; resume next cycle.
 
     // THE MARKER IS WRITTEN LAST, `WHERE retro_done_at IS NULL` — the database's answer when two
     // drivers finish at once (same construction as `markKickstarted`, `sensitive_rescreen_at`);
@@ -577,7 +707,13 @@ export async function ruleRetroPass(
      * (`rule-retro-body.pg`, `rule-retro-subject.pg`) — the two backends disagree on PARAMETER
      * SERIALIZATION, and a fragment is where that becomes reachable.
      */
-    const decided = await stampRetroDone(db, row.accountId, { ruleId: row.id, outside, walkedTo, stillParked, now });
+    const decided = await stampRetroDone(db, row.accountId, {
+      ruleId: row.id,
+      outside,
+      walkedTo,
+      stillParked,
+      now,
+    });
 
     if (decided?.doneAt != null) {
       // Counted from the stamp the database actually wrote, not from reaching this line: a rule
@@ -588,8 +724,10 @@ export async function ruleRetroPass(
     }
     if (decided !== undefined && !stillParked) {
       log.info("rule_retro_owed_pending_mailbox", {
-        ruleId: row.id, accountId: row.accountId,
-        reason: "the backlog is finished for the mailboxes this install organizes, and a live " +
+        ruleId: row.id,
+        accountId: row.accountId,
+        reason:
+          "the backlog is finished for the mailboxes this install organizes, and a live " +
           "mailbox of the account is not one of them — `retro_done_at` is NOT written and " +
           "the walk is parked, so a promotion re-walks the account's mail from the start",
       });
@@ -598,8 +736,13 @@ export async function ruleRetroPass(
 
   if (result.moved > 0 || result.completed > 0) {
     log.info("rule_retro_applied", {
-      accountId: deps.accountId ?? null, rules: result.rules, examined: result.examined,
-      moved: result.moved, kept: result.kept, completed: result.completed, capped: result.capped,
+      accountId: deps.accountId ?? null,
+      rules: result.rules,
+      examined: result.examined,
+      moved: result.moved,
+      kept: result.kept,
+      completed: result.completed,
+      capped: result.capped,
     });
   }
   // The completion stamp ends on a turn of its own, apart from the pass after it.
@@ -609,8 +752,12 @@ export async function ruleRetroPass(
 
 /** The columns `pendingRefileFrom` reads, as the stamp returns them. */
 const REFILE_STATE = {
-  refileFrom: rulesTbl.refileFrom, refileAt: rulesTbl.refileAt, retroRequestedAt: rulesTbl.retroRequestedAt,
-  retroDoneAt: rulesTbl.retroDoneAt, retroMoved: rulesTbl.retroMoved, retroCursor: rulesTbl.retroCursor,
+  refileFrom: rulesTbl.refileFrom,
+  refileAt: rulesTbl.refileAt,
+  retroRequestedAt: rulesTbl.retroRequestedAt,
+  retroDoneAt: rulesTbl.retroDoneAt,
+  retroMoved: rulesTbl.retroMoved,
+  retroCursor: rulesTbl.retroCursor,
 };
 
 /**
@@ -623,7 +770,8 @@ const REFILE_STATE = {
  * reads) files the delta too: a parked walk is never stamped, and its origin ends there.
  */
 async function stampRetroDone(
-  db: Tx, accountId: string,
+  db: Tx,
+  accountId: string,
   a: { ruleId: string; outside: SQL; walkedTo: string | null; stillParked: boolean; now: Date },
 ): Promise<{ doneAt: Date | null; cursor: string | null } | undefined> {
   return db.transaction(async (tx) => {
@@ -633,9 +781,12 @@ async function stampRetroDone(
     // page re-arms the next one), and it keeps the instant it was parked at.
     const parked = a.stillParked;
     const park = parked && a.walkedTo !== null ? a.walkedTo : parkedFence(a.now);
-    const [decided] = await tx.update(rulesTbl)
+    const [decided] = await tx
+      .update(rulesTbl)
       .set({
-        retroDoneAt: parked ? sql`${rulesTbl.retroDoneAt}` : sql`case
+        retroDoneAt: parked
+          ? sql`${rulesTbl.retroDoneAt}`
+          : sql`case
           when ${a.outside} then ${rulesTbl.retroDoneAt}
           when ${rulesTbl.retroCursor} is distinct from ${walked}
             then ${rulesTbl.retroDoneAt}
@@ -648,8 +799,13 @@ async function stampRetroDone(
       .returning(REFILE_STATE);
     if (decided === undefined) return undefined;
     // The row as it stood: owed, and the fence this pass left wherever the park replaced it.
-    const parkedNow = decided.retroCursor !== null && decided.retroCursor.toLowerCase() === park.toLowerCase();
-    const was: RefileState = { ...decided, retroDoneAt: null, retroCursor: parkedNow ? a.walkedTo : decided.retroCursor };
+    const parkedNow =
+      decided.retroCursor !== null && decided.retroCursor.toLowerCase() === park.toLowerCase();
+    const was: RefileState = {
+      ...decided,
+      retroDoneAt: null,
+      retroCursor: parkedNow ? a.walkedTo : decided.retroCursor,
+    };
     const told = decided.retroDoneAt != null || pendingRefileFrom(was) !== pendingRefileFrom(decided);
     if (told) await recordRuleDelta(tx as unknown as LedgerTx, accountId, [a.ruleId], "update");
     return { doneAt: decided.retroDoneAt, cursor: decided.retroCursor };
@@ -705,13 +861,21 @@ function aLiveMailboxIsOutsideTheWalk(accountId: string) {
  */
 async function selectCandidates(
   t: Tx,
-  opts: { rule: OwedRule; ownAddresses: readonly string[]; limit: number; afterId: string | null; byTheAct: boolean },
+  opts: {
+    rule: OwedRule;
+    ownAddresses: readonly string[];
+    limit: number;
+    afterId: string | null;
+    byTheAct: boolean;
+  },
 ): Promise<RetroRow[]> {
   const { rule } = opts;
   const d = dialect(t);
   const refile = isRefileRun(rule) && rule.refileFrom !== null;
-  const pile = rule.refileFrom === null ? []
-    : ORGANIZED_FOLDERS.filter((f) => canonicalDestination(f) === canonicalDestination(rule.refileFrom!));
+  const pile =
+    rule.refileFrom === null
+      ? []
+      : ORGANIZED_FOLDERS.filter((f) => canonicalDestination(f) === canonicalDestination(rule.refileFrom!));
   const filters = [
     eq(messages.accountId, rule.accountId),
     matchPredicate(rule, d),
@@ -722,7 +886,8 @@ async function selectCandidates(
     // `types.ts#isOrganizedFolder`'s own set, from `@trafficflow/core` and NOT the IMAP adapter
     // (`rule-retro.no-imap.test.ts`). The `last_set_by` line below is the second, independent gate.
     sql`${folderState.desiredFolder} in ${sql`(${sql.join(
-      ORGANIZED_FOLDERS.map((f) => sql`${f}`), sql`, `,
+      ORGANIZED_FOLDERS.map((f) => sql`${f}`),
+      sql`, `,
     )})`}`,
     /* ONE OF TWO PASSES THAT ADMIT `'peer'`, BOTH ONLY ON A PRESS (own mail: the release).
      * `'peer'` is a placement by ANOTHER install of this account in a folder ohmail organizes,
@@ -754,9 +919,16 @@ async function selectCandidates(
       : inArray(folderState.lastSetBy, ["us", "peer"]),
     /* A RULES-PAGE CHANGE RE-FILES THE RULE'S OWN PILE: only the letters in the place it filed into,
        in either News spelling. Everything outside it stays where the person was told it would. */
-    ...(refile ? [pile.length === 0 ? sql`false` : sql`${folderState.desiredFolder} in ${sql`(${sql.join(
-      pile.map((f) => sql`${f}`), sql`, `,
-    )})`}`] : []),
+    ...(refile
+      ? [
+          pile.length === 0
+            ? sql`false`
+            : sql`${folderState.desiredFolder} in ${sql`(${sql.join(
+                pile.map((f) => sql`${f}`),
+                sql`, `,
+              )})`}`,
+        ]
+      : []),
     /* THE MAILBOX IS ONE THIS INSTALL STILL ORGANIZES — BOTH HALVES (mail 0083).
      * `status = 'disabled'` alone stopped being sufficient once the loser of an organizer lease
      * became a READER (which is `connected`) rather than a disabled row: without the second clause
@@ -796,59 +968,78 @@ async function selectCandidates(
    * the number that moves). The message-level exclusions above bind a release run unchanged.
    */
   if (!isReleaseRun(rule)) {
-    filters.push(sql`not ${weAnsweredThisSenderWhere(d, {
-      accountId: messages.accountId as unknown as SQL,
-      threadId: messages.threadId as unknown as SQL,
-      fromAddress: messages.fromAddress as unknown as SQL,
-      ownAddresses: opts.ownAddresses,
-    })}`);
+    filters.push(
+      sql`not ${weAnsweredThisSenderWhere(d, {
+        accountId: messages.accountId as unknown as SQL,
+        threadId: messages.threadId as unknown as SQL,
+        fromAddress: messages.fromAddress as unknown as SQL,
+        ownAddresses: opts.ownAddresses,
+      })}`,
+    );
     /* 7 — A PLACE SOMEBODY DECIDED (`decided_at`): the person's own filing, here or adopted from
        another client, and an answer the gate admitted for itself alone. A rule about the sender never
        moves it. A letter put back at the gate waits for a decision about its sender, and a rule the
        person made is that decision (the act's own rule leaves it: 6 below). */
     // A refile walk takes a placement made in the pile before the Change with it; a later one stays.
-    filters.push(refile
-      ? sql`(${folderState.decidedAt} is null or ${folderState.decidedAt} <= ${rule.retroRequestedAt === null ? sql`null` : d.ts(rule.retroRequestedAt)})`
-      : sql`(${folderState.decidedAt} is null or ${folderState.desiredFolder} = ${SCREENER_GATE})`);
+    filters.push(
+      refile
+        ? sql`(${folderState.decidedAt} is null or ${folderState.decidedAt} <= ${rule.retroRequestedAt === null ? sql`null` : d.ts(rule.retroRequestedAt)})`
+        : sql`(${folderState.decidedAt} is null or ${folderState.desiredFolder} = ${SCREENER_GATE})`,
+    );
   }
   /* A LETTER HELD FOR WANT OF CONFIRMATION (mail 0176) leaves the gate only on a person's word:
      a press on its own address, or the person skip (a person consented to the address, or wrote a rule
      for its domain, and the gate would not hold it now). The walk re-evaluates without the arrival
      door's fact, so it asks here. */
   filters.push(sql`not (${folderState.desiredFolder} = ${SCREENER_GATE} and ${messages.unconfirmedHold} is true
-    and not ${personSkipSql(d, rule.accountId, {
-      sender: sql`lower(${messages.fromAddress})`, auth: sql`${messages.authVerdict}`, brand: sql`${messages.senderCheckBrand}`,
-      unconfirmedOnly: heldUnconfirmedOnlySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold }),
-    }, SCREENING_AUTH_VERDICTS)})`);
+    and not ${personSkipSql(
+      d,
+      rule.accountId,
+      {
+        sender: sql`lower(${messages.fromAddress})`,
+        auth: sql`${messages.authVerdict}`,
+        brand: sql`${messages.senderCheckBrand}`,
+        unconfirmedOnly: heldUnconfirmedOnlySql({
+          senderCheck: messages.senderCheck,
+          unconfirmed: messages.unconfirmedHold,
+        }),
+      },
+      SCREENING_AUTH_VERDICTS,
+    )})`);
   // 6 — THE ACT ON SUGGESTIONS' RULE LEAVES WHAT THE PERSON PUT BACK (mail 0138): it re-walks the
   // sender's backlog, and a filing the person undid is not an automatic decision's to make again.
   // Sensitive mail stays in place during the automatic walk. A person's release can move it.
   if (opts.byTheAct) {
     filters.push(isNull(folderState.autoFilingUndoneAt));
-    if (!isReleaseRun(rule)) filters.push(automaticFilingAdmits());
+    if (!isReleaseRun(rule)) filters.push(automaticFilingAdmits(rule.destination));
   }
   if (opts.afterId) filters.push(gt(messages.id, d.castUuid(opts.afterId)));
 
-  const rows = await d.forUpdate(t.select({
-    messageId: messages.id,
-    mailboxId: messages.mailboxId,
-    fromAddress: messages.fromAddress,
-    subject: messages.subject,
-    fromName: messages.fromName,
-    senderCheck: messages.senderCheck,
-    senderCheckBrand: messages.senderCheckBrand,
-    observedFolder: folderState.observedFolder,
-    desiredFolder: folderState.desiredFolder,
-    headers: messageBodies.headers,
-    // The body text rides the join `headers` already pays for (mail 0052). NULL on the LEFT
-    // JOIN's empty side, `""` downstream — see `RetroRow.bodyText`.
-    bodyText: messageBodies.text,
-  }).from(folderState)
-    .innerJoin(messages, eq(messages.id, folderState.messageId))
-    .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
-    .where(and(...filters))
-    .orderBy(asc(messages.id))
-    .limit(opts.limit), { of: folderState });
+  const rows = await d.forUpdate(
+    t
+      .select({
+        messageId: messages.id,
+        mailboxId: messages.mailboxId,
+        fromAddress: messages.fromAddress,
+        subject: messages.subject,
+        fromName: messages.fromName,
+        senderCheck: messages.senderCheck,
+        senderCheckBrand: messages.senderCheckBrand,
+        observedFolder: folderState.observedFolder,
+        desiredFolder: folderState.desiredFolder,
+        headers: messageBodies.headers,
+        // The body text rides the join `headers` already pays for (mail 0052). NULL on the LEFT
+        // JOIN's empty side, `""` downstream — see `RetroRow.bodyText`.
+        bodyText: messageBodies.text,
+      })
+      .from(folderState)
+      .innerJoin(messages, eq(messages.id, folderState.messageId))
+      .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+      .where(and(...filters))
+      .orderBy(asc(messages.id))
+      .limit(opts.limit),
+    { of: folderState },
+  );
 
   return rows.map((r) => ({
     messageId: r.messageId,

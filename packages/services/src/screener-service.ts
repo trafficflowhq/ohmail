@@ -2225,8 +2225,14 @@ export class ScreenerService extends ScreenerReadService {
       mailboxId, await readScreenerLearning(asTx(ctx), { accountId: ctx.accountId, mailboxId }, ctx.now()),
     ] as const)));
     const mayChargeLearning = this.credits !== undefined;
-    const anyLearning = mayChargeLearning && [...learning.values()].some(learned =>
-      Object.keys(screenerLearningContext(learned)).length > 0);
+    const anyLearning = mayChargeLearning && [...rep.values()].some(row => {
+      const learned = learning.get(row.mailboxId) ?? null;
+      return Object.keys(screenerLearningContext(learned, {
+        fromAddress: row.fromAddress,
+        authVerdict: row.authVerdict,
+        topic: screenerTopic(row.subject),
+      })).length > 0;
+    });
 
     // ── PASS 1 — RESOLUTION ONLY ────────────────────────────────────────────────────────────
     senders.forEach((sender, index) => {
@@ -2258,7 +2264,14 @@ export class ScreenerService extends ScreenerReadService {
         ...(ohboxBar ? { ohboxBar } : {}),
         ...(facts ? { senderFacts: facts } : {}),
       };
-      const input = prepareScreeningQuestion({ ...letter, ...screenerLearningContext(learned) });
+      const input = prepareScreeningQuestion({
+        ...letter,
+        ...screenerLearningContext(learned, {
+          fromAddress: r.fromAddress,
+          authVerdict: r.authVerdict,
+          topic: screenerTopic(r.subject),
+        }),
+      });
       if (!input) {
         refused[index] = { sender, reason: "model_unavailable" };
         return;
