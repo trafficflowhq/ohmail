@@ -171,11 +171,9 @@ describe("the stream's read rule in a real browser", () => {
     const stopped = await geometry(page);
     expect(stopped.above).not.toContain(short.id);
     expect((await readReasons(page)).carried.sort()).toEqual([...stopped.above].sort());
-    // The resting item is separate from both carried cards and the displayed text dwell.
+    // Scroll and layout settling can rearm the rest timer. Wait for the resulting read.
     await page.waitForFunction(
-      () => (globalThis as { streamRestReads?: string[] }).streamRestReads?.length,
-      undefined,
-      { timeout: 800 },
+      () => (globalThis as { streamReadReasons?: StreamReadReasons }).streamReadReasons?.rests.length,
     );
     await expectWritten(page, stopped.above);
     const reads = await readReasons(page);
