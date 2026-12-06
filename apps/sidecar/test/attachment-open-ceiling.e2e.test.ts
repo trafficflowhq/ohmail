@@ -94,7 +94,7 @@ function clip(bytes: number): Buffer {
 }
 
 /** Put one message carrying `bytes` as `clip.mp4` straight into the INBOX of `address`. */
-async function appendClip(address: string, bytes: Buffer): Promise<void> {
+async function appendClip(address: string, bytes: Buffer): Promise<number> {
   const c = new ImapFlow({ host: IMAP_HOST, port: IMAP_PORT, secure: false, auth: { user: address, pass: "test" }, logger: false });
   await c.connect();
   try {
@@ -107,6 +107,7 @@ async function appendClip(address: string, bytes: Buffer): Promise<void> {
       "Content-Transfer-Encoding: base64", "", b64, "--b1--", "",
     ].join("\r\n");
     await c.append("INBOX", raw);
+    return Buffer.byteLength(b64);
   } finally {
     await c.logout().catch(() => undefined);
   }
@@ -140,16 +141,19 @@ describe("an attachment as large as the app sends opens and saves byte for byte"
   it.each([33, 40])("%i MiB: the buffered read and the streamed save both equal the original", async (mib) => {
     const address = `open-${randomUUID()}@trafficflow.test`;
     const bytes = clip(mib * MIB);
-    await appendClip(address, bytes);
+    const encodedSize = await appendClip(address, bytes);
     const l = await launch(address);
     const row = await clipRow(l);
-    expect(row.sizeBytes).toBe(bytes.byteLength);
+    // The import has only the MIME structure. Opening the part pins its actual bytes.
+    expect(row.sizeBytes).toBe(Math.round(encodedSize * 3 / 4));
 
     const got = await l.client.fetch(`/attachments/${row.id}`, { headers: auth(l) });
     expect(got.status, await got.clone().text().then((t) => t.slice(0, 200))).toBe(200);
     const body = new Uint8Array(await got.arrayBuffer());
     expect(body.byteLength).toBe(bytes.byteLength);
     expect(sha(body)).toBe(sha(bytes));
+    const [pinned] = await l.sidecar.db.select().from(attachments).where(eq(attachments.id, row.id));
+    expect(pinned).toMatchObject({ sizeBytes: bytes.byteLength, contentSha256: sha(bytes) });
 
     const target = stagingPath(l);
     const saved = await l.client.fetch(`/attachments/${row.id}/file`, {

@@ -78,7 +78,7 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
       resolve(process.cwd(), "packages/app-logic/src/writing/shell-compose.ts"), "utf8",
     );
     expect(shell, "the reopen does not ask whether a record is still unresolved for this row")
-      .toMatch(/const hold = holdOf\(engine, \{[\s\S]{0,200}\}, scope\);\n\s*const parked = hold\.kind !== "free";/);
+      .toMatch(/const hold = holdOf\(\s*engine,\s*\{[\s\S]{0,200}\},\s*scope,?\s*\);\s*const parked = hold\.kind !== "free";/);
     /* THE SERVER'S OWN MARK IS A PARK. The send creates its own row when the press carried none
        and the client never learns that id, so the row in Drafts belongs to a message no record
        here names — and recovering a row the server calls `unverified` is a duplicate by
@@ -158,7 +158,7 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
     /* AND THE IDENTITY GOES BACK. Recognising the park and then presenting the message under a
        session the record never heard of is the same duplicate reached from a door in between. */
     expect(body, "the parked message is not held by its row — the next pause mints one beside it")
-      .toContain('writeComposeRow(hold.kind === "parked" ? hold.draftId ?? d.id : d.id, scope)');
+      .toContain('writeComposeRow(hold.kind === "parked" ? (hold.draftId ?? d.id) : d.id, scope)');
     expect(body, "the record's own session is not restored, so `canSend` compares against a stranger")
       .toContain("writeComposeSession(hold.session, scope)");
     /* AND THE SEND GATE READS THE HELD ROW, not only the jar — the refusal for a row the server
@@ -179,7 +179,7 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
        next line holds the parked row instead. Release WITHOUT the re-hold is the defect, so the
        two are asserted together and in that order. */
     const releasedAt = body.indexOf("autosave.release()");
-    const heldAt = body.indexOf('writeComposeRow(hold.kind === "parked" ? hold.draftId ?? d.id : d.id, scope)');
+    const heldAt = body.indexOf('writeComposeRow(hold.kind === "parked" ? (hold.draftId ?? d.id) : d.id, scope)');
     expect(releasedAt, "the parked branch stopped releasing the row it arrived holding")
       .toBeGreaterThan(-1);
     expect(heldAt, "the release is not followed by the re-hold, so the row is simply dropped")

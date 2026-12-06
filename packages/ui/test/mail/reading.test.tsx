@@ -65,7 +65,7 @@ describe("ActionPanel", () => {
     fireEvent.click(tag);
     fireEvent.click(more);
     expect(onTag).toHaveBeenCalledWith(tag);
-    expect(onMore).toHaveBeenCalledWith(more);
+    expect(onMore).toHaveBeenCalledWith(more, expect.objectContaining({ type: "click" }));
   });
 
   it("draws More only while something stands behind it", () => {

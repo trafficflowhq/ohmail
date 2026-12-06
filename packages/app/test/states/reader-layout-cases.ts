@@ -279,6 +279,7 @@ export function readerLayoutCases() {
                   plain: plain.querySelector(".msg-p")!.getBoundingClientRect().left,
                   sheetLeft: article.left,
                   sheetRight: article.right,
+                  gap: parseFloat(getComputedStyle(frame).getPropertyValue("--s2")),
                   paperLeft: paper.left,
                   paperRight: paper.right,
                 };
@@ -297,11 +298,11 @@ export function readerLayoutCases() {
                 .soft(geometry.invitation, "invitation at the avatar edge")
                 .toBeCloseTo(geometry.avatar, 0);
               expect
-                .soft(geometry.paperLeft, "paper at the left sheet edge")
-                .toBeCloseTo(geometry.sheetLeft, 0);
+                .soft(geometry.paperLeft, "paper inset from the left sheet edge")
+                .toBeCloseTo(geometry.sheetLeft + geometry.gap, 0);
               expect
-                .soft(geometry.paperRight, "paper at the right sheet edge")
-                .toBeCloseTo(geometry.sheetRight, 0);
+                .soft(geometry.paperRight, "paper inset from the right sheet edge")
+                .toBeCloseTo(geometry.sheetRight - geometry.gap, 0);
 
               const sized = opened.frameLocator("iframe").getByRole("img", { name: "Sized icon" });
               const sizedHeight = () => sized.evaluate((img) => img.getBoundingClientRect().height);
@@ -329,6 +330,7 @@ export function readerLayoutCases() {
                 return {
                   paperOffset: paper.left - article.getBoundingClientRect().left,
                   bar: parseFloat(getComputedStyle(article).getPropertyValue("--new-bar")),
+                  gap: parseFloat(getComputedStyle(frame).getPropertyValue("--s2")),
                   textCenter: paper.left + (text.left + text.right) / 2,
                   paperCenter: (paper.left + paper.right) / 2,
                 };
@@ -336,7 +338,7 @@ export function readerLayoutCases() {
               if (face === "mono") expect(unreadGeometry.bar).toBeGreaterThan(0);
               expect
                 .soft(unreadGeometry.paperOffset, "paper begins after the unread bar")
-                .toBeCloseTo(unreadGeometry.bar, 0);
+                .toBeCloseTo(unreadGeometry.bar + unreadGeometry.gap, 0);
               expect
                 .soft(unreadGeometry.textCenter, "unread designed content is centered after the bar")
                 .toBeCloseTo(unreadGeometry.paperCenter, 0);

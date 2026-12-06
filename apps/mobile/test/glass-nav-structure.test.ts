@@ -113,7 +113,9 @@ describe("the tab navigation, migrated onto the glass grammar", () => {
       expect(src).not.toContain("Copy.searchLater");
     }
     expect(RAIL).toContain('router.push("/search")');
-    expect(NAV).toContain('const search = { label: Copy.search, onPress: () => pushPlace("/search", navigation.getParent()) }');
+    expect(NAV).toMatch(
+      /const search = \{ label: Copy\.search, onPress: \(\) => \{ beginMark\("switch", "search"\); pushPlace\("\/search", navigation\.getParent\(\)\); \} \}/,
+    );
     const push = read("src/ui/place-navigation.ts");
     expect(push).toContain('path === "/search" ? "search"');
     expect(push).toContain("const stack = navigation.getState()");

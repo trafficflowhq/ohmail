@@ -1688,7 +1688,7 @@ export class SearchService {
     const boundary = sparse === null ? sql`` : sql`
       ${edge} as materialized (${history} limit (case when ${sparse.at.complete} then 1 else 0 end) offset ${most - 1}), `;
     const recent = sparse === null ? sql`` : sql`
-      union all select id, date, 0::bigint as n from (
+      union all select id, date, 0 as n from (
         select f.id, f.date from ${sparse.at.rows} f where not exists (
           select 1 from ${edge} e where f.date < e.date or (f.date is null and e.date is not null)
             or (f.date is not distinct from e.date and f.id < e.id))
@@ -1715,7 +1715,7 @@ export class SearchService {
     return {
       // A UUID range probes one thirty-second of the index. The full cap still decides whether the set is complete.
       named: sql`${probe} as materialized (select count(*) < 200 as v from (
-        select 1 from folder_state f where ${stored} and f.message_id < '08000000-0000-0000-0000-000000000000'::uuid limit 200) f),
+        select 1 from folder_state f where ${stored} and f.message_id < '08000000-0000-0000-0000-000000000000' limit 200) f),
       ${ids} as materialized (
         (select f.message_id as id from folder_state f where ${eligible} and ${stored} limit ${SPARSE_FOLDER_LIMIT + 1})
         union all

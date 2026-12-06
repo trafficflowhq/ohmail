@@ -5563,7 +5563,7 @@
       "tlsPorts": "Wechselt den IMAP-Port zwischen 993 und 143. Port 143 verwendet STARTTLS.",
       "twoStep": "Bestätigung in zwei Schritten an",
       "whereToMake": "Wo du eines erstellst",
-      "appOnlyNote": "Manche Arbeits-, Schul- und Advanced-Protection-Konten können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
+      "appOnlyNote": "Manche Arbeits-, Schul- und Advanced-Protection-Konten können keine App-Passwörter erstellen. Bitte die Administration, sie zu erlauben, oder nutze „Mit Google anmelden“, wenn es verfügbar ist.",
       "connect": "Verbinden",
       "opening": "Dein Postfach wird geöffnet"
     },

@@ -306,6 +306,10 @@ describe("findLetters — a lost delete's letter found in Trash by its own bytes
           return { uid, envelope: { messageId: id === null ? undefined : `<${id}>` } };
         });
       },
+      async fetchOne(range: string, query: { bodyStructure?: boolean }) {
+        fake.calls.push(`fetchOne ${range} bodyStructure=${query.bodyStructure}`);
+        return false; // No structure is needed to prove the older fingerprint and legacy keys.
+      },
       async download(range: string, _part: unknown, opts?: { maxBytes?: number }) {
         fake.calls.push(`download ${range}`);
         const l = letters.get(Number(range));
@@ -333,7 +337,7 @@ describe("findLetters — a lost delete's letter found in Trash by its own bytes
     expect(await verdicts(t, [ours, await ask("b", "b@x", "other")])).toEqual({
       a: { k: "found", locator: { folder: "Trash", ref: "7:4" } }, b: { k: "absent" },
     });
-    expect(t.fake.calls).toEqual(["select Trash", "search", "fetchAll", "download 4", "release"]);
+    expect(t.fake.calls).toEqual(["select Trash", "search", "fetchAll", "download 4", "fetchOne 4 bodyStructure=true", "release"]);
   });
 
   it("a stranger carrying the id, two proven copies, an oversize or short copy are undecided, never found or absent", async () => {

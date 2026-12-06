@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { createElement } from "react";
+import { TextProvider, type Messages } from "@ohmail/app/text";
 import {
   ISO, act, answerConsentWith, answerStoreWith, answerSyncWith, installShellEnv, mailbox, mountShell,
   teardownShellEnv, textOf, tick,
@@ -144,10 +145,15 @@ async function openFolder(facts = [mailbox()]): Promise<HTMLElement> {
     confirmed: bindApiOwner,
   };
   const el = await mountShell(facts, {
-    wrap: () => createElement(EngineProvider, {
-      demo: false,
-      resolveOwner: resolve,
-      children: createElement(FolderFrame, { words }),
+    wrap: () => createElement(TextProvider, {
+      locale: "en",
+      messages: en as unknown as Messages,
+      timeZone: "UTC",
+      children: createElement(EngineProvider, {
+        demo: false,
+        resolveOwner: resolve,
+        children: createElement(FolderFrame, { words }),
+      }),
     }),
   });
   await tick(30_000);

@@ -216,7 +216,7 @@ describe("a draft opened here is one row from the first keystroke to the send", 
     expect(CARD).toContain("{row.edit === null ? (");
     expect(ROUTE).toContain("hint={plan.kind === \"notEditable\" ? Copy.draftsEditNote");
     // Sent from Edit, the card it returns to says the draft left Drafts — never the Trash's sentence.
-    expect(CARD).toContain("{Copy.draftsRowGone}");
+    expect(CARD).toContain("Copy.scheduledNoSubject : Copy.draftsRowGone}");
     expect(CARD).not.toContain("Copy.trashRowGone");
     expect(ROUTE).toContain("draft={draft} onClose={leave}");
     // A draft with a source keeps its reply or forward mode and requires that original.

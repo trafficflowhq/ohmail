@@ -14,6 +14,8 @@ import {
   type SealedOpener, type TransitionInput, type TransitionLog,
 } from "./transition/index.js";
 import { sampleCloudSealed } from "./transition/sealed.js";
+import { ensureConcurrentIndexes } from "./concurrent-index.js";
+import { SEARCH_FOLDER_PREBUILD_SPECS } from "./search-setup.js";
 
 /**
  * The journal SPECS — folders and pinned migrations tables — are pure data in `journal-specs.ts`,
@@ -334,12 +336,20 @@ async function passOver(
   done: string[],
   log: (msg: string) => void,
   road: "the whole journal" | "the 1.0 road" = "the whole journal",
+  ddlLockTimeoutMs?: number,
 ): Promise<void> {
   for (const spec of specs) {
     try {
       await adoptBaseline(db, spec, log);
       if (road === "the 1.0 road") await migrateToOldHead(db, spec);
       else {
+        if (spec.name === "mail") {
+          await ensureConcurrentIndexes(db, SEARCH_FOLDER_PREBUILD_SPECS, {
+            label: "the folder search index prebuild",
+            log,
+          });
+          await setMigrationDdlLockTimeout(session.sql, ddlLockTimeoutMs);
+        }
         await migrate(db, { migrationsFolder: spec.dir, migrationsSchema: spec.migrationsSchema });
         if (spec.name === "mail") await validateCalendarSessionScope(db);
       }
@@ -362,6 +372,16 @@ async function passOver(
 }
 
 const SEALED_PROOF_REFUSAL = "the configured ring could not open the store's sealed values";
+
+async function verifyCloudRing(db: MigrationDb, opener: SealedOpener, log: (msg: string) => void): Promise<void> {
+  const samples = await db.transaction(
+    (tx) => sampleCloudSealed(tx, opener),
+    { accessMode: "read only", isolationLevel: "repeatable read" },
+  ).catch(() => { throw new Error(SEALED_PROOF_REFUSAL); });
+  for (const s of samples) log(`sealed values of ${s.site}: ${s.rows} sampled, ${s.opened} opened, ${s.failed} failed`);
+  if (samples.some((s) => s.failed > 0)) throw new Error(SEALED_PROOF_REFUSAL);
+}
+
 
 /**
  * Replay BOTH journals against `url`: adopt → mail → cloud, under one session advisory lock, on
@@ -398,6 +418,14 @@ export async function runMigrations(
     // journal's entries and then the Cloud's, and a failure between leaves a store neither
     // release starts on): the transition applies it, in one transaction, or nothing.
     let state = await transitionState(db, { cloud: true });
+    if (typeof state === "object") throw new TransitionRefused([{ what: state.refused, n: 1 }]);
+    const sealedProof = opts.transition?.kind === "cloud" && opts.transition.verifyExistingSealed
+      ? opts.transition.openSealed : undefined;
+    if (state === "moved" && sealedProof) await verifyCloudRing(db, sealedProof, log);
+    if (opts.beforeJournals) {
+      await opts.beforeJournals(db, session.sql);
+      await setMigrationDdlLockTimeout(session.sql, opts.ddlLockTimeoutMs);
+    }
     if (state === "below-old-head") {
       await passOver(db, session, JOURNALS, [], log, "the 1.0 road");
       state = await transitionState(db, { cloud: true });
@@ -405,8 +433,6 @@ export async function runMigrations(
     }
     if (typeof state === "object") throw new TransitionRefused([{ what: state.refused, n: 1 }]);
     const done: string[] = [];
-    const sealedProof = opts.transition?.kind === "cloud" && opts.transition.verifyExistingSealed
-      ? opts.transition.openSealed : undefined;
     if (state === "at-old-head") {
       // No kind, no run: which store this is is its runner's word, never read off the store.
       if (!opts.transition) throw new TransitionNeedsRunner();
@@ -426,16 +452,9 @@ export async function runMigrations(
       }
       done.push("transition");
     }
-    await passOver(db, session, JOURNALS, done, log);
+    await passOver(db, session, JOURNALS, done, log, "the whole journal", opts.ddlLockTimeoutMs);
     if (sealedProof) {
-      if (state !== "at-old-head") {
-        const samples = await db.transaction(
-          (tx) => sampleCloudSealed(tx, sealedProof),
-          { accessMode: "read only", isolationLevel: "repeatable read" },
-        ).catch(() => { throw new Error(SEALED_PROOF_REFUSAL); });
-        for (const s of samples) log(`sealed values of ${s.site}: ${s.rows} sampled, ${s.opened} opened, ${s.failed} failed`);
-        if (samples.some((s) => s.failed > 0)) throw new Error(SEALED_PROOF_REFUSAL);
-      }
+      if (state === "fresh") await verifyCloudRing(db, sealedProof, log);
       log("SEALED_VALUES_OK");
     }
   }, opts.ddlLockTimeoutMs);
@@ -445,6 +464,8 @@ export async function runMigrations(
 export interface MigrateOptions {
   log?: (msg: string) => void;
   ddlLockTimeoutMs?: number;
+  /** Setup's pre-migration provisioning on the locked session after any existing ring is verified. */
+  beforeJournals?: (db: MigrationDb, sql: Sql) => Promise<void>;
   /**
    * What a store at 1.0.11's heads needs to become a 2.0 store: which kind of store it is, and an
    * opener for its sealed values. A managed command can also require proof on a later invocation.

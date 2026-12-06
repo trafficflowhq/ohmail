@@ -129,9 +129,9 @@ export const SEARCH_KEYS: readonly string[] = [
   "date=range&q=glaze&screen=search&since=2026-11-01&until=2026-11-10",
   "menu=date&q=glaze&screen=search",
   "device=phone&q=glaze&screen=search",
-  "face=mono&open=giulia-glaze&q=glaze&screen=search",
+  "face=ohmarchy&open=giulia-glaze&q=glaze&screen=search",
   "open=giulia-glaze&q=glaze&scheme=dark&screen=search",
-  "face=mono&open=giulia-glaze&q=glaze&scheme=dark&screen=search",
+  "face=ohmarchy&open=giulia-glaze&q=glaze&scheme=dark&screen=search",
 ];
 
 /**

@@ -13,7 +13,7 @@ import { useWriteBeside, useWriting, WriteAbove } from "@ohmail/app/write";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
-import type { SendState } from "@ohmail/app-logic/writing/mail-send";
+import { setSendsInThreadForTest, type SendState } from "@ohmail/app-logic/writing/mail-send";
 import { writingOf } from "@ohmail/app-logic/writing/writing-of";
 import en from "../../messages/en.json";
 import { act, mountShell, stubDom, unmountAll, waitFor } from "../_draft-shell.js";
@@ -70,6 +70,8 @@ afterEach(async () => {
 
 describe("writingOf", () => {
   it("hands the record through and derives the send, the hold and the signatures as the old mount does", async () => {
+    // Keep Write mounted so this case can inspect its projection when the answer arrives.
+    setSendsInThreadForTest(false);
     const row = letter("d-a", "Plans for Friday", "Shall we meet at noon?");
     const w = await stand([row]);
     await waitFor(() => w.read().projection.signatures !== "unknown", "the stored signature");
