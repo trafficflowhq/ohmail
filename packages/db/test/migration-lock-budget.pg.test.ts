@@ -7,7 +7,7 @@ import { realPgAvailable, throwawayDb } from "../src/testing.js";
 const up = await realPgAvailable();
 const ground = throwawayDb("migration_lock_budget");
 const mail = readJournals().find(({ spec }) => spec.name === "mail")!;
-const pending = mail.entries.at(-1)!;
+const pending = mail.entries.find(({ tag }) => tag === "0236_draft_attachment_names")!;
 
 describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
   beforeAll(() => ground.create(runMigrations), 150_000);
@@ -18,7 +18,8 @@ describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
     const probe = postgres(ground.url, { max: 1, onnotice: () => {} });
     const opts = { ddlLockTimeoutMs: 1000 };
     try {
-      await probe`delete from drizzle_mail.__drizzle_migrations where created_at = ${String(pending.when)}`;
+      // Drizzle starts after the newest recorded migration, so rewind through the drafts change.
+      await probe`delete from drizzle_mail.__drizzle_migrations where created_at >= ${String(pending.when)}`;
       await reader.begin(async (tx) => {
         await tx`select id from drafts limit 1`;
         const setup = setupProdDatabase(ground.url, opts).then(() => null, (err: unknown) => err);
