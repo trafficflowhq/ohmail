@@ -24,7 +24,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 process.env.NEXT_PUBLIC_API_BASE = "/api";
 
-const chunks = vi.hoisted(() => ({ settingsFails: 0, settingsLoads: 0, settingsThrows: false, editorFails: 0, editorLoads: 0, editorGone: "", letterLoads: 0 }));
+const chunks = vi.hoisted(() => ({ settingsFails: 0, settingsLoads: 0, settingsThrows: false, letterLoads: 0 }));
 
 const settingsChunk = vi.hoisted(() => async () => {
   chunks.settingsLoads += 1;
@@ -45,18 +45,12 @@ const letterChunk = vi.hoisted(() => async (importOriginal: () => Promise<unknow
   chunks.letterLoads += 1;
   return importOriginal();
 });
-const editorChunk = vi.hoisted(() => async (importOriginal: () => Promise<unknown>) => {
-  chunks.editorLoads += 1;
-  await pendingEditor;
-  if (chunks.editorGone) throw Object.assign(new Error("Loading chunk rich-editor failed"), { name: "ChunkLoadError", request: chunks.editorGone });
-  if (chunks.editorFails > 0) {
-    chunks.editorFails -= 1;
-    throw new Error("Loading chunk rich-editor failed");
-  }
+const editorPreload = vi.hoisted(() => async (importOriginal: () => Promise<unknown>) => {
+  await pendingEditorPreload;
   return importOriginal();
 });
 vi.mock("../../../packages/app/src/settings/place.js", settingsChunk);
-vi.mock("../../../packages/app/src/write/editor/index.js", editorChunk);
+vi.mock("../../../packages/app/src/write/editor/index.js", editorPreload);
 vi.mock("../../../packages/app/src/write/Letter.js", letterChunk);
 
 /* A door lives as long as its module, which is the page session: a case that needs a fresh one
@@ -65,7 +59,7 @@ vi.mock("../../../packages/app/src/write/Letter.js", letterChunk);
 function freshModules(): void {
   vi.resetModules();
   vi.doMock("../../../packages/app/src/settings/place.js", settingsChunk);
-  vi.doMock("../../../packages/app/src/write/editor/index.js", editorChunk);
+  vi.doMock("../../../packages/app/src/write/editor/index.js", editorPreload);
   vi.doMock("../../../packages/app/src/write/Letter.js", letterChunk);
 }
 
@@ -74,7 +68,7 @@ const CRASH_TITLE = messages.viewError.title;
 
 let roots: Root[] = [];
 let pendingSettings: Promise<void> | undefined;
-let pendingEditor: Promise<void> | undefined;
+let pendingEditorPreload: Promise<void> | undefined;
 
 beforeEach(() => {
   window.location.hash = "";
@@ -99,7 +93,7 @@ beforeEach(() => {
     takeRecords(): [] { return []; }
   };
   vi.spyOn(console, "error").mockImplementation(() => {});
-  Object.assign(chunks, { settingsFails: 0, settingsLoads: 0, settingsThrows: false, editorFails: 0, editorLoads: 0, editorGone: "", letterLoads: 0 });
+  Object.assign(chunks, { settingsFails: 0, settingsLoads: 0, settingsThrows: false, letterLoads: 0 });
 });
 
 afterEach(async () => {
@@ -118,7 +112,7 @@ afterEach(async () => {
   delete (globalThis as Record<string, unknown>).CSS;
   vi.restoreAllMocks();
   pendingSettings = undefined;
-  pendingEditor = undefined;
+  pendingEditorPreload = undefined;
 });
 
 /** Bounded by the clock, not by ticks: a fresh module graph imports the editor for real. */
@@ -177,11 +171,11 @@ describe("Settings, whose chunk failed once", { timeout: 30_000 }, () => {
 
   it("the next open of Settings asks for the chunk again and shows Settings", async () => {
     let finish!: () => void;
-    pendingEditor = new Promise<void>((resolve) => { finish = resolve; });
+    pendingEditorPreload = new Promise<void>((resolve) => { finish = resolve; });
     try {
       await shellOnDocument();
     } finally {
-      await act(async () => { finish(); pendingEditor = undefined; });
+      await act(async () => { finish(); pendingEditorPreload = undefined; });
     }
     chunks.settingsFails = 1;
     await goTo("settings");
@@ -243,12 +237,13 @@ describe("Settings, whose chunk failed once", { timeout: 30_000 }, () => {
 /* AFTER the shell cases: a root on a `<div>` marks `document` as listened to, and a later root on
    `document` then attaches no listeners of its own. */
 describe("the editor's door, whose chunk failed once", () => {
-  beforeEach(freshModules);
+  const loadEditor = () => vi.importActual<typeof import("../../../packages/app/src/write/editor/index.js")>(
+    "../../../packages/app/src/write/editor/index.js",
+  );
 
-  async function mountEditor(): Promise<HTMLElement> {
-    // The full shell now preloads the editor. Open the editor module directly so these
-    // cases can exercise its cold import after resetting the module graph.
-    const { MailRichEditor } = await import("../../../packages/app/src/write/rich-entry.js");
+  async function mountEditor(load: typeof loadEditor): Promise<HTMLElement> {
+    const { createMailRichEditor } = await import("../../../packages/app/src/write/rich-entry.js");
+    const MailRichEditor = createMailRichEditor(load);
     const { TextFromIntl } = await import("../app/shell/LocaleContext");
     const { BrowserChunkLoads } = await import("../app/shell/lazy-view");
     const { EMPTY_RICH } = await import("@ohmail/app-logic/writing/rich-text");
@@ -269,21 +264,35 @@ describe("the editor's door, whose chunk failed once", () => {
   }
 
   it("says so inside the editor's frame, and Try again loads the editor", async () => {
-    chunks.editorFails = 1;
-    const host = await mountEditor();
-    await waitFor(() => (host.textContent ?? "").includes(LOAD_FAILED) || host.querySelector('[role="textbox"][aria-label="Message"]') != null,
-      "the failed editor painted nothing");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    let loads = 0;
+    const host = await mountEditor(async () => {
+      loads += 1;
+      if (loads === 1) {
+        await pending;
+        throw new Error("Loading chunk rich-editor failed");
+      }
+      return loadEditor();
+    });
+    await waitFor(() => loads === 1, "the editor did not request its chunk");
+    await act(async () => { release(); });
+    await waitFor(() => host.querySelector('[role="group"][aria-label="Message"] [role="alert"]') != null,
+      "the failed editor painted nothing in its frame");
     expect(host.querySelector('[role="group"][aria-label="Message"]'), "the sentence left the editor's frame").not.toBeNull();
     expect(host.querySelector("[role=alert]")?.textContent).toContain(LOAD_FAILED);
     await act(async () => { host.querySelector<HTMLButtonElement>("[role=alert] button")!.click(); });
     await waitFor(() => host.querySelector('[role="textbox"][aria-label="Message"]') != null, "Try again did not load the editor");
-    expect(chunks.editorLoads).toBe(2);
+    expect(loads).toBe(2);
   });
 
   it("a chunk gone after an update says so inside the editor's frame, with Reload", async () => {
-    chunks.editorGone = `${location.origin}/_next/static/chunks/rich-editor.js`;
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 404 }));
-    const host = await mountEditor();
+    const host = await mountEditor(async () => {
+      throw Object.assign(new Error("Loading chunk rich-editor failed"), {
+        name: "ChunkLoadError", request: `${location.origin}/_next/static/chunks/rich-editor.js`,
+      });
+    });
     await waitFor(() => host.querySelector("[role=alert]") != null, "the failed editor painted nothing");
     expect(host.querySelector('[role="group"][aria-label="Message"] [role=alert]')?.textContent).toContain((messages.viewError as Record<string, string>).updated);
     expect(host.querySelector("[role=alert] button")?.textContent).toBe(messages.viewError.action);

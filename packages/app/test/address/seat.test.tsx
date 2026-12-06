@@ -39,6 +39,7 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
   Element.prototype.scrollIntoView ??= () => undefined;
 });

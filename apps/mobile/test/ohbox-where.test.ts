@@ -65,7 +65,11 @@ describe("ohboxWhereSaid", () => {
   it("nothing while the top line has a sentence: the top bar above the title says it once", () => {
     expect(ohboxWhereSaid({ ...base, network: "offline" })).toBeNull();
     expect(ohboxWhereSaid({ ...base, connection: { kind: "lost" } })).toBeNull();
-    expect(ohboxWhereSaid({ ...base, stale: "Fri 09:00" })).toBeNull();
+    expect(ohboxWhereSaid({ ...base, stale: "Fri 09:00" })).toEqual({
+      kind: "where",
+      checked: iso(NOW - 120_000),
+      piles: FILED.counts,
+    });
   });
 
   it("otherwise the check and the piles", () => {

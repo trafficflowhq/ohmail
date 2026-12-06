@@ -50,7 +50,8 @@ import { captureMorph, playComposeUndo } from "./send/morph.js";
 /** The new letter being written; once sent, the message it became, in the column it started (`send/LetterSent.tsx`). */
 export function Letter(pane: PaneProps) {
   const w = useWriting();
-  return !w.composeLandingRequested && !w.composeLanding && w.outgoing(COMPOSE_SEND_KEY) !== null ? (
+  const showWaiting = w.composeWaitNote !== null || !w.composeLanding;
+  return !w.composeLandingRequested && showWaiting && w.outgoing(COMPOSE_SEND_KEY) !== null ? (
     <LetterSent {...pane} />
   ) : (
     <LetterWriting {...pane} />

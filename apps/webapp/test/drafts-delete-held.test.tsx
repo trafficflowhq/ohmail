@@ -106,6 +106,6 @@ describe("Deleting a draft this browser holds a send record for", () => {
       /res\.status === "rolled_back" && res\.error\?\.code === "send_recorded"\) \{\s*releaseRefusedCompose\(\);\s*return \{ kind: "blocked", why: "still-sending" \};/,
     );
     const report = sliceOfDeclaration(shell, "discardDraft");
-    expect(report).toMatch(/case "blocked": setDiscardRefusal\(\{ draftId: listed, why: v\.why, at: Date\.now\(\) \}\)/);
+    expect(report).toMatch(/case "blocked":\s*setDiscardRefusal\(\{ draftId: listed, why: v\.why, at: Date\.now\(\) \}\)/);
   });
 });

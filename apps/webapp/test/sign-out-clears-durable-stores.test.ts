@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { CALENDAR_EVENT_DRAFT_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
+import { CALENDAR_EVENT_DRAFT_PREFIX, ORGANIZING_NOTICE_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -14,7 +14,7 @@ import { CALENDAR_NOTICES_KEY, NOTIFICATION_SUBSCRIPTION_PREFIX } from "../app/s
 import { SCREENER_INTENTS_PREFIX } from "@ohmail/app-logic/screener/screener-intents";
 import { DELETE_INTENTS_PREFIX } from "@ohmail/app-logic/press/delete-intents";
 import { ROUTING_INTENTS_PREFIX } from "@ohmail/client-engine";
-import { SUBJECT_DISPLAY_PREFIX, threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { organizingNoticeKey, SUBJECT_DISPLAY_PREFIX, threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { SIGN_OUT_STORAGE_PREFIX } from "@ohmail/app-logic/storage/storage-owner";
 import { PENDING_SIGN_OUT_KEY } from "../app/pending-sign-out-storage";
 import { STORED_KEYS, type StoredKeyRow } from "../../../packages/client-engine/src/stored-keys";
@@ -73,6 +73,7 @@ const SWEPT = [
   "ohmail.boot.",
   SEND_LOCKS_PREFIX,
   SUBJECT_DISPLAY_PREFIX,
+  ORGANIZING_NOTICE_PREFIX,
   SENT_COPY_NOTES_PREFIX,
   SCREENER_INTENTS_PREFIX,
   DELETE_INTENTS_PREFIX,
@@ -361,6 +362,8 @@ describe("sign-out clears the durable decision stores", () => {
     const { newEventDraftKey } = await import("../../../packages/app/src/calendar/new-event-draft.js");
     const calendarDraft = newEventDraftKey("calendar-account");
     localStorage.setItem(calendarDraft, JSON.stringify({ title: "An unsaved event" }));
+    const notice = organizingNoticeKey("calendar-account");
+    localStorage.setItem(notice, '["mailbox-one"]');
 
     const result = await forgetThisBrowser(undefined, { revokeWake: false });
 
@@ -369,6 +372,7 @@ describe("sign-out clears the durable decision stores", () => {
     expect(localStorage.getItem("ohmail.face")).toBe("mono");
     expect(localStorage.getItem("ohmail.ui.calendar.dayAgendaClosed")).toBe("1");
     expect(localStorage.getItem(calendarDraft)).toBeNull();
+    expect(localStorage.getItem(notice)).toBeNull();
   });
 
   it("is wired into signOut itself, not merely available", () => {
@@ -378,6 +382,7 @@ describe("sign-out clears the durable decision stores", () => {
     for (const name of [
       "SEND_LOCKS_PREFIX",
       "SUBJECT_DISPLAY_PREFIX",
+      "ORGANIZING_NOTICE_PREFIX",
       "SENT_COPY_NOTES_PREFIX",
       "SCREENER_INTENTS_PREFIX",
       "DELETE_INTENTS_PREFIX",
@@ -423,6 +428,7 @@ describe("sign-out clears the durable decision stores", () => {
     expect(call, "the sweep call must exist").toContain("const durable = sweepFor(");
     for (const name of [
       "SEND_LOCKS_PREFIX",
+      "ORGANIZING_NOTICE_PREFIX",
       "SENT_COPY_NOTES_PREFIX",
       "SCREENER_INTENTS_PREFIX",
       "DELETE_INTENTS_PREFIX",

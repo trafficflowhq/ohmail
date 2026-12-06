@@ -106,13 +106,13 @@
     min-width: 38px;
     overflow: hidden;
     text-align: center;
-    border-radius: var(--r-ctl);
+    border-radius: var(--r-row);
     background: var(--sheet);
   }
   .oh-invcard-month {
     padding: var(--oh-hair) var(--s1);
     color: var(--ink2);
-    background: var(--tint);
+    background: var(--soft-sheet);
     font-size: var(--t-meta);
     line-height: 1.1;
     text-transform: uppercase;

@@ -525,6 +525,8 @@ describe("worker dependency boundary", () => {
       // stamp is the subject, as `organizeHere`'s twin below. The import boundary still holds.
       "hand-back-rings-the-pass.pg.test.ts",
       "held-release.pg.test.ts",
+      // Use the real delete and Spam listing to prove a retried filing becomes visible.
+      "junk-mirror.pg.test.ts",
       "known-set-cache.pg.test.ts",
       // The person's next move and delete on a refused filing are `MessageService`'s own: the desire
       // they write keeps the refusal's schedule, which is the subject. The import boundary still holds.

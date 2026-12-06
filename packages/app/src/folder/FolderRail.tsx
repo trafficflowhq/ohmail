@@ -232,6 +232,7 @@ export function FolderRail(props: FolderRailProps) {
     allLine,
   } = useFolderRail(props);
   const { beginName, mayEdit, nameEdit, form } = edits;
+  const nameForm = writable && nameEdit !== null ? form(nameEdit) : undefined;
   return (
     <>
       <FolderShelf
@@ -272,7 +273,7 @@ export function FolderRail(props: FolderRailProps) {
                       onPress: () => beginName({ mailbox: g.mailboxId, parent: null, value: "" }),
                     }
                   : undefined,
-              form: writable && nameEdit?.mailbox === g.mailboxId ? form(nameEdit) : undefined,
+              form: nameEdit?.mailbox === g.mailboxId ? nameForm : undefined,
               folders: g.rows.map((row) => {
                 const key = shelfKeyOf(row.folder);
                 const name = folderLeafOf(row.folder.name);

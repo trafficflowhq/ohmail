@@ -15,7 +15,7 @@ describe("nothingOrganizesOf — every mailbox nothing organizes, and why", () =
     const ohbox = readFileSync(resolve(process.cwd(), "packages/app-logic/src/ohbox/live.ts"), "utf8");
     /* The Screener takes it as a fact of its model; the seated Ohbox as a member of its live hook's feed. */
     expect(screener.match(/notOrganizingYet(=\{|: )demo \? null : nothingOrganizesOf\(facts\)/g)).toHaveLength(1);
-    expect(ohbox.match(/const notOrganizing = demo \? null : nothingOrganizesOf\(facts\);/g)).toHaveLength(1);
+    expect(ohbox.match(/const notOrganizing = demo \? null : organizingNoticeOf\(facts\);/g)).toHaveLength(1);
     for (const shell of [screener, ohbox]) {
       expect(shell).not.toMatch(/demo \? null : notOrganizingYetOf\(facts\)/);
     }

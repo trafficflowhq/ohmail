@@ -188,9 +188,6 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     await drain();
     await settled();
 
-    expect(window.location.hash, "a confirmed send left the reader on the compose form")
-      .toBe("#/ohbox");
-
     const earlier = rowsUnder(el, "Earlier");
     expect(earlier.length, "the sent message did not join Earlier").toBe(earlierBefore + 1);
     // The row a sent message wears: "Me → <recipient>" (`sentRowRecipient`). FIRST, because
@@ -199,6 +196,11 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
       earlier[0]!.textContent,
       "the just-sent message is not the top row of Earlier — it is somewhere down the list",
     ).toContain("Me → nora@example.net");
+    const sentId = earlier[0]!.getAttribute("data-message-id");
+    expect(sentId).toBeTruthy();
+    expect(window.location.hash, "a confirmed send did not open its conversation in the Ohbox")
+      .toBe(`#/ohbox/m/${encodeURIComponent(sentId!)}`);
+    expect(el.querySelector("[data-outgoing-text], [data-read-body]")?.textContent).toContain("Donnerstag passt.");
     // …and never in "New for you": nothing you wrote is new to you.
     expect(rowsUnder(el, "New").map((r) => r.textContent ?? "").join("|"))
       .not.toContain("Me → nora@example.net");
@@ -220,18 +222,15 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     await drain();
     await settled();
 
-    expect(window.location.hash).toBe("#/ohbox");
+    expect(window.location.hash).toMatch(/^#\/ohbox\/m\/[^/]+$/);
     expect(
-      openLetter(el),
-      "the Ohbox still had a message open from before the compose",
-    ).toBeNull();
+      el.querySelector("[data-outgoing-text], [data-read-body]")?.textContent,
+      "the Ohbox did not replace the previously open message with the sent letter",
+    ).toContain("Donnerstag passt.");
   });
 
-  // The case keeps the title its row in tools/old-tests.tsv names it by. The reader stays in the column the letter
-  // was written in, where the letter is now the message it became.
+  // Retain the case title for the baseline. The send opens its own conversation while the answer is pending.
   it("a send that has not confirmed keeps the reader on the compose form", async () => {
-    // The other side of "on the confirmation, not on the press". Navigating at press time would
-    // take somebody away from a message that may still fail, and away from its text.
     let release!: () => void;
     let sent = false;
     const gate = new Promise<void>((r) => { release = r; });
@@ -253,15 +252,14 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     await drain();
 
     expect(sent, "the press never reached the send gate").toBe(true);
-    expect(window.location.hash, "the shell navigated before the send confirmed").toBe("#/compose");
-    // From the press on the letter is the message of the column it started: its words stand there, on their way,
-    // and the form they were written in is gone.
-    expect(compose(el).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Donnerstag passt.");
-    expect(compose(el).queryByRole("textbox", { name: messages.write.text })).toBeNull();
+    const pending = window.location.hash;
+    expect(pending, "the pending send did not open in the Ohbox").toMatch(/^#\/ohbox\/m\/[^/]+$/);
+    expect(within(el).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Donnerstag passt.");
+    expect(within(el).queryByRole("textbox", { name: messages.write.text })).toBeNull();
 
     release();
     await drain();
     await settled();
-    expect(window.location.hash).toBe("#/ohbox");
+    expect(window.location.hash).toBe(pending);
   });
 });

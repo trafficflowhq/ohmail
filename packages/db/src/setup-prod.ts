@@ -538,16 +538,12 @@ export async function setupProdDatabase(
   // Which migrations were already applied BEFORE this run — PER JOURNAL, out of each journal's
   // own pinned table — so the report can state what this invocation actually did, which is what
   // makes "idempotent" checkable (a second run must apply nothing to either half).
-  // The migrator's own session shape: `ensureWithheldProvenanceIndex` takes the migration lock on
-  // it, so losing its backend must refuse the setup rather than carry on without the lock.
   const preSession = await openMigrationSession(url, { log });
   const pre = preSession.sql;
   const preDb = drizzle(pre);
   let before: AppliedWhens;
   let hostRoles: string[];
   try {
-    // Concurrent index builders manage their own lock settings. Short provisioning DDL uses
-    // a bounded lock wait so it cannot hold up new readers behind an outstanding reader.
     await pre.unsafe(`set statement_timeout = 0`);
     await setMigrationDdlLockTimeout(pre, opts.ddlLockTimeoutMs);
     await pre.unsafe(`set idle_in_transaction_session_timeout = 0`);
@@ -569,6 +565,14 @@ export async function setupProdDatabase(
     );
     before = await readAppliedWhens(preDb);
 
+    hostRoles = await supabaseHostRoles(pre);
+  } catch (err) {
+    throw preSession.lost() ?? err;
+  } finally {
+    await preSession.end();
+  }
+
+  const beforeJournals: NonNullable<MigrateOptions["beforeJournals"]> = async (db, client) => {
     // The first lockdown pass runs BEFORE the first migration statement. Migrations commit PER
     // JOURNAL: the mail journal can land and the cloud pass throw, and a lockdown that only ran
     // after both would then never run — this invocation would exit with committed public tables
@@ -578,7 +582,6 @@ export async function setupProdDatabase(
     // away at CREATE time), and applied again after the migrations, where the census is taken.
     // The skip on plain Postgres is safe BY CONSTRUCTION: the exposure is a privilege granted TO
     // a host role, and Postgres cannot record a grant to a role that does not exist.
-    hostRoles = await supabaseHostRoles(pre);
     if (hostRoles.length === 0) {
       log("supabase lockdown skipped: no anon/authenticated/service_role roles on this host (plain Postgres — no Data API to close)");
     } else {
@@ -587,7 +590,7 @@ export async function setupProdDatabase(
           "lockdown (pre-migration: existing objects and default-privilege rules, so nothing " +
           "this run creates is granted away)",
       );
-      await applySupabaseLockdown(pre, hostRoles);
+      await applySupabaseLockdown(client, hostRoles);
     }
 
     // Mail 0071's index, built CONCURRENTLY before the migrator can build it blocking. The
@@ -599,17 +602,13 @@ export async function setupProdDatabase(
     // a large mailbox upgrading past 0071. See `ensureWithheldProvenanceIndex` for the three
     // populations and the invalid-leftover cleanup.
     log("ensuring the withheld-provenance index (concurrently, ahead of the migrator)");
-    await ensureWithheldProvenanceIndex(preDb, { log: (m) => log(m) });
+    await ensureWithheldProvenanceIndex(db, { log: (m) => log(m) });
 
     // What a setup that was cut left not valid, of this setup's own names. In 1.0 the builds after
     // the migrator dropped and rebuilt such an index; a store at 1.0.11's heads now meets the 2.0
     // transition first, which commits nothing while an index of the product's tables is not valid.
-    await dropInvalidLeftovers(preDb, leftoversToDrop(), { label: "the drop of indexes an interrupted build left", log: (m) => log(m) });
-  } catch (err) {
-    throw preSession.lost() ?? err;
-  } finally {
-    await preSession.end();
-  }
+    await dropInvalidLeftovers(db, leftoversToDrop(), { label: "the drop of indexes an interrupted build left", log: (m) => log(m) });
+  };
 
   log(
     `migrating ${expectedTotal} journal entries across ${journals.length} journals (` +
@@ -617,7 +616,7 @@ export async function setupProdDatabase(
       " already applied)",
   );
   await runMigrations(url, {
-    log, ...(opts.transition ? { transition: opts.transition } : {}),
+    log, beforeJournals, ...(opts.transition ? { transition: opts.transition } : {}),
     ...(opts.ddlLockTimeoutMs === undefined ? {} : { ddlLockTimeoutMs: opts.ddlLockTimeoutMs }),
   });
 

@@ -1,8 +1,8 @@
 /**
  * THE STREAM'S READ RULE IN A REAL BROWSER (B12-4), on the streams' page: what jsdom cannot show, the column laid out
  * by the kit's sheets and real wheel and finger scrolls. Nothing is read before a hand; what a hand carries up past
- * the line 90 px below the top is read at once, and nothing else until the stream rests; the item it rests on after
- * 0.6 s. A wheel over the list beside the stream is no hand on it. Nothing leaves the machine: the page is served on a
+ * the line 90 px below the top is read at once. Visible text can earn its own dwell, and the item at the reading line
+ * is read after 0.6 s of rest. A wheel over the list beside the stream is no hand on it. The page is served on a
  * routed origin.
  */
 import { createRequire } from "node:module";
@@ -11,6 +11,7 @@ import { THREAD_READ_HOLD_MS } from "../../../../test/support/engine-fixtures.js
 import { SEEN_MAX_LATENCY_MS } from "@ohmail/app-logic/reading/seen-batch";
 import { MENU_KEY_CHORD } from "../../../ui/src/base/Overlays/menu-place.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { TimedStreamRead } from "./streams-page.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -63,20 +64,30 @@ async function expectWritten(page: Page, carried: readonly string[]): Promise<vo
   expect((await written(page)).sort()).toEqual([...new Set([...carried, ...later])].sort());
 }
 
+type StreamReadReasons = { carried: string[]; rests: TimedStreamRead[]; displayed: TimedStreamRead[] };
+
+const readReasons = (page: Page): Promise<StreamReadReasons> =>
+  page.evaluate(() => (globalThis as { streamReadReasons?: StreamReadReasons }).streamReadReasons!);
+
 /** The stream's scroller box, and the items whose foot stands at or above the line 90 px below its top. */
 const geometry = (page: Page) =>
   page.evaluate(() => {
     const sc = document.querySelector('[aria-label="News stream"] .oh-sheet-scroll') as HTMLElement;
     const box = sc.getBoundingClientRect();
-    const above = [...sc.querySelectorAll<HTMLElement>("[data-stream-item]")]
-      .filter((el) => el.getBoundingClientRect().bottom - box.top <= 90)
-      .map((el) => el.dataset.streamItem!);
+    const cards = [...sc.querySelectorAll<HTMLElement>("[data-stream-item]")].map((el) => ({
+      id: el.dataset.streamItem!,
+      bounds: el.getBoundingClientRect(),
+    }));
+    const line = box.top + 90;
+    const above = cards.filter(({ bounds }) => bounds.bottom <= line).map(({ id }) => id);
+    const resting = cards.filter(({ bounds }) => bounds.top <= line && bounds.bottom > box.top).at(-1)?.id;
     return {
       x: box.left + box.width / 2,
       y: box.top + box.height / 2,
       left: box.left,
       scrollTop: sc.scrollTop,
       above,
+      resting,
     };
   });
 
@@ -102,6 +113,7 @@ describe("the stream's read rule in a real browser", () => {
       const card = page.locator("[data-stream-item]").first();
       const clip = card.locator(".oh-message-clip");
       const frame = card.frameLocator(".mb-frame");
+      await clip.waitFor({ state: "attached" });
       await expect.poll(() => clip.getAttribute("data-shut")).toBe("");
       await frame.getByText("Weekend edition").waitFor({ state: "attached", timeout: 5000 });
       expect(await clip.evaluate((el) => getComputedStyle(el).maskImage)).toContain("linear-gradient");
@@ -114,9 +126,10 @@ describe("the stream's read rule in a real browser", () => {
           .getBoundingClientRect();
         const left = frame.getBoundingClientRect().left + design.left - pane.left;
         const right = pane.right - frame.getBoundingClientRect().left - design.right;
-        return { imbalance: Math.abs(left - right), pane: pane.width, frame: frame.clientWidth };
+        const gap = parseFloat(getComputedStyle(frame).getPropertyValue("--s2"));
+        return { imbalance: Math.abs(left - right), pane: pane.width, frame: frame.clientWidth, gap };
       });
-      expect(Math.abs(gaps.pane - gaps.frame)).toBeLessThanOrEqual(2);
+      expect(Math.abs(gaps.pane - gaps.frame - 2 * gaps.gap)).toBeLessThanOrEqual(2);
       expect(gaps.imbalance).toBeLessThanOrEqual(2);
       await card.getByRole("button", { name: "Expand" }).click();
       await expect.poll(() => clip.getAttribute("data-shut")).toBeNull();
@@ -139,9 +152,9 @@ describe("the stream's read rule in a real browser", () => {
     const after = await geometry(page);
     expect(after.scrollTop).toBeGreaterThan(400);
     expect(after.above.length).toBeGreaterThan(0);
-    // At once: exactly what was carried past the line.
-    expect([...(await earned(page))].sort()).toEqual([...after.above].sort());
-    // A second step stops an item's foot 150 px below the top: short of the line, so it stays unread.
+    // The wheel itself must read exactly the cards it carried past the line.
+    expect((await readReasons(page)).carried.sort()).toEqual([...after.above].sort());
+    // The next step leaves a foot 150 px below the top, short of the immediate read line.
     const short = await page.evaluate(() => {
       const sc = document.querySelector('[aria-label="News stream"] .oh-sheet-scroll') as HTMLElement;
       const top = sc.getBoundingClientRect().top;
@@ -157,17 +170,33 @@ describe("the stream's read rule in a real browser", () => {
     await settled(page);
     const stopped = await geometry(page);
     expect(stopped.above).not.toContain(short.id);
-    expect([...(await earned(page))].sort()).toEqual([...stopped.above].sort());
-    // After the rest: one more, the item the stream rests on, below the line.
+    expect((await readReasons(page)).carried.sort()).toEqual([...stopped.above].sort());
+    // The resting item is separate from both carried cards and the displayed text dwell.
     await page.waitForFunction(
       () => (globalThis as { streamRestReads?: string[] }).streamRestReads?.length,
       undefined,
       { timeout: 800 },
     );
-    const rested = await page.evaluate(() => (globalThis as { streamRestReads: string[] }).streamRestReads);
-    expect(rested).toHaveLength(1);
-    expect(stopped.above).not.toContain(rested[0]);
     await expectWritten(page, stopped.above);
+    const reads = await readReasons(page);
+    expect(reads.rests.map(({ id }) => id)).toEqual([stopped.resting]);
+    expect(stopped.above).not.toContain(reads.rests[0]!.id);
+    for (const { at, since } of reads.rests) {
+      expect(since).not.toBeNull();
+      expect(Math.ceil(at - since!)).toBeGreaterThanOrEqual(600);
+    }
+    expect(reads.displayed.length).toBeGreaterThan(0);
+    for (const { id, at, since } of reads.displayed) {
+      expect(stopped.above).not.toContain(id);
+      expect(since, "the first lines must still be visible at the read").not.toBeNull();
+      expect(at - since!).toBeGreaterThanOrEqual(THREAD_READ_HOLD_MS);
+    }
+    const explained = [
+      ...reads.carried,
+      ...reads.rests.map(({ id }) => id),
+      ...reads.displayed.map(({ id }) => id),
+    ];
+    expect((await earned(page)).sort()).toEqual([...new Set(explained)].sort());
     expect(errors).toEqual([]);
     await page.close();
   }, 60_000);

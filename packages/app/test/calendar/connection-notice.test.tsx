@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import settingsEn from "../../messages/settings.en.json" with { type: "json" };
 import { calendarRecord, connectionRecord, mirror, mountFrame, setupPort } from "../calsetup/world.js";
 
@@ -10,6 +11,7 @@ const stamp = (offset: number) => new Date(NOW + offset * MINUTE).toISOString();
 
 beforeEach(() => {
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
+  Element.prototype.scrollIntoView ??= () => undefined;
   vi.spyOn(Date, "now").mockReturnValue(NOW);
 });
 afterEach(() => {
@@ -28,7 +30,7 @@ function openCalendar(nextPollAt: string, lastSyncedAt = stamp(-23 * 60)) {
       "#/cal/week",
       w,
       setupPort(async () => []),
-      { words: settingsEn },
+      { words: { ...settingsEn, viewError: frameEn.viewError } },
     ),
   };
 }
@@ -186,8 +188,12 @@ describe("calendar connection notices", () => {
     fireEvent.click(action);
     await act(async () => undefined);
     expect(address.read()).toContain("account=conn-1");
-    expect(screen.getByText("The scheduled calendar check is overdue")).toBeTruthy();
+    expect(await screen.findByText("The scheduled calendar check is overdue")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Studio account.*Overdue/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Calendar accounts" }).textContent).toContain("Overdue");
+    act(() => address.visit("#/cal/calendars"));
+    const sections = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(within(sections).getByRole("button", { name: "Calendar accounts" }).textContent).toContain(
+      "Overdue",
+    );
   });
 });

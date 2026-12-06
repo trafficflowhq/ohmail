@@ -311,13 +311,14 @@ describe("a long conversation's squares: a run, whole squares, +N and the taper"
           expect(shown, "one unbroken run").toEqual(shown.map((_, k) => shown[0]! + k));
           expect(r.before, "+N before: exactly the squares hidden there").toBe(shown[0]);
           const sizes = shown.map((i) => r.squares[i]!.face.width);
+          const depth = Math.min(3, Math.floor((sizes.length - 1) / 2));
           if (r.before > 0) {
-            const edge = sizes.slice(0, 3);
+            const edge = sizes.slice(0, depth + 1);
             expect(edge, "the old edge tapers toward the hidden").toEqual([...edge].sort((a, b) => a - b));
             expect(edge[0], "the old edge's last square is smaller").toBeLessThan(full);
           }
           if (r.after > 0) {
-            const edge = sizes.slice(-3).reverse();
+            const edge = sizes.slice(-(depth + 1)).reverse();
             expect(edge, "the new edge tapers toward the hidden").toEqual([...edge].sort((a, b) => a - b));
             expect(edge[0], "the new edge's last square is smaller").toBeLessThan(full);
           }
@@ -362,9 +363,17 @@ describe("a press on a square", () => {
           await showLetter(page, line === "the column" ? 40 : 20);
           await page.waitForTimeout(300); // the first run's step
           const r = await read(page);
-          const full = Math.max(...r.squares.filter((s) => s.stands).map((s) => s.face.width));
-          const tapered = r.squares.filter((s) => s.stands && s.face.width < full).map((s) => s.index);
-          expect(tapered.length, "both edges taper").toBe(6);
+          const standing = r.squares.filter((s) => s.stands);
+          const full = Math.max(...standing.map((s) => s.face.width));
+          const tapered = standing.filter((s) => s.face.width < full).map((s) => s.index);
+          const depth = Math.min(3, Math.floor((standing.length - 1) / 2));
+          expect(r.before).toBeGreaterThan(0);
+          expect(r.after).toBeGreaterThan(0);
+          expect(depth).toBeGreaterThan(0);
+          expect(tapered, "both edges taper").toEqual([
+            ...standing.slice(0, depth).map((s) => s.index),
+            ...standing.slice(-depth).map((s) => s.index),
+          ]);
           const one = tapered[0]!;
           const slot = r.squares[one]!.slot;
           await page.mouse.move(slot.left + slot.width / 2, slot.top + slot.height / 2);

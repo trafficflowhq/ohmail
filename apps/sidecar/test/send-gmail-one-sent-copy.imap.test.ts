@@ -86,7 +86,10 @@ describe.skipIf(!SERVER_UP)("the local door on a server that files its own submi
     const rows = await sidecar.db.select().from(messages).where(eq(messages.mailboxId, sidecar.world.mailboxId));
     return rows
       .filter((r) => (r.messageIdHeader ?? "").includes(inner))
-      .map((r) => r.nativeLocator as { ref: string; folder: string });
+      .map((r) => {
+        const { folder, ref } = r.nativeLocator as { ref: string; folder: string };
+        return { folder, ref };
+      });
   }
 
   it("on time: the send records the server's copy, and the next sync adds no second row", async () => {

@@ -88,7 +88,8 @@ export const CONNECT_STATES: readonly ConnectStateRow[] = [
   password("c-gmail-invalid", "gmail", { authHint: "invalid" }),
   password("c-gmail-web", "gmail", { authHint: "web_login" }),
   password("c-gmail-imap", "gmail", { authHint: "imap_disabled" }),
-  password("c-microsoft", "microsoft"),
+  // New Microsoft mailboxes use provider sign-in. An existing password mailbox can still be edited.
+  row("c-microsoft", "microsoft", probe({ reason: "auth", transport: "imap" }), "edit"),
   password("c-icloud", "icloud"),
   password("c-yahoo", "yahoo"),
   password("c-fastmail", "fastmail"),

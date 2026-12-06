@@ -280,24 +280,31 @@ describe("FIX-026-A — a roster pass inside a parked cycle", () => {
     closers.push(() => worker.stop());
     await waitFor(() => worker.stats().mailboxes === 3, 8000, "A, B and C served");
 
+    const bSyncs = fleet.indicesOf(b.mailboxId, "sync_start").length;
+    const releaseB = parkSync(fleet, b.mailboxId);
+    opens.push(releaseB);
+    await waitFor(() => fleet.nth(b.mailboxId, "sync_start", bSyncs + 1) < Infinity && fleet.syncInFlight === 1,
+      8000, "a cycle parked inside B");
+    // Provider calls on the same account may overlap while C is still attached.
+    const cVisits = fleet.indicesOf(c.mailboxId, "sync_end").length;
+    await waitFor(() => fleet.nth(c.mailboxId, "sync_end", cVisits + 1) < Infinity,
+      8000, "C visits while B is parked");
+    await db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, c.mailboxId));
+    await waitFor(() => fleet.nth(c.mailboxId, "close", 1) < Infinity && worker.stats().mailboxes === 2,
+      8000, "C closes and leaves the roster");
+    expect(fleet.syncInFlight, "B must still be parked when C closes").toBe(1);
+    const movesAtClose = fleet.movesFor(c.mailboxId).length;
     fleet.behave(c.mailboxId, {
       deliver: [{ from: "digest@feed.example", subject: "a newsletter", messageId: `f26-${randomUUID()}@feed.example` }],
     });
-    const releaseB = parkSync(fleet, b.mailboxId);
-    opens.push(releaseB);
-    await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B");
-    const cSyncsBefore = fleet.indicesOf(c.mailboxId, "sync_start").length;
-    const movesBefore = fleet.movesFor(c.mailboxId).length;
-    await db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, c.mailboxId));
-    await waitFor(() => worker.stats().mailboxes === 2, 8000, "the roster pass that detaches C");
     const meta = fleet.metaFor(c.mailboxId);
     fleet.seedClaim(c.mailboxId, rivalClaim());
     const appendsBefore = meta.appends;
     releaseB();
     await twoCycles(worker);
 
-    expect(fleet.indicesOf(c.mailboxId, "sync_start").length).toBe(cSyncsBefore);
-    expect(fleet.movesFor(c.mailboxId).length).toBe(movesBefore);
+    expect(syncsAfterClose(fleet, c.mailboxId)).toBe(0);
+    expect(fleet.movesFor(c.mailboxId).length).toBe(movesAtClose);
     expect(meta.appends - appendsBefore).toBe(0);
     expect(meta.messages.some((m) => m.raw.includes("rival-fix026"))).toBe(true);
   }, 30000);

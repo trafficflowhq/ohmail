@@ -74,12 +74,16 @@ async function mount({
     return Response.json(echo, { status: echo.pending === true ? 202 : 200 });
   };
   window.history.replaceState(null, "", `/mailbox${hash}`);
+  const words = lang === "de" ? de : messages;
   const host = await mountCloudShell((shell) => (
-    <NextIntlClientProvider locale={lang} messages={lang === "de" ? de : messages} timeZone={zone}>{shell}</NextIntlClientProvider>
+    <NextIntlClientProvider locale={lang} messages={words} timeZone={zone}>
+      <TextProvider locale={lang} messages={words as unknown as Messages} timeZone={zone}>
+        {shell}
+      </TextProvider>
+    </NextIntlClientProvider>
   ));
   await tick(2500);
   const ui = within(host);
-  const words = lang === "de" ? de : messages;
   await vi.waitFor(() => ui.getByRole("navigation", { name: words.settings.navAria }));
   const pane = () => within(ui.getByRole("region", { name: words.settings.away }));
   return {

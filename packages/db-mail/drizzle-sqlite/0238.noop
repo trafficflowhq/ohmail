@@ -1,0 +1,1 @@
+The server's sparse-folder search uses Postgres indexes and planning. Devices keep their existing SQLite search path.
