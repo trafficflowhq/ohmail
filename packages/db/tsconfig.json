@@ -2,5 +2,5 @@
   "extends": "../../tools/tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src" },
   "include": ["src"],
-  "references": [{ "path": "../wire" }, { "path": "../db-mail" }]
+  "references": [{ "path": "../imap-admission-policy" }, { "path": "../wire" }, { "path": "../db-mail" }]
 }

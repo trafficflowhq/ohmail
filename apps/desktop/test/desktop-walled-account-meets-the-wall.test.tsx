@@ -6,6 +6,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -201,7 +202,10 @@ async function render(): Promise<HTMLElement> {
   await act(async () => {
     root!.render(h(IntlProvider, {
       locale: "en", messages: messages as never, timeZone: "UTC",
-      children: h(ThemeProvider, { storageKey: "ohmail.theme", children: h(ToastHost, null, h(DesktopGate, null)) }),
+      children: h(TextProvider, {
+        locale: "en", messages, timeZone: "UTC",
+        children: h(ThemeProvider, { storageKey: "ohmail.theme", children: h(ToastHost, null, h(DesktopGate, null)) }),
+      }),
     }));
   });
   return mountPoint;

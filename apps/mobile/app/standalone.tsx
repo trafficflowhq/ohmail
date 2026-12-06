@@ -89,7 +89,6 @@ function Limitations({ onGo }: { onGo: () => void }) {
   const back = () => router.canGoBack() ? router.back() : router.replace("/welcome");
   const terms = (
     <OnboardingPage
-      showUnsaved
       back={back}
       actions={
         <>
@@ -304,7 +303,6 @@ function Credentials({ preset, address: pickedAddress, back }: { preset: Provide
 
   return (
     <OnboardingPage
-      showUnsaved
       back={() => { if (phase.k !== "opening") back(); }}
       actions={
         <Button appearance={onboardingButton}
@@ -410,7 +408,7 @@ function Credentials({ preset, address: pickedAddress, back }: { preset: Provide
         ) : null}
 
         {/* A provider that takes only an App Password says so here, before the first press. */}
-        {note !== null ? <ProviderLinks links={note.links} note={note.text} /> : null}
+        {note !== null ? <ProviderLinks links={note.links} note={note.text} steps={note.steps} /> : null}
 
         {/* ── SERVER SETTINGS, PRE-FILLED FROM THE ADDRESS ────────────────────────────────────
             A disclosure rather than a nine-field form: behind a recognised domain these are facts
@@ -498,14 +496,15 @@ function Credentials({ preset, address: pickedAddress, back }: { preset: Provide
 }
 
 /** A provider's pages, each opened in the system browser by the person's own press. */
-function ProviderLinks({ links, note }: { links: readonly ProviderLink[]; note?: string }) {
+function ProviderLinks({ links, note, steps }: { links: readonly ProviderLink[]; note?: string; steps?: string | undefined }) {
   const [more, setMore] = useState(false);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      {note && links.length > 1 ? <OnboardingTag label={Copy.phoneMailboxPrerequisite} /> : null}
-      {note ? <OnboardingTag label={Copy.phonePasswordHelp} expanded={more} onPress={() => setMore(!more)} /> : null}
+      {steps ? <Txt variant="body" tone="ink2" style={{ width: "100%" }}>{steps}</Txt> : null}
+      {!steps && note && links.length > 1 ? <OnboardingTag label={Copy.phoneMailboxPrerequisite} /> : null}
+      {note ? <OnboardingTag label={steps ? Copy.standalonePasswordHelp : Copy.phonePasswordHelp} expanded={more} onPress={() => setMore(!more)} /> : null}
       {more ? <Txt variant="body" tone="ink2" style={{ width: "100%" }}>{note}</Txt> : null}
-      {(more || !note ? links : []).map((link) => (
+      {(steps || more || !note ? links : []).map((link) => (
         <Tap
           key={link.url}
           onPress={() => { void Linking.openURL(link.url).catch(() => undefined); }}

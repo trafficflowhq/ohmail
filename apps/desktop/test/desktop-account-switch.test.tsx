@@ -157,16 +157,17 @@ afterEach(async () => {
 async function mount(): Promise<{ el: HTMLElement; entered: unknown[] }> {
   vi.resetModules();
   const { DoorChooser } = await import("../src/DoorChooser.js");
+  const { DesktopTestLocale } = await import("./_test-locale.js");
   const entered: unknown[] = [];
   mountPoint = document.createElement("div");
   document.body.appendChild(mountPoint);
   root = createRoot(mountPoint);
   await act(async () => {
-    root!.render(h(DoorChooser, {
+    root!.render(h(DesktopTestLocale, null, h(DoorChooser, {
       start: "cloud",
       cloudAction: "signIn",
       onEntered: (r: unknown) => entered.push(r),
-    }));
+    })));
   });
   return { el: mountPoint, entered };
 }

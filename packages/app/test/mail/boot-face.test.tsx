@@ -87,28 +87,28 @@ it.each([null, "paper"] as const)("holds paper while the web wire is pending wit
 it("clears the mirror when the live consent answer has no account face", () => {
   frame.session.account = frame.session.mirrorAccount;
   frame.consent.standalone = false;
-  const { result, rerender, jar } = mount("paper");
-  expect(result.current).toBe("paper");
-  expect(jar.get(mirror)).toBe("paper");
+  const { result, rerender, jar } = mount("mono");
+  expect(result.current).toBe("mono");
+  expect(jar.get(mirror)).toBe("mono");
 
   frame.consent.themeFaceKnown = true;
   rerender();
-  expect(result.current).toBe("mono");
+  expect(result.current).toBe("paper");
   expect(jar.has(mirror)).toBe(false);
 });
 
 it("clears the account face when the desktop switches to standalone", () => {
   frame.build.surface = "desktop";
   frame.session.account = frame.session.mirrorAccount;
-  frame.consent = { standalone: false, themeFaceKnown: true, themeFace: "paper", setThemeFace: null };
+  frame.consent = { standalone: false, themeFaceKnown: true, themeFace: "mono", setThemeFace: null };
   const { result, rerender, jar } = mount(null);
-  expect(result.current).toBe("paper");
-  expect(jar.get(mirror)).toBe("paper");
+  expect(result.current).toBe("mono");
+  expect(jar.get(mirror)).toBe("mono");
 
   frame.session = { scope: "local-mailbox", mirrorAccount: null, account: null };
   frame.consent = { standalone: true, themeFaceKnown: false, themeFace: null, setThemeFace: null };
   rerender();
-  expect(result.current).toBe("mono");
+  expect(result.current).toBe("paper");
   expect(jar.has(mirror)).toBe(false);
 });
 

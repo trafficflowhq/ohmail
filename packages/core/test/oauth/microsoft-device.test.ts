@@ -1,3 +1,4 @@
+import { mailboxCredentialAssociatedData } from "../../src/mailbox-credential-binding.js";
 import { describe, it, expect } from "vitest";
 import {
   requestDeviceCode, pollDeviceCodeOnce, pollDeviceCodeUntilDone,
@@ -516,14 +517,19 @@ describe("MicrosoftTokenProvider — the PUBLIC door refreshes for ever without 
     }));
     const p = new MicrosoftTokenProvider(runtime({
       kind: "public", fetch,
-      updateSecret: async (mailboxId, ct) => { saved.push({ id: mailboxId, ct }); },
+      updateSecret: async (mailboxId, seal) => {
+        const sealed = await seal({ accountId: "account", mailboxId, transport: "imap", meta: {} });
+        saved.push({ id: mailboxId, ct: sealed.ciphertext });
+      },
     }));
     await p.forMailbox("mb-9")({ refreshToken: "RT", tenant: "common", provider: "microsoft" })();
     expect(saved).toHaveLength(1);
     expect(saved[0]!.id).toBe("mb-9");
     // Sealed, not stored in the clear: the envelope must not contain the token.
     expect(saved[0]!.ct).not.toContain("RT2");
-    expect(await keyProvider.decrypt(saved[0]!.ct, 1)).toBe("RT2");
+    expect(await keyProvider.decrypt(saved[0]!.ct, 1, mailboxCredentialAssociatedData({
+      accountId: "account", mailboxId: "mb-9", transport: "imap", meta: {},
+    }))).toBe("RT2");
   });
 });
 

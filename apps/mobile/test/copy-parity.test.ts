@@ -237,8 +237,6 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   replyQueued: "reply.statusQueued",
   replySendingLong: "reply.statusSendingLong",
   replyUnverified: "reply.statusUnverified",
-  /* The queued row's why — phone-specific in English, registered below. */
-  unsavedQueuedWhy: "sync.unsavedQueuedWhy",
   forwardHead: "reply.forwardHead",
   forwarded: "reply.toastForwarded",
   sendLater: "compose.sendLater",
@@ -893,10 +891,6 @@ describe("the phone's two copy decks", () => {
       + " lock survives a reload, a retry reuses the key); the phone drops the durable entry with"
       + " the refusal and keeps no key, so its sentence warns about sending again instead of"
       + " claiming a hold this surface does not have",
-    /* A SURFACE FACT: the browser says "This browser could not reach…"; on the phone that is a
-       false name for the device holding the queue. The sentence is otherwise the same. */
-    unsavedQueuedWhy: "the device that could not reach the account is the phone, not a browser: the"
-      + " phone's why names this phone, the web's names the browser",
   };
 
   it("keeps the doorbell's verb agreeing with its count", () => {

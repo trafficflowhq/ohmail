@@ -6,6 +6,7 @@ import { PassThrough } from "node:stream";
 import { ImapFlow } from "imapflow";
 import { afterEach, describe, expect, it } from "vitest";
 import { StaticKeyProvider } from "@trafficflow/core";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { mailboxCredentials, messages } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { connectOverStdio, type StdioClient } from "../src/client.js";
@@ -456,7 +457,7 @@ describe("the local engine survives a restart", () => {
       expect((await enterCredential(second, cfg)).status).toBe(200);
       const [rowV2] = await second.sidecar.db.select().from(mailboxCredentials);
       expect(rowV2!.keyVersion).toBe(2);
-      expect(await StaticKeyProvider.fromSecret(v2, 2).decrypt(rowV2!.secretEnc, 2)).toBe(cfg.auth.pass);
+      expect(await decryptMailboxCredential(StaticKeyProvider.fromSecret(v2, 2), { ...rowV2!, transport: "imap" })).toBe(cfg.auth.pass);
 
       await shutdown(second);
 

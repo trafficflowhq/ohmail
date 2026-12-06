@@ -35,24 +35,21 @@ const LOGIC = join(HERE, "..", "..", "..", "packages", "app-logic", "src");
 const BODY = join(HERE, "..", "..", "..", "packages", "letter-body", "src");
 /* The views of the new tree: a feature presses through the frame's one seam, never the engine. */
 const VIEWS = join(HERE, "..", "..", "..", "packages", "app", "src");
-const NEEDLE = "void engine.mutate(";
+const BARE_DISPATCH = /\bvoid\s+engine\s*\.\s*mutate\s*\(/g;
 
 /**
  * The bare dispatches that remain, and why each is not this census's subject. None of them raises
  * a success sentence over a verdict it discarded, which is the property the seam defends.
  */
 const REMAINDER: ReadonlyArray<readonly [string, number, string]> = [
-  ["app-logic/screener/screener-state.ts", 4,
-   "three watched decisions and the seen-only follow-up for mail already filed"],
+  ["app-logic/screener/screener-state.ts", 5,
+   "four watched decisions, including Not spam into a pile, and the seen-only follow-up for mail already filed"],
   ["app-logic/writing/mail-send.ts", 1,
    "a settled reply's one after-effect — clearing the answered message's Answer Later. Nothing is "
    + "claimed about it: the sentence the person reads is the send's own"],
-  ["app-logic/writing/shell-compose.ts", 3,
-   "the discarded reply seed and two watched scheduled-send cancellations"],
-  ["app-logic/writing/draft-creates.ts", 1,
-   "the copy a landed create left beside its editor's row, or of a message a Discard or confirmed send "
-   + "ended; no sentence rides it; a refused delete leaves one more draft, never a lost one"],
-
+  ["app-logic/writing/shell-compose.ts", 4,
+   "the discarded reply seed, two watched scheduled-send cancellations and the reply Discard Undo save; "
+   + "the Undo reports a failed save and offers the draft again"],
 ];
 
 /**
@@ -78,9 +75,9 @@ const REPORTED = [
   {
     file: "screener/screener-state.ts", declaration: "dispatchDecision",
     steps: [
-      /dispatchScreeningChange\(plan, \[\.\.\.cardMoves, \.\.\.seedMoves\], async \(m\) =>/,
+      /dispatchScreeningChange\(\s*plan,\s*\[\.\.\.cardMoves, \.\.\.seedMoves\],\s*async \(m\) =>/,
       /const press = over \? outrankCoveringDomains\(over, m\) : m/,
-      /const r = await engine\.mutate\(press\.kind === "rule_create" \? \{\s+\.\.\.press, screenerMessageId: id,[\s\S]*?\} : press\)/,
+      /const r = await engine\.mutate\(\s*press\.kind === "rule_create"\s*\?\s*\{\s+\.\.\.press,\s+screenerMessageId: id,[\s\S]*?\}\s*:\s*press,?\s*\)/,
       /if \(r\.status === "rolled_back"/,
     ],
   },
@@ -95,13 +92,13 @@ const REPORTED = [
   {
     file: "writing/shell-compose.ts", declaration: "discardDraftRow",
     steps: [
-      /const res = await engine\.mutate\(\{ kind: "draft_discard", draftId, \.\.\.version \}/,
+      /const res = await engine\.mutate\(\s*\{ kind: "draft_discard", draftId, \.\.\.version \}/,
       /res\.status === "rolled_back" && res\.error\?\.code === "send_recorded"/,
       /return pressVerdict\(res\)/,
     ],
   },
 ] as const;
-const REMAINDER_TOTAL = 15;
+const REMAINDER_TOTAL = 16;
 
 function tsFiles(dir: string): string[] {
   const out: string[] = [];
@@ -116,11 +113,7 @@ function tsFiles(dir: string): string[] {
 /** Every bare dispatch in a file, by 1-based line, over source with comments and strings blanked. */
 function bareIn(text: string): number[] {
   const blanked = scan.withoutCommentsAndLiterals(text);
-  const at: number[] = [];
-  for (let i = blanked.indexOf(NEEDLE); i >= 0; i = blanked.indexOf(NEEDLE, i + 1)) {
-    at.push(scan.lineOf(blanked, i));
-  }
-  return at;
+  return [...blanked.matchAll(BARE_DISPATCH)].map(({ index }) => scan.lineOf(blanked, index));
 }
 
 describe("the shell's dispatch seam", () => {
@@ -174,7 +167,7 @@ describe("the shell's dispatch seam", () => {
          measuring nothing — the whole reason this is a slice by name and not an index into the file. */
       const blanked = scan.withoutCommentsAndLiterals(pressFrameOf(name).source);
       const slice = sliceOfDeclaration(blanked, name);
-      const hits = slice.split(NEEDLE).length - 1;
+      const hits = bareIn(slice).length;
       if (hits > 0) offenders.push(`${name}: ${hits}`);
     }
     expect(offenders, "a press in the shell's action handlers throws its verdict away again")
@@ -202,10 +195,13 @@ describe("the shell's dispatch seam", () => {
       const code = read(row.file, row.declaration);
       for (const step of row.steps) expect(code, row.declaration).toMatch(step);
     }
+    const notSpamToPlace = read("screener/screener-state.ts", "notSpamToPlace");
+    expect(notSpamToPlace).toMatch(/if \(res\.status === "rolled_back"\) refuseRelease\(row\.sender, "spam"\)/);
+    expect(notSpamToPlace).toMatch(/\(\) => refuseRelease\(row\.sender, "spam"\)/);
     const folderNotice = read("../../app/src/folder/FolderRailPrompts.tsx", "folderRowCommands");
     expect(folderNotice).toContain("writable.run(folderCommands.dismiss(folder.id), folder)");
     const answer = read("writing/shell-compose.ts", "answerHeldDraft");
-    expect(answer).toMatch(/const res = await engine\.mutate\(\{ kind: "draft_resolve", draftId, outcome,/);
+    expect(answer).toMatch(/const res = await engine\.mutate\(\s*\{ kind: "draft_resolve", draftId, outcome,/);
     expect(answer).toMatch(/if \(res\.status !== "confirmed"\)/);
     expect(answer).toMatch(/if \(stillCurrent\(\)\) openDraft/);
     expect(REMAINDER.reduce<number>((n, [, count]) => n + count, REPORTED.length),

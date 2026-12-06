@@ -42,6 +42,7 @@ import {
   ActionPanel,
   ColumnHandle,
   Composer,
+  ComposerEditor,
   Dock,
   Doorbell,
   FigureLine,
@@ -3122,49 +3123,62 @@ describe("a letter being written", () => {
     ["the editor's root", "rich"],
     ["a plain text box", "plain"],
   ] as const)(
-    "the box a screen reader calls the text is the padded one, where it is %s: 12 over and under its words and 16 at their sides, as tall as the text's least, and the room around it holds none of its own",
+    "the box a screen reader calls the text fills its room in a letter and keeps padding in signature settings: %s",
     async (_what, kind) => {
+      const field = (id: string) => (
+        <div>
+          {kind === "rich" ? (
+            <div
+              id={id}
+              className={letterText.text}
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Message"
+            >
+              <p className={letterText.paragraph}>Hello</p>
+            </div>
+          ) : (
+            <textarea id={id} className={letterText.plain} aria-label="Message" defaultValue="Hello" />
+          )}
+        </div>
+      );
       const got = await drawn(
-        <Composer {...frame}>
-          {/* The app's editor stands its root in a box of its own, as an editor library does. */}
-          <div>
-            {kind === "rich" ? (
-              <div
-                id="text"
-                className={letterText.text}
-                role="textbox"
-                aria-multiline="true"
-                aria-label="Message"
-              >
-                <p className={letterText.paragraph}>Hello</p>
-              </div>
-            ) : (
-              <textarea id="text" className={letterText.plain} aria-label="Message" defaultValue="Hello" />
-            )}
-          </div>
-        </Composer>,
+        <>
+          <Composer {...frame}>{field("letter")}</Composer>
+          <ComposerEditor signature>{field("signature")}</ComposerEditor>
+        </>,
         () => {
-          const text = document.getElementById("text")!;
-          const room = text.parentElement!.parentElement!;
-          const [t, r] = [text.getBoundingClientRect(), room.getBoundingClientRect()];
-          const pads = (el: Element) => {
-            const cs = getComputedStyle(el);
-            return [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+          const geometry = (id: string) => {
+            const text = document.getElementById(id)!;
+            const room = text.parentElement!.parentElement!;
+            const [t, r] = [text.getBoundingClientRect(), room.getBoundingClientRect()];
+            const pads = (el: Element) => {
+              const cs = getComputedStyle(el);
+              return [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+            };
+            const column = text.closest(".oh-composer-scroll")!.getBoundingClientRect();
+            return {
+              text: pads(text),
+              room: pads(room),
+              same: [t.left - r.left, t.top - r.top, t.width - r.width].map((v) => Math.round(v)),
+              leadingInset: Math.round(t.left + parseFloat(getComputedStyle(text).paddingLeft) - column.left),
+              least: [Math.round(t.height), parseFloat(getComputedStyle(room).minHeight)],
+            };
           };
-          return {
-            text: pads(text),
-            room: pads(room),
-            same: [t.left - r.left, t.top - r.top, t.width - r.width].map((v) => Math.round(v)),
-            least: [Math.round(t.height), parseFloat(getComputedStyle(room).minHeight)],
-          };
+          return { letter: geometry("letter"), signature: geometry("signature") };
         },
         { entry: "mail" },
       );
-      expect(got.text).toEqual(["12px", "16px", "12px", "16px"]);
-      expect(got.room).toEqual(["0px", "0px", "0px", "0px"]);
-      expect(got.same).toEqual([0, 0, 0]);
-      expect(got.least[1]).toBeGreaterThan(100);
-      expect(got.least[0]).toBe(got.least[1]);
+      expect(got.letter.text).toEqual(["0px", "0px", "0px", "0px"]);
+      expect(got.letter.leadingInset).toBe(0);
+      expect(got.signature.text).toEqual(["12px", "16px", "12px", "16px"]);
+      expect(got.signature.leadingInset).toBe(16);
+      for (const field of [got.letter, got.signature]) {
+        expect(field.room).toEqual(["0px", "0px", "0px", "0px"]);
+        expect(field.same).toEqual([0, 0, 0]);
+        expect(field.least[1]).toBeGreaterThan(100);
+        expect(field.least[0]).toBe(field.least[1]);
+      }
     },
     60_000,
   );

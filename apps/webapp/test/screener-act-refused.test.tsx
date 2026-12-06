@@ -3,6 +3,7 @@ import type { EngineMessage, ScreenerSuggestionEntity, SyncResponse } from "@ohm
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
 import {
@@ -73,9 +74,10 @@ async function mount(locale: "en" | "de" = "en") {
     return fixture(input, init);
   };
   window.location.hash = "#/screener";
+  const messages = locale === "de" ? de : en;
   host = await mountCloudShell((shell) => (
-    <NextIntlClientProvider locale={locale} messages={locale === "de" ? de : en} timeZone="UTC" now={new Date(ISO)}>
-      {shell}
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC" now={new Date(ISO)}>
+      <TextProvider locale={locale} messages={messages} timeZone="UTC">{shell}</TextProvider>
     </NextIntlClientProvider>
   ));
   await tick(3000);

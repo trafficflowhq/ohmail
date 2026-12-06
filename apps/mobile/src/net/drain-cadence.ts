@@ -79,6 +79,11 @@ const realTimers: CadenceTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
+/** React Native reports `null` briefly while AppState is resolving at launch. The visible app
+ * is the only place this cadence is created, so treating that gap as foreground prevents a
+ * session whose state event never arrives from losing its polling loop. */
+const foreground = (status: string | null | undefined): boolean => status === "active" || status == null;
+
 /** How long after a settled round the next one runs: the cadence, doubling per failure to the cap. */
 export function nextDrainDelay(failures: number, everyMs = FOREGROUND_DRAIN_MS, capMs = DRAIN_BACKOFF_CAP_MS): number {
   if (failures <= 0) return everyMs;
@@ -119,13 +124,13 @@ export function keepDraining(opts: KeepDraining): () => void {
   };
   const arm = (ms: number): void => {
     disarm();
-    if (stopped || opts.lifecycle.now() !== "active") return;
+    if (stopped || !foreground(opts.lifecycle.now())) return;
     dueAt = clock() + ms;
     handle = timers.set(tick, ms);
   };
   function tick(): void {
     handle = null;
-    if (stopped || running || opts.lifecycle.now() !== "active") return;
+    if (stopped || running || !foreground(opts.lifecycle.now())) return;
     // NO NETWORK ON THE PHONE: nothing to ask, and no failure to count — the return drains.
     if (opts.network?.now() === "offline") { arm(every); return; }
     running = true;

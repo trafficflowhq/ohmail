@@ -62,7 +62,7 @@
     "label": "Stil der Seite wählen",
     "paper": "oh",
     "mono": "mono",
-    "wink": "Du bist auf Linux, also öffnet ohmail in mono. Der ist für dich — oh ist einen Klick entfernt.",
+    "wink": "mono ist verfügbar, wenn du es wählst. oh ist überall der Standard.",
     "splitCaption": "Ein Produkt, zwei Gesichter. oh ist der ruhige Standard; mono der Kachel-Stil, tastaturzentriert — zieh an der Linie dazwischen.",
     "splitAltPaper": "Die ohmail-App im oh-Stil",
     "splitAltMono": "Derselbe ohmail-Bildschirm in mono",
@@ -204,7 +204,7 @@
     "tagsTerm": "Tags",
     "tagsBody": "Ein Tag über alle Postfächer hinweg. Anlegen, umbenennen und löschen in den Einstellungen.",
     "foldersTerm": "Ordner",
-    "foldersBody": "Du brauchst Ordner? Behalte deine. Schalte sie in den Einstellungen ein, und sie erscheinen im Menü, jeder als eigene Liste — echte IMAP-Ordner auf deinem Server, keine Kopie. Anlegen, umbenennen und löschen geht dort auch. Aus, bis du es einschaltest — und in der eigenständigen Desktop-App noch nicht."
+    "foldersBody": "Du brauchst Ordner? Behalte deine. Schalte sie in den Einstellungen ein, und sie erscheinen im Menü, jeder als eigene Liste — echte IMAP-Ordner auf deinem Server, keine Kopie. Anlegen, umbenennen und löschen geht dort auch. Aus, bis du es einschaltest."
   },
   "get": {
     "title": "ohmail holen.",

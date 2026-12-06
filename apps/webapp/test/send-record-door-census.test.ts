@@ -34,6 +34,8 @@ const NO_FILTER = new Set(["claimSendLock", "attachSendLockDraft", "markSendLock
 const OWED_AT = new Map<string, number>([
   ["dropSendLocks", 1], ["claimSendLock", 1], ["releaseSendLock", 2], ["readSendLock", 3], ["resumeSendLock", 3],
   ["allSendLocks", 1], ["releaseSendLockForRow", 3],
+  // A confirmed reply replay expires only its own claim after clearing the dock.
+  ["expireSendLock", 1],
 ]);
 
 const parse = (src: string, file: string): ts.SourceFile =>

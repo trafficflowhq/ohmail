@@ -10,6 +10,7 @@ import type { Route } from "../src/router.js";
 import { calendarNoticeRoutes, makeCalendarNoticeDoor } from "../src/routes/calendar-notices.js";
 import { desktopHostRoutes } from "../src/routes/desktop-host.js";
 import { apiRoutes } from "../src/routes/index.js";
+import { googleMailOAuthRoutes } from "../src/routes/mail-oauth-google.js";
 import { mailboxDeviceOAuthRoutes } from "../src/routes/mailbox-oauth-device.js";
 import { selfHostRoutes } from "../src/routes/self-host.js";
 import { SERVER_ONLY_ROUTES, UNBOUND_CALLS, WIRE_ROUTES } from "../src/wire-routes.js";
@@ -29,6 +30,7 @@ const TABLES: ReadonlyArray<readonly [string, readonly Route[]]> = [
   ["selfHostRoutes", selfHostRoutes],
   ["desktopHostRoutes", desktopHostRoutes],
   ["mailboxDeviceOAuthRoutes", mailboxDeviceOAuthRoutes],
+  ["googleMailOAuthRoutes", googleMailOAuthRoutes],
   ["calendarRoutes", calendarRoutes],
   ["calendarNoticeRoutes", calendarNoticeRoutes],
 ];
@@ -100,6 +102,8 @@ describe("each notice route's class", () => {
     expect(Object.entries(SERVER_ONLY_ROUTES).filter(([, why]) => why === "oauth-callback").map(([name]) => name).sort()).toEqual([
       "GET /calendar/oauth/google/callback",
       "GET /calendar/oauth/microsoft/callback",
+      // Mailbox Google sign-in also returns through the regular request guard.
+      "GET /mail/oauth/google/callback",
     ]);
   });
 

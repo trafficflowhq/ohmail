@@ -10,7 +10,7 @@ import { useText } from "../../text/index.js";
 import { useWriting } from "../above.js";
 import { Outgoing } from "./Outgoing.js";
 
-export function LetterSent({ plan }: PaneProps) {
+export function LetterSent({ plan, onBack }: PaneProps & { onBack?: () => void }) {
   const t = useText("write");
   const w = useWriting();
   const subject = w.outgoing(COMPOSE_SEND_KEY)?.subject?.trim();
@@ -18,14 +18,14 @@ export function LetterSent({ plan }: PaneProps) {
     <Sheet
       kind="reading"
       label={t("letter")}
-      back={plan.device === "phone" ? { word: t("back"), onPress: w.closeCompose } : undefined}
+      back={plan.device === "phone" ? { word: t("back"), onPress: onBack ?? w.closeCompose } : undefined}
       head={
         <div className="write-out-head">
           <ReadingHead subject={subject || undefined} />
         </div>
       }
     >
-      <Outgoing lane={COMPOSE_SEND_KEY} messageId={null} />
+      <Outgoing lane={COMPOSE_SEND_KEY} messageId={null} phone={plan.device === "phone"} />
     </Sheet>
   );
 }

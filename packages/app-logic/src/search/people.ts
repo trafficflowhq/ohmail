@@ -4,7 +4,7 @@
  * holds it anywhere. Nothing typed: everybody, the most mail first. The book is the shell's, which leaves the account's
  * own addresses out.
  */
-import type { AddressBookEntry, SearchHit } from "@ohmail/client-engine";
+import { rankOf as activity, type AddressBookEntry, type SearchHit } from "@ohmail/client-engine";
 
 /** A person on the resting screen, with counts from the messages this device holds. */
 export interface RestingSearchPerson {
@@ -14,11 +14,11 @@ export interface RestingSearchPerson {
 }
 
 /** How near a person is to the text: 0 nearest; null not meant at all. */
-function rankOf(p: AddressBookEntry, t: string): number | null {
+function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): number | null {
   const name = p.name.toLowerCase();
   const address = p.address.toLowerCase();
   if (name.startsWith(t)) return 0;
-  if (name.split(" ").some((w) => w.startsWith(t))) return 1;
+  if (name.split(/\s+/).some((w) => w.startsWith(t))) return 1;
   const domain = address.slice(address.indexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
   if (t.length > 2 && (name.includes(t) || address.includes(t))) return 3;
@@ -62,16 +62,26 @@ export function sharesName(
   return false;
 }
 
-export function peopleFor(text: string, book: readonly AddressBookEntry[]): AddressBookEntry[] {
+export function peopleFor<T extends Pick<AddressBookEntry, "name" | "address" | "count" | "lastAt">>(
+  text: string,
+  book: readonly T[],
+): T[] {
   const t = text.trim().toLowerCase();
-  const all = book;
-  if (t === "") return [...all].sort((a, b) => b.count - a.count);
-  const ranked: { p: AddressBookEntry; rank: number; i: number }[] = [];
-  all.forEach((p, i) => {
-    const rank = rankOf(p, t);
-    if (rank !== null) ranked.push({ p, rank, i });
-  });
-  return ranked.sort((a, b) => a.rank - b.rank || b.p.count - a.p.count || a.i - b.i).map((x) => x.p);
+  const now = Date.now();
+  const ranked: { p: T; rank: number; activity: number }[] = [];
+  for (const p of book) {
+    const rank = t === "" ? 0 : rankOf(p, t);
+    if (rank !== null) ranked.push({ p, rank, activity: activity(p, now) });
+  }
+  return ranked
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        b.activity - a.activity ||
+        b.p.lastAt - a.p.lastAt ||
+        a.p.address.localeCompare(b.p.address),
+    )
+    .map((x) => x.p);
 }
 
 /** Rank the existing address book by actual From and To/Cc appearances in the mirror. */

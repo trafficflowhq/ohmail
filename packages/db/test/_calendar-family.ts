@@ -166,10 +166,13 @@ export function calendarCatalogSuite(
     });
 
     it("keeps which calendar new events go to in one place: the account's settings, and no column of a calendar's own", async () => {
-      const named = await exec(`select table_name::text as t, column_name::text as c from information_schema.columns
+      const named = await exec(`select table_name::text as t, column_name::text as c, data_type::text as kind from information_schema.columns
         where table_schema = 'public' and table_name like 'cal\\_%' and (column_name like '%default%' or column_name like 'new\\_events%')
         order by 1, 2`);
-      expect(named.map((r) => `${String(r.t)}.${String(r.c)}`)).toEqual(["cal_settings.new_events_calendar_id"]);
+      expect(named.map((r) => [`${String(r.t)}.${String(r.c)}`, r.kind])).toEqual([
+        ["cal_events.google_default_event", "boolean"],
+        ["cal_settings.new_events_calendar_id", "uuid"],
+      ]);
     });
 
     it("enforces every key the family declares, composite, and none into the mail tables", async () => {

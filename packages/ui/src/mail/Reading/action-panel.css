@@ -274,6 +274,24 @@
     display: none;
   }
 
+  /* A kept Spam letter can expose five direct destinations. On a phone the capsule itself scrolls
+     horizontally so every label stays a single, tappable word instead of shrinking into a column. */
+  @media (max-width: 500px) {
+    .oh-actionpanel {
+      justify-content: flex-start;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .oh-actionpanel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .oh-actionpanel-bar {
+      max-width: max-content;
+    }
+  }
+
   /* A note that is to stay, once nothing else can give: it takes the room that is left, on as many lines as it needs. */
   .oh-actionpanel-note[data-fold] {
     --oh-actionpanel-note-lh: 1.25;

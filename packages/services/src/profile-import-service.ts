@@ -13,7 +13,7 @@ import {
   oversizedProfileList, signatureReceipt, type ProfileReadResult, type ProfileLocator,
 } from "@trafficflow/core/adapters/organizer-profile";
 import {
-  PROFILE_IMPORT_LOCK_CLASS, applyOrganizerProfile, importRefusalFor, serializeOrganizerProfile,
+  PROFILE_IMPORT_LOCK_CLASS, applyOrganizerProfile, importRefusalFor, profileOfferLocator, serializeOrganizerProfile,
   type ProfileImportApplied, type ProfileImportCounts,
 } from "@trafficflow/core/adapters/organizer-profile-store";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
@@ -462,11 +462,7 @@ export class ProfileImportService {
    * document, and the card asks again after the next marker; it ages out with those markers.
    */
   private async shownAt(ctx: ServiceContext, mailboxId: string, fingerprint: string): Promise<ProfileLocator | undefined> {
-    const m = await latestProfileFoundMarker(asTx(ctx), ctx.accountId, mailboxId);
-    if (m?.state !== "found" || m.fingerprint !== fingerprint) return undefined;
-    if (typeof m.installId !== "string" || typeof m.updatedAt !== "string") return undefined;
-    const at = Date.parse(m.updatedAt);
-    return Number.isFinite(at) ? { installId: m.installId, second: Math.floor(at / 1000), fingerprint } : undefined;
+    return profileOfferLocator(await latestProfileFoundMarker(asTx(ctx), ctx.accountId, mailboxId), fingerprint);
   }
 
   private async assertMailbox(ctx: ServiceContext, mailboxId: string): Promise<string> {

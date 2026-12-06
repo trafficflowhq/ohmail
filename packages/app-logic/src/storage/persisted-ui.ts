@@ -12,10 +12,7 @@ import { scopeSuffix, type StorageScope } from "./scope.js";
  * an effect, one frame of the default and then the truth. And storage can refuse — Safari private
  * mode throws on `setItem`, a site-data-blocked browser on read — so every access is wrapped.
  */
-export function usePersistedFlag(
-  key: string,
-  fallback: boolean,
-): [boolean, (next: boolean) => void] {
+export function usePersistedFlag(key: string, fallback: boolean): [boolean, (next: boolean) => void] {
   const [value, setValue] = useState(fallback);
 
   // Read AFTER mount — see the hydration note above. Runs once per key.
@@ -126,7 +123,10 @@ export function usePersistedChoice<T extends string>(
       const raw = window.localStorage.getItem(key);
       // The membership test IS the validator — see the note above on why a stale value is
       // dropped rather than repaired.
-      if (raw !== null && (typeof allowed === "function" ? allowed(raw) : (allowed as readonly string[]).includes(raw))) {
+      if (
+        raw !== null &&
+        (typeof allowed === "function" ? allowed(raw) : (allowed as readonly string[]).includes(raw))
+      ) {
         setValue(raw as T);
       }
     } catch {
@@ -174,6 +174,12 @@ export const UI_KEYS = {
   columns: "ohmail.ui.columns",
 } as const;
 
+/** Dismissal is kept only when the frame names an account. */
+export function organizingNoticeKey(scope: string): string {
+  if (typeof scope !== "string" || scope === "") throw new Error("ohmail: an organizing notice has no owner");
+  return `ohmail.ui.ohbox.organizingNotice.notNow.${scope}`;
+}
+
 /**
  * The Search result order, per account and per device. Per account because two people sharing a
  * browser must not inherit each other's preferences — the rule `boot-cache.ts` keys on, for a weaker
@@ -197,6 +203,7 @@ export function foldersOpenedKey(owner: StorageScope): string {
 }
 
 /** Reader preferences under this prefix are stored per account on this device. */
+export const CALENDAR_EVENT_DRAFT_PREFIX = "ohmail.ui.calendar.newEventDraft.";
 export const SUBJECT_DISPLAY_PREFIX = "ohmail.ui.reader.subject:";
 
 export function subjectDisplayKey(owner: StorageScope): string {

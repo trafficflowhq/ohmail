@@ -17,11 +17,15 @@ export function eventField(
           autoComplete="off"
           value={it.value}
           aria-label={it.label}
+          aria-haspopup={it.onPress ? "dialog" : undefined}
+          aria-expanded={it.onPress ? it.expanded : undefined}
           onChange={(e) => it.onChange?.(e.target.value)}
+          onClick={it.onPress}
+          onKeyDown={it.onKeyDown}
         />
       );
       return (
-        <div key={key} className="oh-evform-timed">
+        <div key={key} className="oh-evform-timed" data-open={it.expanded ? "" : undefined}>
           {input}
           {it.cue && (
             <button

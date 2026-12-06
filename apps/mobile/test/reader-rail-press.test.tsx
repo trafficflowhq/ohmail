@@ -98,6 +98,7 @@ vi.mock("../src/ui/base", async () => {
     return React.createElement("div", { "data-rn": "ScrollView", ref: keep(p) }, children);
   };
   return {
+    Button: (p: any) => React.createElement("button", null, p.label),
     Chip: () => null,
     TagChip: () => null,
     Panel: (p: any) => React.createElement("div", { "data-rn": "Panel", ref: keep(p) }, p.children),
@@ -128,12 +129,14 @@ const world = vi.hoisted(() => ({
   glanced: [] as string[][],
   files: [] as string[],
 }));
+const refused = vi.hoisted(() => ({ rows: [] as import("../src/state/live").AbandonedMutation[] }));
 vi.mock("../src/state/world", () => ({
   useLiveSession: () => null,
   useBodyStamp: () => 0,
   useFilesStamp: () => 0,
   useWorldToast: () => ({ say: () => undefined }),
   useWorld: () => ({
+    abandoned: refused.rows,
     worldKey: 1,
     message: (id: string) => (world.mail?.id === id ? world.mail : world.otherMail.get(id)),
     actions: {
@@ -269,6 +272,7 @@ const mailOf = (id: string, earlier: (ReturnType<typeof memberOf> & { later?: bo
 let root: { render(n: ReactNode): void; unmount(): void } | null = null;
 let host: HTMLElement | null = null;
 beforeEach(() => {
+  refused.rows = [];
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "Date"] });
   native.offset = 0; native.content = 0; native.view = 640; native.events = []; native.asked = []; native.stuck = false;
@@ -1884,4 +1888,14 @@ describe("Mark unread has one home on the reader", () => {
     world.mail = read(true);
     expect(dots(views(mountReader("o1")).from)).toHaveLength(1);
   });
+});
+
+it("shows the refusal and its two answers at the affected letter", () => {
+  refused.rows = [{ id: "row", key: "intent", at: 1, attempts: 1, retryable: false, superseded: false,
+    refusedCode: "policy", error: { code: "policy", message: "This folder is read-only.", status: 422 },
+    mutation: { kind: "move", messageId: "affected", folder: "Archive" } }];
+  world.mail = mailOf("affected", []);
+  const reader = mountReader("affected");
+  expect(reader!.textContent).toContain("This folder is read-only.");
+  expect(Array.from(reader!.querySelectorAll("button")).map(b => b.textContent)).toEqual(expect.arrayContaining(["Try again", "Discard"]));
 });

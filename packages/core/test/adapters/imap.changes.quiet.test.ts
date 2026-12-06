@@ -205,6 +205,72 @@ describe("an idle pass reads per folder, and still finds every change — GreenM
   }, 60_000);
 });
 
+describe("successive pages of a first import", () => {
+  it("reads membership independently if the cold metadata listing withholds a letter", async () => {
+    const cfg = greenmailConfig();
+    const { adapter, client } = await connectedWithOwnClient(cfg);
+    try {
+      await other(cfg, async (c) => {
+        for (let i = 0; i < 3; i++) await c.append("INBOX", eml(`partial-list-${i}`), [], new Date(Date.UTC(2025, 0, i + 1)));
+      });
+      const calls = recordFetches(client);
+      const fetch = client.fetch.bind(client);
+      let withheld = false;
+      client.fetch = async function* (range, query, options) {
+        for await (const row of fetch(range, query, options)) {
+          if (!withheld && query.size && query.envelope && row.uid === 2) { withheld = true; continue; }
+          yield row;
+        }
+      };
+      const batch = await adapter.changesSince({ folders: {} });
+      expect(withheld).toBe(true);
+      expect(calls.filter((f) => f.path === "INBOX" && f.range === "1:*" && !f.flags)).toHaveLength(1);
+      expect(batch.creates.map((c) => parseRef(c.locator.ref).uid)).toEqual([3, 2, 1]);
+      expect(batch.unanswered ?? []).toEqual([]);
+    } finally { await adapter.close(); }
+  });
+
+  it("reuses complete membership, reads current flags, and enumerates again on expunge plus arrival", async () => {
+    const cfg = greenmailConfig();
+    const { adapter, client } = await connectedWithOwnClient(cfg, { maxBatchMessages: 2 });
+    try {
+      const caller = new Caller();
+      await other(cfg, async (c) => {
+        for (let i = 0; i < 7; i++) await c.append("INBOX", eml(`paged-${i}`));
+      });
+      const fetches = recordFetches(client);
+      const enumeration = () => fetches.filter((f) => f.path === "INBOX" && f.range === "1:*" && !f.flags);
+      const first = await adapter.changesSince(caller.cursor);
+      caller.apply(first);
+      expect(first.creates).toHaveLength(2);
+      expect(enumeration()).toHaveLength(1);
+      const uid = parseRef(first.creates[0]!.locator.ref).uid;
+      await other(cfg, async (c) => {
+        const lock = await c.getMailboxLock("INBOX");
+        try { await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }); }
+        finally { lock.release(); }
+      });
+      fetches.length = 0;
+      const second = await adapter.changesSince(caller.cursor);
+      caller.apply(second);
+      expect(second.creates).toHaveLength(2);
+      expect(second.flagChanges.some((f) => parseRef(f.locator.ref).uid === uid && f.seen)).toBe(true);
+      expect(enumeration()).toHaveLength(0);
+      await other(cfg, async (c) => {
+        const lock = await c.getMailboxLock("INBOX");
+        try { await c.messageDelete(String(uid), { uid: true }); }
+        finally { lock.release(); }
+        await c.append("INBOX", eml("replaces-expunged"));
+      });
+      fetches.length = 0;
+      const changed = await adapter.changesSince(caller.cursor);
+      expect(enumeration()).toHaveLength(1);
+      expect(changed.deletes.some((d) => parseRef(d.locator.ref).uid === uid)).toBe(true);
+      expect(changed.creates.some((c) => c.raw?.includes("replaces-expunged"))).toBe(true);
+    } finally { await adapter.close(); }
+  });
+});
+
 describe("a flag set elsewhere on a server without CONDSTORE — GreenMail", () => {
   it("is seen on the next drain, however quiet the folder was", async () => {
     const cfg = greenmailConfig();

@@ -36,12 +36,12 @@ describe("a release over two twins holding the sender at Screened", () => {
   it("plans one PATCH, over the twin the router runs", async () => {
     const store = await mirror([ruleRow("a", "promoted"), ruleRow("b", "manual")]);
     const planned = releaseRules(store, ADDR, "ohmail/Screened", "INBOX");
-    expect(planned.mutations).toEqual([{ kind: "rule_update", ruleId: "b", destination: "INBOX" }]);
+    expect(planned.mutations).toEqual([{ kind: "rule_update", ruleId: "b", destination: "INBOX", applyRetro: false }]);
   });
 
   it("the routing window's commit writes the same one PATCH", async () => {
     const store = await mirror([ruleRow("a", "promoted"), ruleRow("b", "manual")]);
-    expect(releaseCommit(store, intent("ohbox"))).toEqual([{ kind: "rule_update", ruleId: "b", destination: "INBOX" }]);
+    expect(releaseCommit(store, intent("ohbox"))).toEqual([{ kind: "rule_update", ruleId: "b", destination: "INBOX", applyRetro: false }]);
   });
 
   it("back to Waiting retargets once per key", async () => {
@@ -56,6 +56,6 @@ describe("a release over two twins holding the sender at Screened", () => {
     const two = await mirror([ruleRow("a", "manual"), ruleRow("d", "manual", { match: ` ${ADDR.toUpperCase()} ` })]);
     expect(releaseRules(two, ADDR, "ohmail/Screened", "INBOX").mutations).toHaveLength(1);
     const one = await mirror([ruleRow("a", "manual")]);
-    expect(releaseRules(one, ADDR, "ohmail/Screened", "INBOX").mutations).toEqual([{ kind: "rule_update", ruleId: "a", destination: "INBOX" }]);
+    expect(releaseRules(one, ADDR, "ohmail/Screened", "INBOX").mutations).toEqual([{ kind: "rule_update", ruleId: "a", destination: "INBOX", applyRetro: false }]);
   });
 });

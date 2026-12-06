@@ -66,7 +66,6 @@ vi.mock("../src/ui/FadeOut", async () => {
 /* The chrome's own state, which a bar-less pane's top reads none of. */
 vi.mock("../src/state/live", () => ({ firstSyncContinuesSaid: () => null, topLineSaid: () => null }));
 vi.mock("../src/net/network-door", () => ({ useNetworkNow: () => "online" }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/ui/ErrorBoundary", () => ({ SurfaceBoundary: ({ children }: { children: unknown }) => children }));
 vi.mock("../src/ui/glass", () => ({ GlassRail: () => null, GlassSidebar: (p: { open: boolean }) => (p.open ? "sidebar" : null) }));
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null }));

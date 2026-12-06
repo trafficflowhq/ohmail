@@ -91,9 +91,9 @@ async function world(onEncrypt?: () => Promise<void>) {
      the same shape for the same reason. */
   class HookedKeyProvider implements KeyProvider {
     constructor(private readonly inner: KeyProvider) {}
-    async encrypt(plaintext: string): Promise<{ ciphertext: string; keyVersion: number }> {
+    async encrypt(plaintext: string, associatedData?: string): Promise<{ ciphertext: string; keyVersion: number }> {
       if (onEncrypt) await onEncrypt();
-      return this.inner.encrypt(plaintext);
+      return this.inner.encrypt(plaintext, associatedData);
     }
     decrypt(ciphertext: string, keyVersion: number): Promise<string> {
       return this.inner.decrypt(ciphertext, keyVersion);

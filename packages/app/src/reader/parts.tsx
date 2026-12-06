@@ -56,6 +56,15 @@ export function SentReplies({ reply, letters }: { reply: ReaderParts["reply"]; l
   return reply === "none" || reply.Sent === undefined ? null : <reply.Sent letters={letters} />;
 }
 
+const noOutgoingReply = (): boolean => false;
+
+/** A mounted writer can put its status on the outgoing card itself. */
+export function useHasOutgoingReply(letters: readonly string[]): boolean {
+  const { reply } = useParts();
+  const use = reply === "none" ? noOutgoingReply : (reply.useHasOutgoingReply ?? noOutgoingReply);
+  return use(letters);
+}
+
 const NO_COPIES: ReadonlySet<string> = new Set();
 const noCopies = (): ReadonlySet<string> => NO_COPIES;
 

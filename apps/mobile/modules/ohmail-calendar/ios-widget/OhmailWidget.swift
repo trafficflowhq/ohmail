@@ -50,7 +50,10 @@ struct WidgetPaper<Content: View>: View {
 
 #if OHMAIL_WIDGETS
 private enum MailFace: String {
-  case ohbox, doorbell, later, unread
+  case ohbox = "ohmail.ohbox"
+  case doorbell = "ohmail.doorbell"
+  case later = "ohmail.later"
+  case unread = "ohmail.unread"
 
   var title: String {
     switch self {
@@ -376,7 +379,7 @@ private struct MailWidget: Widget {
   init(face: MailFace) { self.face = face }
 
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(kind: "ohmail.\(face.rawValue)", intent: MailWidgetConfiguration.self,
+    AppIntentConfiguration(kind: face.rawValue, intent: MailWidgetConfiguration.self,
                            provider: AccountMailTimeline(face: face)) { MailWidgetContent(entry: $0, face: face) }
       .configurationDisplayName(face.title).supportedFamilies(face.families)
   }

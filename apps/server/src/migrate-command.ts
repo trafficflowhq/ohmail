@@ -3,6 +3,7 @@ import {
 } from "@trafficflow/db/admin";
 import { serverConfigOf } from "./config.js";
 import { loadSettings, type SettingsDoorInput } from "./settings.js";
+import { mailboxCredentialSiteAssociatedData } from "@trafficflow/core/mail";
 
 /** Provision once with this server's key provider, without constructing its HTTP program. */
 export async function migrateCommand(
@@ -24,7 +25,10 @@ export async function migrateCommand(
       log: (message) => console.log(`[db:setup:prod] ${message}`),
       expectedHost,
       dataApi: dataApiPolicyFromEnv(env),
-      transition: { kind, openSealed: sealedOpener(cfg.keyProvider), verifyExistingSealed: kind === "cloud" },
+      transition: {
+        kind, openSealed: sealedOpener(cfg.keyProvider, mailboxCredentialSiteAssociatedData),
+        verifyExistingSealed: kind === "cloud",
+      },
       ...(argv.includes("--lock") ? { lock: "apply" as const } : {}),
     });
     printSetupReport(report);

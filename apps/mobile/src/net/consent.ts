@@ -45,14 +45,9 @@ export interface FoldersConsent {
   screenerAcknowledgements?: number;
   on: boolean;
   /**
-   * CAN THE PAIRED DOOR STORE THE FLAG AT ALL — whether the answer CARRIES the folders axis, not
-   * what it says about it. `null` and an instant both mean the door has the axis (off / on);
-   * ABSENT means no folders axis at all, which is every door built from `localRoutes`: the
-   * desktop host a phone pairs with, a self-host server, this app's own standalone door.
-   * Measured: with the field present-and-null the phone drew "Use folders", the press wrote, the
-   * PATCH echo omitted the axis, and the switch snapped back to off with no sentence at all.
-   * Two states named rather than one collapsed — `on` is what the account chose, this is whether
-   * choosing is a thing this door can keep.
+   * CAN THE PAIRED DOOR STORE THE FLAG AT ALL — whether the answer carries the folders axis,
+   * independent of whether the account currently has folders on. Current hosted, self-hosted and
+   * standalone doors all carry this field. An absent field is an older server without the axis.
    */
   storable: boolean;
   /**
@@ -255,11 +250,9 @@ export async function writeFoldersEnabled(session: ConnectedSession, enabled: bo
   });
   if (res.status !== 200) throw new Error(`consent write refused (${res.status})`);
   const body = (await res.json()) as Record<string, unknown> & { foldersEnabledAt?: unknown };
-  /* AN ABSENT AXIS IS NOT "OFF". The route echoes only the fields it acted on, and a door built
-     from `localRoutes` drops `foldersEnabled` before the handler sees it — so the 200 comes back
-     with no `foldersEnabledAt` at all. Read as `{ on: false }` that is the server calmly saying
-     "off" about a write it never made, which is exactly how the switch came to flip and snap back
-     in silence. It is a refusal, and the pane's one failure sentence is the honest answer. */
+  /* An absent axis is an older server that cannot store folder consent. The current local,
+     self-hosted and hosted handlers echo `foldersEnabledAt`, so a successful write is confirmed
+     by that field and the pane can render the server's answer. */
   if (!("foldersEnabledAt" in body)) {
     throw new Error("consent write stored nothing: this server carries no folders setting");
   }
@@ -534,7 +527,7 @@ export function phoneDraftWire(session: DraftSession | null, allowed = true): Dr
         || (typeof reply.createdAt === "string" && reply.createdAt !== reply.updatedAt)) throw new Error();
       // A proposal someone opened and edited in Drafts belongs to that editor now.
       const guard = new URLSearchParams({ ifContentRevision: reply.contentRevision });
-      await request(`${path}/conditional?${guard}`, { method: "DELETE" });
+      await request(path + "/conditional?" + guard.toString(), { method: "DELETE" });
       return draftBody(reply);
     },
     discard: (id) => session.fetch(base + "/drafts/" + encodeURIComponent(id), { method: "DELETE" }),

@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement as h } from "react";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { vi } from "vitest";
 import { clearTestCatalogue, installTestCatalogue } from "../../../test/support/web-catalogues.js";
@@ -59,7 +59,7 @@ export async function mountInstallPane({
       return encodeDesktopAnswer(await answer({ method, url, path, body }) ?? emptyResponse(path));
     },
   });
-  render(h(IntlProvider, {
+  render(h(DesktopTestLocale, {
     locale, messages: messages as never, timeZone: "UTC",
     children: h(ThemeProvider, { storageKey: null, children: h(ToastHost, null, h(DesktopGate)) }),
   }));

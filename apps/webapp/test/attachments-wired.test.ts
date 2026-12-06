@@ -456,8 +456,9 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
     // Behaviour is held in `every-file-is-shown.test.tsx`; this is the join, source-level for
     // the reason every assertion in this group is.
     const reader = code(read("../../../packages/app/src/reader/Reader.tsx"));
+    // The conversation's writing view builds the letter's props before handing them to Letter.
     expect(reader, "the route and selected letter identify the preview's selection")
-      .toContain('previewSelection={`${route.place}:${openId}`}');
+      .toContain('previewSelection: `${at.place}:${at.openId}`');
     const letter = code(read("../../../packages/app/src/reader/Letter.tsx"));
     expect(letter, "the preview is mounted under the letter that owns its files")
       .toMatch(/<LetterFiles\s+messageId=\{message\.id\}\s+selection=\{previewSelection\}\s+parts=\{parts\}\s+omit=\{parts\.invitationFile\?\.\(message\)\}\s+\/>/);

@@ -164,9 +164,8 @@ export interface RuleDTO {
    */
   retro: { requestedAt: ISODateTime | null; doneAt: ISODateTime | null; from: Folder | null };
   /**
-   * The act on suggestions wrote this rule and no person has decided about the sender since
-   * (`rulesTheActWrote`). `false` for every other rule, and for a holder's rule read from its
-   * published document, which carries no mark.
+   * An automatic decision wrote this rule and a person has not taken it over.
+   * A holder's published rule carries the same mark.
    */
   byOhmail: boolean;
   /**
@@ -234,13 +233,14 @@ export interface RuleEntity {
    * a surface then never says every message arrived when past mail was asked for.
    */
   retro?: {
-    requestedAt: ISODateTime | null; doneAt: ISODateTime | null;
+    requestedAt: ISODateTime | null;
+    doneAt: ISODateTime | null;
     /** While a Rules-page re-filing is owed, where a Change takes the rule's mail from; absent or null: none. */
     from?: Folder | null;
   };
   /**
-   * THE ACT ON SUGGESTIONS WROTE THIS RULE and no person has decided about the sender since.
-   * Absent from an older server, and from a copy that does not carry it; both read as a person's.
+   * An automatic decision wrote this rule and a person has not taken it over.
+   * An older server may omit the mark.
    */
   byOhmail?: boolean;
   /**

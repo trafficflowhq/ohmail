@@ -68,6 +68,10 @@ const naming = declaring.filter((n) => /disabledReason:\s*"no_cursor"/.test(read
  */
 const EXEMPT: Record<string, string> = {
   "place-list/use-row-selection.ts": "Escape clears the rows picked in a list; the binding exists only while at least one row is picked, and it acts on the picks, never on a cursor row",
+  "write/draft/Draft.tsx":
+    "The draft shortcut acts on the letter already open in the composer, which supplies its message id.",
+  "write/send/Outgoing.tsx":
+    "Undo acts on the outgoing send whose Undo window is still open.",
   "write/keys.ts":
     "the composer's own send and schedule chords — a writing surface with no list and no cursor; "
     + "the digits are the picker's, and are declared `inWriting` for that reason",

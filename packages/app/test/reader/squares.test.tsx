@@ -231,6 +231,8 @@ describe("the open", () => {
       get: () => geo.height + (parseFloat(scroller.style.getPropertyValue("--oh-thread-landing-room")) || 0),
     });
     act(() => {
+      // Content above the final letter shrinks. The final letter still fits the fixture’s scroll height.
+      geo.tops = [0, 900, 1400];
       geo.height = 2200;
       scroller.scrollTop = 1400;
       scroller.dispatchEvent(new Event("scroll"));

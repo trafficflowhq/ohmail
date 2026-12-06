@@ -37,7 +37,12 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
   }
   const verbs = keptVerbs(model, view.segment, [open], t);
   const note = t(view.segment === "screened" ? "place.allow" : "place.notSpam");
-  return <ActionPanel label={label} items={[{ note, keep: true }, ...verbs]} />;
+  return (
+    <ActionPanel
+      label={label}
+      items={[{ note, keep: view.segment === "screened", yield: view.segment === "spam" }, ...verbs]}
+    />
+  );
 }
 
 export function keptVerbs(
@@ -58,9 +63,9 @@ export function keptVerbs(
           for (const row of rows) model.askAgain(viewSender(row), "screened");
         },
       },
-      ...(["ohbox", "reads"] as const).map((dest) => ({
+      ...(["ohbox", "reads", "receipts"] as const).map((dest) => ({
         id: dest,
-        label: t(dest === "ohbox" ? "pileOhbox" : "pileReads"),
+        label: t(dest === "ohbox" ? "pileOhbox" : dest === "reads" ? "pileReads" : "pileReceipts"),
         kind: "soft" as const,
         rank: 0,
         onPress: () => {
@@ -84,7 +89,28 @@ export function keptVerbs(
       kind: "soft",
       rank: 0,
       onPress: () => {
-        for (const row of rows) model.notSpamToOhbox(row as SpamRow);
+        for (const row of rows) {
+          if (model.notSpamToPlace) model.notSpamToPlace(row as SpamRow, "ohbox");
+          else model.notSpamToOhbox(row as SpamRow);
+        }
+      },
+    },
+    {
+      id: "reads",
+      label: t("pileReads"),
+      kind: "soft",
+      rank: 0,
+      onPress: () => {
+        for (const row of rows) model.notSpamToPlace(row as SpamRow, "reads");
+      },
+    },
+    {
+      id: "receipts",
+      label: t("pileReceipts"),
+      kind: "soft",
+      rank: 0,
+      onPress: () => {
+        for (const row of rows) model.notSpamToPlace(row as SpamRow, "receipts");
       },
     },
   ];

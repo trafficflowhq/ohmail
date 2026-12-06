@@ -56,6 +56,7 @@ export function contextOf(state: ConnectState, facts: ConnectFacts, afterFactor:
     ports: edits || (preset?.manual === true && newServerPortFields(facts.purpose)),
     // A password-first tile (Gmail) words its own App Password refusals, its sign-in standing below them.
     signInArmed:
+      state.authChoice !== "provider" &&
       !(preset !== null && PASSWORD_FIRST.has(preset.id)) &&
       wayOf(preset?.id ?? null, facts.ways, facts.code, false) !== null,
     afterFactor,
@@ -88,6 +89,7 @@ function provider(state: ConnectState, id: string | null, byHand: boolean): Conn
     return {
       ...base,
       typed: { ...base.typed, provider: null, byHand: false, byPassword: false },
+      authChoice: null,
     };
   const next = providerById(id);
   const previous = base.typed.provider === null ? null : providerById(base.typed.provider);
@@ -103,6 +105,7 @@ function provider(state: ConnectState, id: string | null, byHand: boolean): Conn
       smtpHost: hosts.smtpHost,
       byPassword: false,
     },
+    authChoice: null,
   };
 }
 
@@ -233,6 +236,16 @@ export function connectStep(state: ConnectState, event: ConnectEvent, facts: Con
         changed({
           ...state,
           typed: { ...state.typed, byPassword: true },
+          authChoice: "password",
+          signIns: state.signIns + 1,
+          leaving: false,
+        }),
+      );
+    case "byProvider":
+      return still(
+        changed({
+          ...state,
+          authChoice: "provider",
           signIns: state.signIns + 1,
           leaving: false,
         }),

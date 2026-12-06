@@ -235,7 +235,7 @@ describe("the Linux desktop entry", () => {
    * template that dropped it would unregister ohmail as a mail app with nothing else noticing.
    */
   it("still carries the scheme claims", () => {
-    expect(read(ENTRY)).toMatch(/^MimeType=\{\{mime_type\}\}$/m);
+    expect(read(ENTRY)).toMatch(/^MimeType=text\/calendar;\{\{mime_type\}\}$/m);
   });
 
   /**

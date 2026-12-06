@@ -2,6 +2,28 @@ import { useCallback, useRef } from "react";
 import { NONE } from "../host/contract.js";
 import type { FrameHost, Route, RouteTarget } from "./contract.js";
 import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
+import { fragmentOf, routeOf } from "./route.js";
+
+const LAST_MAIL_ROUTE = "ohmail:last-mail-route";
+
+function sessionStore(): Storage | null {
+  try {
+    return (Reflect.get(globalThis, "sessionStorage") as Storage | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberedMail(home: Route): Route {
+  const storage = sessionStore();
+  if (storage === null) return home;
+  try {
+    const raw = storage.getItem(LAST_MAIL_ROUTE);
+    return raw === null ? home : routeOf(raw);
+  } catch {
+    return home;
+  }
+}
 
 /** Where each product and each transient place returns while the frame lives. */
 export function useRouteMemory(route: Route, home: Route) {
@@ -16,7 +38,7 @@ export function useRouteMemory(route: Route, home: Route) {
     lastCalendar: null,
     calendarView: null,
     beforeCalendarSettings: null,
-    lastMail: home,
+    lastMail: rememberedMail(home),
     addressFrom: home,
     searchFrom: home,
   });
@@ -36,6 +58,11 @@ export function useRouteMemory(route: Route, home: Route) {
       else if (saved.lastMail.sub !== route.sub) saved.addressFrom = home;
     }
     saved.lastMail = route;
+    try {
+      sessionStore()?.setItem(LAST_MAIL_ROUTE, fragmentOf(route));
+    } catch {
+      // A private window or a full session store cannot keep the route. The frame still has its in-memory copy.
+    }
   }
   return memory;
 }

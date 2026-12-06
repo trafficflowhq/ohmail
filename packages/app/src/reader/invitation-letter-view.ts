@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useSignal } from "../frame/feeds.js";
 import {
   boundariesOf,
+  clockTime,
   daySpanOf,
   eventTimeOf,
   explicitlyHidden,
   readerZones,
+  platformZoneName,
   storedTimeOf,
   type CalendarEventRecord,
   type CalendarPort,
@@ -14,7 +16,7 @@ import { newEventsCalendarOf } from "@ohmail/app-logic/calendar/setup";
 import { senderCheckFact } from "@ohmail/app-logic/screener";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { CalendarTime, InvitationAnswer } from "@ohmail/wire";
-import { useFrame } from "../frame/commands.js";
+import { useCalendarInvitation, useFrame } from "../frame/commands.js";
 import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
@@ -27,7 +29,12 @@ import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 const zones = readerZones();
 const folded = (address: string | undefined | null) => address?.trim().toLowerCase() ?? "";
 export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
-  !!a && !!b && a.kind === b.kind && a.value === b.value && a.zone === b.zone;
+  !!a &&
+  !!b &&
+  a.kind === b.kind &&
+  a.value === b.value &&
+  (a.zone === b.zone ||
+    (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 
 export function mailAnswerOf(
   invitationAnswer: InvitationAnswer | null,
@@ -161,6 +168,33 @@ function followsSavedCopy(invitation: InvitationLetterProps["invitation"], recor
   );
 }
 
+function compactClock(span: ReturnType<typeof daySpanOf>, locale: string) {
+  return span?.startMinute != null && span.first === span.last
+    ? clockTime(span.startMinute, locale)
+    : undefined;
+}
+
+function compactDateOf(day: string | null, locale: string) {
+  if (!day) return undefined;
+  const parts = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).formatToParts(utcDay(day));
+  return {
+    month: parts.find((part) => part.type === "month")?.value ?? "",
+    day: parts.find((part) => part.type === "day")?.value ?? "",
+  };
+}
+
+function useLetterDestination(messageId: string, initialCalendarId?: string) {
+  const { destination } = useCalendarInvitation();
+  const selected = useSignal(destination);
+  const choice = selected?.messageId === messageId ? selected.calendarId : initialCalendarId;
+  const choose = (calendarId: string) => destination.set({ messageId, calendarId });
+  return [choice, choose] as const;
+}
+
 export function useLetterView(props: InvitationLetterProps & { port: CalendarPort | typeof NONE }) {
   const { invitation, port } = props;
   const { host } = useFrame();
@@ -171,7 +205,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const sources = useSources(port);
   const settings = useSettings(port);
   const calendars = draftCalendars(sources.calendars, sources.connections);
-  const [choice, choose] = useState<string | null>(props.chosenCalendarId ?? null);
+  const [choice, choose] = useLetterDestination(props.message.id, props.chosenCalendarId);
   const record = mirrorInvitation(props, sources);
   const personal = !!record && record.id === invitation.calendarEventId;
   const saved = !!record && followsSavedCopy(invitation, record);
@@ -252,6 +286,8 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     !!invitation.invitedAddress;
 
   return {
+    dateBlock: () => compactDateOf(day, locale),
+    compactWhen: compactClock(span, locale),
     when:
       face && endTime && day
         ? calendarInterval(face, zone, zones, day, locale, calendarText)
@@ -353,4 +389,9 @@ function overlapping(
     return [{ tone: other.tone, tag, text: [when, other.title].filter(Boolean).join(" ") }];
   });
   return (hiddenOverlap ? [{ tone: null, tag, text: busy }, ...visible] : visible).slice(0, 2);
+}
+
+function utcDay(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, date ?? 1));
 }

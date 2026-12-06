@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
+import { organizingNoticeKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
@@ -128,7 +129,9 @@ export function OhboxHead({
 
 function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
   const t = useText("ohbox");
-  const [dismissed, dismiss] = useState<string | null>(null);
+  const { host } = useFrame();
+  const scope = host.session.scope;
+  const dismissed = usePersistedIdSet(scope === null ? null : organizingNoticeKey(scope));
   const no = beside.notOrganizing;
   const first = no?.mailboxes[0];
   let notice: FrameNotice | null = null;
@@ -137,8 +140,8 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
     const setup = why === "never_agreed";
     const address = beside.words.mailbox(first.address);
     const one = no.mailboxes.length === 1;
-    const id = JSON.stringify([why, no.every, no.mailboxes.map(({ id }) => id)]);
-    if (dismissed !== id) {
+    const id = JSON.stringify([why, no.every, no.mailboxes.map(({ id }) => id).sort()]);
+    if (!dismissed.has(id)) {
       const title =
         no.every && setup
           ? t("organizingNotice.notYet")
@@ -168,7 +171,7 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
             label: t(setup ? "organizingNotice.setup" : "organizingNotice.manage"),
             onPress: () => (setup ? beside.go.organize(first.id) : beside.go.mailboxes()),
           },
-          { label: t("organizingNotice.dismiss"), onPress: () => dismiss(id) },
+          { label: t("organizingNotice.dismiss"), onPress: () => dismissed.set(id, true) },
         ],
       };
     }

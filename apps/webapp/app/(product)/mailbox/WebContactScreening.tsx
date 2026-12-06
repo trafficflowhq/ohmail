@@ -392,6 +392,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
         releaseWindow.toastWithUndo(t("toastAskAgain", { sender: displayAddress(current.sender.address) }), undo, {
           cancel: () => press.routing.undo(press.routing.subjectOf(current.sender.address)),
           undone: t("toastRoutingUndoneRules"),
+          skipInversesOnCancel: true,
         });
         onClose();
         return;

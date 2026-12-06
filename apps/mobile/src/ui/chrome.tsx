@@ -1,10 +1,9 @@
 /**
  * The persistent chrome: the top strip, the Screener doorbell, and the toast.
  *
- * NO WORDMARK in the chrome: the mark lives on welcome and
- * sign-in, and the space here belongs to the app. The strip still pays the top
- * inset and carries the factual sentences — freshness, outage, first-sync,
- * unsaved changes — which are state, not brand.
+ * NO WORDMARK in the chrome: the mark lives on welcome and sign-in, and the space here belongs to
+ * the app. The shell carries only an actionable connection fault, matching web mobile's quiet
+ * Ohbox header.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
@@ -17,7 +16,7 @@ import { useTheme } from "../theme";
 import { MailAppearance, mailColors, mailSize } from "../theme/mail";
 import { useWorld, useWorldToast } from "../state/world";
 import { AT_REST, riseForAction, riseForNotice, riseForPress, type Rise, type ToastEntry } from "../state/toast-one";
-import { firstSyncContinuesSaid, topLineSaid } from "../state/live";
+import { connectionSaid } from "../state/live";
 import { useNetworkNow } from "../net/network-door";
 import { FadeOut } from "./FadeOut";
 import { Icon } from "./Icon";
@@ -29,7 +28,6 @@ import { toastBottom, toastPaneRect, toastSpan, useBottomChromeExtent, useToastP
 import { useNavDrawn } from "./nav-drawn";
 import { doorbellFaces, doorbellMax } from "./doorbell-stack";
 import { GlassPill } from "./glass";
-import { UnsavedChanges } from "./UnsavedChanges";
 
 const platformName = Platform.OS === "ios" ? ("ios" as const) : ("android" as const);
 
@@ -38,25 +36,10 @@ const platformName = Platform.OS === "ios" ? ("ios" as const) : ("android" as co
 export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
   const t = useTheme();
   const top = useTopPad(6);
-  // THE FRESHNESS LABEL (INSTANT-ARCH §6.6): while the mirror on screen is stale, every tab
-  // says so at the top — "As of Fri 09:00 · catching up" — and says nothing once a
-  // drain settles. In the shared chrome rather than any screen, the SyncBar lesson: a view can
-  // only speak about itself, and the next tab added must get the sentence for free. The world
-  // layer derives it (`boot.staleAsOf`, sentence-ready time or null); this renders words.
-  // "Catching up" only while a round is IN FLIGHT (`live.ts#staleSaid`); otherwise the age alone.
   const world = useWorld();
   const boot = world.boot;
-  /* ONE LINE, RANKED BY `topLineSaid`: no network on the phone (the platform's door), then the
-     connection (`connectionSaid`, shared with Settings), then the mirror's age, then where a
-     budgeted first sync continues (off the MAILBOX rows, the stop the server wrote down). Each
-     replaces the weaker rather than stacking: two lines would say one fact twice. */
-  const line = topLineSaid({
-    network: useNetworkNow(),
-    connection: boot.connection,
-    stale: boot.staleAsOf,
-    draining: boot.draining,
-    continuing: firstSyncContinuesSaid(world.mailboxes.rows),
-  });
+  const network = useNetworkNow();
+  const line = network === "offline" ? Copy.networkOffline : connectionSaid(boot.connection);
   /* THE SIDEBAR TOGGLE, top-left of the LIST PANE on the two-pane postures (prototype v5) —
      provided by the list-detail surface through `pane-chrome`, so every list gets it in the
      same place without threading a prop. One pane provides nothing and nothing renders. */
@@ -91,23 +74,12 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
         <Txt
           variant="meta"
           tone="ink3"
-          accessibilityRole={line.alert ? "alert" : "text"}
+          accessibilityRole="alert"
           style={{ paddingHorizontal: 16, paddingBottom: 4 }}
         >
-          {line.text}
+          {line}
         </Txt>
       ) : null}
-      {/* MESSAGES THIS PHONE SET ASIDE, below the ranked line and never instead of it: a standing
-          fact about mail that is not in the list, said on every tab until a re-read takes it in. */}
-      {boot.setAside !== null ? (
-        <Txt variant="meta" tone="ink3" accessibilityRole="text" style={{ paddingHorizontal: 16, paddingBottom: 4 }}>
-          {boot.setAside}
-        </Txt>
-      ) : null}
-      {/* BELOW the freshness label and independent of it: a change can be abandoned while the
-          mirror is perfectly current, which is the state `stale === null` describes. Rendering it
-          inside that branch would hide the notice in the case it is most likely to occur. */}
-      <UnsavedChanges />
     </View>
   );
 }
@@ -154,11 +126,6 @@ export function DetailBar({ title, right, back, backLabel, backCapsule = false, 
   const canBack = back !== undefined || (router.canGoBack() && !railBack);
   return (
     <View>
-    {/* THE PUSHED SCREENS NEED IT TOO. A verb can be abandoned from the message, sender, triage,
-        scheduled, folder, settings and server screens — all of which render `DetailBar`, not
-        `TopBar` — and until this was here the notice appeared nowhere until the reader navigated
-        back to a tab root. A recovery surface reachable only from somewhere else is one a person
-        finds by accident. */}
     <View
       style={{
         paddingTop: top,
@@ -208,7 +175,6 @@ export function DetailBar({ title, right, back, backLabel, backCapsule = false, 
       ) : <View style={{ flex: 1 }} />}
       {right}
     </View>
-    <UnsavedChanges />
     </View>
   );
 }

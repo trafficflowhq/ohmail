@@ -1883,8 +1883,9 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect(writer.objects.get("evt-1")).toEqual({ version: 2, summary: "Theirs" });
     expect((await rows(a)).map((r) => [r.key, r.state, r.refusal])).toEqual([["press-1", "refused", "version_stale"], ["press-2", "refused", "earlier_refused"]]);
     expect(writer.calls.length).toBe(1);
-    const [cal] = await w.db.select({ at: calCalendars.nextPollAt }).from(calCalendars).where(eq(calCalendars.id, a.calendarId));
-    expect(cal!.at!.getTime()).toBeLessThanOrEqual(Date.now());
+    const [cal] = await w.db.select({ due: sql<boolean>`${calCalendars.nextPollAt} <= now()` })
+      .from(calCalendars).where(eq(calCalendars.id, a.calendarId));
+    expect(cal?.due).toBe(true);
   });
 
   it("re-bases the writes behind an applied one onto the provider's new version, and sends them in order", async () => {

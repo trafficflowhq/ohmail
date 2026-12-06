@@ -1,3 +1,5 @@
+import { beginMark } from "../engine/ui-marks";
+import { useTabViews } from "../state/tab-views";
 import { useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { router, useLocalSearchParams, useNavigation, usePathname } from "expo-router";
@@ -20,7 +22,7 @@ export function MailPlaceDock({ onSearch, children }: {
 }) {
   const posture = usePosture();
   const { width } = useWindowDimensions();
-  const world = useWorld();
+  const world = useTabViews(useWorld());
   const navigation = useNavigation();
   const pushPlace = usePushMailPlace();
   const pathname = usePathname();
@@ -45,6 +47,7 @@ export function MailPlaceDock({ onSearch, children }: {
   const go = (place: string) => {
     const path = tabs[place as keyof typeof tabs];
     if (!path) return;
+    beginMark("switch", place);
     const state = navigation.getState();
     const previous = state?.routes[state.index - 1];
     const underneath = previous?.name === "(tabs)" ? previous.state : undefined;
@@ -63,7 +66,7 @@ export function MailPlaceDock({ onSearch, children }: {
         {children}
         <GlassDock items={items} activeId={searchCurrent ? null : "more"}
           onItemPress={(id) => id === "more" ? setDrawer(true) : go(id)}
-          search={{ label: Copy.search, current: searchCurrent, onPress: onSearch ?? (() => pushPlace("/search")) }}
+          search={{ label: Copy.search, current: searchCurrent, onPress: () => { if (!searchCurrent) beginMark("switch", "search"); if (onSearch) onSearch(); else pushPlace("/search"); } }}
           compose={{ label: Copy.mailWrite, onPress: compose }} />
       </View>
       <MailPlacesDrawer open={drawer} active={active} onClose={() => setDrawer(false)} onPlace={go} onCompose={compose} />

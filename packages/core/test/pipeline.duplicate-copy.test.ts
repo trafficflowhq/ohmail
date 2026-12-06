@@ -55,6 +55,30 @@ const create = (raw: Buffer, ref: string, folder = INBOX): Change =>
 const knownRefs = (repo: FakeRepo): string[] =>
   [...repo.instances.values()].filter((i) => i.folder === INBOX).map((i) => i.ref).sort();
 
+it("keeps different messages apart when an import fingerprint upgrade finds the same header, size and arrival", async () => {
+  const repo = new FakeRepo();
+  const arrivedAt = new Date(Date.UTC(2026, 0, 1));
+  const original = eml("import-copy@x");
+  const other = Buffer.from(original.toString().replace("Anbei", "Siehe"));
+  expect(other.byteLength).toBe(original.byteLength);
+  const old = create(original, "42:400");
+  const first = await ingest({
+    ...old, internalDate: arrivedAt,
+    locator: { ...old.locator, rfc822Size: original.byteLength },
+  }, repo);
+  repo.rows.get(first.messageId)!.stored.arrivedAt = arrivedAt;
+
+  const receiving = create(other, "42:900");
+  const second = await ingest({
+    ...receiving, internalDate: arrivedAt,
+    locator: { ...receiving.locator, rfc822Size: other.byteLength },
+    fingerprintV2: "second-fingerprint", useFingerprintV2: true,
+  }, repo);
+  expect(second.outcome).toBe("new");
+  expect(second.messageId).not.toBe(first.messageId);
+  expect(repo.rows.size).toBe(2);
+});
+
 describe("a second physical copy in the SAME folder", () => {
   it("becomes KNOWN instead of displacing the first — no oscillation", async () => {
     // Restore the unconditional `updateLocator` and `knownRefs` holds ONE ref after the second

@@ -18,6 +18,8 @@ const BANNED = /archiv|archive|this device|diese[ms] Gerät|this computer|diesem
 const ADMITTED_WEB = new Set([
   "history.storeUnavailable", "search.scopeUnanswered", "search.scopeFailed",
   "search.saidMirror", "search.addressOffline",
+  // The From picker says where it looked when the server directory is unavailable.
+  "search.noLocalMatch",
 ]);
 const ADMITTED_PHONE = new Set(["historyStoreUnavailable", "searchUnanswered", "searchFailed"]);
 

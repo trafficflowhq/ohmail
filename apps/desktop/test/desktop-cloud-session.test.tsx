@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -200,7 +200,7 @@ async function render(): Promise<HTMLElement> {
   document.body.appendChild(mountPoint);
   root = createRoot(mountPoint);
   await act(async () => {
-    root!.render(h(IntlProvider, {
+    root!.render(h(DesktopTestLocale, {
       locale: "en", messages: messages as never, timeZone: "UTC",
       children: h(ThemeProvider, { storageKey: "ohmail.theme", children: h(ToastHost, null, h(DesktopGate, null)) }),
     }));

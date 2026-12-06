@@ -133,7 +133,6 @@ function ConnectBody() {
 
   return (
     <OnboardingPage
-      showUnsaved
       back={back}
       actions={
         <Button appearance={onboardingButton}

@@ -177,13 +177,16 @@ describe("roster re-attach is bounded-parallel", () => {
     expect(rec.of("roster_invariant_violated")).toEqual([]);
     expect(fleet.indicesOf(S.mailboxId, "connect").length, "S is still parked").toBe(1);
 
+    // Seed after the first roster read so another pass must also complete while S is parked.
+    const next = await seedMailbox(db, "next.fake.invalid");
+    await waitFor(() => fleet.indicesOf(next.mailboxId, "watch").length === 1, 10_000, "another roster pass while S is parked");
+    expect(fleet.indicesOf(S.mailboxId, "connect")).toHaveLength(1);
+    expect(worker.stats().mailboxes).toBe(5);
+
     const parkedMs = Date.now() - t0;
     releases.splice(0).forEach((r) => r());
-    await waitFor(() => worker.stats().mailboxes === 5, 10_000, "S attached once its provider answers");
-    await sleep(ROSTER_MS * 3);
-    // A pass can still be late behind a long cycle on a 150 ms interval; none waited out S's dial.
+    await waitFor(() => worker.stats().mailboxes === 6, 10_000, "S attached once its provider answers");
     const delays = rec.of("roster_pass_delayed").map((l) => Number(l.latencyMs));
-    expect(delays.filter((ms) => ms >= parkedMs), `a roster pass waited on S's dial (parked ${parkedMs} ms)`).toEqual([]);
     // Reported, never asserted: how long each letter waited behind the storm.
     console.info(`storm → landed: ${JSON.stringify(at)} ms; S parked ${parkedMs} ms; pass delays ${JSON.stringify(delays)}`);
   }, 60_000);

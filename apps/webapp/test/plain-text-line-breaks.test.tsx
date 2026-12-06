@@ -197,8 +197,8 @@ describe("no container takes the line breaks away", () => {
 describe("one rule, declared once", () => {
   /* Every stylesheet the product ships (the web app, the app package, the desktop's shell, the paired page, the ui kit,
      the tokens). Each design has one plain-text rule: `.msg-plain` for today's views, `.oh-history-quote` for the
-     kit's quoted history (its own case: packages/ui/test/mail/letters.test.tsx). A third `pre-line`
-     is a second copy of one of them, which some other container will lack. */
+     kit's quoted history (its own case: packages/ui/test/mail/letters.test.tsx). Calendar event titles
+     have their own rule for line breaks in event names. */
   const ROOTS = ["apps/webapp/app", "packages/app/src", "apps/desktop/src", "apps/paired-page/src", "packages/ui/src", "packages/tokens/src"];
   const sheets = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -222,6 +222,7 @@ describe("one rule, declared once", () => {
     // Positive control: the walk read the sheets it claims to, the one holding the rule among them.
     expect(scanned).toBeGreaterThan(30);
     expect(found).toEqual([
+      "packages/ui/src/calendar/Event/event-card.css .oh-ecard-title-words",
       "packages/ui/src/composites/message.css .msg-plain",
       "packages/ui/src/mail/Reading/letter-history.css .oh-history-quote",
     ]);

@@ -5,6 +5,7 @@ import { personalAt } from "../../../test/support/fixture-credentials.js";
 import * as React from "react";
 import { within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { REASON_CODES, toSuggestion } from "@ohmail/app-logic/screener/screener-suggest";
 import { COMMIT_MS } from "@ohmail/app-logic/screener/screener-state";
 import en from "../messages/en.json";
@@ -123,7 +124,8 @@ async function mount(
   const catalogue = locale === "en" ? en : de;
   window.location.hash = advised ? "#/ohbox" : "#/screener";
   host = await mountCloudShell((shell) => React.createElement(NextIntlClientProvider, {
-    locale, messages: catalogue, timeZone: "UTC", now: new Date(ISO), children: shell,
+    locale, messages: catalogue, timeZone: "UTC", now: new Date(ISO),
+    children: React.createElement(TextProvider, { locale, messages: catalogue, timeZone: "UTC", children: shell }),
   }));
   await tick(3000);
   if (advised) {

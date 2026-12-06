@@ -337,6 +337,16 @@ describe("the frame", () => {
     expect(screen.getAllByRole("navigation", { name: "Places" })).toHaveLength(2);
   });
 
+  it("closes the phone rail when its current place is chosen again", () => {
+    const { address } = mount({ window: fakeWindow("phone") });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Ohbox" }),
+    );
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+    expect(address.writes).toEqual([]);
+  });
+
   for (const [width, height] of [
     [390, 844],
     [719, 900],
@@ -1028,6 +1038,16 @@ function OpensFromMail() {
       >
         Open the meeting
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          const event = { event: "ev-9", occurrence: "20261120T090000", day: "2026-11-20" } as const;
+          commands.event(event);
+          commands.event(event);
+        }}
+      >
+        Open the meeting twice
+      </button>
     </div>
   );
 }
@@ -1075,6 +1095,20 @@ describe("the calendar's places in the frame", () => {
     expect(screen.getByText("calendar cal at week 2026-11-16 open ev-1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close event" }));
     expect(address.writes.at(-1)).toEqual({ next: "#/cal/week/2026-11-16", how: "push" });
+  });
+
+  it("does not add a second history entry when opening the same event twice", () => {
+    const { address } = mount(
+      { address: fakeAddress("#/cal/week/2026-11-16"), calendar: someCalendar, products: "both" },
+      { ohbox: mailThatOpens },
+    );
+    const open = screen.getByRole("button", { name: "Open event" });
+    fireEvent.click(open);
+    act(() => {
+      address.visit("#/cal/week/2026-11-16/e/ev-1");
+    });
+    fireEvent.click(open);
+    expect(address.writes).toEqual([{ next: "#/cal/week/2026-11-16/e/ev-1", how: "push" }]);
   });
 
   it("opens an event from mail in the calendar's last place, at the event's day", () => {

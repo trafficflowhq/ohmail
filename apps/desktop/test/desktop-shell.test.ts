@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.1.1");
+    expect(conf.version).toBe("2.1.2");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -652,7 +652,7 @@ describe("the Rust side", () => {
    * describe would stay green while the shell grew a capability. Adding a file therefore fails
    * this test until somebody decides which rules it lives under.
    */
-  it("is these sixty-six files and no others", () => {
+  it("contains exactly the native modules listed here", () => {
     const files = fs.readdirSync(path.join(APP, "src-tauri/src")).sort();
     expect(files).toEqual([
       // THE CALENDAR'S ALERTS, SET AHEAD: one account's alerts as the window hands them over, read
@@ -687,6 +687,10 @@ describe("the Rust side", () => {
       // `local-engine`; its reach is pinned in "the preview's reach" below.
       "attachment_preview.rs",
       "attachment_preview_tests.rs",
+      // Opening calendar files as proposals adds one local reader for an OS-delivered file.
+      "calendar_file.rs",
+      // The calendar-file tests were split out of the reader into their own Rust module.
+      "calendar_file_tests.rs",
       // Which door this install came in by, and the environment each one composes. Compiled only
       // under `local-engine`, like `engine.rs` — asserted below, because a feature-off shell
       // configures nothing and must carry no way to.
@@ -1131,6 +1135,43 @@ describe("the Rust side", () => {
     expect(code).toMatch(/pub\(crate\) const PREVIEW_SCHEME: &str = "attachment-preview";/);
   });
 
+  it("opens only a native calendar selection and hands bounded text to the main window", () => {
+    const calendar = read("src-tauri/src/calendar_file.rs").split("#[cfg(test)]")[0]!;
+    expect(main).toMatch(/#\[cfg\(feature = "local-engine"\)\]\s*mod calendar_file;/);
+    const engine = read("src-tauri/src/engine.rs");
+    const drops = read("src-tauri/src/dropped_files.rs");
+    const nativeSources = fs.readdirSync(path.join(APP, "src-tauri/src")).filter((file) => file.endsWith(".rs"));
+    const selections = nativeSources.flatMap((file) =>
+      [...rustCode(read(`src-tauri/src/${file}`)).matchAll(/\bcalendar_file::(announce_paths?|settle_startup)\b/g)]
+        .map((call) => `${file} ${call[1]}`),
+    );
+    expect(selections.sort()).toEqual([
+      "dropped_files.rs announce_paths", "engine.rs announce_path", "main.rs announce_paths", "main.rs settle_startup",
+    ]);
+    expect(main).toMatch(/RunEvent::Opened \{ urls \}[^}]*for url in urls[^}]*url\.scheme\(\) == "file"[^}]*url\.to_file_path\(\)/);
+    expect(engine).toMatch(/single_instance::init\(\|app, argv, _cwd\| \{\s*use tauri::Manager;\s*for raw in argv\.iter\(\)\.skip\(1\) \{\s*crate::calendar_file::announce_path\(app, raw\)/);
+    expect(calendar).toContain("calendar_paths(std::env::args().skip(1))");
+    expect(drops).toMatch(/let paths = pairing\.borrow_mut\(\)\.dropped\(\);\s*crate::calendar_file::announce_paths\(&app, &paths\)/);
+    expect(calendar.match(/#\[tauri::command\]/g)).toHaveLength(1);
+    expect(calendar).toMatch(/fn calendar_file_claim\(pending: tauri::State<'_, Pending>\) -> Option<String> \{\s*claim\(&pending\)\s*\}/);
+    expect(read("src/native.ts")).toContain("shell.invoke(CALENDAR_FILE_CLAIM_COMMAND)");
+    expect(calendar).toContain("const MAX_BYTES: u64 = 512 * 1024;");
+    expect(calendar).toContain('Some("ics" | "ical")');
+    expect(calendar).toMatch(/if !is_calendar_path\(path\) \{\s*return None;/);
+    expect(calendar.match(/\bfs::\w+/g)?.sort()).toEqual(["fs::OpenOptions", "fs::OpenOptionsExt", "fs::OpenOptionsExt"]);
+    expect(calendar.match(/\.open\(([^)]*)\)/g)).toEqual([".open(path)"]);
+    expect(calendar.match(/options\.\w+\(/g)).toEqual([
+      "options.read(", "options.custom_flags(", "options.custom_flags(", "options.open(",
+    ]);
+    expect(calendar).toContain("options.read(true);");
+    expect(calendar).toContain("libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY");
+    expect(calendar).toContain("options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);");
+    expect(calendar).toContain("let meta = file.metadata().ok()?;");
+    expect(calendar).toContain("if !meta.is_file()");
+    expect(calendar).toContain("file.take(MAX_BYTES + 1).read_to_end(&mut bytes)");
+    expect(calendar).toContain('app.emit_to("main", EVENT,');
+  });
+
   /**
    * THE WINDOW'S GRANT IS A PROPERTY OF THE BUILD, NOT OF A PERMISSION LIST.
    *
@@ -1177,6 +1218,7 @@ describe("the Rust side", () => {
     const renderedLinksModule = read("src-tauri/src/rendered_links.rs");
     // …and the dropped files' two beside the drop watch that holds them.
     const droppedFilesModule = read("src-tauri/src/dropped_files.rs");
+    const calendarFileModule = read("src-tauri/src/calendar_file.rs");
     const secondaryWindowModule = read("src-tauri/src/secondary_window.rs");
     const outboxLocksModule = read("src-tauri/src/window_outbox_locks.rs");
     const COMMANDS = [
@@ -1258,6 +1300,8 @@ describe("the Rust side", () => {
       // an image's bytes — and the release removes the staged file (`attachment_preview.rs`).
       "stage_attachment_preview",
       "release_attachment_preview",
+      // Opening a calendar file lets the main window claim the text already held by the shell.
+      "calendar_file_claim",
       // A file manager's drop, which WebKitGTK gives the page no files for: the take takes no
       // argument (the shell saw the drop itself, only from another program, and holds it ten
       // seconds), and the chunk takes the take's token and the file's place — never a path.
@@ -1370,7 +1414,7 @@ describe("the Rust side", () => {
       // has to name the runtime it belongs to, or the handler cannot be built for one.
       expect(
         engine + hostModule + defaultMailModule + omarchyModule + updaterModule + launchModule + textScaleModule + previewModule +
-          renderedLinksModule + droppedFilesModule + shellLanguageModule + secondaryWindowModule + outboxLocksModule,
+          renderedLinksModule + droppedFilesModule + calendarFileModule + shellLanguageModule + secondaryWindowModule + outboxLocksModule,
         `${command} is not defined`,
       ).toMatch(new RegExp(`fn ${command}[<(]`));
       expect(engine, `${command} is not registered`).toMatch(
@@ -1423,6 +1467,7 @@ describe("the Rust side", () => {
         expect(capability.permissions).not.toContain("allow-window-ready");
         expect(capability.permissions).not.toContain("allow-update-poll");
         expect(capability.permissions).not.toContain("allow-mailto-claim");
+        expect(capability.permissions).not.toContain("allow-calendar-file-claim");
       }
     }
 
@@ -1955,7 +2000,8 @@ describe("the Rust side", () => {
     expect(witnessModule).not.toMatch(/\bfs::(?!OpenOptionsExt\b)|remove|rename/);
     expect(witnessModule.match(/File::open\(/g)).toEqual(["File::open("]);
     // The witness is taken where the engine is spawned, and its directory is the plan's.
-    expect(engine).toMatch(/let held = plan_data_dir\(&launch\)\.and_then\(\|dir\| witness::take\(&dir\)/);
+    // Showing the last mail list shares the plan directory with the compile cache.
+    expect(engine).toMatch(/let data_dir = plan_data_dir\(&launch\);\s*if let Some\(dir\) = &data_dir \{[^}]*command\.env\("NODE_COMPILE_CACHE", dir\.join\("node-compile-cache"\)\);\s*\}\s*(?:\/\/[^\n]*\n\s*)*let held = data_dir\.and_then\(\|dir\| witness::take\(&dir\)/);
     expect(engine).toMatch(/if !matches!\(self\.engine\(\)\.state\(\), EngineState::Failed \{ \.\. \}\) \{/);
     expect(engine).toMatch(/let dir = config::candidate_data_dir\(root\);/);
     expect(engine.match(/fs::remove_dir_all\(&dir\)/g)).toHaveLength(1);
@@ -2016,11 +2062,12 @@ describe("the Rust side", () => {
    * binds the file to one server by its digest, so the module reads that file's BYTES. It reads
    * and never writes it, and the removal half of this list is unchanged.
    */
-  it("keeps the settings module's filesystem reach to the two files it owns", () => {
+  it("keeps the settings module's filesystem reach to its declared operations", () => {
     const config = read("src-tauri/src/config.rs");
     const allowed = new Set([
       "fs::create_dir_all", // the app's data directory, on first run
       "fs::read_to_string", // the settings file
+      "fs::metadata", // creation time of this store, for the last mail list at startup
       "fs::read", // the operator CA's bytes, digested into the record that binds it to one server
       "fs::write", // named only in `write_private`'s prose now — see the assertion below
       "fs::set_permissions", // 0600 on it
@@ -2033,6 +2080,13 @@ describe("the Rust side", () => {
       "fs::File", // the parent directory, opened only to fsync the rename
       "fs::rename", // the publish step, never a torn file — and a pairing's directory, moved whole
       "fs::read_dir", // a deleted account's directory, listed so an operator authority stays in it
+    ]);
+    // Showing the last mail list ties a saved viewport to the current store and account.
+    expect(config.match(/fs::metadata\([^;]+/g)).toEqual(['fs::metadata(dir.join("pgdata")).ok()?.created().ok()?']);
+    const startupList = /pub fn startup_list_key\([^]*?^\}/m.exec(config)![0];
+    expect(startupList).toContain("let dir = data_dir(root, config.mode());");
+    expect([...startupList.matchAll(/dir\.join\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      '"store-generation.json"', '"pgdata"', "CLOUD_SESSION_SEAL", '"cloud-session-refused.json"', "MIRROR_OWNER_FILE",
     ]);
     const used = [...config.matchAll(/\bfs::(\w+)/g)].map((m) => `fs::${m[1]}`);
     expect(used.length).toBeGreaterThan(0);
@@ -3205,7 +3259,8 @@ describe("the UI bundle's build config", () => {
     // the bridge does not need the network APIs back.
     expect(main).toMatch(/installOfflineGuard\(\)/);
     // …and the boot check runs only where there is a shell to check against, `readShell`'s rule.
-    expect(main).toMatch(/if \(!bridgeAvailable\(\)\) return null;/);
+    expect(main).toContain("const initialStatus = bridgeAvailable() ? connectLocalEngine() : undefined;");
+    expect(read("src/doors.ts")).toMatch(/function readShell\([^)]*\)[^{]*\{\s*if \(!bridgeAvailable\(\)\) return \{ kind: "none" \};/);
 
     // A bare build names no artifact and is refused — the retired preview was the default, and a
     // stale caller should learn that rather than get the window bundle under an old name.

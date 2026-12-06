@@ -25,6 +25,17 @@
     scrollbar-width: none;
   }
 
+  /* Keep the places and the full notice in one scroll area when the rail runs out of room. */
+  .oh-rail:not([data-drawer]):has(.oh-notice) {
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .oh-rail:not([data-drawer]):has(.oh-notice) > .oh-rail-scroll {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
   /* A mask reads only how solid a colour is: the ink stands for "all there". */
   .oh-rail-scroll[data-clip="bottom"] {
     mask-image: linear-gradient(var(--oh-rail-solid) calc(100% - var(--oh-rail-fade)), transparent);

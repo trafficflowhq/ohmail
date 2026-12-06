@@ -936,7 +936,8 @@ export class DraftsService {
     const m = await dialect(ctx.db).forUpdate(
       tx.select({ id: messages.id }).from(messages)
         .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, ctx.accountId)))
-        .where(and(eq(messages.id, messageId), eq(messages.accountId, ctx.accountId), isNull(mailboxes.erasedAt))),
+        .where(and(eq(messages.id, messageId), eq(messages.accountId, ctx.accountId), isNull(mailboxes.erasedAt)))
+        .limit(1),
       { mode: "key share" });
     if (m.length === 0) throw new ServiceError("not_found", 404, missing);
   }

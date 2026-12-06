@@ -15,6 +15,7 @@
 import { makeOwnedDb, runKekRewrap, formatCensus, formatRetireStep, kekRewrapCensus } from "@trafficflow/db/cloud";
 import { type Tx } from "@trafficflow/db";
 import { keyProviderFromEnv, kekEnvIdentity, kekRetiredThroughFromEnv } from "@trafficflow/core";
+import { mailboxCredentialSiteAssociatedData } from "@trafficflow/core/mail";
 
 const apply = process.argv.slice(2).includes("--apply");
 const dbUrl = process.env.TF_DB_URL ?? process.env.DATABASE_URL;
@@ -38,6 +39,7 @@ const r = await runKekRewrap({
   db: owned.db as unknown as Tx,
   keyProvider,
   apply,
+  associatedData: mailboxCredentialSiteAssociatedData,
   // A skipped row is printed as it happens, not only counted in the summary: a pass over thousands of
   // rows that dies on the way should still have named what it could not do. Site, row label, version
   // and reason only — `RewrapEvent` carries no value, by construction, and a row whose key is itself a

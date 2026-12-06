@@ -922,6 +922,7 @@ export const rules = sqliteTable("rules", {
   // Mail 0167: a Rules-page Change's re-filing, its canonical origin and press; see the pg twin. LAST.
   refileFrom: text("refile_from"),
   refileAt: integer("refile_at", { mode: "timestamp_ms" }),
+  byOhmail: integer("by_ohmail", { mode: "boolean" }),
 }, (t) => ({
   /**
    * The owed-work probe, run once per account per worker cycle. Without it that is a full scan
@@ -1853,8 +1854,8 @@ export const drafts = sqliteTable("drafts", {
   forwardParts: text("forward_parts", { mode: "json" }).$type<string[]>(),
   // Mail 0179, appended last — see `schema-mail.ts`.
   sendFiles: integer("send_files").notNull().default(0),
-  replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   forwardSources: text("forward_sources", { mode: "json" }).$type<DraftForwardSource[]>(),
+  replyAlternate: text("reply_alternate", { mode: "json" }).$type<DraftReplyAlternate>(),
   attachmentNames: text("attachment_names", { mode: "json" }).$type<string[]>(),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),
@@ -2271,10 +2272,8 @@ export const accountSettings = sqliteTable("account_settings", {
   /**
    * The appearance FACE — `'paper' | 'ohmarchy'`, or NULL for "nobody has chosen" (mail 0082);
    * light/dark stays device-local. As {@link locale}, with ONE inversion: the default IS stored.
-   * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" are different
-   * states on a Linux device, which defaults to ohmarchy when nobody has chosen anywhere — an
-   * explicit account-wide 'paper' overrides that detection, and collapsing it to NULL would make
-   * the request unsayable on the one class of device it targets. This column is the "apply for
+   * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" remain
+   * distinguishable for wire compatibility. This column is the "apply for
    * all devices" half; "only this device" never reaches the server — it is the device's
    * `localStorage` pin, which outranks this column there.
    */

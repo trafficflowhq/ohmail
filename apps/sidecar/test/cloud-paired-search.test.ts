@@ -52,6 +52,7 @@ function accountSearch(url: URL): unknown {
   if (url.searchParams.get("places") === "1") return { places: [{ folder: "Archive/Reports", count: 28 }] };
   const parts = url.searchParams.get("parts");
   if (url.searchParams.has("address")) return { items: [dto(HOSTED_ONLY, "From the heron")], total: 812, direction: "from" };
+  if (parts === "senders") return { senders: [{ address: "news@birds.test", name: "Heron", count: 9, lastAt: 42 }] };
   if (parts === "estimate") {
     return { items: [], total: 4321, totalExact: true, tier: "exact", ms: 11, nextCursor: null, bounded: false, facets: null, indexed: { done: 1, total: 4 } };
   }
@@ -167,6 +168,19 @@ describe("reachable: the whole-mailbox verdict and count are the account's", () 
     expect((await get("/search?places=1")).status).toBe(503);
     expect(await engine.searchPlaces()).toBeNull();
     state.mode = "up";
+  });
+
+  it("reads senders from the account and falls back to the window directory when offline", async () => {
+    state.mode = "up";
+    const engine = await windowEngine();
+    expect(await engine.searchSenders()).toEqual([{ address: "news@birds.test", name: "Heron", count: 9, lastAt: 42 }]);
+    state.mode = "503";
+    try {
+      expect((await get("/search?parts=senders")).status).toBe(503);
+      expect(await engine.searchSenders()).toBeNull();
+    } finally {
+      state.mode = "up";
+    }
   });
 
   it("the address arm is the account's too", async () => {

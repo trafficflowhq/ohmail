@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -93,13 +93,13 @@ async function render(): Promise<HTMLElement> {
   root = createRoot(mountPoint);
   await act(async () => {
     root!.render(
-      <IntlProvider locale="en" messages={messages as never} timeZone="UTC">
+      <DesktopTestLocale locale="en" messages={messages as never} timeZone="UTC">
         <ThemeProvider storageKey="ohmail.theme">
           <ToastHost>
             <DesktopGate />
           </ToastHost>
         </ThemeProvider>
-      </IntlProvider>,
+      </DesktopTestLocale>,
     );
   });
   await settle();

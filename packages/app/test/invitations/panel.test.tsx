@@ -484,7 +484,7 @@ describe("the invitations' panel", () => {
     mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
     fireEvent.click(within(rowOf("Tech check")).getByRole("button", { name: "No" }));
     await settle();
-    expect(said()).toContain("This change could not be read as written");
+    expect(said()).toBe("The calendar could not save this change. Try again");
   });
 
   it("walks the rows with j and k inside the panel, and closes it with Escape", () => {

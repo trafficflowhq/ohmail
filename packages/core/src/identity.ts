@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
-import type { CanonicalId, NormalizedMessage } from "./types.js";
+import type { CanonicalId, NormalizedMessage, MimeStructure } from "./types.js";
+
+/**
+ * A deferred file is named by the stored message and its BODYSTRUCTURE section. This lets the
+ * first download recognize that ingest deliberately left the digest open, even after a move or
+ * an identity upgrade. Legacy attachment IDs are random. Both paths store ordinary UUIDs.
+ */
+export function deferredAttachmentId(messageId: string, section: string): string {
+  const hex = createHash("sha256").update(JSON.stringify(["imap-part", messageId, section])).digest("hex");
+  // RFC 9562 UUIDv8, with a name derived from SHA-256.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 /**
  * Strip one pair of angle brackets, trim, and KEEP THE CASE. The `.toLowerCase()` that used to be
@@ -77,6 +88,7 @@ export function legacyDedupKey(c: CanonicalId): string {
  * migration progress query.
  */
 export const FINGERPRINT_VERSION = "fp1";
+export const FINGERPRINT_V2_VERSION = "fp2";
 
 /**
  * The field labels, as a closed set. Every one is ASCII with no {@link SEP} or {@link END} byte in
@@ -179,6 +191,74 @@ export function baseContentType(contentType: string): string {
 /** `fp1:<sha256 hex>` — what `messages.dedup_key` holds for everything ingested from here on. */
 export function fingerprintDedupKey(fingerprint: string): string {
   return `${FINGERPRINT_VERSION}:${fingerprint}`;
+}
+
+/**
+ * Identity for a slim import. It deliberately excludes attachment bytes, which are not present
+ * on that path. The adapter and the full-source proof both feed this function the same parsed
+ * headers, server BODYSTRUCTURE and raw transfer-encoded non-file sections, so a retry cannot mint
+ * a second key. The adapter obtains these bytes from BODY.PEEK and the full-source proof cuts the
+ * same sections from RFC822.
+ */
+export interface SlimFingerprintInput {
+  headers?: Readonly<Record<string, readonly string[]>>;
+  headersRaw?: Uint8Array | string;
+  structure: MimeStructure;
+  parts: readonly { section: string; contentType: string; raw?: Uint8Array; text?: string }[];
+}
+
+function canonicalStructure(node: MimeStructure): unknown {
+  return {
+    type: node.type.toLowerCase(), encoding: node.encoding?.toLowerCase() ?? null,
+    params: Object.fromEntries(Object.entries(node.params).sort(([a], [b]) => a.localeCompare(b))),
+    id: node.id, disposition: node.disposition === null ? null : {
+      type: node.disposition.type.toLowerCase(),
+      params: Object.fromEntries(Object.entries(node.disposition.params).sort(([a], [b]) => a.localeCompare(b))),
+    }, size: node.size,
+    children: node.children.map(canonicalStructure),
+  };
+}
+
+export function messageFingerprintV2(input: SlimFingerprintInput): string {
+  const payload = JSON.stringify({
+    version: FINGERPRINT_V2_VERSION,
+    headersRaw: input.headersRaw === undefined
+      ? undefined
+      : typeof input.headersRaw === "string"
+        ? input.headersRaw
+        : Buffer.from(input.headersRaw).toString("base64"),
+    headers: input.headers === undefined ? undefined : Object.fromEntries(
+      Object.entries(input.headers).sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, values]) => [k.toLowerCase(), [...values]]),
+    ),
+    structure: canonicalStructure(input.structure),
+    parts: [...input.parts].sort((a, b) => a.section.localeCompare(b.section)).map((part) => ({
+      section: part.section, contentType: part.contentType,
+      raw: part.raw === undefined ? undefined : Buffer.from(part.raw).toString("base64"),
+      text: part.text,
+    })),
+  });
+  return createHash("sha256").update(payload, "utf8").digest("hex");
+}
+
+export function messageFingerprintV2Of(normalized: NormalizedMessage, structure: MimeStructure): string {
+  // Compatibility helper for callers that already have a normalized message. IMAP ingest uses
+  // messageFingerprintV2 with raw section bytes so slim and full observations share wire inputs.
+  const parts: Array<{ section: string; contentType: string; text: string }> = [];
+  if (normalized.textBody !== "") parts.push({ section: "text", contentType: "text/plain", text: normalized.textBody });
+  if (normalized.htmlBody !== null) parts.push({ section: "html", contentType: "text/html", text: normalized.htmlBody });
+  if (normalized.calendar !== undefined) {
+    parts.push({ section: "calendar", contentType: "text/calendar", text: JSON.stringify(normalized.calendar) });
+  }
+  return messageFingerprintV2({ headers: normalized.headers, structure, parts });
+}
+
+export function fingerprintV2DedupKey(fingerprint: string): string {
+  return `${FINGERPRINT_V2_VERSION}:${fingerprint}`;
+}
+
+export function isFingerprintV2DedupKey(key: string): boolean {
+  return key.startsWith(`${FINGERPRINT_V2_VERSION}:`);
 }
 
 /**

@@ -1,24 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { withoutFoldersFlag } from "../../../packages/api/src/routes/local.js";
-import type { Route } from "../../../packages/api/src/router.js";
+import { localRoutes } from "../../../packages/api/src/routes/local.js";
+import type { Route, RouteParams } from "../../../packages/api/src/router.js";
 import { readFoldersEnabled, writeFoldersEnabled, writeScreenerAcknowledgement } from "../src/net/consent";
 import type { ConnectedSession } from "../src/net/pairing";
 
 /**
- * ═══ THE PAIRED PHONE AGAINST A DOOR THAT CANNOT KEEP THE FOLDERS CHOICE ═════════════════════
+ * ═══ THE PAIRED PHONE AGAINST A DESKTOP HOST THAT KEEPS THE FOLDERS CHOICE ═════════════════════
  *
  * ── WHAT WAS BROKEN ─────────────────────────────────────────────────────────────────────────
  *
- * A phone pairs with a desktop host, and `desktopHostRoutes` spreads `localRoutes`, which wraps
- * its consent group in `withoutFoldersFlag` — no folder verb is served on that table, so the
- * flag cannot be raised there. The wrapper used to force `foldersEnabledAt` to NULL on the read,
- * which every client reads as "off" and no client can tell from "off, and storable". So the
- * phone drew "Use folders", the press wrote, the PATCH echo omitted the axis, and
- * `writeFoldersEnabled` read that omission as `{ on: false }`: the switch flipped and snapped
- * back with no sentence anywhere. The webapp shell has never had this — its transport DECLARES
- * `foldersStorable`, which the phone has no equivalent of because its door is remote.
+ * A phone pairs with a desktop host, and `desktopHostRoutes` spreads `localRoutes`. The host now
+ * carries the same consent axis and folder verbs as Cloud, so the phone reads and writes the
+ * setting through the shared route group.
  *
  * ── WHY THIS IS A TWIN AND NOT A FIXTURE ────────────────────────────────────────────────────
  *
@@ -37,8 +32,8 @@ let stored: string | null = null;
 let screenerAcknowledgements = 0;
 
 /**
- * The consent group, in the two shapes a client meets: the hosted table spreads it raw, every
- * door built from `localRoutes` spreads it through the stripper.
+ * The consent group is shared by the hosted, local and self-host tables, so every current door
+ * carries the same folders axis and write echo.
  */
 function consentGroup(): Route[] {
   return [
@@ -98,7 +93,7 @@ function doorOver(routes: Route[]): Promise<{ origin: string; close: () => Promi
           ...(chunks.length > 0 ? { body: Buffer.concat(chunks).toString("utf8") } : {}),
         }),
         {} as never,
-        {} as never,
+        {} as RouteParams,
       );
       res.writeHead(answer.status, { "content-type": "application/json" });
       res.end(await answer.text());
@@ -122,8 +117,8 @@ let host: { origin: string; close: () => Promise<void> };
 let hosted: { origin: string; close: () => Promise<void> };
 
 beforeAll(async () => {
-  // The paired door: the real stripper over the real group, exactly as `localRoutes` composes it.
-  host = await doorOver(withoutFoldersFlag(consentGroup()));
+  // The paired door: the same consent group the local and desktop-host tables mount.
+  host = await doorOver(consentGroup());
   // The managed table's shape: the same group, spread raw.
   hosted = await doorOver(consentGroup());
 });
@@ -140,36 +135,32 @@ it("writes and reads a Screener acknowledgement through the paired consent door"
   expect((await readFoldersEnabled(sessionAt(host.origin)))?.screenerAcknowledgements).toBe(4);
 });
 
-describe("a paired phone reading a door that serves no folder verb", () => {
-  it("is told the door carries no folders axis, and is not told 'off'", async () => {
+describe("a paired phone reading a desktop host that serves folder verbs", () => {
+  it("is told the door carries the folders axis and starts off", async () => {
     stored = null;
     const ans = await readFoldersEnabled(sessionAt(host.origin));
     expect(ans, "the paired read failed outright").not.toBeNull();
-    expect(ans!.storable, "the phone believes this door can keep a folders choice").toBe(false);
-    // OFF as well — the flag-off parity claim is untouched by naming the second fact.
+    expect(ans!.storable).toBe(true);
     expect(ans!.on).toBe(false);
     // And the rest of the row still arrives: this door's screening window is what mail 0083
     // mounted `consentRoutes` here FOR, and a wrapper that cost it would be a worse defect.
     expect(ans!.screening?.dormancyDays).toBe(45);
+    expect(localRoutes.some((route) => route.method === "POST" && route.pattern === "/folders"), "the paired host has no local folder create route").toBe(true);
   });
 
-  it("reads an instant written on another door as OFF, and still says not storable", async () => {
-    // A row switched on where the verbs exist, then read through this door. Off is the answer the
-    // pre-feature interface needs; "not storable" is what stops the phone offering to change it.
+  it("reads an instant written on another door as on", async () => {
     stored = "2026-01-09T10:11:12.000Z";
     const ans = await readFoldersEnabled(sessionAt(host.origin));
-    expect(ans!.on).toBe(false);
-    expect(ans!.storable).toBe(false);
+    expect(ans!.on).toBe(true);
+    expect(ans!.storable).toBe(true);
     stored = null;
   });
 
-  it("REFUSES a write this door dropped, instead of reporting it off", async () => {
+  it("writes the flag and reads it back", async () => {
     stored = null;
-    // The press. The wrapper drops the field, the handler never sees it, the echo omits the axis.
-    await expect(writeFoldersEnabled(sessionAt(host.origin), true)).rejects.toThrow();
-    // Nothing was stored, which is the whole point: reported as `{ on: false }` this reads as a
-    // server calmly answering "off" about a write it never made.
-    expect(stored).toBeNull();
+    const wrote = await writeFoldersEnabled(sessionAt(host.origin), true);
+    expect(wrote.on).toBe(true);
+    expect(stored).not.toBeNull();
   });
 
   it("POSITIVE CONTROL — on a door that carries the axis the same calls store and read back", async () => {

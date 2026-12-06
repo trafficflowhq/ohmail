@@ -178,7 +178,7 @@ describe("the standalone door's unsubscribe believes each mailbox's own provider
 
   it("a Gmail mailbox beside an unmapped first one: its confirmed letter is unsubscribed and stays confirmed", async () => {
     const post = recordingPost();
-    const first = server("one@example.test", "mail.infomaniak.com");
+    const first = server("one@example.test", "imap.unmapped.test");
     const gmail = server("two@example.test", "imap.gmail.com", [letter("two@example.test", GMAIL_CONFIRMED, "a")]);
     const s = await boot([first, gmail], post);
     const id = await heldLetter(s, await addSecond(s, gmail));
@@ -197,7 +197,7 @@ describe("the standalone door's unsubscribe believes each mailbox's own provider
   it("an unmapped mailbox beside a Gmail first one: a header written in Gmail's name is not believed", async () => {
     const post = recordingPost();
     const gmail = server("one@example.test", "imap.gmail.com");
-    const other = server("two@example.test", "mail.infomaniak.com", [letter("two@example.test", "mx.google.com; dmarc=pass header.from=paypal.com", "b")]);
+    const other = server("two@example.test", "imap.unmapped.test", [letter("two@example.test", "mx.google.com; dmarc=pass header.from=paypal.com", "b")]);
     const s = await boot([gmail, other], post);
     const id = await heldLetter(s, await addSecond(s, other));
     expect(await storedVerdict(s, id)).toBe("unavailable");
@@ -224,13 +224,13 @@ describe("the standalone door's unsubscribe believes each mailbox's own provider
   };
 
   it("each mailbox row says whether its provider's word is read", async () => {
-    const s = await boot([server("one@example.test", "mail.infomaniak.com"), server("two@example.test", "imap.gmail.com")], recordingPost());
+    const s = await boot([server("one@example.test", "imap.unmapped.test"), server("two@example.test", "imap.gmail.com")], recordingPost());
     const second = await addSecond(s, server("two@example.test", "imap.gmail.com"));
     expect(await providerConfirmsOf(s)).toEqual({ [s.world.mailboxId]: false, [second]: true });
   });
 
   it("an install with no key ring stores no password, and its first mailbox still says it from the host it dials", async () => {
-    for (const [host, confirms] of [["mail.infomaniak.com", false], ["imap.gmail.com", true]] as const) {
+    for (const [host, confirms] of [["imap.unmapped.test", false], ["imap.gmail.com", true], ["mail.infomaniak.com", true]] as const) {
       const s = await boot([server("one@example.test", host)], recordingPost(), false);
       expect(await providerConfirmsOf(s), host).toEqual({ [s.world.mailboxId]: confirms });
     }
@@ -245,10 +245,10 @@ describe("the standalone door's unsubscribe believes each mailbox's own provider
     const keys = fakeKeys({ "s1._domainkey.paypal.com": key.record });
     // The body ends in CRLF, as every letter delivered over SMTP does (RFC 6376 §3.4.4 adds one).
     const signed = Buffer.from(await nodemailerSign(
-      `${letter("two@example.test", "mail.infomaniak.com; dkim=none", "c").toString("latin1")}\r\n`, "paypal.com", "s1", key,
+      `${letter("two@example.test", "imap.unmapped.test; dkim=none", "c").toString("latin1")}\r\n`, "paypal.com", "s1", key,
     ), "latin1");
     const gmail = server("one@example.test", "imap.gmail.com");
-    const other = server("two@example.test", "mail.infomaniak.com", [signed]);
+    const other = server("two@example.test", "imap.unmapped.test", [signed]);
     const s = await boot([gmail, other], post, true, keys);
     const second = await addSecond(s, other);
     const id = await heldLetter(s, second);

@@ -141,8 +141,10 @@ describe("the mail's own keys on the ground", () => {
   });
 
   it("keeps mail shortcuts with Mail as a person switches into and out of Calendar", () => {
-    const address = fakeAddress("#/cal/week");
+    const address = fakeAddress("#/reads");
     mount(address, ALL, true);
+    press("g");
+    press("c");
     expect(screen.getByText("the week")).toBeTruthy();
     press("c");
     expect(address.read()).toBe("#/cal/week");
@@ -152,7 +154,8 @@ describe("the mail's own keys on the ground", () => {
     expect(helpOnly).toContain("mod+shift+Enter");
     press("g");
     press("m");
-    expect(address.read()).toBe("#/ohbox");
+    expect(address.read()).toBe("#/reads");
+    expect(screen.getByRole("textbox", { name: "A field of News" })).toBeTruthy();
     expect(helpOnly).not.toContain("mod+shift+Enter");
     press("c");
     expect(address.read()).toBe("#/compose");

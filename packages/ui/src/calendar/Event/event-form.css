@@ -84,9 +84,32 @@
   }
   .oh-evform-field[data-kind="time"] {
     flex: none;
-    width: 58px;
+    width: calc(5ch + var(--s2) + var(--s5));
+    padding-inline: var(--s2) var(--s5);
+    background: var(--slot-soft);
+    box-shadow: none;
     font-variant-numeric: tabular-nums;
-    text-align: center;
+    text-align: start;
+  }
+  .oh-evform-timed {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .oh-evform-timed::after {
+    position: absolute;
+    right: 7px;
+    width: 5px;
+    height: 5px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    opacity: 0.6;
+    pointer-events: none;
+    content: "";
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .oh-evform-timed[data-open]::after {
+    transform: translateY(2px) rotate(225deg);
   }
   .oh-evform-field[data-kind="notes"] {
     --oh-evform-field-pad: 6px 8px;
@@ -111,9 +134,6 @@
   .oh-evform-cue {
     color: var(--ink2);
     font-size: var(--t-meta);
-  }
-  .oh-evform-timed {
-    display: contents;
   }
   .oh-evform-cue:hover {
     color: var(--ink);
@@ -304,7 +324,7 @@
     padding-inline: var(--s4);
   }
   :root[data-touch="1"] .oh-ecard[data-editing][data-frame="sheet"] .oh-evform-field[data-kind="time"] {
-    width: var(--cal-edit-touch-time);
+    min-width: var(--cal-edit-touch-time);
   }
   :root[data-touch="1"] .oh-ecard[data-editing][data-frame="sheet"] .oh-evform-field[data-kind="notes"] {
     min-height: calc(2 * var(--cal-edit-touch));

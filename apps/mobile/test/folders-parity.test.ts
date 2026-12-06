@@ -275,15 +275,17 @@ describe("the verb surfaces are reachable, honest, and dispatch where the webapp
     // command row and `assertNoOpOverlap` refuses any overlapping path, so re-offering the
     // spelling promised a create the server deterministically rejects (codex round 1). Both
     // clients hold the same rule now: no create-error exception in either taken-check.
-    const rail = read("../../../packages/app/src/folder/FolderRail.tsx");
+    const edits = read("../../../packages/app/src/folder/use-folder-edits.ts");
     const validation = read("../../../packages/app-logic/src/folder/command-name.ts");
     expect(group).toMatch(/if \(own\.some\(\(x\) => x\.name === path\)\)/);
     expect(group).not.toMatch(/op\?\.kind === "create" && x\.op\.error/);
     expect(validation).toMatch(/import \{ folderNameError \} from "@[\w-]+\/core\/folder-name"/);
     expect(validation).toContain("const issue = folderNameError(path)");
     expect(validation).toContain("folders.some((folder) => folder.mailboxId === mailboxId && folder.name === path)");
-    const commit = rail.slice(rail.indexOf("const commitName"), rail.indexOf("const askDelete"));
-    expect(commit).toMatch(/const problem = folderCommandProblem\(folders, edit\.mailbox, path\);\s*if \(problem !== null\) \{\s*setNameProblem\(rail\(problem\)\);\s*return;\s*\}[\s\S]*folderCommands\.rename\(edit\.folder\.id, path\)[\s\S]*folderCommands\.create\(edit\.mailbox, path\)/);
+    const problem = edits.slice(edits.indexOf("const problemOf"), edits.indexOf("const commitName"));
+    expect(problem).toMatch(/const problem = folderCommandProblem\(folders, edit\.mailbox, path\);\s*return problem === null \? undefined : rail\(problem\);/);
+    const commit = edits.slice(edits.indexOf("const commitName"), edits.indexOf("const askDelete"));
+    expect(commit).toMatch(/if \(problemOf\(edit, leaf\) !== undefined\) return;[\s\S]*writable\.run\(folderCommands\.rename\(edit\.folder\.id, path\), edit\.folder\)[\s\S]*writable\.run\(folderCommands\.create\(edit\.mailbox, path\)\)/);
     const commands = read("../../../packages/app-logic/src/folder/commands.ts");
     expect(commands).toMatch(/create:[\s\S]*?kind: "folder_create"/);
     expect(commands).toMatch(/rename:[\s\S]*?kind: "folder_rename"/);
@@ -337,7 +339,7 @@ describe("the signature block — the webapp composer's strings and rules", () =
     // SHOWN steps aside while a time is chosen; what SHIPS is untouched (`send-later.test.ts`).
     expect(actions).toMatch(/\{sigText !== null && !laterInline \? \(/);
     expect(actions).toMatch(/<ComposeSignature[\s\S]*?disabled=\{phase !== "idle" \|\| discardPending\}/);
-    expect(signature).toMatch(/disabled=\{disabled\}\s*accessibilityState=\{\{ disabled \}\}\s*accessibilityRole="button"\s*accessibilityLabel=\{Copy\.sigRemove\}/);
+    expect(signature).toMatch(/disabled=\{disabled\}\s*accessibilityState=\{\{ disabled: disabled === true \}\}\s*accessibilityRole="button"\s*accessibilityLabel=\{Copy\.sigRemove\}/);
     expect(actions).toMatch(/setSig\(\{ kind: "removed" \}\)/);
     expect(actions).toMatch(/setSig\(\{ kind: "edited", text \}\)/);
   });

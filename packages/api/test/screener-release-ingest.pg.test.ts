@@ -1,85 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { and, count, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { apiRoutes, type ApiDeps } from "@trafficflow/api";
-import { UNMETERED_STORAGE_CAP, commitChange, planChange, type Change } from "@trafficflow/core";
-import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { accounts, folderState, mailboxes, messages, rules } from "@trafficflow/db";
-import { runMigrations } from "@trafficflow/db/admin";
-import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { MessageService, RulesService, ScreenerService, dbFor } from "@trafficflow/services";
+import { describe, expect, it } from "vitest";
+import { folderState, messages, rules } from "@trafficflow/db";
 import type { Folder } from "@ohmail/wire";
+import { PG_UP, releaseWorlds, sender } from "./_screener-release-world.js";
 
-const PG_UP = await realPgAvailable();
 const GATE = "ohmail/Screener";
 const SCREENED = "ohmail/Screened";
-const sender = "writer@example.test";
-let owned: OwnedDb;
-
-async function world() {
-  const accountId = randomUUID();
-  await owned.db.insert(accounts).values({ id: accountId, name: "Screener filing test" });
-  const [mailbox] = await owned.db.insert(mailboxes).values({
-    accountId, provider: "imap", address: "reader@example.test", organizerRole: "organizer", status: "connected",
-  }).returning({ id: mailboxes.id });
-  const db = dbFor(owned.db, accountId);
-  const mailboxId = mailbox!.id;
-  let uid = 0;
-  let now = new Date("2026-10-22T10:00:00.000Z");
-
-  const press = (pattern: string, method: string, id: string, body: unknown, key = randomUUID()) => {
-    now = new Date(now.getTime() + 1000);
-    const route = apiRoutes.find((r) => r.pattern === pattern && r.method === method)!;
-    const request = new Request("http://localhost" + pattern.replace(":id", id), {
-      method, headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify(body),
-    });
-    const deps = {
-      db, session: { accountId, userId: null, sessionId: null },
-      now: () => now, requestId: randomUUID(),
-      services: { message: new MessageService(), rules: new RulesService(), screener: new ScreenerService({}) },
-    } as ApiDeps;
-    return route.handler(request, deps, { id });
-  };
-
-  const placed = async (id: string): Promise<string> => {
-    const [row] = await db.select({ folder: folderState.desiredFolder }).from(folderState).where(and(
-      eq(folderState.messageId, id), eq(folderState.accountId, accountId),
-    ));
-    return row!.folder;
-  };
-
-  const ingest = async (address = sender) => {
-    const change: Change = {
-      type: "create", locator: { folder: "INBOX", ref: `1:${++uid}` }, internalDate: now,
-      raw: Buffer.from([
-        `Message-ID: <${randomUUID()}@example.test>`,
-        `From: ${address}`,
-        "To: reader@example.test",
-        "Subject: A letter",
-        "",
-        "A note from the sender.",
-      ].join("\r\n")),
-    };
-    const scope = { accountId, mailboxId };
-    const plan = await planChange(change, { ...scope, repo: makeDrizzleRepo(db) });
-    const written = await db.transaction((tx) => commitChange(plan, {
-      ...scope, repo: makeDrizzleRepo(tx as never), storageCap: UNMETERED_STORAGE_CAP,
-    }));
-    return { id: written.messageId, folder: await placed(written.messageId) };
-  };
-
-  return { db, accountId, mailboxId, press, placed, ingest };
-}
 
 describe.skipIf(!PG_UP)("decisions route the next arrival before any organizer pass", () => {
-  beforeAll(async () => {
-    await runMigrations(PG_TEST_URL);
-    owned = makeOwnedDb(PG_TEST_URL);
-  }, 180_000);
-
-  afterAll(async () => { await owned?.close(); });
+  const world = releaseWorlds();
 
   it.each<Folder>(["INBOX", "ohmail/News", "ohmail/Receipts"])(
     "files a release and later restores the previous routing for %s",

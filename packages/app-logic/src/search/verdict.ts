@@ -67,13 +67,14 @@ export interface VerdictBeside {
   readonly answered: boolean;
   readonly tookMs: number;
   readonly atEnd: boolean;
+  readonly atBound: boolean;
   readonly walked: number;
 }
 
 /** The model's sentences about the pass: the verdict, and the lines beside it. */
 export function verdictModel(
   reading: VerdictReading,
-  { answered, tookMs, atEnd, walked }: VerdictBeside,
+  { answered, tookMs, atEnd, atBound, walked }: VerdictBeside,
 ): Pick<
   SearchListModel,
   | "verdict"
@@ -96,7 +97,10 @@ export function verdictModel(
     storeIndexing: ready?.indexed ? Math.floor((100 * ready.indexed.done) / ready.indexed.total) : null,
     syncing: ready?.importing === true && !ready.fromMirror,
     /* A count that landed as exactly 0 has no best matches to show, nor a rest to walk. */
-    bounded: ready?.bounded && atEnd && !(ready.totalExact && ready.total === 0) ? walked : null,
+    bounded:
+      (ready?.bounded || atBound) && (atEnd || atBound) && !(ready?.totalExact && ready.total === 0)
+        ? walked
+        : null,
     headMs: ready === null ? tookMs : ready.waitedMs,
     similarSynced: ready !== null && ready.importing && !ready.fromMirror,
   };

@@ -144,6 +144,8 @@ export interface PhoneEngineDeps {
   keks?: Record<number, string>;
   /** What the phone calls itself in the claim's kind. `mobile`, and the default is not `local`. */
   organizerKind?: OrganizerKind;
+  /** Test lease window for observing real renewals on the device store. */
+  leaseStaleAfterMs?: SidecarConfig["leaseStaleAfterMs"];
   now?: () => Date;
   log?: Diagnostic;
   /**
@@ -1348,6 +1350,7 @@ async function composePhoneEngine(
     installId: deps.installId,
     organizerKind: deps.organizerKind ?? "mobile",
     ...(deps.buildCommit !== undefined ? { buildCommit: deps.buildCommit } : {}),
+    leaseStaleAfterMs: deps.leaseStaleAfterMs,
     ...(deps.now ? { now: deps.now } : {}),
     ...(deps.profileFlushIntervalMs !== undefined ? { profileFlushIntervalMs: deps.profileFlushIntervalMs } : {}),
     ...(wired ? { log } : {}),

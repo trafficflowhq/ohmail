@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { CALENDAR_EVENT_DRAFT_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -77,6 +78,7 @@ const SWEPT = [
   DELETE_INTENTS_PREFIX,
   ROUTING_INTENTS_PREFIX,
   COMPOSE_DRAFT_PREFIX,
+  CALENDAR_EVENT_DRAFT_PREFIX,
   COMPOSE_SESSION_PREFIX,
   COMPOSE_ROW_PREFIX,
   LEGACY_COMPOSE_DRAFT_KEY,
@@ -104,6 +106,8 @@ const SWEPT = [
  * case somebody has to say so here on purpose. Silence is what produced the defect above.
  */
 const SURVIVES_SIGN_OUT = new Set([
+  // The sign-out cleanup notice remembers only a press ID to avoid showing the same notice again.
+  "ohmail.session.shownCleanupNotice",
   "ohmail.locale", // the language this browser reads in; not account data
   "ohmail.theme", // light/dark; not account data
   "ohmail.face", // this DEVICE's paper/mono pin ("only this device"); not account data
@@ -354,6 +358,9 @@ describe("sign-out clears the durable decision stores", () => {
     localStorage.setItem("ohmail.face", "mono");
     localStorage.setItem("ohmail.face.scope", "device");
     localStorage.setItem("ohmail.ui.calendar.dayAgendaClosed", "1");
+    const { newEventDraftKey } = await import("../../../packages/app/src/calendar/new-event-draft.js");
+    const calendarDraft = newEventDraftKey("calendar-account");
+    localStorage.setItem(calendarDraft, JSON.stringify({ title: "An unsaved event" }));
 
     const result = await forgetThisBrowser(undefined, { revokeWake: false });
 
@@ -361,6 +368,7 @@ describe("sign-out clears the durable decision stores", () => {
     expect(localStorage.getItem("ohmail.face.scope")).toBeNull();
     expect(localStorage.getItem("ohmail.face")).toBe("mono");
     expect(localStorage.getItem("ohmail.ui.calendar.dayAgendaClosed")).toBe("1");
+    expect(localStorage.getItem(calendarDraft)).toBeNull();
   });
 
   it("is wired into signOut itself, not merely available", () => {
@@ -375,6 +383,7 @@ describe("sign-out clears the durable decision stores", () => {
       "DELETE_INTENTS_PREFIX",
       "ROUTING_INTENTS_PREFIX",
       "COMPOSE_DRAFT_PREFIX",
+      "CALENDAR_EVENT_DRAFT_PREFIX",
       "COMPOSE_SESSION_PREFIX",
       "COMPOSE_ROW_PREFIX",
       "LEGACY_COMPOSE_DRAFT_KEY",
@@ -419,6 +428,7 @@ describe("sign-out clears the durable decision stores", () => {
       "DELETE_INTENTS_PREFIX",
       "ROUTING_INTENTS_PREFIX",
       "COMPOSE_DRAFT_PREFIX",
+      "CALENDAR_EVENT_DRAFT_PREFIX",
       "COMPOSE_SESSION_PREFIX",
       "COMPOSE_ROW_PREFIX",
       "LEGACY_COMPOSE_DRAFT_KEY",

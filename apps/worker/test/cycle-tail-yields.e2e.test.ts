@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accountSettings, accounts, mailboxes, mailboxCredentials, type Tx } from "@trafficflow/db";
+import { accountSettings, accounts, mailboxes, mailboxCredentials, stampMailboxErasure, type Tx } from "@trafficflow/db";
 import { makeDb, markScreenerSuggestOwed, screenerSuggestOwed } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type Logger } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
@@ -48,17 +48,17 @@ async function waitFor(cond: () => boolean | Promise<boolean>, ms: number, label
 }
 
 /** Every tail slice, with the fleet trace's length when it started — its position in the trace. */
-interface Slice { section: string; index: number; pos: number }
+interface Slice { section: string; index: number; pos: number; round: number }
 
 /** A slice matching `when` parks until released; every slice is recorded, parked or not. */
-function tailProbe(fleet: FakeAdapterFleet) {
+function tailProbe(fleet: FakeAdapterFleet, roundOf: () => number) {
   const slices: Slice[] = [];
   let when: ((s: Slice) => boolean) | null = null;
   let release: (() => void) | null = null;
   let parked = false;
   let sleepMs = 0;
   const hook = async (section: string, index: number): Promise<void> => {
-    const s = { section, index, pos: fleet.trace.length };
+    const s = { section, index, pos: fleet.trace.length, round: roundOf() };
     slices.push(s);
     if (sleepMs > 0) await new Promise((r) => setTimeout(r, sleepMs));
     if (when?.(s)) {
@@ -126,9 +126,9 @@ describe("the cycle tail yields to new mail", () => {
       a: { accountId: string; mailboxId: string };
       b: { accountId: string; mailboxId: string } }> {
     const fleet = new FakeAdapterFleet();
-    const probe = tailProbe(fleet);
-    releases.push(() => probe.release());
     const { log, phases, healClosed } = capturingLogger();
+    const probe = tailProbe(fleet, () => phases.length);
+    releases.push(() => probe.release());
     const a = await seedMailbox(db);
     const b = await seedMailbox(db);
     await beforeStart?.(a.accountId, probe);
@@ -145,10 +145,10 @@ describe("the cycle tail yields to new mail", () => {
   // (the tail is a queue entry), and once released B is visited BEFORE the walk's next slice.
   it("serves a wake that rang during a tail slice before the walk's next slice", async () => {
     const db = makeDb(DB);
-    const { fleet, probe, a, b } = await warm(db);
-    probe.parkAt((s) => s.section === "rule_retro" && s.index === 0);
-    fleet.signal.get(a.mailboxId)!();
-    await waitFor(() => probe.parked, 20_000, "a slice of the next walk to park");
+    const { fleet, probe, b } = await warm(db, {}, async (_accountId, first) => {
+      first.parkAt((s) => s.section === "rule_retro" && s.index === 0);
+    });
+    await waitFor(() => probe.parked, 20_000, "a slice of the first walk to park");
 
     const rang = fleet.trace.length;
     fleet.signal.get(b.mailboxId)!();
@@ -170,19 +170,24 @@ describe("the cycle tail yields to new mail", () => {
 
   it("runs a requested erasure before a pending sync on the next tail round", async () => {
     const db = makeDb(DB);
-    const { fleet, probe, a } = await warm(db);
-    await db.update(mailboxes).set({ erasedAt: new Date() }).where(eq(mailboxes.id, a.mailboxId));
-    const before = probe.slices.length;
-    fleet.signal.get(a.mailboxId)!();
-    probe.release();
+    const { fleet, probe, a, b } = await warm(db, {}, async (_accountId, first) => {
+      first.parkAt(() => true);
+    });
+    await waitFor(() => probe.parked, 20_000, "the first tail slice");
+    expect(probe.slices[0]).toMatchObject({ section: "mailbox_erasure", index: 0, round: 0 });
+    await db.transaction(async (tx) => {
+      await tx.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, a.mailboxId));
+      await stampMailboxErasure(tx as unknown as Tx, { ...a, now: new Date() });
+    });
 
-    await waitFor(
-      () => probe.slices.length > before,
-      20_000,
-      "the next tail round to start",
-    );
-    expect(probe.slices[before]!.section, `the pending sync ran before the requested erasure — trace ${fleet.describeTrace()}`)
-      .toBe("mailbox_erasure");
+    const wake = fleet.trace.length;
+    fleet.signal.get(b.mailboxId)!();
+    expect(syncStartFrom(fleet, b.mailboxId, wake)).toBe(Infinity);
+    probe.release();
+    await waitFor(() => syncStartFrom(fleet, b.mailboxId, wake) < Infinity, 20_000, "the pending sync");
+    const [erased] = await db.select({ done: mailboxes.erasureDoneAt }).from(mailboxes)
+      .where(eq(mailboxes.id, a.mailboxId));
+    expect(erased?.done).toBeInstanceOf(Date);
   }, 120_000);
 
   // A walk that yielded goes on where it stopped: A's owed serve ran in this walk, A is marked
@@ -247,17 +252,15 @@ describe("the cycle tail yields to new mail", () => {
       pollIntervalMs: 60, tailTurn: { minTurnMs: 1, turnBudgetMs: 40 },
     });
     probe.sleepEach(25);
-    const walks = phases.length;
     const from = probe.slices.length;
-    await waitFor(() => phases.length > walks + 1, 30_000, "a whole walk under the budget");
-    const walk = probe.slices.slice(from);
-    const start = walk.findIndex((s) => s.section === "workflow" && s.index === 0);
-    const end = walk.findIndex((s, i) => i > start && s.section === "mailbox_erasure" && s.index === 0);
-    expect(start >= 0 && end > start, "no whole walk was recorded").toBe(true);
-    const visits = fleet.trace.filter((e, i) => e.event === "sync_start" && i >= walk[start]!.pos && i < walk[end]!.pos);
+    const starts = () => probe.slices.slice(from).filter((s) => s.section === "mailbox_erasure" && s.index === 0);
+    await waitFor(() => starts().length >= 2, 30_000, "the start and end of a whole walk under the budget");
+    const [start, end] = starts();
+    expect(end!.round).toBe(start!.round + 1);
+    const visits = fleet.trace.filter((e, i) => e.event === "sync_start" && i >= start!.pos && i < end!.pos);
     expect(visits.length, `no visit ran inside a walk past its budget — trace ${fleet.describeTrace()}`)
       .toBeGreaterThan(0);
-    expect(Number(phases[walks + 1]!.turns), "the walk never yielded to its budget").toBeGreaterThan(1);
+    expect(Number(phases[start!.round]!.turns), "the walk never yielded to its budget").toBeGreaterThan(1);
   }, 120_000);
 
   // A heal its slice clock cut is owed: the next walk goes on at its cursor with what is left of

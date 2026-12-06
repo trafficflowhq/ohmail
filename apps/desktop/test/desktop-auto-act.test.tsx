@@ -7,6 +7,7 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { DesktopGate } from "../src/DesktopGate.js";
 import { CLOUD_URL } from "../src/doors.js";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
@@ -162,7 +163,10 @@ async function mountPane(
   await act(async () => {
     root!.render(h(IntlProvider, {
       locale: "en", messages: en as never, timeZone: "UTC",
-      children: h(ThemeProvider, { children: h(ToastHost, { children: h(DesktopGate) }) }),
+      children: h(TextProvider, {
+        locale: "en", messages: en, timeZone: "UTC",
+        children: h(ThemeProvider, { children: h(ToastHost, { children: h(DesktopGate) }) }),
+      }),
     }));
   });
   await within(hostEl).findByRole("region", { name: en.settings[section] });

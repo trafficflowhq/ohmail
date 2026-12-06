@@ -16,7 +16,8 @@ vi.mock("../src/ui/base", async () => {
   const { rnDom } = await import("./_rendered-dom");
   const box = (p: { children?: ReactNode }) => createElement("div", null, p.children);
   return {
-    Screen: box, Scroller: box, Panel: box, Rule: () => null, TagDot: () => null,
+    Screen: box, Panel: box, Rule: () => null, TagDot: () => null,
+    Scroller: (p: { head?: ReactNode; children?: ReactNode }) => createElement("div", null, p.head, p.children),
     Badge: (p: { children?: ReactNode }) => createElement("i", null, p.children),
     Section: (p: { children?: ReactNode }) => createElement("h2", null, p.children),
     TapRow: (p: { children?: ReactNode; onPress?: () => void; selected?: boolean }) =>

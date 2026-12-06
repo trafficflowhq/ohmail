@@ -166,8 +166,13 @@ describe("Escape in the address suggestions closes the suggestions, not the mess
     await press(toField(), "Escape");
     await waitFor(() => compose() == null, "the second Escape did not close Compose");
 
-    await press(document, "c");
-    await waitFor(() => compose() != null, "`c` did not reopen Compose");
+    await waitFor(() => window.location.hash === "#/ohbox", "the close returns to the Ohbox");
+    // Write starts a separate message. Returning to the compose address resumes the incomplete To line.
+    await act(async () => {
+      window.location.hash = "#/compose";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() => compose() != null, "the compose address did not resume the draft");
     expect(toField().value, "closing lost the draft")
       .toBe(typed);
   });

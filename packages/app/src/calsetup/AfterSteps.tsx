@@ -19,6 +19,7 @@ import {
   type CalendarSetupPort,
 } from "@ohmail/app-logic/calendar/setup";
 import { useFrame, useReport } from "../frame/commands.js";
+import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { useText } from "../text/index.js";
 import { CalendarLine } from "./CalendarLine.js";
 import { setupFaultKeyOf } from "./setup-fault.js";
@@ -299,7 +300,9 @@ export function DefaultStep({ mirror, connection, port, next }: StepBase & { rea
   const [open, setOpen] = useState(false);
   const writable = writableOf(mirror.calendars, mirror.connections);
   const [picked, setPicked] = useState<string | null>(null);
-  const proposed = picked ?? ownOf(mirror, connection).find((k) => writable.includes(k))?.id ?? null;
+  const current = useSharedCalendarSettings()?.said?.newEventsCalendarId ?? null;
+  const proposed =
+    picked ?? current ?? ownOf(mirror, connection).find((k) => writable.includes(k))?.id ?? null;
   const chosen = newEventsCalendarOf(proposed, writable);
   const save = port.saveSettings;
   const go = () => {

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { mailboxCredentials } from "@trafficflow/db";
 import { ImapAdapter, RawMessageTooLargeError, buildImapAuth, storedTlsPin, type CredMetaAuth } from "@trafficflow/core/adapters/imap";
 import { ServiceError, type OpenAdapter, type AttachmentAdapter } from "@trafficflow/services/mail";
-import { isMessageGone } from "@trafficflow/core/mail";
+import { decryptMailboxCredential, isMessageGone } from "@trafficflow/core/mail";
 import type { ApiDeps } from "./deps.js";
 import { dialFieldsFor, dialPort, portForDial } from "./dial-host-guard.js";
 import { imapAdmission } from "./routes/shared.js";
@@ -562,7 +562,7 @@ async function openImapUnderCap(
 
     let adapter: ImapAdapter;
     try {
-      const secret = await deps.keyProvider.decrypt(imapRow.secretEnc, imapRow.keyVersion);
+      const secret = await decryptMailboxCredential(deps.keyProvider, { ...imapRow, transport: "imap" });
       adapter = new ImapAdapter({
         host: meta.host ?? "",
         port: imapPort,

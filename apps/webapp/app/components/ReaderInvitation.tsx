@@ -1,9 +1,11 @@
+import { useLayoutEffect, useState } from "react";
 import { InvitationLetterCard, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
 import type { IcsEventPreview, IcsTime } from "@trafficflow/core/ics";
 import { useFrame } from "@ohmail/app/frame";
+import { cssRect } from "@ohmail/ui/viewport";
 import { api } from "../api-client";
 import { formatWhen, IcsEventCards } from "./IcsEventCard";
 import { InvitationNote } from "./InvitationNote";
@@ -72,13 +74,14 @@ function detailsOf(
 }
 
 /** The Reader's file strip already holds this letter's list on the same scoped door. */
-export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, full }: ReaderInvitationProps) {
+export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, full, topSlot }: ReaderInvitationProps) {
   const { files } = useDoors();
   const { host } = useFrame();
   const events = files?.eventsOf(messageId) ?? [];
   const invitation = message?.invitation;
   const activeInvitation = invitation && (invitation.method === "REQUEST" || invitation.method === "CANCEL");
   const action = message && invitationPart(message, events);
+  const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || events.length > 0));
   const reply = (body: InvitationAnswerBody, key: string) =>
     api<InvitationAnswerResult>(`/messages/${encodeURIComponent(messageId)}/invitation/answer`, {
       method: "POST", body, headers: { "Idempotency-Key": key }, expectedOwner: host.session.scope,
@@ -89,13 +92,46 @@ export function ReaderInvitation({ messageId, message, invitationWithoutEvent, t
       {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} full={full} className="rd-invitation-note" />}
       {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
         message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
+        compactTarget={compactTarget}
         detailsFrom={action ? undefined : (events) => {
           const event = invitationPart(message, events)?.event;
           return event ? detailsOf(message, invitation, event) : null;
         }}
         reply={reply}
       />}
-      <IcsEventCards events={action ? events.filter((row) => row !== action) : events} />
+      <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget }} events={action ? events.filter((row) => row !== action) : events} />
     </>
   );
+}
+
+/** Compare the full card at the foot with one reading viewport, as if this letter were opened at its head. */
+function useCompactTarget(slot: ReaderInvitationProps["topSlot"], eligible: boolean) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const top = slot?.current;
+    const article = top?.closest("article");
+    const cards = article?.querySelector<HTMLElement>(".rd-invitation");
+    const pane = article?.closest<HTMLElement>("[data-reading-scroll]");
+    if (!eligible || !top || !cards || !article || !pane) {
+      setTarget(null);
+      return;
+    }
+    const foot = pane.closest(".oh-sheet")?.querySelector(".oh-sheet-foot");
+    const measure = () => {
+      const card = cards.querySelector(".oh-invcard, .ics-card");
+      if (!card) { setTarget(null); return; }
+      const viewport = cssRect(pane);
+      const footTop = foot ? cssRect(foot).top : undefined;
+      const bottom = footTop && footTop > viewport.top ? Math.min(viewport.bottom, footTop) : viewport.bottom;
+      // Discount our own height so shrinking the letter can remove the strip again.
+      const extent = cssRect(card).bottom - cssRect(article).top - top.offsetHeight;
+      setTarget(bottom > viewport.top && extent > bottom - viewport.top ? top : null);
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    for (const node of [article, cards, pane, foot]) if (node) observer.observe(node);
+    return () => observer.disconnect();
+  }, [slot, eligible]);
+  return eligible ? target : null;
 }

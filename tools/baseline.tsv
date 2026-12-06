@@ -271,13 +271,11 @@ apps/mobile/test/phone-engine-sends-over-smtp-only.test.ts	ohmail/package-border
 apps/mobile/test/phone-mime-lists-the-file.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/phone-state-is-the-accounts.test.ts	eslint:unused-directive	1	phone-screens
 apps/mobile/test/privacy.test.ts	ohmail/declared-dependency	1	phone-shell
-apps/mobile/test/queued-discard-is-listed.test.ts	ohmail/package-borders:apps/webapp	2	phone-shell
 apps/mobile/test/sanitize-walk-iterative.test.ts	ohmail/package-borders:apps/webapp	2	phone-shell
 apps/mobile/test/screener-presents-what-the-store-lists.test.ts	ohmail/declared-dependency	1	phone-shell
 apps/mobile/test/standalone-dial-refusal.test.ts	ohmail/package-borders:apps/sidecar	1	phone-shell
 apps/mobile/test/storage-notice.test.ts	ohmail/package-borders:apps/webapp	1	phone-shell
 apps/mobile/test/unified-push.test.ts	eslint:unused-directive	1	phone-screens
-apps/mobile/test/unsaved-changes.test.ts	ohmail/package-borders:apps/webapp	1	phone-shell
 apps/paired-page/src/HostGate.tsx	ohmail/package-borders:apps/webapp	4	ruling:frame-hosts
 apps/paired-page/src/PairScreen.tsx	max-lines-per-function	1	ruling:frame-hosts
 apps/paired-page/src/bearer.ts	max-lines	1	ruling:frame-hosts
@@ -567,7 +565,6 @@ packages/app-logic/src/press/routing-undo.ts	react-hooks/exhaustive-deps	1	lift-
 packages/app-logic/src/press/rules-posture.ts	prettier	1	lift-a
 packages/app-logic/src/press/sender-audit.ts	prettier	1	lift-a
 packages/app-logic/src/press/sender-screening.ts	max-lines	1	lift-a
-packages/app-logic/src/press/sender-screening.ts	prettier	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	prettier	1	lift-a
@@ -607,7 +604,6 @@ packages/app-logic/src/screener/screener-intents.ts	no-restricted-globals	1	ruli
 packages/app-logic/src/screener/screener-intents.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/screener-state.ts	max-lines	1	ruling:lift-b-screener
 packages/app-logic/src/screener/screener-state.ts	max-lines-per-function	2	ruling:lift-b-screener
-packages/app-logic/src/screener/screener-state.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/screener/screener-state.ts	react-hooks/exhaustive-deps	10	ruling:lift-b-screener
 packages/app-logic/src/screener/screener-suggest.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/screener/screener-suggest.ts	max-lines-per-function	3	ruling:composition-lift
@@ -646,7 +642,6 @@ packages/app-logic/src/storage/owner-cookie.ts	no-restricted-globals	10	lift-a
 packages/app-logic/src/storage/owner-cookie.ts	prettier	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	no-restricted-globals	4	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
-packages/app-logic/src/storage/persisted-ui.ts	prettier	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/storage/storage-owner.ts	no-restricted-globals	1	lift-a
 packages/app-logic/src/storage/storage-owner.ts	prettier	1	lift-a
@@ -701,7 +696,6 @@ packages/app-logic/src/writing/shell-compose.ts	max-lines	1	ruling:composition-l
 packages/app-logic/src/writing/shell-compose.ts	max-lines-per-function	3	ruling:composition-lift
 packages/app-logic/src/writing/shell-compose.ts	no-restricted-globals	3	ruling:composition-lift
 packages/app-logic/src/writing/shell-compose.ts	ohmail/no-inline-config	2	ruling:composition-lift
-packages/app-logic/src/writing/shell-compose.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/shell-compose.ts	react-hooks/exhaustive-deps	12	ruling:composition-lift
 packages/app-logic/test/borders.test.ts	prettier	1	lift-a
 packages/app-logic/tsconfig.json	prettier	1	lift-a
@@ -1015,9 +1009,6 @@ packages/organizer/src/profile.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/reconcile-refusal.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/request-drain.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/rule-pass.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/rule-retro.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/screener-auto-act.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/screener-auto-suggest.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-correspondent-retro.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-impersonation.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/sender-check-backfill.ts	prettier	1	ruling:organizer-cut
@@ -1163,7 +1154,6 @@ packages/organizer/test/rule-retro-reads-the-one-own-set.test.ts	prettier	1	ruli
 packages/organizer/test/rule-retro-stamp-delta.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/rule-retro-subject.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-act-store-fault.pg.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/screener-auto-act-twins.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-auto-suggest-no-organizer.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/screener-correspondent.test.ts	prettier	1	ruling:organizer-cut
@@ -1308,7 +1298,6 @@ packages/tokens/test/design-generated-identity.test.ts	prettier	1	tokens
 packages/tokens/test/design-key-sets.test.ts	prettier	1	tokens
 packages/tokens/test/design-not-yet-imported.test.ts	prettier	1	tokens
 packages/tokens/test/design-omarchy-slots.test.ts	prettier	1	tokens
-packages/tokens/test/design-one-source.test.ts	prettier	1	tokens
 packages/tokens/test/design-source-is-values.test.ts	prettier	1	tokens
 packages/tokens/test/faces-paper-purity.test.ts	prettier	1	tokens
 packages/tokens/test/mono-regeneration.test.ts	prettier	1	tokens
@@ -1424,7 +1413,6 @@ packages/ui/src/hooks/useSeenOnScroll.ts	max-lines	1	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	max-lines-per-function	2	kit
 packages/ui/src/hooks/useSeenOnScroll.ts	prettier	1	kit
 packages/ui/src/icons/icons.json	prettier	1	kit
-packages/ui/src/index.ts	prettier	1	kit
 packages/ui/src/motion/motion.ts	prettier	1	kit
 packages/ui/src/primitives/AddressText.tsx	prettier	1	kit
 packages/ui/src/primitives/Button.tsx	prettier	1	kit
@@ -1512,7 +1500,6 @@ packages/ui/src/primitives/waterline.css	stylelint:selector-max-type	2	kit
 packages/ui/src/squares-window.ts	prettier	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	max-lines	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	max-lines-per-function	1	kit
-packages/ui/src/theme/ThemeProvider.tsx	prettier	1	kit
 packages/ui/src/theme/ThemeProvider.tsx	react-hooks/exhaustive-deps	3	kit
 packages/ui/src/theme/scheme-transition.ts	prettier	1	kit
 packages/ui/src/ui-zoom.ts	prettier	1	kit
@@ -1550,7 +1537,6 @@ packages/ui/test/stream-card-no-text.test.tsx	prettier	1	kit
 packages/ui/test/text-field.test.tsx	prettier	1	kit
 packages/ui/test/theme-face.test.tsx	eslint:unused-directive	3	kit
 packages/ui/test/theme-face.test.tsx	ohmail/no-inline-config	3	kit
-packages/ui/test/theme-face.test.tsx	prettier	1	kit
 packages/ui/test/theme-ssr.test.tsx	eslint:unused-directive	1	kit
 packages/ui/test/theme-ssr.test.tsx	ohmail/no-inline-config	1	kit
 packages/ui/test/theme-storage-door.test.tsx	prettier	1	kit
@@ -1570,7 +1556,6 @@ packages/wire/src/complete.ts	prettier	1	wire
 packages/wire/src/mail.ts	prettier	1	wire
 packages/wire/src/mailboxes.ts	prettier	1	wire
 packages/wire/src/mirror.ts	prettier	1	wire
-packages/wire/src/organizing.ts	prettier	1	wire
 packages/wire/src/readings.ts	prettier	1	wire
 packages/wire/src/reasons.ts	prettier	1	wire
 packages/wire/src/records.ts	prettier	1	wire
@@ -1580,7 +1565,6 @@ packages/wire/src/routes.ts	eslint:unused-directive	2	wire
 packages/wire/src/routes.ts	ohmail/no-inline-config	2	wire
 packages/wire/src/routes.ts	prettier	1	wire
 packages/wire/src/screener-answers.ts	prettier	1	wire
-packages/wire/src/screener.ts	prettier	1	wire
 packages/wire/src/workflows.ts	prettier	1	wire
 packages/wire/test/types-only.test.ts	prettier	1	wire
 scripts/lane-db.d.mts	ohmail/declared-dependency	1	unassigned

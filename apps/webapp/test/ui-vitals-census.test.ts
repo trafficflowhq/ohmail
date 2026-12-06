@@ -172,13 +172,10 @@ describe("the startup marks", () => {
    */
   it("marks a usable list from the mirror's own rows and not from the sync posture", () => {
     const shell = read("packages/app/src/mail/ground/boot-marks.ts");
-    const at = shell.indexOf('markStartup("listUsable")');
-    expect(at, "the mark must exist to be judged").toBeGreaterThan(-1);
-    const line = shell.slice(shell.lastIndexOf("\n", at) + 1, shell.indexOf("\n", at));
-    expect(line).toMatch(/pulled > 0/);
-    expect(line).toMatch(/settled/);
-    expect(line, "a drain is the server's pace, not the wait a reader sits through")
-      .not.toMatch(/bootstrapping/);
+    const boot = sliceOfDeclaration(shell, "useStartupMarks");
+    expect(callsIn(boot, "markStartup")).toBe(1);
+    expect(boot).toMatch(/const usable = pulled > 0 \|\| mailState\.settled;/);
+    expect(boot).toMatch(/if \(!usable\) return;\s*markStartup\("listUsable"\)/);
   });
 
   it("the engine provider marks the engine ready", () => {

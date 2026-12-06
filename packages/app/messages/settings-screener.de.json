@@ -19,6 +19,9 @@
       "failed": "Die Lerndaten konnten nicht geladen oder geändert werden.",
       "moved": "{topic}: {from} → {to}",
       "chosen": "{topic} → {to}",
+      "specificMoved": "Von {sender}: {topic}: {from} → {to}",
+      "specificChosen": "Von {sender}: {topic} → {to}",
+      "retired": "Ältere allgemeine Lektion stillgelegt",
       "topics": {
         "webinar": "Webinar-Einladung",
         "receipt": "Kaufbeleg",

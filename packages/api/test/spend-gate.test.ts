@@ -411,6 +411,8 @@ const CEREMONY = [
   "POST /auth/step-up/webauthn/verify",
   "POST /auth/verify-email",
   "POST /auth/verify-email/resend",
+  // Onboarding recovery sends only after checking the account credential and resend limits.
+  "POST /auth/verify-email/resend-public",
   // The bulk web-session take-back (DEVICES) — `DELETE /devices/:id`'s exact reasoning, over
   // the device-less remainder at once: credential lifecycle, costs nothing, can only reduce
   // risk, and a verification gate in front of a revocation would keep compromised sessions
@@ -999,11 +1001,12 @@ describe("the route table declares what every handler causes", () => {
     // 268 -> 270: the two password recovery routes are both ceremonies.
     // 270 -> 274: Gmail's "Sign in with Google", the Microsoft door's four: start and complete `work`
     // (gated), the callback `unauthenticated` and the availability `read` (both exempt, as Microsoft's).
+    // 274 -> 275: the credential-checked verification resend joins CEREMONY.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(274);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(275);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1248,9 +1251,10 @@ describe("the route table declares what every handler causes", () => {
     // 267 -> 268 with a phone app's handoff, a `ceremony`: the total and `CEREMONY` grow by one each, the remainder
     // does not move.
     // 268 -> 270: both recovery routes join `CEREMONY`, leaving the gated remainder unchanged.
+    // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      270 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      275 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

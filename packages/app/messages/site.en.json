@@ -62,7 +62,7 @@
     "label": "Pick the site's look",
     "paper": "oh",
     "mono": "mono",
-    "wink": "You're on Linux, so ohmail opened in mono. This one's for you — oh is one click away.",
+    "wink": "Mono is available when you choose it. oh is the default everywhere.",
     "splitCaption": "One product, two faces. oh is the quiet default; mono is the tiling, keyboard-first look — drag the line between them.",
     "splitAltPaper": "The ohmail app in its oh face",
     "splitAltMono": "The same ohmail screen in mono",
@@ -204,7 +204,7 @@
     "tagsTerm": "Tags",
     "tagsBody": "One tag reaching across every mailbox. Create, rename and delete them in settings.",
     "foldersTerm": "Folders",
-    "foldersBody": "Need folders? Keep yours. Switch them on in Settings and they show in the menu, each its own list — real IMAP folders on your server, never a copy. Create, rename and delete them there too. Off until you turn it on, and not yet in the standalone desktop app."
+    "foldersBody": "Need folders? Keep yours. Switch them on in Settings and they show in the menu, each its own list — real IMAP folders on your server, never a copy. Create, rename and delete them there too. Off until you turn it on."
   },
   "get": {
     "title": "Get ohmail.",

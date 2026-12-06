@@ -199,7 +199,7 @@ describe("the shell wires the two sibling verbs — and forward is the INLINE do
     expect(fn, "openForward could not be located").not.toBeNull();
     const body = fn![1]!;
     expect(body).toContain("forwardPress(");
-    expect(body).toContain("if (!press.fetch || isProtectedMessage(m)) { resume(); return; }");
+    expect(body).toMatch(/if \(!press\.fetch \|\| isProtectedMessage\(m\)\) \{\s*resume\(\);\s*return;\s*\}/);
     expect(body).toMatch(/engine\.readBodyOffMirror\(messageId\)\.then\(\(\) => \{[\s\S]*?resume\(\);/);
     expect(body).not.toContain("toast(");
     // The gate is written before the dock opens, so the first frame of the dock is the ask.
@@ -223,7 +223,7 @@ describe("the shell wires the two sibling verbs — and forward is the INLINE do
     // (the reset effect), and the wire's audience comes from `forwardEnvelopePlan`, whose
     // untouched arm is the refusable empty set (`forward-send.test.ts` pins the plan itself).
     expect(shell).toMatch(/replyMode === "forward" \? \{ to: "", cc: "", bcc: "" \} : null/);
-    expect(shell).toContain("forwardEnvelopePlan(replyEnvelope");
+    expect(shell).toMatch(/forwardEnvelopePlan\(\s*replyEnvelope\s*,/);
   });
 });
 

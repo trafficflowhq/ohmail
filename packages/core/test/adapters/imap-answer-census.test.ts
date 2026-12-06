@@ -35,11 +35,15 @@ const READS: Record<string, Answer> = {
   "enumerateNewestUids|fetch": { how: "asked_rows", carries: ["uid"] },
   "enumerateUidWindow|fetch": { how: "asked_rows", carries: ["uid"] },
   "firstUidAfter|fetch": { how: "asked_rows", carries: ["uid"] },
-  "arrivalDatesFor|fetch": { how: "asked_rows", carries: ["date"] },
+  // The import window reads RFC822.SIZE with its arrival key; both fields must answer their requested UID.
+  "arrivalDatesFor|fetch": { how: "asked_rows", carries: ["date", "size"] },
   "readArrivals|fetch": { how: "asked_rows", carries: ["date"] },
   "fetchCapped|fetch": { how: "asked_rows", carries: ["size", "uid"] },
   "fetchUnsized|fetch": { how: "asked_rows", carries: ["source"] },
+  // Size and identity now come from the import listing. Only the byte-accounted source reads remain here.
   "fetchSized|fetch": { how: "asked_rows", carries: ["source"] },
+  // A flag-only reply must never replace the real slim headers. Section batches check each requested UID.
+  "fetchSlim|fetch": { how: "asked_rows", carries: ["headers", "uid"] },
   "messageIdsHeld|fetch": { how: "asked_rows", carries: ["headers"] },
   "fetchByUid|fetch": { how: "asked_rows", carries: ["size", "source", "uid"] },
   "moveMany|fetchAll": { how: "asked_rows", carries: ["envelope", "uid"] },

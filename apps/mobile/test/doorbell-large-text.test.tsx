@@ -42,7 +42,6 @@ vi.mock("../src/ui/posture", () => ({ useAppWindow: () => null, usePosture: () =
 vi.mock("../src/ui/scaffold/plan", () => ({ scaffoldPlan: () => null, screenHingeClearance: () => 0 }));
 vi.mock("../src/ui/bottom-chrome", () => ({ toastBottom: () => 0, toastSpan: () => ({}), useBottomChromeExtent: () => 0 }));
 vi.mock("../src/ui/glass", () => ({ GlassPill: () => null }));
-vi.mock("../src/ui/UnsavedChanges", () => ({ UnsavedChanges: () => null }));
 vi.mock("../src/ui/FadeOut", () => ({ FadeOut: () => null }));
 
 const { mount } = await import("./_rendered-dom");

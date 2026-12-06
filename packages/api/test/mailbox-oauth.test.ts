@@ -8,6 +8,7 @@ import {
 } from "@trafficflow/db/cloud";
 import { ImapAdapter } from "@trafficflow/core/adapters/imap";
 import { MS_AUTHORIZE_SCOPES, type FetchLike } from "@trafficflow/core";
+import { decryptMailboxCredential } from "@trafficflow/core/mail";
 import { and, eq } from "drizzle-orm";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 
@@ -548,7 +549,7 @@ describe("cloud 0009 — POST /mailboxes/oauth/microsoft/complete", () => {
     // THE STORED SECRET IS THE REFRESH TOKEN, encrypted — never the access token, which expires in
     // an hour, and never in plaintext.
     expect(cred!.secretEnc).not.toContain("REFRESH-TOKEN-1");
-    expect(await w.deps.keyProvider.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("REFRESH-TOKEN-1");
+    expect(await decryptMailboxCredential(w.deps.keyProvider, { ...cred!, transport: "imap" })).toBe("REFRESH-TOKEN-1");
   });
 
   it("refuses a claim that is not an address, and a grant with no refresh token", async () => {
@@ -729,7 +730,7 @@ describe("cloud 0009 — POST /mailboxes/oauth/microsoft/complete", () => {
     // …and the credential is the NEW refresh token.
     const [cred] = await w.db.select().from(mailboxCredentials)
       .where(and(eq(mailboxCredentials.mailboxId, before!.id), eq(mailboxCredentials.transport, "imap")));
-    expect(await w.deps.keyProvider.decrypt(cred!.secretEnc, cred!.keyVersion)).toBe("REFRESH-TOKEN-2");
+    expect(await decryptMailboxCredential(w.deps.keyProvider, { ...cred!, transport: "imap" })).toBe("REFRESH-TOKEN-2");
   });
 
   it("a reconnect of a PASSWORD mailbox drops its dead smtp credential row", async () => {

@@ -137,7 +137,6 @@ apps/mobile/test/engine-log-sink.test.ts	source-text	reads source as text (mjs, 
 apps/mobile/test/engine-packaging.test.ts	source-text	reads source as text (js, mjs, ts, tsx)	layer 2	phone-shell	
 apps/mobile/test/erased-account-forgets-the-pairing.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/files-on-every-card.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/first-sync-continues-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/first-sync-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/foldable-layout-laws.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/foldable-screens-fit.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
@@ -231,7 +230,6 @@ apps/mobile/test/process-standin-covers-the-bundle.test.ts	source-text	reads sou
 apps/mobile/test/profile-import-card.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/pull-spinner-ends.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/push.test.ts	source-text	reads source as text (ts)	layer 2	phone-shell	
-apps/mobile/test/queued-discard-is-listed.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/quoted-history-fold.test.tsx	data	reads data files (json): the message catalogue	none	phone-shell	
 apps/mobile/test/quoted-history-parity.test.ts	data	through packages/client-engine/test/quoted-history-fixtures.ts: reads recorded letters	none	phone-shell	
 apps/mobile/test/reader-acts-on-the-row-target.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
@@ -295,7 +293,7 @@ apps/mobile/test/toast-pill-placement.test.ts	source-text	reads source as text (
 apps/mobile/test/toast-undo-kept.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/ui-marks-logged.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/unified-push.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	phone-shell	
-apps/mobile/test/unsaved-changes.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/unsaved-changes.test.ts	source-text	reads source as text (tsx)	none	removals	gone:apps/mobile/src/ui/UnsavedChanges.tsx
 apps/mobile/test/update-verbs.test.ts	data	reads data files (json): the app's manifest and the message catalogue	none	phone-shell	
 apps/mobile/test/use-lists-clock.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/variant-config.test.ts	data	reads data files (json): the app's configuration, which the variants resolve	none	phone-apps	
@@ -1132,6 +1130,7 @@ packages/app/test/calendar/follows.test.tsx	source-text	through test/support/bro
 packages/app/test/catalogue-aggregate.test.ts	data	reads data files (json): the place catalogues and the two assembled ones	none	frame	
 packages/app/test/compare/write-declared.test.ts	data	reads data files (json): the comparison's registry and write's declared rows	none	write	
 packages/app/test/doors/own-classes.test.tsx	source-text	reads source as text (css): the classes today's sheets style, against every class the doors draw	layer 2	removals	
+packages/app/test/doors/resumed-setup-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the resumed setup stage laid out in Chromium and captured in English and German at desktop and phone widths	layer 2	mailboxes	
 packages/app/test/doors/under-todays-sheets.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium against the doors' own	layer 2	removals	
 packages/app/test/folder/rail-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, the rail's folders laid out in Chromium	layer 2	places	
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	

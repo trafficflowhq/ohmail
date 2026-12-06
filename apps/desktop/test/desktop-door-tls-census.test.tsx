@@ -3,6 +3,7 @@ import React from "react";
 import { fixturePassword } from "../../../test/support/fixture-credentials.js";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { afterEach, describe, expect, it } from "vitest";
 
 import en from "../../webapp/messages/en.json";
@@ -258,7 +259,10 @@ describe("the standalone door offers the host the probe named", () => {
           locale: "en",
           messages: en as never,
           timeZone: "Europe/Zurich",
-          children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+          children: h(TextProvider, {
+            locale: "en", messages: en, timeZone: "Europe/Zurich",
+            children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+          }),
         }),
       );
     });
@@ -311,7 +315,10 @@ describe("the standalone door offers the host the probe named", () => {
           locale: "en",
           messages: en as never,
           timeZone: "Europe/Zurich",
-          children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+          children: h(TextProvider, {
+            locale: "en", messages: en, timeZone: "Europe/Zurich",
+            children: h(DoorChooser, { start: "local", onEntered: () => {} }),
+          }),
         }),
       );
     });

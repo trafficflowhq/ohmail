@@ -168,7 +168,6 @@ function ScanBody() {
 
   return (
     <OnboardingPage
-      showUnsaved
       back={back}
       row
       actions={

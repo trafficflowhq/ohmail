@@ -396,6 +396,7 @@ it("shows learning as read-only and asks before starting over", async () => {
         suggested: "ohmail/News",
         previous: null,
         chosen: "ohmail/Screened",
+        sender: "billing@example.test",
       },
     ],
   }));
@@ -410,6 +411,7 @@ it("shows learning as read-only and asks before starting over", async () => {
   );
   await settle();
   expect(screen.getByText("Screen out webinar invitations.")).toBeTruthy();
+  expect(screen.getByText("From billing@example.test: Webinar invitation: News → Screened out")).toBeTruthy();
   expect(screen.queryByText("1 credit per sender")).toBeNull();
   expect(
     screen.getByText("Suggestions use 1.5 credits once the Screener has learned something for this mailbox."),

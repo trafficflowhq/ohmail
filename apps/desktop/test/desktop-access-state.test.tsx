@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import messages from "../../webapp/messages/en.json";
@@ -176,7 +177,7 @@ async function open(status: EngineStatus, locale: "en" | "de" = "en"): Promise<v
   root = createRoot(mountPoint);
   await act(async () => {
     root!.render(
-      h(NextIntlClientProvider, {
+      h(DesktopTestLocale, {
         locale,
         messages: (locale === "de" ? de : messages) as never,
         timeZone: "UTC",
@@ -376,7 +377,7 @@ describe("the window's Screener refusal clears when access returns", () => {
     document.body.appendChild(suggestHost);
     suggestRoot = createRoot(suggestHost);
     await act(async () => {
-      suggestRoot!.render(h(NextIntlClientProvider, {
+      suggestRoot!.render(h(DesktopTestLocale, {
         locale: "en", messages: messages as never, timeZone: "UTC", children: h(Probe),
       }));
     });

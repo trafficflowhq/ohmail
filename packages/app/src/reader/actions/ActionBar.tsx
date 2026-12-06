@@ -16,7 +16,7 @@ import { useOwnGone } from "../../frame/own-gone.js";
 import { useResurfaceTime } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
 import { useCardKeys, useLetterKeys, useReaderKeys, type DeleteKeyTarget, type PanelMenu } from "../keys.js";
-import { useParts, useReplyVerbs } from "../parts.js";
+import { useHasOutgoingReply, useReplyVerbs } from "../parts.js";
 import { ReplyPanel } from "./ReplyRun.js";
 import { ActionMenus, useActionMenu, useReaderMore } from "./ActionMenus.js";
 import { useSendRepeatGuard } from "./use-send-repeat-guard.js";
@@ -41,6 +41,8 @@ interface ActionBarProps {
   showPanel?: boolean;
   canAnswerFromPanel?: boolean;
   conversation?: boolean;
+  /** The conversation draws an outgoing card for its own letters. */
+  outgoingLetters?: readonly string[];
   onScreen?: (anchor: HTMLElement) => void;
   onScreenKey?: () => void;
   screeningDialog?: PanelVerb["dialog"];
@@ -69,15 +71,15 @@ export function ActionBar({
   showPanel = true,
   canAnswerFromPanel = showPanel,
   conversation = false,
+  outgoingLetters,
   onScreen,
   onScreenKey,
   screeningDialog,
   onCalendar,
 }: ActionBarProps) {
   const t = useText("reader");
+  const showsOutgoingReply = useHasOutgoingReply(outgoingLetters ?? []);
   /* Where the thread draws a send as a message of its own, that message says it: no second word beside the panel. */
-  const { reply: replyPart } = useParts();
-  const threadSaysSends = replyPart !== "none" && replyPart.Sent !== undefined;
   const words = actionWords(t, useText("message"));
   const ohbox = useText("ohbox");
   const screening = useText("screening");
@@ -142,7 +144,7 @@ export function ActionBar({
         if (!event.defaultPrevented) catchSendRepeat(event);
       }}
     >
-      {showPanel && verbs.pendingReplyCopy && !threadSaysSends ? (
+      {showPanel && verbs.pendingReplyCopy && !showsOutgoingReply ? (
         <div className="oh-text" role="status" title={t("replyCopyWaiting")}>
           {t("replyCopySending")}
         </div>

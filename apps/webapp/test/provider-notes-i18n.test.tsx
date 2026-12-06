@@ -84,7 +84,11 @@ describe("the picker says it in German", () => {
       }));
     });
     expect(host.textContent ?? "").toContain(pp(de).note_gmail);
-    expect(host.querySelector(".pvp-need")?.textContent).toBe(`${pp(de).needLabel} ${pp(de).need_gmail}`);
+    expect(host.textContent).toContain(pp(de).need_gmail);
+    expect(host.textContent).not.toContain(pp(de).needLabel);
+    const help = host.querySelector("details")!;
+    expect(help.open).toBe(false);
+    expect(help.textContent).toContain(pp(de).note_gmail);
     expect([...host.querySelectorAll(".pvp-note a")].map((a) => a.textContent)).toEqual([pp(de).prereq_gmail, pp(de).help_gmail]);
   });
 

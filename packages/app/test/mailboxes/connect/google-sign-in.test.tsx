@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import { rowStateOf, signsInWithAppPassword } from "@ohmail/app-logic/mailboxes/pane/said";
 import { saidOfReturn } from "@ohmail/app-logic/mailboxes/connect/refusal";
-import { J, M, P, draw, fakeDoor, id, no, refusal } from "./support.js";
+import { J, M, O, P, draw, fakeDoor, id, no, refusal } from "./support.js";
 
 /**
  * GMAIL'S TWO WAYS IN: the App Password first, recommended, for everyone; "Sign in with Google" below it where the
@@ -28,23 +28,61 @@ describe("the Gmail tile", () => {
     google: { redirect: true, device: false, ...(gate ? { gate } : {}) },
   });
 
-  it("offers the App Password first, marked recommended, with its guide; Google's sign-in below it with the warning Google shows", async () => {
+  it.each(["firstRun", "add"] as const)("shows one short App Password instruction in %s", async (kind) => {
+    const { door } = fakeDoor({ ways: ways("open") });
+    draw(door, { purpose: { kind } });
+    await settle();
+    press(GMAIL);
+    expect(screen.getByRole("button", { name: GMAIL, pressed: true })).toBeTruthy();
+    expect(screen.getByText(P.need_gmail)).toBeTruthy();
+    expect(P.need_gmail).toMatch(/^[^.!?]{1,110}\.$/);
+    expect(screen.queryByText(P.needLabel)).toBeNull();
+    expect(screen.queryByText(O.passwordHint)).toBeNull();
+    expect(screen.queryByText(M.googleAppPasswordChoiceNote)).toBeNull();
+  });
+
+  it("offers two labelled ways, keeps App Password selected, and starts Google's flow from its choice", async () => {
     const { door, of } = fakeDoor({ ways: ways("open"), start: [{ ok: true, value: "leaving" }] });
     draw(door, { purpose: { kind: "join" } });
     await settle();
     press(GMAIL);
-    expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    expect(screen.getByText(M.googleAppPasswordFirst)).toBeTruthy();
-    expect(screen.getByText(P.note_gmail)).toBeTruthy();
+    const choices = screen.getByRole("radiogroup", { name: M.googleWaysLabel });
+    const appPassword = screen.getByLabelText(J.appPasswordLabel);
+    expect(choices.compareDocumentPosition(appPassword) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("radio", { name: new RegExp(`^${M.googleAppPasswordFirst}`) })).toBeTruthy();
+    expect(screen.getByText(P.need_gmail)).toBeTruthy();
     expect(screen.getByRole("link", { name: new RegExp(P.prereq_gmail) })).toBeTruthy();
     expect(screen.getByRole("link", { name: new RegExp(P.help_gmail) })).toBeTruthy();
-    // The recommendation stands above the password, Google's way below it.
-    const order = document.body.textContent ?? "";
-    expect(order.indexOf(M.googleAppPasswordFirst)).toBeLessThan(order.indexOf(P.note_gmail));
-    expect(order.indexOf(M.googleAppPasswordFirst)).toBeLessThan(order.indexOf(M.googleContinueInstead));
-    expect(screen.getByText(M.googleUnverifiedNote)).toBeTruthy();
+    expect(P.need_gmail.length).toBeLessThan(180);
+    const edge = screen.getByText(P.note_gmail);
+    expect(edge.closest("details")?.hasAttribute("open")).toBe(false);
+    fireEvent.click(screen.getByText(P.gmailEdgeSummary));
+    expect(edge.closest("details")?.hasAttribute("open")).toBe(true);
+    expect(screen.getByText(P.note_gmail)).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: new RegExp(`^${M.googleContinue}`) }).getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(
+      screen
+        .getByRole("radio", { name: new RegExp(`^${M.googleAppPasswordFirst}`) })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
     expect(screen.queryByText(M.googlePaidOnly)).toBeNull();
-    press(M.googleContinueInstead);
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${M.googleContinue}`) }));
+    await settle();
+    expect(
+      screen.getByRole("radio", { name: new RegExp(`^${M.googleContinue}`) }).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("radio", { name: new RegExp(`^${M.googleAppPasswordFirst}`) })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(screen.getByRole("button", { name: M.googleContinue })).toBeTruthy();
+    expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
+    expect(screen.queryByRole("textbox", { name: J.mailboxUser })).toBeNull();
+    expect(screen.getByText(M.googleUnverifiedNote)).toBeTruthy();
+    press(M.googleContinue);
     await settle();
     expect(of("start").map((call) => call.sent)).toEqual([{ provider: "google", purpose: "join" }]);
   });
@@ -54,7 +92,10 @@ describe("the Gmail tile", () => {
     draw(door, { purpose: { kind: "join" } });
     await settle();
     press(GMAIL);
-    const google = screen.getByRole("button", { name: M.googleContinueInstead }) as HTMLButtonElement;
+    const google = screen.getByRole("radio", {
+      name: new RegExp(`^${M.googleContinue}`),
+    }) as HTMLButtonElement;
+    expect(google.getAttribute("aria-checked")).toBe("false");
     expect(google.disabled).toBe(false);
   });
 
@@ -65,13 +106,14 @@ describe("the Gmail tile", () => {
     await settle();
     press(GMAIL);
     expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    const google = screen.getByRole("button", { name: M.googleContinueInstead }) as HTMLButtonElement;
+    const google = screen.getByRole("radio", {
+      name: new RegExp(`^${M.googleContinue}`),
+    }) as HTMLButtonElement;
     expect(google.disabled).toBe(true);
     fireEvent.click(google);
     await settle();
     expect(of("start")).toEqual([]);
     expect(screen.getByText(M.googlePaidOnly)).toBeTruthy();
-    expect(screen.queryByText(M.googleUnverifiedNote)).toBeNull();
     press(M.googleUpgrade);
     expect(plans).toHaveBeenCalledTimes(1);
   });
@@ -101,7 +143,7 @@ describe("the Gmail tile", () => {
     await settle();
     press(GMAIL);
     expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: M.googleContinueInstead })).toBeNull();
+    expect(screen.queryByRole("radio", { name: M.googleContinue })).toBeNull();
     expect(screen.queryByText(M.googlePaidOnly)).toBeNull();
   });
 
@@ -111,8 +153,7 @@ describe("the Gmail tile", () => {
     await settle();
     press(GMAIL);
     expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: M.googleContinue })).toBeNull();
-    expect(screen.queryByRole("button", { name: M.googleContinueInstead })).toBeNull();
+    expect(screen.queryByRole("radio", { name: M.googleContinue })).toBeNull();
     expect(screen.queryByText(M.googlePaidOnly)).toBeNull();
   });
 

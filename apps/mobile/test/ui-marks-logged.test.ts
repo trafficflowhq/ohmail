@@ -74,7 +74,7 @@ describe("the open and switch marks", () => {
     expect(reader[0]!.arguments[0]!.getText()).toContain('bodyState !== "snippet" && bodyState !== "loading"');
     expect(reader[0]!.arguments[1]?.getText()).toBe("[id, bodyState]");
     const tabs = parse("app/(tabs)/_layout.tsx");
-    expect(calls(tabs, "beginMark").map((c) => c.getText())).toEqual(['beginMark("switch", id)']);
+    expect(calls(tabs, "beginMark").map((c) => c.getText())).toEqual(['beginMark("switch", id)', 'beginMark("switch", "search")']);
     const sw = effectsCalling(tabs, "endMark(");
     expect(sw).toHaveLength(1);
     expect(sw[0]!.arguments[1]?.getText()).toBe("[activeId]");

@@ -525,7 +525,8 @@ describe("stage 2 — create", () => {
     fireEvent.change(input, { target: { value: "Spam" } });
     enterFolderName(input);
     expect(mail.mutations).toEqual([]);
-    expect(tree.getByRole("alert").textContent).toContain("reserved");
+    expect(input.getAttribute("aria-describedby")).toBe(tree.getByRole("status").id);
+    expect(tree.getByRole("status").textContent).toContain("reserved");
   });
 
   it("a taken name is refused BEFORE the wire — the collision the server would 409", async () => {
@@ -534,7 +535,8 @@ describe("stage 2 — create", () => {
     fireEvent.change(input, { target: { value: "Projects" } });
     enterFolderName(input);
     expect(mail.mutations).toEqual([]);
-    expect(tree.getByRole("alert").textContent).toContain("already exists");
+    expect(input.getAttribute("aria-describedby")).toBe(tree.getByRole("status").id);
+    expect(tree.getByRole("status").textContent).toContain("already exists");
   });
 });
 
@@ -598,7 +600,7 @@ describe("stage 2 — the … menu", () => {
     await act(() => input.focus());
     expect(input.value).toBe("Acme");
     expect(tree.getByRole("button", { name: "Acme" })).toBe(child);
-    expect(input.closest("form")?.previousElementSibling?.contains(child)).toBe(true);
+    expect(input.closest(".oh-railfield")?.previousElementSibling?.contains(child)).toBe(true);
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: "Acme 2026" } });
     expect(mail.mutations).toEqual([]);

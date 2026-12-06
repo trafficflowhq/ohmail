@@ -551,7 +551,7 @@ let restored: string[] = [];
 const adapterProto = FixturesAdapter.prototype as unknown as Record<string, unknown>;
 const { listTrash, restoreFromTrash } = adapterProto;
 
-interface SheetRow { label: string; live: boolean; reason: string | null; chords: string[][] }
+interface SheetRow { label: string; live: boolean; helpOnly: boolean; reason: string | null; chords: string[][] }
 /** The sheet as printed: each row's sentence, whether it is greyed, its reason, its keycaps. */
 async function sheetTable(): Promise<SheetRow[]> {
   await key("?", { shiftKey: true });
@@ -559,6 +559,7 @@ async function sheetTable(): Promise<SheetRow[]> {
   const rows = [...(sheet?.querySelectorAll(".oh-keyhelp-row") ?? [])].map((row) => ({
     label: (row.querySelector(".oh-keyhelp-label")?.textContent ?? "").trim(),
     live: row.getAttribute("aria-disabled") !== "true",
+    helpOnly: row.hasAttribute("data-help-only"),
     reason: row.getAttribute("title"),
     chords: [...row.querySelectorAll(".oh-keyhelp-chord")].map((chord) =>
       [...chord.querySelectorAll("kbd")].map((cap) => cap.textContent ?? "")),
@@ -604,8 +605,8 @@ interface SheetView { name: string; hash: string; cursor: () => Promise<void>; h
 const SHEET_VIEWS: readonly SheetView[] = [
   { name: "News", hash: "#/reads", cursor: () => stepIntoStream("News stream", layOutStream), here: messages.shortcuts.goReads },
   { name: "Receipts", hash: "#/receipts", cursor: () => stepIntoStream("Receipts stream", layOutStream), here: messages.shortcuts.goReceipts },
-  /* The reading column shows the bin's first row; the Screener selects its first sender. */
-  { name: "Trash", hash: "#/trash", cursor: async () => {}, here: messages.shortcuts.goTrash },
+  /* The bin needs an explicit selection; the Screener selects its first sender. */
+  { name: "Trash", hash: "#/trash", cursor: async () => { await key("j"); }, here: messages.shortcuts.goTrash },
   { name: "Spam", hash: "#/screener/spam", cursor: async () => {}, here: null },
 ];
 
@@ -665,8 +666,9 @@ describe("the sheet's own table in News, Receipts, Trash and Spam", () => {
       await openOn(v);
       const table = await sheetTable();
       expect(table.filter((r) => r.live).length, `${v.name}: the sheet printed no live row`).toBeGreaterThan(10);
+      expect(table.find((row) => row.label === writeEn.write.marks.bold)?.helpOnly).toBe(true);
       const dead: string[] = [];
-      for (const row of table.filter((r) => r.live && r.label !== messages.shortcuts.undo && r.label !== v.here)) {
+      for (const row of table.filter((r) => r.live && !r.helpOnly && r.label !== messages.shortcuts.undo && r.label !== v.here)) {
         for (const chord of row.chords) {
           await openOn(v);
           const goesToTop = row.label === "Back to top" && (v.name === "News" || v.name === "Receipts");

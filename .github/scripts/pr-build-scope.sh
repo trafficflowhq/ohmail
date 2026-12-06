@@ -66,9 +66,10 @@ android() {
 selfhost() {
   case "$1" in
     package.json | package-lock.json | apps/*/package.json | packages/*/package.json) return 0 ;;
-    patches/* | scripts/apply-patches.mjs | scripts/bundle-host.mjs | scripts/engine-bundle.mjs) return 0 ;;
+    patches/* | scripts/apply-patches.mjs | scripts/bundle-host.mjs | scripts/engine-bundle.mjs | scripts/host-watchdog.mjs) return 0 ;;
     apps/server/* | apps/worker/* | apps/webapp/*) return 0 ;;
     packages/core/* | packages/db/* | packages/db-mail/* | packages/services/* | packages/api/*) return 0 ;;
+    packages/imap-admission-policy/*) return 0 ;;
     packages/client-engine/* | packages/testing/* | packages/tokens/* | packages/ui/* | packages/wire/*) return 0 ;;
     packages/app-logic/* | packages/app/* | packages/letter-body/*) return 0 ;;
     packages/cal-core/* | packages/cal-providers/*) return 0 ;;

@@ -996,8 +996,7 @@ export class ScreenerReadService {
     const cutline = cutlinesOf(await effectiveScreeningWindows(ctx), ctx.now());
     const gone = await readGoneMailboxIds(asTx(ctx), ctx.accountId);
     const held = this.heldSenderKeys(ctx, mailboxId, cutline, gone);
-    const { d, reps } = held;
-    const sets = d.name === "pg" ? cutline : undefined;
+    const { d, reps, sets } = held;
     const withSets = await this.waitingSets(ctx, held, sets, gone);
     // scoped-by: the representatives come from heldWindow, which filters by account and mailbox.
     const counts = ctx.db.select({ total: sql`count(*)` }).from(reps).where(and(
@@ -1624,10 +1623,10 @@ export class ScreenerReadService {
     const rows = dated.where(and(...filters));
     // The CTE reference supplies typed columns; the page spells out its materialized body below.
     // scoped-by: `rows` inherits heldWindow's messages.accountId filter for ctx.accountId.
-    const reps = d.name === "pg" && cutline
-      ? ctx.db.$with("reps").as(ctx.db.select().from(rows.as("ranked")))
-      : rows.as("reps");
-    return { reps, rows, d };
+    // Server roles use the materialized sets. The device store can seek by sender and date.
+    const sets = d.name === "pg" && onServerPool(ctx.db) ? cutline : undefined;
+    const reps = sets ? ctx.db.$with("reps").as(ctx.db.select().from(rows.as("ranked"))) : rows.as("reps");
+    return { reps, rows, d, sets };
   }
 
   /**
@@ -1724,7 +1723,7 @@ export class ScreenerReadService {
     },
   ): Promise<{ rows: ScreenerRow[]; total: number | undefined }> {
     const held = this.heldSenderKeys(ctx, opts.mailboxId, opts.cutline, opts.gone);
-    const { reps, d } = held;
+    const { reps, d, sets } = held;
 
     /* ── THE CUTLINE, WITH THE RANK AND BEFORE THE LIMIT ────────────────────────────────────
      *
@@ -1749,12 +1748,11 @@ export class ScreenerReadService {
         .as("waiting_total")
       : sql<null>`null`.as("waiting_total");
     // scoped-by: `reps` is the account-scoped messages subquery (eq messages.accountId, ctx.accountId)
-    const cutline = d.name === "pg" ? opts.cutline : undefined;
     const picked = ctx.db.select({
       messageId: reps.messageId, sortKey: reps.sortKey, senderMarked: reps.senderMarked,
       senderMarkedBrand: reps.senderMarkedBrand, senderHeld: reps.senderHeld, waitingTotal,
     }).from(reps).where(and(
-        ...this.waitingFilters(ctx, held, opts.cutline, opts.gone, cutline !== undefined),
+        ...this.waitingFilters(ctx, held, opts.cutline, opts.gone, sets !== undefined),
         opts.after
           // Row comparison, which is the `date desc, id desc` keyset written as one expression:
           // strictly "older" than the cursor tuple, with the id breaking a shared date. Bound
@@ -1765,10 +1763,10 @@ export class ScreenerReadService {
       ))
       .orderBy(desc(reps.sortKey), desc(reps.messageId))
       .limit(opts.limit);
-    const sets = await this.waitingSets(ctx, held, cutline, opts.gone);
+    const withSets = await this.waitingSets(ctx, held, sets, opts.gone);
     const read = (db: Db) => {
       // scoped-by: picked contains only representatives from the account-scoped heldWindow.
-      const page = cutline ? db.select({
+      const page = sets ? db.select({
         messageId: sql<string>`picked.id`.as("picked_message_id"),
         sortKey: sql<Date>`picked.sort_key`.mapWith(messages.date).as("sort_key"),
         senderMarked: sql<number>`picked.sender_marked`.as("sender_marked"),
@@ -1776,7 +1774,7 @@ export class ScreenerReadService {
         senderHeld: sql<number>`picked.sender_held`.as("sender_held"),
         waitingTotal: sql<number | string | null>`picked.waiting_total`.as("waiting_total"),
       }).from(sql`(
-        ${sets}
+        ${withSets}
         ${picked}
       ) picked`).as("page") : picked.as("page");
       // scoped-by: `page` holds only ids of the account-scoped `reps` subquery above
@@ -1789,7 +1787,7 @@ export class ScreenerReadService {
         .orderBy(desc(page.sortKey), desc(page.messageId));
     };
 
-    const rows = await this.readWaiting(ctx, cutline, read);
+    const rows = await this.readWaiting(ctx, sets, read);
 
     // `sum` is a bigint on the server and arrives as a string there; no row is an empty queue.
     const total = opts.withTotal ? Number(rows[0]?.waitingTotal ?? 0) : undefined;
@@ -2227,8 +2225,14 @@ export class ScreenerService extends ScreenerReadService {
       mailboxId, await readScreenerLearning(asTx(ctx), { accountId: ctx.accountId, mailboxId }, ctx.now()),
     ] as const)));
     const mayChargeLearning = this.credits !== undefined;
-    const anyLearning = mayChargeLearning && [...learning.values()].some(learned =>
-      Object.keys(screenerLearningContext(learned)).length > 0);
+    const anyLearning = mayChargeLearning && [...rep.values()].some(row => {
+      const learned = learning.get(row.mailboxId) ?? null;
+      return Object.keys(screenerLearningContext(learned, {
+        fromAddress: row.fromAddress,
+        authVerdict: row.authVerdict,
+        topic: screenerTopic(row.subject),
+      })).length > 0;
+    });
 
     // ── PASS 1 — RESOLUTION ONLY ────────────────────────────────────────────────────────────
     senders.forEach((sender, index) => {
@@ -2260,7 +2264,14 @@ export class ScreenerService extends ScreenerReadService {
         ...(ohboxBar ? { ohboxBar } : {}),
         ...(facts ? { senderFacts: facts } : {}),
       };
-      const input = prepareScreeningQuestion({ ...letter, ...screenerLearningContext(learned) });
+      const input = prepareScreeningQuestion({
+        ...letter,
+        ...screenerLearningContext(learned, {
+          fromAddress: r.fromAddress,
+          authVerdict: r.authVerdict,
+          topic: screenerTopic(r.subject),
+        }),
+      });
       if (!input) {
         refused[index] = { sender, reason: "model_unavailable" };
         return;

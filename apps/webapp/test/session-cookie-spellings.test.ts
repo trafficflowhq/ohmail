@@ -22,6 +22,13 @@ function stubCookie(value: string): void {
 afterEach(() => { Reflect.deleteProperty(document, "cookie"); });
 
 describe("the one reader", () => {
+  it("keeps the account language fallback for either spelling of a session cookie", async () => {
+    const { claimsSession } = await import("../app/session-gate");
+    expect(claimsSession("other=1; __Host-tf_session=present")).toBe(true);
+    expect(claimsSession("__Host-tf_resume=1")).toBe(true);
+    expect(claimsSession("other=__Host-tf_resume; __Host-tf_resumed=1")).toBe(false);
+  });
+
   it("prefers __Host-, falls back to the bare name, and answers null for neither", async () => {
     const { cookieFromJar, cookieFromStore } = await import("@ohmail/app-logic/storage/cookie-jar");
     expect(cookieFromJar(`tf_session=old; __Host-tf_session=new`, "tf_session")).toBe("new");

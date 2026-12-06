@@ -926,6 +926,7 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["drafts", "reply_alternate"],
   // Draft reads include the picked filenames needed to warn when bytes stayed on another device.
   ["drafts", "attachment_names"],
+  ["rules", "by_ohmail"],
 ] as const;
 
 /**
@@ -1367,7 +1368,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0236_draft_attachment_names";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0237_rule_automatic_provenance";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

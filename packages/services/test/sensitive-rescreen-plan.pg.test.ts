@@ -11,7 +11,10 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { accountSyncState, accounts, auditLog, changeLog, contacts, folderState, mailboxes, messageBodies, messages, passProgress, rules } from "@trafficflow/db";
 import { schema } from "@trafficflow/db/cloud";
-import { runSensitiveRescreen } from "../src/sensitive-rescreen.js";
+import { runSensitiveRescreen as runPass, type SensitiveRescreenDeps } from "../src/sensitive-rescreen.js";
+
+const WALK_AT = Date.UTC(2026, 8, 20, 12);
+const runSensitiveRescreen = (deps: SensitiveRescreenDeps) => runPass({ ...deps, now: () => new Date(WALK_AT) });
 import type { Db } from "../src/context.js";
 
 /**
@@ -94,6 +97,7 @@ describe.skipIf(!AVAILABLE)("the plan runs the real pass and rolls it back", () 
     await db.insert(folderState).values({
       messageId: m!.id, accountId: m!.accountId, desiredFolder: OHBOX, observedFolder: OHBOX,
       lastSetBy: "us", reconcileStatus: "reconciled", conflict: false,
+      updatedAt: new Date(WALK_AT - 1_000),
     });
     return m!.id;
   }
@@ -295,17 +299,11 @@ describe.skipIf(!AVAILABLE)("the plan runs the real pass and rolls it back", () 
     });
     expect(partial).toMatchObject({ examined: 2, truncated: true });
 
-    // …then the reconciler completes a move it began earlier, restoring an older intent behind
-    // the walk.
-    // `db.execute(sql\`…\`)` and NOT a bare tagged template: in THIS file `sql` is drizzle's
-    // fragment builder, not a database client, so `await sql\`update …\`` builds a fragment,
-    // executes nothing, resolves, and leaves the mailbox untouched — a restoration that never
-    // happened, and a case that passes for the wrong reason. It did exactly that on the first
-    // draft here.
-    await db.execute(sql`update folder_state
-                 set desired_folder = 'INBOX', last_set_by = 'us',
-                     reconcile_status = 'reconciled', updated_at = now()
-               where message_id = ${ids[0]!}::uuid`);
+    // The reconciler restores an older intent behind the walk after it has started.
+    await db.update(folderState).set({
+      desiredFolder: OHBOX, lastSetBy: "us", reconcileStatus: "reconciled",
+      updatedAt: new Date(WALK_AT + 1_000),
+    }).where(and(eq(folderState.accountId, w.accountId), eq(folderState.messageId, ids[0]!)));
 
     const before = await digest(w);
     const plan = await runSensitiveRescreen({

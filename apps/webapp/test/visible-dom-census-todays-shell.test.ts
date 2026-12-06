@@ -17,7 +17,8 @@ describe("the shell's document queries skip hidden piles", () => {
     // Delete confirmation belongs to the open card and is driven by its own menu state.
     const keys = readFileSync(join(ROOT, "packages/app/src/reader/keys.ts"), "utf8");
     expect(keys).toContain('run: () => open.menu("cardDelete")');
-    expect(keys).toContain('verb("d", ts("key.deleteAsk"), show("cardDelete"), { when: isCardDeleteKey })');
+    expect(keys).toContain('export const CARD_DELETE_KEY = "d";');
+    expect(keys).toContain('verb(CARD_DELETE_KEY, ts("key.deleteAsk"), show("cardDelete"), { when: isCardDeleteKey })');
     const menus = readFileSync(join(ROOT, "packages/app/src/reader/actions/ActionMenus.tsx"), "utf8");
     expect(menus).toContain('if (menu !== "cardDelete" || !isCardDeleteKey(e.nativeEvent)) return false;');
 

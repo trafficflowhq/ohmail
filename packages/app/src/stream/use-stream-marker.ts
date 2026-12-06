@@ -45,11 +45,18 @@ function atLine(port: HTMLElement): string | null {
 export function useStreamMarker(port: HTMLElement | null, panel: string | null): string | null {
   const [lined, setLined] = useState<string | null>(null);
   const [pin, setPin] = useState<{ id: string; at: number } | null>(null);
-  const hand = useRef(0);
+  const hand = useRef(-Infinity);
+  const committedPanel = useRef<string | null>(null);
   const pinRef = useRef(pin);
   pinRef.current = pin;
 
+  const choosing =
+    panel !== null &&
+    port !== null &&
+    panel !== committedPanel.current &&
+    performance.now() - hand.current >= HAND_MS;
   useEffect(() => {
+    committedPanel.current = panel;
     if (panel === null || port === null) return;
     if (performance.now() - hand.current < HAND_MS) return;
     setPin({ id: panel, at: port.scrollTop });
@@ -98,5 +105,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
     };
   }, [port]);
 
-  return pin?.id ?? lined ?? panel;
+  // The selection and its marker change in the same paint. The effect records the scroll
+  // position for the next hand gesture.
+  return choosing ? panel : (pin?.id ?? lined ?? panel);
 }

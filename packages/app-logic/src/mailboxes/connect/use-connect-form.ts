@@ -70,6 +70,8 @@ export interface ConnectForm {
   readonly signInInstead: boolean;
   /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
   readonly insteadProvider: SignInProvider | null;
+  /** The selected authentication method for a provider with more than one way. */
+  readonly authChoice: ConnectState["authChoice"];
   /**
    * Under a new connection's password fields: who may start the tile's own sign-in here (`open`, `paid_plan`, `admin_required`, `full`),
    * or `null` where it is not run here. `paid_plan` draws it unavailable with the way to upgrade; `full` hides it.
@@ -105,6 +107,7 @@ export interface ConnectForm {
   /** The password field changed: whether it holds anything now. Never what. */
   passwordChanged(filled: boolean): void;
   byPassword(): void;
+  byProvider(): void;
   tick(line: ConsentLine, on: boolean): void;
   takeSuggestion(): void;
   takeFound(): void;
@@ -208,15 +211,13 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const machine = useMachine(input, facts);
   const { state, dispatch } = machine;
   const preset = presetOf(state.typed, facts);
-  const fresh = newWaysOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword);
-  /* On an edit the mailbox's own way in decides; on a new connection, the tile's. */
+  const fresh = newWaysOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword, state.authChoice);
   const way = edits
     ? subject?.signsIn === "provider"
       ? wayOf(subject.provider, ways, runsCode, false)
       : null
     : fresh.way;
 
-  /* THE ADDRESS FIRST: its domain preselects a tile the person can change. An edit has no tile. */
   const lookup = door.discover;
   const addressFirst = useAddressFirst({
     address: edits ? "" : state.typed.address,
@@ -272,6 +273,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     signInInstead:
       instead !== null && state.shown !== null && !state.shown.calm && state.lastReason === "auth",
     insteadProvider: instead?.provider ?? null,
+    authChoice: state.authChoice,
     insteadGate: edits ? null : fresh.gate,
     signInReturnedWithoutConnection,
     code: signIn.code,
@@ -291,9 +293,12 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
       dispatch({ kind: "provider", id, byHand: true });
     },
     passwordChanged: machine.passwordChanged,
-    // The password way, and the servers the lookup found: each a new way in, and the caller's sentence goes with the old.
     byPassword: () => {
       dispatch({ kind: "byPassword" });
+      input.guard?.clear();
+    },
+    byProvider: () => {
+      dispatch({ kind: "byProvider" });
       input.guard?.clear();
     },
     tick: (line, on) => dispatch({ kind: "tick", consent: line.kind, leg: line.legs, on }),
@@ -303,7 +308,6 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
       input.guard?.clear();
     },
     lookUp: addressFirst.lookUp,
-    // A shell with no test has no test press, and a press of none sends nothing.
     test: () => {
       if (door.probe !== NONE) press("test");
     },

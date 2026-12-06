@@ -30,6 +30,7 @@
 # same authority for these.
 !apps/worker
 !packages/core
+!packages/imap-admission-policy
 !packages/db
 !packages/db-mail
 # The organizer's cycle and passes (`packages/organizer`), which the worker imports by name.

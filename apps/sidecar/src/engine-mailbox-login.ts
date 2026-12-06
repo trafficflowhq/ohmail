@@ -1,6 +1,7 @@
 import { accountOfMailbox } from "@trafficflow/db";
 import { and, eq } from "drizzle-orm";
 import { buildImapAuth, storedTlsPin, type ImapConfig, type CredMetaAuth } from "@trafficflow/core/adapters/imap";
+import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
 import { storedFoldersOf } from "@trafficflow/core/adapters/drizzle-repo";
 import { mailboxCredentials, mailboxes, fenceErasedMailbox, MailboxErasedError, type Tx } from "@trafficflow/db";
 import {
@@ -242,7 +243,9 @@ export async function loginSection(
           };
         }
         try {
-          const secret = await scope.keyProvider.decrypt(row.secretEnc, row.keyVersion);
+          const secret = await decryptMailboxCredential(scope.keyProvider, {
+            ...row, accountId: scope.world.accountId, mailboxId: mb.id, transport: "imap",
+          });
           // Route the stored row through the SHARED builder, with NO token source. A password row
           // (the only kind a desktop install writes) returns `{ user, pass }` and this validates it;
           // an oauth2 row THROWS here — the desktop has no token source in this phase — and is handled
@@ -286,7 +289,14 @@ export async function loginSection(
           row: "already-there", signedOutAt: await scope.signedOutAtOf(mb.id),
         };
         try {
-          const sealed = await scope.keyProvider.encrypt(envPass);
+          const bootMeta = {
+            host: box.mbImap.host, port: box.mbImap.port,
+            secure: box.mbImap.secure, user: box.mbImap.auth.user,
+            ...(isSeed && config.imap.smtp?.host ? { smtpHost: config.imap.smtp.host } : {}),
+          };
+          const sealed = await scope.keyProvider.encrypt(envPass, mailboxCredentialAssociatedData({
+            accountId: scope.world.accountId, mailboxId: mb.id, transport: "imap", meta: bootMeta,
+          }));
           await scope.db.transaction(async (tx) => {
             await fenceSignedOutMailbox(tx as unknown as Tx, dialect(scope.db), mb.id, sealOrigin);
             /* AND THE ERASURE FENCE, on the row the sign-out fence just took, so it costs no
@@ -302,8 +312,7 @@ export async function loginSection(
               keyVersion: sealed.keyVersion,
               // The same non-secret shape the hosted worker writes, so one row shape serves both.
               meta: {
-                host: box.mbImap.host, port: box.mbImap.port,
-                secure: box.mbImap.secure, user: box.mbImap.auth.user,
+                ...bootMeta,
                 /**
                  * And the submission host this password is being sealed for — the outgoing half of the same record. One
                  * password covers both transports, and this is the only place that fact is written down. OMITTED, not

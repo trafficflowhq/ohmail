@@ -51,10 +51,15 @@ const REPLY_ONLY: ReadonlyArray<readonly [string, string, string]> = [
   ["packages/services/src/drafting-service.ts", "inReplyToMessageId: target.id", "an AI reply"],
   ["packages/services/src/drafting-service.ts", "optionalId(raw.inReplyToMessageId", "an AI reply"],
   ["packages/services/src/drafting-service.ts", "inReplyToMessageId: letter.id", "an AI reply"],
+  ["packages/services/src/drafting-service.ts", 'type ProposedReplyContext = Pick<CreateDraftBody, "inReplyToMessageId" | "threadId">', "proposal creation names the answered letter"],
+  // Reply history has editable quoted sources. A forward's separate stored parts are cleared by both erasure steps.
+  ["packages/db/src/mailbox-erasure.ts", "parent: drafts.inReplyToMessageId, body:", "reads both versions of editable reply history"],
+  ["packages/db/src/mailbox-erasure.ts", "or(inArray(drafts.inReplyToMessageId, parents)", "finds reply drafts containing quoted history"],
+  ["packages/db/src/mailbox-erasure.ts", "detach ? { inReplyToMessageId: null }", "clears only the erased reply anchor and its quoted sources"],
   // A draft from the person's own words may answer a letter; it forwards none.
   ["packages/wire/src/requests.ts", "inReplyToMessageId?: string;", "an AI reply"],
-  ["packages/app-logic/src/writing/draft-reply.ts", "textWire({ text, inReplyToMessageId: id }", "the from-text request answers the letter the person opened"],
-  ["packages/app-logic/src/writing/shell-compose.ts", "drafts.find((d) => d.inReplyToMessageId === messageId", "an unconfirmed reply belongs to its reply dock"],
+  ["packages/app-logic/src/writing/draft-reply.ts", "const body = { text, inReplyToMessageId: id, proposalOnly: true", "the from-text request answers the letter the person opened"],
+  ["packages/app-logic/src/writing/shell-compose.ts", "d.inReplyToMessageId === messageId &&", "an unconfirmed reply belongs to its reply dock"],
   ["packages/app-logic/src/writing/shell-compose.ts", "const parent = draft.inReplyToMessageId", "a draft opened from the list uses the inline reply editor only when its reply parent is here"],
   ["packages/client-engine/src/address-book.ts", "const tier = d.inReplyToMessageId",
     "a reply can copy recipient names from the original letter; a forward is addressed by its author"],
@@ -109,11 +114,20 @@ describe("the reply column and its forward twin", () => {
     }
   });
 
-  it("CONTROL: a real twin removed from its statement is refused", () => {
+  it("the stamp and the sweep both clear forward parts and publish the changed drafts", () => {
     const f = files.find((x) => x.file === "packages/db/src/mailbox-erasure.ts")!;
-    expect(unpairedSites(f.file, f.raw), "the control's subject is not paired to begin with").toEqual([]);
-    const cut = f.raw.replace(/\) \+ n\(await tx\.update\(drafts\)\n\s*\/\/[^\n]*\n\s*\.set\(\{ forwardOfMessageId: null(?:, forwardParts: null)? \}\)[\s\S]*?\)\)\);/, "));");
-    expect(cut, "the control could not remove the twin").not.toBe(f.raw);
-    expect(unpairedSites(f.file, cut).length, "a statement that lost its forward twin was admitted").toBeGreaterThan(0);
+    const source = withoutComments(f.raw);
+    for (const name of ["stampMailboxErasure", "eraseMessages"]) {
+      const start = source.indexOf(`function ${name}(`);
+      const body = source.slice(start, source.indexOf("\n}", start));
+      const cleared = /\.set\(\{ forwardOfMessageId: null, forwardParts: null \}\)[\s\S]*?\.returning\(\{ id: drafts\.id \}\)/;
+      expect(body).toContain("await eraseReplyHistory(");
+      expect(body).toMatch(cleared);
+      expect(body).toContain("[...replies.changed, ...forwards]");
+      expect(body).toMatch(/await publishUnanchoredDrafts\([^;]*changedDraftIds\)/);
+      const cut = body.replace(cleared, "");
+      expect(cut).not.toBe(body);
+      expect(cut).not.toMatch(cleared);
+    }
   });
 });

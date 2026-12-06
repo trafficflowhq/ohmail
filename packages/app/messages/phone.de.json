@@ -101,7 +101,7 @@
       "tlsPorts": "Wechselt den IMAP-Port zwischen 993 und 143. Port 143 verwendet STARTTLS.",
       "twoStep": "Bestätigung in zwei Schritten an",
       "whereToMake": "Wo du eines erstellst",
-      "appOnlyNote": "Manche Arbeits-, Schul- und Advanced-Protection-Konten können keine App-Passwörter erstellen. Bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit Google anmelden“, wenn dieser Server das anbietet.",
+      "appOnlyNote": "Manche Arbeits-, Schul- und Advanced-Protection-Konten können keine App-Passwörter erstellen. Bitte die Administration, sie zu erlauben, oder nutze „Mit Google anmelden“, wenn es verfügbar ist.",
       "connect": "Verbinden",
       "opening": "Dein Postfach wird geöffnet"
     },
@@ -588,7 +588,7 @@
     "standaloneAuthImapDisabled": "{1} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Versuch es erneut, sobald eine Administratorin oder ein Administrator es in der {1} Admin-Konsole eingeschaltet hat. Das Passwort kann richtig sein.",
     "standaloneAuthInvalid": "{1} hat dieses Passwort nicht akzeptiert. {0} braucht ein App-Passwort, nicht dein {1}-Passwort, also erstell eines und füg hier seine 16 Buchstaben ein. Wenn du dein {1}-Passwort änderst, enden alle App-Passwörter, danach brauchst du also ein neues.",
     "standaloneAuthWebLogin": "{1} möchte diese Anmeldung zuerst in einem Webbrowser bestätigt haben. Melde dich einmal im Browser bei {0} an und versuch es dann hier erneut. Das Passwort kann richtig sein.",
-    "standaloneAuthWorkspaceBlocked": "{1} hat dieses App-Passwort abgelehnt. Bei einem Arbeits- oder Schulkonto von {1} heißt das meist, dass deine Administration für Mail-Apps nur „Mit {1} anmelden“ erlaubt oder App-Passwörter ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit {1} anmelden“, wenn dieser Server das anbietet.",
+    "standaloneAuthWorkspaceBlocked": "{1} hat dieses App-Passwort abgelehnt. Bei einem beruflichen oder schulischen Account von {1} heißt das meist, dass deine Administration für Mail-Apps nur „Mit {1} anmelden“ erlaubt oder App-Passwörter ausgeschaltet hat. Prüf die 16 Buchstaben; stimmen sie, bitte deine Administratorin oder deinen Administrator, App-Passwörter zu erlauben, oder nutze „Mit {1} anmelden“, wenn dieser Server das anbietet.",
     "standaloneCertificateExpired": "Das Zertifikat dieses Servers ist abgelaufen, wir haben also abgebrochen, bevor das Passwort rausging. Bitte den Betreiber des Servers, es zu erneuern.",
     "standaloneCertificateName": "Das Zertifikat dieses Mailservers passt nicht zum eingegebenen Server, wir haben also abgebrochen, bevor das Passwort rausging. Frag deinen Anbieter nach dem richtigen IMAP-Server.",
     "standaloneCertificateNotYetValid": "Das Zertifikat dieses Servers gilt noch nicht, wir haben also abgebrochen, bevor das Passwort rausging. Frag den Betreiber des Servers.",

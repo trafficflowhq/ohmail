@@ -79,8 +79,8 @@ export type ScreeningScope = "sender" | "domain";
 export function screeningOrganizerCopy(organizer: { name: string | null; nobody?: boolean }) {
   if (organizer.nobody) return { key: "orgNobody" } as const;
   return organizer.name
-    ? { key: "orgPending", values: { name: organizer.name } } as const
-    : { key: "orgPendingUnnamed" } as const;
+    ? ({ key: "orgPending", values: { name: organizer.name } } as const)
+    : ({ key: "orgPendingUnnamed" } as const);
 }
 
 /**
@@ -185,7 +185,8 @@ export type ScreeningPlace = ScreeningDest | "screener" | "history" | `folder:${
  * A folder the person made, as a place: keyed by its mailbox AND its path, because two mailboxes
  * can each have a `Fixture` and those are two places. {@link ownFolderOf} reads both back.
  */
-export const ownFolderPlace = (mailboxId: string, folder: string): ScreeningPlace => `folder:${mailboxId}|${folder}`;
+export const ownFolderPlace = (mailboxId: string, folder: string): ScreeningPlace =>
+  `folder:${mailboxId}|${folder}`;
 export function ownFolderOf(p: ScreeningPlace): { mailboxId: string; path: string } | null {
   if (!p.startsWith("folder:")) return null;
   const bar = p.indexOf("|");
@@ -199,7 +200,8 @@ export function ownFolderOf(p: ScreeningPlace): { mailboxId: string; path: strin
  * returns the name unchanged for a mailbox with no label, and the address is never used.
  */
 export function ownFolderName(
-  place: { mailboxId: string; path: string }, among: readonly ScreeningPlace[],
+  place: { mailboxId: string; path: string },
+  among: readonly ScreeningPlace[],
   inMailbox?: (name: string, mailboxId: string) => string,
 ): string {
   const folders = among.map(ownFolderOf).filter((o): o is { mailboxId: string; path: string } => o !== null);
@@ -218,7 +220,8 @@ const isPile = (p: ScreeningPlace | null): p is ScreeningDest =>
   p !== null && p !== "screener" && p !== "history" && ownFolderOf(p) === null;
 
 /** How many of the subject's messages the sheet counts: the sum of its places, never the mirror's row count. */
-export const countedOf = (s: Pick<ScreeningSubject, "places">): number => s.places.reduce((n, p) => n + p.count, 0);
+export const countedOf = (s: Pick<ScreeningSubject, "places">): number =>
+  s.places.reduce((n, p) => n + p.count, 0);
 
 const DEST_OF_FOLDER = new Map<Folder, ScreeningDest | "screener">([
   [FOLDER_OF_VIEW.ohbox, "ohbox"],
@@ -265,7 +268,8 @@ export function senderScreening(
   const mine: EngineMessage[] = [];
   const theirs: EngineMessage[] = [];
   for (const m of options?.messages ?? reader.list<EngineMessage>("message")) {
-    if (m.accountId !== seed.accountId || (options?.mailbox === "seed" && m.mailboxId !== seed.mailboxId)) continue;
+    if (m.accountId !== seed.accountId || (options?.mailbox === "seed" && m.mailboxId !== seed.mailboxId))
+      continue;
     const k = senderKey(m.from.address);
     if (k === key) mine.push(m);
     // `domain !== ""` guards the malformed-address case: without it every address with no `@`
@@ -285,9 +289,13 @@ export function senderScreening(
   const name =
     senderKey(seed.from.address) === key
       ? seed.from.name
-      : [...seed.to, ...seed.cc].find((r) => senderKey(r.address) === key)?.name ?? null;
-  const alone = screenerWaitingOf(reader)?.senders.some((r) => r.claimsOnly === true && senderKey(r.address) === key) === true;
-  const brand = alone ? mine.find((m) => m.senderCheck?.reason === "impersonation")?.senderCheck?.brand ?? "" : "";
+      : ([...seed.to, ...seed.cc].find((r) => senderKey(r.address) === key)?.name ?? null);
+  const alone =
+    screenerWaitingOf(reader)?.senders.some((r) => r.claimsOnly === true && senderKey(r.address) === key) ===
+    true;
+  const brand = alone
+    ? (mine.find((m) => m.senderCheck?.reason === "impersonation")?.senderCheck?.brand ?? "")
+    : "";
   return {
     key,
     address: subjectAddress,
@@ -301,14 +309,15 @@ export function senderScreening(
     // and `SenderMenu` refuses to offer the switch. It is never a silently-empty second option.
     scopes: {
       sender,
-      domain: domain === "" ? sender : subjectOf(theirs, placeOf, twinWinner(ruleTwins(rules, "domain", domain))?.destination ?? null),
+      domain:
+        domain === ""
+          ? sender
+          : subjectOf(theirs, placeOf, twinWinner(ruleTwins(rules, "domain", domain))?.destination ?? null),
     },
     rules,
     ...(brand !== "" ? { listClaims: { brand } } : {}),
   };
 }
-
-
 
 /**
  * IS THE SHEET'S SUBJECT THE ACCOUNT ITSELF — one of its own addresses, or the sender of its own
@@ -316,7 +325,10 @@ export function senderScreening(
  * on our own address is refused by the server (`own_address`).
  */
 export function isOwnSubject(
-  reader: EntityReader, messageId: string, address: string | undefined, ownAddresses: readonly string[],
+  reader: EntityReader,
+  messageId: string,
+  address: string | undefined,
+  ownAddresses: readonly string[],
 ): boolean {
   const seed = reader.get<EngineMessage>("message", messageId);
   if (!seed) return false;
@@ -331,10 +343,15 @@ export function isOwnSubject(
  * move under their senders' rules while our Sent copies stay in Sent. Our letter with nobody
  * else's beside it is moved as itself (the caller writes no rule for it). Oldest first.
  */
-export function moveSubjectIds(reader: EntityReader, messageId: string, ownAddresses: readonly string[]): string[] {
+export function moveSubjectIds(
+  reader: EntityReader,
+  messageId: string,
+  ownAddresses: readonly string[],
+): string[] {
   if (!isOwnSubject(reader, messageId, undefined, ownAddresses)) return [messageId];
   const received = threadOf(reader, messageId)
-    .filter((m) => !isOwnSubject(reader, m.id, undefined, ownAddresses)).map((m) => m.id);
+    .filter((m) => !isOwnSubject(reader, m.id, undefined, ownAddresses))
+    .map((m) => m.id);
   return received.length > 0 ? received : [messageId];
 }
 
@@ -351,7 +368,12 @@ export function ruleMatchOf(s: SenderScreening, scope: ScreeningScope): string {
 /** The part after the `@`, lower-cased — the server's `domainOf`, on the client. */
 export function domainOf(address: string): string {
   const at = address.indexOf("@");
-  return at >= 0 ? address.slice(at + 1).trim().toLowerCase() : "";
+  return at >= 0
+    ? address
+        .slice(at + 1)
+        .trim()
+        .toLowerCase()
+    : "";
 }
 
 /** The pile a decision files into, or null for the gate or a folder of the person's own. */
@@ -366,13 +388,17 @@ function pileOf(folder: Folder): ScreeningDest | null {
  * folder when the two differ; `waiting` and the representative stay physical, the decide's door.
  */
 function subjectOf(
-  messages: EngineMessage[], placeOf: ReadonlyMap<string, Folder | null> | undefined, decided: Folder | null,
+  messages: EngineMessage[],
+  placeOf: ReadonlyMap<string, Folder | null> | undefined,
+  decided: Folder | null,
 ): ScreeningSubject {
   const shown = (m: EngineMessage): ScreeningPlace | undefined => {
     const place = placeOf?.has(m.id) ? placeOf.get(m.id)! : m.folder;
     if (place === null) return "history";
-    return DEST_OF_FOLDER.get(canonicalDestination(place) as Folder)
-      ?? (isPersonsOwnFolder(place, m.mailboxId) ? ownFolderPlace(m.mailboxId, place) : undefined);
+    return (
+      DEST_OF_FOLDER.get(canonicalDestination(place) as Folder) ??
+      (isPersonsOwnFolder(place, m.mailboxId) ? ownFolderPlace(m.mailboxId, place) : undefined)
+    );
   };
   const counts = new Map<ScreeningPlace, number>();
   for (const m of messages) {
@@ -402,7 +428,9 @@ function subjectOf(
     representativeId: held[0]?.id ?? null,
     senders: new Set(messages.map((m) => senderKey(m.from.address))).size,
     // The chip counts what the split counts: an address with no message in any place is no sender here.
-    placedSenders: new Set(messages.filter((m) => shown(m) !== undefined).map((m) => senderKey(m.from.address))).size,
+    placedSenders: new Set(
+      messages.filter((m) => shown(m) !== undefined).map((m) => senderKey(m.from.address)),
+    ).size,
   };
 }
 
@@ -597,9 +625,10 @@ export function planScreeningChange(
   // `none` writes no rule, so there is nothing to apply.
   const retro = applyRetro && ruleState !== "none";
   // With a rule in force the count is the walk's own set (a decided place is never its to move).
-  const walked = ruleState === "none" ? outOfPlace : subject.messages.filter(
-    (m) => retroWalkWouldMove(m, wanted) && !movedByDecide.has(m.id),
-  );
+  const walked =
+    ruleState === "none"
+      ? outOfPlace
+      : subject.messages.filter((m) => retroWalkWouldMove(m, wanted) && !movedByDecide.has(m.id));
   return {
     mutations,
     ruleMutations,
@@ -616,15 +645,21 @@ export function planScreeningChange(
     senders: subject.senders,
     retro,
     // A screen-out that files a list's claims alone sends nothing (`screener-apply.ts`).
-    unsubscribes: promoted && DECISION_OF_DEST[dest] === "no" && !(scope === "sender" && s.listClaims !== undefined),
+    unsubscribes:
+      promoted && DECISION_OF_DEST[dest] === "no" && !(scope === "sender" && s.listClaims !== undefined),
   };
 }
 
 /** What {@link movesAtLanding} reads of a forecast: the rows each answer lands at the place, and the seed's move. */
-export type LandingForecast = Readonly<Record<PressResolution, {
-  readonly landing: readonly string[];
-  readonly seedMove?: PressMove | null;
-}>>;
+export type LandingForecast = Readonly<
+  Record<
+    PressResolution,
+    {
+      readonly landing: readonly string[];
+      readonly seedMove?: PressMove | null;
+    }
+  >
+>;
 
 /**
  * THE ONE DOOR A PRESS'S MOVES LEAVE BY: the no-rule press's out-of-place rows that its forecast
@@ -634,7 +669,9 @@ export type LandingForecast = Readonly<Record<PressResolution, {
  * arm only: its lists are not partitioned, so every candidate lands.
  */
 export function movesAtLanding(
-  plan: ScreeningPlan, forecast: LandingForecast | null, resolution: PressResolution = "keep",
+  plan: ScreeningPlan,
+  forecast: LandingForecast | null,
+  resolution: PressResolution = "keep",
 ): PressMove[] {
   const seed = forecast?.[resolution].seedMove ?? null;
   if (plan.ruleState !== "none") return seed ? [seed] : [];
@@ -673,7 +710,8 @@ export function screeningPath(s: SenderScreening, scope: ScreeningScope, makeRul
 /** The writes the answer "the press wins" adds to the ladder, as the forecast named them. */
 export function resolutionExtras(press: ScreeningPress | undefined): PlanMutation[] {
   if (!press || press.resolution !== "remove") return [];
-  return press.forecast.remove.writes.filter((w) => !press.forecast.keep.writes.includes(w))
+  return press.forecast.remove.writes
+    .filter((w) => !press.forecast.keep.writes.includes(w))
     .filter((w): w is PlanMutation => w.kind !== "move");
 }
 
@@ -704,7 +742,10 @@ export interface RoutingSplit {
 export function splitRoutingPlan(plan: ScreeningPlan, moves: readonly PressMove[]): RoutingSplit {
   // A press that writes the sender's rule rewrites the route: its moves are no override of it.
   const ruled = plan.mutations.some((m) => m.kind === "rule_create" || m.kind === "rule_update");
-  return { mail: moves.map((m) => (ruled ? { ...m, pressRule: true as const } : m)), routing: [...plan.mutations] };
+  return {
+    mail: moves.map((m) => (ruled ? { ...m, pressRule: true as const } : m)),
+    routing: [...plan.mutations],
+  };
 }
 
 /**
@@ -718,11 +759,22 @@ export function splitRoutingPlan(plan: ScreeningPlan, moves: readonly PressMove[
  * `place`, `count`).
  */
 export type ScreeningToastKey =
-  | "toastRuled" | "toastRetargeted" | "toastAlreadyRuled" | "toastAlreadyRuledRetro"
-  | "toastClaimed" | "toastClaimedRetro"
-  | "toastRuledFuture" | "toastRuledMoved" | "toastRuleQueued" | "toastRuleFailing" | "toastRuleUnsent"
-  | "toastRuleFailed" | "toastMoved"
-  | "toastRuleOrganizer" | "toastDecideRefused" | "toastOwnAddress";
+  | "toastRuled"
+  | "toastRetargeted"
+  | "toastAlreadyRuled"
+  | "toastAlreadyRuledRetro"
+  | "toastClaimed"
+  | "toastClaimedRetro"
+  | "toastRuledFuture"
+  | "toastRuledMoved"
+  | "toastRuleQueued"
+  | "toastRuleFailing"
+  | "toastRuleUnsent"
+  | "toastRuleFailed"
+  | "toastMoved"
+  | "toastRuleOrganizer"
+  | "toastDecideRefused"
+  | "toastOwnAddress";
 
 /** The sentence of a rule press that waits on this browser's queue, by its wait (`queued-sentence.ts`). */
 export function queuedRuleKey(wait: QueuedWait): ScreeningToastKey {
@@ -823,7 +875,9 @@ export async function dispatchScreeningChange(
   plan: ScreeningPlan,
   /** The press's moves, dispatched after the rules and the decide — {@link movesAtLanding}'s. */
   pressMoves: readonly PressMove[],
-  mutate: (m: EngineMutation) => Promise<{ status: MutationStatus; error?: { code: string | null }; serverFailed?: true }>,
+  mutate: (
+    m: EngineMutation,
+  ) => Promise<{ status: MutationStatus; error?: { code: string | null }; serverFailed?: true }>,
   /** The letters the press files, moved or already there (a card's Ohbox letters need no move). */
   filed: number = pressMoves.length,
   /** A card's moves wait for the rule's or the decide's answer, and go only when it stands. */
@@ -834,7 +888,9 @@ export async function dispatchScreeningChange(
      A refused move rolls its own row back and is not the sentence's status, but the answer waits
      for every move to settle: the caller reads the list back, and an unsettled move is still
      painted at the place it was sent to. */
-  const decides: Array<Promise<{ status: MutationStatus; error?: { code: string | null }; serverFailed?: true }>> = [];
+  const decides: Array<
+    Promise<{ status: MutationStatus; error?: { code: string | null }; serverFailed?: true }>
+  > = [];
   for (const m of plan.mutations) {
     if (plan.ruleMutations.includes(m)) continue;
     decides.push(mutate(m));
@@ -842,7 +898,8 @@ export async function dispatchScreeningChange(
   const early = gated ? [] : pressMoves.map((m) => mutate(m));
   const answers = await Promise.all([...rules, ...decides]);
   const worst = worstStatus(answers);
-  const late = gated && worst !== "rolled_back" && worst !== "superseded" ? pressMoves.map((m) => mutate(m)) : [];
+  const late =
+    gated && worst !== "rolled_back" && worst !== "superseded" ? pressMoves.map((m) => mutate(m)) : [];
   await Promise.allSettled([...early, ...late]);
   // Our own address, where nothing moved: a press that moved mail keeps the sentence saying so.
   if (early.length + late.length === 0 && refusedAsOwnAddress(answers)) return "toastOwnAddress";
@@ -859,12 +916,14 @@ export async function dispatchScreeningChange(
  * SLICE, deliberately built. Both kinds: which of them a press may rewrite is {@link releaseRules}' question.
  */
 export function holdingRules(reader: EntityReader, address: string, folder: Folder): RuleDTO[] {
-  return rulesList(reader).filter((r) =>
-    r.enabled
-    && r.destination === canonicalDestination(folder)
-    && (r.subjectContains ?? "").trim() === ""
-    && (r.bodyContains ?? "").trim() === ""
-    && ruleMatchesSender(r, address));
+  return rulesList(reader).filter(
+    (r) =>
+      r.enabled &&
+      r.destination === canonicalDestination(folder) &&
+      (r.subjectContains ?? "").trim() === "" &&
+      (r.bodyContains ?? "").trim() === "" &&
+      ruleMatchesSender(r, address),
+  );
 }
 
 /**
@@ -878,33 +937,63 @@ export type ReleaseRules =
   | { kind: "retarget" | "none"; mutations: EngineMutation[] }
   | { kind: "address" | "stands"; mutations: EngineMutation[]; domain: string };
 
-export function releaseRules(reader: EntityReader, address: string, from: Folder, wanted: Folder): ReleaseRules {
+export function releaseRules(
+  reader: EntityReader,
+  address: string,
+  from: Folder,
+  wanted: Folder,
+): ReleaseRules {
   const holding = holdingRules(reader, address, from);
-  // Allow releases the selected screened mail and changes where future mail lands.
-  const screened = from === FOLDER_OF_VIEW.screened;
+  // Undo restores the named letters and the rule. Earlier placements must survive the organizer's next pass.
+  const namedOnly =
+    from === FOLDER_OF_VIEW.screened ||
+    (from === FOLDER_OF_VIEW.spam && (wanted === FOLDER_OF_VIEW.reads || wanted === FOLDER_OF_VIEW.receipts));
   const own = holding.filter((r) => r.kind === "sender");
   if (own.length > 0) {
     // ONE WRITE PER KEY: the server converges a key onto the row a PATCH names, so a PATCH per twin
     // would name a row the first one deleted and read the release as refused.
-    return { kind: "retarget", mutations: oneRowPerKey(own).map((r) => ({
-      kind: "rule_update", ruleId: r.id, destination: wanted, ...(screened ? { applyRetro: false } : {}),
-    })) };
+    return {
+      kind: "retarget",
+      mutations: oneRowPerKey(own).map((r) => ({
+        kind: "rule_update",
+        ruleId: r.id,
+        destination: wanted,
+        ...(namedOnly ? { applyRetro: false } : {}),
+      })),
+    };
   }
   const wide = holding.filter((r) => r.kind !== "sender");
   if (wide.length === 0) return { kind: "none", mutations: [] };
   const domain = ruleMatchKey(wide[0]!.match);
   const match = senderKey(address);
-  const mine: RuleDTO = { ...wide[0]!, id: "", kind: "sender", match, destination: wanted, priority: 0, provenance: "manual" };
+  const mine: RuleDTO = {
+    ...wide[0]!,
+    id: "",
+    kind: "sender",
+    match,
+    destination: wanted,
+    priority: 0,
+    provenance: "manual",
+  };
   // THE LOCAL RULES, by construction: the order asked of two rules this press would itself write.
   if (decidedDestination(consentIndex([...wide, mine]), match) !== wanted) {
     return { kind: "stands", mutations: [], domain };
   }
   // Already written (a re-plan, or the mirror behind the press): a second rule would decide nothing new.
-  const standing = rulesList(reader).some((r) => r.enabled && r.kind === "sender" && r.destination === wanted
-    && (r.subjectContains ?? "").trim() === "" && (r.bodyContains ?? "").trim() === "" && ruleMatchesSender(r, address));
+  const standing = rulesList(reader).some(
+    (r) =>
+      r.enabled &&
+      r.kind === "sender" &&
+      r.destination === wanted &&
+      (r.subjectContains ?? "").trim() === "" &&
+      (r.bodyContains ?? "").trim() === "" &&
+      ruleMatchesSender(r, address),
+  );
   return {
     kind: "address",
-    mutations: standing ? [] : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: !screened }],
+    mutations: standing
+      ? []
+      : [{ kind: "rule_create", ruleKind: "sender", match, destination: wanted, applyRetro: !namedOnly }],
     domain,
   };
 }
@@ -919,13 +1008,22 @@ export function releaseCommit(reader: EntityReader, intent: ReleaseIntent): Engi
   if (intent.dest === "screener") {
     const holding = holdingRules(reader, intent.address, from);
     if (holding.some((r) => r.kind !== "sender")) return [];
-    if (holding.length === 0) return [{
-      kind: "rule_create", ruleKind: "sender", match: senderKey(intent.address), destination: FOLDER_OF_VIEW.screener,
-      applyRetro: false,
-    }];
+    if (holding.length === 0)
+      return [
+        {
+          kind: "rule_create",
+          ruleKind: "sender",
+          match: senderKey(intent.address),
+          destination: FOLDER_OF_VIEW.screener,
+          applyRetro: false,
+        },
+      ];
     // A sender rule pointing at the gate means "keep asking me". It is the existing correspondent override.
     return oneRowPerKey(holding).map((r) => ({
-      kind: "rule_update", ruleId: r.id, destination: FOLDER_OF_VIEW.screener, applyRetro: false,
+      kind: "rule_update",
+      ruleId: r.id,
+      destination: FOLDER_OF_VIEW.screener,
+      applyRetro: false,
       release: { messageIds: [...intent.messageIds], from, to: FOLDER_OF_VIEW.screener },
     }));
   }
@@ -945,7 +1043,11 @@ export function releaseCommit(reader: EntityReader, intent: ReleaseIntent): Engi
  * still decides for a mailbox added later.
  */
 export function autoUnsubscribeDoor(o: {
-  demo: boolean; known: boolean; on: boolean; standalone: boolean; confirms: boolean;
+  demo: boolean;
+  known: boolean;
+  on: boolean;
+  standalone: boolean;
+  confirms: boolean;
 }): { discloses: boolean; control: boolean } {
   const reaches = !o.standalone;
   return { discloses: o.on && reaches && o.confirms, control: !o.demo && o.known && reaches };

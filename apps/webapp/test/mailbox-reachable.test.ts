@@ -326,11 +326,11 @@ describe("a signed-in account can connect a mailbox without leaving the shell", 
      * to be named, which is what the old `> 0` could not do once one existed — and the PATCH
      * below is that happening: the standalone door can now re-seal a mailbox's password without
      * removing it, so the pane writes the credential back to the engine on this machine. It is
-     * the same authority as the DELETE beside it — the per-launch bearer over `/local/`, never
-     * the account's step-up — and the rule the two of them are held to is the `/local/` one
-     * asserted underneath, not their count. In source order: the re-seal, then the removal. */
+     * All three use the standalone engine's per-launch bearer over `/local/`. The account's
+     * step-up routes are checked separately. The source order is rename, re-seal, and remove. */
     const gated = sites.filter((c) => c.method !== "GET" && c.method !== "POST");
     expect(gated.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "PATCH `/local/mailboxes/${encodeURIComponent(m.id)}/name`",
       "PATCH `/local/mailboxes/${encodeURIComponent(m.id)}`",
       "DELETE `/local/mailboxes/${encodeURIComponent(m.id)}`",
     ]);

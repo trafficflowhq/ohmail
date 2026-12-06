@@ -53,7 +53,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Seconds of measured file time one selected job is packed to. */
@@ -1359,8 +1359,8 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   const scope = decideScope({ root, ctx, changes, base, head });
   if (scope.scope !== "selected") return scope;
   const harness = scope.harness ?? [];
-  const cs = await import(new URL("../../test/support/ci-shards.mjs", import.meta.url).href);
-  const { relativeImports } = await import(new URL("../../test/support/service-needs.mjs", import.meta.url).href);
+  const cs = await import("../../test/support/ci-shards.mjs");
+  const { relativeImports } = await import("../../test/support/service-needs.mjs");
   const files = cs.testFiles(root);
   const fileSet = new Set(files);
   const alone = new Set(cs.aloneFiles(root, files));
@@ -1676,8 +1676,8 @@ async function main(argv) {
   }
   if (verb === "floor") {
     // From the readers alone: Node's own modules and the two support modules, never vitest.
-    const cs = await import(new URL("../../test/support/ci-shards.mjs", import.meta.url).href);
-    const { relativeImports } = await import(new URL("../../test/support/service-needs.mjs", import.meta.url).href);
+    const cs = await import("../../test/support/ci-shards.mjs");
+    const { relativeImports } = await import("../../test/support/service-needs.mjs");
     const files = cs.testFiles(root);
     const readers = readersOf(root, files, { code: stripComments, relativeImports, includeRoot: true });
     // A local run has no bundles built and no database made from empty: the pull request's own run has both.

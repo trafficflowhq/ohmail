@@ -106,13 +106,13 @@ describe("the desktop on its own", () => {
   const host = desktopHost(engine, onItsOwn, has);
 
   it("lists the sections its Settings menu showed", () => {
-    expect(listed(host)).toEqual(["about", "away", "desktop", "devices", "help", "mailboxes", "rules", "screener", "signatures"]);
+    expect(listed(host)).toEqual(["about", "away", "desktop", "devices", "folders", "help", "mailboxes", "rules", "screener", "signatures"]);
   });
 
   it("answers each capability as its control showed it", () => {
     expect(host.capabilities).toEqual({
       service: "ownComputer", prices: "none", sendCeiling: desktopSendSurface(onItsOwn.status), awayRunsOn: "thisComputer",
-      rulesMarked: true, imagesFrom: "computer", unsubscribeFrom: "computer", foldersStorable: false, suggest: "ownModel",
+      rulesMarked: true, imagesFrom: "computer", unsubscribeFrom: "computer", foldersStorable: true, suggest: "ownModel",
       pairing: "hostMode", account: "none", firstRunDoor: "local", mailboxes: "here", language: "install", searchBy: "people", products: "none",
     });
     expect(typeof host.capabilities.sendCeiling).toBe("number");
@@ -226,13 +226,13 @@ describe("the desktop paired to another computer", () => {
   const host = desktopHost(engine, paired, has);
 
   it("lists the sections its Settings menu showed", () => {
-    expect(listed(host)).toEqual(["about", "away", "desktop", "help", "mailboxes", "rules", "screener", "signatures"]);
+    expect(listed(host)).toEqual(["about", "away", "desktop", "folders", "help", "mailboxes", "rules", "screener", "signatures"]);
   });
 
   it("answers each capability as its control showed it", () => {
     expect(host.capabilities).toEqual({
       service: "ownComputer", prices: "none", sendCeiling: "strict", awayRunsOn: { host: "kestrel" }, rulesMarked: false,
-      imagesFrom: "computer", unsubscribeFrom: "computer", foldersStorable: false, suggest: "none", pairing: "none",
+      imagesFrom: "computer", unsubscribeFrom: "computer", foldersStorable: true, suggest: "none", pairing: "none",
       account: "none", firstRunDoor: "none", mailboxes: "resyncOnly", language: "install", searchBy: "words", products: "none",
     });
   });
@@ -287,13 +287,13 @@ describe("the page a desktop serves to a phone's browser", () => {
   const host = pairedHost(engine, { scope: "a-pairing", mirrorAccount: "a-mirror", sendCeiling: 32 * 1024 * 1024, build: { version: "1.0.11", commit: "abc" } }, supplies);
 
   it("lists the sections its Settings menu showed", () => {
-    expect(listed(host)).toEqual(["account", "rules", "screener", "signatures"]);
+    expect(listed(host)).toEqual(["account", "folders", "rules", "screener", "signatures"]);
   });
 
   it("answers each capability as its control showed it", () => {
     expect(host.capabilities).toEqual({
       service: "ownComputer", prices: "none", sendCeiling: 32 * 1024 * 1024, awayRunsOn: "none", rulesMarked: true,
-      imagesFrom: "none", unsubscribeFrom: "computer", foldersStorable: false, suggest: "none", pairing: "none",
+      imagesFrom: "none", unsubscribeFrom: "computer", foldersStorable: true, suggest: "none", pairing: "none",
       account: "signOutOnly", firstRunDoor: "none", mailboxes: "none", language: "install", searchBy: "words", products: "none",
     });
   });

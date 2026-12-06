@@ -235,9 +235,9 @@ describe("`w` — the layout cycle through the one provider", () => {
 /* Zero draws classic's arrangement from 1024 and under 392, so there `w` would change nothing. */
 describe("`w` is live only where the two layouts look different", () => {
   /** The sheet's `w` row: whether it rests, and the reason it gives. */
-  const sheetRow = async (container: HTMLElement): Promise<{ off: boolean; why: string | null } | null> => {
+  const sheetRow = async (): Promise<{ off: boolean; why: string | null } | null> => {
     await key("?");
-    const row = [...container.querySelectorAll<HTMLElement>(".oh-keyhelp-row")]
+    const row = [...document.querySelectorAll<HTMLElement>(".oh-keyhelp-row")]
       .find((li) => li.querySelector(".oh-keyhelp-label")?.textContent === messages.shortcuts.layout);
     const out = row ? { off: row.getAttribute("aria-disabled") === "true", why: row.getAttribute("title") } : null;
     await key("Escape");
@@ -252,20 +252,21 @@ describe("`w` is live only where the two layouts look different", () => {
   for (const px of [1280, 390]) {
     it(`at ${px}px the key rests, the sheet says why, and the palette leaves it out`, async () => {
       setup(px);
-      const container = await shell();
+      await shell();
       await key("w");
       await tick();
       expect(document.documentElement.dataset.layout, "w changed the layout where nothing shows it").toBeUndefined();
-      expect(await sheetRow(container)).toEqual({ off: true, why: messages.shortcuts.layoutSame });
+      // The phone frame omits keyboard help. At a desktop width the sheet still names the reason.
+      expect(await sheetRow()).toEqual(px === 390 ? null : { off: true, why: messages.shortcuts.layoutSame });
       expect((await paletteLabels()).join("|")).not.toContain(messages.palette.cycleLayout);
     });
   }
 
   it("a window narrowed into the band offers it, and the palette names it there", async () => {
     setup(1280);
-    const container = await shell();
+    await shell();
     await resize(800);
-    expect(await sheetRow(container)).toEqual({ off: false, why: null });
+    expect(await sheetRow()).toEqual({ off: false, why: null });
     expect((await paletteLabels()).join("|")).toContain(messages.palette.cycleLayout);
     await key("w");
     await tick();

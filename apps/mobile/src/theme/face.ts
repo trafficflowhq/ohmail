@@ -5,8 +5,7 @@
  * Pure and renderer-free, driven by `test/mono-face.test.ts`. Resolution: (1) `pin` — this
  * device's pin, which outranks the account (signed in, a pin retires once the account holds a
  * look, `state/face-scope.ts`, so there it is only a press not yet stored); (2) `account` — `GET /consent`'s `themeFace`, where `null` means "no
- * preference", never "paper"; (3) `paper`. Deliberately no device-detection arm: the web's
- * Linux default would flip every Android phone (a Linux kernel) to a face nobody asked for. On a phone the face is opt-in only.
+ * preference", never "paper"; (3) `paper`. There is no device-detection arm. Mono is opt-in on every platform.
  */
 
 /** The appearance face — `paper` is today's look, `mono` the tiling one. */

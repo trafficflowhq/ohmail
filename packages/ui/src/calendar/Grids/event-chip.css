@@ -35,8 +35,8 @@
     -webkit-user-select: none;
     transition:
       box-shadow var(--d-hover) var(--e-std),
-      background-color var(--d-fade) var(--e-std),
-      opacity var(--d-fade) var(--e-std);
+      background-color calc(var(--d-fade) * 1.75) var(--e-std),
+      opacity calc(var(--d-fade) * 1.75) var(--e-std);
   }
   .oh-ev:hover {
     box-shadow: var(--oh-ev-hover);
@@ -205,7 +205,7 @@
     .oh-ev[data-overlap] .oh-ev-t {
       --oh-ev-side: 1px;
     }
-    .oh-ev[data-overlap] .oh-ev-t > :is(.oh-csq, .oh-ev-ico, .oh-ev-sign, .oh-cal-wait),
+    .oh-ev[data-overlap] .oh-ev-t > :is(.oh-csq, .oh-ev-ico, .oh-ev-sign, .oh-cal-wait, .oh-cal-save),
     .oh-ev[data-overlap] .oh-ev-p {
       display: none;
     }
@@ -363,6 +363,7 @@
     box-shadow: var(--oh-ev-apart), var(--oh-ev-out);
   }
   .oh-ev[aria-busy="true"] {
+    --oh-ev-bg: color-mix(in oklab, var(--oh-ev-under) 45%, var(--oh-cal-tint, transparent));
     opacity: 0.72;
   }
 
@@ -536,6 +537,16 @@
   }
   .oh-ev[data-fresh] {
     animation: oh-ev-set var(--d-set) var(--e-std) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oh-ev {
+      transition-duration: var(--d-reduced);
+    }
+  }
+
+  :root[data-rm="1"] .oh-ev {
+    transition-duration: var(--d-reduced);
   }
 
   /* The layers inside a day's column. */

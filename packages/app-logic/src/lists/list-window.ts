@@ -113,7 +113,9 @@ function measureRows(
       if (index < compact.start || index >= compact.end) moved = heights.delete(index) || moved;
     }
   }
-  for (const node of el.querySelectorAll<HTMLElement>("[data-index]")) {
+  const nodes = el.querySelectorAll<HTMLElement>("[data-index]");
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes.item(index);
     const i = Number(node.dataset.index);
     if (!Number.isInteger(i) || i < 0 || i >= count) continue;
     found = true;

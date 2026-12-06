@@ -5,6 +5,7 @@
 // Google outage is never a bad credential: `invalid_grant` is the only auth verdict, the rest is
 // "retry later" or "our client", read with the Microsoft client's error classes so the worker's
 // classifier and the UI need nothing new.
+import { mailboxCredentialAssociatedData } from "../mailbox-credential-binding.js";
 import type { KeyProvider } from "../crypto.js";
 import type { AccessTokenFetcherFactory, OAuthTokenProvider } from "../adapters/imap-auth.js";
 import {
@@ -288,8 +289,8 @@ export class GoogleTokenProvider<Dial = void> implements OAuthTokenProvider<Dial
     }
     const res = await refreshGoogleAccessToken({ refreshToken, ...client, fetch: this.rt.fetch }, this.rt.now ?? Date.now);
     if (res.refreshToken) {
-      const enc = await this.rt.keyProvider.encrypt(res.refreshToken);
-      await this.rt.updateSecret(mailboxId, enc.ciphertext, enc.keyVersion, dial);
+      const rotated = res.refreshToken;
+      await this.rt.updateSecret(mailboxId, (row) => this.rt.keyProvider.encrypt(rotated, mailboxCredentialAssociatedData(row)), dial);
     }
     this.cache.set(mailboxId, { accessToken: res.accessToken, expiresAtMs: res.expiresAtMs });
     return res.accessToken;

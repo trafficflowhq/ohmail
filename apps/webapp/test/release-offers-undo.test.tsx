@@ -141,12 +141,10 @@ async function mount(letter: EngineMessage, standing: RuleEntity, segment = copy
     undo: () => click(undoButton()),
     rules: () => writes.filter(({ path }) => path.startsWith("/api/rules")),
     moves: () => writes.filter(({ path }) => path.endsWith("/move")),
+    folder: () => current.folder,
   };
 }
 
-function move(id: string, folder: Folder, pressRule = false): Write {
-  return { method: "POST", path: `/api/messages/${id}/move`, body: { folder, ...(pressRule ? { pressRule: true } : {}) } };
-}
 const windowCloses = () => tick(UNDO_MS + 100);
 
 function release(messageId: string, from: Folder, to: Folder) {
@@ -216,10 +214,19 @@ describe("Not spam, back to Waiting", () => {
   it("moves the mail to Waiting at once and holds the rule's removal, with Undo", async () => {
     const s = await mount(message("m2", SPAMMER, SPAM), rule("r2", SPAMMER, SPAM), copy.segSpam);
     await s.press(copy.place.toWaiting);
-    expect(s.moves()).toEqual([move("m2", "ohmail/Screener", true)]);
-    expect(s.rules(), "the rule was removed at the press").toEqual([]);
+    expect(s.moves()).toEqual([]);
+    expect(s.folder()).toBe(SPAM);
+    expect(s.rules(), "the rule changed before the Undo window closed").toEqual([]);
     expect(s.reportText()).toBe("Ask me again — spam@two.test is back in Waiting");
     expect(s.undoButton()).toBeTruthy();
+
+    await s.undo();
+    await windowCloses();
+    expect(s.moves()).toEqual([]);
+    expect(s.rules()).toEqual([]);
+    expect(s.folder()).toBe(SPAM);
+
+    await s.press(copy.place.toWaiting);
     await windowCloses();
     expect(s.rules()).toEqual([{
       method: "PATCH", path: "/api/rules/r2", body: {
@@ -227,5 +234,30 @@ describe("Not spam, back to Waiting", () => {
         release: release("m2", SPAM, "ohmail/Screener"),
       },
     }]);
+    expect(s.moves()).toEqual([]);
+    expect(s.folder()).toBe("ohmail/Screener");
+  });
+});
+
+describe("filing Spam directly", () => {
+  it.each([
+    [copy.pileReads, "ohmail/News"],
+    [copy.pileReceipts, "ohmail/Receipts"],
+  ] as const)("creates the %s rule for this sender and undoes both changes", async (label, destination) => {
+    const s = await mount(message("m4", SPAMMER, SPAM), rule("elsewhere", OWN, SCREENED), copy.segSpam);
+    await s.press(label);
+    const create = { method: "POST", path: "/api/rules", body: {
+      kind: "sender", match: SPAMMER, destination, applyRetro: false, screenerMessageId: "m4",
+      release: release("m4", SPAM, destination),
+    } };
+    expect(s.rules()).toEqual([create]);
+    expect(s.moves()).toEqual([]);
+    expect(s.row()).toBeNull();
+    await s.undo();
+    await windowCloses();
+    expect(s.rules()).toEqual([create, { method: "DELETE", path: "/api/rules/r-new",
+      body: { release: release("m4", destination, SPAM) },
+    }]);
+    expect(s.row()).not.toBeNull();
   });
 });

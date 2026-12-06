@@ -525,7 +525,7 @@ describe("each promise is rendered on the step that makes it", () => {
   });
 
   it("`windowLater` is on the WINDOW screen, beside the choice it qualifies", () => {
-    expect(stepBody("Window.tsx")).toContain('<SettingNote>{say("onboarding.windowLater")}</SettingNote>');
+    expect(stepBody("Window.tsx")).toContain('<SettingNote afterAction>{say("onboarding.windowLater")}</SettingNote>');
     expect(stepBody("Window.tsx")).toMatch(/say\("onboarding\.nothingMoves"\)/);
   });
 

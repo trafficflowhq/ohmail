@@ -9,9 +9,7 @@
  *    /consent/settings {themeFace}` whose ECHO becomes the adopted account face, no pin; an
  *    older build's device-only pin retires once the account holds a look; and two devices
  *    of one account follow the newest choice, at start and on the settings doorbell;
- *  · the Option B offer on a Linux device: appears only while nothing is chosen anywhere,
- *    one tap goes account-wide, dismissal is remembered, and an explicit prior choice
- *    keeps it away entirely.
+ *  · the Linux default and the look scope after a person chooses it.
  *
  * Mounted via the live-walk fixture — the same providers the Cloud entry uses — because the
  * measured failure mode of consent-adjacent UI is exactly "the component that owns the string
@@ -20,7 +18,7 @@
 import { createElement } from "react";
 import messages from "../messages/en.json";
 import { ToastContext } from "@ohmail/ui";
-import { render, within } from "@testing-library/react";
+import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import {
@@ -38,36 +36,14 @@ import {
 import { WEB_PANE_PARTS } from "../app/(product)/mailbox/pane-parts";
 
 import { json } from "./account/account-harness";
-import { NextIntlClientProvider } from "next-intl";
 import {
-  ISO as MAIL_PAGE_ISO, closeMailPage, prepareMailPage, tick as tickMailPage,
+  mountMailPage, closeMailPage, prepareMailPage, tick as tickMailPage,
 } from "./fixtures/mounted-mail-page";
-import { en as enMessages } from "./account/account-harness";
 
 const LINUX_UA = "Mozilla/5.0 (X" + "11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0";
 const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
 /** The offer's line as the catalogue writes it, so a check that it is absent follows the copy and can fail. */
 const OFFER = messages.mono.offerLead;
-
-/**
- * The product's mail page as the web mounts it: under the intl provider AND the text reader the page's locale shell
- * stands above it (`LocaleShell`). The shared fixture brings only the first, and the shell's host reads its words
- * through the second, so the Linux cases never reached the checks below.
- */
-async function mountMailPage() {
-  const { CloudShell } = await import("../app/(product)/mailbox/CloudShell");
-  const { Providers } = await import("../app/(product)/providers");
-  const { TextFromIntl } = await import("../app/shell/LocaleContext");
-  const page = render(
-    <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC" now={new Date(MAIL_PAGE_ISO)}>
-      <Providers><TextFromIntl><CloudShell demo={false} /></TextFromIntl></Providers>
-    </NextIntlClientProvider>,
-  );
-  await tickMailPage(0);
-  await tickMailPage(2_500);
-  await tickMailPage(0);
-  return page;
-}
 
 function stubPlatform(platform: string, ua: string): void {
   Object.defineProperty(window.navigator, "platform", { value: platform, configurable: true });
@@ -465,16 +441,16 @@ describe("Settings → General → Look", () => {
     expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("a Linux device's own default is said plainly, and 'Apply on all devices' sends it", async () => {
+  it("a Linux device starts in paper, and 'Apply on all devices' sends it", async () => {
     stubPlatform("Linux x86_64", LINUX_UA);
-    const record = captureFacePatch("mono");
+    const record = captureFacePatch("paper");
     const container = await mountGeneralLook();
     await goTo("settings/general");
     await tick(10);
-    expect(document.documentElement.dataset.face).toBe("mono");
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
     await click(scopeButton(container, "All devices"));
-    expect(record.bodies).toEqual([{ themeFace: "ohmarchy" }]);
+    expect(record.bodies).toEqual([{ themeFace: "paper" }]);
     expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
   });
 });
@@ -562,17 +538,17 @@ describe("two devices of one account (the web and a paired desktop)", () => {
   });
 });
 
-describe("the Option B offer (Linux device)", () => {
+describe("the look scope on Linux", () => {
   afterEach(closeMailPage);
 
-  it("appears when nothing is chosen anywhere; one tap applies account-wide and never re-offers", async () => {
+  it("keeps the default local until paper is applied on all devices", async () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     const server = await prepareMailPage({
-      "PATCH /api/consent/settings": () => json({ themeFace: "ohmarchy" }),
+      "PATCH /api/consent/settings": () => json({ themeFace: "paper" }),
     });
     const { container } = await mountMailPage();
-    // the detection default, device-only
-    expect(document.documentElement.dataset.face).toBe("mono");
+    // the paper default, device-only
+    expect(document.documentElement.dataset.face).toBe("paper");
     expect(container.textContent).not.toContain(OFFER);
     await goTo("settings/general");
     await tickMailPage(0);
@@ -580,12 +556,12 @@ describe("the Option B offer (Linux device)", () => {
 
     await click(scopeButton(container, "All devices"));
     await tickMailPage(0);
-    expect(server.on("PATCH /api/consent/settings").map((entry) => entry.body)).toEqual([{ themeFace: "ohmarchy" }]);
-    expect(window.localStorage.getItem("ohmail.face.account")).toBe("mono");
+    expect(server.on("PATCH /api/consent/settings").map((entry) => entry.body)).toEqual([{ themeFace: "paper" }]);
+    expect(window.localStorage.getItem("ohmail.face.account")).toBe("paper");
     expect(scopeButton(container, "All devices").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("dismissal keeps the device default, is remembered, and the next mount stays quiet", async () => {
+  it("keeps paper on this device and stays quiet on the next mount", async () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     await prepareMailPage();
     const { container, unmount } = await mountMailPage();
@@ -594,8 +570,8 @@ describe("the Option B offer (Linux device)", () => {
     await tickMailPage(0);
     await click(scopeButton(container, "This device"));
     expect(container.textContent).not.toContain(OFFER);
-    // the dismissal answers the OFFER, not the detection — this device stays mono
-    expect(document.documentElement.dataset.face).toBe("mono");
+    // Staying on this device keeps the paper default.
+    expect(document.documentElement.dataset.face).toBeUndefined();
     expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
 
     unmount();
@@ -604,7 +580,7 @@ describe("the Option B offer (Linux device)", () => {
     expect(second.textContent).not.toContain(OFFER);
   });
 
-  it("an explicit prior choice wins over detection — no offer, no mono", async () => {
+  it("keeps a prior choice without showing an offer", async () => {
     stubPlatform("Linux x86_64", LINUX_UA);
     await prepareMailPage();
     window.localStorage.setItem("ohmail.face", "paper");

@@ -6,6 +6,7 @@ import { createTranslator } from "use-intl";
 import { DOORS, plantShell, type Pipe } from "./_doors-harness.js";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -153,8 +154,8 @@ async function render(): Promise<HTMLElement> {
   await act(async () => {
     root!.render(
       h(
-        NextIntlClientProvider,
-        { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
+        DesktopTestLocale,
+        { provider: NextIntlClientProvider, locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
         h(ThemeProvider, { storageKey: "ohmail.theme" }, h(ToastHost, null, h(DesktopGate, null))),
       ),
     );
@@ -465,7 +466,8 @@ function twoAttempts(): { organized: string[] } {
     id, address, status: "connected", errorCode: null, disabledReason: null, syncBlockedReason: null,
     syncBlockedSince: null, lastSyncAt: null, initialImportCompletedAt: null, createdAt,
     organizerRole: "reader", organizedBy: null, organizerState: null, organizeConsentedAt: null,
-    organizerChecked: true,
+    // The engine never reads who organizes a mailbox whose login was refused.
+    organizerChecked: id !== "mbx-typo",
   });
   host.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,

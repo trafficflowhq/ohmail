@@ -278,7 +278,10 @@ describe("a reply deleted on the server still says who was answered", () => {
     expect(before, "the premise: two people answered, one by our responder").toEqual({
       anna: true, bob: true, carol: false, carolsReplyIsAutomatic: true,
     });
-    const review = await buildSeedReview(w.ctx);
+    // Compare both full reviews at the same read instant across the expunge.
+    const readAt = w.ctx.now();
+    const reviewContext = { ...w.ctx, now: () => readAt };
+    const review = await buildSeedReview(reviewContext);
 
     for (const uid of [40, 41, 42]) w.imap.expunge("Sent", uid);
     await w.cycle();
@@ -286,7 +289,7 @@ describe("a reply deleted on the server still says who was answered", () => {
     expect(gone.map((r) => r.deletedAt !== null), "the premise: every reply left the store's live mail").toEqual([true, true, true]);
 
     expect(await reading(), "a reply that left the server changed who counts as answered").toEqual(before);
-    expect(await buildSeedReview(w.ctx), "the consent seed's review changed when the replies left").toEqual(review);
+    expect(await buildSeedReview(reviewContext), "the consent seed's review changed when the replies left").toEqual(review);
   });
 });
 

@@ -88,11 +88,11 @@ describe("the filings that wait: the strip, the block and the presses", () => {
       nextAttemptAt: "2026-10-24T05:24:00.000Z", at: "INBOX", reasons: [{ reason: "no_such_folder", count: 2 }] };
     expect(filingsGroupSaid(g, "UTC")).toEqual({
       label: "2 messages wait to be filed into Screened out since 04:02",
-      lines: ["Why: the folder is not there", "Next try at 05:24.", "They are in Ohbox on your mail server."],
+      lines: ["Why: the folder is not there.", "Next try at 05:24.", "They are in Ohbox on your mail server."],
       leave: true,
     });
     expect(filingsGroupSaid({ ...g, deletes: 2, through: null, reasons: [{ reason: "refused", count: 1 }, { reason: "weird", count: 1 }] }, "UTC"))
-      .toMatchObject({ lines: ["Why: the last try did not go through (1), the last try did not go through (1)", "Next try at 05:24.",
+      .toMatchObject({ lines: ["Why: the last try did not go through (1), the last try did not go through (1).", "Next try at 05:24.",
         "They are in Ohbox on your mail server.", "You deleted them."], leave: false });
     expect([{ k: "retried", count: 2 }, { k: "left", count: 1 }, { k: "elsewhere" }, { k: "failed" }].map((p) => filingsPressSaid(p as never)))
       .toEqual(["2 messages will be tried again on the next pass.", "1 message stays where it is.",
