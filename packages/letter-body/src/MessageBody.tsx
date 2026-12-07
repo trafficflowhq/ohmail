@@ -45,7 +45,7 @@ import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
 import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, DEFERRED_URLS_ATTR, PARK_FLAT_ATTR, proxiedImages } from "./proxied-images";
-import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedVerdict } from "@ohmail/client-engine";
+import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import {
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
 } from "@ohmail/client-engine";
@@ -2872,11 +2872,11 @@ function buildRichNodesOf(root: Element, own: ReadonlySet<string>, reserveImages
  * for the text part that renders instead: read under the detector's own bounds, never sanitized for
  * display. Past those bounds the answer is "unread" and the text folds only `>` runs.
  */
-export function unrenderedHtmlVerdict(html: string, subject?: string | null): QuotedVerdict {
+export function unrenderedHtmlVerdict(html: string, subject?: string | null, envelope?: QuotedHint["envelope"]): QuotedVerdict {
   if (html.length > QUOTED_HISTORY_LIMITS.chars || !treeWithin(html, { elements: QUOTED_HISTORY_LIMITS.nodes }).fits) return "unread";
   const doc = new DOMParser().parseFromString(html, "text/html");
   const sheets = [...doc.head.querySelectorAll("style")].map((el) => el.textContent ?? "");
-  return quotedHistoryVerdictOfHtml(doc.body as unknown as QuotedDomNode, quotedDomTree, { sheets, subject });
+  return quotedHistoryVerdictOfHtml(doc.body as unknown as QuotedDomNode, quotedDomTree, { sheets, subject, envelope });
 }
 
 export interface SanitizeOptions {
@@ -2928,6 +2928,7 @@ export interface SanitizeOptions {
   history?: boolean;
   /** The message's subject, read with {@link history}: a forward's prefix keeps the forwarded message open. */
   subject?: string | null;
+  envelope?: QuotedHint["envelope"];
   /** The frame the letter is drawn in: the sender's conditions are decided for its width ({@link LETTER_FRAME_DEFAULT_PX} unnamed). */
   frame?: LetterFrame;
   /**
@@ -3629,7 +3630,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   // Last, because it cuts the tree: everything above is about the whole document.
   const folded = opts.history === true
     ? foldSanitized(sanitized, {
-      prose: rich !== null, blocked, cids, links, asks, met, walk: (holder) => buildRichNodesOf(holder, ownImages, reserveImages), subject: opts.subject,
+      prose: rich !== null, blocked, cids, links, asks, met, walk: (holder) => buildRichNodesOf(holder, ownImages, reserveImages), subject: opts.subject, envelope: opts.envelope,
     })
     : null;
   // The folded document is its own: the cut left only what it draws in `sanitized`.
@@ -4401,6 +4402,8 @@ export interface MessageBodyProps {
   html?: string | null;
   /** The message's subject: a forward's prefix ("WG:", "Fwd:") keeps the message it forwards out of the history fold. */
   subject?: string | null;
+  envelope?: QuotedHint["envelope"];
+  onOpenEnvelope?: () => void;
   /** Whether the reader has already consented to remote content for THIS message. */
   remoteLoaded?: boolean;
   /**
@@ -4548,6 +4551,8 @@ export function MessageBody({
   text,
   html,
   subject = null,
+  envelope,
+  onOpenEnvelope,
   remoteLoaded = false,
   imageProxy = null,
   onLoadRemote,
@@ -4705,7 +4710,7 @@ export function MessageBody({
     const cache = engine && messageId ? mailDocCacheFor<ReturnType<typeof sanitizeView>>(engine) : null;
     const inputs: MailDocInputs = {
       messageId: messageId ?? "", html, proxied: proxy !== null, imgSource, cidImages, resolvedRemoteImages,
-      loadPixels: loadTrackingPixels, hasText, darkWanted, forward: isForwardSubject(subject), askInPage, reader, fitDesign, settledCids, frameWidth: mediaWidth,
+      loadPixels: loadTrackingPixels, hasText, darkWanted, forward: isForwardSubject(subject), envelope, askInPage, reader, fitDesign, settledCids, frameWidth: mediaWidth,
     };
     const kept = cache?.read(inputs);
     if (kept) return kept.value;
@@ -4718,12 +4723,12 @@ export function MessageBody({
     // The length first, so a part past it is parsed by nobody; then the tree the first parse in
     // `sanitizeMailHtml` would build, counted under a budget before anything else parses it.
     if (html.length > MAX_HTML_CHARS || !treeWithin(html, { elements: MAX_PARSE_ELEMENTS }).fits) {
-      return { state: "oversize" as const, historyAt: unrenderedHtmlVerdict(html, subject) };
+      return { state: "oversize" as const, historyAt: unrenderedHtmlVerdict(html, subject, envelope) };
     }
     let made: SanitizedMail;
     try {
       made = sanitizeMailHtml(html, {
-        imageProxy: proxy, cidImages, resolvedRemoteImages, loadPixels: loadTrackingPixels, history: true, subject, askInPage,
+        imageProxy: proxy, cidImages, resolvedRemoteImages, loadPixels: loadTrackingPixels, history: true, subject, envelope, askInPage,
         frame: { width: mediaWidth }, reserveImages: reader, settledCids,
       });
     } catch {
@@ -4832,7 +4837,7 @@ export function MessageBody({
     // for the same reason `proxy` is — it is half of the document the frame gets — and it is
     // memoized on `imageProxy`, so it moves only when the proxy itself does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, proxy, imgSource, mounted, cidImages, resolvedRemoteImages, loadTrackingPixels, hasText, engine, messageId, subject, askInPage, mediaWidth, reader, fitDesign, settledCids]);
+  }, [html, proxy, imgSource, mounted, cidImages, resolvedRemoteImages, loadTrackingPixels, hasText, engine, messageId, subject, envelope, askInPage, mediaWidth, reader, fitDesign, settledCids]);
 
   /**
    * FLIP THE DARK TRANSFORM ON THE LIVE DOCUMENT — never by rebuilding the srcdoc. The transform is gated on
@@ -5043,6 +5048,10 @@ export function MessageBody({
   const historyOpen = historyFor === foldId;
   const sheetId = useId();
   const frameFold = mail?.state === "ok" && !framelessView && !(mail.prose && hasText) && mail.fold !== null ? mail.fold : null;
+  const toggleFrameHistory = useCallback(() => {
+    if (frameFold?.envelope && onOpenEnvelope) onOpenEnvelope();
+    else setHistoryFor(historyOpen ? null : foldId);
+  }, [frameFold, onOpenEnvelope, historyOpen, foldId]);
   const frameFolded = frameFold !== null && !historyOpen;
   /**
    * THE THREE-TERM ANSWER, IN ONE PLACE SO NOTHING DISAGREES WITH ANYTHING ELSE.
@@ -5415,7 +5424,7 @@ export function MessageBody({
         expanded: historyOpen,
         controls: sheetId,
         at: frameFold.at,
-        onPress: () => setHistoryFor(historyOpen ? null : foldId),
+        onPress: toggleFrameHistory,
       });
     }
     if (proseable) {
@@ -5429,13 +5438,13 @@ export function MessageBody({
     }
     return out;
     // `controlWords` is the language the labels are read in: a switch rebuilds them.
-  }, [hostTakesControls, canLoad, canAdapt, original, frameFold, historyOpen, sheetId, foldId, proseable, showOriginal, controlWords]);
+  }, [hostTakesControls, canLoad, canAdapt, original, frameFold, historyOpen, sheetId, toggleFrameHistory, proseable, showOriginal, controlWords]);
   useEffect(() => {
     onControls?.(controls);
   }, [onControls, controls]);
 
   // ── no html, or nothing left after sanitizing: the text part, unchanged ──
-  if (!mail) return <BodyText text={text} subject={subject} />;
+  if (!mail) return <BodyText text={text} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />;
 
   // ── a DOM the sanitizer could not use (a server render), or an html part past the size
   //    cap. Both render the text WITH THE REASON — never the raw html, never a blank frame. ──
@@ -5445,7 +5454,7 @@ export function MessageBody({
         {/* Before the mount the sanitizer is not asked yet: this text is a stand-in for the
             frame about to replace it, and its top is no top (the read rule waits, `reader-seen.ts`). */}
         {mounted ? null : <span data-body-pending="" hidden />}
-        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} />
+        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
         <p className="mb-note">
           {mail.state === "oversize" ? COPY.oversize : COPY.unsupported}
         </p>
@@ -5498,7 +5507,7 @@ export function MessageBody({
   const surfaceDark = themeDark && (dark || !adaptable);
   // Outside the frame: the frame's own document runs no script and draws no app control.
   const historyToggle = (
-    <HistoryToggle open={historyOpen} controls={sheetId} onToggle={() => setHistoryFor(historyOpen ? null : foldId)} />
+    <HistoryToggle open={historyOpen} controls={sheetId} onToggle={toggleFrameHistory} />
   );
   const adaptToggle = (
     <button
@@ -5578,10 +5587,10 @@ export function MessageBody({
            mail had no structure worth keeping — the text part renders exactly as it always has.
            See `proseView` above. */
         mail.fold?.rich
-          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} />
+          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} />
           : mail.fold
-            ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} />
-            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} askPage={askInPage ? proseAskPage : undefined} />
+            ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
+            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} />
       ) : (
         /* `data-dark` themes the sheet the frame sits on — the chrome this file owns — to match
            the transform inside the frame, so a short mail's surround does not read as a light
