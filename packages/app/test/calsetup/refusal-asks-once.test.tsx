@@ -14,6 +14,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const valueOf = (field: string | HTMLElement) =>
+  (typeof field === "string"
+    ? (screen.getByLabelText(field) as HTMLInputElement)
+    : (field as HTMLInputElement)
+  ).value;
+
 const doors = (port: CalendarSetupPort) =>
   [
     port.connect,
@@ -80,6 +86,73 @@ describe("a refused sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
     await act(async () => undefined);
     expect(screen.getByText(sentence)).toBeTruthy();
+  });
+
+  it("keeps the server and the user name after a refused password, and empties only the password", async () => {
+    const port = setupPort(async () => ["caldav"], {
+      connect: vi.fn(async () => ({ kind: "refused", fault: "sign_in_refused" }) as const),
+    });
+    mountFrame("#/cal/cal-setup?step=signin&way=caldav", mirror(), port);
+    await act(async () => undefined);
+    fireEvent.change(screen.getByLabelText("The server’s address"), { target: { value: "dav.studio.test" } });
+    fireEvent.change(screen.getByLabelText("User name"), { target: { value: "mila" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+    await act(async () => undefined);
+    expect(screen.getByText(/The server did not accept the username and password/)).toBeTruthy();
+    expect(valueOf("The server’s address")).toBe("dav.studio.test");
+    expect(valueOf("User name")).toBe("mila");
+    expect(valueOf("Password")).toBe("");
+  });
+
+  it.each([
+    [
+      "caldav",
+      [
+        ["The server’s address", "dav.studio.test"],
+        ["User name", "mila"],
+      ],
+    ],
+    ["icloud", [["Apple Account email address", "mila@studio.test"]]],
+  ] as const)(
+    "brings back the %s server and user name when Try again follows a refusal found while reading",
+    async (way, kept) => {
+      const world = mirror();
+      const port = setupPort(async () => [way]);
+      mountFrame(`#/cal/cal-setup?step=signin&way=${way}`, world, port);
+      await act(async () => undefined);
+      for (const [label, value] of kept)
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "wrong" } });
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      await act(async () => undefined);
+      const id = (vi.mocked(port.connect).mock.calls[0]![0] as { connectionId: string }).connectionId;
+      act(() =>
+        world.put(
+          "calendar_connection",
+          id,
+          connectionRecord({ id, status: "reconnect", errorCode: "sign_in_refused", lastSyncedAt: null }),
+        ),
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => undefined);
+      for (const [label, value] of kept) expect(valueOf(label)).toBe(value);
+      expect(valueOf(screen.getByLabelText(/password/i))).toBe("");
+    },
+  );
+
+  it("keeps what was typed when only the password is missing", async () => {
+    const port = setupPort(async () => ["icloud"]);
+    mountFrame("#/cal/cal-setup?step=signin&way=icloud", mirror(), port);
+    await act(async () => undefined);
+    fireEvent.change(screen.getByLabelText("Apple Account email address"), {
+      target: { value: "mila@studio.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+    expect(port.connect).not.toHaveBeenCalled();
+    expect(screen.getByText("Every blank needs filling. Nothing was sent.")).toBeTruthy();
+    expect(valueOf("Apple Account email address")).toBe("mila@studio.test");
+    expect(document.activeElement).toBe(screen.getByLabelText("App-specific password"));
   });
 
   it("shows the mirror's refusal of a connection and calls nothing until Try again is pressed", async () => {

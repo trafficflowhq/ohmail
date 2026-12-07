@@ -102,8 +102,10 @@
   bottom: calc(var(--edge) + var(--s4) + var(--h-xl) + var(--s3));
 }
 
-/* Keep the previous report clear of the event sheet’s Edit and Save controls. */
-:root[data-product="cal"][data-device="phone"] .fr-frame:has([data-frame="sheet"]) .fr-report {
+/* Keep the previous report clear of the event sheet’s Edit and Save controls, and of the new event’s Cancel and Add. */
+:root[data-product="cal"][data-device="phone"]
+  .fr-frame:is(:has([data-frame="sheet"]), :has([data-quick-add]))
+  .fr-report {
   top: var(--s2);
   bottom: auto;
 }

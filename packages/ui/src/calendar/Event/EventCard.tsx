@@ -1,6 +1,5 @@
 import {
   Fragment,
-  useCallback,
   useRef,
   type CSSProperties,
   type KeyboardEvent,
@@ -88,6 +87,20 @@ export interface EventCardProps {
   ref?: Ref<HTMLDivElement>;
 }
 
+/**
+ * The editor takes the focus as it opens, so Esc reaches it. On a touch screen the card itself takes it: a focused
+ * field would raise the keyboard over the sheet.
+ */
+function focusEditor(input: HTMLInputElement | null): void {
+  if (!input) return;
+  if (input.ownerDocument.documentElement.dataset.touch === "1") {
+    input.closest<HTMLElement>("[data-editing]")?.focus({ preventScroll: true });
+    return;
+  }
+  input.focus({ preventScroll: true });
+  input.select();
+}
+
 /** How far a sheet is pulled down before it closes; under that it springs back. */
 const PULL_TO_CLOSE = 80;
 
@@ -106,11 +119,6 @@ export function EventCard(p: EventCardProps) {
     p.close.onPress?.(event as never);
   };
   const pulls = useSheetPull(frame === "sheet", p.close);
-  const focusTitle = useCallback((input: HTMLInputElement | null) => {
-    if (!input || input.ownerDocument.documentElement.dataset.touch === "1") return;
-    input.focus({ preventScroll: true });
-    input.select();
-  }, []);
   const why = p.why ? (
     <span className="oh-tag oh-ecard-tag oh-ecard-why">
       {p.why.locked ? <Icon name="lock" size={16} className="oh-ecard-lock" /> : null}
@@ -124,6 +132,7 @@ export function EventCard(p: EventCardProps) {
       data-tone={own["data-tone"]}
       data-frame={frame === "card" ? undefined : frame}
       data-editing={p.titleInput ? "" : undefined}
+      tabIndex={p.titleInput ? -1 : undefined}
       data-neutral-head={p.neutralHead ? "" : undefined}
       data-side={p.side}
       data-still={p.still ? "" : undefined}
@@ -164,7 +173,7 @@ export function EventCard(p: EventCardProps) {
         )}
         {p.titleInput ? (
           <input
-            ref={focusTitle}
+            ref={focusEditor}
             className="oh-control oh-display oh-ecard-title oh-ecard-title-input"
             aria-label={p.titleInput.label}
             readOnly={p.titleInput.readOnly}

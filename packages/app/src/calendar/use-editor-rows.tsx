@@ -8,7 +8,7 @@ import type { EventFormProps, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { useText, type Text } from "../text/index.js";
-import type { EventDraft } from "./event-draft.js";
+import { draftCallLink, type EventDraft } from "./event-draft.js";
 
 export interface EditorRows {
   readonly canInvite: boolean;
@@ -155,6 +155,7 @@ function callRow(call: string, change: Change, t: Text): EventFormRow {
         value: call,
         onChange: (callLink) => change({ callLink }),
       },
+      ...(draftCallLink(call) === undefined ? [{ kind: "status" as const, text: t("call.httpsOnly") }] : []),
       { kind: "remove", label: t("call.remove"), onPress: () => change({ callLink: null }) },
     ],
   };

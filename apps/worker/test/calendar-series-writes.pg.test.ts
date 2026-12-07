@@ -553,6 +553,63 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
       expect((await CALENDAR_BUILDERS.calendar_event(ctx.db, ctx.accountId, [eventId])).size).toBe(0);
     });
 
+    it("sends a new event made and changed while offline to the server once per act, in order, and nothing again", async () => {
+      const b = await bench({}, undefined, { proven: PROVEN_REPEATS });
+      const [cal] = await w.db.select({ id: calCalendars.id }).from(calCalendars).where(eq(calCalendars.accountId, b.t.accountId));
+      const eventId = randomUUID();
+      const ctx = { db: dbFor(w.db, b.t.accountId), accountId: b.t.accountId, userId: null, now: () => new Date(), requestId: randomUUID() };
+      await recordCalendarWrite(ctx, "offline-create", {
+        kind: "calendar_event_create", eventId, calendarId: cal!.id,
+        event: {
+          title: "Offline plan", start: zoned("20261125T180000"), end: zoned("20261125T190000"), notes: null, place: null, callLink: null,
+          busy: true, private: false, repeat: null, invitees: [], alarms: [],
+        },
+      });
+      // What the device held of its new event while it was offline, as its later press names it.
+      const held = (await CALENDAR_BUILDERS.calendar_event(ctx.db, ctx.accountId, [eventId])).get(eventId)!;
+      await recordCalendarWrite(ctx, "offline-change", {
+        kind: "calendar_event_update", eventId, base: held.updatedAt, scope: { kind: "record" }, after: "offline-create",
+        change: { title: "Offline plan, moved" },
+      });
+      const from = b.dav.seen.length;
+      expect((await b.turn()).kind).toBe("synced");
+      expect(b.written(from).map(({ method }) => method)).toEqual(["PUT", "PUT"]);
+      expect(b.written(from).at(-1)?.body).toContain("SUMMARY:Offline plan\\, moved");
+      expect(await b.writes()).toEqual([["offline-create", "applied", null], ["offline-change", "applied", null]]);
+      const after = b.dav.seen.length;
+      expect((await b.turn()).kind).toBe("synced");
+      expect(b.written(after)).toEqual([]);
+    });
+
+    it.each([true, false])("never removes a whole series that a new event made offline became through the device's own change (an audience of none: %s)", async (said) => {
+      const b = await bench({});
+      const proven = { [proofPlaceOf("caldav", `http://127.0.0.1:${b.dav.port}${b.dav.paths.start}`)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
+      const [cal] = await w.db.select({ id: calCalendars.id }).from(calCalendars).where(eq(calCalendars.accountId, b.t.accountId));
+      const eventId = randomUUID();
+      const ctx = { db: dbFor(w.db, b.t.accountId), accountId: b.t.accountId, userId: null, now: () => new Date(), requestId: randomUUID() };
+      await recordCalendarWrite(ctx, "offline-create", {
+        kind: "calendar_event_create", eventId, calendarId: cal!.id,
+        event: {
+          title: "Offline plan", start: zoned("20261123T180000"), end: zoned("20261123T190000"), notes: null, place: null, callLink: null,
+          busy: true, private: false, repeat: null, invitees: [], alarms: [],
+        },
+      });
+      const held = (await CALENDAR_BUILDERS.calendar_event(ctx.db, ctx.accountId, [eventId])).get(eventId)!;
+      const on = { eventId, base: held.updatedAt, scope: { kind: "record" } } as const;
+      await recordCalendarWrite(ctx, "offline-repeat", {
+        kind: "calendar_event_update", ...on, after: "offline-create", change: { repeat: "FREQ=WEEKLY;BYDAY=MO;COUNT=6" },
+      }, { proven });
+      await recordCalendarWrite(ctx, "offline-remove", {
+        kind: "calendar_event_delete", ...on, after: "offline-repeat", ...(said && { audience: { organizer: null, guests: [] } }),
+      });
+      const from = b.dav.seen.length;
+      expect((await b.turn()).kind).toBe("synced");
+      expect(b.written(from).map(({ method }) => method)).toEqual(["PUT", "PUT"]);
+      expect(await b.writes()).toEqual([
+        ["offline-create", "applied", null], ["offline-repeat", "applied", null], ["offline-remove", "refused", "version_stale"],
+      ]);
+    });
+
     it("writes an explicitly selected custom repeat to a CalDAV calendar", async () => {
       const b = await bench({}, undefined, { proven: PROVEN_REPEATS });
       const [cal] = await w.db.select({ id: calCalendars.id }).from(calCalendars).where(eq(calCalendars.accountId, b.t.accountId));

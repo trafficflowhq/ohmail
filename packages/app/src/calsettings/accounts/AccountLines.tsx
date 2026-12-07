@@ -14,7 +14,7 @@ import {
 import { useReport } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import type { CalendarTones } from "../../calendar/tones.js";
-import { calendarCheckDeadline } from "../../calendar/connection-notice.js";
+import { calendarCheckDeadline, connectionName } from "../../calendar/connection-notice.js";
 import { CalendarLine } from "../../calsetup/index.js";
 import { checkNeedsWord } from "../../calendar/check.js";
 import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
@@ -160,7 +160,7 @@ export function AccountLines({
         <RemoveCalendarAccountQuestion
           open={asking}
           anchor={removeAnchor}
-          question={t("accounts.removeAsk", { name: connection.label })}
+          question={t("accounts.removeAsk", { name: connectionName(connection, t) })}
           label={t("accounts.remove")}
           onClose={() => setAsking(false)}
           onConfirm={() => void said(remove(connection.id), "notRemoved")}
@@ -247,7 +247,15 @@ export function RemoveCalendarAccountQuestion({
   onConfirm: () => void;
 }) {
   return (
-    <Menu open={open} onClose={onClose} anchor={anchor} kind="ask" label={question} title={question}>
+    <Menu
+      open={open}
+      onClose={onClose}
+      anchor={anchor}
+      kind="ask"
+      label={question}
+      title={question}
+      avoidReport
+    >
       <MenuItem
         onPress={() => {
           onClose();
@@ -298,6 +306,7 @@ export function CalendarMenu({
       label={calendar.name}
       title={calendar.name}
       fit="whole"
+      avoidReport
       kind={renaming ? "card" : at ? "context" : undefined}
     >
       {renaming ? (

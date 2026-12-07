@@ -25,6 +25,7 @@ export {
 export { CONNECT_FAULT_KEYS, connectFaultKeyOf, type ConnectFaultKey } from "./faults.js";
 export {
   accountsOf,
+  faultToShow,
   newEventsCalendarOf,
   wayOfConnection,
   writableOf,

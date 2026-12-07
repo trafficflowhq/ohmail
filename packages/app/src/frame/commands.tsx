@@ -104,6 +104,8 @@ export interface SearchPosition {
   readonly query: string;
   readonly sort: string;
   readonly top: number;
+  /** The result the cursor stood on. */
+  readonly hit?: string | null;
 }
 
 export interface FrameInner {

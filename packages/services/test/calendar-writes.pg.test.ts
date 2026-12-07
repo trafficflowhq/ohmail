@@ -314,6 +314,66 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(next.answer.write).toMatchObject({ state: "refused", reason: "earlier_refused" });
   });
 
+  const NOBODY = { organizer: null, guests: [] };
+
+  it("keeps the strict version for an offline removal that does not say whom it tells", async () => {
+    const w = await world({ provider: "caldav" });
+    const made = create(w, { title: "Offline plan" });
+    await recordCalendarWrite(ctx(w.accountId), "press-a", made);
+    const [held] = await db.select({ updatedAt: calEvents.updatedAt }).from(calEvents).where(eq(calEvents.id, made.eventId));
+    const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+      kind: "calendar_event_delete", eventId: made.eventId, base: held!.updatedAt.toISOString(), scope: { kind: "record" }, after: "press-a",
+    });
+    expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+  });
+
+  it.each([
+    ["pending", true],
+    ["pending", false],
+    ["applied", true],
+    ["applied", false],
+  ] as const)(
+    "never lets a removal take a newer version the mirror holds of an event a provider served (its own earlier write %s, an audience of none: %s)",
+    async (timing, said) => {
+      const w = await world();
+      await recordCalendarWrite(ctx(w.accountId), "press-a", update(w, { title: "One" }));
+      // Someone else changed the event at the provider; the mirror read it in.
+      const newer = new Date(Date.parse(w.updatedAt) + 60_000);
+      await db.update(calEvents).set({ versionTag: '"v9"', updatedAt: newer }).where(eq(calEvents.id, w.eventId));
+      if (timing === "applied")
+        await db.update(calWrites).set({ state: "applied", updatedAt: newer }).where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "press-a")));
+      const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+        kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" }, after: "press-a",
+        ...(said && { audience: NOBODY }),
+      });
+      expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+    },
+  );
+
+  it.each([true, false])(
+    "still refuses a removal that tells guests on an older copy, behind the device's own write too (with its audience: %s)",
+    async (withAudience) => {
+      const w = await world({ myAnswer: "accepted" });
+      const [{ address: organizer }] = await db.select({ address: mailboxes.address }).from(mailboxes)
+        .where(eq(mailboxes.accountId, w.accountId));
+      const guest = ["guest", "example.test"].join("@");
+      await db.update(calEvents).set({ organizer }).where(eq(calEvents.id, w.eventId));
+      await db.insert(calAttendees).values([
+        { accountId: w.accountId, eventId: w.eventId, address: organizer, role: "required", answer: "accepted" },
+        { accountId: w.accountId, eventId: w.eventId, address: guest, role: "required", answer: "none" },
+      ]);
+      const audience = { organizer, guests: [guest] };
+      await recordCalendarWrite(ctx(w.accountId), "press-a", { ...update(w, { title: "One" }), audience });
+      // Someone else changed the event at the provider since the device read it.
+      await db.update(calEvents).set({ versionTag: '"v9"', updatedAt: new Date(Date.parse(w.updatedAt) + 60_000) }).where(eq(calEvents.id, w.eventId));
+      const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+        kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" }, after: "press-a",
+        ...(withAudience && { audience }),
+      });
+      expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+    },
+  );
+
   it.each([null, "sharer@example.test"])("refuses replacing guests of a shared copy with organizer %s", async (organizer) => {
     const w = await world({ provider: "caldav", access: "writer", organizer });
     const guest = { address: "guest@example.test", name: null, role: "required" as const };

@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   pressAndHear,
   readerZones,
@@ -36,6 +36,14 @@ export function useCreateEvent(
   const request = useRef<symbol | null>(null);
   const committed = useRef(false);
   const [eventId] = useState(() => port.newId());
+  /* What had the focus when the editor was asked for, read as the editor mounts and before its title takes the focus
+     (the draft's own layout effect runs after this one): it gets the focus back when the editor closes. */
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const doc = card.current?.ownerDocument;
+    const active = doc?.activeElement as HTMLElement | null | undefined;
+    opener.current = active && active !== doc?.body ? active : null;
+  }, [card]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const create = async (draft: NewEventDraft, target?: CalendarRecord, replaceWriteId?: string) => {
@@ -106,6 +114,11 @@ export function useCreateEvent(
     if (!request.current) {
       clearNewEventDraft(host.session.scope);
       commands.go(draftHome(route), { history: "dismiss-dialog" });
+      // Opened by its key with nothing focused: the focus goes to New event, where a press would have opened it.
+      const back = opener.current?.isConnected
+        ? opener.current
+        : card.current?.ownerDocument.querySelector<HTMLElement>("[data-new-event] button");
+      back?.focus({ preventScroll: true });
     }
   };
   return { eventId, create, close, request, committed, busy, failure, setFailure };

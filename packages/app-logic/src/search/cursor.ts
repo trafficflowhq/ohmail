@@ -12,14 +12,24 @@ export interface SearchCursor {
   stepTo(i: number): void;
 }
 
+type Held = { asked: string; i: number; id: string | null; resume?: true };
+
 export function useSearchCursor(
   asked: string,
   count: number,
   idAt: (i: number) => string | null,
   openId: string | null = null,
+  /** The hit it stood on when this list was last left: it stands on it again once the hit is listed. */
+  resumeId: string | null = null,
 ): SearchCursor {
-  const [pos, setPos] = useState<{ asked: string; i: number; id: string | null }>({ asked, i: 0, id: null });
-  const held = pos.asked === asked ? pos : { asked, i: 0, id: null };
+  /* `resume`: the hit was held when the list was left; until it is listed again, no other row takes its place. */
+  const [pos, setPos] = useState<Held>(() => ({
+    asked,
+    i: 0,
+    id: resumeId,
+    ...(resumeId !== null && { resume: true as const }),
+  }));
+  const held: Held = pos.asked === asked ? pos : { asked, i: 0, id: null };
   /* THE CURSOR STAYS ON ITS HIT: a hit listed above it later moves the hit's slot, never the cursor. */
   const at = (() => {
     if (count === 0) return -1;
@@ -29,7 +39,9 @@ export function useSearchCursor(
     for (let k = 0; k < count; k++) if (idAt(k) === wanted) return k;
     return i;
   })();
-  const atId = at < 0 ? null : (idAt(at) ?? held.id);
+  // An empty list, still being read, keeps the hit the cursor holds, as a resumed hit not listed yet does.
+  const waiting = held.resume === true && held.id !== null && (at < 0 || idAt(at) !== held.id);
+  const atId = at < 0 || waiting ? held.id : (idAt(at) ?? held.id);
   const atSlot = Math.max(at, 0);
   useEffect(() => {
     if (openId !== null && atId === openId) {
