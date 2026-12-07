@@ -13,6 +13,7 @@ import { CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calCalendars, calConnectio
 import { plainDate, zoned, wall, type ZoneSource } from "@ohmail/cal-core";
 import { Secret, type ChangeItem, type HttpPort, type StoredCredential } from "@ohmail/cal-providers";
 import { makeReader as makeGoogleReader } from "@ohmail/cal-providers/google";
+import { makeReader as makeMicrosoftReader } from "@ohmail/cal-providers/microsoft";
 import { calendarSyncPass, calendarTurnFailed } from "../src/calendar/sync-pass.js";
 import { CalendarKeyRingFault } from "../src/calendar/sign-in.js";
 import { applyChunks, chunksOf, objectGone, objectWrite, plannedMissingObjects, planMissingObjects, type Work } from "../src/calendar/apply.js";
@@ -672,6 +673,99 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
       .orderBy(changeLog.seq);
     expect(matches.map((row) => row.op)).toEqual(["create", "update"]);
   });
+
+  it.each([
+    { status: 502, retryAfter: null, word: "unavailable" },
+    { status: 503, retryAfter: "600", word: "throttled" },
+  ])(
+    "keeps an Outlook calendar active through a temporary Graph $status",
+    async ({ status, retryAfter, word }) => {
+      const t = await seedConnection(w, {
+        provider: "microsoft",
+        credential: { kind: "oauth", provider: "microsoft", refreshToken: new Secret("refresh-fixture") },
+      });
+      const graphBase = "https://graph.example.invalid/v1.0";
+      const now = Date.UTC(2026, 10, 15);
+      const clock = { now: () => now };
+      let outage = false;
+      const http: HttpPort = {
+        async request(url) {
+          const path = new URL(url).pathname;
+          const reading = path.endsWith("/calendarView/delta");
+          const failed = reading && outage;
+          const json = path.endsWith("/token")
+            ? { access_token: "short-fixture", expires_in: 3_600 }
+            : reading
+              ? {
+                  "@odata.deltaLink": `${graphBase}/me/calendars/studio/calendarView/delta?$deltatoken=next`,
+                  value: [
+                    {
+                      id: "workshop",
+                      subject: "Workshop",
+                      type: "singleInstance",
+                      start: {
+                        dateTime: new Date(Date.UTC(2026, 10, 16, 10)).toISOString().slice(0, -1),
+                        timeZone: "UTC",
+                      },
+                      end: {
+                        dateTime: new Date(Date.UTC(2026, 10, 16, 11)).toISOString().slice(0, -1),
+                        timeZone: "UTC",
+                      },
+                    },
+                  ],
+                }
+              : { value: [{ id: "studio", name: "Studio", canEdit: true }] };
+          return {
+            arrived: true,
+            status: failed ? status : 200,
+            header: (name) => (failed && name.toLowerCase() === "retry-after" ? retryAfter : null),
+            location: null,
+            url,
+            hops: 0,
+            body: new TextEncoder().encode(JSON.stringify(failed ? {} : json)),
+          };
+        },
+      };
+      const reader = makeMicrosoftReader({ http, graphBase, clock, zones: ZONES });
+      const deps = depsFor(w, providersOf({ microsoft: { reader, http } }), {
+        clock,
+        oauth: {
+          google: null,
+          microsoft: async () => ({
+            clientId: "calendar-test-client",
+            clientSecret: "fixture-value",
+            defaultTenant: "common",
+            kind: "confidential",
+          }),
+        },
+      });
+      const turn = async () => {
+        await makeDue(t.accountId);
+        return calendarSyncPass(deps, t.due, never);
+      };
+      expect(await turn()).toMatchObject({ kind: "synced" });
+      const events = await eventsOf(w, t.accountId);
+      expect(events).toMatchObject([{ providerId: "workshop", title: "Workshop" }]);
+
+      outage = true;
+      for (const expected of ["active", "active", "failing"]) {
+        expect(await turn()).toMatchObject({ kind: "backed_off", word });
+        expect(await connectionOf(w, t.accountId, t.connectionId)).toMatchObject({
+          status: expected,
+          errorCode: word,
+        });
+        expect(await eventsOf(w, t.accountId)).toEqual(events);
+      }
+
+      outage = false;
+      expect(await turn()).toMatchObject({ kind: "synced" });
+      expect(await connectionOf(w, t.accountId, t.connectionId)).toMatchObject({
+        status: "active",
+        errorCode: null,
+      });
+      expect(await eventsOf(w, t.accountId)).toMatchObject([{ providerId: "workshop", title: "Workshop" }]);
+    },
+  );
 
   it("Microsoft: a whole reading excludes a day its window should show and no page did; a delta reading compares nothing", async () => {
     const seeded = await seedConnection(w, { provider: "microsoft", credential: { kind: "oauth", provider: "microsoft", refreshToken: new Secret(["lasting", "ms", "fixture"].join("-")) } });

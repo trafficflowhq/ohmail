@@ -497,7 +497,7 @@ export type CalendarEventAct =
       calendarId: string;
       event: CalendarEventFields;
       invitationMessageId?: string;
-      /** The rule was selected in the new event editor. */
+      /** The rule was selected for the new event or the continuation of a series. */
       repeatSelected?: true;
     }
   | (CalendarEventBase & {

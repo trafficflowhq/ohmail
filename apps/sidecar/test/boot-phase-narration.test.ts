@@ -4,7 +4,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -202,14 +202,14 @@ describe("the schema upgrade says how far it has got", () => {
     expect(spoken.map((l) => l.detail.migration)).toEqual(owed.map((e) => e.tag));
     for (const line of spoken) expect(typeof line.detail.totalMs).toBe("number");
 
-    // …and under the floor that SHIPS — no option at all, {@link SLOW_MIGRATION_MS} — the same
-    // migrations say nothing, which is the half that keeps the log worth reading: these take
-    // milliseconds each, and nobody waited for any of them.
+    // Freeze elapsed time so the shipping default is exercised at zero milliseconds on every host.
     const quietDir = tempDir();
     await oldInstall(quietDir, OWED);
-    const quiet = await open(quietDir);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 7));
+    const quiet = await open(quietDir).finally(() => clock.mockRestore());
     expect(quiet.lines.filter((l) => l.event === "migration_applied")).toEqual([]);
     expect(quiet.migrations!.applied, "the pass still ran").toBe(owed.length);
+    expect(quiet.migrations!.slowest?.ms).toBe(0);
     expect(SLOW_MIGRATION_MS, "a floor of zero would speak for every migration").toBeGreaterThan(0);
   }, 300_000);
 });

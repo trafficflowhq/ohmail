@@ -1,4 +1,6 @@
-import { DEFAULT_LIMITS, formatRRule, intlZones, parseRRule, readCalendar, storedTimeOf } from "@ohmail/cal-core";
+import { buildEvents } from "../src/calendar/feed.js";
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
+import { DEFAULT_LIMITS, formatRRule, instant, intlZones, parseRRule, readCalendar, storedTimeOf } from "@ohmail/cal-core";
 import { changedTeamsRequest } from "../../cal-core/test/corpus/changed-teams.js";
 import { availabilityOf } from "../src/calendar/availability.js";
 import { randomUUID } from "node:crypto";
@@ -11,7 +13,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { appliedPayloadOf, CALENDAR_WRITE_LIMITS, writePayloadOf } from "@trafficflow/db/calendar";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import type { CalendarEventAct, CalendarEventFields } from "@ohmail/wire";
-import { BENCH_CALDAV_PLACE, endedRule, PROVEN_REPEATS, proofPlaceOf } from "@ohmail/cal-providers";
+import { endedRule, proofPlaceOf } from "@ohmail/cal-providers";
 import {
   CALENDAR_BUILDERS, calendarFeed, checkedAct, cutToFit, dismissCalendarWrite, recordCalendarWrite as record, retryCalendarWrite,
 } from "@trafficflow/services/calendar";
@@ -22,7 +24,7 @@ import { ServiceError, type ServiceContext } from "../src/index.js";
 
 /** A CalDAV account's server in these cases, taken as the one the bench's repeat proof was run at: its row is the bench's. */
 const DAV_URL = "https://dav.example.test/";
-const DAV_PROVEN = { [proofPlaceOf("caldav", DAV_URL)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+const DAV_PROVEN = { [proofPlaceOf("caldav", DAV_URL)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
 /** The door as the routes call it, but for the repeats it takes as proven: the bench's row at the CalDAV server of these cases. */
 const recordCalendarWrite = (c: ServiceContext, key: string, body: unknown) => record(c, key, body, { proven: DAV_PROVEN });
 
@@ -61,7 +63,7 @@ async function world(o: { provider?: string; access?: string; status?: string; o
   await db.insert(calSettings).values({ accountId, enabledAt: new Date() });
   await db.insert(mailboxes).values({ accountId, provider: "imap", address: `mila-${accountId.slice(0, 6)}@example.test`, status: "connected" });
   const [conn] = await db.insert(calConnections).values({
-    accountId, provider: o.provider ?? "google", label: "", status: o.status ?? "active", nextPollAt: new Date(Date.now() + 3_600_000),
+    accountId, provider: o.provider ?? "google", label: "", status: o.status ?? "active", nextPollAt: sql`clock_timestamp() + interval '1 hour'`,
     serverUrl: o.provider === "caldav" ? DAV_URL : null,
   }).returning({ id: calConnections.id });
   const [cal] = await db.insert(calCalendars).values({
@@ -144,6 +146,24 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const made = { ...create(w, { repeat: "FREQ=HOURLY;COUNT=5" }), repeatSelected: true };
     await expect(record(ctx(w.accountId), "hourly", made)).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
     expect(await rowsOf(w.accountId)).toEqual([]);
+  });
+
+  it("rejects a new repeat with a last day that the provider might keep and the calendar omits", async () => {
+    const w = await world({ provider: "caldav" });
+    const c = { ...ctx(w.accountId), now: () => new Date(Date.UTC(2027, 2, 22)) };
+    const rule = parseRRule("FREQ=DAILY")!;
+    const until = (minute: number) => formatRRule({ ...rule, until: instant(Date.UTC(2027, 2, 28, 0, minute)) });
+    const make = (minute: number) => ({
+      ...create(w, {
+        start: { kind: "zoned", value: "20270322" + "T" + "023000", zone: "Europe/Zurich" },
+        end: { kind: "zoned", value: "20270322" + "T" + "033000", zone: "Europe/Zurich" },
+        repeat: until(minute),
+      }),
+      repeatSelected: true,
+    });
+    await expect(record(c, "ambiguous-end", make(30))).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
+    expect(await rowsOf(w.accountId)).toEqual([]);
+    await expect(record(c, "unambiguous-end", make(29))).resolves.toMatchObject({ answer: { write: { state: "pending" } } });
   });
 
   it("refuses an unrepresentable repeat before recording any write", async () => {
@@ -797,21 +817,23 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const series = await weekly(w, { uid: "term", original, startKind: "date", endKind: "date", startZone: null, endZone: null,
       startLocal: "20261116", endLocal: "20261117", startsAt: new Date("2026-11-16T00:00:00Z"), repeatRule: "FREQ=WEEKLY;COUNT=5" });
     const c = ctx(w.accountId);
-    const visible = async () => (await CALENDAR_BUILDERS.calendar_event(c.db, w.accountId, [series.id])).get(series.id)?.personalSeries;
+    const visible = async (proven?: typeof BENCH_PROVEN_REPEATS) =>
+      (await buildEvents(c.db, w.accountId, [series.id], proven)).get(series.id)?.personalSeries;
     expect(await visible()).toBeUndefined();
     await db.update(calConnections).set({ serverUrl: BENCH_CALDAV_PLACE.replace("caldav:", "http://") }).where(eq(calConnections.id, w.connectionId));
-    expect(await visible()).toBe(true);
+    expect(await visible()).toBeUndefined();
+    expect(await visible(BENCH_PROVEN_REPEATS)).toBe(true);
     const at = String(Date.UTC(2026, 10, 30));
     const act = { kind: "calendar_event_update", eventId: series.id, base: series.updatedAt.toISOString(),
       scope: { kind: "following", at, newEventId: randomUUID() }, change: { notes: "New time for firing" }, personalSeries: true };
-    expect((await record(c, "split", act)).answer.write?.state).toBe("pending");
+    expect((await record(c, "split", act, { proven: BENCH_PROVEN_REPEATS })).answer.write?.state).toBe("pending");
     const rows = await rowsOf(w.accountId);
     expect(rows.map((row) => row.payload)).toMatchObject([
       { act, part: { n: 1 } }, { part: { n: 2, from: { eventId: series.id, at, personalSeries: true } } },
     ]);
     await db.update(calEvents).set({ original: original.replace("END:VEVENT", "ATTENDEE:urn:uuid:aa\r\nEND:VEVENT") }).where(eq(calEvents.id, series.id));
-    expect(await visible()).toBeUndefined();
-    expect(await refusal(record(c, "another", act))).toBe("409 calendar_read_only");
+    expect(await visible(BENCH_PROVEN_REPEATS)).toBeUndefined();
+    expect(await refusal(record(c, "another", act, { proven: BENCH_PROVEN_REPEATS }))).toBe("409 calendar_read_only");
     expect(await rowsOf(w.accountId)).toHaveLength(2);
   });
 

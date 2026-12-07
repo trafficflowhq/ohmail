@@ -17,7 +17,7 @@ import type {
 import type { Db } from "../context.js";
 import { CALENDAR_EVENT_MAX_BYTES } from "../sync-page-byte-budget.js";
 import { changedSeriesAudience } from "@trafficflow/db/calendar";
-import { proofPlaceOf, PROVEN_REPEATS, repeatDeleteScopes, repeatShapesForDraft, type RepeatShape } from "@ohmail/cal-providers/repeat-shapes";
+import { proofPlaceOf, PROVEN_REPEATS, repeatDeleteScopes, repeatShapesForDraft, type ProvenRepeats, type RepeatShape } from "@ohmail/cal-providers/repeat-shapes";
 import { eventTimeOf, parseRRule } from "@ohmail/cal-core";
 import { intlZones } from "@ohmail/cal-core/time/zones";
 import { personalSeriesOf, cloudDeleteMembers, seriesDeleteMembers, storedObjectFacts } from "@ohmail/cal-providers/series";
@@ -61,10 +61,10 @@ const PERSONAL_SERIES_SHAPES: readonly RepeatShape[] = [
   "daily/never", "daily/until", "daily/count", "weekly/never", "weekly/until", "weekly/count",
 ];
 
-function canEditPersonalSeries(provider: string, serverUrl: string | null): boolean {
+function canEditPersonalSeries(provider: string, serverUrl: string | null, proofs: ProvenRepeats): boolean {
   if (provider !== "caldav") return false;
   const place = proofPlaceOf(provider, serverUrl);
-  const proven = place && PROVEN_REPEATS[place];
+  const proven = place && proofs[place];
   return !!proven && PERSONAL_SERIES_SHAPES.every((shape) => proven.includes(shape));
 }
 
@@ -192,7 +192,7 @@ export function hideIdentityOf(
   return attendee === null ? null : { attendee, organizer };
 }
 
-async function buildEvents(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarEventRecord>> {
+export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS): Promise<Map<string, CalendarEventRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     access: calCalendars.access, provider: calConnections.provider, versionTag: calEvents.versionTag, principal: calConnections.principal, organizerAddresses: calConnections.organizerAddresses, partial: calEvents.partial, availabilityKey: calCalendars.availabilityKey, id: calEvents.id, calendarId: calEvents.calendarId, uid: calEvents.uid, recurrenceId: calEvents.recurrenceId,
@@ -224,7 +224,7 @@ async function buildEvents(db: Db, accountId: string, ids: readonly string[]): P
     .innerJoin(calConnections, and(eq(calCalendars.connectionId, calConnections.id), eq(calConnections.accountId, accountId)))
     .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, candidates)));
   const editable = new Set(sources.filter((r) =>
-    !r.partial && canEditPersonalSeries(r.provider, r.serverUrl) && personalSeriesOf(r.original)).map((r) => r.id));
+    !r.partial && canEditPersonalSeries(r.provider, r.serverUrl, proven) && personalSeriesOf(r.original)).map((r) => r.id));
   const organized = new Set(sources.filter((r) =>
     ((r.provider === "caldav" && !r.partial) || r.provider === "google" || r.provider === "microsoft") &&
     r.organizer?.trim() && r.organizer.trim().toLowerCase() === r.principal?.trim().toLowerCase().replace(/^mailto:/, ""),
@@ -295,7 +295,7 @@ async function buildEvents(db: Db, accountId: string, ids: readonly string[]): P
     const first = eventTimeOf(start);
     const rule = rules.length === 1 && !added.length ? parseRRule(rules[0]!) : null;
     const deleteScopes = source && rule && first
-      ? repeatDeleteScopes(source.place, rule, first, ZONES, Date.now()).filter((scope) => !changedDays || scope === "record") : [];
+      ? repeatDeleteScopes(source.place, rule, first, ZONES, Date.now(), proven).filter((scope) => !changedDays || scope === "record") : [];
     const guests = invitees.get(r.id) ?? [];
     const text = textById.get(r.id);
     const projected = text == null

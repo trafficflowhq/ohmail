@@ -27,7 +27,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import { formatRRule, parseRRule } from "@ohmail/cal-core/recur/rrule";
 import { intlZones, platformZoneName } from "@ohmail/cal-core/time/zones";
 import { draftRepeatSupported, invitedRepeatSupported, PROVEN_REPEATS, proofPlaceOf, seriesEditShape, seriesProven, type ProofPlace, type ProvenRepeats } from "@ohmail/cal-providers/repeat-shapes";
-import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, wholeSingleEvent } from "@ohmail/cal-providers/series";
+import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, untilSkipped, wholeSingleEvent } from "@ohmail/cal-providers/series";
 import type {
   CalendarEventAct, CalendarEventFields, CalendarEventRecord, CalendarTime, CalendarWriteAnswer, CalendarWriteFault,
   CalendarWriteReceipt, InvitationAnswer,
@@ -300,13 +300,14 @@ const shapesOf = (cal: HeldCalendar, o: { readonly now: number; readonly proven:
   ({ place: proofPlaceOf(cal.provider as "google" | "caldav" | "microsoft" | "ics", cal.serverUrl), now: o.now, proven: o.proven });
 
 /** A series that is no shape proven where the calendar's connection is: refused here as the drain refuses it (`repeat_unsupported`). */
-function assertProven(d: DoorShapes, rule: import("@ohmail/cal-core").RRule | null, start: import("@ohmail/cal-core").EventTime | null, mode: boolean | "draft" | "invited" = false): void {
+function assertProven(d: DoorShapes, rule: import("@ohmail/cal-core").RRule | null, start: import("@ohmail/cal-core").EventTime | null, mode: boolean | "draft" | "invited" = false, newRepeat = false): void {
   if (rule === null) return;
   if (start === null || !(mode === "draft"
     ? draftRepeatSupported(d.place, rule, start, ZONES, d.now)
     : mode === "invited" ? invitedRepeatSupported(d.place, rule, start, ZONES, d.now)
     : mode ? seriesEditShape(d.place, rule, start, ZONES, d.now)
-    : seriesProven(d.place, rule, start, ZONES, d.now, d.proven))) {
+    : seriesProven(d.place, rule, start, ZONES, d.now, d.proven)) ||
+    (newRepeat && untilSkipped({ first: start, firstEnd: start, rule }, ZONES))) {
     throw new ServiceError("validation_failed", 400, "this calendar cannot keep this repeat rule", { reason: "repeat_unsupported" });
   }
 }
@@ -475,7 +476,7 @@ async function recordCreate(
     throw readOnly("the invitation is no longer available to add");
   // A new series in a shape proven where the calendar is, from a start its rule names: the drain sends no other.
   // An accepted invitation's series is held to the shapes the editor writes, like a rule a person selected.
-  assertProven(shapesOf(cal, o), act.event.repeat === null ? null : parseRRule(act.event.repeat), eventTimeOf(storedTime(act.event.start)), act.repeatSelected ? "draft" : act.invitationMessageId ? "invited" : false);
+  assertProven(shapesOf(cal, o), act.event.repeat === null ? null : parseRRule(act.event.repeat), eventTimeOf(storedTime(act.event.start)), act.repeatSelected ? "draft" : act.invitationMessageId ? "invited" : false, true);
   await assertRoom(tx, accountId, null);
   const made = await insertRow(tx, {
     accountId, calendarId: cal.id, eventId: act.eventId, op: "create", payload: writePayloadOf(act, null, null),
@@ -907,7 +908,7 @@ async function recordOnEvent(
   if (act.kind === "calendar_event_update" && act.scope.kind === "record") {
     const c = act.change;
     const after = c.repeat !== undefined ? (c.repeat === null ? null : parseRRule(c.repeat)) : moved !== undefined ? parseRRule(moved) : rule;
-    assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit);
+    assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit, c.repeat !== undefined);
   }
   if (act.kind === "calendar_event_delete" && rule !== null && first !== null &&
     !repeatDeleteScopes(d.place, rule, first, ZONES, d.now, d.proven).includes(act.scope.kind)) {
@@ -1205,10 +1206,14 @@ async function recordFollowing(
     const alarms = await tx.select({ m: calAlarms.minutesBefore }).from(calAlarms).where(and(eq(calAlarms.accountId, accountId), eq(calAlarms.eventId, event.id)));
     const carried = followingFields(event, at, act.change, [...new Set(alarms.map((a) => a.m))].sort((x, y) => x - y));
     const fields = carried === null ? null : { ...carried, invitees };
-    const create = fields === null ? null : parseCalendarAct({ kind: "calendar_event_create", eventId: act.scope.newEventId, calendarId: cal.id, event: fields });
+    const newRepeat = act.change.repeat != null;
+    const create = fields === null ? null : parseCalendarAct({
+      kind: "calendar_event_create", eventId: act.scope.newEventId, calendarId: cal.id, event: fields,
+      ...(newRepeat && { repeatSelected: true }),
+    });
     if (fields === null || create === null || create.kind !== "calendar_event_create") throw invalid("the days from that day on cannot be carried as a series of their own");
-    // The new series in a shape proven where the calendar is, from its own start: the drain asks it before the series' end goes.
-    assertProven(d, fields.repeat === null ? null : parseRRule(fields.repeat), eventTimeOf(storedTime(fields.start)), editing);
+    // The drain also checks the replacement repeat before writing either part.
+    assertProven(d, fields.repeat === null ? null : parseRRule(fields.repeat), eventTimeOf(storedTime(fields.start)), editing, newRepeat);
     // The new series is made from the series' own component: of the act's fields, only the ones the person named are written anew.
     const named = CONTINUED_FIELDS.filter((f) => act.change[f] !== undefined);
     made = { act: checkedAct(create) as Extract<CalendarEventAct, { kind: "calendar_event_create" }>, fields, named };

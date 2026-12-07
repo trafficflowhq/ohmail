@@ -4,12 +4,13 @@
  * once per attempt under a name made from its row, settles in one transaction, and keeps the
  * queue's order, bounds and words. A real provider is never asked here.
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
 import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
-  BENCH_CALDAV_PLACE, PROVEN_REPEATS, proofPlaceOf, type CalendarProvider, type Connection, type ProvenRepeats, type WriteAnswer,
+  proofPlaceOf, type CalendarProvider, type Connection, type ProvenRepeats, type WriteAnswer,
 } from "@ohmail/cal-providers";
 import { makeReader, makeWriter } from "@ohmail/cal-providers/microsoft";
 import { calAttendees, calCalendars, calConnections, calEvents, calSettings, calWrites, mailboxes } from "@trafficflow/db";
@@ -86,6 +87,18 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
   }).from(calWrites).where(eq(calWrites.accountId, a.accountId)).orderBy(asc(calWrites.createdAt), asc(calWrites.idempotencyKey));
   const events = (a: Account) => w.db.select({ id: calEvents.id, providerId: calEvents.providerId, title: calEvents.title, versionTag: calEvents.versionTag })
     .from(calEvents).where(eq(calEvents.accountId, a.accountId)).orderBy(asc(calEvents.title));
+  const dbNow = async (): Promise<number> => {
+    const [row] = await w.db.execute<{ ms: number }>(
+      sql`select floor(extract(epoch from clock_timestamp()) * 1000)::double precision as ms`,
+    );
+    return row!.ms;
+  };
+  const dbClock = async () => {
+    const ms = await dbNow();
+    const started = performance.now();
+    return { now: () => ms + Math.floor(performance.now() - started) };
+  };
+
   /** Make an owed write due now: its wait, or its claim's lease, is over. */
   const dueNow = (a: Pick<Account, "accountId">) => w.db.update(calWrites).set({ nextAttemptAt: sql`now() - interval '1 second'` }).where(and(eq(calWrites.accountId, a.accountId), eq(calWrites.state, "pending")));
 
@@ -95,8 +108,9 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
    */
   async function davAccount(reader: ReturnType<typeof scriptedReader>, writer: ReturnType<typeof scriptedWriter>) {
     const t = await seedConnection(w, { provider: "caldav", credential: { kind: "basic", user: "mila", password: new Secret(`pw-${randomUUID().slice(0, 8)}`) }, serverUrl: "http://127.0.0.1:1/dav/" });
-    const drain = calendarWriteDrain({ clock: { now: () => Date.now() }, zones: ZONES, log: capturedLog().log });
-    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: { request: async () => ({ arrived: false as const, reason: "unknown" as const }) } } }), { drainWrites: drain });
+    const clock = await dbClock();
+    const drain = calendarWriteDrain({ clock, zones: ZONES, log: capturedLog().log });
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: { request: async () => ({ arrived: false as const, reason: "unknown" as const }) } } }), { drainWrites: drain, clock });
     const due = async () => {
       await w.db.update(calCalendars).set({ nextPollAt: null }).where(eq(calCalendars.accountId, t.accountId));
       await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.accountId, t.accountId));
@@ -105,7 +119,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       .from(calEvents).where(and(eq(calEvents.accountId, t.accountId), eq(calEvents.providerId, providerId))))[0]!;
     const writes = () => w.db.select({ key: calWrites.idempotencyKey, state: calWrites.state, refusal: calWrites.refusal })
       .from(calWrites).where(eq(calWrites.accountId, t.accountId)).orderBy(asc(calWrites.createdAt));
-    return { ...t, due, stored, writes, turn: () => calendarSyncPass(deps, t.due, never) };
+    return { ...t, due, stored, writes, clock, turn: () => calendarSyncPass(deps, t.due, never) };
   }
   const retitle = (e: { id: string; updatedAt: Date }, title: string) =>
     ({ kind: "calendar_event_update", eventId: e.id, base: e.updatedAt.toISOString(), scope: { kind: "record" }, change: { title } });
@@ -520,10 +534,11 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
           hops: 0, body: new TextEncoder().encode(JSON.stringify(body)), url };
       },
     };
-    const clock = { now: () => Date.now() };
+    const clock = await dbClock();
     const graph = { http, graphBase: "https://graph.example.invalid/v1.0", zones: ZONES, clock };
     const makeDeps = () => depsFor(w, providersOf({ microsoft: { reader: makeReader(graph), writer: makeWriter(graph), http } }), {
       oauth: { google: null, microsoft: async () => ({ clientId: "fixture", clientSecret: "fixture-value", defaultTenant: "common", kind: "confidential" }) },
+      clock,
       drainWrites: calendarWriteDrain({ clock, zones: ZONES, log: capturedLog().log }),
       ...(noticeCoverage === undefined ? {} : { noticeCoverage }),
     });
@@ -549,19 +564,20 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     const writes = () => w.db.select({ state: calWrites.state, reason: calWrites.refusal }).from(calWrites).where(eq(calWrites.accountId, seeded.accountId)).orderBy(asc(calWrites.createdAt));
     const due = () => dueNow(seeded);
     const restart = () => { deps = makeDeps(); };
-    return { seeded, response, posts, read, turn, queue, writes, due, restart };
+    return { seeded, response, posts, read, turn, queue, writes, due, restart, clock };
   }
 
   it("keeps Outlook reply confirmation on the ordinary fallback schedule when a notice is missed", async () => {
-    const { seeded, response, posts, turn, queue, writes } = await quarterlyWorld(async ({ calendars }) =>
-      new Map(calendars.map(({ id }) => [id, Date.now() + 86_400_000])),
-    );
+    const { seeded, response, posts, turn, queue, writes, clock } = await quarterlyWorld(async ({ calendars }) => {
+      const nextDay = await dbNow() + 86_400_000;
+      return new Map(calendars.map(({ id }) => [id, nextDay]));
+    });
     const calendarOf = async () => (await w.db.select({ next: calCalendars.nextPollAt, token: calCalendars.syncToken })
       .from(calCalendars).where(eq(calCalendars.accountId, seeded.accountId)))[0]!;
     await turn();
-    expect((await calendarOf()).next!.getTime() - Date.now()).toBeGreaterThan(55 * 60_000);
+    expect((await calendarOf()).next!.getTime() - clock.now()).toBeGreaterThan(55 * 60_000);
     await queue("accepted");
-    const postedAt = Date.now();
+    const postedAt = clock.now();
     await turn();
     expect(await writes()).toEqual([{ state: "pending", reason: null }]);
     expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
@@ -992,14 +1008,14 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
   });
 
   it("keeps the synchronized Outlook cursor when reply verification is throttled and waits before its next poll", async () => {
-    const { seeded, queue, response, turn, writes, posts } = await quarterlyWorld();
+    const { seeded, queue, response, turn, writes, posts, clock } = await quarterlyWorld();
     await turn();
     await queue("accepted");
     response.send = async () => "timeout";
     await turn();
     response.next = "after-throttled-reply-check";
     response.pointRetryAfter = 1_800;
-    const started = Date.now();
+    const started = clock.now();
     await turn();
     const [calendar] = await w.db.select({ cursor: calCalendars.syncToken }).from(calCalendars)
       .where(eq(calCalendars.accountId, seeded.accountId));
@@ -1835,7 +1851,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       return { ok: false, reason: "unavailable", retryAfterMs: null };
     } }, { word });
     expect((await rows(a)).at(-1)).toMatchObject({ key: "both", state: "pending", payload: { exception: { masterReceipt: receipt } } });
-    await w.db.update(calEvents).set({ versionTag: receipt.version, updatedAt: new Date() }).where(eq(calEvents.id, a.eventId));
+    await w.db.update(calEvents).set({ versionTag: receipt.version, updatedAt: sql`clock_timestamp()` }).where(eq(calEvents.id, a.eventId));
     // An explicit Retry resets the attempt counter while keeping the acknowledged receipt.
     await w.db.update(calWrites).set({ attempts: 0, nextAttemptAt: null }).where(eq(calWrites.id, pressed.id));
     const held: unknown[] = [];
@@ -1951,7 +1967,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       if (n === 1) return { ok: true, written: true, items: [upsert("evt-1", '"v2"', read.calendar.events[0]!, updated)] };
       return call.target?.version !== '"v2"' ? { ok: false, reason: "version_stale", retryAfterMs: null } : "default";
     } });
-    await run(a, writer, { word: "caldav" });
+    await run(a, writer, { word: "caldav", proven: BENCH_PROVEN_REPEATS });
     expect((await rows(a)).map((row) => [row.state, row.base, row.refusal])).toEqual([
       ["applied", '"v1"', null], ["refused", '"v1"', "version_stale"],
     ]);
@@ -2077,15 +2093,17 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     await press(a.accountId, "press-1", update(a, "One"));
     const busy: WriteAnswer = { ok: false, reason: "throttled", retryAfterMs: 300_000 };
     const writer = scriptedWriter("google", { answer: () => busy });
-    const first = await run(a, writer);
-    expect(first.nextAttemptAt!.getTime()).toBeGreaterThan(Date.now() + 290_000);
+    const clock = await dbClock();
+    const began = clock.now();
+    const first = await run(a, writer, { clock: clock.now });
+    expect(first.nextAttemptAt!.getTime()).toBeGreaterThan(began + 290_000);
     // A write recorded meanwhile waits behind it: nothing of the connection is sent before the wish has passed.
     await press(a.accountId, "press-new", create(a));
-    await run(a, writer);
+    await run(a, writer, { clock: clock.now });
     expect(writer.calls.length).toBe(1);
     for (let i = 1; i < WRITE_MAX_ATTEMPTS; i++) {
       await dueNow(a);
-      await run(a, writer);
+      await run(a, writer, { clock: clock.now });
     }
     expect(writer.calls.length).toBe(WRITE_MAX_ATTEMPTS);
     expect((await rows(a)).map((r) => [r.key, r.state, r.refusal])).toEqual([["press-1", "refused", "throttled"], ["press-new", "pending", null]]);
@@ -2099,7 +2117,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     await recordWrite(w, { accountId: t.accountId, key: "press-1", act: retitle(await t.stored("/cal/1.ics"), "Mine") });
     await t.due();
     const asked = { reads: reader.calls.length, lists: reader.lists };
-    const began = Date.now();
+    const began = t.clock.now();
     expect(await t.turn()).toMatchObject({ kind: "backed_off", word: "throttled" });
     expect([writer.calls.length, reader.calls.length - asked.reads, reader.lists - asked.lists]).toEqual([1, 0, 0]);
     const held = await connectionOf(w, t.accountId, t.connectionId);
@@ -2280,7 +2298,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     await w.db.update(calWrites).set({ state: "pending", refusal: null, attempts: 0, nextAttemptAt: null }).where(eq(calWrites.accountId, dav.accountId));
     // This account's server taken as the bench's own, where the proof was run: its row is the bench's.
     const writer = scriptedWriter("caldav");
-    await run(dav, writer, { word: "caldav", proven: { [proofPlaceOf("caldav", DAV_URL)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! } });
+    await run(dav, writer, { word: "caldav", proven: { [proofPlaceOf("caldav", DAV_URL)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] } });
     expect(writer.calls.map((c) => [c.kind, c.draft?.summary, c.draft?.rule === null ? null : "a rule"])).toEqual([["create", "weekly on its Monday", "a rule"]]);
     expect(Object.fromEntries((await rows(dav)).map((r) => [r.key, [r.state, r.refusal]]))).toEqual({
       "weekly on its Monday": ["applied", null],

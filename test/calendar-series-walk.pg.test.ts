@@ -119,6 +119,7 @@
  * or beside a removal still owed; two workers draining at once; more than three presses in one order. The lane's
  * notes hold every act the door takes against these letters, one by one (`ALPHABET.md`).
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../packages/cal-providers/test/support/bench-proven-repeats.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -126,7 +127,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEFAULT_LIMITS, expandSeries, fold, intlZones, momentOrUtc, readCalendar, seriesOf, vtimezoneFrom, writeComponent, zonesOf,
 } from "@ohmail/cal-core";
-import { BENCH_CALDAV_PLACE, PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, type CalendarProvider, type CalendarWriter } from "@ohmail/cal-providers";
+import { makeCalendarProviders, proofPlaceOf, type CalendarProvider, type CalendarWriter } from "@ohmail/cal-providers";
+import type { CalendarEventAct, CalendarEventFields } from "@ohmail/wire";
+import { CalendarActKeys } from "../packages/client-engine/src/calendar-acts.js";
 import type { HostResolver } from "@trafficflow/core/net";
 import { calCalendars, calConnections, calEvents, calWrites } from "@trafficflow/db";
 import { ServiceError, dbFor, type Db as ServicesDb, type ServiceContext } from "@trafficflow/services";
@@ -270,6 +273,8 @@ interface Seen {
   readonly members: ReadonlyMap<string, { readonly ics: string; readonly etag: string }>;
   readonly connection: string;
 }
+const SECOND_DEVICE_KEY = "q";
+
 type Bench = Awaited<ReturnType<typeof benchOf>>;
 
 function isLegacySplit(body: unknown): boolean {
@@ -280,7 +285,7 @@ function isLegacySplit(body: unknown): boolean {
 async function benchOf(w: World, world: WorldName) {
   const place = PLACES[world];
   const dav = await startCalDavStandIn({ autoSchedule: false });
-  const held = dav.addCalendar("studio", { name: "Studio" }) as unknown as { members: Map<string, { ics: string; etag: string }> };
+  const held = dav.addCalendar("studio", { name: "Studio", owner: dav.paths.principal }) as unknown as { members: Map<string, { ics: string; etag: string }> };
   dav.put("studio", "s.ics", place.text, '"s.ics-1"');
   const serverUrl = `http://127.0.0.1:${dav.port}${dav.paths.start}`;
   const t = await seedConnection(w, {
@@ -375,7 +380,7 @@ async function benchOf(w: World, world: WorldName) {
     },
   };
   const provider: CalendarProvider = { ...real, writer };
-  const proven = { [proofPlaceOf("caldav", serverUrl)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+  const proven = { [proofPlaceOf("caldav", serverUrl)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
   const drain = calendarWriteDrain({ clock: { now: () => Date.now() }, zones: ZONES, log: capturedLog().log, proven });
   const withDrain = depsFor(w, providersOf({ caldav: provider }), { drainWrites: drain });
   const due = async (): Promise<void> => {
@@ -392,6 +397,10 @@ async function benchOf(w: World, world: WorldName) {
   };
   const idOf = async (key: string): Promise<string | null> =>
     (await w.db.select({ id: calWrites.id }).from(calWrites).where(and(eq(calWrites.accountId, t.accountId), eq(calWrites.idempotencyKey, key))))[0]?.id ?? null;
+  const device = new CalendarActKeys();
+  const secondDevice = new CalendarActKeys();
+  const sentActs = new Map<string, CalendarEventAct>();
+  const fingerprints = new Map<string, string>();
   let sentFrom = dav.seen.length;
   return {
     world, place, dav,
@@ -415,9 +424,13 @@ async function benchOf(w: World, world: WorldName) {
     /** What the bench saw of the writer's calls so far. */
     calls: (): Calls => calls,
     /** A press as the door takes it: its receipt's state and word, or the door's refusal. */
-    door: async (key: string, act: unknown): Promise<string> => {
+    door: async (key: string, act: CalendarEventAct): Promise<string> => {
+      const keys = key === SECOND_DEVICE_KEY ? secondDevice : device;
       try {
-        const done = await recordCalendarWrite(ctx(), key, act, { proven });
+        // Resending an act under the same key sends the same body, as the device outbox does.
+        const stamped = sentActs.get(key) ?? keys.stamp(act, key);
+        sentActs.set(key, stamped);
+        const done = await recordCalendarWrite(ctx(), key, stamped, { proven });
         // Preserve the queue format the legacy recovery journeys exercise.
         if (done.seq !== null && isLegacySplit(act)) {
           await w.db.update(calWrites).set({ payload: sql`${calWrites.payload} #- '{part,from,confirmed}'` })
@@ -425,6 +438,7 @@ async function benchOf(w: World, world: WorldName) {
         }
         return `${done.answer.write?.state}${done.answer.write?.reason == null ? "" : ` ${done.answer.write.reason}`}`;
       } catch (err) {
+        keys.forget(act.eventId, key);
         return refusalOf(err);
       }
     },
@@ -463,6 +477,12 @@ async function benchOf(w: World, world: WorldName) {
         keptPast7d: sql<boolean>`${calWrites.updatedAt} < now() - interval '7 days'`,
       }).from(calWrites).where(eq(calWrites.accountId, t.accountId))
         .orderBy(asc(calWrites.createdAt), asc(sql`coalesce((${calWrites.payload}->'part'->>'n')::int, 1)`), asc(calWrites.idempotencyKey));
+      for (const row of rows) {
+        const fingerprint = (row.payload as { fingerprint?: string } | null)?.fingerprint;
+        const first = fingerprints.get(row.id);
+        if (first !== undefined) expect(fingerprint).toBe(first);
+        else if (fingerprint !== undefined) fingerprints.set(row.id, fingerprint);
+      }
       const events = await w.db.select({
         id: calEvents.id, providerId: calEvents.providerId, versionTag: calEvents.versionTag, repeatRule: calEvents.repeatRule, original: calEvents.original,
         updatedAt: calEvents.updatedAt, recurrenceId: calEvents.recurrenceId,
@@ -489,7 +509,7 @@ interface Act {
   readonly key: string;
   readonly kind: "split" | "cancel" | "let-go" | "delete" | "repeat" | "title";
   /** The act as the door was handed it: pressed again under its key, it is this very act. */
-  readonly body: unknown;
+  readonly body: CalendarEventAct;
   /** The days it names: the day cancelled, or the day pressed and the days after it; of the whole series deleted, the days its record showed (`named`). */
   readonly days: readonly string[];
   /** The door took it (`pending`); one the door recorded refused was never the person's standing wish. */
@@ -612,8 +632,13 @@ function signature(m: Mind, seen: Seen): string {
   };
   const tag = (v: string | null): string => (v === null ? "none" : tagOf.has(v) ? `at:${tagOf.get(v) === "s.ics" || tagOf.get(v) === "theirs.ics" ? tagOf.get(v) : "new"}` : "old");
   const kept = (r: WriteRow): string => {
-    const p = r.payload as { act?: { kind?: string; scope?: { kind?: string; at?: string } }; after?: string | null; part?: { n?: number } | null; ended?: string } | null;
-    if (r.state === "applied") return JSON.stringify(p);
+    const p = r.payload as { act?: { kind?: string; scope?: { kind?: string; at?: string } }; after?: string | null; part?: { n?: number } | null; ended?: string; fingerprint?: string } | null;
+    if (r.state === "applied") {
+      if (!p?.fingerprint) return JSON.stringify(p);
+      // Fingerprints include each run's event IDs. Within a run they are checked on every read.
+      const { fingerprint, ...payload } = p;
+      return JSON.stringify({ ...payload, fingerprint: /^v1:[a-f0-9]{64}$/.test(fingerprint) ? "recorded" : fingerprint });
+    }
     return `${p?.act?.kind}/${p?.act?.scope?.kind ?? "-"}/${p?.act?.scope?.at ?? "-"}/${p?.part?.n ?? "-"}/${p?.after == null ? "-" : keyOf.get(p.after) ?? "gone"}`;
   };
   return JSON.stringify({
@@ -659,7 +684,7 @@ const runsOut = (m: Mind, seen: Seen): boolean => {
 };
 
 /** A press at the door, and what the person's intent keeps of it. */
-async function pressed(b: Bench, m: Mind, id: string, key: string, kind: Act["kind"], days: readonly string[], body: unknown): Promise<string> {
+async function pressed(b: Bench, m: Mind, id: string, key: string, kind: Act["kind"], days: readonly string[], body: CalendarEventAct): Promise<string> {
   const said = await b.door(key, body);
   // A press the door did not record (400, 409) is no press at all.
   if (/^\d/.test(said)) return said;
@@ -669,7 +694,7 @@ async function pressed(b: Bench, m: Mind, id: string, key: string, kind: Act["ki
   return said;
 }
 
-const split = (row: { readonly id: string; readonly updatedAt: Date }, at: string, change: Record<string, unknown>) =>
+const split = (row: { readonly id: string; readonly updatedAt: Date }, at: string, change: Partial<CalendarEventFields>): CalendarEventAct =>
   ({ kind: "calendar_event_update", ...on(row), scope: { kind: "following", at, newEventId: randomUUID() }, change });
 
 function pressLetters(): Letter[] {
@@ -691,7 +716,7 @@ function pressLetters(): Letter[] {
       says: "another device: the same day pressed there, on the copy the first press was made on (a new place)",
       applies: (m) => m.used.has("press") && once("press-2nd-device")(m),
       run: (b, m) => {
-        return pressed(b, m, "press-2nd-device", "q", "split", from(m, b.place.day(14)), split(m.first, b.place.key(14), { place: "Studio 3" }));
+        return pressed(b, m, "press-2nd-device", SECOND_DEVICE_KEY, "split", from(m, b.place.day(14)), split(m.first, b.place.key(14), { place: "Studio 3" }));
       },
     },
     {
@@ -1361,6 +1386,23 @@ describe.skipIf(!AVAILABLE)("the walk: every order of what can happen around a p
     console.log(line);
     evidence(name.replace(/[^a-z0-9]+/gi, "-"), { line, seed: SEED, share: SHARE, tally: { ...t, findings: undefined }, findings: t.findings });
   };
+
+  it("records the link between two presses from the same device", async () => {
+    const walked = await walkOrder(w, "clock", ["retitle-series", "repeat-series"]);
+    try {
+      const first = walked.seen.rows.find((row) => row.key === "t");
+      const follower = walked.seen.rows.find((row) => row.key === "u");
+      expect(first).toBeDefined();
+      expect(follower?.payload).toMatchObject({ after: first?.id });
+      expect(await walked.b.turn(null)).toMatchObject({ kind: "synced" });
+      expect((await walked.b.seen()).rows.map(({ key, state }) => [key, state])).toEqual([
+        ["t", "applied"],
+        ["u", "applied"],
+      ]);
+    } finally {
+      await walked.b.close();
+    }
+  });
 
   if (ENV.OHCAL_WALK_ORDER !== undefined) {
     it("walks the one order asked for, and prints it", async () => {
