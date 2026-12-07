@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { CalendarConnectionRecord, CalendarRecord, CalendarSettingsWire } from "@ohmail/wire";
-import { ACCOUNT, ISO, MAILBOX, calendarSnapshot, closeMailPage, inboxPage, mountMailPage, prepareMailPage, scopedSyncResponse, tick } from "./fixtures/mounted-mail-page";
+import { ACCOUNT, ISO, MAILBOX, act, calendarSnapshot, closeMailPage, inboxPage, mountMailPage, prepareMailPage, scopedSyncResponse, tick } from "./fixtures/mounted-mail-page";
 import { json } from "./account/account-harness";
 
 const calendarSettings: CalendarSettingsWire = {
@@ -18,6 +18,12 @@ const build = vi.hoisted(() => ({ selfHost: false }));
 vi.mock("../app/hello", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../app/hello")>();
   return { ...actual, get SELF_HOST_BUILD() { return build.selfHost; } };
+});
+
+// Prepare the editor before timing the calendar interaction.
+beforeAll(async () => {
+  const { prepareWriting } = await import("@ohmail/app/mail");
+  await prepareWriting();
 });
 
 afterEach(() => {
@@ -72,6 +78,8 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
     .getByRole("button", { name: "Connect a calendar" }));
   await tick(0);
   expect(location.hash).toBe("#/cal/calendars/calaccounts");
+  await act(() => vi.dynamicImportSettled());
+  await tick(0);
   const useCalendar = screen.getByRole("switch", { name: "Use ohcal" });
   expect(useCalendar.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(useCalendar);
