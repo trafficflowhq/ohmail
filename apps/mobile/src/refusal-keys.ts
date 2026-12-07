@@ -77,7 +77,7 @@ export const REFUSAL_KEYS = [
   "tagUntagged", "toastAside", "toastDeleteQueued", "toastDeleteQueuedUnknown", "toastDeleted", "toastMoveAlready",
   "toastMoveQueued", "toastMoveQueuedUnknown", "toastMoveQueuedWithRule", "toastMoveQueuedWithRuleUnknown",
   "toastMoved", "toastMovingToTrash", "toastQueued", "toastQueuedRuleUndone", "toastQueuedRuleUndoneUnknown", "toastRead",
-  "toastReadPartial", "toastResurface", "toastResurfaceCleared", "toastResurfaceDone", "toastResurfaceNow",
+  "toastReadPartial", "toastResurface", "toastResurfaceCleared", "toastResurfaceDone", "toastResurfaceDoneTop", "toastResurfaceNow",
   "toastRoutingUndone", "toastRuledFuture", "toastRuledMoved", "toastSentAndDone", "toastUndone", "toastUnparked",
   "toastUnqueued", "toastUnread", "trashTitle", "trashToastRestoreFailed", "trashToastRestoreGone",
   "trashToastRestored", "trashToastRestoring", "trashUnavailable", "undoReplaced", "undoReplacedLetterBack",

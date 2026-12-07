@@ -163,7 +163,7 @@ function pressResurface(cx: VerbContext, m: EngineMessage): void {
 
 /**
  * THE DELIBERATE RELEASE: "Done" on a resurfaced or scheduled message. For a pinned message it is one mutation: a
- * deliberate read spends the pin in the same act, and the row files back at its arrival slot. For a scheduled
+ * deliberate read spends the pin in the same act and places the row at the top of Earlier (2026-12-07). For a scheduled
  * message the booking is cleared FIRST, then the same deliberate read files it. THE SENTENCE FOLLOWS THE ANSWER: a
  * refused clear means the schedule is intact, so the read that would file the row is never sent.
  */
@@ -189,9 +189,15 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
       !(await cx.press.mutateAndReport({ kind: "triage_set", messageId: m.id, state: "none" }, null))
     )
       return;
-    /* WHERE IT WENT, named: Earlier is one chronology, so a ten-day-old row files ten days down. */
+    /* WHERE IT WENT, named. A resurfaced letter is placed by the moment it was done: the top of
+       Earlier. A booked one never came back, and files at its arrival day. */
     if (await cx.markSeen([m.id], false, undefined, m.id)) {
-      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDone", { when: dayStamp(m.date) }), inverses);
+      cx.press.toastWithUndo(
+        (m.triage?.state as string | undefined) === "resurfaced"
+          ? cx.t("ohbox.toastResurfaceDoneTop")
+          : cx.t("ohbox.toastResurfaceDone", { when: dayStamp(m.date) }),
+        inverses,
+      );
     }
   };
   void release();

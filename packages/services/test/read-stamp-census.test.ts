@@ -137,7 +137,7 @@ describe("open-read census", () => {
     expect(clears).toBeGreaterThanOrEqual(3);
   });
 
-  it("(b) exactly three .set literals stamp it: the read and the Undo's restore in markSeen, the Undo's restore in setState", () => {
+  it("(b) exactly four .set literals stamp it: the read and the Undo's restore in markSeen, a released pin's place in spendResurface, the Undo's restore in setState", () => {
     const stamps: Array<{ path: string; at: number; lit: string }> = [];
     for (const f of files) {
       for (const { at, lit } of setLiteralsAt(f.code)) if (stampsOpenRead(lit)) stamps.push({ path: f.path, at, lit: lit.replace(/\s+/g, " ") });
@@ -145,6 +145,8 @@ describe("open-read census", () => {
     const WRITERS = [
       { path: "packages/services/src/message-service.ts", method: "async markSeen(", lit: "{ openReadAt: at }" },
       { path: "packages/services/src/message-service.ts", method: "async markSeen(", lit: "{ openReadAt: restoredAt }" },
+      // Done on a resurfaced letter places it at the top of Earlier (2026-12-07).
+      { path: "packages/services/src/message-service.ts", method: "private async spendResurface(", lit: "{ openReadAt: placedAt }" },
       { path: "packages/services/src/triage-service.ts", method: "async setState(", lit: "{ openReadAt: restore > now ? now : restore }" },
     ];
     expect(stamps.map((x) => [x.path, x.lit])).toEqual(WRITERS.map((w) => [w.path, w.lit]));

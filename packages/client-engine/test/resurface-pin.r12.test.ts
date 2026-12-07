@@ -344,21 +344,21 @@ describe("the two verbs that DO answer a pin still spend it", () => {
   /**
    * GUARD 2. `mark_seen` is the deliberate act — the pill, the keyboard verb, the bulk selection,
    * read-all — and it is untouched by this slice. It spends the resurface and it stamps
-   * `lastReadAt`, which stays the row's reading STATE. Since the arrival ruling (owner
-   * 2026-09-18) the released row returns to its ARRIVAL slot in "Earlier" — a read never moves
-   * a row, so release-order may not rank it.
+   * `lastReadAt`, which stays the row's reading STATE. A plain read never moves a row (the
+   * arrival ruling, 2026-09-18), but a released PIN is placed by the moment it was done: it stands
+   * at the top of "Earlier" (2026-12-07).
    *
    * The fixture makes that distinguishable. `ben` is the OLDEST unread Ohbox row and
-   * `cinderlock` is newer than it; `cinderlock` is read FIRST and `ben` released after it. A
-   * reading-order list would put the just-released `ben` on top; arrival keeps `cinderlock`
-   * above it.
+   * `cinderlock` is newer than it; `cinderlock` is read FIRST (a plain read: it keeps its arrival
+   * slot) and `ben` released after it. Arrival would keep `cinderlock` above it; the release puts
+   * `ben` on top.
    *
    * The sibling is `cinderlock` and NOT the newest row `giulia`, because `giulia` is parked in the
    * demo's Answer Later pile and a parked row is in no Ohbox group at all
    * (`selectors.ts#parkedMessageIds`) — reading it would put it in "Earlier" nowhere, and the
    * `indexOf` below would be `-1` for a reason that has nothing to do with the order.
    */
-  it("a manual mark_seen releases the pin and returns the row to its ARRIVAL slot in Earlier", async () => {
+  it("a manual mark_seen releases the pin and places the row at the TOP of Earlier", async () => {
     let t = DEMO_NOW.getTime();
     const { engine, wire } = spyEngine(() => new Date(t));
     await engine.start();
@@ -384,9 +384,10 @@ describe("the two verbs that DO answer a pin still spend it", () => {
     expect(view.resurfaced, "the pin is answered and gone").toEqual([]);
     const ids = view.previouslySeen.map((m) => m.id);
     expect(ids, "the released row is in Earlier").toContain("ben");
-    // …BELOW the sibling that was read a minute earlier but arrived later: arrival order, and
-    // the release instant ranks nothing.
-    expect(ids.indexOf("cinderlock"), "arrival order, never release order").toBeLessThan(ids.indexOf("ben"));
+    // …FIRST, above the sibling that was read a minute earlier and arrived later: the release
+    // places it, the sibling's plain read does not.
+    expect(ids[0], "the released pin is not at the top of Earlier").toBe("ben");
+    expect(ids.indexOf("ben")).toBeLessThan(ids.indexOf("cinderlock"));
   });
 
   /**

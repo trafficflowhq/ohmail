@@ -642,6 +642,7 @@
     "toastResurface": "Taucht {0} wieder auf",
     "toastResurfaceCleared": "Taucht nicht wieder auf",
     "toastResurfaceDone": "Erledigt — unter „Gesehen“ abgelegt",
+    "toastResurfaceDoneTop": "Erledigt — oben unter „Gesehen“",
     "toastResurfaceNow": "Wieder ganz oben",
     "toastRoutingUndone": "Die Mails sind wieder da, wo sie waren, und es wurde keine Regel angelegt.",
     "toastRuledFuture": "{0} — künftige Mails von {1} landen auch dort. Mails, die schon hier sind, bleiben, wo sie sind.",

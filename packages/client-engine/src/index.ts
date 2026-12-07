@@ -525,6 +525,7 @@ export {
   ohboxRows,
   ohboxUnreadIds,
   ownFaceOfRow,
+  rowDoneIds,
   rowOpenTarget,
   triageSubjectIds,
   type OhboxRow,
