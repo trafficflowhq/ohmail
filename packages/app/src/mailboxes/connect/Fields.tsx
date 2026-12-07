@@ -24,20 +24,6 @@ import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
 import { EDIT_WORDS } from "./words.js";
 
-function Address({ d }: { d: Drawn }) {
-  const { form, words, say } = d;
-  return (
-    <Field
-      label={say(words.address)}
-      type="email"
-      value={form.state.typed.address}
-      onChange={(value) => form.type("address", value)}
-      onLeave={form.lookUp}
-      onEnter={form.lookUp}
-    />
-  );
-}
-
 function ManualProgress({ d, back }: { d: Drawn; back: () => void }) {
   const t = d.text("onboarding");
   const join = d.text("join");
@@ -194,13 +180,22 @@ export function Head({
       ? text("mailboxes")(form.way.provider === "google" ? "googleOauthNote" : "microsoftOauthNote")
       : form.codeElsewhere && words.codeElsewhere
         ? say(words.codeElsewhere)
-        : null;
+        : form.microsoftOnly
+          ? text("mailboxes")("microsoftUnavailable")
+          : null;
   return (
     <>
       {words.lead ? <SettingNote>{say(words.lead)}</SettingNote> : null}
-      {words.note ? <SettingNote>{say(words.note)}</SettingNote> : null}
+      {words.note && !form.microsoftOnly ? <SettingNote>{say(words.note)}</SettingNote> : null}
       <FieldStack>
-        <Address d={d} />
+        <Field
+          label={say(words.address)}
+          type="email"
+          value={typed.address}
+          onChange={(value) => form.type("address", value)}
+          onLeave={form.lookUp}
+          onEnter={form.lookUp}
+        />
       </FieldStack>
       {form.looking ? (
         <SettingNote>
@@ -217,8 +212,15 @@ export function Head({
           })}
         </SettingNote>
       ) : null}
-      {form.preset && !(form.preset.id === "gmail" && subject === null && form.way !== null) ? (
-        <ProviderNote preset={form.preset} picker={picker} instead={instead} help={form.way === null} />
+      {form.preset &&
+      !(form.microsoftOnly && form.readingWays) &&
+      !(form.preset.id === "gmail" && form.way !== null) ? (
+        <ProviderNote
+          preset={form.preset}
+          picker={picker}
+          instead={instead}
+          help={form.way === null && !form.microsoftOnly}
+        />
       ) : null}
     </>
   );
@@ -306,7 +308,6 @@ export function Credentials({ d }: { d: Drawn }): ReactNode {
             words={mailboxes}
             press={mailboxes("googleContinue")}
             working={say(words.signInWorking)}
-            secondWay
           />
         ) : (
           <>
@@ -334,11 +335,10 @@ export function Credentials({ d }: { d: Drawn }): ReactNode {
               : "oauthContinue",
         )}
         working={say(words.signInWorking)}
-        secondWay={subject === null}
       />
     );
   }
-  if (subject === null && form.preset === null) return null;
+  if (form.microsoftOnly || (subject === null && form.preset === null)) return null;
   return (
     <FieldStack>
       {subject !== null ? <EditFields d={d} /> : <NewFields d={d} />}

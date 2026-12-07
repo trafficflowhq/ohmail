@@ -778,14 +778,15 @@ describe("the second factor, asked in place and once", () => {
 describe("a provider that signs in", () => {
   const OPEN = { microsoft: { redirect: true, device: false } } as const;
 
-  it("is shut until read: the password form stands, and nothing offers a sign-in", async () => {
+  it("has no password fields or sign-in button when Microsoft sign-in is unavailable", async () => {
     const { door } = fakeDoor({ ways: { microsoft: { redirect: false, device: false } } });
     draw(door, { purpose: { kind: "join" } });
     type(J.mailboxAddress, ADDRESS);
     press(MICROSOFT);
     await settle();
     expect(screen.queryByRole("button", { name: M.oauthContinue })).toBeNull();
-    expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
+    expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
+    expect(screen.getByText(M.microsoftUnavailable)).toBeTruthy();
   });
 
   it("where the shell runs it, the tile signs in: no password field, and one press leaves for the provider", async () => {
@@ -834,15 +835,15 @@ describe("a provider that signs in", () => {
     expect(stillWanted[0]!()).toBe(false);
   });
 
-  it("offers the password way as a second press, and a fresh choice of the tile offers the sign-in first again", async () => {
+  it("keeps the Microsoft address on provider sign-in even after another tile is pressed", async () => {
     const { door } = fakeDoor({ ways: OPEN });
     draw(door, { purpose: { kind: "join" } });
     await settle();
-    press(MICROSOFT);
-    press(M.microsoftUseAppPassword);
-    expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
-    press(MICROSOFT);
+    type(J.mailboxAddress, ["fixture", "outlook.com"].join("@"));
+    press("Gmail");
     expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
+    expect(screen.queryByRole("button", { name: M.microsoftUseAppPassword })).toBeNull();
+    expect(screen.getByRole("button", { name: M.oauthContinue })).toBeTruthy();
   });
 
   it("a sign-in that came back refused is said, its tile chosen, and never started again without a press", async () => {

@@ -172,7 +172,7 @@ export const STORED_KEYS = [
     key: "ohmail.ui.ohbox.organizingNotice.notNow.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/storage/persisted-ui.ts"],
     holds: "which organizing notices this account dismissed, by reason and mailbox ids",
-    words: false, erased: "account-erase", mark: "kept",
+    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "ohmail.ui.rail.foldersOpened.", family: true, store: "localStorage", owner: "web",

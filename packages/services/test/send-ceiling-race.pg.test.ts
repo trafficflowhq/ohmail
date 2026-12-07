@@ -8,7 +8,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { createLogger, SendNotSubmitted } from "@trafficflow/core";
 import type { OpenSendAdapter, OutboundMessage, SendOptions } from "@trafficflow/core";
-import { SendService, dbFor } from "../src/index.js";
+import { SEND_STALE_AFTER_MS, SendService, dbFor } from "../src/index.js";
 import type { ServiceContext } from "../src/index.js";
 
 /**
@@ -278,6 +278,41 @@ function heldTransport() {
 }
 
 describe.skipIf(!PG_UP)("the late landing against its own replay, forced by gates", () => {
+  it("a late acceptance confirms delivery after a same-key replay left it unverified", async () => {
+    const { ctxA, ctxB, draftId } = await seeded();
+    const slow = heldTransport();
+    const sender = new SendService();
+    const replay = new SendService();
+    const staleCtx = { ...ctxB, now: () => new Date(NOW.getTime() + SEND_STALE_AFTER_MS + 1) };
+    const deps = { openSendAdapter: slow.factory, attemptCeilingMs: 250 };
+    try {
+      const first = await sender.send(ctxA, draftId, "same-key", deps);
+      expect(first.status).toBe("queued");
+      const [reserved] = await dbA.select().from(outboundSends).where(eq(outboundSends.draftId, draftId));
+      expect(reserved?.offerState).toBe("complete");
+
+      const beforeAcceptance = await replay.send(staleCtx, draftId, "same-key", deps);
+      expect(beforeAcceptance.status).toBe("unverified");
+
+      slow.release();
+      expect(await until(() => slow.state.filed.length > 0), "the accepted letter reached Sent").toBe(true);
+
+      const afterAcceptance = await replay.send(staleCtx, draftId, "same-key", deps);
+      expect(afterAcceptance.status).toBe("sent");
+      expect(afterAcceptance.providerMessageId).toBe(reserved!.mintedMessageId);
+      const [draft] = await dbA.select().from(drafts).where(eq(drafts.id, draftId));
+      expect(draft?.status).toBe("sent");
+      const again = await replay.send(staleCtx, draftId, "another-key", deps, { again: true });
+      expect(again.status).toBe("sent");
+      const rows = await dbA.select({ id: outboundSends.id }).from(outboundSends).where(eq(outboundSends.draftId, draftId));
+      expect(rows).toEqual([{ id: reserved!.id }]);
+      expect(slow.state.delivered).toHaveLength(1);
+      expect(slow.state.filed).toEqual([reserved!.mintedMessageId]);
+    } finally {
+      slow.release();
+    }
+  }, 60_000);
+
   it("the replay holds the draft while the late landing settles: nobody is killed, the letter ends sent, its copy is filed", async () => {
     const tag = randomUUID().slice(0, 8);
     const a = party(`ceil-press-${tag}`);

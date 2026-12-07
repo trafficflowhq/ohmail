@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { mailboxes, mailboxCredentials, mailboxFolders, messageFailures, messageInstances, messages } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
 import { pgTestUrl, realPgAvailable } from "@trafficflow/db/testing";
@@ -230,9 +230,16 @@ describe.skipIf(!AVAILABLE)("the hosted worker over a batch-total overrun", () =
       const atNew = async (): Promise<string[]> => (await w.wdb.select({ uv: messageInstances.uidvalidity, folder: messageInstances.folder })
         .from(messageInstances).where(eq(messageInstances.mailboxId, w.mailboxId)))
         .filter((r) => r.folder === folder).map((r) => String(r.uv));
+      const deletedAt = async () => {
+        const [gone] = await w.wdb.select({ deletedAt: messages.deletedAt }).from(messages)
+          .where(and(eq(messages.mailboxId, w.mailboxId), eq(messages.subject, ids[11]!)));
+        return gone?.deletedAt;
+      };
       await w.until(async () => {
         const at = await atNew();
-        return (await w.subjects()).includes("new-mail") && at.length === renumbered.size && at.every((uv) => uv === "301");
+        // The last instance can disappear before the worker commits its message tombstone.
+        return (await w.subjects()).includes("new-mail") && at.length === renumbered.size && at.every((uv) => uv === "301")
+          && (await deletedAt()) instanceof Date;
       });
       const r = await w.result();
       const again = Object.fromEntries(Object.entries(s.state.bodies).map(([id, n]) => [id, n - (bodiesBefore[id] ?? 0)]));
@@ -247,8 +254,7 @@ describe.skipIf(!AVAILABLE)("the hosted worker over a batch-total overrun", () =
       expect(r.failures, "a message inside its own ceiling was set aside").toEqual([]);
       expect(r.lines.filter((l) => l.event === "sync_cycle_set_aside").length, "no breach was met after the renumbering, so this case proves nothing")
         .toBeGreaterThan(setAsideBefore);
-      const [gone] = await w.wdb.select({ deletedAt: messages.deletedAt }).from(messages).where(eq(messages.subject, ids[11]!));
-      expect(gone?.deletedAt, "the letter deleted during the renumbering is still shown").not.toBeNull();
+      expect(await deletedAt(), "the letter deleted during the renumbering is still shown").toBeInstanceOf(Date);
       const [row] = await w.wdb.select({ uv: mailboxFolders.uidvalidity }).from(mailboxFolders).where(eq(mailboxFolders.folder, folder));
       expect(String(row?.uv)).toBe("301");
     }, 90_000);

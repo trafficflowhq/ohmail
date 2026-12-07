@@ -27,6 +27,7 @@ import { useSentLetter } from "./use-sent-letter.js";
 import { useMemo, useRef, type ReactNode } from "react";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { ComposerContext, useComposer } from "@ohmail/app-logic/writing/composer-record";
+import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
 import { useRecordWhileSame } from "@ohmail/app-logic/press/stable-callback";
 import { optionsFromFacts } from "@ohmail/app-logic/writing/compose-from";
 import { ReplyDoneContext } from "@ohmail/app-logic/writing/reply-done";
@@ -98,6 +99,7 @@ function WritingOver({
     engine,
     scope,
     composer.undoSendMs !== undefined,
+    compose.mailSend.stateOf(COMPOSE_SEND_KEY),
   );
   /* What one send may carry and whether a draft's price is said are the host's own answers. */
   const ceiling = host.capabilities.sendCeiling;

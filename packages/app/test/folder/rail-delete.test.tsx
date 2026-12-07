@@ -138,11 +138,14 @@ it("trims pasted names for creates and renames in their existing parents", async
   fireEvent.click(await screen.findByRole("button", { name: "New folder" }));
   const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Folder name" });
   fireEvent.change(name, { target: { value: "Bad*" } });
-  fireEvent.submit(name.form!);
-  expect(screen.getByRole("alert")).toBeTruthy();
+  fireEvent.keyDown(name, { key: "Enter" });
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(name.getAttribute("aria-describedby")!)?.getAttribute("role")).toBe(
+    "status",
+  );
   expect(mail.mutations).toHaveLength(0);
   fireEvent.change(name, { target: { value: "  Archive  " } });
-  fireEvent.submit(name.form!);
+  fireEvent.keyDown(name, { key: "Enter" });
   await waitFor(() =>
     expect(mail.mutations[0]).toMatchObject({
       kind: "folder_create",
@@ -159,7 +162,7 @@ it("trims pasted names for creates and renames in their existing parents", async
   fireEvent.click(screen.getByRole("menuitem", { name: "New subfolder" }));
   const subfolder = screen.getByRole<HTMLInputElement>("textbox", { name: "Folder name" });
   fireEvent.change(subfolder, { target: { value: "  Bids  " } });
-  fireEvent.submit(subfolder.form!);
+  fireEvent.keyDown(subfolder, { key: "Enter" });
   await waitFor(() =>
     expect(mail.mutations[1]).toMatchObject({
       kind: "folder_create",
@@ -176,14 +179,14 @@ it("trims pasted names for creates and renames in their existing parents", async
   for (const value of ["   ", "  Projects  "]) {
     const rename = await openRename();
     fireEvent.change(rename, { target: { value } });
-    fireEvent.submit(rename.form!);
+    fireEvent.keyDown(rename, { key: "Enter" });
     expect(screen.queryByRole("textbox", { name: "New name" })).toBeNull();
     expect(mail.mutations).toHaveLength(2);
   }
 
   const rename = await openRename();
   fireEvent.change(rename, { target: { value: "  Work  " } });
-  fireEvent.submit(rename.form!);
+  fireEvent.keyDown(rename, { key: "Enter" });
   await waitFor(() =>
     expect(mail.mutations[2]).toEqual({
       kind: "folder_rename",
@@ -201,25 +204,28 @@ it("opens the shelf's Rename and New subfolder editors even when Find has no mat
   }));
   const mail = mount(async () => null, true, extras);
   fireEvent.click(await screen.findByRole("button", { name: /^Show all 13 folders/ }));
-  const tree = screen.getByRole("tree", { name: "All folders" });
+  const tree = () => screen.getByRole("tree", { name: "All folders" });
+  fireEvent.contextMenu(within(tree()).getByRole("button", { name: "Projects" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Pin" }));
 
   for (const [command, label] of [
     ["Rename", "New name"],
     ["New subfolder", "Folder name"],
   ]) {
-    const find = within(tree).getByRole<HTMLInputElement>("textbox", { name: "Find a folder" });
+    const find = within(tree()).getByRole<HTMLInputElement>("textbox", { name: "Find a folder" });
     fireEvent.change(find, { target: { value: "unmatched search" } });
-    expect(within(tree).getByText("No folder matches")).toBeTruthy();
-    expect(within(tree).queryByRole("button", { name: "Projects" })).toBeNull();
+    expect(within(tree()).getByText("No folder matches")).toBeTruthy();
+    expect(within(tree()).queryByRole("button", { name: "Projects" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer folders" }));
     fireEvent.contextMenu(screen.getByRole("button", { name: "Projects" }));
     fireEvent.click(screen.getByRole("menuitem", { name: command }));
 
-    const editor = within(tree).queryByRole("textbox", { name: label });
+    const editor = within(tree()).queryByRole("textbox", { name: label });
     expect(editor).not.toBeNull();
-    expect(find.value).toBe("");
+    expect(within(tree()).getByRole<HTMLInputElement>("textbox", { name: "Find a folder" }).value).toBe("");
     expect(document.activeElement).toBe(editor);
     fireEvent.keyDown(editor!, { key: "Escape" });
-    expect(within(tree).queryByRole("textbox", { name: label })).toBeNull();
+    expect(within(tree()).queryByRole("textbox", { name: label })).toBeNull();
   }
   expect(mail.mutations).toHaveLength(0);
 });

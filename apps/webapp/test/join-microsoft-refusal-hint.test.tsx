@@ -1,10 +1,4 @@
 /** @vitest-environment jsdom */
-/**
- * A PASSWORD MICROSOFT REFUSED POINTS AT THE SIGN-IN. The generic refusal tells the person to make an
- * app-specific password, which for most Microsoft mailboxes is a dead end. Where this server runs the
- * Microsoft sign-in, a refused password on the Microsoft tile says so and carries the button instead.
- * The refusal is the service's own `launchRefused`, as the API sends it.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../messages/en.json";
 import { launchRefused } from "@trafficflow/services/mail";
@@ -26,6 +20,7 @@ const refusedAuth = () => {
 let available = true;
 let starts: unknown[] = [];
 let navigated: string | null = null;
+let passwordRequests = 0;
 let unmount: (() => Promise<void>) | null = null;
 let originalFetch: typeof globalThis.fetch;
 const realLocation = Object.getOwnPropertyDescriptor(window, "location")!;
@@ -34,6 +29,7 @@ beforeEach(() => {
   available = true;
   starts = [];
   navigated = null;
+  passwordRequests = 0;
   sessionStorage.clear();
   originalFetch = globalThis.fetch;
   globalThis.fetch = vi.fn(async (input: unknown, init?: { method?: string; body?: unknown }) => {
@@ -47,7 +43,11 @@ beforeEach(() => {
       starts.push(JSON.parse(String(init?.body ?? "{}")));
       return json(201, { authorizeUrl: AUTHORIZE, state: "STATE-H" });
     }
-    if (url.includes("/mailboxes") && method === "POST") { const r = refusedAuth(); return json(r.status, r.body); }
+    if (url.endsWith("/mailboxes") && method === "POST") {
+      passwordRequests += 1;
+      const r = refusedAuth();
+      return json(r.status, r.body);
+    }
     if (url.includes("/mailboxes")) return json(200, { items: [] });
     return json(200, {});
   }) as unknown as typeof globalThis.fetch;
@@ -73,8 +73,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** The wizard at its mailbox step, the password refused for `tile` (the Microsoft one by its app-password link). */
-async function refusedOn(tile: string) {
+async function openedOn(tile: string) {
   vi.resetModules();
   process.env.NEXT_PUBLIC_API_BASE = "/api";
   delete process.env.NEXT_PUBLIC_OHMAIL_FLAVOR;
@@ -108,38 +107,38 @@ async function refusedOn(tile: string) {
   };
   /* The step is the one connect form: its fields by their labels, its tiles by their names, its refusal by its role. */
   const probes = mailboxProbes(host, en, act);
-  const { type } = probes;
   await probes.choose(tile);
   await settle();
-  if (button(en.mailboxes.microsoftUseAppPassword)) await press(en.mailboxes.microsoftUseAppPassword);
-  await type("join-mb-address", "pat@outlook.test");
-  await type("join-mb-pass", "an-app-password");
-  await press(en.join.connectMailbox);
-  const { refusal } = probes;
-  return { host, button, press, refusal };
+  return { ...probes, host, button, press };
 }
 
-describe("a password refused on the Microsoft tile", () => {
-  it("where the sign-in runs: the sign-in sentence and the button, not the app-password advice", async () => {
-    const ui = await refusedOn(en.providerPicker.microsoftShort);
-    expect(ui.refusal()).toBe(en.join.mailboxMicrosoftRefused);
-    expect(ui.host.textContent).not.toContain(en.mailboxes.probe_auth);
-    expect(ui.button(en.mailboxes.oauthContinue), "the sign-in sits beside the refusal").toBeTruthy();
-
+describe("mailbox authentication on the join wizard", () => {
+  it("sends only the Microsoft sign-in start when the Microsoft preset is selected", async () => {
+    const ui = await openedOn(en.providerPicker.microsoftShort);
+    expect(ui.field("join-mb-pass")).toBeNull();
+    expect(ui.button(en.mailboxes.microsoftUseAppPassword)).toBeNull();
     await ui.press(en.mailboxes.oauthContinue);
     expect(starts).toEqual([{ returnTo: "/join" }]);
     expect(navigated).toBe(AUTHORIZE);
+    expect(passwordRequests).toBe(0);
   });
 
-  it("where it does not: the refusal is Microsoft's app-password sentence, with no button", async () => {
+  it("explains the unavailable sign-in when the Microsoft preset cannot sign in", async () => {
     available = false;
-    const ui = await refusedOn(en.providerPicker.microsoftShort);
-    expect(ui.refusal()).toBe(en.mailboxes.probe_auth_microsoft);
+    const ui = await openedOn(en.providerPicker.microsoftShort);
+    expect(ui.host.textContent).toContain(en.mailboxes.microsoftUnavailable);
+    expect(ui.field("join-mb-pass")).toBeNull();
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
+    expect(passwordRequests).toBe(0);
+    expect(starts).toEqual([]);
   });
 
   it("another provider's refusal is untouched by the Microsoft door", async () => {
-    const ui = await refusedOn("Gmail");
+    const ui = await openedOn("Gmail");
+    await ui.type("join-mb-address", ["fixture", "mail.example"].join("@"));
+    await ui.type("join-mb-pass", ["fixture", "pass"].join("-"));
+    await ui.press(en.join.connectMailbox);
+    expect(passwordRequests).toBe(1);
     expect(ui.refusal()).toBe(en.mailboxes.probe_auth);
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
   });

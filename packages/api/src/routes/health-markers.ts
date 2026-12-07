@@ -947,6 +947,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
  * not gain a key. Probed by DEFINITION (see {@link IndexMarker}), never by name alone.
  */
 export const SCHEMA_INDEX_MARKERS: ReadonlyArray<IndexMarker> = [
+  ["folder_state_search_folder_idx", "ON public.folder_state USING btree (account_id, desired_folder, message_id)"],
+  ["messages_search_native_folder_idx", "ON public.messages USING btree (account_id, ((native_locator ->> 'folder'::text)), id)"],
   // mail 0021_mailbox_address_unique
   ["mailboxes_active_address_uq", "ON public.mailboxes USING btree (account_id, lower(address))"],
   // mail 0034_rule_retro. Listed for the same property as the one above and not for symmetry:
@@ -1368,7 +1370,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0237_rule_automatic_provenance";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0238_search_sparse_folders";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

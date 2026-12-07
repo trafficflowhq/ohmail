@@ -137,7 +137,11 @@ describe("the read rule in the readers off the Ohbox", () => {
     await settle();
   };
   /** Three of thread T, all tagged: the Tag view lists each, the column shows the conversation. */
-  const tagged = () => [msg("p1", 0, { labels: ["tg1"] }), msg("p2", 10, { labels: ["tg1"] }), msg("p3", 20, { labels: ["tg1"] }), tag];
+  const tagged = () => {
+    // The last letter must fill the viewport when opened, leaving the older letters offscreen.
+    layout.heights.p3 = layout.viewport;
+    return [msg("p1", 0, { labels: ["tg1"] }), msg("p2", 10, { labels: ["tg1"] }), msg("p3", 20, { labels: ["tg1"] }), tag];
+  };
   const folder = { type: "folder", op: "create", id: "fd1", seq: 901, updatedAt: ISO, entity: { id: "fd1", name: "Projects", mailboxId: "mb_1", mailbox: "walker@example.invalid", updatedAt: ISO } };
   const filed = () => [msg("f1", 20, { threadId: "t-f1", folder: "Projects" }), msg("f2", 10, { threadId: "t-f2", folder: "Projects" }), folder];
   const later = (id: string, n: number) => msg(id, n, { threadId: `t-${id}`, triage: { id: `ms_${id}`, messageId: id, state: "reply_later", bubbleUpAt: null, setAt: ISO, updatedAt: ISO } });

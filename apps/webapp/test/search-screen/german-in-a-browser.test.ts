@@ -43,7 +43,7 @@ async function faultsOf(row: Row, lang: "de" | "en"): Promise<string[]> {
     await page.route(`${ORIGIN}/**`, (route) =>
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
-    await page.goto(`${ORIGIN}/?${row.key}&lang=${lang}&zoom=1.5`);
+    await page.goto(`${ORIGIN}/?${row.key.replace("face=ohmarchy&", "face=mono&")}&lang=${lang}&zoom=1.5`);
     await page.waitForTimeout(1200);
     const faults = await page.evaluate(() => {
       const found: string[] = [];

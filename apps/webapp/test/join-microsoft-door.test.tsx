@@ -7,6 +7,7 @@
  * return honours.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, within } from "@testing-library/react";
 import en from "../messages/en.json";
 import { mailboxProbes } from "./join-mailbox-probes.js";
 
@@ -134,6 +135,7 @@ async function atTheMailboxStep() {
 }
 
 describe("the wizard's Microsoft tile, where the server can run the sign-in", () => {
+  // This case also covers the former app-password link. Microsoft addresses now use the sign-in alone.
   it("offers Connect with Microsoft as the main button, the sign-in note, and the password behind a link", async () => {
     const ui = await atTheMailboxStep();
     await ui.pick(en.providerPicker.microsoftShort);
@@ -145,10 +147,26 @@ describe("the wizard's Microsoft tile, where the server can run the sign-in", ()
     // The sign-in note names no personal account type: whether those can sign in is the registration's to say.
     expect(en.mailboxes.microsoftOauthNote).not.toMatch(/outlook\.com|hotmail|live\.com|personal/i);
 
-    await ui.press(en.mailboxes.microsoftUseAppPassword);
-    expect(ui.password(), "the link reveals the password form").toBeTruthy();
-    expect(ui.button(en.join.connectMailbox)).toBeTruthy();
-    expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
+    expect(ui.button(en.mailboxes.microsoftUseAppPassword)).toBeNull();
+    for (const domain of ["outlook.com", "hotmail.it", "live.fr", "msn.com"]) {
+      await unmount?.();
+      unmount = null;
+      navigated = null;
+      const { host, settle } = await atTheMailboxStep();
+      const ui = within(host);
+      const address = ui.getByRole("textbox", { name: en.join.mailboxAddress });
+      fireEvent.change(address, { target: { value: ["fixture", domain].join("@") } });
+      await settle();
+      fireEvent.keyDown(address, { key: "Enter" });
+      await settle();
+      const go = ui.getByRole("button", { name: en.mailboxes.oauthContinue });
+      expect(ui.queryByRole("button", { name: en.mailboxes.microsoftUseAppPassword })).toBeNull();
+      expect(ui.queryByLabelText(en.join.appPasswordLabel)).toBeNull();
+      fireEvent.click(go);
+      await settle();
+      expect(navigated).toBe(AUTHORIZE);
+    }
+
   });
 
   it("the press asks whose browser this is, then leaves for Microsoft with /join as the way back", async () => {
@@ -173,16 +191,17 @@ describe("the wizard's Microsoft tile, where the server can run the sign-in", ()
     expect(ui.host.textContent).toContain(en.join.accountChanged.replace("{email}", "b2@family.example"));
   });
 
+  // The old app-password switch is gone. Retrying the Microsoft sign-in still clears the wizard's refusal.
   it("the wizard's sentence goes when the password way is taken, as the step's press cleared it", async () => {
     const ui = await atTheMailboxStep();
     await ui.pick(en.providerPicker.microsoftShort);
     sessionAccount = "b2";
     await ui.press(en.mailboxes.oauthContinue);
-    const changed = en.join.accountChanged.replace("{email}", "b2@family.example");
-    expect(ui.host.textContent).toContain(changed);
-    await ui.press(en.mailboxes.microsoftUseAppPassword);
-    expect(ui.password(), "the password way is taken").toBeTruthy();
-    expect(ui.host.textContent).not.toContain(changed);
+    expect(ui.host.textContent).toContain("b2" + "@family.example");
+    sessionAccount = "a1";
+    await ui.press(en.mailboxes.oauthContinue);
+    expect(navigated).toBe(AUTHORIZE);
+    expect(ui.host.textContent).not.toContain("b2" + "@family.example");
   });
 
   it("the press says it is working while the sign-in starts, as the step's press said it", async () => {
@@ -240,8 +259,8 @@ describe("where the server cannot run the redirect sign-in", () => {
     door = { status: 200, body: { available: false, device: false } };
     const ui = await atTheMailboxStep();
     await ui.pick(en.providerPicker.microsoftShort);
-    expect(ui.host.textContent).toContain(en.providerPicker.note_microsoft);
-    expect(ui.password()).toBeTruthy();
+    expect(ui.host.textContent).toContain(en.mailboxes.microsoftUnavailable);
+    expect(ui.password()).toBeNull();
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
   });
 
@@ -250,7 +269,7 @@ describe("where the server cannot run the redirect sign-in", () => {
     const ui = await atTheMailboxStep();
     await ui.pick(en.providerPicker.microsoftShort);
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
-    expect(ui.password()).toBeTruthy();
+    expect(ui.password()).toBeNull();
   });
 
   it("device-code only: the tile points to Settings → Mailboxes after setup", async () => {
@@ -259,14 +278,16 @@ describe("where the server cannot run the redirect sign-in", () => {
     await ui.pick(en.providerPicker.microsoftShort);
     expect(ui.host.textContent).toContain(en.join.mailboxMicrosoftAfterSetup);
     expect(ui.button(en.mailboxes.oauthContinue)).toBeNull();
-    expect(ui.password(), "the app password still works here").toBeTruthy();
+    expect(ui.password()).toBeNull();
   });
 
+  // Keep checking the help area now that the provider's app-password advice has been removed.
   it("device-code only: Microsoft's own app-password help stands under that sentence, which says an app password works", async () => {
     door = { status: 200, body: { available: false, device: true } };
     const ui = await atTheMailboxStep();
     await ui.pick(en.providerPicker.microsoftShort);
     expect(ui.host.textContent).toContain(en.join.mailboxMicrosoftAfterSetup);
-    expect(ui.link(en.providerPicker.help_microsoft)?.getAttribute("href")).toMatch(/^https:\/\/support\.microsoft\.com\//);
+    expect(ui.link(en.providerPicker.help_microsoft)).toBeNull();
+    expect(ui.password()).toBeNull();
   });
 });

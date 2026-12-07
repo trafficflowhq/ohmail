@@ -9,23 +9,24 @@ import { NO_ANSWER, type Machine } from "./use-machine.js";
 
 const nothing = { subscribe: (): (() => void) => () => undefined, read: (): null => null };
 
-/** The ceremonies this shell runs: shut until read, and shut when the read fails. Read once per wire. */
-export function useWays(signIn: SignInCalls | "none"): SignInWays {
-  const [ways, setWays] = useState<SignInWays>(WAYS_SHUT);
+/** The ceremonies this shell runs: pending until read, and shut when the read fails. */
+export function useWays(signIn: SignInCalls | "none"): SignInWays | null {
+  const [answer, setAnswer] = useState<{ wire: SignInCalls; ways: SignInWays } | null>(null);
   useEffect(() => {
     if (signIn === NONE) return;
     let wanted = true;
-    void signIn.ways().then(
-      (read) => {
-        if (wanted) setWays(read);
-      },
-      () => undefined,
-    );
+    void signIn
+      .ways()
+      .catch(() => WAYS_SHUT)
+      .then((ways) => {
+        if (wanted) setAnswer({ wire: signIn, ways });
+      });
     return () => {
       wanted = false;
     };
   }, [signIn]);
-  return ways;
+  if (signIn === NONE) return WAYS_SHUT;
+  return answer?.wire === signIn ? answer.ways : null;
 }
 
 /**

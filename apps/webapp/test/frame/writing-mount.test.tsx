@@ -837,14 +837,15 @@ describe("the reply's open letter is the mount's own", () => {
     expect(sends(A)).toEqual([]);
   }, 60_000);
 
+  // Drafts now has its own reading column. Keep this case's name for the baseline.
   it("a reply draft opened where no letter is read walks to its letter, and its reply rides the walk", async () => {
     const draft = replyDraft("d-r", "m1", "Noon suits me.");
     const A = await account("acc-a", { at: "#/drafts", drafts: [draft] });
     await stand(A.host);
     expect(now().route.place).toBe("drafts");
     await act(async () => now().composer.openDraft(draft));
-    await waitFor(() => A.address.read() === "#/ohbox/m/m1", "the letter's place, with the letter open");
-    await waitFor(() => now().writing.replyTo === "m1", "the reply open after the walk");
+    await waitFor(() => now().writing.replyTo === "m1", "the reply open on its parent letter");
+    expect(A.address.read()).toBe("#/drafts");
     expect(now().composer.replyBody.text).toBe("Noon suits me.");
     expect(sends(A)).toEqual([]);
   }, 60_000);

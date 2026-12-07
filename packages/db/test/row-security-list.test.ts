@@ -332,14 +332,15 @@ describe("the account's views of the lock", () => {
 });
 
 describe("how each index the lock could take from a read is read", () => {
-  it("45 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
+  it("47 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
     const locked = new Set(lockedTables());
     const rows = Object.entries(INDEX_READS);
-    expect(rows).toHaveLength(45);
+    expect(rows).toHaveLength(47);
     expect(rows.filter(([, r]) => r.read === "view").map(([n]) => n).sort()).toEqual([
       "message_search_head_terms_trgm_idx", "message_search_head_tsv_idx", "message_search_names_trgm_idx", "message_search_terms_trgm_idx",
       "message_search_text_tsv_idx", "message_search_words_idx", "messages_account_arrival_key_idx", "messages_account_from_addr_idx",
       "messages_account_from_domain_idx", "messages_account_sender_date_idx", "messages_recipient_keys_column_idx",
+      "messages_search_native_folder_idx",
     ]);
     for (const [name, r] of rows) {
       expect(locked.has(r.table), `${name} is on ${r.table}, a locked table`).toBe(true);

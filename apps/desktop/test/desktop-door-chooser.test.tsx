@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { fireEvent, within } from "@testing-library/react";
 import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
@@ -429,6 +430,15 @@ describe("the door chooser", () => {
     await press(el, "Infomaniak");
     await type(el, "door-address", personalAt("fixture.mila", "gmx.ch"));
     expect(checked(), "a tile chosen by hand stays").toEqual(["Infomaniak"]);
+    const ui = within(el);
+    await act(async () => {
+      fireEvent.change(ui.getByRole("textbox", { name: en.desktopDoor.localAddress }), {
+        target: { value: ["fixture", "live.ca"].join("@") },
+      });
+    });
+    expect(ui.getByText(en.mailboxes.microsoftUnavailable)).toBeTruthy();
+    expect(ui.queryByLabelText(en.desktopDoor.localPassword)).toBeNull();
+    expect(ui.queryByRole("button", { name: en.desktopDoor.localOpen })).toBeNull();
     expect(requestedUrls(it), "this door asks no server about the address").toEqual([]);
   });
 

@@ -53,7 +53,7 @@ const EXPECTED: readonly (readonly [string, string | null])[] = [
   ["c-gmail-invalid", "mailboxes.probe_auth_gmail_invalid"],
   ["c-gmail-web", "mailboxes.probe_auth_gmail_web_login"],
   ["c-gmail-imap", "mailboxes.probe_auth_gmail_imap_disabled"],
-  ["c-microsoft", "mailboxes.probe_auth_microsoft"],
+  ["c-microsoft", "mailboxes.probe_auth"],
   ["c-icloud", "mailboxes.probe_auth_icloud"],
   ["c-yahoo", "mailboxes.probe_auth_yahoo"],
   ["c-fastmail", "mailboxes.probe_auth_fastmail"],

@@ -25,7 +25,7 @@ import {
 } from "./options.js";
 import {
   andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, neverLifted, outboxDraftDelivery, pastCreateDedupe,
-  type PersistedOutboxEntry, persistedWired,
+  type DraftDeliveryReceipt, type PersistedOutboxEntry, persistedWired,
 } from "./outbox-record.js";
 import { EngineTrash } from "./trash.js";
 
@@ -33,6 +33,7 @@ export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
+  private deliveryReceipts: { stamp: number; rows: { id: string; receipt: DraftDeliveryReceipt }[] } | null = null;
 
   /** The first local read has published its rows or reported a storage failure. */
   localCopyRead(): boolean {
@@ -1066,15 +1067,27 @@ export abstract class EngineLifecycle extends EngineTrash {
       }
       swept = had || swept;
     }
-    for (const { id, entity } of this.store.entries(OUTBOX_TYPE)) {
-      if (!isPersistedOutboxEntry(entity) || (entity.released !== true && andDoneOf(entity).andDone !== undefined)) continue;
-      const receipt = outboxDraftDelivery(entity);
-      if (receipt && this.draftDeliveryInMirror(receipt)) void this.dropOutbox(id);
-    }
+    this.sweepDraftDeliveryReceipts();
     swept = this.sweepShadows(epoch) || swept;
     swept = this.sweepKept() || swept;
     // No notify of its own: the drain's settle publishes right after, in the same snapshot.
     if (swept) this.overlayRev++;
+  }
+
+  private sweepDraftDeliveryReceipts(): void {
+    const stamp = this.store.stampOf(OUTBOX_TYPE);
+    if (this.deliveryReceipts?.stamp !== stamp) {
+      const rows: { id: string; receipt: DraftDeliveryReceipt }[] = [];
+      for (const { id, entity } of this.store.entries(OUTBOX_TYPE)) {
+        if (!isPersistedOutboxEntry(entity) || (entity.released !== true && andDoneOf(entity).andDone !== undefined)) continue;
+        const receipt = outboxDraftDelivery(entity);
+        if (receipt) rows.push({ id, receipt });
+      }
+      this.deliveryReceipts = { stamp, rows };
+    }
+    for (const { id, receipt } of this.deliveryReceipts.rows) {
+      if (this.draftDeliveryInMirror(receipt)) void this.dropOutbox(id);
+    }
   }
 
   /**

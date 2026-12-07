@@ -1,0 +1,2 @@
+create index if not exists "folder_state_search_folder_idx" on public.folder_state using btree ("account_id", "desired_folder", "message_id") where "desired_folder" <> 'INBOX';--> statement-breakpoint
+create index if not exists "messages_search_native_folder_idx" on public.messages using btree ("account_id", (("native_locator"->>'folder')), "id") where "deleted_at" is null and ("native_locator"->>'folder') <> 'INBOX';

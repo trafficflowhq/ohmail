@@ -1319,12 +1319,22 @@ function wholeHeadBlock(raw: Buffer): Buffer | null {
   return Buffer.concat([raw, Buffer.from(raw[raw.length - 1] === 0x0a ? "\r\n" : "\r\n\r\n")]);
 }
 
-/** Pair a vanished message with a re-appeared one sharing the same canonical Message-ID → a single MOVE. */
+/** Pair a disappearance and arrival only when the Message-ID has one candidate on each side. */
 export function correlateMoves(creates: InternalCreate[], deletes: InternalDelete[]): {
   moves: Change[]; creates: InternalCreate[]; deletes: InternalDelete[];
 } {
-  const delByMsg = new Map<string, InternalDelete>();
-  for (const d of deletes) if (d.messageId) delByMsg.set(d.messageId, d);
+  const delByMsg = new Map<string, InternalDelete | null>();
+  for (const d of deletes) {
+    if (d.messageId) delByMsg.set(d.messageId, delByMsg.has(d.messageId) ? null : d);
+  }
+  // A reused header cannot identify which UID moved. Keep the disappearances so the
+  // organizer can match arrivals by content after recording the UIDs that went away.
+  const arrivals = new Set<string>();
+  for (const c of creates) {
+    if (!c.messageId || !delByMsg.get(c.messageId)) continue;
+    if (arrivals.has(c.messageId)) delByMsg.set(c.messageId, null);
+    else arrivals.add(c.messageId);
+  }
   const used = new Set<InternalDelete>();
   const moves: Change[] = [];
   const pureCreates: InternalCreate[] = [];

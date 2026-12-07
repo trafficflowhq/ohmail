@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EntityReader, OhmailEngine } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
-import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
+import { COMPOSE_SEND_KEY, type SendState } from "@ohmail/app-logic/writing/mail-send";
 import type { OutgoingSend } from "@ohmail/app-logic/writing/shell-compose";
 import { composeLandingMessage, landingFor } from "@ohmail/app-logic/writing/writing-of";
 import { useFrame } from "../../frame/index.js";
@@ -22,6 +22,7 @@ export function useSentLetter(
   engine: OhmailEngine,
   scope: string,
   inThread: boolean,
+  composeLane: SendState,
 ): Writing {
   const { route, commands } = useFrame();
   const detached = useWindowHost()?.current?.kind === "compose";
@@ -63,13 +64,18 @@ export function useSentLetter(
     if (!letter || !stored || letter.filed) return;
     setLetter({ ...letter, filed: true });
   }, [letter, stored]);
+  const rejected = composeLane.phase === "failed" && composeLane.code === "draft_changed";
+  const selectedPending =
+    letter !== null && route.place === "ohbox" && route.open === letter.pending.id && !letter.filed;
+  const returnAfterConflict = rejected && selectedPending && !header && (!out || out.send.phase === "failed");
   useLayoutEffect(() => {
     // Returning to Write after a refusal hands this draft back to its editor.
     // A later retry must never send another draft from the old reader card.
-    if (route.place === "write" && letter && phase === "failed") {
+    if (letter && (returnAfterConflict || (route.place === "write" && phase === "failed"))) {
       restoring.current = false;
       editOutgoing(COMPOSE_SEND_KEY);
       setLetter(null);
+      if (returnAfterConflict) commands.go({ place: "write" });
       return;
     }
     if (!restoring.current) return;
@@ -81,7 +87,7 @@ export function useSentLetter(
     restoring.current = false;
     setLetter(null);
     if (route.open === letter?.pending.id) commands.go({ place: "write" });
-  }, [out, phase, route.open, route.place, letter, commands, editOutgoing]);
+  }, [out, phase, route.open, route.place, letter, commands, editOutgoing, returnAfterConflict]);
   // Keep the delivery stamp if the machine's Sent beat ends before the provider files the copy.
   const sent = out?.send.phase === "sent" ? out : null;
   useLayoutEffect(() => {

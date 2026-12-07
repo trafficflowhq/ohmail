@@ -830,7 +830,12 @@ it.each([
       );
       const group = page.getByRole("group", { name: new RegExp(`^${mailCount} messages, \\d+ unread$`) });
       const here = () => group.locator("[data-here]").getAttribute("data-square").then(Number);
-      await expect.poll(here).toBe(mailCount - 1);
+      const latest = page.locator(`[data-conv-id="w${mailCount - 1}"][aria-current="true"][data-body-ready]`);
+      await latest.waitFor({ state: "attached", timeout: 15_000 });
+      await group
+        .locator(`[data-here][data-square="${mailCount - 1}"]`)
+        .waitFor({ state: "visible", timeout: 15_000 });
+      expect(await here()).toBe(mailCount - 1);
       // The reader opens on the newest letter. Scroll to the interior before exercising the drag.
       await page.locator("[data-reading-scroll]").evaluate((port, start) => {
         const top = port.getBoundingClientRect().top;

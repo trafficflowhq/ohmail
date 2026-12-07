@@ -60,6 +60,7 @@
     "connect": "Postfach hinzufügen",
     "oauthContinue": "Mit Microsoft anmelden",
     "microsoftOauthNote": "Melde dich bei Microsoft an, um dieses Postfach zu verbinden — du musst kein App-Passwort anlegen, und ohmail sieht oder speichert dein Microsoft-Passwort nie.",
+    "microsoftUnavailable": "Die Anmeldung bei Microsoft ist hier nicht eingerichtet.",
     "microsoftUseAppPassword": "Stattdessen ein App-Passwort verwenden",
     "oauthReconnect": "Microsoft neu verbinden",
     "deviceOauthNote": "Melde dich bei Microsoft an, um dieses Postfach zu verbinden. Dieser Server hat keine eigene Microsoft-App-Registrierung und nutzt deshalb den anderen von Microsoft unterstützten Weg: Du bekommst einen kurzen Code, den du auf microsoft.com eingibst, und Microsoft schickt den Zugang direkt an diesen Server zurück. Es gibt kein App-Passwort anzulegen, und dein Microsoft-Passwort wird hier nie eingegeben.",

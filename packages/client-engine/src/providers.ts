@@ -340,6 +340,7 @@ const PRESET_DOMAINS: ReadonlyArray<{ id: string; domains: readonly string[] }> 
 export const presetForAddress = (address: string): ProviderPreset | null => {
   const domain = domainOfAddress(address);
   if (domain === null) return null;
+  if (/^(?:hotmail|live)\.(?:(?:co|com)\.)?[a-z]{2}$/.test(domain)) return providerById("microsoft");
   const row = PRESET_DOMAINS.find((entry) => entry.domains.includes(domain));
   return row ? providerById(row.id) : null;
 };

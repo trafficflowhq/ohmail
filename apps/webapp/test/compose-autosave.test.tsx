@@ -1546,7 +1546,7 @@ describe("the shell is the consumer, not just the harness", () => {
     expect(
       sliceOfDeclaration(shell, "discardDraftRow"),
       "the explicit Discard no longer writes the selected row's delete",
-    ).toContain('engine.mutate({ kind: "draft_discard", draftId, ...version },');
+    ).toMatch(/engine\.mutate\(\s*\{ kind: "draft_discard", draftId, \.\.\.version \},/);
 
     // 6. THE ORPHANED-LANE PROMOTION. reply-survives-its-parent.test.tsx exercises all three
     //    send guards and checks that the lane clears only after its draft save confirms a row.
@@ -1554,7 +1554,7 @@ describe("the shell is the consumer, not just the harness", () => {
     /* ── AND THE THREE SITES THAT DECIDE WHAT THE MESSAGE IS ─────────────────────────────────
        Not writes, but they choose the row every later write goes to. All ask the predicate. */
     expect(shell, "the reopen decides without the predicate")
-      .toMatch(/const hold = holdOf\(engine, \{[\s\S]{0,200}\}, scope\);\n\s*const parked = hold\.kind !== "free";/);
+      .toMatch(/const hold = holdOf\(\s*engine,\s*\{[\s\S]{0,200}\},\s*scope,?\s*\);\s*const parked = hold\.kind !== "free";/);
     expect(send, "the send gate reads a row's status for itself instead of consuming the answer")
       .toMatch(/if \(hold\.kind !== "parked"\) return state;/);
     expect(send, "the press does not ask the predicate, so a caller that is not the button gets past "
