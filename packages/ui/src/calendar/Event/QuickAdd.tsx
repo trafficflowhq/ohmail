@@ -78,7 +78,7 @@ export function QuickAdd({ label, tone, line, close, onAdd, children, still, bus
     onAdd?.();
   };
   return (
-    <div className="oh-qa-wrap">
+    <div className="oh-qa-wrap" data-quick-add="">
       <div
         ref={ref}
         className={cx("oh-qa", own.className)}

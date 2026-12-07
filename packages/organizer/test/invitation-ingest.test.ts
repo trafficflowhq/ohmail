@@ -97,6 +97,18 @@ describe("the ingest keeps each letter's invitation, one letter at a time", () =
     expect(later.map((c) => c.op)).toEqual(["update"]);
   });
 
+  it("the organizer's next version is a letter with no answer yet, beside the answered one", async () => {
+    const w = await world();
+    await w.cycle([invitationLetter("ask-2@studio.example", request("kickoff-2@studio.example", 0))]);
+    await w.cycle([invitationLetter("answer-2@lichtgrat.example", reply("kickoff-2@studio.example", "ACCEPTED", "20261111T090000Z", 0), {
+      from: ME, folder: "Sent", ownAuthored: true,
+    })]);
+    await w.cycle([invitationLetter("ask-3@studio.example", request("kickoff-2@studio.example", 1))]);
+    const rows = await invitations(w.db);
+    expect(rows.get("ask-2@studio.example")).toMatchObject({ sequence: 0, answer: "accepted" });
+    expect(rows.get("ask-3@studio.example")).toMatchObject({ method: "REQUEST", sequence: 1, invitedAddress: ME, answer: null, answeredAt: null });
+  });
+
   it("a part the reader refuses costs the letter nothing: stored, no row, no failure, never fetched again", async () => {
     const w = await world();
     const hostile = [

@@ -6,8 +6,10 @@
 import { describe, expect, it } from "vitest";
 import { parseDuration } from "../src/ical/values.js";
 import { parseRRule } from "../src/recur/rrule.js";
+import { repeatShapeAt } from "../src/recur/repeat-shapes.js";
+import { eventTimeOf, momentOrUtc } from "../src/stored/time.js";
 import {
-  addDays, civilFromDays, dayOfYear, daysFromCivil, daysInMonth, instantOf, instantOfFloating, isLeapYear, isValidDate, localDay, resolveWall, wallFromSeconds, wallIn,
+  MS_PER_DAY, addDays, civilFromDays, dayOfYear, daysFromCivil, daysInMonth, instantOf, instantOfFloating, isLeapYear, isValidDate, localDay, resolveWall, wallFromSeconds, wallIn,
   wallInstants, wallSeconds, weekdayOf, weekOf, weeksInYear,
 } from "../src/time/arith.js";
 import { addDuration } from "../src/time/duration.js";
@@ -566,5 +568,22 @@ describe("adding a length of time", () => {
     // With no rules for the zone, the clock is all there is: twenty-four hours on is the same reading a day later.
     expect(addDuration(zoned(w("20260328T120000"), "Studio Time"), parseDuration("PT24H")!, platform)).toEqual(zoned(w("20260329T120000"), "Studio Time"));
     expect(addDuration(plainDate(9999, 12, 31), parseDuration("P999999999D")!, nobody)).toBeNull();
+  });
+});
+
+describe("a day in the first hundred years", () => {
+  // The platform's day builder reads a year under 100 as 1900 and up; a file may still name such a day.
+  it("is read as its own day, not one in the twentieth century", () => {
+    const first = eventTimeOf({ kind: "date", value: "00010101" });
+    expect(first).toEqual(plainDate(1, 1, 1));
+    expect(momentOrUtc(first!, platform)).toBe(daysFromCivil(1, 1, 1) * MS_PER_DAY);
+    expect(momentOrUtc(plainDate(99, 12, 31), platform)).toBeLessThan(momentOrUtc(plainDate(100, 1, 1), platform));
+  });
+
+  it("repeats on its own weekday, and ends on its own day", () => {
+    // 4 January of the year 50 was a Tuesday; 4 January 1950 a Wednesday.
+    expect(weekdayOf(daysFromCivil(50, 1, 4))).toBe(1);
+    expect(repeatShapeAt(parseRRule("FREQ=WEEKLY;BYDAY=TU")!, plainDate(50, 1, 4), platform, Date.UTC(2026, 10, 15))).toBe("weekly/never");
+    expect(repeatShapeAt(parseRRule("FREQ=DAILY;UNTIL=01000105")!, plainDate(99, 12, 30), platform, Date.UTC(2026, 10, 15))).toBe("daily/until");
   });
 });

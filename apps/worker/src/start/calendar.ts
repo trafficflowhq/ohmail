@@ -172,12 +172,24 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
     return [...ids].slice(0, ROSTER_EXCEPT_MAX);
   };
 
+  /**
+   * A ring's read waits `settleMs`, and looks once more as long after: the wake a press asks for commits in a transaction of
+   * its own just after the act, and under load later than the first read; it records no change and rings nothing, so
+   * without a second look its connection would wait for the floor.
+   */
   const scan = async (by: "signal" | "floor"): Promise<void> => {
-    if (off()) return;
-    if (by === "signal" && (deps.settleMs ?? 0) > 0) {
-      await new Promise((r) => setTimeout(r, deps.settleMs));
+    const settle = by === "signal" ? deps.settleMs ?? 0 : 0;
+    for (let look = 0; look < (settle > 0 ? 2 : 1); look++) {
       if (off()) return;
+      if (settle > 0) {
+        await new Promise((r) => setTimeout(r, settle));
+        if (off()) return;
+      }
+      await readRoster();
     }
+  };
+
+  const readRoster = async (): Promise<void> => {
     const at = deps.now();
     const due = (await deps.roster(new Date(at), notNow(at)))
       .filter((c) => !held.has(c.id) && (cooling.get(c.id)?.until ?? 0) <= at);

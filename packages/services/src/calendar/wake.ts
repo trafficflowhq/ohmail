@@ -2,8 +2,9 @@
  * A CONNECTION PULLED DUE: its next turn moved forward, never for a connection that waits for a
  * word, a provider's wish or the person. One guard for the two callers there are. A press asks at
  * once (`wakeCalendarConnection`). A provider's notice is spaced: it never asks sooner after the
- * last reading than {@link NOTICE_SPACING_SECONDS}, and it moves a row only forward, so a storm of
- * notices is one reading and a replayed notice is the same one.
+ * last reading, whether that reading changed anything or not, than {@link NOTICE_SPACING_SECONDS},
+ * and it moves a row only forward, so a storm of notices is one reading and a replayed notice is the
+ * same one.
  *
  * The pull records "due" and nothing else: no change record, no `updated_at`, no event, no dial.
  * The worker's own turn is what reads the provider.
@@ -28,11 +29,14 @@ export interface ConnectionScope {
   readonly connectionId: string;
 }
 
-/** When a row is due: now, or for a spaced pull not before its last reading plus the spacing. */
-const dueAt = (lastSyncedAt: AnyPgColumn, spacingSeconds: number | null): SQL =>
+/**
+ * When a row is due: now, or for a spaced pull not before its last reading plus the spacing. The last reading is the later of
+ * the last that ended (`last_read_at`, a reading that changed nothing too) and the last that wrote (`last_synced_at`).
+ */
+const dueAt = (lastReadAt: AnyPgColumn, lastSyncedAt: AnyPgColumn, spacingSeconds: number | null): SQL =>
   spacingSeconds === null
     ? sql`now()`
-    : sql`greatest(now(), coalesce(${lastSyncedAt}, '-infinity'::timestamptz) + make_interval(secs => ${spacingSeconds}))`;
+    : sql`greatest(now(), greatest(coalesce(${lastReadAt}, '-infinity'::timestamptz), coalesce(${lastSyncedAt}, '-infinity'::timestamptz)) + make_interval(secs => ${spacingSeconds}))`;
 
 /**
  * The connection's next turn, pulled to when it is due. Only an active connection that waits for
@@ -40,7 +44,7 @@ const dueAt = (lastSyncedAt: AnyPgColumn, spacingSeconds: number | null): SQL =>
  * waits longer than that. Answers the rows moved.
  */
 export async function pullConnectionDue(tx: Tx, scope: ConnectionScope, spacingSeconds: number | null): Promise<number> {
-  const due = dueAt(calConnections.lastSyncedAt, spacingSeconds);
+  const due = dueAt(calConnections.lastReadAt, calConnections.lastSyncedAt, spacingSeconds);
   return rowsAffected(await tx.update(calConnections).set({ nextPollAt: due }).where(and(
     eq(calConnections.id, scope.connectionId), eq(calConnections.accountId, scope.accountId),
     eq(calConnections.status, "active"), sql`${calConnections.errorCode} is null`,
@@ -56,7 +60,7 @@ export async function pullConnectionDue(tx: Tx, scope: ConnectionScope, spacingS
 export async function pullCalendarsDue(
   tx: Tx, scope: ConnectionScope & { readonly calendarId: string | null; readonly ownedOnly?: boolean }, spacingSeconds: number,
 ): Promise<number> {
-  const due = dueAt(calCalendars.lastSyncedAt, spacingSeconds);
+  const due = dueAt(calCalendars.lastReadAt, calCalendars.lastSyncedAt, spacingSeconds);
   const reading = isNotNull(calCalendars.readOwner);
   const wake = sql`case when ${reading} then greatest(${due}, now() + make_interval(secs => ${spacingSeconds})) else ${due} end`;
   return rowsAffected(await tx.update(calCalendars).set({ nextPollAt: wake }).where(and(

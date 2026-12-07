@@ -301,6 +301,30 @@ describe.skipIf(!AVAILABLE)("the worker's notice channel pass", () => {
     expect(before.map((row) => row.channelId)).not.toContain(after[0]!.channelId);
   });
 
+  it.each(["google", "microsoft"] as const)("%s: a listing that leaves no calendar ends every channel the connection had", async (provider) => {
+    const r = await rig(provider, 2);
+    expect(await r.turn()).toEqual({ live: true });
+    const before = await r.rows();
+    expect(before.length).toBeGreaterThan(0);
+    r.double.events.length = 0;
+    expect(await r.turn({ calendars: [] })).toEqual({ live: false });
+    expect(r.double.events).toEqual(before.map((row) => `close ${row.channelId} ${row.resourceId}`));
+    expect(await r.rows()).toEqual([]);
+  });
+
+  it("ends more channels than one turn's requests over the turns after, and says while some are owed", async () => {
+    const r = await rig("google", 9);
+    expect(await r.turn()).toEqual({ live: false });
+    // Eight opened the first turn; the ninth the next.
+    expect(await r.turn()).toEqual({ live: true });
+    expect((await r.rows()).length).toBe(9);
+    // Every calendar leaves: nine closes, eight requests a turn.
+    expect(await r.turn({ calendars: [] })).toEqual({ live: false, owed: true });
+    expect((await r.rows()).length).toBe(1);
+    expect(await r.turn({ calendars: [] })).toEqual({ live: false });
+    expect(await r.rows()).toEqual([]);
+  });
+
   it("spends eight requests a turn at the most: the rest wait for the next", async () => {
     const r = await rig("google", NOTICE_REQUESTS_PER_TURN + 4);
     expect(await r.turn()).toEqual({ live: false });

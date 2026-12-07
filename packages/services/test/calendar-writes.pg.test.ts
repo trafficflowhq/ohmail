@@ -1,4 +1,6 @@
-import { DEFAULT_LIMITS, readCalendar, storedTimeOf } from "@ohmail/cal-core";
+import { buildEvents } from "../src/calendar/feed.js";
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
+import { DEFAULT_LIMITS, formatRRule, instant, intlZones, parseRRule, readCalendar, storedTimeOf } from "@ohmail/cal-core";
 import { changedTeamsRequest } from "../../cal-core/test/corpus/changed-teams.js";
 import { availabilityOf } from "../src/calendar/availability.js";
 import { randomUUID } from "node:crypto";
@@ -11,7 +13,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { appliedPayloadOf, CALENDAR_WRITE_LIMITS, writePayloadOf } from "@trafficflow/db/calendar";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import type { CalendarEventAct, CalendarEventFields } from "@ohmail/wire";
-import { BENCH_CALDAV_PLACE, PROVEN_REPEATS, proofPlaceOf } from "@ohmail/cal-providers";
+import { endedRule, proofPlaceOf } from "@ohmail/cal-providers";
 import {
   CALENDAR_BUILDERS, calendarFeed, checkedAct, cutToFit, dismissCalendarWrite, recordCalendarWrite as record, retryCalendarWrite,
 } from "@trafficflow/services/calendar";
@@ -22,7 +24,7 @@ import { ServiceError, type ServiceContext } from "../src/index.js";
 
 /** A CalDAV account's server in these cases, taken as the one the bench's repeat proof was run at: its row is the bench's. */
 const DAV_URL = "https://dav.example.test/";
-const DAV_PROVEN = { [proofPlaceOf("caldav", DAV_URL)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+const DAV_PROVEN = { [proofPlaceOf("caldav", DAV_URL)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
 /** The door as the routes call it, but for the repeats it takes as proven: the bench's row at the CalDAV server of these cases. */
 const recordCalendarWrite = (c: ServiceContext, key: string, body: unknown) => record(c, key, body, { proven: DAV_PROVEN });
 
@@ -61,7 +63,7 @@ async function world(o: { provider?: string; access?: string; status?: string; o
   await db.insert(calSettings).values({ accountId, enabledAt: new Date() });
   await db.insert(mailboxes).values({ accountId, provider: "imap", address: `mila-${accountId.slice(0, 6)}@example.test`, status: "connected" });
   const [conn] = await db.insert(calConnections).values({
-    accountId, provider: o.provider ?? "google", label: "", status: o.status ?? "active", nextPollAt: new Date(Date.now() + 3_600_000),
+    accountId, provider: o.provider ?? "google", label: "", status: o.status ?? "active", nextPollAt: sql`clock_timestamp() + interval '1 hour'`,
     serverUrl: o.provider === "caldav" ? DAV_URL : null,
   }).returning({ id: calConnections.id });
   const [cal] = await db.insert(calCalendars).values({
@@ -144,6 +146,24 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const made = { ...create(w, { repeat: "FREQ=HOURLY;COUNT=5" }), repeatSelected: true };
     await expect(record(ctx(w.accountId), "hourly", made)).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
     expect(await rowsOf(w.accountId)).toEqual([]);
+  });
+
+  it("rejects a new repeat with a last day that the provider might keep and the calendar omits", async () => {
+    const w = await world({ provider: "caldav" });
+    const c = { ...ctx(w.accountId), now: () => new Date(Date.UTC(2027, 2, 22)) };
+    const rule = parseRRule("FREQ=DAILY")!;
+    const until = (minute: number) => formatRRule({ ...rule, until: instant(Date.UTC(2027, 2, 28, 0, minute)) });
+    const make = (minute: number) => ({
+      ...create(w, {
+        start: { kind: "zoned", value: "20270322" + "T" + "023000", zone: "Europe/Zurich" },
+        end: { kind: "zoned", value: "20270322" + "T" + "033000", zone: "Europe/Zurich" },
+        repeat: until(minute),
+      }),
+      repeatSelected: true,
+    });
+    await expect(record(c, "ambiguous-end", make(30))).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
+    expect(await rowsOf(w.accountId)).toEqual([]);
+    await expect(record(c, "unambiguous-end", make(29))).resolves.toMatchObject({ answer: { write: { state: "pending" } } });
   });
 
   it("refuses an unrepresentable repeat before recording any write", async () => {
@@ -242,6 +262,24 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await pollOf(w)).getTime()).toBeLessThan(before.getTime());
   });
 
+  it("wakes the connection again on a replay of a press still owed: a wake lost after the first commit is not left to the next turn", async () => {
+    const w = await world();
+    const act = create(w);
+    await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    // The first press committed, and its wake never ran: the connection is due an hour from now again.
+    const later = new Date(Date.now() + 3_600_000);
+    await db.update(calConnections).set({ nextPollAt: later }).where(eq(calConnections.id, w.connectionId));
+    const { answer } = await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    expect(answer.write).toMatchObject({ state: "pending" });
+    expect((await rowsOf(w.accountId)).length).toBe(1);
+    expect((await pollOf(w)).getTime()).toBeLessThan(later.getTime());
+    // A replay of a write that is no longer owed wakes nothing.
+    await db.update(calWrites).set({ state: "applied" }).where(eq(calWrites.accountId, w.accountId));
+    await db.update(calConnections).set({ nextPollAt: later }).where(eq(calConnections.id, w.connectionId));
+    await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    expect((await pollOf(w)).getTime()).toBe(later.getTime());
+  });
+
   it("leaves a connection that waits on a provider's word where it is: a press never pulls it inside the provider's wish", async () => {
     const w = await world();
     await db.update(calConnections).set({ errorCode: "throttled" }).where(eq(calConnections.id, w.connectionId));
@@ -275,6 +313,66 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const next = await recordCalendarWrite(ctx(v.accountId), "press-d", update(v, { title: "After" }, stale, "press-c"));
     expect(next.answer.write).toMatchObject({ state: "refused", reason: "earlier_refused" });
   });
+
+  const NOBODY = { organizer: null, guests: [] };
+
+  it("keeps the strict version for an offline removal that does not say whom it tells", async () => {
+    const w = await world({ provider: "caldav" });
+    const made = create(w, { title: "Offline plan" });
+    await recordCalendarWrite(ctx(w.accountId), "press-a", made);
+    const [held] = await db.select({ updatedAt: calEvents.updatedAt }).from(calEvents).where(eq(calEvents.id, made.eventId));
+    const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+      kind: "calendar_event_delete", eventId: made.eventId, base: held!.updatedAt.toISOString(), scope: { kind: "record" }, after: "press-a",
+    });
+    expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+  });
+
+  it.each([
+    ["pending", true],
+    ["pending", false],
+    ["applied", true],
+    ["applied", false],
+  ] as const)(
+    "never lets a removal take a newer version the mirror holds of an event a provider served (its own earlier write %s, an audience of none: %s)",
+    async (timing, said) => {
+      const w = await world();
+      await recordCalendarWrite(ctx(w.accountId), "press-a", update(w, { title: "One" }));
+      // Someone else changed the event at the provider; the mirror read it in.
+      const newer = new Date(Date.parse(w.updatedAt) + 60_000);
+      await db.update(calEvents).set({ versionTag: '"v9"', updatedAt: newer }).where(eq(calEvents.id, w.eventId));
+      if (timing === "applied")
+        await db.update(calWrites).set({ state: "applied", updatedAt: newer }).where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "press-a")));
+      const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+        kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" }, after: "press-a",
+        ...(said && { audience: NOBODY }),
+      });
+      expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+    },
+  );
+
+  it.each([true, false])(
+    "still refuses a removal that tells guests on an older copy, behind the device's own write too (with its audience: %s)",
+    async (withAudience) => {
+      const w = await world({ myAnswer: "accepted" });
+      const [{ address: organizer }] = await db.select({ address: mailboxes.address }).from(mailboxes)
+        .where(eq(mailboxes.accountId, w.accountId));
+      const guest = ["guest", "example.test"].join("@");
+      await db.update(calEvents).set({ organizer }).where(eq(calEvents.id, w.eventId));
+      await db.insert(calAttendees).values([
+        { accountId: w.accountId, eventId: w.eventId, address: organizer, role: "required", answer: "accepted" },
+        { accountId: w.accountId, eventId: w.eventId, address: guest, role: "required", answer: "none" },
+      ]);
+      const audience = { organizer, guests: [guest] };
+      await recordCalendarWrite(ctx(w.accountId), "press-a", { ...update(w, { title: "One" }), audience });
+      // Someone else changed the event at the provider since the device read it.
+      await db.update(calEvents).set({ versionTag: '"v9"', updatedAt: new Date(Date.parse(w.updatedAt) + 60_000) }).where(eq(calEvents.id, w.eventId));
+      const removed = await recordCalendarWrite(ctx(w.accountId), "press-b", {
+        kind: "calendar_event_delete", eventId: w.eventId, base: w.updatedAt, scope: { kind: "record" }, after: "press-a",
+        ...(withAudience && { audience }),
+      });
+      expect(removed.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+    },
+  );
 
   it.each([null, "sharer@example.test"])("refuses replacing guests of a shared copy with organizer %s", async (organizer) => {
     const w = await world({ provider: "caldav", access: "writer", organizer });
@@ -616,6 +714,63 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     }
   });
 
+  it("keeps a booked room in a guest change from an app that does not know rooms (2.1.4 writes back only the people it can change)", async () => {
+    const w = await world({ provider: "google" });
+    const owner = ["owner", "example.test"].join("@");
+    const guest = ["guest", "example.test"].join("@");
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const added = ["added", "example.test"].join("@");
+    await db.update(calConnections).set({ principal: owner }).where(eq(calConnections.id, w.connectionId));
+    await db.update(calEvents).set({ organizer: owner }).where(eq(calEvents.id, w.eventId));
+    await db.insert(calAttendees).values([
+      { accountId: w.accountId, eventId: w.eventId, address: guest, name: "Guest", role: "required", answer: "accepted" },
+      { accountId: w.accountId, eventId: w.eventId, address: room, name: "Kiln room", role: "resource", answer: "accepted" },
+    ]);
+    // 2.1.4's editor: the room was shown for information and left out of what it wrote back.
+    const legacy = { ...update(w, { invitees: [{ address: guest, name: "Guest", role: "required" }, { address: added, name: null, role: "required" }] }),
+      audience: { organizer: owner, guests: [guest, room] } };
+    expect((await record(ctx(w.accountId), "legacy-guests", legacy, { proven: DAV_PROVEN })).answer.write).toMatchObject({ state: "pending" });
+    // An app that sent the room as a plain guest still writes it as the room it is.
+    const plain = { ...update(w, { invitees: [{ address: room, name: "Kiln room", role: "optional" }] }), audience: { organizer: owner, guests: [guest, room] } };
+    await record(ctx(w.accountId), "plain-room", plain, { proven: DAV_PROVEN });
+    const written = (await rowsOf(w.accountId)).map((r) => (r.payload as { act: { change: { invitees: unknown[] } } }).act.change.invitees);
+    expect(written).toEqual([
+      [{ address: guest, name: "Guest", role: "required" }, { address: added, name: null, role: "required" }, { address: room, name: "Kiln room", role: "required", resource: true }],
+      [{ address: room, name: "Kiln room", role: "required", resource: true }],
+    ]);
+  });
+
+  it("carries a booked room into the days a Google series continues from as a room, never as an optional guest", async () => {
+    const w = await world({ provider: "google" });
+    const owner = ["owner", "example.test"].join("@");
+    const guest = ["guest", "example.test"].join("@");
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const listener = ["listener", "example.test"].join("@");
+    await db.update(calConnections).set({ principal: owner }).where(eq(calConnections.id, w.connectionId));
+    const series = await weekly(w, { organizer: owner });
+    await db.insert(calAttendees).values([
+      { accountId: w.accountId, eventId: series.id, address: guest, name: "Guest", role: "required", answer: "accepted" },
+      { accountId: w.accountId, eventId: series.id, address: room, name: "Kiln room", role: "resource", answer: "accepted" },
+      { accountId: w.accountId, eventId: series.id, address: listener, name: "Listener", role: "info", answer: "none" },
+    ]);
+    // Shown as a booking, apart from the person there for information alone.
+    const shown = (await CALENDAR_BUILDERS.calendar_event(db, w.accountId, [series.id])).get(series.id);
+    expect(shown?.invitees).toEqual(expect.arrayContaining([
+      { address: room, name: "Kiln room", role: "info", answer: "accepted", resource: true },
+      { address: listener, name: "Listener", role: "info", answer: "none" },
+    ]));
+    const act = { ...following(series, randomUUID(), { title: "New firing" }), audience: { organizer: owner, guests: [guest, listener, room] } };
+    expect((await record(ctx(w.accountId), "split-room", act, { proven: DAV_PROVEN })).answer.write).toMatchObject({ state: "pending" });
+    const made = (await rowsOf(w.accountId)).find((r) => r.op === "create");
+    const invitees = (made!.payload as { act: { event: { invitees: unknown[] } } }).act.event.invitees;
+    expect(invitees).toEqual(expect.arrayContaining([
+      { address: guest, name: "Guest", role: "required" },
+      { address: room, name: "Kiln room", role: "required", resource: true },
+      { address: listener, name: "Listener", role: "optional" },
+    ]));
+    expect(invitees).toHaveLength(3);
+  });
+
   async function weeklyWithException(
     w: World, provider: string, people: Pick<Partial<typeof calEvents.$inferInsert>, "organizer" | "myAnswer"> = {},
   ) {
@@ -779,21 +934,23 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const series = await weekly(w, { uid: "term", original, startKind: "date", endKind: "date", startZone: null, endZone: null,
       startLocal: "20261116", endLocal: "20261117", startsAt: new Date("2026-11-16T00:00:00Z"), repeatRule: "FREQ=WEEKLY;COUNT=5" });
     const c = ctx(w.accountId);
-    const visible = async () => (await CALENDAR_BUILDERS.calendar_event(c.db, w.accountId, [series.id])).get(series.id)?.personalSeries;
+    const visible = async (proven?: typeof BENCH_PROVEN_REPEATS) =>
+      (await buildEvents(c.db, w.accountId, [series.id], proven)).get(series.id)?.personalSeries;
     expect(await visible()).toBeUndefined();
     await db.update(calConnections).set({ serverUrl: BENCH_CALDAV_PLACE.replace("caldav:", "http://") }).where(eq(calConnections.id, w.connectionId));
-    expect(await visible()).toBe(true);
+    expect(await visible()).toBeUndefined();
+    expect(await visible(BENCH_PROVEN_REPEATS)).toBe(true);
     const at = String(Date.UTC(2026, 10, 30));
     const act = { kind: "calendar_event_update", eventId: series.id, base: series.updatedAt.toISOString(),
       scope: { kind: "following", at, newEventId: randomUUID() }, change: { notes: "New time for firing" }, personalSeries: true };
-    expect((await record(c, "split", act)).answer.write?.state).toBe("pending");
+    expect((await record(c, "split", act, { proven: BENCH_PROVEN_REPEATS })).answer.write?.state).toBe("pending");
     const rows = await rowsOf(w.accountId);
     expect(rows.map((row) => row.payload)).toMatchObject([
       { act, part: { n: 1 } }, { part: { n: 2, from: { eventId: series.id, at, personalSeries: true } } },
     ]);
     await db.update(calEvents).set({ original: original.replace("END:VEVENT", "ATTENDEE:urn:uuid:aa\r\nEND:VEVENT") }).where(eq(calEvents.id, series.id));
-    expect(await visible()).toBeUndefined();
-    expect(await refusal(record(c, "another", act))).toBe("409 calendar_read_only");
+    expect(await visible(BENCH_PROVEN_REPEATS)).toBeUndefined();
+    expect(await refusal(record(c, "another", act, { proven: BENCH_PROVEN_REPEATS }))).toBe("409 calendar_read_only");
     expect(await rowsOf(w.accountId)).toHaveLength(2);
   });
 
@@ -845,6 +1002,26 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await rowsOf(w.accountId)).map((r) => [r.key, r.state])).toEqual([["stale", "refused"]]);
     expect(await db.select({ id: calEvents.id }).from(calEvents).where(eq(calEvents.id, newEventId))).toEqual([]);
     expect((await rowsOf(v.accountId)).map((r) => r.key)).toEqual(["with-invitees", "with-invitees:2"]);
+  });
+
+  it("lets another change through where a press on a day and the days after it was refused on its only attempt, with a word that says nothing landed", async () => {
+    // Its first part was answered once with a refusal that is no word for time, and another program ended the series on that
+    // same day since: the end at the provider is theirs, not the press's, and nothing of the press is half carried out.
+    const cases = [["read_only", "accepted"], ["timeout", "409 calendar_write_left"]] as const;
+    const got: [string, string][] = [];
+    for (const [word] of cases) {
+      const w = await world({ provider: "caldav" });
+      const series = await weekly(w);
+      await recordCalendarWrite(ctx(w.accountId), `split-${word}`, following(series, randomUUID(), { title: "Wheel class, the new term" }));
+      await db.update(calWrites).set({ state: "refused", refusal: word, attempts: 1 })
+        .where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, `split-${word}`)));
+      const ended = endedRule(parseRRule("FREQ=WEEKLY;BYDAY=MO;COUNT=10")!, { kind: "zoned", wall: { year: 2026, month: 11, day: 23, hour: 9, minute: 0, second: 0 }, tzid: "Europe/Zurich" }, Number(DEC_14), intlZones())!;
+      const [theirs] = await db.update(calEvents).set({ versionTag: '"w2"', repeatRule: formatRRule(ended), updatedAt: new Date(series.updatedAt.getTime() + 60_000) })
+        .where(eq(calEvents.id, series.id)).returning({ updatedAt: calEvents.updatedAt });
+      const removed = { kind: "calendar_event_delete", eventId: series.id, base: theirs!.updatedAt.toISOString(), scope: { kind: "record" } };
+      got.push([word, await refusal(recordCalendarWrite(ctx(w.accountId), `remove-${word}`, removed))]);
+    }
+    expect(got).toEqual(cases);
   });
 
   it("never puts a press's second part back, nor lets it go alone, while its first is not done: retry the first, or let it go with both", async () => {

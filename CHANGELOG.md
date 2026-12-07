@@ -21,6 +21,146 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.5] — 2026-12-07
+
+### Answer an invitation without a calendar connected
+
+You can now answer an invitation with Yes, Maybe or No by mail even when no calendar you can write to is connected. Connect a calendar stays on the card, for when you want the event kept in one. This is on the web and desktop apps.
+
+### A call link that is not taken says why
+
+A call link starting with http:// kept Add and Save greyed out without a word. The editor now says that a call link starts with https://, and a link typed without it is taken as https:// when it starts with a host (meet.example.com/room); a bare word is not.
+
+### The calendar's editors keep the focus where it belongs
+
+On a phone or tablet, the event editor now takes the focus as it opens without raising the keyboard, so Esc from an attached keyboard closes it. Closing a new event without saving gives the focus back to New event, where it was before.
+
+### Day and Week keep the evening in view when the window grows shorter
+
+When Day or Week was scrolled to the evening and the window grew shorter (the keyboard came up, the editor opened), the hours jumped back by a few hours. The time at the top now stays.
+
+### A notice no longer covers a new event's Cancel and Add on a phone
+
+On a phone, a notice still showing from before (Restore draft, Undo) stood over the new event's Cancel and Add. It now moves to the top while the new event is open, as it already did for an event being edited.
+
+### Every calendar account that needs a sign-in gets its notice
+
+When more than one calendar account needed a new sign-in, hiding the first notice hid them all. The next account's notice now follows. An account without a name of its own is named by its server or by its kind (iCloud, Google, Microsoft 365) instead of a bare colon, in the notice and in Settings.
+
+### Week numbers show whole in the calendar's sidebar month
+
+With week numbers on, the small month in the calendar's sidebar cut the numbers at its left edge. The month now leaves them room.
+
+### Reject ambiguous end dates for new calendar repeats
+
+When you change the repeat for a whole series or its remaining occurrences, Calendar checks that the server will use the same final day during a daylight saving time change.
+
+### Check CalDAV repeat capabilities before offering partial deletion
+
+Calendar uses the CalDAV server’s repeat capabilities to decide whether it can remove a single occurrence or the rest of a series. Local connections now use the same checks as other servers.
+
+### Contact review and desktop calendar invitations
+
+After switching between ohmail and ohcal, one press on “Not now” closes the contact review. The desktop app also shows a notification for each new calendar invitation while you’re in Mail or the app is in the background, and catches up on invitations that arrived while it was closed. The app remembers which notifications you’ve already received when you reconnect or reopen it.
+
+### The event editor explains where to change a room booking
+
+The event editor shows booked rooms as plain rows and explains that you can change the booking in Google or Outlook.
+
+### Calendar settings menus stay clear of a notice on a phone
+
+On a phone, a calendar's menu, its Rename card and its colours came up under a notice still showing (an Undo), which covered the name field and the choices. They now stand above the notice, as the mail menus do.
+
+### Calendar setup stays quiet about passing failures and read-only accounts
+
+While a new calendar account is read, a calendar that met a passing failure (a server that did not answer in time, or was busy) no longer shows an error under its name: it is read again by itself. A subscription or account with only read-only calendars no longer asks where new events go with an empty choice; the setup goes straight on.
+
+### A refused calendar sign-in asks only for the password again
+
+When a CalDAV or iCloud server refused the password, Try again opened an empty form and the server and user name had to be typed again. They now stay, and only the password is asked for again. A sign-in with only the password missing also keeps what was typed, and the empty blank takes the focus.
+
+### Changing a series from one day on says what happens to a day moved across it
+
+When a day of a repeating event had been moved to a date on the other side of the day being changed, "This and following" quietly dropped that move and brought the day back on its first date. The question now says so before anything is changed.
+
+### Calendar changes reach the server sooner, and repeating events are refused less often
+
+A calendar change sent again after a lost answer, or saved just before the server looked, no longer waits for the next regular sync. Two syncs of one calendar account at once wait for each other instead of one failing. A calendar removed at Google or Microsoft no longer keeps its change notices open, and repeated notices no longer start a new reading each time.
+
+A repeating event at a time its zone skips once a year is accepted again from the day after that night. A daily event repeated more than 20,000 times is no longer refused, a series change is no longer blocked by an earlier split the calendar refused outright, and days before the year 100 are placed in their own century. Applies to the web, desktop and phone apps, ohmail Cloud and your own server.
+
+### Google Calendar and Outlook respect sync retry waits
+
+When a provider asks ohmail to wait before reading a calendar again, that wait survives a restart. Calendars with working sync cursors can still pick up new changes.
+
+### Desktop mail sync resumes promptly after a server-requested pause
+
+When the server asks the desktop to wait, pending updates such as resurfaced letters can sync as soon as the pause ends.
+
+### Forwarded letters open with the sender’s note
+
+Choose Show history to read the forwarded letter. Earlier replies inside it stay folded until you open them.
+
+### Invitation answers are written in your language
+
+The letter ohmail sends when you answer an invitation with Yes, Maybe or No now has its subject and sentence in German when ohmail is set to German.
+
+### No answer letter to your own other mailbox
+
+An invitation you sent from one of your mailboxes to another no longer sends an answer letter back to yourself. ohmail treats it as your own event.
+
+### A cancelled day of a repeating Outlook event leaves the calendar
+
+When one event in an Outlook calendar could not be read, ohmail kept every cancelled day of every repeating event in that calendar. Now only the repeating event the unreadable entry belongs to waits, and the others drop their cancelled days as they should.
+
+### One day of a repeating Outlook invitation keeps its answer
+
+Answering a single day in a Microsoft 365 or Outlook.com calendar updates that day. The rest of the series keeps its own answer. ohmail also shows answers given in Outlook and keeps the meeting link when it confirms a reply. If the organizer changed that day, review the updated invitation before replying. A reply can finish confirming after a restart, and a matching confirmation clears the failed reply notice for that day.
+
+### The Outlook Web App note follows the letter you see
+
+The note that an invitation arrived as an Outlook Web App link now shows only when the letter as drawn carries that link, not when only its hidden plain-text copy does. This is on the web and desktop apps.
+
+### The phone confirms when a sender returns to Waiting
+
+When you choose Ask me again for a sender, the phone names the sender and confirms they are back in Waiting.
+
+### Cleaner receipts and safer calendar drafts on the phone
+
+Receipts without a subject or amount no longer leave an empty line. In ohmail, an unfinished calendar event can be reopened after the phone clears the app's web storage.
+
+### Google and Outlook reminders ring in ohmail
+
+A reminder set on an event in Google Calendar or Outlook now comes into ohmail with the event, so its alert rings on every app. Google events that keep the calendar's default reminder get that default. Google and Outlook calendars are read through once more after the update, so events you already had get their reminders too.
+
+### Scrolling in a reply no longer scrolls the conversation
+
+With a reply open under a conversation, the wheel, the trackpad or a finger over the reply scrolls only the reply's
+own text, and stops at its first and last line. The letters above move only when the pointer or finger is over
+them, as before over the action bar. This holds on the web, in the desktop app and on the phone.
+
+### Done on a resurfaced letter puts it at the top of Earlier
+
+A letter that came back to the Ohbox and is marked Done now stands first under Earlier, placed by the moment you dealt with it instead of the day it first arrived. The note after the press says so ("Done — at the top of Earlier"), and Undo puts the letter back under Resurfaced. The place is kept on the server, so the web, desktop and phone apps show the same order after they sync. On a conversation, Done releases the letters that came back and leaves a letter still waiting unread beside them as it was, the same on every device. Done on a scheduled return that has not come back yet still files the letter at its arrival day.
+
+### Resurfaced letters show on the desktop and the phone as soon as on the web
+
+A desktop or phone that comes back after being closed or asleep now shows the letters resurfaced in the meantime right away, before it catches up on the rest of the mail. Before, a letter brought back under Resurfaced on another device could stay missing for more than a minute while the copy replayed everything that had happened since.
+
+An open desktop or phone also shows a letter you put away until a set time within a few seconds of that time. It no longer waits for its next spaced-out check for new mail, which could be up to a minute later.
+
+### Rooms and resources are listed apart from guests
+
+A meeting room or another resource booked for an event now shows under Rooms and resources in the event's guest list, with its answer, and no longer counts as a guest who said yes, no or nothing. This covers rooms from Google, Outlook and CalDAV calendars. When you change an event's guests or continue a repeating event from a later day, a booked room stays a room.
+
+### Search keeps its place and its highlighted result after a visit to Calendar
+
+Going from Search to Calendar and back now returns to the same part of the results and to the result that was highlighted, also on a phone, where the list used to start again at the first result.
+
+### A double click on Show in calendar keeps the event open
+
+Pressing Show in calendar on an invitation twice in quick succession no longer closes the event again as the calendar appears.
+
 ## [2.1.4] — 2026-12-07
 
 ### Answering one day of a repeating Outlook invitation reaches the organizer
@@ -22572,7 +22712,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.4...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.5...HEAD
+[2.1.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.5
 [2.1.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.4
 [2.1.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.3
 [2.1.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.2

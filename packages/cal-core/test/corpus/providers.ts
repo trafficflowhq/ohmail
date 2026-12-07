@@ -413,6 +413,90 @@ export const apple_reply: Fixture = {
   ],
 };
 
+/** An invitation as iCloud mails it once its organizer moved the event: the next SEQUENCE, the organizer named by mail address beside its own line's parameters, the invitee asked again, iCloud's scheduling lines. */
+export const icloud_update: Fixture = {
+  name: "icloud/invitation-update",
+  lines: [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Apple Inc.//iCloud 2610B39//EN",
+    "METHOD:REQUEST",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    "UID:6B1E2F3A-1C2D-4E5F-8A9B-0C1D2E3F4A5B",
+    "DTSTAMP:20261114T090000Z",
+    "DTSTART:20261126T143000Z",
+    "DTEND:20261126T153000Z",
+    "SEQUENCE:1",
+    "SUMMARY:Glaze review",
+    "ORGANIZER;CN=Giulia Ferrari;EMAIL=giulia.ferrari@lichtgrat.example:mailto",
+    " :giulia.ferrari@lichtgrat.example",
+    "ATTENDEE;CN=Giulia Ferrari;CUTYPE=INDIVIDUAL",
+    " ;EMAIL=giulia.ferrari@lichtgrat.example;PARTSTAT=ACCEPTED;ROLE=CHAIR",
+    " :mailto:giulia.ferrari@lichtgrat.example",
+    "ATTENDEE;CN=Mila Brunner;CUTYPE=INDIVIDUAL",
+    " ;EMAIL=mila.brunner@atelier.example;PARTSTAT=NEEDS-ACTION;RSVP=TRUE",
+    " ;SCHEDULE-STATUS=1.2:mailto:mila.brunner@atelier.example",
+    "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC",
+    "X-CALENDARSERVER-ATTENDEE-COMMENT:",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ],
+};
+
+/** The same event cancelled from iCloud: a higher SEQUENCE again, the status and the method. */
+export const icloud_cancel: Fixture = {
+  name: "icloud/invitation-cancel",
+  lines: [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Apple Inc.//iCloud 2610B39//EN",
+    "METHOD:CANCEL",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    "UID:6B1E2F3A-1C2D-4E5F-8A9B-0C1D2E3F4A5B",
+    "DTSTAMP:20261115T090000Z",
+    "DTSTART:20261126T143000Z",
+    "DTEND:20261126T153000Z",
+    "SEQUENCE:2",
+    "STATUS:CANCELLED",
+    "SUMMARY:Glaze review",
+    "ORGANIZER;CN=Giulia Ferrari;EMAIL=giulia.ferrari@lichtgrat.example:mailto",
+    " :giulia.ferrari@lichtgrat.example",
+    "ATTENDEE;CN=Mila Brunner;CUTYPE=INDIVIDUAL",
+    " ;EMAIL=mila.brunner@atelier.example;PARTSTAT=NEEDS-ACTION:mailto",
+    " :mila.brunner@atelier.example",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ],
+};
+
+/** A proposed new time as Google mails it: the proposal in DTSTART and DTEND, the proposer's line tentative. */
+export const google_counter: Fixture = {
+  name: "google/counter-proposal",
+  lines: [
+    "BEGIN:VCALENDAR",
+    "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+    "VERSION:2.0",
+    "CALSCALE:GREGORIAN",
+    "METHOD:COUNTER",
+    "BEGIN:VEVENT",
+    "DTSTART:20261125T160000Z",
+    "DTEND:20261125T163000Z",
+    "DTSTAMP:20261113T130000Z",
+    "ORGANIZER;CN=Giulia Ferrari:mailto:giulia.ferrari@lichtgrat.example",
+    "UID:4k8m2p6r0t4v8x2z6b0d4f8h2j@google.example",
+    "ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=TENTATIVE",
+    " ;CN=mila.brunner@atelier.example;X-NUM-GUESTS=0:mailto",
+    " :mila.brunner@atelier.example",
+    "COMMENT:An hour later suits the kiln.",
+    "SEQUENCE:0",
+    "SUMMARY:Kiln handover",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ],
+};
+
 /** An event as Thunderbird writes it (its product line here without the version it carries): categories as a list, its own X-MOZ lines, a description with every escaped character. */
 export const thunderbird_event: Fixture = {
   name: "thunderbird/event-with-categories",
@@ -541,6 +625,9 @@ export const PROVIDERS: readonly Fixture[] = [
   exchange_counter,
   apple_event,
   apple_reply,
+  icloud_update,
+  icloud_cancel,
+  google_counter,
   thunderbird_event,
   evolution_event,
   feed_rfc7986,

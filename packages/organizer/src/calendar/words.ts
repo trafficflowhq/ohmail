@@ -7,9 +7,7 @@
  * Everything below is a first value; the preview batch's reading settles it.
  */
 import { asCalendarSyncFault, type CALENDAR_SYNC_FAULTS } from "@trafficflow/db/calendar";
-import {
-  SUBSCRIPTION_INTERVAL_MS, type ProviderRefusal, type ProviderWord,
-} from "@ohmail/cal-providers";
+import { SUBSCRIPTION_INTERVAL_MS, type ProviderRefusal, type ProviderWord } from "@ohmail/cal-providers";
 
 /** A refusal as the store keeps it: a member of the providers' list, or `unknown`. */
 export type CalendarSyncFault = (typeof CALENDAR_SYNC_FAULTS)[number];
@@ -35,7 +33,8 @@ export const CALENDAR_RING_GAP_MS = 1_000;
  * How long a read a ring starts waits before it reads: a press rings at its act's commit, and the
  * door pulls the act's connection due in a transaction of its own just after it (the services'
  * `wakeCalendarConnection`), never inside the act's. Read at once, the roster would find that
- * connection not yet due, and the press would wait for the floor.
+ * connection not yet due, and the press would wait for the floor. The worker looks once more as long
+ * after, for a wake that commits later than the first read.
  */
 export const CALENDAR_RING_SETTLE_MS = 100;
 /** Connections the roster hands over in one read. */
@@ -68,7 +67,8 @@ export class CalendarTurnOverdue extends Error {
 }
 
 /** Did the turn's own time run out? A worker that is stopping writes nothing; a turn that ran too long says so. */
-export const turnOverdue = (signal: AbortSignal): boolean => signal.aborted && signal.reason instanceof CalendarTurnOverdue;
+export const turnOverdue = (signal: AbortSignal): boolean =>
+  signal.aborted && signal.reason instanceof CalendarTurnOverdue;
 
 /** A calendar read by token (Google, Microsoft, CalDAV): asked again after this. */
 export const TOKEN_POLL_MS = 5 * MINUTE;
@@ -95,6 +95,23 @@ export const MASS_DROP_FLOOR = 20;
 export const MASS_DROP_RETRY_MS = MINUTE;
 /** Microsoft's unknown `gone` reads the window whole again, at most this often per calendar. */
 export const FORCED_REREAD_EVERY_MS = 15 * MINUTE;
+/**
+ * The revision of what Google's and Outlook's readers keep of an event: 1 reads reminders, rooms and
+ * a calendar's own zone. A calendar last read whole under an older one, or none, is read whole once
+ * more when it is next due, and no faster than the two bounds below allow.
+ */
+export const READER_REVISION = 1;
+/** Of those, one pass of a connection begins at most this many: an account's calendars are read again one at a time. */
+export const REREADS_PER_PASS = 1;
+/** And the worker begins at most this many within `REREAD_WINDOW_MS`, across every account it reads. */
+export const REREADS_PER_WINDOW = 6;
+export const REREAD_WINDOW_MS = MINUTE;
+/**
+ * During a token upgrade, allow one calendar slice per Outlook connection per minute.
+ * A slice uses at most 49 Graph reads:
+ * one page, up to two hydration reads per record (12 records), and up to 24 verification reads.
+ */
+export const MS_TOKEN_UPGRADE_INTERVAL_MS = MINUTE;
 /** Microsoft's window: days back and ahead of today, and how far it may slide before it is read anew. */
 export const MS_WINDOW_DAYS_BACK = 366;
 export const MS_WINDOW_DAYS_AHEAD = 731;
@@ -112,7 +129,8 @@ export const MS_WINDOW_SLIDE_DAYS = 30;
  * - `calendar_retry`: the calendar waits, doubling; a page link refused three times reads it from no token.
  * - `off`: no request was made; looked at again in an hour.
  */
-export type WordAct = "reconnect" | "ended" | "retry" | "calendar_day" | "connection_day" | "calendar_retry" | "off";
+export type WordAct =
+  "reconnect" | "ended" | "retry" | "calendar_day" | "connection_day" | "calendar_retry" | "off";
 
 export const WORD_PLAN: Readonly<Record<CalendarSyncFault, WordAct>> = {
   sign_in_refused: "reconnect",
@@ -145,8 +163,17 @@ export const WORD_PLAN: Readonly<Record<CalendarSyncFault, WordAct>> = {
 
 /** Fixed-day faults stored before CalDAV marked discovery deadlines. */
 export const CALDAV_LEGACY_LOOKUP_FAULTS: readonly string[] = [
-  "no_service", "unreadable", "forbidden", "not_found", "too_large",
-  "address_invalid", "address_not_allowed", "port_not_allowed", "host_changed", "too_many_redirects", "redirect_invalid",
+  "no_service",
+  "unreadable",
+  "forbidden",
+  "not_found",
+  "too_large",
+  "address_invalid",
+  "address_not_allowed",
+  "port_not_allowed",
+  "host_changed",
+  "too_many_redirects",
+  "redirect_invalid",
 ];
 
 /** Does this word act on the whole connection (and end the turn), or on one calendar? */
@@ -188,12 +215,15 @@ export function waitFor(word: CalendarSyncFault, failures: number, retryAfterMs:
  * every five minutes, or every hour where a notice channel stands for it.
  */
 export function pollAfterRead(o: {
-  readonly provider: ProviderWord; readonly refreshMs: number | null; readonly notices: boolean; readonly random: () => number;
+  readonly provider: ProviderWord;
+  readonly refreshMs: number | null;
+  readonly notices: boolean;
+  readonly random: () => number;
 }): number {
   if (o.provider === "ics") {
     const every = o.refreshMs ?? SUBSCRIPTION_INTERVAL_MS;
     const spread = Math.min(Math.max(o.random(), 0), 1);
-    return Math.round(every + spread * every / 10);
+    return Math.round(every + (spread * every) / 10);
   }
   return o.notices ? TOKEN_POLL_WITH_NOTICES_MS : TOKEN_POLL_MS;
 }

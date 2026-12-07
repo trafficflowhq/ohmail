@@ -1,6 +1,6 @@
 import { accountOfMessage } from "@trafficflow/db";
 import { BODY_PRELOAD_IDS_MAX } from "@trafficflow/core/drain-policy";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, max, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   assertOrganizerRole,
@@ -1143,6 +1143,8 @@ export class MessageService {
 
       let last: bigint | null = null;
       let read = false;
+      /** The read's instant, when this request read the message: the place a spent pin takes. */
+      let readAt: Date | null = null;
       let movedFrom: string | null = null;
       const staleRead = aged && body.unread !== undefined
         && (await readDecidedAfter(bridgeTx(tx), [id], floor!)).has(id);
@@ -1170,6 +1172,7 @@ export class MessageService {
         // was the original bug: the flag never reached the mailbox, so it survived nothing.
         await upsertDesiredSeen(bridgeTx(tx), id, !msg.unread, !body.unread, at, decisionInstant(floor, at));
         read = true;
+        readAt = body.unread ? null : at;
         seenOwed = msg.mailboxId;
       }
 
@@ -1245,7 +1248,9 @@ export class MessageService {
       // same reason.
       if ((body.unread === false && !glance && !staleRead)
           || (folder !== undefined && pending === undefined && !staleFolder)) {
-        const spent = await this.spendResurface(tx, ctx, [id]);
+        // Only the read half places the row: a re-file takes it out of the Ohbox altogether.
+        const placeAt = body.unread === false && !glance && !staleRead && folder === undefined ? readAt : null;
+        const spent = await this.spendResurface(tx, ctx, [id], placeAt);
         if (spent !== null) last = spent;
       }
 
@@ -1409,7 +1414,7 @@ export class MessageService {
       // answered by dealing with the row, and nobody pressed anything to get here. Marking
       // unread must not touch triage either way. An Undo's read is not dealing with the row either.
       if (!unread && !glance && restore === null) {
-        const spent = await this.spendResurface(tx, ctx, live);
+        const spent = await this.spendResurface(tx, ctx, live, at);
         if (spent !== null) last = spent;
       }
       return last;
@@ -1871,7 +1876,17 @@ export class MessageService {
    * Emitted as `message_state` updates so every client drops the pin on the next `/sync`.
    */
   // `LedgerTx`, not `Tx`: this writes the change log, and only a real transaction may.
-  private async spendResurface(tx: LedgerTx, ctx: ServiceContext, ids: string[]): Promise<bigint | null> {
+  private async spendResurface(
+    tx: LedgerTx, ctx: ServiceContext, ids: string[],
+    /**
+     * DONE PLACES THE LETTER (2026-12-07): the instant of the deliberate read that spends the pin,
+     * written as the row's `open_read_at`, so the letter stands at the top of Earlier by the moment
+     * it was done and not at the day it arrived. `null` for a spend that files the row elsewhere
+     * (a move, a delete): it leaves the Ohbox and has no place in Earlier to take. The caller has
+     * recorded the message's change already (its read), so every device syncs the place with it.
+     */
+    placeAt: Date | null = null,
+  ): Promise<bigint | null> {
     if (ids.length === 0) return null;
     // A pin placed after the press that spends it stands: the floor is the press's, when it named one.
     const floor = ctx.pressFloor ?? null;
@@ -1885,9 +1900,23 @@ export class MessageService {
         eq(messageStates.state, "resurfaced"),
         ...(!aged ? [] : [or(isNull(messageStates.decidedAt), lte(messageStates.decidedAt, floor!))!]),
       ))
-      .returning({ id: messageStates.id });
+      .returning({ id: messageStates.id, messageId: messageStates.messageId });
     // One append for every pin cleared; none cleared appends nothing and names no seq.
     if (cleared.length === 0) return null;
+    if (placeAt !== null) {
+      /* ABOVE EVERY PLACE THE ACCOUNT HOLDS: two Done presses in one server millisecond would tie, and a tie
+         files the later one under the earlier by arrival. Read inside this transaction after the caller took
+         the account's change-log row (its read's `recordChange(s)`), so concurrent presses of one account read
+         each other's committed place in turn; the engine's overlay floors the same way (`openReadFloor`).
+         One aggregate over the account's rows, run only when a read spent a pin. */
+      const [held] = await tx.select({ newest: max(messages.openReadAt) }).from(messages)
+        .where(eq(messages.accountId, ctx.accountId));
+      const newest = held?.newest == null ? Number.NEGATIVE_INFINITY : new Date(held.newest).getTime();
+      const placedAt = new Date(Math.max(placeAt.getTime(), newest + 1));
+      const spentIds = cleared.map((r) => r.messageId);
+      await tx.update(messages).set({ openReadAt: placedAt })
+        .where(and(inArray(messages.id, spentIds), eq(messages.accountId, ctx.accountId)));
+    }
     const seqs = await recordChanges(tx, cleared.map((r) => ({
       accountId: ctx.accountId, entityType: "message_state", entityId: r.id, op: "update", meta: null,
     })));

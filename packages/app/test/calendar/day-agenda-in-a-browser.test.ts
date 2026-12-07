@@ -1,4 +1,4 @@
-import { chromium, expect as browserExpect, type Browser, type Page } from "@playwright/test";
+import { chromium, expect as browserExpect, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { gardenGuests } from "./guest-fixture.js";
 import { calendarTimedTripCases } from "./timed-trips-in-a-browser.cases.js";
@@ -394,3 +394,134 @@ it("keeps the phone new-event sheet above the software keyboard", async () => {
     await page.close();
   }
 }, 20_000);
+
+it("keeps the time at the top of a Day scrolled to its evening when the window grows shorter", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await openCalRestPage(page, "screen=day&viewport&device=phone");
+    const hours = page.getByRole("region", { name: "The day's hours", exact: true });
+    const scroller = page.locator("[data-today-scroll]");
+    await browserExpect(hours).toBeVisible();
+    const column = hours.getByRole("group").first();
+    const hourHeight = async () => (await column.boundingBox())!.height / 24;
+    const firstMinute = async () =>
+      ((await scroller.evaluate((el) => el.scrollTop)) / (await hourHeight())) * 60;
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.waitForTimeout(200);
+    const before = await firstMinute();
+    const rowHeight = await hourHeight();
+    expect(before).toBeGreaterThan(12 * 60);
+    await page.setViewportSize({ width: 390, height: 600 });
+    await expect.poll(hourHeight).not.toBe(rowHeight);
+    await page.waitForTimeout(200);
+    expect(Math.abs((await firstMinute()) - before)).toBeLessThan(15);
+  } finally {
+    await page.close();
+  }
+}, 20_000);
+
+it("shows the rail's week numbers whole beside their rows", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await openCalRestPage(page, "screen=week&viewport&weeks=1");
+    const weeks = page.getByRole("button", { name: /^Week \d+$/ });
+    await weeks.first().waitFor();
+    const seen = await weeks.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const r = button.getBoundingClientRect();
+        const hits = [r.left + 1, r.right - 1].map((x) => document.elementFromPoint(x, r.top + r.height / 2));
+        return {
+          week: button.getAttribute("aria-label"),
+          whole: hits.every((hit) => !!hit && button.contains(hit)),
+        };
+      }),
+    );
+    expect(seen.length).toBeGreaterThan(3);
+    expect(seen.filter(({ whole }) => !whole)).toEqual([]);
+  } finally {
+    await page.close();
+  }
+}, 20_000);
+
+it.each([
+  ["desktop", 1440, 1000],
+  ["phone", 390, 844],
+] as const)(
+  "asks the place lookup while a place is typed on the %s",
+  async (device, width, height) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    try {
+      await openCalRestPage(page, `screen=day&viewport&device=${device}`);
+      await page.getByRole("button", { name: "New event", exact: true }).first().click();
+      const editor = page.getByRole("dialog", { name: "New event" });
+      await editor.getByRole("textbox", { name: "New event" }).fill("Walk");
+      await editor.getByRole("button", { name: "Place", exact: true }).click();
+      const place = page.getByRole("combobox", { name: "Place" });
+      await place.click();
+      await page.keyboard.type("Quartz", { delay: 30 });
+      const list = page.getByRole("listbox", { name: "Place suggestions" });
+      await browserExpect(list.getByRole("option", { name: /Quartz Hall/ })).toBeVisible();
+      await browserExpect(page.locator("body")).toHaveAttribute("data-place-asked", "Quartz");
+      await page.keyboard.press("ArrowDown");
+      await browserExpect(list.getByRole("option", { selected: true })).toHaveCount(1);
+    } finally {
+      await page.close();
+    }
+  },
+  20_000,
+);
+
+/* A calendar account's menus on a phone stay clear of the frame's report: on a phone a menu comes up from the foot as
+   a sheet, where the report (an Undo still offered) also stands. */
+async function settings(check: (page: Page) => Promise<void>) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await openCalRestPage(page, "screen=calsettings&device=phone&viewport&undo");
+    await page.getByRole("button", { name: /mila@lichtgrat/ }).click();
+    await check(page);
+  } finally {
+    await page.close();
+  }
+}
+
+/** The control's box and the report's box share no point. */
+async function clearOfReport(page: Page, control: Locator, name: string) {
+  await control.waitFor();
+  const report = (await page.getByRole("status").filter({ hasText: "Event updated" }).boundingBox())!;
+  const box = (await control.boundingBox())!;
+  const apart =
+    report.y + report.height <= box.y ||
+    box.y + box.height <= report.y ||
+    report.x + report.width <= box.x ||
+    box.x + box.width <= report.x;
+  expect(apart, `${name} stands clear of the report`).toBe(true);
+}
+
+it("keeps the rename card's name field and Save clear of the report", async () => {
+  await settings(async (page) => {
+    await page.getByRole("button", { name: "Mila", exact: true }).click();
+    await clearOfReport(page, page.getByRole("menuitem", { name: "Rename" }), "Rename");
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await clearOfReport(page, page.getByRole("textbox", { name: "Name here" }), "The name field");
+    await clearOfReport(page, page.getByRole("button", { name: "Save", exact: true }), "Save");
+  });
+}, 30_000);
+
+it("keeps the calendar's colours clear of the report", async () => {
+  await settings(async (page) => {
+    await page.getByRole("button", { name: "Mila", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Colour" }).click();
+    const colours = page.getByRole("menuitemradio");
+    await colours.first().waitFor();
+    for (const colour of await colours.all()) await clearOfReport(page, colour, "A colour");
+  });
+}, 30_000);
+
+it("keeps the account's Remove question clear of the report", async () => {
+  await settings(async (page) => {
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await clearOfReport(page, page.getByRole("menuitem", { name: "Remove" }), "Remove");
+  });
+}, 30_000);

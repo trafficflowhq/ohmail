@@ -14,7 +14,8 @@ import { useSearchLive, type SearchBy, type SearchLiveOwn } from "@ohmail/app-lo
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { useFrame, useSearchQuery } from "../frame/commands.js";
+import { useFrame, useSearchPosition, useSearchQuery } from "../frame/commands.js";
+import { fragmentOf } from "../frame/route.js";
 import { ListMoveContext, type ListMove } from "@ohmail/app-logic/reading";
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
 import { usePlaceListOwn } from "../place-list/own.js";
@@ -50,8 +51,15 @@ function useSearchBy(by: SearchBy | (() => Promise<SearchBy>)): SearchBy {
 
 /** What only this package can read, as the live hook takes it. */
 function useOwn(): SearchLiveOwn {
-  const { host, commands } = useFrame();
+  const { host, commands, previousProduct, route } = useFrame();
+  const position = useSearchPosition();
   const rememberedQuery = useSearchQuery();
+  /* Back from Calendar to the question it was opened from: the cursor stands on the result it stood on. */
+  const [resumeId] = useState(() => {
+    const at = position.current;
+    const same = at?.address === fragmentOf(route) && at.query === rememberedQuery.current;
+    return previousProduct === "cal" && same ? (at.hit ?? null) : null;
+  });
   const holds = useRoomHolds();
   const t = useText("search");
   const shortcuts = useText("shortcuts");
@@ -75,8 +83,9 @@ function useOwn(): SearchLiveOwn {
       searchBy,
       junkWire,
       readMailboxTotal,
+      resumeId,
     }),
-    [t, shortcuts, rememberedQuery, holds, commands, zone, searchBy, junkWire, readMailboxTotal],
+    [t, shortcuts, rememberedQuery, holds, commands, zone, searchBy, junkWire, readMailboxTotal, resumeId],
   );
 }
 

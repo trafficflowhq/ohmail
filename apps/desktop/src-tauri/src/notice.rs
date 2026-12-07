@@ -7,10 +7,9 @@
 //! any body would be a door for whatever reached the page; this one can only choose among the
 //! sentences below.
 //!
-//! The reading is closed. The value must be an object; its `kind` must be one of the four mail
-//! kinds; it must hold exactly that kind's members, each of its own type and range. Anything else,
-//! a member too many included, is refused whole and nothing is shown. Tauri-free, so every rule is
-//! a plain test (`notice_tests.rs`).
+//! The reading is closed. An object with a supported `kind` must hold exactly that kind's members,
+//! each of its own type and range. An unexpected member refuses the whole notice. Tauri-free, so
+//! every rule is a plain test (`notice_tests.rs`).
 
 use crate::words::{Language, NoticeWords};
 
@@ -84,13 +83,14 @@ pub enum Device {
     Browser,
 }
 
-/// One notice, as the shell shows it. The mail kinds; no member can hold a word of a letter.
+/// One notice, as the shell shows it, without message or event text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
     Ohbox { count: u32 },
     Screener { count: u32 },
     Scheduled { outcome: Outcome, count: u32 },
     Pairing { change: Change, device: Option<Device> },
+    CalendarInvitation,
 }
 
 /// Why a value is not a notice. Says which rule, never what the value held.
@@ -124,6 +124,7 @@ pub fn read(value: &serde_json::Value) -> Result<Notice, Refused> {
         "ohbox" | "screener" => &["kind", "count"],
         "scheduled" => &["kind", "outcome", "count"],
         "pairing" => &["kind", "change", "device"],
+        "cal_invitation" => &["kind"],
         _ => return Err(Refused::UnknownKind),
     };
     if members.len() != own.len() || !own.iter().all(|name| members.contains_key(*name)) {
@@ -141,6 +142,7 @@ pub fn read(value: &serde_json::Value) -> Result<Notice, Refused> {
     match kind {
         "ohbox" => Ok(Notice::Ohbox { count: count()? }),
         "screener" => Ok(Notice::Screener { count: count()? }),
+        "cal_invitation" => Ok(Notice::CalendarInvitation),
         "scheduled" => {
             let outcome = match word("outcome")? {
                 "sent" => Outcome::Sent,
@@ -184,6 +186,7 @@ fn counted(one: &str, many: &str, count: u32) -> String {
 pub fn compose(notice: &Notice, language: Language) -> (String, String) {
     let w: &NoticeWords = NoticeWords::of(language);
     let (title, body) = match *notice {
+        Notice::CalendarInvitation => (w.invitation_title, w.invitation_body.to_owned()),
         Notice::Ohbox { count } => (w.ohbox_title, counted(w.ohbox_one, w.ohbox_many, count)),
         Notice::Screener { count } => (w.screener_title, counted(w.screener_one, w.screener_many, count)),
         Notice::Scheduled { outcome: Outcome::Sent, count } => (w.sent_title, counted(w.sent_one, w.sent_many, count)),

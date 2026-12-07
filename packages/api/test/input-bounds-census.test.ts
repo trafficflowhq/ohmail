@@ -1529,6 +1529,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/sync.ts#phase": "closed-set",
   "routes/sync.ts#since": "length-capped",
   "routes/sync.ts#types": "closed-set",
+  // A side read's mark: only the exact value "1" means anything; any other value is the ordinary read.
+  "routes/sync.ts#peek": "closed-set",
   // The span the calendar's phase alone loads: two instants of at most 40 characters, each in the
   // years 0001 to 9999 and at most a year apart (`namedCalendarSpan`), before any query.
   "routes/sync.ts#from": "length-capped",
@@ -2042,6 +2044,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   "message-service.ts :: wasUnread": { origin: { bounded: "a subset of the batch's checked ids — at most MARK_SEEN_MAX_IDS, the owned read's rows that were unread" }, count: 1 },
   // An Undo of a Mark unread's restore: the live ids its map names.
   "message-service.ts :: restoredIds": { origin: { bounded: "a subset of the batch's live ids — at most MARK_SEEN_MAX_IDS, the ones an Undo's read names an open read for" }, count: 1 },
+  "message-service.ts :: spentIds": { origin: { bounded: "the messages whose pin one read spent — a subset of the ids that read was handed: at most MARK_SEEN_MAX_IDS (the batch) or one (the single PATCH)" }, count: 1 },
   "message-service.ts :: trashMailboxIds": { origin: { bounded: "the distinct mailboxes of one listTrash page — at most MAX_PAGE_LIMIT rows (clampLimit), or the one message restore reads" }, count: 1 },
   "message-service.ts :: trashFolders": { origin: { bounded: "the distinct origin folders of the same page — at most MAX_PAGE_LIMIT rows (clampLimit), or the one message restore reads" }, count: 1 },
   "message-service.ts :: underBudget": {

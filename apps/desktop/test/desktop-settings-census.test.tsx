@@ -1005,7 +1005,8 @@ describe("the Help & contact pane", () => {
     await act(async () => { write.click(); });
     const letter = within(await within(mountPoint!).findByRole("region", { name: messages.write.letter }));
     expect((letter.getByRole<HTMLInputElement>("textbox", { name: messages.write.subject })).value).toBe(messages.help.subject);
-    expect(letter.getByRole("textbox", { name: messages.write.text }).textContent).toContain("Account: acct-hosted-7");
+    const body = await letter.findByRole("textbox", { name: messages.write.text });
+    expect(body.textContent).toContain("Account: acct-hosted-7");
     expect(enginePaths.some((path) => /^\/drafts\/[^/]+\/send$/.test(path))).toBe(false);
   });
 });

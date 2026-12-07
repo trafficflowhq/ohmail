@@ -125,7 +125,7 @@ describe("the Screener's accept says what the Ohbox gained", () => {
     // stays and the sentence says so; the count is the INBOX letter the rule placed.
     const { said, moves, dot } = await acceptIntoOhbox([msg("in-1", "INBOX"), msg("sc-1", "ohmail/Screened", "2026-09-20T09:00:00.000Z")]);
     expect(moves, "an Ohbox decision moves nothing: the letter is already in the INBOX").toBe(0);
-    expect(said, said.join(" | ")).toContain("1 is in Ohbox · 1 is still in Screened");
+    expect(said, said.join(" | ")).toContain("1 is in Ohbox · 1 is still in Screened out");
     expect(dot).toBe(true);
   });
 
@@ -133,7 +133,7 @@ describe("the Screener's accept says what the Ohbox gained", () => {
     const inbox = Array.from({ length: 26 }, (_, i) => msg(`in-${i}`, "INBOX", `2026-09-25T0${i % 10}:${String(i).padStart(2, "0")}:00.000Z`));
     const { said, moves, dot } = await acceptIntoOhbox([...inbox, msg("sc-1", "ohmail/Screened", "2026-09-20T09:00:00.000Z")]);
     expect(moves).toBe(0);
-    expect(said, said.join(" | ")).toContain("26 are in Ohbox · 1 is still in Screened");
+    expect(said, said.join(" | ")).toContain("26 are in Ohbox · 1 is still in Screened out");
     expect(dot).toBe(true);
   });
 

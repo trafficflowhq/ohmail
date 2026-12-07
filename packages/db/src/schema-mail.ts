@@ -2888,6 +2888,8 @@ export const calConnections = pgTable("cal_connections", {
   consentedAt: timestamp("consented_at", { withTimezone: true }),
   listToken: text("list_token"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  /** When a sync pass last ended, whether it changed anything or not: a provider's notice is spaced from it. No device reads it. */
+  lastReadAt: timestamp("last_read_at", { withTimezone: true }),
   nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -2944,6 +2946,12 @@ export const calCalendars = pgTable("cal_calendars", {
   windowStart: date("window_start"),
   windowEnd: date("window_end"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  /** When a reading last ended, whether it changed anything or not: a provider's notice is spaced from it. No device reads it. */
+  lastReadAt: timestamp("last_read_at", { withTimezone: true }),
+  /** The readers' revision under which a reading of the whole calendar last ended (Google, Outlook); null for none. No device reads it. */
+  readerRevision: integer("reader_revision"),
+  /** The provider's wait after a refused whole reading, independent of cursor and checkpoint changes. */
+  wholeReadWait: jsonb("whole_read_wait").$type<{ readonly untilMs: number; readonly failures: number }>(),
   nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
   errorCode: text("error_code"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { act, useLayoutEffect } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConnectedSession } from "../src/net/pairing";
 import { mount } from "./_rendered-dom";
 
@@ -26,6 +26,14 @@ vi.mock("../src/engine/engine-log", () => ({ startUiVitals: () => () => undefine
 
 import { useWorld, WorldProvider } from "../src/state/world";
 
+beforeEach(() => {
+  // jsdom has no idle scheduler. Keep deferred tab warming out of the committed roster frames.
+  vi.stubGlobal("requestIdleCallback", vi.fn(() => 1));
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
 async function account(owner: string, mailboxReply: () => Promise<Response>) {
   const store = new MemoryMirrorStore();
   await store.load();
@@ -38,7 +46,7 @@ async function account(owner: string, mailboxReply: () => Promise<Response>) {
 }
 
 const addressed = (label: string) => Response.json({
-  items: [{ id: `mailbox-${label}`, address: `${label}@example.test`, status: "connected", lastSyncAt: "2026-11-20T10:00:00Z" }],
+  items: [{ id: `mailbox-${label}`, address: `${label}@example.test`, status: "connected", lastSyncAt: new Date(Date.UTC(2026, 10, 20, 10)).toISOString() }],
 });
 
 function renderRoster() {

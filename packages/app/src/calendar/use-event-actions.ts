@@ -20,6 +20,7 @@ import { reviewedEventAct } from "./event-action-act.js";
 import { useCalendarGestureReport } from "./update-report.js";
 import { canStartTimeChange, changedTimes, resizedDays, type EventChange } from "./event-time-change.js";
 import { eventWhen } from "./event-words.js";
+import { movedAcross } from "./EventActionQuestion.js";
 import { useEventProposals } from "./use-event-proposals.js";
 import { editGuestUpdate, removalGuestUpdate, type guestUpdate } from "./guest-update.js";
 
@@ -44,6 +45,8 @@ type Request = {
   repeatStart: string;
   changedOccurrence: boolean;
   firstOccurrence: boolean;
+  /** Another day of the series was moved across this one. */
+  movedAcross: boolean;
   guests: readonly string[];
   audience: ReturnType<typeof guestUpdate>["audience"];
   seriesDestination?: string;
@@ -64,6 +67,7 @@ function requestFor(
   face: CalendarEventFace,
   change: EventChange,
   anchor: HTMLElement,
+  port: CalendarPort,
 ): Request {
   const { record, exception } = current;
   const { names, audience } =
@@ -84,6 +88,7 @@ function requestFor(
     repeatStart: record.start.value,
     changedOccurrence: exception !== null,
     firstOccurrence: Number(face.ref.occurrence) === Date.parse(record.startsAt),
+    movedAcross: record.repeat !== null && movedAcross(port.events(), record.uid, face.ref.occurrence),
     guests: names,
     audience,
   };
@@ -177,8 +182,9 @@ function requestFrom(
   anchor: HTMLElement,
   own: readonly string[] | null,
   host: Parameters<typeof moveDestinations>[0],
+  port: CalendarPort,
 ) {
-  const next = requestFor(current, face, change, anchor);
+  const next = requestFor(current, face, change, anchor, port);
   if (change.kind === "calendar") {
     const destination = moveDestinations(host, current).find(({ id }) => id === change.target);
     const request = scopedRequest(next, current, "record", null, own);
@@ -274,7 +280,7 @@ export function useEventActions(port: CalendarPort, zones: ZoneSource) {
     const current = canWrite(face, change);
     if (!current) return report(e("refusal.readOnly"));
     if (needsFreshSeriesQuestion(current, change, request.version))
-      return ask(requestFor(current, face, change, request.anchor));
+      return ask(requestFor(current, face, change, request.anchor, port));
     const outcome = refreshedAction(
       request,
       current,
@@ -330,7 +336,7 @@ export function useEventActions(port: CalendarPort, zones: ZoneSource) {
         proposal.start(face, change, expectedVersion);
       return;
     }
-    const request = requestFrom(current, face, change, anchor, own, host);
+    const request = requestFrom(current, face, change, anchor, own, host, port);
     if (!request) return report(e("refusal.changed"));
     // A just-created CalDAV event changes its provider version as the create is
     // accepted. That expected settlement must not reject the person's immediate

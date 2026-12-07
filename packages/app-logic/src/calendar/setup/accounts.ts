@@ -33,7 +33,7 @@ const TEMPORARY: ReadonlySet<string> = new Set<CalendarSyncFault>([
 ]);
 
 /** The word a person is shown: none for a temporary failure. */
-function faultToShow(errorCode: CalendarSyncFault | null): CalendarSyncFault | null {
+export function faultToShow(errorCode: CalendarSyncFault | null): CalendarSyncFault | null {
   return errorCode === null || TEMPORARY.has(errorCode) ? null : errorCode;
 }
 

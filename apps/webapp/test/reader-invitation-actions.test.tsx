@@ -358,6 +358,33 @@ it("opens the provider event and answers it through the provider calendar", asyn
   expect(location.hash).toContain("/e/provider-event");
 });
 
+it("keeps the event open when the second press of a double click on Show in calendar lands on the calendar", async () => {
+  const result = await reader({ native: true });
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }), { detail: 1 });
+  await tick(200);
+  expect(location.hash).toContain("/e/provider-event");
+  // The second press of the same double click reaches whatever stands under the pointer once the calendar shows: the day's hours.
+  fireEvent.click(screen.getByRole("region", { name: "The day's hours" }), { detail: 2 });
+  await tick(500);
+  expect(location.hash).toContain("/e/provider-event");
+  expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+  // A press of its own, once the calendar stands, closes the event as ever.
+  fireEvent.click(screen.getByRole("region", { name: "The day's hours" }), { detail: 1 });
+  await tick(200);
+  expect(location.hash).not.toContain("/e/provider-event");
+});
+
+it("closes the event at once on its Close button, however soon after Show in calendar opened it", async () => {
+  const result = await reader({ native: true });
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }), { detail: 1 });
+  await tick(200);
+  expect(location.hash).toContain("/e/provider-event");
+  const opened = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
+  fireEvent.click(opened.getByRole("button", { name: "Close" }), { detail: 1 });
+  await tick(50);
+  expect(location.hash).not.toContain("/e/provider-event");
+});
+
 it("shows the former time on the changed invitation and leaves at most one calendar tile", async () => {
   const result = await reader({ invitation: {
     ...asks, sequence: 1, previous: { start: "20261027T110000Z", startsAt: "2026-10-27T11:00:00Z" },
@@ -466,14 +493,26 @@ it.each([
   expect(result.card.queryByRole("button", { name: "Add to calendar" })).toBeNull();
 });
 
-it("offers calendar setup before any answer on a self-host without a connection", async () => {
+it("offers calendar setup beside the answers on a self-host without a connection", async () => {
   const result = await reader({ selfhost: true, connected: false });
-  for (const [label] of choices) expect(result.card.queryByRole("button", { name: label })).toBeNull();
+  for (const [label] of choices) expect(result.card.getByRole("button", { name: label })).toBeTruthy();
+  expect(result.card.queryByText(/before answering/)).toBeNull();
   fireEvent.click(result.card.getByRole("button", { name: "Connect a calendar" }));
   await tick(500);
   expect(location.hash).toContain("/calendars");
   expect(result.replies).toEqual([]);
   expect(result.writes).toEqual([]);
+});
+
+it.each(choices)("mails %s with no calendar connected, and still offers to connect one", async (label, answer) => {
+  const result = await reader({ selfhost: true, connected: false });
+  fireEvent.click(result.card.getByRole("button", { name: label }));
+  await tick(1_200);
+  expect(result.replies).toEqual([{ answer, basis: null }]);
+  expect(result.writes).toEqual([]);
+  expect(result.card.getByRole("button", { name: label }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.card.queryByRole("alert")).toBeNull();
+  expect(result.card.getByRole("button", { name: "Connect a calendar" })).toBeTruthy();
 });
 
 it.each(choices)("does not send a second reply when the connected calendar refuses %s", async (label) => {

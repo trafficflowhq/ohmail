@@ -17,7 +17,7 @@ const times: InvitationProposalTimes = {
 };
 
 type Fixture = Awaited<ReturnType<typeof makeCtx>>;
-async function world(options: { owned?: boolean; recurring?: boolean; shared?: Fixture } = {}) {
+async function world(options: { owned?: boolean; recurring?: boolean; shared?: Fixture; provider?: "google" | "microsoft" | "caldav"; access?: "owner" | "writer" } = {}) {
   const first = options.shared ?? await makeCtx(new Date("2026-11-22T12:00:00Z"));
   const { db } = first;
   const { accountId, mailboxId } = options.shared ? await otherAccount(db, ME) : first;
@@ -25,9 +25,9 @@ async function world(options: { owned?: boolean; recurring?: boolean; shared?: F
   const organizer = options.owned ? ME : ORGANIZER;
   await db.insert(accounts).values({ id: accountId });
   await db.insert(calSettings).values({ accountId, enabledAt: ctx.now() });
-  const [connection] = await db.insert(calConnections).values({ accountId, provider: "google", label: "", mailboxId }).returning();
+  const [connection] = await db.insert(calConnections).values({ accountId, provider: options.provider ?? "google", label: "", mailboxId }).returning();
   const [calendar] = await db.insert(calCalendars).values({
-    accountId, connectionId: connection!.id, providerId: "calendar", access: "owner",
+    accountId, connectionId: connection!.id, providerId: "calendar", access: options.access ?? "owner",
   }).returning();
   const [event] = await db.insert(calEvents).values({
     accountId, calendarId: calendar!.id, providerId: "event", uid, sequence: 4, organizer,
@@ -69,6 +69,29 @@ it("sends only to the organizer and leaves the event, its queued writes and its 
   expect((await readInvitation(w.ctx, messageId)).row.answer).toBeNull();
   await expect(w.send({ ...act, occurrence: "7" }, "invalid-day")).rejects.toMatchObject({ code: "conflict" });
   expect(w.box.sent).toHaveLength(1);
+});
+
+it.each([
+  ["google", "owner"],
+  ["microsoft", "owner"],
+  ["caldav", "owner"],
+  // iCloud is CalDAV: a calendar shared to the person to write is answered the same way.
+  ["caldav", "writer"],
+] as const)("proposes a new time by mail to the organizer alone from a %s calendar the person may write (%s)", async (provider, access) => {
+  const w = await world({ provider, access });
+  const act = { ...w.base, kind: "calendar_event_propose", ...times } as const;
+  await expect(w.send(act, `proposal-${provider}-${access}`)).resolves.toMatchObject({ status: "sent" });
+  expect(w.box.sent.map((m) => [m.to, m.calendar?.method])).toEqual([[[ORGANIZER], "COUNTER"]]);
+  expect(w.box.sent[0]?.calendar?.text).toContain("DTSTART:20261201T130000Z");
+  expect(await w.db.select().from(calWrites).where(eq(calWrites.accountId, w.accountId))).toEqual([]);
+});
+
+it("does not send proposals from a calendar shared to read", async () => {
+  const w = await world();
+  await w.db.update(calCalendars).set({ access: "reader" }).where(eq(calCalendars.id, w.event.calendarId));
+  await expect(w.send({ ...w.base, kind: "calendar_event_propose", ...times }, "proposal-on-reader"))
+    .rejects.toMatchObject({ code: "invitation_not_answerable" });
+  expect(w.openSendAdapter).not.toHaveBeenCalled();
 });
 
 it("recovers a confirmed send under the original proposal key after the event changed", async () => {

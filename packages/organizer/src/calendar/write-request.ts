@@ -87,7 +87,7 @@ export function draftOf(f: Fields, organizer: string | null): EventDraft | null 
   return {
     start, end, summary: f.title, description: f.notes, location: f.place, url: f.callLink, busy: f.busy, private: f.private,
     rule, organizer: f.invitees.length > 0 ? organizer : null,
-    attendees: f.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional" })),
+    attendees: f.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) })),
     alarms: [...f.alarms],
   };
 }
@@ -130,7 +130,7 @@ export function changeOf(c: Partial<Fields>, organizer: string | null): EventCha
     out.rule = rule;
   }
   if (c.invitees !== undefined) {
-    out.attendees = c.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional" }));
+    out.attendees = c.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) }));
     out.organizer = c.invitees.length > 0 ? organizer : null;
   }
   if (c.alarms !== undefined) out.alarms = [...c.alarms];
@@ -250,7 +250,12 @@ export function writeCallOf(o: {
    * as the store holds it (`null`: gone from the store). Its new series is made from that series'
    * own component, never from the act's fields alone.
    */
-  readonly continuation?: { readonly from: CalendarWriteContinuation; readonly source: StoredEvent | null };
+  readonly continuation?: {
+    readonly from: CalendarWriteContinuation;
+    readonly source: StoredEvent | null;
+    /** The first row names a new repeat, including in queues recorded before the create marked it. */
+    readonly newRepeat?: boolean;
+  };
 }): WriteCall {
   const { act } = o;
   const caldav = o.place?.startsWith("caldav:") === true;
@@ -262,6 +267,8 @@ export function writeCallOf(o: {
     rule !== undefined && rule !== null && (start === null || !(editing
       ? seriesEditShape(o.place, rule, start, o.zones, o.now)
       : seriesProven(o.place, rule, start, o.zones, o.now, o.proven)));
+  const ambiguousEnd = (rule: EventDraft["rule"] | undefined, start: EventTime | null): boolean =>
+    rule != null && start !== null && untilSkipped({ first: start, firstEnd: start, rule }, o.zones);
   if (act.kind === "calendar_event_create") {
     const draft = draftOf(act.event, o.organizer);
     if (draft === null) return { kind: "refuse", reason: "content_refused" };
@@ -269,7 +276,9 @@ export function writeCallOf(o: {
     const unsupported = (act.repeatSelected || act.invitationMessageId !== undefined) && draft.rule !== null && o.continuation === undefined
       ? !(act.repeatSelected ? draftRepeatSupported : invitedRepeatSupported)(o.place, draft.rule, draft.start, o.zones, o.now)
       : unproven(draft.rule, draft.start);
-    if (unsupported) return { kind: "refuse", reason: "repeat_unsupported" };
+    const newRepeat = o.continuation === undefined || act.repeatSelected || o.continuation.newRepeat;
+    if (unsupported || (newRepeat && ambiguousEnd(draft.rule, draft.start)))
+      return { kind: "refuse", reason: "repeat_unsupported" };
     if (o.continuation === undefined) {
       if (caldav && draft.attendees.length > 0 && draft.organizer === null) return { kind: "refuse", reason: "invitees_unsupported" };
       return { kind: "create", draft };
@@ -436,7 +445,9 @@ export function writeCallOf(o: {
       }
       // The series as it would stand after a change of the record: its repeat (the new one, or its own) from its start (the new
       // one, or its own). One day's change moves that day alone; the series stands as it was, and was asked above.
-      if (target.occurrence === null && unproven(change.rule === undefined ? stored : change.rule, change.start ?? first)) {
+      const newStart = change.start ?? first;
+      if (target.occurrence === null &&
+        (unproven(change.rule === undefined ? stored : change.rule, newStart) || ambiguousEnd(change.rule, newStart))) {
         return { kind: "refuse", reason: "repeat_unsupported" };
       }
       return { kind: "change", target: sharedCopy ? { ...target, sharedCopy: true } :

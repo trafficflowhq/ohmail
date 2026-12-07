@@ -147,6 +147,7 @@ import {
   ohboxRows,
   pileSubjectIds,
   doneSubjectIds,
+  rowDoneIds,
   ohboxUnreadIds,
   rowOpenTarget,
   threadSubject,
@@ -5371,19 +5372,29 @@ export function liveActions(deps: LiveDeps): LiveWorldActions {
   const resurfaceDone = async (messageId: string, members?: readonly string[]): Promise<boolean> => {
     const m = messageOf(messageId);
     if (!m) return false;
-    // Every pin of its Resurfaced row, or its booked row, my reply included: the row Done's set.
-    const ids = [...new Set([...membersOf(messageId, members), ...doneSubjectIds(presentedReader(), messageId)])];
+    const reader = presentedReader();
+    /* A RESURFACED ROW RELEASES ITS PINS AND NOTHING BESIDE THEM (`rowDoneIds`), the answer the web's and the
+       desktop's row give: a letter waiting unread beside the pin stays unread, so the conversation lands in the
+       same section on every device. Else its booked row, my reply included (`doneSubjectIds`). */
+    const row = ohboxRows(reader).resurfaced.find((r) => r.members.some((x) => x.id === messageId));
+    const rowPins = row ? rowDoneIds(row) : [];
+    // The pressed pin first, as the wire has always carried it.
+    const pins = rowPins.includes(messageId) ? [messageId, ...rowPins.filter((id) => id !== messageId)] : rowPins;
+    const ids = pins.length > 0 ? pins : [...new Set([...membersOf(messageId, members), ...doneSubjectIds(reader, messageId)])];
     // A SCHEDULED message's release has an extra half: the booking is cleared first (the same
     // un-triage the toggles use), then the same deliberate read files it under Earlier.
     /* Both halves' inverses, off the pre-press mirror — the webapp release's own composition:
        the deliberate read's (re-pin a spent pin, unread back) and the booking clear's (re-book
-       at its own date). A row is pinned OR booked, never both, so the reads cannot overlap. */
+       at its own date). A booked member beside a pin is cleared first, then read with it. */
     const pre = engine.verbRead();
     const bookedIds = ids.filter((id) => { const x = messageOf(id); return x !== undefined && triageStateOf(pre, x) === "bubbled_up"; });
     // Both halves in the ONE slot and in order: the booking clears before the read lands.
     const read: EngineMutation = { kind: "mark_seen", messageIds: ids, unread: false };
     const clears: EngineMutation[] = bookedIds.map((id) => ({ kind: "triage_set", messageId: id, state: "none" }));
-    return pilePress(messageId, refuse("toastResurfaceDone"), [...clears, read]);
+    /* WHERE IT WENT, the web's rule (`selection-verbs.ts#releaseSet`): a spent pin stands at the top of Earlier,
+       so any resurfaced member says so; only a release of bookings alone files at arrival. */
+    const pinned = ids.some((id) => { const x = messageOf(id); return x !== undefined && triageStateOf(pre, x) === "resurfaced"; });
+    return pilePress(messageId, refuse(pinned ? "toastResurfaceDoneTop" : "toastResurfaceDone"), [...clears, read]);
   };
 
   /** The reader the Ohbox is drawn from — see {@link LiveDeps.presented}. */

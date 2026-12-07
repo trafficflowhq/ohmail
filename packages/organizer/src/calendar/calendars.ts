@@ -40,6 +40,8 @@ export interface StoredCalendar {
   readonly errorCode: string | null;
   /** When a reading of it last wrote; null until its first reading has ended. */
   readonly lastSyncedAt: Date | null;
+  /** The readers' revision its last whole reading ended under; null for none. */
+  readonly readerRevision: number | null;
 }
 
 export async function storedCalendars(tx: Tx, key: ConnectionKey): Promise<StoredCalendar[]> {
@@ -47,7 +49,7 @@ export async function storedCalendars(tx: Tx, key: ConnectionKey): Promise<Store
     id: calCalendars.id, providerId: calCalendars.providerId, name: calCalendars.name, color: calCalendars.color,
     access: calCalendars.access, nativeMove: calCalendars.nativeMove, autoSchedule: calCalendars.autoSchedule, timeZone: calCalendars.timeZone, syncToken: calCalendars.syncToken,
     windowStart: calCalendars.windowStart, windowEnd: calCalendars.windowEnd, nextPollAt: calCalendars.nextPollAt,
-    errorCode: calCalendars.errorCode, lastSyncedAt: calCalendars.lastSyncedAt,
+    errorCode: calCalendars.errorCode, lastSyncedAt: calCalendars.lastSyncedAt, readerRevision: calCalendars.readerRevision,
   }).from(calCalendars)
     .where(and(eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id)))
     .orderBy(asc(calCalendars.createdAt), asc(calCalendars.id));
@@ -266,19 +268,21 @@ export async function mergeDuplicateCalendars(
 /** A calendar goes only after two listings miss it. */
 export async function pruneUnlistedCalendars(
   ctx: ListingContext, missing: readonly string[],
-): Promise<{ readonly ok: true; readonly changed: number } | { readonly ok: false; readonly why: "gone" | "halted" }> {
+): Promise<{ readonly ok: true; readonly changed: number; readonly removed: number } | { readonly ok: false; readonly why: "gone" | "halted" }> {
   const missedBefore = ctx.memory.unlisted.get(ctx.key.id) ?? new Set<string>();
   const goes = missing.filter((id) => missedBefore.has(id));
   const missedNow = new Set(missing.filter((id) => !missedBefore.has(id)));
   remember(ctx.memory.unlisted, ctx.key.id, missedNow);
   let changed = 0;
+  let removed = 0;
   for (const calendarId of goes) {
-    const removed = await removeCalendar(ctx, calendarId);
-    if (!removed.ok) return removed;
-    changed += removed.changed;
-    if (!removed.whole) missedNow.add(calendarId);
+    const gone = await removeCalendar(ctx, calendarId);
+    if (!gone.ok) return gone;
+    changed += gone.changed;
+    if (gone.whole) removed += 1;
+    else missedNow.add(calendarId);
   }
-  return { ok: true, changed };
+  return { ok: true, changed, removed };
 }
 
 /**

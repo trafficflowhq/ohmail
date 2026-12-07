@@ -316,6 +316,21 @@ describe("the gate over sync turns: never the person's own change", () => {
 });
 
 describe("what the gate looks up to name an event", () => {
+  it("reads the invitation's end and leaves open-ended or unloaded events without an end", () => {
+    const appointment = invitation("appointment", "20261118");
+    const series = invitation("series", "20261118", { endsAt: null, thisAndFuture: true });
+    const look = calendarLookOf({
+      events: [held(appointment), held(series)],
+      suggestions: [],
+      zone: ZURICH,
+      zones,
+      nowMs: NOW,
+    });
+    expect(look.invitationEndMs?.("appointment")).toBe(Date.UTC(2026, 10, 18, 8, 30));
+    expect(look.invitationEndMs?.("series")).toBeNull();
+    expect(look.invitationEndMs?.("unloaded")).toBeUndefined();
+  });
+
   it("the event's own words for its label, whether it is a whole day, a proposal's start, a start on the reader's clock", () => {
     const records = [
       event("doc", "20261118", { title: "Doctor", private: true }),

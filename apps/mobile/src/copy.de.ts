@@ -1785,6 +1785,7 @@ export const DE: Deck = {
   toastResurfaceCleared: "Taucht nicht wieder auf",
   toastResurfaceNow: "Wieder ganz oben",
   toastResurfaceDone: "Erledigt — unter „Gesehen“ abgelegt",
+  toastResurfaceDoneTop: "Erledigt — oben unter „Gesehen“",
   toastSentAndDone: "Gesendet · erledigt",
   /*
    * CASE-NEUTRAL, and this one diverges from the web client's German ON PURPOSE.

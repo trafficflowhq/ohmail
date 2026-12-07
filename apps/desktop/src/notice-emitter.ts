@@ -4,8 +4,8 @@
  * words, and the shell writes the words in its own language (`src-tauri/src/notice.rs`). No title
  * and no body leave this window: there is no sentence here for a page to bend.
  *
- * Every kind it carries is handed over while this window is not the one being looked at. A tap
- * brings ohmail forward; a notice has no act and names no place.
+ * Mail notices are handed over while the window is out of focus. Calendar invitations can
+ * also arrive while the window is focused on mail.
  *
  * THE CALENDAR'S ALERTS are not posted: the caller hands this emitter the account's whole set
  * ahead, read closed, and the shell keeps and rings it with the window minimized or hidden
@@ -19,6 +19,7 @@
  */
 import { readAheadSet, type AheadSet, type CalendarSummaryDetails, type MailNotice, type MailNoticeDetails, type Notice, type NoticeKind, type NoticeTaken } from "@ohmail/client-engine";
 import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
+import { desktopInvitationReceipts } from "./invitation-receipts.js";
 import { postOsNotice, setOsAlerts, type NoticeWriter } from "./native.js";
 
 /** What the emitter asks of the window and its shell. */
@@ -29,6 +30,7 @@ export interface NoticeShell {
   post(notice: MailNotice, letter?: string, details?: MailNoticeDetails): Promise<void>;
   /** Hand the shell the account's alerts, whole: they replace the ones before, and an empty set takes all back. */
   alerts(set: AheadSet): Promise<unknown>;
+  invitation?(): Promise<void>;
   summary?(count: number, details: CalendarSummaryDetails): Promise<void>;
 }
 
@@ -86,10 +88,13 @@ export function desktopNoticeEmitter(shell: NoticeShell): HostNoticeEmitter {
     revision = ++windowRevision;
     send(revision);
   };
-  const carries = shell.summary ? [...CARRIES, "cal_summary" as const] : CARRIES;
+  const carries = [...CARRIES];
+  if (shell.summary) carries.push("cal_summary");
+  if (shell.invitation) carries.push("cal_invitation");
   return {
     carries,
     showsMailDetails: true,
+    invitationReceipts: shell.invitation ? desktopInvitationReceipts : undefined,
     acts: [],
     ahead(set: AheadSet): void {
       try {
@@ -105,6 +110,10 @@ export function desktopNoticeEmitter(shell: NoticeShell): HostNoticeEmitter {
     post(notice: Notice, current?: () => boolean, letter?: string, details?: MailNoticeDetails, summary?: CalendarSummaryDetails): NoticeTaken {
       try {
         if (!carries.includes(notice.kind)) return false;
+        if (notice.kind === "cal_invitation") {
+          if (!shell.invitation || current?.() === false) return false;
+          return shell.invitation().then(() => true, () => false);
+        }
         if (notice.kind === "cal_summary") {
           if (!summary || !shell.summary || current?.() === false) return false;
           return shell.summary(notice.events, summary).then(() => true, () => false);
@@ -141,6 +150,7 @@ export function desktopEmitterFor(writer: NoticeWriter | null): HostNoticeEmitte
       notice, notice.kind === "ohbox" && writer !== null ? { ...writer, letter, ...(details ? { details } : {}) } : undefined,
     ),
     alerts: (set) => setOsAlerts(set, writer),
+    invitation: writer === null ? undefined : () => postOsNotice({ kind: "cal_invitation" }, writer),
     summary: writer === null ? undefined : (count, { zone, agenda }) => {
       const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
       return postOsNotice({ kind: "cal_summary", count }, {

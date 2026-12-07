@@ -21,7 +21,7 @@ import {
   type CalendarSetupPort,
 } from "@ohmail/app-logic/calendar/setup";
 import { useCalendarCheck } from "../../calendar/check.js";
-import { calendarCheckDeadline } from "../../calendar/connection-notice.js";
+import { calendarCheckDeadline, connectionName } from "../../calendar/connection-notice.js";
 import { useFrame, useReport } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import type { PaneBodyProps } from "../../settings/contract.js";
@@ -198,8 +198,8 @@ function AccountRows({
           }}
         >
           <AccountRow
-            name={a.connection.label}
-            address={a.connection.serverHost ?? a.connection.label}
+            name={connectionName(a.connection, t)}
+            address={a.connection.serverHost ?? connectionName(a.connection, t)}
             state={t(
               `accounts.state.${a.state === "inStep" && calendarCheckDeadline(a.connection) <= now ? "overdue" : a.state}`,
             )}

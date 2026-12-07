@@ -74,7 +74,7 @@ function detailsOf(
 }
 
 /** The Reader's file strip already holds this letter's list on the same scoped door. */
-export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, full, topSlot }: ReaderInvitationProps) {
+export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, html, full, topSlot }: ReaderInvitationProps) {
   const { files } = useDoors();
   const { host } = useFrame();
   const events = files?.eventsOf(messageId) ?? [];
@@ -89,7 +89,7 @@ export function ReaderInvitation({ messageId, message, invitationWithoutEvent, t
   return (
     <>
       {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
-      {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} full={full} className="rd-invitation-note" />}
+      {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />}
       {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
         message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
         compactTarget={compactTarget}

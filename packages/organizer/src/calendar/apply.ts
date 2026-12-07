@@ -163,6 +163,56 @@ export interface StoredRow {
   /** Whether the row keeps any excluded day. */
   readonly excludes: boolean;
   readonly unknownGoogleExclusions: boolean;
+  /** The row's reminders as {@link alarmKey} writes them. */
+  readonly alarms: string;
+  /** The row's invitees as {@link inviteeKey} writes them. */
+  readonly invitees: string;
+  /** The row's times as {@link timesKey} writes them. */
+  readonly times: string;
+}
+
+/** Invitees as one comparable text: who, as what, with which answer, each once, in order. */
+export const inviteeKey = (people: readonly { readonly address: string; readonly role: string; readonly answer: string }[]): string =>
+  [...new Set(people.map((p) => `${p.address.toLowerCase()}|${p.role}|${p.answer}`))].sort().join(",");
+
+/** A row's start and end as one comparable text: their kinds, clock times and zones. */
+export const timesKey = (v: { readonly startKind: string; readonly startLocal: string; readonly startZone: string | null; readonly endKind: string | null; readonly endLocal: string | null; readonly endZone: string | null }): string =>
+  JSON.stringify([v.startKind, v.startLocal, v.startZone, v.endKind, v.endLocal, v.endZone]);
+
+/** The stored invitees of these events, by event, as {@link inviteeKey} writes them; an event with none is not named. */
+async function storedInvitees(tx: Tx, accountId: string, eventIds: readonly string[]): Promise<Map<string, string>> {
+  const held = new Map<string, { address: string; role: string; answer: string }[]>();
+  for (const ids of slicesOf([...new Set(eventIds)])) {
+    const rows = await tx.select({ eventId: calAttendees.eventId, address: calAttendees.address, role: calAttendees.role, answer: calAttendees.answer })
+      .from(calAttendees).where(and(eq(calAttendees.accountId, accountId), inArray(calAttendees.eventId, ids)));
+    for (const r of rows) held.set(r.eventId, [...(held.get(r.eventId) ?? []), r]);
+  }
+  return new Map([...held].map(([id, people]) => [id, inviteeKey(people)]));
+}
+
+/** What a stored row's children and times say, beside the row: its reminders, its invitees, its times. */
+async function withChildren<R extends { readonly id: string; readonly startKind: string; readonly startLocal: string; readonly startZone: string | null; readonly endKind: string | null; readonly endLocal: string | null; readonly endZone: string | null }>(
+  tx: Tx, accountId: string, rows: readonly R[],
+): Promise<(R & { alarms: string; invitees: string; times: string })[]> {
+  const ids = rows.map((r) => r.id);
+  const alarms = await storedAlarms(tx, accountId, ids);
+  const invitees = await storedInvitees(tx, accountId, ids);
+  return rows.map((r) => ({ ...r, alarms: alarms.get(r.id) ?? "", invitees: invitees.get(r.id) ?? "", times: timesKey(r) }));
+}
+
+/** Reminders as one comparable text: each once, in order. */
+export const alarmKey = (alarms: readonly { readonly minutesBefore: number; readonly method: string }[]): string =>
+  [...new Set(alarms.map((a) => `${a.minutesBefore}|${a.method}`))].sort().join(",");
+
+/** The stored reminders of these events, by event, as {@link alarmKey} writes them; an event with none is not named. */
+async function storedAlarms(tx: Tx, accountId: string, eventIds: readonly string[]): Promise<Map<string, string>> {
+  const held = new Map<string, { minutesBefore: number; method: string }[]>();
+  for (const ids of slicesOf([...new Set(eventIds)])) {
+    const rows = await tx.select({ eventId: calAlarms.eventId, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
+      .from(calAlarms).where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.eventId, ids)));
+    for (const r of rows) if (r.eventId !== null) held.set(r.eventId, [...(held.get(r.eventId) ?? []), r]);
+  }
+  return new Map([...held].map(([id, alarms]) => [id, alarmKey(alarms)]));
 }
 
 /** A stored time's occurrence key, or `null` for one no writer of this product wrote. */
@@ -219,14 +269,19 @@ function united(a: readonly StoredTime[], b: readonly StoredTime[], zones: ZoneS
  * Is an object as a page names it already stored as it is? Every stored row carries the
  * provider's same version, which is not empty, and the rows are the same occurrences.
  */
-export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "myAnswer">[], keepOutlookRevision = false): boolean {
+export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "myAnswer" | "alarms" | "invitees" | "times">[], keepOutlookRevision = false): boolean {
   const version = rows[0]?.values.versionTag ?? null;
   if (version === null || stored.length !== rows.length) return false;
-  const byDay = new Map(rows.map(({ values }) => [values.recurrenceId, values]));
+  const byDay = new Map(rows.map((mapped) => [mapped.values.recurrenceId, mapped]));
   return stored.every((s) => {
-    const row = byDay.get(s.recurrenceId);
+    const mapped = byDay.get(s.recurrenceId);
+    const row = mapped?.values;
     return s.versionTag === version && row?.partial === s.partial && row.portableCopy === s.portableCopy &&
       row.googleDefaultEvent === s.googleDefaultEvent && row.myAnswer === s.myAnswer &&
+      // A provider's version need not move with a reminder (Google's does not): the reminders are compared too.
+      (mapped!.keepAlarms === true || alarmKey(mapped!.alarms) === s.alarms) &&
+      // Nor need it move when this program reads the same record better (a room, a calendar's zone): what it reads is compared.
+      inviteeKey(mapped!.invitees) === s.invitees && timesKey(row) === s.times &&
       (!keepOutlookRevision || row.providerModifiedAt === null ||
         (s.providerModifiedAt !== null && s.providerModifiedAt >= row.providerModifiedAt));
   });
@@ -468,16 +523,18 @@ export async function storedRowsOf(
       id: calEvents.id, providerId: calEvents.providerId, recurrenceId: calEvents.recurrenceId,
       providerModifiedAt: calEvents.providerModifiedAt,
       versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
+      startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
+      endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     };
     const mine = and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id));
-    const found = new Map<string, StoredRow>();
+    const found = new Map<string, Omit<StoredRow, "alarms" | "invitees" | "times"> & Parameters<typeof timesKey>[0]>();
     for (const ids of slicesOf([...new Set(providerIds)].filter(storableKey))) {
       for (const r of await tx.select(pick).from(calEvents).where(and(mine, inArray(calEvents.providerId, ids)))) found.set(r.id, r);
     }
     for (const some of slicesOf([...new Set(uids)].filter(storableKey))) {
       for (const r of await tx.select(pick).from(calEvents).where(and(mine, inArray(calEvents.uid, some)))) found.set(r.id, r);
     }
-    return [...found.values()];
+    return withChildren(tx, ctx.key.accountId, [...found.values()]);
   });
 }
 
@@ -630,12 +687,13 @@ function columnsOf(row: MappedRow, excluded: readonly StoredTime[]) {
 async function replaceChildren(tx: Tx, ctx: ApplyContext, eventId: string, row: MappedRow | null): Promise<void> {
   const account = ctx.key.accountId;
   await tx.delete(calAttendees).where(and(eq(calAttendees.accountId, account), eq(calAttendees.eventId, eventId)));
-  await tx.delete(calAlarms).where(and(eq(calAlarms.accountId, account), eq(calAlarms.eventId, eventId)));
+  if (row?.keepAlarms !== true) await tx.delete(calAlarms).where(and(eq(calAlarms.accountId, account), eq(calAlarms.eventId, eventId)));
   if (row === null) return;
   // A slice a statement: nothing bounds how many invitees an event names, and one statement carries only so many values.
   for (const some of slicesOf(row.invitees)) {
     await tx.insert(calAttendees).values(some.map((p) => ({ accountId: account, eventId, ...p })));
   }
+  if (row.keepAlarms === true) return;
   for (const some of slicesOf(row.alarms)) {
     await tx.insert(calAlarms).values(some.map((a) => ({ accountId: account, eventId, calendarId: null, ...a })));
   }
@@ -648,6 +706,8 @@ async function lockedRows(tx: Tx, ctx: ApplyContext, where: ReturnType<typeof an
     providerModifiedAt: calEvents.providerModifiedAt,
     versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludedDates: calEvents.excludedDates,
     startsAt: calEvents.startsAt, endsAt: calEvents.endsAt, repeatRule: calEvents.repeatRule,
+    startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
+    endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     updatedAt: calEvents.updatedAt, seenInReading: calEvents.seenInReading,
     googleExclusionSources: calEvents.googleExclusionSources, unknownGoogleExclusions,
   }).from(calEvents).where(and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id), where));
@@ -661,7 +721,7 @@ export class StaleOutlookReply extends Error {
 }
 
 async function writeObject(tx: Tx, ctx: ApplyContext, w: ObjectWrite, changes: CalendarChange[]): Promise<void> {
-  const stored = await lockedRows(tx, ctx, eq(calEvents.providerId, w.providerId));
+  const stored = await withChildren(tx, ctx.key.accountId, await lockedRows(tx, ctx, eq(calEvents.providerId, w.providerId)));
   const needsGoogleSources = ctx.googleSnapshot != null && stored.some((s) => s.unknownGoogleExclusions);
   if (!needsGoogleSources && w.rows.length === w.keep.size && storedAsIs(w.rows, stored, ctx.outlook !== undefined)) return;
   const byKey = new Map(stored.map((s) => [s.recurrenceId, s]));
@@ -908,6 +968,8 @@ async function excludeDays(tx: Tx, ctx: ApplyContext, w: DaysExcluded, changes: 
 export interface DropCandidate {
   readonly providerId: string;
   readonly rows: number;
+  /** The UID its rows carry (the least, where a stored object carries more than one). */
+  readonly uid: string;
 }
 
 function owedWrite() {
@@ -958,7 +1020,7 @@ export async function plannedMissingObjects(ctx: ApplyContext, plan: string, aft
 }
 
 function objectBatch(tx: Tx, ctx: ApplyContext, after: string | null, where?: SQL) {
-  return tx.select({ providerId: calEvents.providerId, rows: sql<number>`count(*)::int` })
+  return tx.select({ providerId: calEvents.providerId, rows: sql<number>`count(*)::int`, uid: sql<string>`min(${calEvents.uid})` })
     .from(calEvents).where(and(calendarEvents(ctx), after === null ? undefined : gt(calEvents.providerId, after), where))
     .groupBy(calEvents.providerId).orderBy(calEvents.providerId).limit(CALENDAR_CHANGES_PER_TRANSACTION);
 }

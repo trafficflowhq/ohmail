@@ -7,13 +7,14 @@
  * the door and the worker's passes together, and neither imports the other. Nothing leaves this
  * machine; every address is on a reserved domain.
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../packages/cal-providers/test/support/bench-proven-repeats.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  DEFAULT_LIMITS, expandSeries, fold, intlZones, momentOrUtc, readCalendar, seriesOf, vtimezoneFrom, writeComponent, zonesOf,
+  DEFAULT_LIMITS, expandSeries, fold, formatInstant, formatRRule, formatWall, instant, intlZones, parseRRule, momentOrUtc, readCalendar, seriesOf, vtimezoneFrom, wall, writeComponent, zonesOf,
 } from "@ohmail/cal-core";
 import {
-  BENCH_CALDAV_PLACE, PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, type CalendarProvider, type CalendarWriter, type ProvenRepeats,
+  PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, type CalendarProvider, type CalendarWriter, type ProvenRepeats,
   type RepeatShape,
 } from "@ohmail/cal-providers";
 import type { HostResolver } from "@trafficflow/core/net";
@@ -217,7 +218,7 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
       clock: { now: () => Date.now() }, zones: ZONES, resolver: NOBODY, policy: { kind: "own-network" }, enabled: new Set(["caldav"]), microsoft: null, writes: true,
     }).get("caldav")!;
     const provider: CalendarProvider = { ...real, writer: (o.wrap ?? ((x) => x))(real.writer!) };
-    const proven = o.proven ?? { [proofPlaceOf("caldav", serverUrl)!]: o.shapes ?? PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+    const proven = o.proven ?? { [proofPlaceOf("caldav", serverUrl)!]: o.shapes ?? BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
     const drain = calendarWriteDrain({ clock: { now: () => Date.now() }, zones: ZONES, log: capturedLog().log, proven });
     const withDrain = depsFor(w, providersOf({ caldav: provider }), { drainWrites: drain });
     // One memory for both, as the worker keeps it: the listing is asked again on its own hour, not by the first turn that drains.
@@ -4151,6 +4152,7 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
     }
     const split = (at: string, change: Record<string, unknown>) => (s: Row, newEventId: string) =>
       ({ kind: "calendar_event_update", ...on(s), scope: { kind: "following", at, newEventId }, change });
+    const ambiguousRepeat = formatRRule({ ...parseRRule("FREQ=DAILY")!, until: instant(Date.UTC(2027, 2, 28, 0, 30)) });
     const REFUSED: Row4[] = [
       {
         name: "(a) from the skipped night on, a new title", text: SKIPPING, act: split(SKIPPED, { title: "From that night on" }),
@@ -4174,6 +4176,22 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
       {
         name: "(b) UNTIL at the stretch's start (00:30 UTC): the whole series at 09:00", text: ENDING("20270328T003000Z"),
         act: (s) => ({ kind: "calendar_event_update", ...on(s), scope: { kind: "record" }, change: { start: zoned("20270320T090000", ZH), end: zoned("20270320T093000", ZH) } }),
+      },
+      {
+        name: "a new repeat whose last day the provider may keep",
+        text: nightly("new-end", "20270320" + "T" + "023000", "20270320" + "T" + "030000",
+          formatRRule({ ...parseRRule("FREQ=DAILY")!, until: instant(Date.UTC(2027, 2, 27, 1, 30)) })),
+        act: (s) => ({
+          kind: "calendar_event_update", ...on(s), scope: { kind: "record" },
+          change: { repeat: formatRRule({ ...parseRRule("FREQ=DAILY")!, until: instant(Date.UTC(2027, 2, 28, 0, 30)) }) },
+        }),
+      },
+      {
+        name: "new ambiguous repeat from 24 March on",
+        text: nightly("following-end", formatWall(wall(2027, 3, 20, 2, 30)), formatWall(wall(2027, 3, 20, 3)),
+          formatRRule({ ...parseRRule("FREQ=DAILY")!, until: instant(Date.UTC(2027, 2, 27, 1, 30)) })),
+        act: split(MAR_24, { repeat: ambiguousRepeat }),
+        second: field(formatWall(wall(2027, 3, 24, 2, 30)), formatWall(wall(2027, 3, 24, 3)), ambiguousRepeat, "Night kiln check"),
       },
     ];
     /** A press recorded past the door, as the door recorded it: one row, or a press's two parts. */
@@ -4231,7 +4249,15 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
           act: (s) => ({ kind: "calendar_event_update", ...on(s), scope: { kind: "record" }, change: { start: zoned("20270320T090000", ZH), end: zoned("20270320T093000", ZH) } }),
           rows: ["k applied"], days: [8, 8],
         },
-      ];
+          {
+          name: "new repeat ending before the skipped occurrence",
+          text: ENDING(formatInstant(Date.UTC(2027, 2, 27, 1, 30))),
+          act: split(MAR_24, {
+            repeat: formatRRule({ ...parseRRule("FREQ=DAILY")!, until: instant(Date.UTC(2027, 2, 28, 0, 29)) }),
+          }),
+          rows: ["k applied", "k:2 applied"], days: [8, 8],
+        },
+    ];
       const seen: Record<string, unknown> = {};
       for (const c of WRITTEN) {
         const b = await bench({ "s.ics": c.text }, { mailboxes: [MILA] });

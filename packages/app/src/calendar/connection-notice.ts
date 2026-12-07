@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
+import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import type { CalendarConnectionRecord } from "@ohmail/wire";
 import { useFrame, useNotice } from "../frame/commands.js";
 import { useText } from "../text/index.js";
@@ -10,6 +11,20 @@ export function calendarCheckDeadline(connection: CalendarConnectionRecord): num
   const due = Date.parse(connection.nextPollAt);
   if (!Number.isFinite(due) || Date.parse(connection.lastSyncedAt ?? "") >= due) return Infinity;
   return due + NOTICE_DELAY_MS + 1;
+}
+
+/**
+ * The name a person knows an account by: its own, else the server it reads (a CalDAV server or a subscription), else
+ * its way. A connection that never synced has no name of its own yet.
+ */
+export function connectionName(
+  connection: CalendarConnectionRecord,
+  t: (key: `way.${ReturnType<typeof wayOfConnection>}`) => string,
+): string {
+  const own = connection.label.trim();
+  if (own) return own;
+  const way = wayOfConnection(connection);
+  return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
 }
 
 function failureDeadline(connection: CalendarConnectionRecord): number {
@@ -25,14 +40,9 @@ export function useCalendarConnectionNotice(
   const { commands } = useFrame();
   const t = useText("calsettings");
   const tf = useText("frame");
-  const [hidden, setHidden] = useState<string>();
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [, tick] = useState(0);
   const connections = enabled ? [...sources.connections.values()] : [];
-  const needsSignIn = connections.find(
-    (c) =>
-      c.status === "reconnect" ||
-      (c.status !== "removing" && (c.errorCode === "consent_needed" || c.errorCode === "token_gone")),
-  );
   const now = Date.now();
   const next = Math.min(
     ...connections.flatMap((c) => [calendarCheckDeadline(c), failureDeadline(c)]).filter((at) => at > now),
@@ -42,23 +52,34 @@ export function useCalendarConnectionNotice(
     const timer = setTimeout(() => tick((n) => n + 1), Math.max(0, next - Date.now()));
     return () => clearTimeout(timer);
   }, [next]);
-  const failed = connections.find((c) => failureDeadline(c) <= now);
-  const overdue = connections.find((c) => calendarCheckDeadline(c) <= now);
-  const issue = needsSignIn ?? failed ?? overdue;
-  const title = needsSignIn
-    ? "accounts.noticeSignIn"
-    : failed
-      ? "accounts.noticeConnection"
-      : "accounts.noticeOverdue";
-  const id = issue && `${issue.id}:${title}:${needsSignIn || failed ? issue.updatedAt : issue.nextPollAt}`;
+  /* Every account that has something to say, the most pressing first. A hidden notice lets the next one through. */
+  const issues = [
+    ...connections
+      .filter(
+        (c) =>
+          c.status === "reconnect" ||
+          (c.status !== "removing" && (c.errorCode === "consent_needed" || c.errorCode === "token_gone")),
+      )
+      .map((c) => ({ issue: c, title: "accounts.noticeSignIn" as const, at: c.updatedAt })),
+    ...connections
+      .filter((c) => failureDeadline(c) <= now)
+      .map((c) => ({ issue: c, title: "accounts.noticeConnection" as const, at: c.updatedAt })),
+    ...connections
+      .filter((c) => calendarCheckDeadline(c) <= now)
+      .map((c) => ({ issue: c, title: "accounts.noticeOverdue" as const, at: c.nextPollAt })),
+  ]
+    .map((one) => ({ ...one, id: `${one.issue.id}:${one.title}:${one.at}` }))
+    .filter((one) => !hidden.has(one.id));
+  const shown = issues[0];
+  const issue = shown?.issue;
   useNotice(
-    !issue || hidden === id
+    !shown || !issue
       ? null
       : {
-          kind: needsSignIn ? "calendarSignIn" : "calendarConnection",
+          kind: shown.title === "accounts.noticeSignIn" ? "calendarSignIn" : "calendarConnection",
           id: issue.id,
           hot: true,
-          title: t(title, { name: issue.label }),
+          title: t(shown.title, { name: connectionName(issue, t) }),
           acts: [
             {
               label: t("accounts.openCalendars"),
@@ -69,7 +90,11 @@ export function useCalendarConnectionNotice(
                   words: { account: issue.id },
                 }),
             },
-            { label: tf("notice.hide"), kind: "quiet", onPress: () => setHidden(id) },
+            {
+              label: tf("notice.hide"),
+              kind: "quiet",
+              onPress: () => setHidden((was) => new Set(was).add(shown.id)),
+            },
           ],
         },
   );

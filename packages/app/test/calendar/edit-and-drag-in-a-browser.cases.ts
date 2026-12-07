@@ -114,6 +114,30 @@ function dateCases(calendar: OpenCalendar) {
     }
   }, 20_000);
 
+  it("adds a new phone event while the previous change offers Undo", async () => {
+    const page = await calendar("month", 390, "day=2026-11-12&undo");
+    try {
+      await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+      await page.keyboard.press("c");
+      const editor = page.getByRole("dialog", { name: "New event" });
+      await editor.getByRole("textbox", { name: "New event" }).fill("Kiln check");
+      const report = (await page.getByRole("status").filter({ hasText: "Event updated" }).boundingBox())!;
+      for (const name of ["Cancel", "Add"]) {
+        const control = (await editor.getByRole("button", { name, exact: true }).boundingBox())!;
+        const apart =
+          report.y + report.height <= control.y ||
+          control.y + control.height <= report.y ||
+          report.x + report.width <= control.x ||
+          control.x + control.width <= report.x;
+        expect(apart, `${name} stands clear of the report`).toBe(true);
+      }
+      await editor.getByRole("button", { name: "Add", exact: true }).click({ timeout: 2500 });
+      await expect(page.locator("body")).toHaveAttribute("data-written-title", "Kiln check");
+    } finally {
+      await page.close();
+    }
+  }, 20_000);
+
   it("says who sets the time on an invitation", async () => {
     const page = await calendar("week", 1440, "day=2026-11-20");
     try {

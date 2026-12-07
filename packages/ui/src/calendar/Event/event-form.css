@@ -197,6 +197,14 @@
   .oh-evform-who[data-file] {
     --oh-evform-who-pad: 2px 2px 2px 8px;
   }
+  .oh-evform-who[data-booking] {
+    display: grid;
+    flex-basis: 100%;
+    gap: var(--s1);
+    padding: 0;
+    background: transparent;
+    font-weight: var(--w-text);
+  }
   .oh-evform-name {
     display: inline-flex;
     align-items: center;

@@ -171,6 +171,7 @@ const world = worldOf({
   recordWrites: q.has("record-times"),
   signedOut: state === "signin",
   secondZone: q.get("zone2") === "1",
+  weekNumbers: q.get("weeks") === "1",
   refused: state === "error",
   extraAccounts:
     screen === "mail-settings" || (screen === "calendar-settings" && state !== "unconfigured") ? 20 : 0,

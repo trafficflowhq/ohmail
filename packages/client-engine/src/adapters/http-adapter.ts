@@ -905,6 +905,7 @@ export class HttpAdapter implements EngineAdapter {
     const q = new URLSearchParams({ since: params.since });
     if (params.limit !== undefined) q.set("limit", String(params.limit));
     if (params.types && params.types.length > 0) q.set("types", params.types.join(","));
+    if (params.peek) q.set("peek", "1");
     return this.underSyncDeadlines(async (signal, answered) => {
       const route = params.calendarOnly ? "GET /calendar/sync" : "GET /sync";
       const res = await this.call(route, { query: q, ...(signal ? { signal } : {}) });

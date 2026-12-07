@@ -56,6 +56,11 @@ export interface SyncParams {
   calendarOnly?: boolean;
   /** Optional `?types=` filter (contract §3.1). */
   types?: string[];
+  /**
+   * A side read (`?peek=1`): an early look at one kind ahead of the replay, which the door never
+   * takes for this device having caught up. The stale resume's states-first ask sets it.
+   */
+  peek?: boolean;
 }
 
 /**

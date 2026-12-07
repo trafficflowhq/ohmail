@@ -27,7 +27,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import { formatRRule, parseRRule } from "@ohmail/cal-core/recur/rrule";
 import { intlZones, platformZoneName } from "@ohmail/cal-core/time/zones";
 import { draftRepeatSupported, invitedRepeatSupported, PROVEN_REPEATS, proofPlaceOf, seriesEditShape, seriesProven, type ProofPlace, type ProvenRepeats } from "@ohmail/cal-providers/repeat-shapes";
-import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, wholeSingleEvent } from "@ohmail/cal-providers/series";
+import { carriedExclusions, clockOf, continuedSeries, endedRule, isDayOf, movedRule, offItsClock, personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, storedObjectFacts, untilSkipped, wholeSingleEvent } from "@ohmail/cal-providers/series";
 import type {
   CalendarEventAct, CalendarEventFields, CalendarEventRecord, CalendarTime, CalendarWriteAnswer, CalendarWriteFault,
   CalendarWriteReceipt, InvitationAnswer,
@@ -117,7 +117,7 @@ function checkedFields<F extends Partial<CalendarEventFields>>(f: F, whole: bool
     out.invitees = f.invitees.map((p) => {
       const address = p.address.trim().toLowerCase();
       if (address.length > ADDRESS_MAX_CHARS || !ADDRESS.test(address)) throw invalid("an invitee is named by a mail address");
-      return { address, name: p.name === null || p.name.trim() === "" ? null : p.name.trim(), role: p.role };
+      return { address, name: p.name === null || p.name.trim() === "" ? null : p.name.trim(), role: p.role, ...(p.resource === true && { resource: true as const }) };
     });
     if (new Set(out.invitees.map((p) => p.address)).size !== out.invitees.length) throw invalid("an invitee is named once");
   }
@@ -217,8 +217,23 @@ async function writeNamedByKey(tx: Tx, accountId: string, key: string) {
   return { row: replyOutcome(current ?? row), identity: row, fingerprint: check?.fingerprint ?? fingerprintOf(row.payload) };
 }
 
+/**
+ * The row a key already names, as a press made again finds it, or `null`. The connection is woken
+ * again while that row is still owed: the first press's wake runs after its commit, and a press made
+ * again is how a device that never heard the answer asks once more.
+ */
+async function replayed(tx: Tx, accountId: string, key: string, act: CalendarEventAct): Promise<EnqueuedCalendarWrite | null> {
+  const known = await recorded(tx, accountId, key, act);
+  if (known === null) return null;
+  const owed = known.receipt.state === "pending"
+    ? (await tx.select({ connectionId: calCalendars.connectionId }).from(calCalendars)
+      .where(and(eq(calCalendars.id, known.calendarId), eq(calCalendars.accountId, accountId))).limit(1))[0]
+    : undefined;
+  return { receipt: known.receipt, eventIds: [], changes: [], wake: owed?.connectionId ?? null };
+}
+
 /** The row a key already names, or `null`. The same key with another act is refused; the first row stays. */
-async function recorded(tx: Tx, accountId: string, key: string, act: CalendarEventAct): Promise<CalendarWriteReceipt | null> {
+async function recorded(tx: Tx, accountId: string, key: string, act: CalendarEventAct): Promise<{ receipt: CalendarWriteReceipt; calendarId: string } | null> {
   const named = await writeNamedByKey(tx, accountId, key);
   if (!named) return null;
   const { row, identity } = named;
@@ -230,7 +245,7 @@ async function recorded(tx: Tx, accountId: string, key: string, act: CalendarEve
   }
   const outcome = row.id !== identity.id && row.state === "refused" && parseWritePayload(row.payload)?.resendsReply
     ? { ...row, refusal: "answer_unconfirmed" } : row;
-  return receiptOf(key, outcome);
+  return { receipt: receiptOf(key, outcome), calendarId: row.calendarId };
 }
 
 interface HeldCalendar {
@@ -285,13 +300,14 @@ const shapesOf = (cal: HeldCalendar, o: { readonly now: number; readonly proven:
   ({ place: proofPlaceOf(cal.provider as "google" | "caldav" | "microsoft" | "ics", cal.serverUrl), now: o.now, proven: o.proven });
 
 /** A series that is no shape proven where the calendar's connection is: refused here as the drain refuses it (`repeat_unsupported`). */
-function assertProven(d: DoorShapes, rule: import("@ohmail/cal-core").RRule | null, start: import("@ohmail/cal-core").EventTime | null, mode: boolean | "draft" | "invited" = false): void {
+function assertProven(d: DoorShapes, rule: import("@ohmail/cal-core").RRule | null, start: import("@ohmail/cal-core").EventTime | null, mode: boolean | "draft" | "invited" = false, newRepeat = false): void {
   if (rule === null) return;
   if (start === null || !(mode === "draft"
     ? draftRepeatSupported(d.place, rule, start, ZONES, d.now)
     : mode === "invited" ? invitedRepeatSupported(d.place, rule, start, ZONES, d.now)
     : mode ? seriesEditShape(d.place, rule, start, ZONES, d.now)
-    : seriesProven(d.place, rule, start, ZONES, d.now, d.proven))) {
+    : seriesProven(d.place, rule, start, ZONES, d.now, d.proven)) ||
+    (newRepeat && untilSkipped({ first: start, firstEnd: start, rule }, ZONES))) {
     throw new ServiceError("validation_failed", 400, "this calendar cannot keep this repeat rule", { reason: "repeat_unsupported" });
   }
 }
@@ -395,7 +411,7 @@ async function insertWanted(
     repeatRule: f.repeat, busy: f.busy, private: f.private, mailAnswer,
   });
   if (f.invitees.length > 0) {
-    await tx.insert(calAttendees).values(f.invitees.map((p) => ({ accountId, eventId, address: p.address, name: p.name, role: p.role, answer: "none" })));
+    await tx.insert(calAttendees).values(f.invitees.map((p) => ({ accountId, eventId, address: p.address, name: p.name, role: p.resource === true ? "resource" : p.role, answer: "none" })));
   }
   if (f.alarms.length > 0) {
     await tx.insert(calAlarms).values(f.alarms.map((m) => ({ accountId, eventId, calendarId: null, minutesBefore: m, method: "notice" })));
@@ -433,8 +449,8 @@ export async function enqueueCalendarWrite(
   if (!isWriteKey(input.key)) throw new ServiceError("idempotency_key_required", 400, "a calendar write carries a key of its own");
   const act = checkedAct(input.act);
   const tx = bridgeTx(db);
-  const known = await recorded(tx, accountId, input.key, act);
-  if (known !== null) return { receipt: known, eventIds: [], changes: [], wake: null };
+  const known = await replayed(tx, accountId, input.key, act);
+  if (known !== null) return known;
   try {
     return act.kind === "calendar_event_create"
       ? await recordCreate(tx, accountId, input.key, act, shapes)
@@ -460,13 +476,13 @@ async function recordCreate(
     throw readOnly("the invitation is no longer available to add");
   // A new series in a shape proven where the calendar is, from a start its rule names: the drain sends no other.
   // An accepted invitation's series is held to the shapes the editor writes, like a rule a person selected.
-  assertProven(shapesOf(cal, o), act.event.repeat === null ? null : parseRRule(act.event.repeat), eventTimeOf(storedTime(act.event.start)), act.repeatSelected ? "draft" : act.invitationMessageId ? "invited" : false);
+  assertProven(shapesOf(cal, o), act.event.repeat === null ? null : parseRRule(act.event.repeat), eventTimeOf(storedTime(act.event.start)), act.repeatSelected ? "draft" : act.invitationMessageId ? "invited" : false, true);
   await assertRoom(tx, accountId, null);
   const made = await insertRow(tx, {
     accountId, calendarId: cal.id, eventId: act.eventId, op: "create", payload: writePayloadOf(act, null, null),
     baseVersionTag: null, idempotencyKey: key, state: "pending",
   });
-  if (made === null) return { receipt: (await recorded(tx, accountId, key, act))!, eventIds: [], changes: [], wake: null };
+  if (made === null) return (await replayed(tx, accountId, key, act))!;
   await insertWanted(tx, accountId, cal.id, act.eventId, made.id, act.event, mailAnswer);
   return {
     receipt: { id: made.id, key, state: "pending", reason: null },
@@ -637,7 +653,7 @@ async function recordLocalRemoval(
     accountId, calendarId: cal.id, eventId: stale ? event.id : target.id, op: "delete", payload: writePayloadOf(act, null, null),
     baseVersionTag: event.versionTag, idempotencyKey: key, state, refusal,
   });
-  if (made === null) return { receipt: (await recorded(tx, accountId, key, act))!, eventIds: [], changes: [], wake: null };
+  if (made === null) return (await replayed(tx, accountId, key, act))!;
   if (marks !== prior) {
     await tx.update(calEvents).set({ removedOccurrences: marks })
       .where(and(eq(calEvents.accountId, accountId), eq(calEvents.calendarId, cal.id), eq(calEvents.id, target.id)));
@@ -756,7 +772,7 @@ async function reconcileOutlookReply(
       accountId, calendarId: cal.id, eventId: event.id, op: "answer", idempotencyKey: key, state: "applied",
       payload: { replyCheckOf: row.id, fingerprint: calendarActFingerprint(act) },
     });
-    if (made === null) return { receipt: (await recorded(tx, accountId, key, act))!, eventIds: [], changes: [], wake: null };
+    if (made === null) return (await replayed(tx, accountId, key, act))!;
     const archived = dismissedReply(row.payload);
     const payload = parseWritePayload(row.payload);
     if (payload?.resendsReply && payload.answerDispatch?.phase === "ready" && (row.state === "refused" || archived)) {
@@ -892,7 +908,7 @@ async function recordOnEvent(
   if (act.kind === "calendar_event_update" && act.scope.kind === "record") {
     const c = act.change;
     const after = c.repeat !== undefined ? (c.repeat === null ? null : parseRRule(c.repeat)) : moved !== undefined ? parseRRule(moved) : rule;
-    assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit);
+    assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit, c.repeat !== undefined);
   }
   if (act.kind === "calendar_event_delete" && rule !== null && first !== null &&
     !repeatDeleteScopes(d.place, rule, first, ZONES, d.now, d.proven).includes(act.scope.kind)) {
@@ -996,7 +1012,7 @@ async function recordOnEvent(
   });
   if (made === null) {
     if (o.resendOf !== undefined) throw new ServiceError("idempotency_replay", 409, "this key was used for another calendar act");
-    return { receipt: (await recorded(tx, accountId, key, act))!, eventIds: [], changes: [], wake: null };
+    return (await replayed(tx, accountId, key, act))!;
   }
   return {
     receipt: { id: made.id, key, state: refusal === null ? "pending" : "refused", reason: refusal },
@@ -1031,8 +1047,8 @@ async function confirmedSeriesEdit(
 
 /**
  * Is a press on a day and the days after it half carried out on this series: its first part not done (owed with an attempt
- * counted, or shown refused and not for its copy), and the series' record, on another version than the press was made on, ending
- * exactly where that press ends it?
+ * counted, or shown refused and not for its copy, where an attempt of it may have landed unheard: the rule the retry asks too),
+ * and the series' record, on another version than the press was made on, ending exactly where that press ends it?
  */
 async function halfCarriedOut(
   tx: Tx, accountId: string, event: { readonly id: string; readonly versionTag: string | null },
@@ -1043,6 +1059,8 @@ async function halfCarriedOut(
     .from(calWrites).where(and(eq(calWrites.accountId, accountId), eq(calWrites.eventId, event.id), or(eq(calWrites.state, "pending"), eq(calWrites.state, "refused"))));
   for (const r of rows) {
     if (r.attempts <= 0 || r.base === event.versionTag) continue;
+    // Refused on its only attempt with a word that is no word for time: the provider answered it, and nothing of it landed.
+    if (r.state === "refused" && !mayHaveLanded(r)) continue;
     const p = parseWritePayload(r.payload);
     if (p === null || p.part?.n !== 1 || p.act.kind !== "calendar_event_update" || p.act.scope.kind !== "following") continue;
     if (r.state === "refused" && await refusedForItsCopy(tx, accountId, r)) continue;
@@ -1177,8 +1195,10 @@ async function recordFollowing(
     .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id))))
     .filter((p) => event.organizer === null || p.address.toLowerCase() !== event.organizer.toLowerCase());
   // The writer carries each invitee's line as the series has it, its role among it; the new series' wanted record shows a chair
-  // as required and one there for information as optional.
-  const invitees = people.map((p) => ({ address: p.address, name: p.name, role: p.role === "optional" || p.role === "info" ? "optional" as const : "required" as const }));
+  // as required, one there for information as optional, and a room or a resource as the booking it is.
+  const invitees = people.map((p) => p.role === "resource"
+    ? { address: p.address, name: p.name, role: "required" as const, resource: true as const }
+    : { address: p.address, name: p.name, role: p.role === "optional" || p.role === "info" ? "optional" as const : "required" as const });
   const twoParts = act.kind === "calendar_event_update";
   let made: {
     readonly act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>; readonly fields: CalendarEventFields; readonly named: readonly ContinuedField[];
@@ -1188,10 +1208,14 @@ async function recordFollowing(
     const alarms = await tx.select({ m: calAlarms.minutesBefore }).from(calAlarms).where(and(eq(calAlarms.accountId, accountId), eq(calAlarms.eventId, event.id)));
     const carried = followingFields(event, at, act.change, [...new Set(alarms.map((a) => a.m))].sort((x, y) => x - y));
     const fields = carried === null ? null : { ...carried, invitees };
-    const create = fields === null ? null : parseCalendarAct({ kind: "calendar_event_create", eventId: act.scope.newEventId, calendarId: cal.id, event: fields });
+    const newRepeat = act.change.repeat != null;
+    const create = fields === null ? null : parseCalendarAct({
+      kind: "calendar_event_create", eventId: act.scope.newEventId, calendarId: cal.id, event: fields,
+      ...(newRepeat && { repeatSelected: true }),
+    });
     if (fields === null || create === null || create.kind !== "calendar_event_create") throw invalid("the days from that day on cannot be carried as a series of their own");
-    // The new series in a shape proven where the calendar is, from its own start: the drain asks it before the series' end goes.
-    assertProven(d, fields.repeat === null ? null : parseRRule(fields.repeat), eventTimeOf(storedTime(fields.start)), editing);
+    // The drain also checks the replacement repeat before writing either part.
+    assertProven(d, fields.repeat === null ? null : parseRRule(fields.repeat), eventTimeOf(storedTime(fields.start)), editing, newRepeat);
     // The new series is made from the series' own component: of the act's fields, only the ones the person named are written anew.
     const named = CONTINUED_FIELDS.filter((f) => act.change[f] !== undefined);
     made = { act: checkedAct(create) as Extract<CalendarEventAct, { kind: "calendar_event_create" }>, fields, named };
@@ -1202,7 +1226,7 @@ async function recordFollowing(
     accountId, calendarId: cal.id, eventId: event.id, op: OP[act.kind], payload: writePayloadOf(act, after, twoParts ? { of: key, n: 1 } : null, exception),
     baseVersionTag: event.versionTag, idempotencyKey: key, state: refusal === null ? "pending" : "refused", refusal,
   });
-  if (first === null) return { receipt: (await recorded(tx, accountId, key, act))!, eventIds: [], changes: [], wake: null };
+  if (first === null) return (await replayed(tx, accountId, key, act))!;
   const receipt: CalendarWriteReceipt = { id: first.id, key, state: refusal === null ? "pending" : "refused", reason: refusal };
   if (made === null || refusal !== null) {
     return { receipt, eventIds: [event.id], changes: [{ kind: "calendar_event", id: event.id, op: "update" }], wake: refusal === null ? cal.connectionId : null };
@@ -1237,6 +1261,25 @@ async function echo(ctx: ServiceContext, write: CalendarWriteReceipt | null, eve
  * and the records of the events it touched (the device's read-your-writes echo). `seq` is the
  * change recorded, including the event sequence on an applied Hide replay.
  */
+/**
+ * A change of an event's guests keeps the rooms and resources booked for it. An app that knows them
+ * sends each one back marked; an older one sends them unmarked, or not at all (it wrote back only the
+ * people it could change). A stored room the change names is a room; one it does not name stays.
+ */
+async function withStoredRooms(tx: Tx, accountId: string, act: CalendarEventAct): Promise<CalendarEventAct> {
+  if (act.kind !== "calendar_event_update" || act.change.invitees === undefined) return act;
+  const rooms = await tx.select({ address: calAttendees.address, name: calAttendees.name }).from(calAttendees)
+    .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, act.eventId), eq(calAttendees.role, "resource")));
+  if (rooms.length === 0) return act;
+  const isRoom = new Set(rooms.map((r) => r.address.toLowerCase()));
+  const named = new Set(act.change.invitees.map((p) => p.address.toLowerCase()));
+  const invitees = [
+    ...act.change.invitees.map((p) => (isRoom.has(p.address.toLowerCase()) ? { ...p, role: "required" as const, resource: true as const } : p)),
+    ...rooms.filter((r) => !named.has(r.address.toLowerCase())).map((r) => ({ address: r.address, name: r.name, role: "required" as const, resource: true as const })),
+  ];
+  return { ...act, change: { ...act.change, invitees } };
+}
+
 export async function recordCalendarWrite(
   ctx: ServiceContext, key: string, body: unknown,
   o: { readonly proven?: ProvenRepeats } = {},
@@ -1244,7 +1287,8 @@ export async function recordCalendarWrite(
   const act = checkedAct(body);
   await requireCalendarOn(ctx);
   const done = await withAccountTx(ctx, async (tx) => {
-    const q = await enqueueCalendarWrite(tx, { key, act }, { now: ctx.now().getTime(), ...(o.proven === undefined ? {} : { proven: o.proven }) });
+    const kept = await withStoredRooms(tx, ctx.accountId, act);
+    const q = await enqueueCalendarWrite(tx, { key, act: kept }, { now: ctx.now().getTime(), ...(o.proven === undefined ? {} : { proven: o.proven }) });
     const seqs = q.changes.length > 0 ? await recordCalendarChanges(tx, ctx.accountId, q.changes) : [];
     if (seqs.length === 0 && act.kind === "calendar_event_delete" && act.hide && q.receipt.state === "applied") {
       const [write] = await tx.select({ eventId: calWrites.eventId }).from(calWrites)
@@ -1367,6 +1411,9 @@ async function rearmWrite(
  */
 const UNHEARD: readonly CalendarWriteFault[] = ["throttled", "unavailable", "timeout", "connection_failed", "host_unresolved", "unknown", "expired"];
 const MAY_HAVE_LANDED: ReadonlySet<string> = new Set(UNHEARD);
+/** May an attempt of this write have landed at the provider unheard: more than one claimed, or its only one refused with such a word? */
+const mayHaveLanded = (row: { readonly attempts: number; readonly refusal: string | null }): boolean =>
+  row.attempts > 0 && (row.attempts > 1 || (row.refusal !== null && MAY_HAVE_LANDED.has(row.refusal)));
 
 /** Does this write wait for one (`after`) that is not done: owed or refused? */
 async function waitsOnUndone(tx: Tx, accountId: string, row: Pick<WriteRowHeld, "payload">): Promise<boolean> {
@@ -1468,10 +1515,10 @@ export async function retryCalendarWrite(ctx: ServiceContext, writeId: string, r
     // since for its own, and make their days a second time (the third recheck's fourth finding). Its followers were never claimed
     // (a write is claimed only once the one it waits for is done), and go again from their first.
     const act = payload?.act;
-    const mayHaveLanded = row.attempts > 0 && (row.attempts > 1 || (row.refusal !== null && MAY_HAVE_LANDED.has(row.refusal)));
+    const landed = mayHaveLanded(row);
     const claimedEnd = row.attempts > 0 && act !== undefined && "scope" in act && act.scope.kind === "following"
-      && mayHaveLanded;
-    const cancellation = mayHaveLanded && payload?.act.kind === "calendar_event_delete"
+      && landed;
+    const cancellation = landed && payload?.act.kind === "calendar_event_delete"
       ? { ...payload, cancellationAttempted: true as const } : undefined;
     // A pre-upgrade Outlook reply without a dispatch record may already have reached Graph.
     const unrecordedAnswer = row.provider === "microsoft" && row.attempts > 0 &&

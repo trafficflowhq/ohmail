@@ -17,6 +17,7 @@ import {
   momentOrUtc,
   wall,
   zoned,
+  floating,
   parseRRule,
 } from "@ohmail/cal-core";
 import { pinnedHttpRequest, type HostResolver } from "@trafficflow/core/net";
@@ -1117,6 +1118,28 @@ describe("CalDAV's writer", () => {
     ).toEqual([[b.member(`${UID}.ics`), `"studio-${UID}.ics-1"`, "Glaze firing"]]);
   });
 
+  it("writes a booked room as a resource line", async () => {
+    const b = await bench({ autoSchedule: true });
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const made = await b.writer.create(
+      b.connection,
+      b.cal,
+      {
+        key: { hex: KEY },
+        event: draft({
+          organizer: "mila@example.test",
+          attendees: [{ email: room, name: "Kiln room", optional: false, resource: true }],
+        }),
+      },
+      never,
+    );
+    expect(word(made)).toBe("ok");
+    const read = readCalendar(b.writes()[0]!.body, DEFAULT_LIMITS);
+    expect(read.ok && read.calendar.events[0]!.attendees.map((a) => [a.email, a.kind, a.role])).toEqual([
+      [room, "RESOURCE", "REQ-PARTICIPANT"],
+    ]);
+  });
+
   it("leaves ONE member when a write is sent again after its answer was lost: the second PUT is refused 412, and the member is read back", async () => {
     const b = await bench();
     await b.writer.create(b.connection, b.cal, { key: { hex: KEY }, event: draft() }, never);
@@ -1193,6 +1216,46 @@ describe("CalDAV's writer", () => {
       "kiln@elsewhere.test",
     ]);
     expect(put.body).toContain("X-ELSEWHERE-COLOUR:ochre");
+  });
+
+  it("keeps a floating event floating when a change names other fields, and writes a moved one as clock times in no zone", async () => {
+    const b = await bench();
+    b.dav.put(
+      "studio",
+      "wheel.ics",
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Apple Inc.//iCloud 2610B39//EN",
+        "BEGIN:VEVENT",
+        "UID:wheel@elsewhere.test",
+        "DTSTAMP:20261101T000000Z",
+        "DTSTART:20261118T090000",
+        "DTEND:20261118T100000",
+        "SUMMARY:Wheel",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n"),
+    );
+    const target = {
+      id: b.member("wheel.ics"),
+      version: '"studio-wheel.ics-1"',
+      text: null,
+      occurrence: null,
+    };
+    expect(
+      word(await b.writer.change(b.connection, b.cal, target, { summary: "Wheel, second room" }, never)),
+    ).toBe("ok");
+    const first = b.writes().at(-1)!;
+    expect(first.body).toContain("DTSTART:20261118T090000\r\n");
+    expect(first.body).toContain("DTEND:20261118T100000\r\n");
+    const moved = { ...target, version: '"studio-wheel.ics-2"' };
+    const later = { start: floating(wall(2026, 11, 18, 11)), end: floating(wall(2026, 11, 18, 12)) };
+    expect(word(await b.writer.change(b.connection, b.cal, moved, later, never))).toBe("ok");
+    const read = readCalendar(b.writes().at(-1)!.body, DEFAULT_LIMITS);
+    const e = read.ok ? read.calendar.events[0]! : null;
+    expect([e?.summary, e?.start, e?.end]).toEqual(["Wheel, second room", later.start, later.end]);
   });
 
   it("refuses a change made against a tag the server moved past, and the member is left byte for byte", async () => {
@@ -1643,6 +1706,80 @@ describe("CalDAV's writer", () => {
     },
   );
 
+  it("answers an invitation as iCloud keeps it, changes the answer on the same copy, and reads the organizer's next version as unanswered", async () => {
+    const b = await bench({ autoSchedule: true });
+    const icloud = (sequence: number, partstat: string, start: string): string =>
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Apple Inc.//iCloud 2610B39//EN",
+        "CALSCALE:GREGORIAN",
+        "BEGIN:VEVENT",
+        "UID:6B1E2F3A-1C2D-4E5F-8A9B-0C1D2E3F4A5B",
+        "DTSTAMP:20261101T000000Z",
+        `DTSTART:${start}`,
+        "DTEND:20261118T100000Z",
+        "SUMMARY:Glaze review",
+        `SEQUENCE:${sequence}`,
+        "ORGANIZER;CN=Anna;EMAIL=anna@example.test;SCHEDULE-AGENT=SERVER:urn:uuid:a1b2c3d4-0000-4000-8000-000000000001",
+        "ATTENDEE;CN=Anna;CUTYPE=INDIVIDUAL;PARTSTAT=ACCEPTED;ROLE=CHAIR:mailto:anna@example.test",
+        `ATTENDEE;CN=Mila;CUTYPE=INDIVIDUAL;EMAIL=mila@example.test;PARTSTAT=${partstat};RSVP=TRUE;SCHEDULE-STATUS=2.0:mailto:mila@example.test`,
+        "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n");
+    const mila = (items: readonly { kind: string }[]) =>
+      items.flatMap((i) =>
+        i.kind === "upsert"
+          ? [
+              (
+                i as { event: { attendees: readonly { email: string | null; partstat: string | null }[] } }
+              ).event.attendees.find((p) => p.email === "mila@example.test")?.partstat,
+            ]
+          : [],
+      );
+    const text = icloud(0, "NEEDS-ACTION", "20261118T090000Z");
+    b.dav.put("studio", "glaze.ics", text);
+    const id = b.member("glaze.ics");
+    const yes = await b.writer.answer(
+      b.connection,
+      b.cal,
+      { id, version: '"studio-glaze.ics-1"', text, occurrence: null },
+      { as: "mila@example.test", reply: "ACCEPTED" },
+      never,
+    );
+    expect(word(yes)).toBe("ok");
+    if (!yes.ok || yes.items[0]?.kind !== "upsert") throw new Error("not reread");
+    expect(mila(yes.items)).toEqual(["ACCEPTED"]);
+    // The organizer's line and iCloud's own lines are kept as they were.
+    const unfolded = (yes.items[0].text ?? "").replace(/\r\n[ \t]/g, "");
+    expect(unfolded).toContain(":urn:uuid:a1b2c3d4-0000-4000-8000-000000000001\r\n");
+    expect(unfolded).toContain("X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC");
+    const held = yes.items[0];
+    const no = await b.writer.answer(
+      b.connection,
+      b.cal,
+      { id, version: held.version, text: held.text, occurrence: null },
+      { as: "mila@example.test", reply: "DECLINED" },
+      never,
+    );
+    expect(word(no)).toBe("ok");
+    expect(mila(no.ok ? no.items : [])).toEqual(["DECLINED"]);
+    // The organizer moves the event: its next version asks again, and the earlier answer is no answer to it.
+    b.dav.put("studio", "glaze.ics", icloud(1, "NEEDS-ACTION", "20261118T083000Z"));
+    const read = await makeReader({
+      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+      clock: { now: () => NOW },
+      zones: ZONES,
+    }).readChanges(b.connection, b.cal, null, { limit: 50, cursor: null, window: null }, never);
+    if (!read.ok) throw new Error(read.reason);
+    expect(mila(read.value.items)).toEqual(["NEEDS-ACTION"]);
+    expect(
+      read.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.organizer?.email]),
+    ).toEqual([[1, "anna@example.test"]]);
+  });
+
   it("keeps an occurrence answer beside a later whole-series answer after rereading the member", async () => {
     const b = await bench({ autoSchedule: true });
     const invitation = [
@@ -1989,4 +2126,47 @@ it.each([
   );
   const item = read.ok ? read.value.items.find((item) => item.kind === "upsert") : undefined;
   checkTrip(item?.kind === "upsert" ? item.event : undefined);
+});
+
+describe("CalDAV's writer on another principal's calendar shared to edit", () => {
+  it("makes and changes members there under that calendar's own address, each only on the tag it was read with", async () => {
+    const b = await bench();
+    // Anna's calendar, in the account's home as a server lists a share: its owner is another principal.
+    b.dav.addCalendar("anna-workshop", { owner: "/dav/principals/anna/" });
+    const base = `http://127.0.0.1:${b.dav.port}`;
+    const cal = { id: `${base}${b.dav.paths.collection("anna-workshop")}` };
+    const made = await b.writer.create(b.connection, cal, { key: { hex: KEY }, event: draft() }, never);
+    expect(word(made)).toBe("ok");
+    const theirs = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Example//EN",
+      "BEGIN:VEVENT",
+      "UID:raku@example.test",
+      "DTSTAMP:20261101T000000Z",
+      "DTSTART;TZID=Europe/Zurich:20261127T140000",
+      "DTEND;TZID=Europe/Zurich:20261127T160000",
+      "SUMMARY:Raku firing",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    b.dav.put("anna-workshop", "raku.ics", theirs, '"anna-1"');
+    const target = {
+      id: `${base}${b.dav.paths.member("anna-workshop", "raku.ics")}`,
+      version: '"anna-1"',
+      text: theirs,
+      occurrence: null,
+    };
+    expect(
+      word(await b.writer.change(b.connection, cal, target, { summary: "Raku firing, moved" }, never)),
+    ).toBe("ok");
+    expect(
+      b.writes().map((s) => [s.method, s.path, s.headers["if-none-match"], s.headers["if-match"]]),
+    ).toEqual([
+      ["PUT", b.dav.paths.member("anna-workshop", `${UID}.ics`), "*", undefined],
+      ["PUT", b.dav.paths.member("anna-workshop", "raku.ics"), undefined, '"anna-1"'],
+    ]);
+    expect(textOf(b.dav, "raku.ics")).toContain("SUMMARY:Raku firing\\, moved");
+  });
 });

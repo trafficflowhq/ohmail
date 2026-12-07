@@ -193,6 +193,8 @@ export function mountFrame(
     /** The host has no calendar: no entry, no port, no switch. */
     noCalendar?: boolean;
     calendarOnly?: boolean;
+    /** The room the frame is drawn in; a desktop window unless named. */
+    window?: Parameters<typeof fakeHost>[0]["window"];
   } = {},
 ): Mounted {
   const address = fakeAddress(at);
@@ -205,6 +207,7 @@ export function mountFrame(
     wires: { calendar: extra.noCalendar ? NONE : world.port },
     address,
     places: extra.places,
+    ...(extra.window && { window: extra.window }),
   });
   const locale = extra.locale ?? "en";
   const frame = <Frame host={made.host} />;

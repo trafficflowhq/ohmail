@@ -15,7 +15,7 @@ import { expandSeries, seriesOf } from "../src/recur/series.js";
 import { instant, wall, zoned, type ZoneSource } from "../src/time/types.js";
 import { intlZones } from "../src/time/zones.js";
 import { radicale_wheel_class } from "./corpus/bench.js";
-import { apple_reply, exchange_counter, exchange_request, google_cancel, google_export, google_request } from "./corpus/providers.js";
+import { apple_reply, exchange_counter, exchange_request, google_cancel, google_counter, google_export, google_request, icloud_cancel, icloud_update } from "./corpus/providers.js";
 import type { Fixture } from "./corpus/types.js";
 import { at, oneEvent, text, textOf } from "./support.js";
 
@@ -65,6 +65,25 @@ describe("what a message is", () => {
   it("finds the big writers' messages in order", () => {
     for (const f of [google_request, google_cancel, apple_reply, exchange_request, exchange_counter]) expect(messageFaults(read(f)), f.name).toEqual([]);
     expect(messageFaults(read(radicale_wheel_class))).toBeNull();
+  });
+
+  it("reads iCloud's update and cancellation and Google's proposed time as the messages they are", () => {
+    expect([icloud_update, icloud_cancel, google_counter].map((f) => methodOf(read(f)))).toEqual(["REQUEST", "CANCEL", "COUNTER"]);
+    for (const f of [icloud_update, icloud_cancel, google_counter]) expect(messageFaults(read(f)), f.name).toEqual([]);
+    const [update, cancel] = [read(icloud_update).events[0]!, read(icloud_cancel).events[0]!];
+    // Each of the organizer's versions is newer than the one before it.
+    expect([compareVersions(cancel, update), compareVersions(update, cancel)]).toEqual([1, -1]);
+    expect(update.organizer?.email).toBe("giulia.ferrari@lichtgrat.example");
+    expect(update.attendees.map((a) => [a.email, a.partstat, a.kind])).toEqual([
+      ["giulia.ferrari@lichtgrat.example", "ACCEPTED", "INDIVIDUAL"],
+      ["mila.brunner@atelier.example", "NEEDS-ACTION", "INDIVIDUAL"],
+    ]);
+    const counter = read(google_counter).events[0]!;
+    expect([counter.start, counter.end, counter.attendees.map((a) => a.partstat)]).toEqual([
+      { kind: "instant", epochMs: Date.UTC(2026, 10, 25, 16) },
+      { kind: "instant", epochMs: Date.UTC(2026, 10, 25, 16, 30) },
+      ["TENTATIVE"],
+    ]);
   });
 
   it("reports what a method's table asks for and does not get", () => {

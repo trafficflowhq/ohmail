@@ -16,7 +16,7 @@ import { useSavedProfileActions, type SavedProfileActions } from "./saved-profil
 type ProfileGroundState = ProfileImportState & { readonly saved: SavedProfileActions };
 const ProfileImport = createContext<ProfileGroundState | null>(null);
 
-/** The account owns the offer even when another place is showing. Its Ohbox or the owed review draws it. */
+/** The account keeps the offer even when another place is showing. Its Ohbox draws it after contact review. */
 export function ProfileImportGround({ children }: { readonly children: ReactNode }) {
   const { host } = useFrame();
   const engine = useEngine();

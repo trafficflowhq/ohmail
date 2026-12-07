@@ -66,15 +66,11 @@
     flex: none;
   }
 
+  /* The text scrolls inside itself, a reply's too: at its first or last line a wheel or a finger stops there and
+     never carries on into the conversation it answers or the page around it. */
   .oh-composer-scroll {
     overflow-y: auto;
     overscroll-behavior-y: contain;
-  }
-
-  /* Over a reply's text the wheel scrolls that text while it can, then the conversation it answers: where the
-     pointer stands over the column never traps the scroll. */
-  .oh-composer[data-reply] .oh-composer-scroll {
-    overscroll-behavior-y: auto;
   }
 
   .oh-composer-editor::after {

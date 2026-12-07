@@ -42,6 +42,7 @@ export function CalendarColourMenu({
       returnFocus={anchor}
       label={t("accounts.colour")}
       fit="whole"
+      avoidReport
       onClose={close}
     >
       {CALENDAR_COLOURS.map(([name, color]) => (

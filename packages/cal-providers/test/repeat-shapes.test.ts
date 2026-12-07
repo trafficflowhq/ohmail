@@ -4,6 +4,7 @@
  * recorded proof brings it. A series as written has its shape only from a start the rule names, with
  * an end told as its start is, and never at a clock time its zone skips.
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "./support/bench-proven-repeats.js";
 import {
   floating,
   instant,
@@ -19,7 +20,6 @@ import { describe, expect, it } from "vitest";
 import { seriesEditShape } from "../src/repeat-shapes.js";
 import { ruleOfRecurrence } from "../src/microsoft/convert.js";
 import {
-  BENCH_CALDAV_PLACE,
   PROVEN_REPEATS,
   proofPlaceOf,
   repeatProven,
@@ -78,7 +78,7 @@ describe("a repeat's shape", () => {
     const weekly = parseRRule("FREQ=WEEKLY")!;
     expect(repeatProven("google", weekly)).toBe(false);
     expect(repeatProven("google", weekly, { ...PROVEN_REPEATS, google: ["weekly/never"] })).toBe(true);
-    expect(repeatProven(BENCH_CALDAV_PLACE, weekly)).toBe(true);
+    expect(repeatProven(BENCH_CALDAV_PLACE, weekly, BENCH_PROVEN_REPEATS)).toBe(true);
     expect(repeatProven(BENCH_CALDAV_PLACE, weekly, { ...PROVEN_REPEATS, [BENCH_CALDAV_PLACE]: [] })).toBe(
       false,
     );
@@ -87,14 +87,19 @@ describe("a repeat's shape", () => {
     ).toBe(false);
   });
 
+  it("does not grant partial series deletes from the loopback address alone", () => {
+    const place = proofPlaceOf("caldav", "http://127.0.0.1:8821/");
+    const rule = parseRRule("FREQ=WEEKLY;BYDAY=MO;COUNT=6")!;
+    const monday = zoned(wall(2026, 11, 23, 9), "Europe/Zurich");
+    expect(repeatDeleteScopes(place, rule, monday, ZONES, TODAY)).toEqual(["record"]);
+  });
+
   it("is proven at a CalDAV server only where the proof was run at that server, by the host its connection names", () => {
     const weekly = parseRRule("FREQ=WEEKLY;BYDAY=MO")!;
     const monday = zoned(wall(2026, 11, 23, 9), "Europe/Zurich");
     // The bench's own server, as a connection to it names its place.
     expect(proofPlaceOf("caldav", "http://127.0.0.1:8821/dav/")).toBe(BENCH_CALDAV_PLACE);
-    expect(seriesProven(proofPlaceOf("caldav", "http://127.0.0.1:8821/"), weekly, monday, ZONES, TODAY)).toBe(
-      true,
-    );
+    expect(seriesProven(BENCH_CALDAV_PLACE, weekly, monday, ZONES, TODAY, BENCH_PROVEN_REPEATS)).toBe(true);
     // Another server is another place, iCloud among them: no series is written there until its own proof has run.
     expect(proofPlaceOf("caldav", "https://caldav.icloud.com/")).toBe("caldav:caldav.icloud.com");
     expect(
@@ -175,10 +180,18 @@ describe("a series' shape as it is written, from its start", () => {
         zoned(wall(2026, 11, 23, 2, 30), "Europe/Zurich"),
         ZONES,
         TODAY,
+        BENCH_PROVEN_REPEATS,
       ),
     ).toBe(false);
     expect(
-      seriesProven(BENCH_CALDAV_PLACE, parseRRule("FREQ=DAILY")!, nine(2026, 11, 23), ZONES, TODAY),
+      seriesProven(
+        BENCH_CALDAV_PLACE,
+        parseRRule("FREQ=DAILY")!,
+        nine(2026, 11, 23),
+        ZONES,
+        TODAY,
+        BENCH_PROVEN_REPEATS,
+      ),
     ).toBe(true);
   });
 
@@ -195,7 +208,7 @@ describe("a series' shape as it is written, from its start", () => {
       "occurrence",
       "following",
     ]);
-    expect(repeatDeleteScopes(BENCH_CALDAV_PLACE, rule, first, ZONES, TODAY)).toEqual([
+    expect(repeatDeleteScopes(BENCH_CALDAV_PLACE, rule, first, ZONES, TODAY, BENCH_PROVEN_REPEATS)).toEqual([
       "record",
       "occurrence",
       "following",
@@ -293,6 +306,29 @@ describe("a series' shape as it is written, from its start", () => {
       ["daily 02:30 at Moscow in 2011, UNTIL 30 April 2011", "daily/until"],
       ["daily 02:30 where the zone first jumps in 2038, from 2026, no end", "daily/never"],
     ]);
+  });
+
+  it("looks at the days from today on: the night a clock was skipped, once it is past, refuses nothing", () => {
+    const Z = "Europe/Zurich";
+    const nightly = (until: string) => `FREQ=DAILY;UNTIL=${until}`;
+    const first = zoned(wall(2027, 3, 20, 2, 30), Z);
+    // Europe/Zurich skips 02:00 to 03:00 on 28 March 2027 (01:00 UTC).
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 27, 12))).toBeNull();
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 28, 0, 30))).toBeNull();
+    // The day after the skipped night, and the days after it: none of the series' own days left is skipped.
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 29, 12))).toBe("daily/until");
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 30, 12))).toBe("daily/until");
+    // A series that starts on the skipped night itself is still none.
+    expect(
+      at(nightly("20270415T235959Z"), zoned(wall(2027, 3, 28, 2, 30), Z), Date.UTC(2027, 2, 20)),
+    ).toBeNull();
+  });
+
+  it("holds a count past what one expansion counts to the days it can read, as a series with no end", () => {
+    // 20,001 days from 23 November 2026: past the core's 20,000 a series, and past any skipped night ten years on.
+    expect(at("FREQ=DAILY;COUNT=20001", nine(2026, 11, 23))).toBe("daily/count");
+    expect(at("FREQ=WEEKLY;BYDAY=MO;COUNT=25000", nine(2026, 11, 23))).toBe("weekly/count");
+    expect(at("FREQ=DAILY;COUNT=20001", zoned(wall(2026, 11, 23, 2, 30), "Europe/Zurich"))).toBeNull();
   });
 });
 

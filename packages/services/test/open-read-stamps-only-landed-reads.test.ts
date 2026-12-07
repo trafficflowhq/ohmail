@@ -44,7 +44,7 @@ describe("the open read stamps only the members whose read landed", () => {
     expect(rows.get(a2!)!.openReadAt ?? null, "a kept id was stamped").toBeNull();
   });
 
-  it("a parked and a pinned unread member in the same batch read are read and not stamped", async () => {
+  it("a parked member in the same batch read is read and not stamped; a pinned one is placed by its spent pin", async () => {
     const { db, accountId, mailboxId, ctx } = await makeCtx();
     const [parked, pinned, plain] = await oneConversation(db, accountId, mailboxId, 3);
     const triage = new TriageService();
@@ -54,7 +54,8 @@ describe("the open read stamps only the members whose read landed", () => {
     const rows = await rowsOf(db, [parked!, pinned!, plain!]);
     for (const id of [parked!, pinned!, plain!]) expect(rows.get(id)!.unread, "every read lands").toBe(false);
     expect(rows.get(parked!)!.openReadAt ?? null, "a parked member was stamped").toBeNull();
-    expect(rows.get(pinned!)!.openReadAt ?? null, "a pinned member was stamped").toBeNull();
+    // The deliberate read spends the pin, and a spent pin takes the read's instant as its place (2026-12-07).
+    expect(rows.get(pinned!)!.openReadAt, "the released pin was not placed").toBeInstanceOf(Date);
     expect(rows.get(plain!)!.openReadAt, "the plain unread member is stamped").toBeInstanceOf(Date);
   });
 });

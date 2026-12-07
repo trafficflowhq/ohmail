@@ -19,7 +19,7 @@ import {
   type NoticeTaken,
 } from "@ohmail/client-engine";
 import { CalendarSummary } from "./calendar-summary.js";
-import { mayDeliver, singleArrival } from "./notice-delivery.js";
+import { InvitationHistory, mayDeliver, scheduleNoticeWake, singleArrival } from "./notice-delivery.js";
 import type { HostNoticeEmitter, NoticeReads, NoticesMount } from "./notice-reads.js";
 import type { ToldDevices } from "./told-devices.js";
 
@@ -48,6 +48,7 @@ export {
 export class NoticeCaller {
   private scope: string | null = null;
   private before: ReturnType<typeof noticeSampleOf> | null = null;
+  private readonly invitations: InvitationHistory;
   /** What was last kept for this scope, for a device whose storage keeps nothing: the app's life then. */
   private told: ToldDevices | null = null;
   /** The alerts this caller rings itself, where its surface cannot set them. */
@@ -61,6 +62,7 @@ export class NoticeCaller {
     private readonly reads: NoticeReads,
   ) {
     this.summary = new CalendarSummary(emitter, reads);
+    this.invitations = new InvitationHistory(emitter, reads);
   }
 
   /** One settle of the copy `reader` shows for the account `scope`, at `nowMs`. */
@@ -85,11 +87,13 @@ export class NoticeCaller {
       }
     }
     const after = noticeSampleOf(reader, seen, changes?.sample ?? null);
+    const endOf = changes?.look.invitationEndMs;
     // Mail is compared with the sample before; the first sample with itself, so nothing of it is
     // an event. The devices are compared with what this device has told, at the first sample too.
     const previous = this.before ?? after;
     const before: NoticeSample = {
       ...previous,
+      calendar: this.invitations.before(scope, previous.calendar, after.calendar, nowMs, endOf),
       devices:
         seen === null || told === null ? null : { made: told.made, revoked: told.revoked, live: seen.live },
     };
@@ -115,7 +119,7 @@ export class NoticeCaller {
       const sender = message?.from ? cleanNoticeText(message.from.name || message.from.address) : null;
       const subject = message ? cleanNoticeText(message.subject) : null;
       const current = this.deliveryGuard(notice, scope, before);
-      const taken =
+      const taken = this.invitations.post(scope, notice, nowMs, endOf, () =>
         sender && subject
           ? this.emitter.post(
               notice,
@@ -123,7 +127,8 @@ export class NoticeCaller {
               letter,
               { sender, subject },
             )
-          : this.emitter.post(notice, current, letter);
+          : this.emitter.post(notice, current, letter),
+      );
       if (notice.kind !== "pairing" || seen === null) continue;
       this.keepOnceTaken(
         scope,
@@ -142,11 +147,19 @@ export class NoticeCaller {
     this.postDue(nowMs);
   }
 
-  /** The minute this caller must be woken at for its next alert; `null` while none waits. */
   nextAtMs(): number | null {
-    const alert = this.book.nextAtMs();
-    if (alert === null) return this.summary.nextAtMs;
-    return this.summary.nextAtMs === null ? alert : Math.min(alert, this.summary.nextAtMs);
+    const at = Math.min(
+      this.book.nextAtMs() ?? Infinity,
+      this.summary.nextAtMs ?? Infinity,
+      this.invitations.nextAtMs ?? Infinity,
+    );
+    return at === Infinity ? null : at;
+  }
+
+  wake(scope: string, reader: EntityReader, nowMs = Date.now()): void {
+    if (this.invitations.nextAtMs !== null && nowMs >= this.invitations.nextAtMs)
+      this.settle(scope, reader, nowMs);
+    else this.ring(nowMs);
   }
 
   ring(nowMs: number = Date.now()): void {
@@ -192,27 +205,25 @@ export class NoticeCaller {
     alert?: NoticeAhead,
   ): () => boolean {
     const turn = this.calendarTurn;
-    return () => {
-      return (
-        scope !== null &&
-        this.scope === scope &&
-        mayDeliver({
-          notice,
-          scope,
-          before,
-          alert,
-          reads: this.reads,
-          carries: this.emitter.carries,
-          calendarCurrent: turn === this.calendarTurn,
-        })
-      );
-    };
+    return () =>
+      scope !== null &&
+      this.scope === scope &&
+      mayDeliver({
+        notice,
+        scope,
+        before,
+        alert,
+        reads: this.reads,
+        carries: this.emitter.carries,
+        calendarCurrent: turn === this.calendarTurn,
+      });
   }
 
   /** A catch-up can change the calendar under a scheduled alert. Seed again when it settles. */
   suspendCalendar(nowMs = Date.now()): void {
     this.calendarTurn++;
     this.summary.nextAtMs = null;
+    this.invitations.nextAtMs = null;
     if (this.before !== null) this.before = { ...this.before, calendar: null };
     const empty = this.scope === null ? null : aheadSet(this.scope, [], nowMs);
     if (empty === null) this.book.clear();
@@ -316,6 +327,7 @@ export class NoticeCaller {
   }
 
   private takeBack(): void {
+    this.invitations.nextAtMs = null;
     this.calendarTurn++;
     this.summary.reset();
     this.nativeAlertsSet = false;
@@ -327,9 +339,6 @@ export class NoticeCaller {
     }
   }
 }
-
-/** The longest a timer is set for: past it the wake finds nothing due and sets the next. */
-const WAKE_MAX_MS = 2_147_483_647;
 
 /**
  * Mount the caller. The emitter and the reads are taken once per emitter: a shell hands in the
@@ -377,23 +386,6 @@ export function useNotices(mount: NoticesMount): void {
       return undefined;
     }
     made.settle(scope, reader);
-    // Wake at the next alert's minute, with nothing else moving; each wake sets the one after it.
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const arm = (): void => {
-      const at = made.nextAtMs();
-      if (at === null) return;
-      timer = setTimeout(
-        () => {
-          timer = null;
-          made.ring();
-          arm();
-        },
-        Math.min(Math.max(at - Date.now(), 0), WAKE_MAX_MS),
-      );
-    };
-    arm();
-    return () => {
-      if (timer !== null) clearTimeout(timer);
-    };
+    return scheduleNoticeWake(made, scope, reader);
   }, [reader, version, settled, scope, emitter, calendarScope]);
 }

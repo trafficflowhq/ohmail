@@ -1,6 +1,13 @@
+import { vi } from "vitest";
 import { makeTestDb } from "@trafficflow/db/testing";
 import type { Db } from "@trafficflow/services";
 import { noticeDoorSuite, type DoorWorld } from "./_calendar-notice-door-suite.js";
+
+/** The suite counts the compares of a word: `node:crypto` as it is, its constant-time compare spied on. */
+vi.mock("node:crypto", async (original) => {
+  const real = await original<typeof import("node:crypto")>();
+  return { ...real, timingSafeEqual: vi.fn(real.timingSafeEqual) };
+});
 
 /**
  * The door's cases on an in-process store, where no server is at hand. It has no roles and no

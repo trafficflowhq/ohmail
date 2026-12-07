@@ -7,7 +7,7 @@
  * the shape here and every package that holds both proves the two the same.
  */
 import { formatDate, formatInstant, formatWall, parseDate, parseDateTime } from "../ical/values.js";
-import { MS_PER_DAY, MS_PER_SECOND, resolveWall, wallSeconds } from "../time/arith.js";
+import { MS_PER_DAY, MS_PER_SECOND, daysFromCivil, resolveWall, wallSeconds } from "../time/arith.js";
 import type { EventTime, Wall, ZoneSource } from "../time/types.js";
 
 /** A time as a row keeps it: its kind, the core's text for it, and for a clock time in a zone the zone's name. */
@@ -59,7 +59,8 @@ export function momentOrUtc(t: EventTime, zones: ZoneSource): number {
     case "instant":
       return t.epochMs;
     case "date":
-      return Date.UTC(t.year, t.month - 1, t.day);
+      // Day arithmetic, not `Date.UTC`, which reads a year under 100 as one in the 1900s.
+      return daysFromCivil(t.year, t.month, t.day) * MS_PER_DAY;
     case "zoned":
       return resolveWall(t.wall, t.tzid, zones) ?? wallAsUtc(t.wall);
     case "floating":

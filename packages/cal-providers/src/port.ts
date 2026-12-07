@@ -12,7 +12,15 @@
  * precondition of a change, its `text` the object a change is written back from, a calendar says
  * whether it is `writable`, and a checked sign-in names the `principal`.
  */
-import type { CalEvent, CalendarRefusal, EventTime, Instant, PartStat, ReadRefusal, RRule } from "@ohmail/cal-core";
+import type {
+  CalEvent,
+  CalendarRefusal,
+  EventTime,
+  Instant,
+  PartStat,
+  ReadRefusal,
+  RRule,
+} from "@ohmail/cal-core";
 import type { ProviderRefusal, WriteRefusal } from "./refusals.js";
 
 /** The provider's word, as a connection is stored with it. */
@@ -29,7 +37,15 @@ export interface Clock {
  */
 export type Credential =
   /** Google, Microsoft. The caller trades its lasting sign-in for a short one, once a pass, and keeps it for that pass only. */
-  | { readonly kind: "bearer"; accessToken(signal: AbortSignal): Promise<{ readonly ok: true; readonly token: string } | { readonly ok: false; readonly reason: ProviderRefusal; readonly retryAfterMs: number | null }> }
+  | {
+      readonly kind: "bearer";
+      accessToken(
+        signal: AbortSignal,
+      ): Promise<
+        | { readonly ok: true; readonly token: string }
+        | { readonly ok: false; readonly reason: ProviderRefusal; readonly retryAfterMs: number | null }
+      >;
+    }
   /** CalDAV. Revealed only where the Authorization line is built, and only for a host it may travel to. */
   | { readonly kind: "basic"; readonly user: string; password(): string }
   /** A subscription: the address is the secret. */
@@ -99,8 +115,23 @@ export type ChangeItem =
    * `audienceIncomplete` marks a reading with omitted or unrepresentable participants.
    * `resourceIncomplete` marks an object whose text yielded only some of its calendar components.
    * `selfResponse` is the calendar owner's response, separate from the guest list.
+   * `remindersUnread` marks an event that keeps its calendar's default reminders where the answer
+   * does not name them (Google's answer about one event): its stored reminders stand.
    */
-  | { readonly kind: "upsert"; readonly id: string; readonly version: string; readonly event: CalEvent; readonly text: string | null; readonly audienceIncomplete?: true; readonly resourceIncomplete?: true; readonly portableCopy?: true; readonly googleDefaultEvent?: true; readonly selfAttendee?: string | null; readonly selfResponse?: PartStat }
+  | {
+      readonly kind: "upsert";
+      readonly id: string;
+      readonly version: string;
+      readonly event: CalEvent;
+      readonly text: string | null;
+      readonly audienceIncomplete?: true;
+      readonly resourceIncomplete?: true;
+      readonly portableCopy?: true;
+      readonly googleDefaultEvent?: true;
+      readonly selfAttendee?: string | null;
+      readonly selfResponse?: PartStat;
+      readonly remindersUnread?: true;
+    }
   /** The stored object of this id is no longer there. */
   | { readonly kind: "gone"; readonly id: string }
   /** One day of a series was cancelled, and the provider says so by a record of its own. */
@@ -119,14 +150,31 @@ export interface ChangePage {
   /** The calendar is as the token left it (a 304, an equal tag, an equal text): nothing to apply, and `items` is empty. */
   readonly unchanged: boolean;
   readonly items: readonly ChangeItem[];
-  /** Records the reader left out, each with its word. A calendar read with something left out is one to show, never one to write back. */
-  readonly left: readonly { readonly id: string; readonly reason: LeftReason }[];
-  readonly cursor: { readonly kind: "more"; readonly value: string } | { readonly kind: "end"; readonly token: ChangeToken | null };
+  /**
+   * Records the reader left out, each with its word. A calendar read with something left out is one to show, never one to write back.
+   * `series` (Microsoft): the UID of the series a left-out record is a day of, so that only that series' days go unproven; `null`
+   * for a record that is the day of no series it could hide; absent where the reader cannot tell.
+   */
+  readonly left: readonly {
+    readonly id: string;
+    readonly reason: LeftReason;
+    readonly series?: string | null;
+  }[];
+  readonly cursor:
+    | { readonly kind: "more"; readonly value: string }
+    | { readonly kind: "end"; readonly token: ChangeToken | null };
   /**
    * Microsoft only: the days of the window it was asked for, as identities. An expanded day is
    * never an item and never stored; the caller compares these with what its own expansion gives.
    */
-  readonly expanded: { readonly window: { readonly start: Instant; readonly end: Instant }; readonly seen: readonly { readonly uid: string; readonly originalStart: EventTime; readonly providerId?: string }[] } | null;
+  readonly expanded: {
+    readonly window: { readonly start: Instant; readonly end: Instant };
+    readonly seen: readonly {
+      readonly uid: string;
+      readonly originalStart: EventTime;
+      readonly providerId?: string;
+    }[];
+  } | null;
   /** The least time before the next ask, where the answer names one (a subscription's own wish, inside the floor and the ceiling); `null` otherwise. */
   readonly refreshMs: number | null;
 }
@@ -134,13 +182,22 @@ export interface ChangePage {
 export type Answer<T> =
   | { readonly ok: true; readonly value: T }
   /** `retryAfterMs`: how long the provider asked to be left alone, at most a day. `read`: the calendar reader's word, when the refusal is `unreadable` or `too_large` because of the text. */
-  | { readonly ok: false; readonly reason: ProviderRefusal; readonly retryAfterMs: number | null; readonly read?: ReadRefusal };
+  | {
+      readonly ok: false;
+      readonly reason: ProviderRefusal;
+      readonly retryAfterMs: number | null;
+      readonly read?: ReadRefusal;
+    };
 
 export type VerifiedEvent =
   | { readonly kind: "missing" }
   | { readonly kind: "outside" }
   | { readonly kind: "reread" }
-  | { readonly kind: "current"; readonly item: Extract<ChangeItem, { kind: "upsert" }> | null; readonly reread?: true };
+  | {
+      readonly kind: "current";
+      readonly item: Extract<ChangeItem, { kind: "upsert" }> | null;
+      readonly reread?: true;
+    };
 
 export interface EventVerification {
   readonly id: string;
@@ -157,19 +214,50 @@ export interface IncompleteDiscovery {
 export interface CalendarReader {
   /** Resolve conflicting snapshots against the current copy. A refusal leaves the reading's token where it was. */
   verifySelfResponse?(
-    c: Connection, cal: CalendarRef, target: EventVerification, signal: AbortSignal,
+    c: Connection,
+    cal: CalendarRef,
+    target: EventVerification,
+    signal: AbortSignal,
   ): Promise<Answer<VerifiedEvent>>;
   readonly provider: ProviderWord;
   /** Does the sign-in open? `principal` is where the provider says the person's own resources begin (CalDAV), `addresses` the calendar addresses it lists for them. */
-  checkSignIn(c: Connection, signal: AbortSignal): Promise<Answer<{ readonly principal: string | null; readonly addresses: readonly string[] }> & { readonly incomplete?: IncompleteDiscovery }>;
+  checkSignIn(
+    c: Connection,
+    signal: AbortSignal,
+  ): Promise<
+    Answer<{ readonly principal: string | null; readonly addresses: readonly string[] }> & {
+      readonly incomplete?: IncompleteDiscovery;
+    }
+  >;
   /** OAuth listings report the verified mailbox address, or null if the listing cannot identify it. */
-  listCalendars(c: Connection, signal: AbortSignal): Promise<Answer<readonly CalendarInfo[]> & { readonly principal?: string | null; readonly incomplete?: IncompleteDiscovery }>;
+  listCalendars(
+    c: Connection,
+    signal: AbortSignal,
+  ): Promise<
+    Answer<readonly CalendarInfo[]> & {
+      readonly principal?: string | null;
+      readonly incomplete?: IncompleteDiscovery;
+    }
+  >;
   /** A collection's current grant, if the server supplies one. */
-  readWriteAccess?(c: Connection, cal: CalendarRef, principal: string | null, signal: AbortSignal): Promise<"reader" | "writer" | "owner" | null>;
+  readWriteAccess?(
+    c: Connection,
+    cal: CalendarRef,
+    principal: string | null,
+    signal: AbortSignal,
+  ): Promise<"reader" | "writer" | "owner" | null>;
   /** Whether an event read failed while looking up the saved collection's host. */
   isDiscoveryFailure?(answer: Answer<ChangePage>): boolean;
+  /** A stored token from an older reader version that needs a full reread. */
+  needsTokenUpgrade?(token: string): boolean;
   /** One page of what changed since `since`, or from the beginning when it is `null`. */
-  readChanges(c: Connection, cal: CalendarRef, since: ChangeToken | null, page: PageRequest, signal: AbortSignal): Promise<Answer<ChangePage>>;
+  readChanges(
+    c: Connection,
+    cal: CalendarRef,
+    since: ChangeToken | null,
+    page: PageRequest,
+    signal: AbortSignal,
+  ): Promise<Answer<ChangePage>>;
 }
 
 // ── a provider's notices ──────────────────────────────────────────────────────
@@ -211,7 +299,12 @@ export interface CalendarNotices {
    * `provider`: the id is known from the answer alone (Microsoft).
    */
   readonly names: "caller" | "provider";
-  open(c: Connection, cal: CalendarRef, ask: NoticeChannelAsk, signal: AbortSignal): Promise<Answer<NoticeChannel>>;
+  open(
+    c: Connection,
+    cal: CalendarRef,
+    ask: NoticeChannelAsk,
+    signal: AbortSignal,
+  ): Promise<Answer<NoticeChannel>>;
   /** Extend a provider-owned subscription under its existing id. */
   renew?(c: Connection, id: string, untilMs: number, signal: AbortSignal): Promise<Answer<number>>;
   /** End a channel. One the provider no longer knows is ended. */
@@ -239,6 +332,8 @@ export interface EventInvitee {
   readonly email: string;
   readonly name: string | null;
   readonly optional: boolean;
+  /** A room or another resource booked for the event, written as one where the provider says so. */
+  readonly resource?: true;
 }
 
 /** An event as a person wrote it. An end always, never a length; a whole day ends at the next day's start. */
@@ -284,7 +379,10 @@ export interface WriteTarget {
   readonly writeKey?: WriteKey;
   /** A cancellation may be checked against the provider after an unanswered attempt. Never send it again on this version. */
   readonly caldavReadOnly?: true;
-  readonly seriesCancellation?: { readonly overrides: readonly { id: string; version: string }[]; readonly message: string };
+  readonly seriesCancellation?: {
+    readonly overrides: readonly { id: string; version: string }[];
+    readonly message: string;
+  };
   /** These scopes were chosen for a series with no guests. */
   readonly personalSeries?: true;
   /** The selected shared copy accepts ordinary fields under a versioned, non-scheduling write. */
@@ -313,10 +411,19 @@ export type WriteAnswer =
    * read-back tag on the same content. Without that evidence, followers keep the version they
    * were recorded on, even when this write succeeded.
    */
-  | { readonly ok: true; readonly items: readonly ChangeItem[]; readonly written?: true; readonly answerPending?: never }
+  | {
+      readonly ok: true;
+      readonly items: readonly ChangeItem[];
+      readonly written?: true;
+      readonly answerPending?: never;
+    }
   /** An occurrence answer was accepted. Further attempts only read the selected instance. */
   | { readonly ok: true; readonly items: readonly []; readonly answerPending: true; readonly written?: never }
-  | { readonly ok: false; readonly reason: ProviderRefusal | WriteRefusal; readonly retryAfterMs: number | null };
+  | {
+      readonly ok: false;
+      readonly reason: ProviderRefusal | WriteRefusal;
+      readonly retryAfterMs: number | null;
+    };
 
 /** An invitee's own answer, as the calendar format words it. */
 export type WriteReply = "ACCEPTED" | "TENTATIVE" | "DECLINED";
@@ -324,7 +431,14 @@ export type WriteReply = "ACCEPTED" | "TENTATIVE" | "DECLINED";
 /** A notification may have left once the selected event is recorded in the queue. */
 export type AnswerDispatch =
   | { readonly phase: "ready" }
-  | { readonly phase: "sending" | "accepted"; readonly id: string; readonly source: string; readonly removed?: true };
+  | {
+      readonly phase: "sending" | "accepted";
+      readonly id: string;
+      readonly source: string;
+      /** The occurrence's verified spelling of a master whose canonical ID is source. */
+      readonly seriesAlias?: string;
+      readonly removed?: true;
+    };
 
 export interface WriteAnswerRequest {
   readonly as: string;
@@ -335,7 +449,8 @@ export interface WriteAnswerRequest {
   readonly observeReply?: true;
   /** Commits the dispatch under the current claim before the provider can receive it. */
   readonly rememberDispatch?: (
-    dispatch: AnswerDispatch, sent?: Extract<AnswerDispatch, { id: string }>,
+    dispatch: AnswerDispatch,
+    sent?: Extract<AnswerDispatch, { id: string }>,
   ) => Promise<void>;
 }
 
@@ -371,11 +486,28 @@ export interface CalendarWriter {
   readonly provider: ProviderWord;
   findMoveCopy?(c: Connection, cal: CalendarRef, key: WriteKey, signal: AbortSignal): Promise<WriteAnswer>;
   readForMove?(c: Connection, cal: CalendarRef, id: string, signal: AbortSignal): Promise<WriteAnswer>;
-  create(c: Connection, cal: CalendarRef, req: { readonly key: WriteKey; readonly event: EventDraft; readonly recover?: boolean }, signal: AbortSignal): Promise<WriteAnswer>;
-  change(c: Connection, cal: CalendarRef, target: WriteTarget, change: EventChange, signal: AbortSignal): Promise<WriteAnswer>;
+  create(
+    c: Connection,
+    cal: CalendarRef,
+    req: { readonly key: WriteKey; readonly event: EventDraft; readonly recover?: boolean },
+    signal: AbortSignal,
+  ): Promise<WriteAnswer>;
+  change(
+    c: Connection,
+    cal: CalendarRef,
+    target: WriteTarget,
+    change: EventChange,
+    signal: AbortSignal,
+  ): Promise<WriteAnswer>;
   remove(c: Connection, cal: CalendarRef, target: WriteTarget, signal: AbortSignal): Promise<WriteAnswer>;
   /** The account's own answer as an invitee (`as`: its address on the event). */
-  answer(c: Connection, cal: CalendarRef, target: WriteTarget, req: WriteAnswerRequest, signal: AbortSignal): Promise<WriteAnswer>;
+  answer(
+    c: Connection,
+    cal: CalendarRef,
+    target: WriteTarget,
+    req: WriteAnswerRequest,
+    signal: AbortSignal,
+  ): Promise<WriteAnswer>;
   /**
    * The series `target.id` names ends before its day `target.occurrence` (that day and the days after
    * it go to a series of their own, or are let go): its repeat ends there, and the changed days it
@@ -414,11 +546,22 @@ export interface CalendarWriter {
    * stand there, and it is refused for its copy (`version_stale`), nothing sent.
    */
   continueSeries(
-    c: Connection, cal: CalendarRef, req: SeriesContinuation & { readonly from: WriteTarget }, signal: AbortSignal,
+    c: Connection,
+    cal: CalendarRef,
+    req: SeriesContinuation & { readonly from: WriteTarget },
+    signal: AbortSignal,
   ): Promise<WriteAnswer>;
   /**
    * A provider's own move of an event between two calendars of one connection; `null` where it has
    * none and a move is a create and a removal. Named apart from a mailbox's moves on purpose.
    */
-  readonly moveEvent: ((c: Connection, from: CalendarRef, to: CalendarRef, target: WriteTarget, signal: AbortSignal) => Promise<WriteAnswer>) | null;
+  readonly moveEvent:
+    | ((
+        c: Connection,
+        from: CalendarRef,
+        to: CalendarRef,
+        target: WriteTarget,
+        signal: AbortSignal,
+      ) => Promise<WriteAnswer>)
+    | null;
 }

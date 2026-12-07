@@ -1,6 +1,6 @@
 {
-  "release": "2.1.4",
-  "tag": "75a461ce24c21b52c10860e9653ef3f80b507b5e",
+  "release": "2.1.5",
+  "tag": "0c06cb4f1338d0ae81a2708b23f3e9f682f70483",
   "note": "Every migration file the three journals (mail, Cloud, device store) named at this commit, with the sha256 drizzle records when it applies one. A released migration is immutable: edit it and released-migrations-are-frozen.test.ts reddens. Write a new migration instead. A device store knows an applied entry by its file name alone, so a device-store file is also never renamed or removed, no allowance admits an edit of one, and no new entry sorts below the highest one pinned here. scripts/pin-released-migrations.mjs writes this file.",
   "files": {
     "packages/db-mail/drizzle-sqlite/0001_baseline.sql": "cfb0daa1bf793284760283078d736564bb5fcdca3472a2ef3df03bde2be7d53d",
@@ -319,6 +319,8 @@
     "packages/db-mail/drizzle/0236_draft_attachment_names.sql": "94793178dd72e0ab13cdadaa648731ce530acef60276c064f478c828efa3bf9e",
     "packages/db-mail/drizzle/0237_rule_automatic_provenance.sql": "a6cb0a82dc62b071afe8931667922d7ba6896119bb4bd01f425c001fc7c5d0df",
     "packages/db-mail/drizzle/0238_search_sparse_folders.sql": "565edead405caecea4a06a642e2b5843efefaefae9ad06db63086848ea586bef",
+    "packages/db-mail/drizzle/0240_cal_last_read.sql": "44d9e8256eac7fa0a292a73c00393335c8101c8ea966c0be6e6f02fc20fdc6c2",
+    "packages/db-mail/drizzle/0241_cal_reader_revision.sql": "33f72b0c9cf9b00581c7a6b32b19229bc5c66ba3e3de5a55103a1afa016c970e",
     "packages/db/drizzle-cloud/0000_auth_ceremony.sql": "9ae287196e7c98bf9f65636ff5170870e0909031de2554b6c83102b2dcc9bbff",
     "packages/db/drizzle-cloud/0001_push_subscriptions.sql": "c0b8c6d0eea109d92ac77933166c45a63f91e9770fcbbe9c8ef4cd2d3b9a2fdb",
     "packages/db/drizzle-cloud/0003_observability.sql": "6089221de92c7452b69a0178cf74ba43838575fd07760263ec1cc70d1e0dda5b",
