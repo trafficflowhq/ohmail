@@ -787,3 +787,200 @@ describe("Microsoft against the double: what changed since", () => {
     ).toBe(true);
   });
 });
+
+describe("Microsoft: a day answered on its own in Outlook", () => {
+  // An invitation repeating every eight weeks, the series answered "maybe". The day of 8 December was
+  // then accepted on its own in Outlook, which makes it a changed day of the series; Graph's page of days
+  // may write such a day without its original start, and the day read by its own address carries it.
+  const master = {
+    id: "series",
+    type: "seriesMaster",
+    changeKey: "series-2",
+    "@odata.etag": 'W/"series-2"',
+    iCalUId: "lunch",
+    isOrganizer: false,
+    organizer: { emailAddress: { address: "host@example.invalid" } },
+    responseStatus: { response: "tentativelyAccepted" },
+    subject: "Lunch",
+    originalStartTimeZone: "Central Europe Standard Time",
+    originalEndTimeZone: "Central Europe Standard Time",
+    start: { dateTime: "2025-02-04T11:00:00.0000000", timeZone: "UTC" },
+    end: { dateTime: "2025-02-04T12:30:00.0000000", timeZone: "UTC" },
+    recurrence: {
+      pattern: {
+        type: "weekly",
+        interval: 8,
+        daysOfWeek: ["tuesday"],
+        firstDayOfWeek: "sunday",
+        index: "first",
+      },
+      range: { type: "noEnd", startDate: "2025-02-04", recurrenceTimeZone: "Central Europe Standard Time" },
+    },
+  };
+  const graphTime = (date: string, hour: number, minute: number) =>
+    `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00.0000000`;
+  const day = (id: string, date: string, type: string, response: string) => ({
+    ...master,
+    id,
+    type,
+    seriesMasterId: "series",
+    recurrence: null,
+    responseStatus: { response },
+    start: { dateTime: graphTime(date, 11, 0), timeZone: "UTC" },
+    end: { dateTime: graphTime(date, 12, 30), timeZone: "UTC" },
+  });
+  const plain = {
+    ...day("day-feb", "2027-02-02", "occurrence", "tentativelyAccepted"),
+    originalStart: "2027-02-02T11:00:00Z",
+  };
+  // The changed day as the page writes it: without its original start, and without whether the account organizes it.
+  const { isOrganizer: _organizer, ...answered } = day("day-dec", "2026-12-08", "exception", "accepted");
+
+  it.each(["both fields", "only the organizer flag"])(
+    "shows the day's own answer while the series keeps its own when the page leaves out %s",
+    async (missing) => {
+      const asked: string[] = [];
+      const http: HttpPort = {
+        async request(url) {
+          const { pathname, search } = new URL(url);
+          const id = decodeURIComponent(pathname.split("/").at(-1)!);
+          asked.push(`${id}${decodeURIComponent(search)}`);
+          const body =
+            id === "delta"
+              ? {
+                  value: [
+                    plain,
+                    missing === "both fields"
+                      ? answered
+                      : {
+                          ...answered,
+                          originalStart: new Date(Date.UTC(2026, 11, 8, 11)).toISOString(),
+                        },
+                  ],
+                  "@odata.deltaLink": `${MS_GRAPH_BASE}/me/calendars/cal-studio/calendarView/delta?complete=1`,
+                }
+              : id === "series"
+                ? master
+                : id === "day-dec"
+                  ? { id: "day-dec", originalStart: "2026-12-08T11:00:00Z", isOrganizer: false }
+                  : null;
+          return body === null
+            ? {
+                arrived: true,
+                status: 404,
+                header: () => null,
+                body: new Uint8Array(),
+                location: null,
+                url,
+                hops: 0,
+              }
+            : {
+                arrived: true,
+                status: 200,
+                header: () => null,
+                body: new TextEncoder().encode(JSON.stringify(body)),
+                location: null,
+                url,
+                hops: 0,
+              };
+        },
+      };
+      const lunch = makeReader({
+        http,
+        clock: { now: () => Date.UTC(2026, 11, 7, 16) },
+        zones,
+        graphBase: MS_GRAPH_BASE,
+      });
+      const window = { start: instant(Date.UTC(2026, 10, 28)), end: instant(Date.UTC(2027, 3, 1)) };
+      const result = await lunch.readChanges(
+        signedIn("fixture"),
+        studio,
+        null,
+        { limit: 250, cursor: null, window },
+        never,
+      );
+      if (!result.ok) throw new Error(result.reason);
+      const read = upserts(result.value.items);
+      expect(result.value.left).toEqual([]);
+      expect(read.find((item) => item.id === "series")).toMatchObject({
+        selfResponse: "TENTATIVE",
+        event: { recurrenceId: null },
+      });
+      const own = read.find((item) => item.id === "day-dec");
+      expect(own).toMatchObject({ selfResponse: "ACCEPTED", event: { uid: "lunch" } });
+      expect(keyOf(own!.event.recurrenceId!)).toBe(String(Date.UTC(2026, 11, 8, 11)));
+      expect(result.value.expanded!.seen.map((s) => keyOf(s.originalStart)).sort()).toEqual(
+        [Date.UTC(2026, 11, 8, 11), Date.UTC(2027, 1, 2, 11)].map(String).sort(),
+      );
+      expect(asked).toContain("day-dec?$select=id,originalStart,isOrganizer");
+      // A token from before such days were read whole names no state: the calendar is read whole once more.
+      const cursor = result.value.cursor;
+      if (cursor.kind !== "end" || cursor.token === null) throw new Error("the reading ended with no token");
+      expect(
+        (
+          await lunch.readChanges(
+            signedIn("fixture"),
+            studio,
+            cursor.token,
+            { limit: 250, cursor: null, window },
+            never,
+          )
+        ).ok,
+      ).toBe(true);
+      const earlier = { provider: "microsoft" as const, value: cursor.token.value.replace(/^\d+;/, "") };
+      expect(
+        await lunch.readChanges(
+          signedIn("fixture"),
+          studio,
+          earlier,
+          { limit: 250, cursor: null, window },
+          never,
+        ),
+      ).toMatchObject({ ok: false, reason: "token_gone" });
+    },
+  );
+
+  it("tells an unchanged day by its own start when Graph's page writes it without its original start", async () => {
+    const { originalStart: _start, ...listed } = plain;
+    const http: HttpPort = {
+      async request(url) {
+        const id = decodeURIComponent(new URL(url).pathname.split("/").at(-1)!);
+        const body =
+          id === "delta"
+            ? {
+                value: [listed],
+                "@odata.deltaLink": `${MS_GRAPH_BASE}/me/calendars/cal-studio/calendarView/delta?complete=1`,
+              }
+            : master;
+        return {
+          arrived: true,
+          status: 200,
+          header: () => null,
+          body: new TextEncoder().encode(JSON.stringify(body)),
+          location: null,
+          url,
+          hops: 0,
+        };
+      },
+    };
+    const lunch = makeReader({
+      http,
+      clock: { now: () => Date.UTC(2026, 11, 7, 16) },
+      zones,
+      graphBase: MS_GRAPH_BASE,
+    });
+    const window = { start: instant(Date.UTC(2026, 10, 28)), end: instant(Date.UTC(2027, 3, 1)) };
+    const result = await lunch.readChanges(
+      signedIn("fixture"),
+      studio,
+      null,
+      { limit: 250, cursor: null, window },
+      never,
+    );
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.value.left).toEqual([]);
+    expect(result.value.expanded!.seen.map((s) => keyOf(s.originalStart))).toEqual([
+      String(Date.UTC(2027, 1, 2, 11)),
+    ]);
+  });
+});

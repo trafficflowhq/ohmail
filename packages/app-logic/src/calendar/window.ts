@@ -102,6 +102,7 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
   const held = input.events.filter((e) => !e.record.heldBack && calendars.has(e.record.calendarId));
   const drawn = withOccurrenceEdits(held, input.zones);
   const byRecord = new Map(drawn.map((e) => [e.record, e] as const));
+  const beforeEdits = drawn === held ? null : new Map(held.map((e) => [e.record.id, e] as const));
   const made = seriesOfRecords(drawn.map((e) => e.record));
   const { startMs, endMs } = windowOf(input.query);
   const expansion = expandAll(made.series, { startMs, endMs, viewerZone: input.zone }, input.zones);
@@ -163,7 +164,11 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
       record.hideAttendee === series.hideAttendee &&
       record.organizer?.address === series.organizer?.address;
     const answerWrites = generated ? writes : sameAttendee ? byRecord.get(series) : undefined;
-    const own = answerWrites?.answers?.find((a) => a.at === key);
+    const asked = answerWrites?.answers?.find((a) => a.at === key);
+    const providerDay = beforeEdits === null ? writes : beforeEdits.get(record.id);
+    const confirmed =
+      sameAttendee && providerDay?.record.recurrenceId === key ? providerDay.providerAnswer : undefined;
+    const own = asked?.refusal && asked.asked != null && asked.asked === confirmed ? undefined : asked;
     shown.push({
       occurrence,
       key,
