@@ -206,6 +206,16 @@ function audienceOf(target: WriteTarget, item: Upsert, raw: Json): Refusal | nul
   return sameAudience(expected, plain) ? null : refused("version_stale");
 }
 
+/**
+ * A day of a series names the series' organizer. Exchange may write that address in other letter case,
+ * or in its internal form that is no mail address (read as none), on the day than on the series; only
+ * two mail addresses that differ name another organizer.
+ */
+function sameOrganizer(day: Upsert, series: Upsert): boolean {
+  const [a, b] = [day.event.organizer?.email, series.event.organizer?.email];
+  return !a || !b || a.toLowerCase() === b.toLowerCase();
+}
+
 /** A master update may also mail any separately edited instances. */
 function exceptionAudience(raw: Json, expected: WriteTarget["audience"]): boolean {
   const { exceptionOccurrences: instances } = raw;
@@ -516,9 +526,20 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
 
   const keyOf = (time: EventTime): string => recurrenceKeyString(recurrenceKeyOf(time, deps.zones));
 
-  function occurrenceOf(raw: unknown, target: WriteTarget, series: SeriesClock): Occurrence | Refusal | null {
+  /**
+   * A day of the target series. `listed`: read from the series' own instance list, or by an id that
+   * list gave. That address already says whose day it is, and Exchange may spell the series' id on the
+   * day in another form than on the series' own record: such a day is told by its original start.
+   */
+  function occurrenceOf(
+    raw: unknown,
+    target: WriteTarget,
+    series: SeriesClock,
+    listed = false,
+  ): Occurrence | Refusal | null {
     const record = recordOf(raw, deps.zones, deps.clock.now());
-    if (record.kind !== "day" || record.seriesId !== target.id || target.occurrence === null) return null;
+    if (record.kind !== "day" || (!listed && record.seriesId !== target.id) || target.occurrence === null)
+      return null;
     const day = dayOfSeries({ ...record, changed: true }, series, deps.zones, deps.clock.now());
     if (day === null || keyOf(day.seen.originalStart) !== keyOf(target.occurrence)) return null;
     if (day.item === null || typeof day.item === "string") return refused("unreadable");
@@ -551,7 +572,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     masterEvent: Master["item"]["event"],
     alreadySent: boolean,
   ): Occurrence | Refusal | null {
-    const day = occurrenceOf(raw, target, series);
+    // Every answer reads its day from the series' instance list, or by the id that list gave.
+    const day = occurrenceOf(raw, target, series, true);
     if (!day || "ok" in day) return day;
     if (day.raw.isOrganizer !== false) return refused("version_stale");
     if (alreadySent) return day;
@@ -752,7 +774,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (
       found?.kind !== "upsert" ||
       found.id !== dispatch.id ||
-      (master && found.event.organizer?.email !== master.item.event.organizer?.email)
+      (master && !sameOrganizer(found, master.item))
     )
       return observe ? refused("unreadable") : awaitingAnswer;
     if (observe && found.selfResponse === undefined) return refused("unreadable");
@@ -778,7 +800,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       target,
       signal,
       (raw) => {
-        const found = occurrenceOf(raw, target, master.series);
+        const found = occurrenceOf(raw, target, master.series, true);
         if (!found || "ok" in found) return found;
         if (found.item.id === previous) return null;
         return found.raw.isOrganizer === false && found.item.event.organizer?.email === organizer
@@ -844,8 +866,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!day.isException || (target.exception && day.item.id !== target.exception.id))
         return refused("version_stale");
     }
-    if (day.item.event.organizer?.email !== master.item.event.organizer?.email)
-      return refused("version_stale");
+    if (!sameOrganizer(day.item, master.item)) return refused("version_stale");
     if (day.item.selfResponse === req.reply) return answered([day.item]);
     const sent = await sendAnswer(token, day.item.id, target.id, req, signal);
     return "ok" in sent ? sent : confirmAnswer(token, target, sent, master, req.reply, signal);

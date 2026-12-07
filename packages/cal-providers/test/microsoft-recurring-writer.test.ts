@@ -432,6 +432,79 @@ describe("Microsoft recurring event edits", () => {
     },
   );
 
+  // Exchange writes the same series and the same organizer in more than one spelling: the day listed
+  // under the series' own address names its series in another form, and the organizer's address comes
+  // back in other letter case (or in Exchange's internal form, which is no mail address).
+  it.each([
+    ["the day names its series in another spelling", { seriesMasterId: "MASTER-listed" }, {}],
+    [
+      "the organizer's address differs in letter case",
+      {},
+      { emailAddress: { address: "OWNER@Example.invalid" } },
+    ],
+    [
+      "the day's organizer is Exchange's internal address",
+      {},
+      { emailAddress: { address: "/o=ExchangeLabs/cn=Recipients/cn=owner" } },
+    ],
+  ] as const)(
+    "answers one day of a repeating invitation and confirms it when %s",
+    async (_, spelled, dayOrganizer) => {
+      const meeting = { ...master, isOrganizer: false, responseStatus: { response: "tentativelyAccepted" } };
+      const day = {
+        ...occurrence,
+        ...spelled,
+        ...(Object.keys(dayOrganizer).length > 0 && { organizer: dayOrganizer }),
+        isOrganizer: false,
+        responseStatus: { response: "tentativelyAccepted" },
+      };
+      let answered = false;
+      const fixture = graph((method, path) => {
+        if (method === "POST") {
+          answered = true;
+          return 202;
+        }
+        if (path.endsWith("/instances")) return { value: [day] };
+        if (path.endsWith("/master")) return meeting;
+        return answered ? { ...day, type: "exception", responseStatus: { response: "accepted" } } : day;
+      });
+      const result = await fixture.writer.answer(
+        connection,
+        cal,
+        target,
+        { as: audience.guests[0]!, reply: "ACCEPTED" },
+        signal,
+      );
+      expect(result).toMatchObject({ ok: true, items: [{ id: "some-day", selfResponse: "ACCEPTED" }] });
+      expect(fixture.writes()).toMatchObject([
+        { method: "POST", path: "/me/events/some-day/accept", body: { sendResponse: true } },
+      ]);
+    },
+  );
+
+  it("still refuses one day's answer when the day names another organizer than its series", async () => {
+    const meeting = { ...master, isOrganizer: false };
+    const day = {
+      ...occurrence,
+      isOrganizer: false,
+      organizer: { emailAddress: { address: "someone@example.invalid" } },
+    };
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [day] };
+      return path.endsWith("/master") ? meeting : day;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, reason: "version_stale" });
+    expect(fixture.writes()).toEqual([]);
+  });
+
   it("still refuses an answer for a day that moved at Microsoft since it was shown", async () => {
     const meeting = { ...master, isOrganizer: false };
     const moved = {
