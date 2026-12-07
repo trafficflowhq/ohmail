@@ -156,6 +156,40 @@ describe("an unchanged /sync poll writes nothing", () => {
     expect(await sessionStamp(db, s.sessionId), "inside the window the predicate refuses").toEqual(FIXED_NOW);
   });
 
+  /**
+   * A SIDE READ IS NO DRAIN — AND ONLY A READ THAT SAYS SO IS ONE. A returning copy asks for its
+   * triage states alone (`types=message_state&peek=1`) from its old cursor before it replays the
+   * backlog; an empty answer there says only that no state changed. Stamped, the device read as
+   * caught up while its replay had not moved. Every other read stamps as it always has: a rules-only
+   * refresh at the horizon, a states-only read without the flag (any older client), the mail drain.
+   * Watched RED with `!peek` removed from the route's stamp.
+   */
+  it("a peek at an unchanged cursor stamps nothing; every read without the flag stamps as before", async () => {
+    const { db, deps, clock } = await makeDeps();
+    const owner = await seedSession(db, { now: FIXED_NOW });
+    const deviceId = await seedDevice(db, { accountId: owner.accountId, userId: owner.userId });
+    const s = await seedSessionFor(db, { accountId: owner.accountId, userId: owner.userId, now: FIXED_NOW, deviceId });
+    await change(db, owner.accountId);
+    const horizon = await drain(deps, s.token);
+    for (const side of ["message_state", "rule", "message_state,rule"]) {
+      const res = await H(req("GET", `${poll(horizon)}&types=${side}&peek=1`, { bearer: s.token }), deps);
+      expect(res.status).toBe(200);
+      const body = await res.json() as SyncBody;
+      expect(delivered(body)).toEqual([]);
+      expect(body.cursor).toBe(horizon);
+    }
+    expect(await sessionStamp(db, s.sessionId), "a peek stamped the session as caught up").toBeNull();
+    expect(await deviceStamp(db, deviceId), "a peek stamped the device as caught up").toBeNull();
+
+    // Unchanged for every read without the flag, each in a fresh stamp window.
+    for (const asked of ["&types=rule", "&types=message_state", "&types=message,thread,message_state,rule", ""]) {
+      clock.advance(DEVICE_SYNC_STAMP_MIN_GAP_MS + 1);
+      await H(req("GET", `${poll(horizon)}${asked}`, { bearer: s.token }), deps);
+      expect(await sessionStamp(db, s.sessionId), `"${asked}" no longer stamps the session`).toEqual(clock.now());
+      expect(await deviceStamp(db, deviceId), `"${asked}" no longer stamps the device`).toEqual(clock.now());
+    }
+  });
+
   it("every kind of change makes the next poll a full answer, and the poll after it cheap again", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });

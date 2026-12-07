@@ -16,7 +16,7 @@ import { OUTBOX_PROTOCOL, type OutboxNotice } from "../store.js";
 import {
   CursorExpiredError, FEED_SINCE_ID,
   isProtectedMessage, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
-  SnapshotCursorRefusedError,
+  SnapshotCursorRefusedError, type SyncChange,
 } from "../types.js";
 import { classifyWindowSyncFailure, type WindowSyncFailure } from "../window-sync-failure.js";
 import {
@@ -826,6 +826,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     // stamp they key on is never written while every drain fails. The walk stays owed (the latch).
     const refused = this.snapshotCursorRefusals > 0;
     if (!this.calendarOnly && !refused) await this.freshenStaleResume();
+    if (!this.calendarOnly && !refused && staleResume) await this.drainStatesFirst();
     this.policyWalkFailed = refused;
     if (!this.calendarOnly && !refused) await this.rehydrateForPolicy();
     for (;;) {
@@ -1223,9 +1224,62 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.notify();
   }
 
+  /**
+   * THE TRIAGE STATES FIRST, on a stale resume — after the newest page, before the backlog replay.
+   * A letter resurfaced (or put away) on another device while this mirror was away is usually an
+   * OLDER letter: the newest page does not carry it, and its state sits in the backlog the replay
+   * walks oldest-first, so a returning surface showed no Resurfaced row while another device
+   * showed it, until the replay ended. `types=["message_state"]` from the committed cursor is the
+   * states alone, applied ROWS ONLY ({@link freshenStaleResume}'s argument): the cursor stays the
+   * delta's and the seq guard absorbs the replay's copy. Only for a mirror that has completed a
+   * drain before — a resumed incomplete bootstrap is the rules-first pass's. Bounded and
+   * best-effort: a failure or a long list leaves the rest to the replay.
+   */
+  protected async drainStatesFirst(): Promise<void> {
+    if (this.types && !this.types.includes("message_state")) return;
+    if (this.store.getMeta<string>(LAST_DRAIN_AT_META) === undefined) return;
+    let since = this.store.getCursor();
+    if (since === "0") return;
+    let wrote = false;
+    try {
+      for (let page = 0; page < STATES_FIRST_PAGES_MAX; page++) {
+        const resp = await this.readCeiling(this.adapter.sync({
+          since, types: ["message_state"], limit: this.syncLimit ?? drainPageLimit(true, undefined), peek: true,
+        }));
+        const changes = flattenResponse(resp).filter((ch) => this.statesFirstApplies(ch));
+        if (changes.length > 0) {
+          await this.store.applyChanges(changes);
+          wrote = true;
+        }
+        if (!resp.hasMore) break;
+        since = resp.cursor;
+      }
+    } catch {
+      // The delta drain that follows is the source of truth, and of error reporting.
+    }
+    if (wrote) this.notify();
+  }
+
+  /**
+   * WHICH CHANGES OF THE STATES-FIRST PAGE APPLY AHEAD OF THE REPLAY: a state whose letter this mirror
+   * holds LIVE, and the removal of a state it holds. Anything else is left to the replay, which
+   * carries the letter and its state together. A state applied against a letter held as a tombstone
+   * (or not held) is cascaded into a tombstone at the state's own seq, and the replay's copy of it at
+   * that seq is then refused as already applied — the letter comes back and its state does not.
+   */
+  private statesFirstApplies(ch: SyncChange): boolean {
+    if (ch.type !== "message_state") return false;
+    if (ch.op === "delete" || ch.entity == null) return this.store.get("message_state", ch.id) !== undefined;
+    const letter = (ch.entity as { messageId?: unknown }).messageId;
+    return typeof letter === "string" && this.store.get("message", letter) !== undefined;
+  }
+
   // Written in a later file of the engine (`calendar.ts`); named here because this one calls it.
   protected abstract settleCalendarSwitch(): Promise<void>;
 }
+
+/** The most pages {@link EngineLifecycle.drainStatesFirst} reads before leaving the rest to the replay. */
+const STATES_FIRST_PAGES_MAX = 2;
 
 /** The engine's class as this file's bodies name it: the statics they read are declared here. */
 const OhmailEngine = EngineLifecycle;

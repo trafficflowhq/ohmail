@@ -336,6 +336,12 @@ function fakeAuth(
           && new URLSearchParams(path.split("?")[1] ?? "").get("types") === "rule") {
         return json(rulePages[r++] ?? empty);
       }
+      // The stale resume's states-first ask — `types=message_state` alone, answered from a feed that
+      // carries no state change. Matched before the mixed pages for the same reason as the rules
+      // pass; `cloud-mirror-resurface-latency.test.ts` owns its claims.
+      if (path.startsWith("/sync") && new URLSearchParams(path.split("?")[1] ?? "").get("types") === "message_state") {
+        return json(syncPage([], sinceOf(path) ?? "0", false));
+      }
       if (path.startsWith("/sync")) return json(sync[s++] ?? empty);
       if (path.startsWith("/messages/bodies")) {
         return json(serveBodies(bodies, path, pageSize, opts.idsByteBudget ?? Infinity));
@@ -3558,7 +3564,9 @@ describe("a warm mirror resuming STALE freshens newest-first", () => {
       auth: fakeAuth([syncPage([], "c2", false)], [], snap, { asked }),
     }).pullOnce();
 
-    const wire = asked.filter((p) => p.startsWith("/sync"));
+    // The states-first ask (its own file's claim) is left out: this one is about the snapshot and the replay.
+    const wire = asked.filter((p) => p.startsWith("/sync")
+      && new URLSearchParams(p.split("?")[1] ?? "").get("types") !== "message_state");
     expect(wire[0], "the freshen did not run before the replay").toMatch(/^\/sync\/snapshot/);
     expect(wire[1], "the replay did not follow the freshen").toMatch(/^\/sync\?/);
     expect(sinceOf(wire[1]!), "the replay must resume from the COMMITTED cursor").toBe("c2");
@@ -3708,7 +3716,7 @@ describe("stage 3 — dense stale pages and the freshen-supersession skip", () =
   const futureNow = (): Date => new Date(Date.now() + STALE_RESUME_MS + 60_000);
   const limitOf = (path: string): string | null => new URLSearchParams(path.split("?")[1] ?? "").get("limit");
   const replayAsks = (asked: string[]): string[] => asked.filter((p) =>
-    p.startsWith("/sync?") && new URLSearchParams(p.split("?")[1] ?? "").get("types") !== "rule");
+    p.startsWith("/sync?") && !["rule", "message_state"].includes(new URLSearchParams(p.split("?")[1] ?? "").get("types") ?? ""));
 
   /** Bootstrap once and settle — a warm mirror whose cursor carries a completion stamp. */
   async function warmSettled(): Promise<{

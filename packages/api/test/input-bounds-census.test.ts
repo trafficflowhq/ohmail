@@ -1529,6 +1529,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/sync.ts#phase": "closed-set",
   "routes/sync.ts#since": "length-capped",
   "routes/sync.ts#types": "closed-set",
+  // A side read's mark: only the exact value "1" means anything; any other value is the ordinary read.
+  "routes/sync.ts#peek": "closed-set",
   // The span the calendar's phase alone loads: two instants of at most 40 characters, each in the
   // years 0001 to 9999 and at most a year apart (`namedCalendarSpan`), before any query.
   "routes/sync.ts#from": "length-capped",

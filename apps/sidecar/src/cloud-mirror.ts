@@ -51,7 +51,8 @@ import { StoreStatementFaultError, searchInputsFromStore, upsertMessageSearchRow
 // `test/one-pipeline.test.ts` holds this import to that subpath, and the Cloud census resolves
 // it like every other workspace edge.
 import {
-  drainPageLimit, mirrorFreshness, mirrorStale, STALE_RESUME_MS, type MirrorFreshness,
+  createResurfaceWatch, drainPageLimit, mirrorFreshness, mirrorStale, RESURFACE_WATCH_MS, STALE_RESUME_MS,
+  type MirrorFreshness,
 } from "@trafficflow/core/drain-policy";
 import type {
   EntityType,
@@ -509,6 +510,8 @@ export interface CloudMirrorConfig {
   wakeLive?: () => boolean;
   /** Test-only: production waits {@link WALLED_POLL_MS} after a refused account's pull. */
   walledPollMs?: number;
+  /** Test-only: production takes {@link IDLE_POLL_LADDER_MS}. */
+  idlePollLadderMs?: readonly number[];
   /**
    * The drain came back: Cloud answered this account's `/sync` (the wake's re-arm). Fired at the
    * one point a pull knows that, scheduled or kicked; never throws into the pull.
@@ -715,6 +718,12 @@ export interface CloudMirror {
    */
   storeFault(): string | null;
 }
+
+/** How many booked times a copy keeps in view for its poll ({@link createResurfaceWatch}); the earliest first. */
+const BOOKED_TIMES_MAX = 16;
+
+/** The most pages the stale resume's states-first ask reads before leaving the rest to the replay. */
+const STATES_FIRST_PAGES_MAX = 2;
 
 /** The poll beside a live wake stream, which carries each commit within about a second. */
 export const DEFAULT_CLOUD_POLL_MS = 20_000;
@@ -2847,11 +2856,33 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   let backoffMs = RECONNECT_BASE_MS;
   /** Pulls in a row that applied nothing with nobody at the window: the step on {@link IDLE_POLL_LADDER_MS}. */
   let quietPulls = 0;
-  /** When the last pull began, a person was last seen and the armed steady poll is due (monotonic). */
+  const idleLadder = cfg.idlePollLadderMs ?? IDLE_POLL_LADDER_MS;
+  /**
+   * THE TIMES THIS COPY HOLDS A LETTER BOOKED FOR (`bubbled_up` with its `bubbleUpAt`), read after
+   * each completed pull: the idle poll is armed for them ({@link createResurfaceWatch}), so a letter
+   * coming back at nine shows here within a short step of the organizer's flip rather than on the
+   * minute-long rest. Empty is the steady state of almost every copy.
+   */
+  let bookedTimes: number[] = [];
+  /** The hourly budget those brought-forward polls draw on, across bookings ({@link createResurfaceWatch}). */
+  const resurfaceWatch = createResurfaceWatch();
+  const readBookedTimes = async (): Promise<number[]> => {
+    const rows = await cfg.db.select({ at: messageStates.bubbleUpAt }).from(messageStates)
+      .where(and(
+        eq(messageStates.accountId, cfg.world.accountId),
+        eq(messageStates.state, "bubbled_up"),
+        gt(messageStates.bubbleUpAt, new Date(now().getTime() - RESURFACE_WATCH_MS)),
+      ))
+      .orderBy(asc(messageStates.bubbleUpAt))
+      .limit(BOOKED_TIMES_MAX);
+    return rows.flatMap((r) => (r.at ? [r.at.getTime()] : []));
+  };
+  /** When the last pull began, a person was last seen and the armed poll is due (monotonic). */
   let lastPullAt = Number.NEGATIVE_INFINITY;
   let lastPersonAt = Number.NEGATIVE_INFINITY;
+  type PollKind = "steady" | "retry" | "deferred";
   let pollDueAt = 0;
-  let steadyArmed = false;
+  let pollKind: PollKind | null = null;
   /**
    * Every mailbox id this database holds, as of the last refresh — what an incoming `mailboxId` is
    * checked against before a message or draft may be written under it. Empty until the first
@@ -3382,6 +3413,70 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   };
 
   /**
+   * THE TRIAGE STATES FIRST, on a stale resume — before the newest page, its bodies and the replay.
+   * A letter resurfaced (or put away) on another device while this copy was closed is usually an
+   * OLDER letter: the newest page does not carry it, and its state sits in the backlog the replay
+   * walks oldest-first behind the bodies and the calendar — a minute and more on a copy days behind,
+   * while the web beside it showed the letter under Resurfaced. `types=message_state` from the
+   * committed cursor is the states alone (a handful of rows), landed rows-only: `cursor.sync` is not
+   * touched, and the replay re-applies the same current state when it reaches it. A state whose
+   * letter this copy does not hold yet is skipped, as every child row is, and lands with the letter.
+   * Best-effort and bounded: a failure or a long list leaves the rest to the replay.
+   */
+  /**
+   * What the states-first ask landed, `type:id` → the seq it landed at: the replay skips its copy of
+   * the same state at that seq or below (the freshen ledger's rule), so one hosted state is written
+   * and announced to the window once, and an older copy in a later page never walks it back.
+   */
+  let statesFirstLanded = new Map<string, { seq: number; letter: string | null }>();
+  const landStatesFirst = async (): Promise<void> => {
+    let since = cursor.sync;
+    /* A LATER (429, 503) IS NOT BEST-EFFORT: the server asked for quiet, so the pull stops here and
+       the reconnect schedule waits out its `Retry-After` — the replay would be the very next ask. */
+    let later = false;
+    // Only a copy that has completed a pull before: a stampless warm cursor is a copy from before the
+    // stamp, whose resume is a backlog of another kind (the engine's own gate, read the same way).
+    if (!since || isBootstrapCursor(since) || !cursor.lastDrainAt) return;
+    try {
+      for (let page = 0; page < STATES_FIRST_PAGES_MAX; page++) {
+        if (aborted) return;
+        // `peek=1`: a side read, which the hosted feed never takes for this device having caught up.
+        const q = new URLSearchParams({
+          since, limit: String(drainPageLimit(true, pageLimit)), types: "message_state", peek: "1",
+        });
+        const res = await fetchCloud(`/sync?${q.toString()}`);
+        if (!res.ok) {
+          noteRetryAfter(res);
+          later = res.status === 429 || res.status === 503;
+          throw await refusal(res, `the hosted /sync answered HTTP ${res.status} to the states-first ask`);
+        }
+        const body = (await res.json()) as SyncResponse;
+        const landed = new Set<string>();
+        await applyPage(cfg.db, cfg.world, body, now(), null, knownMailboxes, landed);
+        for (const ch of [...body.changes.creates, ...body.changes.updates, ...body.changes.moves, ...body.changes.deletes]) {
+          const key = `${ch.type}:${ch.id}`;
+          if (!landed.has(key)) continue;
+          const named = (ch.entity as { messageId?: unknown } | undefined)?.messageId;
+          const held = statesFirstLanded.get(key);
+          statesFirstLanded.set(key, {
+            seq: Math.max(ch.seq, held?.seq ?? ch.seq),
+            letter: typeof named === "string" ? named : held?.letter ?? null,
+          });
+        }
+        if (!body.hasMore) return;
+        since = body.cursor;
+      }
+    } catch (err) {
+      // An erased account ends the mirror here, as at every other door — `runPull` owns that.
+      if (err instanceof CloudAccountErased || later) throw err;
+      cfg.log?.("cloud_states_first_deferred", {
+        err,
+        reason: "the stale resume's triage states did not land ahead of the replay; the replay still carries them",
+      });
+    }
+  };
+
+  /**
    * A stale resume fetches the newest page before it replays its backlog — the engine's
    * `freshenStaleResume`, ported (INSTANT-ARCH §3.3/§8). The newest-first window exists only for the
    * cursor-0 bootstrap, so a WARM mirror reopened days later replayed oldest-first and the mail the
@@ -3398,6 +3493,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     // gate is this driver's own (the caller passes `sweep === null`); "am I bootstrapping" is a
     // fact about this mirror's generation file, not about the policy.
     if (!mirrorStale(cursor.lastDrainAt, now())) return null;
+    await landStatesFirst();
     try {
       const q = new URLSearchParams({ limit: String(pageLimit) });
       const res = await fetchCloud(`/sync/snapshot?${q.toString()}`);
@@ -3545,6 +3641,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     // server coalesces a stale span, so page count is the cost that matters — and (b) skips
     // every change the ledger supersedes, because re-upserting a row the freshen just wrote is
     // the measured majority of the desktop replay's serial PGlite work.
+    statesFirstLanded = new Map();
     const freshened = sweep === null ? await freshenStaleResume() : null;
     if (sweep === null && cursor.calendarSnapshotFor === null) await reconcileCalendarCopy(calendarSweep);
     for (;;) {
@@ -3650,10 +3747,31 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       // applies as before, and the cursor still advances over what was skipped. `sweep === null` is
       // LOAD-BEARING: a mid-drain 410 arms a fresh generation while `freshened` still holds the
       // pre-410 ledger, so a bootstrap page filtered by it would leave the skipped identities
-      // UNMARKED and the sweep would delete them — the skip exists only outside bootstraps.
-      if (freshened !== null && sweep === null) {
-        const superseded = (ch: SyncChange): boolean =>
-          ch.seq <= freshened.asOfSeq && freshened.keys.has(`${ch.type}:${ch.id}`);
+      // UNMARKED and the sweep would delete them — the skip exists only outside bootstraps. The
+      // states-first ask's landings ({@link statesFirstLanded}) are skipped by the same rule, at
+      // the seq each one landed at.
+      // A page that DELETES a letter (its state goes with it) or a state first forgets what the early
+      // ask landed for it, so the replay's later copy — the letter restored with its state — applies.
+      // Only a delete that APPLIES: one a later change on the same page names is skipped by the apply
+      // (`applyPage`'s rule), the early state then still stands, and so must its guard.
+      const latestInPage = new Map<string, number>();
+      for (const ch of [...body.changes.creates, ...body.changes.updates, ...body.changes.moves, ...body.changes.deletes]) {
+        const key = `${ch.type}:${ch.id}`;
+        latestInPage.set(key, Math.max(ch.seq, latestInPage.get(key) ?? ch.seq));
+      }
+      for (const ch of body.changes.deletes) {
+        if ((latestInPage.get(`${ch.type}:${ch.id}`) ?? ch.seq) > ch.seq) continue;
+        if (ch.type === "message_state") statesFirstLanded.delete(`${ch.type}:${ch.id}`);
+        if (ch.type !== "message") continue;
+        for (const [key, early] of statesFirstLanded) if (early.letter === ch.id) statesFirstLanded.delete(key);
+      }
+      if ((freshened !== null || statesFirstLanded.size > 0) && sweep === null) {
+        const superseded = (ch: SyncChange): boolean => {
+          const key = `${ch.type}:${ch.id}`;
+          if (freshened !== null && ch.seq <= freshened.asOfSeq && freshened.keys.has(key)) return true;
+          const early = statesFirstLanded.get(key);
+          return early !== undefined && ch.seq <= early.seq;
+        };
         body = {
           ...body,
           changes: {
@@ -4573,6 +4691,12 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       // old stamp standing, so the next pull still reads as a stale resume and freshens again.
       // What `freshness()` reports and what the freshen compares are this one write.
       cursor.lastDrainAt = now().toISOString();
+      try {
+        bookedTimes = await readBookedTimes();
+      } catch {
+        // Best-effort: without the times the poll keeps its ladder, as it did before they were read.
+        bookedTimes = [];
+      }
       storeFaults = 0;
       storeFaultSince = null;
       writeCursor(cfg.cursorPath, cursor);
@@ -4609,45 +4733,50 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     }
   };
 
-  /**
-   * Single-flight `pullOnce`: the poll timer and an echo-await can ask concurrently, and sharing
-   * one drain keeps the cursor writes serialized. Two concurrent drains would still CONVERGE (every
-   * apply is an upsert), but one is cheaper and avoids two writers racing the cursor file.
-   */
-  const pullOnce = (): Promise<number> => {
-    // A stopped mirror asks nothing more — see {@link accountErased}.
+  /** One queued follow-up, at most — see {@link CloudMirror.kick}. */
+  let kickQueued = false;
+
+  /** Share one drain to serialize cursor writes. A held request reserves the poll at the deadline. */
+  const pull = (willScheduleNextPoll = false): Promise<number | "deferred"> => {
     if (accountErased) return Promise.resolve(0);
-    if (inflight === null) lastPullAt = monotonicNow();
-    const began = lastPullAt;
-    inflight ??= runPull().then((applied) => {
+    if (inflight !== null) return inflight;
+    if (stopped) return Promise.resolve(0);
+    const began = monotonicNow();
+    if (quietUntil > began) {
+      if (pollKind !== "deferred" || pollDueAt !== quietUntil) armPoll(quietUntil, "deferred");
+      return Promise.resolve("deferred");
+    }
+    const resumesDeferredPoll = pollKind === "deferred";
+    if (resumesDeferredPoll) {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      pollKind = null;
+    }
+    lastPullAt = began;
+    inflight = runPull().then((applied) => {
       quietPulls = applied > 0 || lastPersonAt >= began ? 0 : quietPulls + 1;
       return applied;
     }).finally(() => {
       inflight = null;
       progressed();
+      if (kickQueued) {
+        kickQueued = false;
+        kick();
+      }
     });
+    if (resumesDeferredPoll && !willScheduleNextPoll) continuePolling(inflight);
     return inflight;
   };
 
-  /** One queued follow-up, at most — see {@link CloudMirror.kick}. */
-  let kickQueued = false;
   const kick = (): void => {
     if (stopped || accountErased) return;
     if (inflight) {
       kickQueued = true;
       return;
     }
-    void pullOnce()
-      .catch(() => {
-        // `runPull` logged it and flipped `reachable`; the POLL owns retries. A kick that also
-        // retried would double every backoff the moment the wake stream got chatty.
-      })
-      .finally(() => {
-        if (kickQueued && !stopped) {
-          kickQueued = false;
-          kick();
-        }
-      });
+    void pull().catch(() => {
+      // `runPull` updates reachability. The poll owns retries so wake traffic shares the backoff.
+    });
   };
 
   /**
@@ -4739,7 +4868,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     laterEchoed() || (await until(laterEchoed, new Promise<never>(() => undefined), monotonicNow() + Math.max(0, deadlineMs))) === "yes";
 
   const awaitCloudSeq = (target: bigint, deadlineMs: number, key?: string, later = false): Promise<boolean> =>
-    echoed({ covered: () => cloudSeq() >= target, ask: () => pullOnce().catch(() => undefined) }, deadlineMs, key, later);
+    echoed({ covered: () => cloudSeq() >= target, ask: () => pull().catch(() => undefined) }, deadlineMs, key, later);
 
   const awaitFreshPull = (deadlineMs: number, need: { sync?: boolean; mailboxes?: boolean } = {}, key?: string, later = false): Promise<boolean> => {
     const from = asked;
@@ -4749,7 +4878,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     let listed: Promise<unknown> | null = null;
     return echoed({ covered, ask: () => {
       if (boxes && boxesAsk <= from && listed === null) listed = refreshMailboxes().catch(() => undefined).finally(() => { listed = null; });
-      return sync ? pullOnce().catch(() => undefined) : (listed ?? Promise.resolve());
+      return sync ? pull().catch(() => undefined) : (listed ?? Promise.resolve());
     } }, deadlineMs, key, later);
   };
 
@@ -4768,9 +4897,13 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     return rows[0]?.next ?? 0n;
   };
 
+  /* With a live wake stream the flip arrives as a frame of its own; without one, the booked times
+     arm the poll (see {@link bookedTimes}). */
   const steadyPollMs = (): number => cfg.pollIntervalMs ?? (cfg.wakeLive?.()
     ? DEFAULT_CLOUD_POLL_MS
-    : IDLE_POLL_LADDER_MS[Math.min(quietPulls, IDLE_POLL_LADDER_MS.length - 1)]!);
+    : resurfaceWatch.delay(
+      idleLadder[Math.min(quietPulls, idleLadder.length - 1)]!, bookedTimes, now().getTime(), idleLadder[0]!,
+    ));
   /**
    * Schedule the next pull. A SUCCESS resets the backoff and polls at the steady cadence; a FAILURE
    * retries on an exponential backoff bounded by {@link RECONNECT_MAX_MS}, so a dropped network or a
@@ -4780,55 +4913,54 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    */
   const scheduleAfter = (failed: boolean): void => {
     if (stopped || accountErased) return;
-    let delay: number;
-    if (failed && walled) {
-      delay = Math.max(cfg.walledPollMs ?? WALLED_POLL_MS, quietUntil - monotonicNow());
-      backoffMs = RECONNECT_BASE_MS;
-    } else if (failed) {
-      delay = Math.max(backoffMs, quietUntil - monotonicNow());
-      backoffMs = Math.min(backoffMs * 2, RECONNECT_MAX_MS);
-    } else {
-      backoffMs = RECONNECT_BASE_MS;
-      delay = steadyPollMs();
-    }
-    armPoll(delay, !failed);
+    const retryDelay = walled ? cfg.walledPollMs ?? WALLED_POLL_MS : backoffMs;
+    backoffMs = failed && !walled ? Math.min(backoffMs * 2, RECONNECT_MAX_MS) : RECONNECT_BASE_MS;
+    // Pull completion may already have reserved the deadline for a queued wake.
+    if (pollKind === "deferred") return;
+    const at = monotonicNow();
+    const due = Math.max(at + (failed ? retryDelay : steadyPollMs()), quietUntil);
+    armPoll(due, failed || quietUntil > at ? "retry" : "steady");
   };
-  const armPoll = (delay: number, steady: boolean): void => {
+  const continuePolling = (pulling: Promise<number | "deferred">): void => {
+    void pulling.then((result) => {
+      if (result !== "deferred") scheduleAfter(false);
+    }).catch((err: unknown) => {
+      // The local database keeps serving what it holds and the next pull resumes from the cursor.
+      const fk = integrityLogFields(err);
+      if (!(stopped && abortedByStop(err))) {
+        cfg.log?.("cloud_pull_failed", { err, constraint: fk.constraint, table: fk.table, reason: "the pull did not complete; the mirror keeps serving what it holds and retries with backoff" });
+      }
+      scheduleAfter(true);
+    });
+  };
+  const armPoll = (due: number, kind: PollKind): void => {
     if (timer) clearTimeout(timer);
-    steadyArmed = steady;
-    pollDueAt = monotonicNow() + delay;
-    timer = setTimeout(() => {
+    pollKind = kind;
+    pollDueAt = due;
+    const armed = setTimeout(() => {
+      if (timer !== armed) return;
       timer = null;
-      steadyArmed = false;
-      void pullOnce()
-        .then(() => scheduleAfter(false))
-        .catch((err: unknown) => {
-          // A failed pull is a bad network or an expired token, not a reason to stop being a mirror.
-          // The local database keeps serving what it holds; the next attempt resumes from the cursor.
-          // `integrityLogFields`: a 23xxx failure names its constraint and table on the line —
-          // the released 0.20.0 logged bare `errorCode:"23503"` and the field could not say
-          // which foreign key was wedging every fresh paired desktop.
-          const fk = integrityLogFields(err);
-          if (!(stopped && abortedByStop(err))) {
-            cfg.log?.("cloud_pull_failed", { err, constraint: fk.constraint, table: fk.table, reason: "the pull did not complete; the mirror keeps serving what it holds and retries with backoff" });
-          }
-          scheduleAfter(true);
-        });
-    }, delay);
-    timer.unref?.();
+      pollKind = null;
+      continuePolling(pull());
+    }, Math.max(0, Math.ceil(due - monotonicNow())));
+    timer = armed;
+    armed.unref?.();
   };
 
   return {
-    pullOnce,
+    pullOnce: async () => {
+      const result = await pull();
+      return result === "deferred" ? 0 : result;
+    },
     bodyGapReads: () => gapReads,
     kick,
     personSeen: () => {
       if (stopped || accountErased) return;
       quietPulls = 0;
       lastPersonAt = monotonicNow();
-      if (!steadyArmed || cfg.pollIntervalMs !== undefined || cfg.wakeLive?.()) return;
-      const due = Math.max(0, lastPullAt + IDLE_POLL_LADDER_MS[0]! - monotonicNow());
-      if (monotonicNow() + due < pollDueAt) armPoll(due, true);
+      if (pollKind !== "steady" || lastPersonAt < quietUntil || cfg.pollIntervalMs !== undefined || cfg.wakeLive?.()) return;
+      const due = Math.max(lastPersonAt, lastPullAt + idleLadder[0]!);
+      if (due < pollDueAt) armPoll(due, "steady");
     },
     draining: () => inflight !== null,
     calendarReadFor: () => cursor.calendarSnapshotFor,
@@ -4894,8 +5026,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       // mirror serves what it holds and the poll retries (on backoff). Scheduling regardless is what
       // keeps a transient bootstrap failure from stopping the mirror forever.
       try {
-        await pullOnce();
-        scheduleAfter(false);
+        const result = await pull(true);
+        if (result !== "deferred") scheduleAfter(false);
       } catch (err) {
         const fk = integrityLogFields(err);
         if (!(stopped && abortedByStop(err))) {
@@ -4912,6 +5044,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       aborted = true;
       if (timer) clearTimeout(timer);
       timer = null;
+      pollKind = null;
       // No chain outlives the mirror, and a drain held on one is answered now.
       chains.clear();
       progressed();
