@@ -1406,8 +1406,8 @@ it.each([510, 844])(
 );
 
 it.each([false, true])(
-  "scrolls the conversation above an open reply with the wheel over the reply's text (writing: %s)",
-  async (writing) => {
+  "keeps the conversation still under a wheel over an open reply's text, which scrolls only itself (long reply: %s)",
+  async (long) => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
     try {
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
@@ -1415,21 +1415,35 @@ it.each([false, true])(
       await page.locator('html[data-ready="1"]').waitFor();
       const port = page.locator("[data-reading-scroll]");
       const text = page.locator(".rd-reply .oh-composer-scroll");
-      if (writing) {
-        await page.locator(".oh-lettertext[contenteditable=true]").click();
-        await page.keyboard.type("Tuesday works.");
-      }
+      await page.locator(".oh-lettertext[contenteditable=true]").click();
+      await page.keyboard.type("Tuesday works.");
+      if (long) for (let i = 0; i < 30; i++) await page.keyboard.press("Enter");
       await port.evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
       const end = await port.evaluate((el) => el.scrollTop);
       expect(end, "the letter above the reply runs past the column").toBeGreaterThan(300);
+      const room = await text.evaluate((el) => el.scrollHeight - el.clientHeight);
+      if (long) expect(room, "the long reply's text scrolls inside itself").toBeGreaterThan(300);
+      await text.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
       const box = (await text.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, -300);
-      await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBe(end - 300);
-      await page.mouse.wheel(0, 300);
-      await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBe(end);
+      if (long) await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBe(room - 300);
+      await page.mouse.wheel(0, -5000);
+      if (long) await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBe(0);
+      // A wheel past the text's first line stops there: it never carries on into the letters.
+      await page.waitForTimeout(400);
+      await page.mouse.wheel(0, -300);
+      await page.evaluate(
+        () => new Promise<void>((done) => setTimeout(() => requestAnimationFrame(() => done()), 400)),
+      );
+      expect(
+        await port.evaluate((el) => el.scrollTop),
+        "the letters moved under a wheel over the reply",
+      ).toBe(end);
     } finally {
       await page.close();
     }
