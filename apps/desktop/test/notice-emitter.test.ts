@@ -4,7 +4,8 @@
  * only for the kinds it carries.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aheadAlert, aheadSet, noticeKindsOf, type AheadSet, type MailNotice, type Notice } from "@ohmail/client-engine";
+import { NoticeCaller, type CalendarReads } from "@ohmail/app-logic/notices/use-notices";
+import { MemoryMirrorStore, aheadAlert, aheadSet, noticeChoicesOf, noticeKindsOf, type AheadSet, type MailNotice, type Notice } from "@ohmail/client-engine";
 import { setOsAlerts } from "../src/native.js";
 import { desktopEmitterFor, desktopNoticeEmitter, type NoticeShell } from "../src/notice-emitter";
 
@@ -60,6 +61,61 @@ describe("the window's emitter", () => {
     expect(invoke).toHaveBeenLastCalledWith("notify", {
       notice: { kind: "ohbox", count: 2 }, opening: { ...writer, letter: undefined },
     });
+  });
+
+  it.each([false, true])("notifies each new invitation on the mail side (focused: %s), including after reconnect", (focused) => {
+    vi.stubGlobal("document", { hasFocus: () => focused });
+    const invoke = vi.fn(async (_command: string, _payload: unknown) => undefined);
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke, transformCallback: () => 1 });
+    const writer = { document: 2, session: 3 };
+    const emitter = desktopEmitterFor(writer);
+    const scope = focused ? "acct-focused" : "acct-background";
+    let live = true;
+    const invitations = ["existing"];
+    const calendar: CalendarReads = {
+      liveScope: () => (live ? scope : null),
+      changes: () => ({
+        sample: {
+          invitations: new Set(invitations),
+          standing: new Map(invitations.map((id) => [id, { startMs: NOW, status: "confirmed" }])),
+          answers: new Map(),
+          found: new Set(),
+        },
+        look: {
+          event: (id) => ({ noticed: { id, title: "Private meeting", private: true, heldBack: false }, allDay: false }),
+          found: () => null,
+          clock: () => ({ hour: 8, minute: 0, day: "today" }),
+        },
+      }),
+      ahead: () => null,
+      clock: () => null,
+    };
+    const caller = new NoticeCaller(emitter, {
+      calendar,
+      choices: () => noticeChoicesOf(null, null, { ohcalPhone: false }),
+      permission: () => "granted",
+      devices: () => null,
+      atDevices: () => null,
+      told: { read: () => null, write: () => {} },
+    });
+    const store = new MemoryMirrorStore();
+    const settle = () => caller.settle(scope, store, NOW);
+    const notices = () => invoke.mock.calls.filter(([command]) => command === "notify");
+    const nativeInvitation = ["notify", { notice: { kind: "cal_invitation" }, opening: writer }];
+    settle();
+    expect(notices()).toEqual([]);
+    invitations.push("new");
+    settle();
+    expect(notices()).toEqual([nativeInvitation]);
+
+    caller.suspendCalendar(NOW);
+    live = false;
+    settle();
+    invitations.push("arrived-offline", "also-arrived-offline");
+    live = true;
+    settle();
+    settle();
+    expect(notices()).toEqual([nativeInvitation, nativeInvitation, nativeInvitation]);
   });
 
   it("hands the day's agenda to the desktop with its current calendar document", async () => {

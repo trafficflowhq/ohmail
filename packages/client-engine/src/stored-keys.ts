@@ -583,6 +583,18 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.notices.invitations.", family: true, store: "localStorage", owner: "desktop-window",
+    at: ["apps/desktop/src/invitation-receipts.ts"],
+    holds: "A desktop account's invitation generation and per-invitation IDs confirmed by the native notification bridge, with no event text.",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
+    key: "ohmail.notices.invitationTimes.", family: true, store: "localStorage", owner: "desktop-window",
+    at: ["apps/desktop/src/invitation-receipts.ts"],
+    holds: "Receipt expiry bookkeeping by desktop account and invitation ID. It holds the starting invitation flag, when an invitation was last seen and the event end if known. No event text.",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail.notices.devices.told.", family: true, store: "localStorage", owner: "web",
     at: ["packages/client-engine/src/notices/sample.ts"],
     holds: "what this device has told of the account's named devices, per account: two whole numbers that only rise (how many were ever made, how many a person took back in Devices), never a device's name, kind or address. A device paired while no app was open is told from them at the next start. Advanced only once a notice of the rise was taken by the platform, or while the person stands at the Devices list. Removed at sign-out in the browser and in the desktop's window; on the phone it goes with the web view's data when a pairing is forgotten",
