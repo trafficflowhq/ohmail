@@ -209,6 +209,7 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
       email: p.email,
       ...(p.name === null ? {} : { displayName: p.name }),
       ...(p.optional ? { optional: true } : {}),
+      ...(p.resource === true ? { resource: true } : {}),
     }));
   }
   if (f.alarms !== undefined)
@@ -877,6 +878,19 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       return refused("version_stale");
     const body = bodyOf(event, true);
     if (body === "field_unwritable") return refused(body);
+    // A room the series books stays a room in its continuation, as Google holds it now, whatever shape the stored copy gave it.
+    const rooms = new Set(
+      (Array.isArray(master.raw.attendees) ? master.raw.attendees : []).flatMap((p) =>
+        isRecord(p) && p.resource === true && typeof p.email === "string" ? [p.email.toLowerCase()] : [],
+      ),
+    );
+    if (rooms.size > 0 && Array.isArray(body.attendees)) {
+      body.attendees = body.attendees.map((p) => {
+        if (!isRecord(p) || typeof p.email !== "string" || !rooms.has(p.email.toLowerCase())) return p;
+        const { optional: _optional, ...room } = p;
+        return { ...room, resource: true };
+      });
+    }
     // A provider reminder or guest-privacy setting survives when the person changes another field.
     if (next.change.alarms === undefined) {
       if (isRecord(master.raw.reminders)) body.reminders = master.raw.reminders;

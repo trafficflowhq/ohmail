@@ -10,8 +10,10 @@
 import { portableGoogle } from "../portable.js";
 import {
   eventOf,
+  floating,
   instant,
   isValidDate,
+  isValidWall,
   MAX_LINE_CHARS,
   MAX_PARAMS_PER_LINE,
   MAX_PARAM_VALUE_CHARS,
@@ -26,6 +28,7 @@ import {
   wallIn,
   zoned,
   type CalEvent,
+  type Component,
   type EventTime,
   type NewEvent,
   type NewPerson,
@@ -33,7 +36,7 @@ import {
   type Property,
   type ZoneSource,
 } from "@ohmail/cal-core";
-import { addressOf, callLinkOf, filled as text, instantOfRfc3339, isRecord, leftOut, MAX_PROVIDER_ID_CHARS, pathSegment, type Json, type Left } from "../json-answers.js";
+import { addressOf, callLinkOf, filled as text, instantOfRfc3339, isRecord, leftOut, MAX_PROVIDER_ID_CHARS, pathSegment, reminderOf, type Json, type Left } from "../json-answers.js";
 import type { ChangeItem, LeftReason } from "../port.js";
 import { incompleteAudience } from "../write-compare.js";
 
@@ -52,20 +55,38 @@ function dayOf(value: string): EventTime | null {
   return isValidDate(year, month, day) ? plainDate(year, month, day) : null;
 }
 
+const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?$/;
+
+/**
+ * A clock time Google wrote without an offset, which it takes "if a time zone is explicitly
+ * specified in timeZone": that zone's clock time. With no zone of its own, the calendar's zone as the
+ * list names it, which is an event's default. A zone nobody knows names no moment for it, and the
+ * record is left out. With no zone known at all (an answer about one event), the clock time it is,
+ * in no zone (a floating time).
+ */
+function clockOnly(v: unknown, zone: string | undefined, zones: ZoneSource): EventTime | null {
+  const m = typeof v === "string" && v.length <= 29 ? CLOCK_ONLY.exec(v) : null;
+  if (m === null) return null;
+  const clock = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
+  if (!isValidWall(clock)) return null;
+  if (zone === undefined) return floating(clock);
+  return resolveWall(clock, zone, zones) === null ? null : zoned(clock, zone);
+}
+
 /**
  * Google's `{ date }` or `{ dateTime, timeZone }` in the calendar's kinds of time. Google writes the
  * moment with whatever offset the calendar is shown in, and names the event's own zone beside it:
  * the clock time in that zone is worked out from the moment, never cut out of the text. A zone the
  * platform does not know, and a clock time its zone shows twice, stay the moment they are.
  */
-export function googleTimeOf(v: unknown, zones: ZoneSource): EventTime | null | "zone_name_too_long" {
+export function googleTimeOf(v: unknown, zones: ZoneSource, calendarZone?: string): EventTime | null | "zone_name_too_long" {
   if (!isRecord(v)) return null;
   if (typeof v.date === "string") return dayOf(v.date);
-  const at = typeof v.dateTime === "string" ? instantOfRfc3339(v.dateTime) : null;
-  if (at === null) return null;
   const zone = text(v.timeZone);
+  if (zone !== undefined && zone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
+  const at = typeof v.dateTime === "string" ? instantOfRfc3339(v.dateTime) : null;
+  if (at === null) return clockOnly(v.dateTime, zone ?? calendarZone, zones);
   if (zone === undefined) return instant(at);
-  if (zone.length > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
   const wall = wallIn(at, zone, zones);
   return wall !== null && resolveWall(wall, zone, zones) === at ? zoned(wall, zone) : instant(at);
 }
@@ -89,7 +110,11 @@ function inviteesOf(v: unknown): NonNullable<NewEvent["attendees"]> {
     const person = personOf(one);
     if (person === null) continue;
     const answer = typeof one.responseStatus === "string" && Object.hasOwn(ANSWERS, one.responseStatus) ? ANSWERS[one.responseStatus] : undefined;
-    out.push({ ...person, role: one.optional === true ? "OPT-PARTICIPANT" : "REQ-PARTICIPANT", ...(answer === undefined ? {} : { partstat: answer }) });
+    // A room or a resource Google books is no person: its line says so (CUTYPE), its role as Google keeps it.
+    out.push({
+      ...person, role: one.optional === true ? "OPT-PARTICIPANT" : "REQ-PARTICIPANT",
+      ...(one.resource === true && { kind: "RESOURCE" }), ...(answer === undefined ? {} : { partstat: answer }),
+    });
   }
   return out;
 }
@@ -132,6 +157,34 @@ function recurrenceOf(v: unknown): readonly Property[] | LeftReason {
   return out;
 }
 
+/* ── reminders ──────────────────────────────────────────────────────────────────────────────────── */
+
+/** Google's ways of reminding: a notice on the screen or a mail. A way of another name (the old text message) rings nowhere here. */
+const REMINDER_WAYS: Readonly<Record<string, boolean>> = { popup: false, email: true };
+
+/** A list of Google's `{ method, minutes }` as reminders, each once; what Google could not have written is not taken. */
+export function remindersOf(list: unknown): readonly Component[] {
+  if (!Array.isArray(list)) return [];
+  const out = new Map<string, Component>();
+  for (const one of list) {
+    if (!isRecord(one) || typeof one.method !== "string" || !Object.hasOwn(REMINDER_WAYS, one.method)) continue;
+    const alarm = reminderOf(one.minutes, REMINDER_WAYS[one.method]);
+    if (alarm !== null) out.set(`${one.method}|${String(one.minutes)}`, alarm);
+  }
+  return [...out.values()];
+}
+
+/**
+ * An event's reminders: its own, or where it keeps the calendar's (`useDefault`), the calendar's
+ * defaults as the event list names them for the person reading. A record without the field keeps
+ * the defaults too, as Google writes an event no reminder was asked for. `null` where the event
+ * keeps the defaults and the answer names none (Google's answer about one event names no default).
+ */
+function eventReminders(v: unknown, defaults: readonly Component[] | undefined): readonly Component[] | null {
+  if (v === undefined || (isRecord(v) && v.useDefault === true)) return defaults ?? null;
+  return isRecord(v) ? remindersOf(v.overrides) : [];
+}
+
 /* ── one record ─────────────────────────────────────────────────────────────────────────────────── */
 
 const STATUS: Readonly<Record<string, NonNullable<NewEvent["status"]>>> = { confirmed: "CONFIRMED", tentative: "TENTATIVE" };
@@ -159,7 +212,7 @@ export function isDefaultGoogleEvent(raw: Readonly<Record<string, unknown>>): bo
  * A record that is cancelled is a removal: of the stored object itself, or, where it names a series
  * and the day it stood on, of that one day. Everything else is the object as it now stands.
  */
-export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number): Converted {
+export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number, defaults?: readonly Component[], calendarZone?: string): Converted {
   const left = (id: string, reason: LeftReason): Converted => ({ kind: "left", left: leftOut(id, reason) });
   if (!isRecord(raw)) return left("", "unreadable");
   const id = text(raw.id);
@@ -173,7 +226,7 @@ export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number): Co
   const written = text(raw.iCalUID);
   if (written !== undefined && written.length > MAX_UID_CHARS) return left(id, "uid_too_long");
 
-  const original = master === undefined ? null : googleTimeOf(raw.originalStartTime, zones);
+  const original = master === undefined ? null : googleTimeOf(raw.originalStartTime, zones, calendarZone);
   if (original === "zone_name_too_long") return left(id, original);
   if (raw.status === "cancelled") {
     if (master === undefined) return { kind: "item", item: { kind: "gone", id } };
@@ -182,8 +235,8 @@ export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number): Co
   // A changed day that does not say which day it changes cannot be put with its series.
   if (master !== undefined && original === null) return left(id, "unreadable");
 
-  const start = googleTimeOf(raw.start, zones);
-  const end = googleTimeOf(raw.end, zones);
+  const start = googleTimeOf(raw.start, zones, calendarZone);
+  const end = googleTimeOf(raw.end, zones, calendarZone);
   if (start === "zone_name_too_long" || end === "zone_name_too_long") return left(id, "zone_name_too_long");
   if (start === null) return left(id, "unreadable");
   const [summary, description, location] = [text(raw.summary), text(raw.description), text(raw.location)];
@@ -219,9 +272,10 @@ export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number): Co
   if (created !== null) more.push(timeProperty("CREATED", instant(created)));
   if (updated !== null) more.push(timeProperty("LAST-MODIFIED", instant(updated)));
   if (typeof raw.visibility === "string" && Object.hasOwn(CLASS, raw.visibility)) more.push({ name: "CLASS", params: [], value: CLASS[raw.visibility]! });
-  const event: CalEvent = eventOf({ ...made, properties: [...made.properties, ...more] });
+  const reminders = eventReminders(raw.reminders, defaults);
+  const event: CalEvent = eventOf({ ...made, properties: [...made.properties, ...more], components: [...(reminders ?? [])] });
   // The entity tag is what a change is made against. A record without one (a recorded exchange keeps none) is told apart by its last change.
   const version = text(raw.etag) ?? text(raw.updated) ?? "";
   const selfAttendee = googleSelfAttendee(raw.attendees);
-  return { kind: "item", item: { kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null, ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }), ...(selfAttendee !== undefined && { selfAttendee }), ...(portableGoogle(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }) } };
+  return { kind: "item", item: { kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null, ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }), ...(selfAttendee !== undefined && { selfAttendee }), ...(portableGoogle(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }), ...(reminders === null && { remindersUnread: true as const }) } };
 }

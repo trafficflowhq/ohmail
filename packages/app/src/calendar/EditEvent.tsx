@@ -236,10 +236,10 @@ function EditorContents({
               (provider !== "caldav" || calendar.autoSchedule === true) &&
               !original.repeat &&
               original.invitees.every(
-                ({ address, role }) =>
+                ({ address, role, resource }) =>
                   address.toLowerCase() === original.organizer?.address.toLowerCase() ||
-                  role === "optional" ||
-                  role === "required",
+                  ["optional", "required"].includes(role) ||
+                  resource === true,
               ),
             canAddAlert: !ordinaryOnly && original.alarms.every(({ method }) => method === "notice"),
             canAddSecondAlert: !ordinaryOnly && provider !== "microsoft" && !draft.allDay,

@@ -5,7 +5,8 @@
  * junk, screened out): mail set aside for distrust gets no ohmail voice.
  *
  * Two sources, in order:
- *  1. The body TEXT is an Outlook Web App stub (`owaInvitationStub`): the reader's own Exchange or
+ *  1. The body TEXT is an Outlook Web App stub (`owaInvitationStub`), and where the letter is drawn
+ *     from its markup part, that part carries the same links (`owaStubDrawn`): the reader's own Exchange or
  *     Microsoft 365 server served the invitation over IMAP as a link. The note says that and names
  *     the setting that makes future invitations arrive as events. The link is core's options URL,
  *     built from constants on Microsoft 365's own hosts, never the message's own URL, and it is
@@ -16,7 +17,7 @@
  */
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { owaInvitationStub } from "@ohmail/client-engine";
+import { owaInvitationStub, owaStubDrawn } from "@ohmail/client-engine";
 import { linkHref, useRenderedLinks } from "@ohmail/letter-body/links";
 
 const NO_LINKS: readonly string[] = [];
@@ -24,19 +25,25 @@ const NO_LINKS: readonly string[] = [];
 export function InvitationNote({
   message,
   text,
+  html,
   full,
   className,
 }: {
   /** The header fact; absent on a surface that carries none (the Screener's held rows). */
   message?: { invitationWithoutEvent?: boolean } | null;
-  /** The body's text part as drawn. */
+  /** The body's text part. */
   text: string | null | undefined;
+  /** The markup part the letter is drawn from, where it is; the stub note then needs it to agree. */
+  html?: string | null;
   /** Whether `text` is the whole body; a snippet or a loading body is never read for the stub. */
   full: boolean;
   className: string;
 }) {
   const tb = useTranslations("body");
-  const stub = useMemo(() => (full && text ? owaInvitationStub(text) : null), [full, text]);
+  const stub = useMemo(
+    () => (full && text && (!html || owaStubDrawn(text, html)) ? owaInvitationStub(text) : null),
+    [full, text, html],
+  );
   const href = stub?.optionsHref ? linkHref(stub.optionsHref) : null;
   useRenderedLinks(href === null ? NO_LINKS : [href]);
 

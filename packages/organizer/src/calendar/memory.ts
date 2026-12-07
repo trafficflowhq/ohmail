@@ -19,7 +19,7 @@ export function newCalendarSyncMemory(): CalendarSyncMemory {
     bearers: { grants: new Map(), refreshing: new Map() },
     readings: new Map(), failures: new Map(), listedAt: new Map(), unlisted: new Map(),
     forcedAt: new Map(), massDrop: new Map(), crowded: new Map(), exchangeLookups: new Map(), exchangeScannedAt: new Map(),
-    noticesOwed: new Map(),
+    noticesOwed: new Map(), rereadStarts: [],
   };
 }
 

@@ -930,6 +930,9 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   // A provider's notice is spaced from the last reading, whether it changed anything or not.
   ["cal_connections", "last_read_at"],
   ["cal_calendars", "last_read_at"],
+  // A Google or Outlook calendar read whole under an older reader is read whole once more.
+  ["cal_calendars", "reader_revision"],
+  ["cal_calendars", "whole_read_wait"],
 ] as const;
 
 /**
@@ -1373,7 +1376,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0240_cal_last_read";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0241_cal_reader_revision";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

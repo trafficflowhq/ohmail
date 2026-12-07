@@ -73,6 +73,7 @@ export type EventFormItem =
       name: string;
       address: string;
       note?: string;
+      bookingNote?: string;
       label?: string;
       declined?: boolean;
       expanded?: boolean;
@@ -137,29 +138,45 @@ function remove(r: { label: string; onPress?: () => void }, key?: number): React
 /** A person or a file the event holds, with the way to take it off. */
 function held(it: Extract<EventFormItem, { kind: "person" | "file" }>, key: number): ReactNode {
   switch (it.kind) {
-    case "person":
+    case "person": {
+      const identity = (
+        <>
+          <Avatar name={it.name} address={it.address} size="xs" />
+          <span className="oh-evform-name-text">{it.name}</span>
+          {it.name.toLowerCase() !== it.address.toLowerCase() && (
+            <small className="oh-evform-name-note oh-evform-name-text" title={it.address}>
+              {it.address}
+            </small>
+          )}
+          {it.note ? <small className="oh-evform-name-note">{it.note}</small> : null}
+        </>
+      );
       return (
-        <span key={key} className="oh-evform-who" data-declined={it.declined ? "" : undefined}>
-          <button
-            type="button"
-            className="oh-control oh-evform-name"
-            aria-haspopup="menu"
-            aria-expanded={it.expanded ?? false}
-            aria-label={it.label}
-            onClick={it.onPress}
-          >
-            <Avatar name={it.name} address={it.address} size="xs" />
-            <span className="oh-evform-name-text">{it.name}</span>
-            {it.name.toLowerCase() !== it.address.toLowerCase() && (
-              <small className="oh-evform-name-note oh-evform-name-text" title={it.address}>
-                {it.address}
-              </small>
-            )}
-            {it.note ? <small className="oh-evform-name-note">{it.note}</small> : null}
-          </button>
+        <span
+          key={key}
+          className="oh-evform-who"
+          data-booking={it.bookingNote ? "" : undefined}
+          data-declined={it.declined ? "" : undefined}
+        >
+          {it.onPress ? (
+            <button
+              type="button"
+              className="oh-control oh-evform-name"
+              aria-haspopup="menu"
+              aria-expanded={it.expanded ?? false}
+              aria-label={it.label}
+              onClick={it.onPress}
+            >
+              {identity}
+            </button>
+          ) : (
+            <span className="oh-evform-name">{identity}</span>
+          )}
+          {it.bookingNote ? <small className="oh-evform-word">{it.bookingNote}</small> : null}
           {it.remove ? remove(it.remove) : null}
         </span>
       );
+    }
     case "file":
       return (
         <span key={key} className="oh-evform-who" data-file="">

@@ -99,8 +99,10 @@ export type ChangeItem =
    * `audienceIncomplete` marks a reading with omitted or unrepresentable participants.
    * `resourceIncomplete` marks an object whose text yielded only some of its calendar components.
    * `selfResponse` is the calendar owner's response, separate from the guest list.
+   * `remindersUnread` marks an event that keeps its calendar's default reminders where the answer
+   * does not name them (Google's answer about one event): its stored reminders stand.
    */
-  | { readonly kind: "upsert"; readonly id: string; readonly version: string; readonly event: CalEvent; readonly text: string | null; readonly audienceIncomplete?: true; readonly resourceIncomplete?: true; readonly portableCopy?: true; readonly googleDefaultEvent?: true; readonly selfAttendee?: string | null; readonly selfResponse?: PartStat }
+  | { readonly kind: "upsert"; readonly id: string; readonly version: string; readonly event: CalEvent; readonly text: string | null; readonly audienceIncomplete?: true; readonly resourceIncomplete?: true; readonly portableCopy?: true; readonly googleDefaultEvent?: true; readonly selfAttendee?: string | null; readonly selfResponse?: PartStat; readonly remindersUnread?: true }
   /** The stored object of this id is no longer there. */
   | { readonly kind: "gone"; readonly id: string }
   /** One day of a series was cancelled, and the provider says so by a record of its own. */
@@ -119,8 +121,12 @@ export interface ChangePage {
   /** The calendar is as the token left it (a 304, an equal tag, an equal text): nothing to apply, and `items` is empty. */
   readonly unchanged: boolean;
   readonly items: readonly ChangeItem[];
-  /** Records the reader left out, each with its word. A calendar read with something left out is one to show, never one to write back. */
-  readonly left: readonly { readonly id: string; readonly reason: LeftReason }[];
+  /**
+   * Records the reader left out, each with its word. A calendar read with something left out is one to show, never one to write back.
+   * `series` (Microsoft): the UID of the series a left-out record is a day of, so that only that series' days go unproven; `null`
+   * for a record that is the day of no series it could hide; absent where the reader cannot tell.
+   */
+  readonly left: readonly { readonly id: string; readonly reason: LeftReason; readonly series?: string | null }[];
   readonly cursor: { readonly kind: "more"; readonly value: string } | { readonly kind: "end"; readonly token: ChangeToken | null };
   /**
    * Microsoft only: the days of the window it was asked for, as identities. An expanded day is
@@ -239,6 +245,8 @@ export interface EventInvitee {
   readonly email: string;
   readonly name: string | null;
   readonly optional: boolean;
+  /** A room or another resource booked for the event, written as one where the provider says so. */
+  readonly resource?: true;
 }
 
 /** An event as a person wrote it. An end always, never a length; a whole day ends at the next day's start. */

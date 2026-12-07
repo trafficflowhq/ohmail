@@ -75,7 +75,8 @@ export interface EventRowValues {
 export interface InviteeValues {
   readonly address: string;
   readonly name: string | null;
-  readonly role: "chair" | "required" | "optional" | "info";
+  /** `resource`: a room or another resource booked for the event (CUTYPE ROOM or RESOURCE), not a person. */
+  readonly role: "chair" | "required" | "optional" | "info" | "resource";
   readonly answer: "none" | "accepted" | "declined" | "tentative" | "delegated";
 }
 
@@ -88,6 +89,8 @@ export interface MappedRow {
   readonly values: EventRowValues;
   readonly invitees: readonly InviteeValues[];
   readonly alarms: readonly AlarmValues[];
+  /** The answer named no reminder of an event that keeps its calendar's defaults: the stored reminders stand. */
+  readonly keepAlarms?: true;
 }
 
 /**
@@ -172,7 +175,8 @@ function inviteesOf(attendees: readonly Attendee[]): InviteeValues[] {
     out.set(a.email, {
       address: a.email,
       name: a.name,
-      role: ROLE[a.role ?? "REQ-PARTICIPANT"] ?? "required",
+      // A room or a resource (CUTYPE) is booked, not invited: kept as such, apart from the guests and from those there for information.
+      role: a.kind === "ROOM" || a.kind === "RESOURCE" ? "resource" : ROLE[a.role ?? "REQ-PARTICIPANT"] ?? "required",
       answer: ANSWER[a.partstat ?? "NEEDS-ACTION"] ?? "none",
     });
   }
@@ -299,6 +303,7 @@ function rowOf(item: Upsert, ctx: MapContext, original: string | null): MappedRo
     },
     invitees,
     alarms: alarmsOf(e),
+    ...(item.remindersUnread === true && { keepAlarms: true as const }),
   };
   return storable(row) ? row : "unstorable";
 }

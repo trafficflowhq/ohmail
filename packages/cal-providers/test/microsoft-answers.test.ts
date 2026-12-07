@@ -189,7 +189,7 @@ describe("Microsoft's repeat as the one rule grammar", () => {
     const event = upserts(page.items)[0]!.event;
     expect({ start: event.start, end: event.end, rules: event.rules.map((r) => r.rule) }).toEqual({ start: plainDate(2027, 1, 1), end: plainDate(2027, 1, 2), rules: [parseRRule("FREQ=YEARLY;UNTIL=20300101;BYMONTH=1;BYMONTHDAY=1")] });
     expect(page.expanded!.seen).toEqual([{ providerId: "d-2028-01-01T00:00:00Z", uid: "uid-m-1", originalStart: plainDate(2028, 1, 1) }, { providerId: "d-2028-12-31T23:00:00Z", uid: "uid-m-1", originalStart: plainDate(2029, 1, 1) }]);
-    expect(page.left).toEqual([{ id: "d-2030-01-01T09:30:00Z", reason: "unreadable" }]);
+    expect(page.left).toEqual([{ id: "d-2030-01-01T09:30:00Z", reason: "unreadable", series: "uid-m-1" }]);
   });
 
   it("leaves out, and says so, a series whose rule it cannot follow or whose zone nobody knows, with its days", async () => {
@@ -197,7 +197,7 @@ describe("Microsoft's repeat as the one rule grammar", () => {
     const noRule = await pageOf(records, { [SERIES]: { json: series({ recurrence: { pattern: { type: "hourly", interval: 1 }, range: { type: "noEnd" } } }) } });
     const noZone = await pageOf(records, { [SERIES]: { json: series({ originalStartTimeZone: "tzone://Microsoft/Custom", recurrence: { pattern: { type: "daily", interval: 1 }, range: { type: "noEnd", startDate: "2027-01-31" } } }) } });
     for (const { page } of [noRule, noZone]) {
-      expect({ left: page.left, ids: upserts(page.items).map((i) => i.id), seen: page.expanded!.seen }).toEqual({ left: [{ id: "m-1", reason: "unreadable" }], ids: ["e-1"], seen: [] });
+      expect({ left: page.left, ids: upserts(page.items).map((i) => i.id), seen: page.expanded!.seen }).toEqual({ left: [{ id: "m-1", reason: "unreadable", series: null }], ids: ["e-1"], seen: [] });
     }
   });
 
@@ -234,7 +234,7 @@ describe("Microsoft: one event's fields", () => {
       ["e-1", plainDate(2026, 11, 21), plainDate(2026, 11, 22)],
       ["e-2", plainDate(2026, 11, 21), plainDate(2026, 11, 22)],
     ]);
-    expect(page.left).toEqual([{ id: "e-3", reason: "unreadable" }]);
+    expect(page.left).toEqual([{ id: "e-3", reason: "unreadable", series: null }]);
   });
 
   it("reads who is invited and what each answered, how the time is shown, and what is private or cancelled", async () => {
@@ -302,7 +302,7 @@ describe("Microsoft: one event's fields", () => {
     const { page } = await pageOf([broken], { [SERIES]: { json: series() } });
     expect({ ids: upserts(page.items).map((i) => i.id), left: page.left, seen: page.expanded!.seen }).toEqual({
       ids: ["m-1"],
-      left: [{ id: "x-1", reason: "unreadable" }],
+      left: [{ id: "x-1", reason: "unreadable", series: null }],
       seen: [{ providerId: "x-1", uid: "uid-m-1", originalStart: zoned(wall(2027, 2, 28, 10), BERLIN) }],
     });
   });
@@ -322,21 +322,34 @@ describe("Microsoft: what is left out, and said", () => {
       "no record at all",
       { type: "singleInstance" },
       single(),
-    ]);
+    ], { [SERIES]: { json: series() } });
     expect(page.left).toEqual([
-      { id: "long-uid", reason: "uid_too_long" },
-      { id: "long-zone", reason: "zone_name_too_long" },
-      { id: "no-start", reason: "unreadable" },
-      { id: "no-clock", reason: "unreadable" },
-      { id: "another-zone-in-the-answer", reason: "unreadable" },
+      { id: "long-uid", reason: "uid_too_long", series: null },
+      { id: "long-zone", reason: "zone_name_too_long", series: null },
+      { id: "no-start", reason: "unreadable", series: null },
+      { id: "no-clock", reason: "unreadable", series: null },
+      { id: "another-zone-in-the-answer", reason: "unreadable", series: null },
       { id: "strange", reason: "unreadable" },
-      { id: "day-of-no-day", reason: "unreadable" },
+      // It names its series, which is read: only that series' days go unproven.
+      { id: "day-of-no-day", reason: "unreadable", series: "uid-m-1" },
       // Past the ceiling it is no id of Microsoft's: named by as much as an id may have, never by all of it.
       { id: "i".repeat(1024), reason: "uid_too_long" },
       { id: "", reason: "unreadable" },
       { id: "", reason: "unreadable" },
     ]);
-    expect(upserts(page.items).map((i) => i.id)).toEqual(["e-1"]);
+    // The series a day names is asked for once and handed beside the single event.
+    expect(upserts(page.items).map((i) => i.id)).toEqual(["m-1", "e-1"]);
+  });
+
+  it("names the series of a day whose start in the series cannot be read, so that only that series' days go unproven", async () => {
+    const { page } = await pageOf(
+      [day("", { id: "day-without-start", originalStart: undefined }), day("", { id: "day-with-a-broken-start", originalStart: "the third Tuesday" })],
+      { [SERIES]: { json: series() } },
+    );
+    expect(page.left).toEqual([
+      { id: "day-without-start", reason: "unreadable", series: "uid-m-1" },
+      { id: "day-with-a-broken-start", reason: "unreadable", series: "uid-m-1" },
+    ]);
   });
 
   it("names what it leaves out by its whole id: two series of one mailbox are two ids, and a reading of the whole window can spare both", async () => {
@@ -357,7 +370,7 @@ describe("Microsoft: what is left out, and said", () => {
     expect({ mode: page.mode, items: page.items, left: page.left }).toEqual({
       mode: "whole",
       items: [],
-      left: [{ id: one, reason: "unreadable" }, { id: two, reason: "unreadable" }, { id: `${mailbox}no-start`, reason: "unreadable" }],
+      left: [{ id: one, reason: "unreadable", series: null }, { id: two, reason: "unreadable", series: null }, { id: `${mailbox}no-start`, reason: "unreadable", series: null }],
     });
   });
 

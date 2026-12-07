@@ -182,11 +182,12 @@ function timeOf(v: unknown): CalendarTime | null {
 }
 
 function inviteeOf(v: unknown): CalendarWriteInvitee | null {
-  if (!isObject(v) || !closed(v, ["address", "name", "role"])) return null;
+  if (!isObject(v) || !closed(v, ["address", "name", "role"], ["resource"])) return null;
   if (typeof v.address !== "string" || v.address === "" || !fitsCalendarBytes(v.address, CALENDAR_ADDRESS_MAX_BYTES) || !text(v.address, CALENDAR_ADDRESS_MAX_BYTES)) return null;
   if (!textOrNull(v.name, CALENDAR_WRITE_LIMITS.nameChars)) return null;
   if (v.role !== "required" && v.role !== "optional") return null;
-  return { address: v.address, name: v.name, role: v.role };
+  if (v.resource !== undefined && v.resource !== true) return null;
+  return { address: v.address, name: v.name, role: v.role, ...(v.resource === true && { resource: true as const }) };
 }
 
 const FIELD_KEYS = ["title", "start", "end", "notes", "place", "callLink", "busy", "private", "repeat", "invitees", "alarms"] as const;

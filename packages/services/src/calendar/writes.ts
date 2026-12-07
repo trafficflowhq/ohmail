@@ -117,7 +117,7 @@ function checkedFields<F extends Partial<CalendarEventFields>>(f: F, whole: bool
     out.invitees = f.invitees.map((p) => {
       const address = p.address.trim().toLowerCase();
       if (address.length > ADDRESS_MAX_CHARS || !ADDRESS.test(address)) throw invalid("an invitee is named by a mail address");
-      return { address, name: p.name === null || p.name.trim() === "" ? null : p.name.trim(), role: p.role };
+      return { address, name: p.name === null || p.name.trim() === "" ? null : p.name.trim(), role: p.role, ...(p.resource === true && { resource: true as const }) };
     });
     if (new Set(out.invitees.map((p) => p.address)).size !== out.invitees.length) throw invalid("an invitee is named once");
   }
@@ -411,7 +411,7 @@ async function insertWanted(
     repeatRule: f.repeat, busy: f.busy, private: f.private, mailAnswer,
   });
   if (f.invitees.length > 0) {
-    await tx.insert(calAttendees).values(f.invitees.map((p) => ({ accountId, eventId, address: p.address, name: p.name, role: p.role, answer: "none" })));
+    await tx.insert(calAttendees).values(f.invitees.map((p) => ({ accountId, eventId, address: p.address, name: p.name, role: p.resource === true ? "resource" : p.role, answer: "none" })));
   }
   if (f.alarms.length > 0) {
     await tx.insert(calAlarms).values(f.alarms.map((m) => ({ accountId, eventId, calendarId: null, minutesBefore: m, method: "notice" })));
@@ -1195,8 +1195,10 @@ async function recordFollowing(
     .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id))))
     .filter((p) => event.organizer === null || p.address.toLowerCase() !== event.organizer.toLowerCase());
   // The writer carries each invitee's line as the series has it, its role among it; the new series' wanted record shows a chair
-  // as required and one there for information as optional.
-  const invitees = people.map((p) => ({ address: p.address, name: p.name, role: p.role === "optional" || p.role === "info" ? "optional" as const : "required" as const }));
+  // as required, one there for information as optional, and a room or a resource as the booking it is.
+  const invitees = people.map((p) => p.role === "resource"
+    ? { address: p.address, name: p.name, role: "required" as const, resource: true as const }
+    : { address: p.address, name: p.name, role: p.role === "optional" || p.role === "info" ? "optional" as const : "required" as const });
   const twoParts = act.kind === "calendar_event_update";
   let made: {
     readonly act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>; readonly fields: CalendarEventFields; readonly named: readonly ContinuedField[];
@@ -1259,6 +1261,25 @@ async function echo(ctx: ServiceContext, write: CalendarWriteReceipt | null, eve
  * and the records of the events it touched (the device's read-your-writes echo). `seq` is the
  * change recorded, including the event sequence on an applied Hide replay.
  */
+/**
+ * A change of an event's guests keeps the rooms and resources booked for it. An app that knows them
+ * sends each one back marked; an older one sends them unmarked, or not at all (it wrote back only the
+ * people it could change). A stored room the change names is a room; one it does not name stays.
+ */
+async function withStoredRooms(tx: Tx, accountId: string, act: CalendarEventAct): Promise<CalendarEventAct> {
+  if (act.kind !== "calendar_event_update" || act.change.invitees === undefined) return act;
+  const rooms = await tx.select({ address: calAttendees.address, name: calAttendees.name }).from(calAttendees)
+    .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, act.eventId), eq(calAttendees.role, "resource")));
+  if (rooms.length === 0) return act;
+  const isRoom = new Set(rooms.map((r) => r.address.toLowerCase()));
+  const named = new Set(act.change.invitees.map((p) => p.address.toLowerCase()));
+  const invitees = [
+    ...act.change.invitees.map((p) => (isRoom.has(p.address.toLowerCase()) ? { ...p, role: "required" as const, resource: true as const } : p)),
+    ...rooms.filter((r) => !named.has(r.address.toLowerCase())).map((r) => ({ address: r.address, name: r.name, role: "required" as const, resource: true as const })),
+  ];
+  return { ...act, change: { ...act.change, invitees } };
+}
+
 export async function recordCalendarWrite(
   ctx: ServiceContext, key: string, body: unknown,
   o: { readonly proven?: ProvenRepeats } = {},
@@ -1266,7 +1287,8 @@ export async function recordCalendarWrite(
   const act = checkedAct(body);
   await requireCalendarOn(ctx);
   const done = await withAccountTx(ctx, async (tx) => {
-    const q = await enqueueCalendarWrite(tx, { key, act }, { now: ctx.now().getTime(), ...(o.proven === undefined ? {} : { proven: o.proven }) });
+    const kept = await withStoredRooms(tx, ctx.accountId, act);
+    const q = await enqueueCalendarWrite(tx, { key, act: kept }, { now: ctx.now().getTime(), ...(o.proven === undefined ? {} : { proven: o.proven }) });
     const seqs = q.changes.length > 0 ? await recordCalendarChanges(tx, ctx.accountId, q.changes) : [];
     if (seqs.length === 0 && act.kind === "calendar_event_delete" && act.hide && q.receipt.state === "applied") {
       const [write] = await tx.select({ eventId: calWrites.eventId }).from(calWrites)

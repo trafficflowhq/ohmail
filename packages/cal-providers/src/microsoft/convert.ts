@@ -43,7 +43,7 @@ import {
   type Wall,
   type ZoneSource,
 } from "@ohmail/cal-core";
-import { addressOf, callLinkOf, filled, instantOfRfc3339, isRecord, leftOut, MAX_PROVIDER_ID_CHARS, pathSegment, type Json, type Left } from "../json-answers.js";
+import { addressOf, callLinkOf, filled, instantOfRfc3339, isRecord, leftOut, MAX_PROVIDER_ID_CHARS, pathSegment, reminderOf, type Json, type Left } from "../json-answers.js";
 import type { ChangeItem, LeftReason } from "../port.js";
 import { incompleteAudience } from "../write-compare.js";
 
@@ -283,7 +283,11 @@ function inviteesOf(v: unknown): NonNullable<NewEvent["attendees"]> {
     const person = personOf(one);
     if (person === null) continue;
     const answer = isRecord(one.status) ? wordOf(ANSWERS, one.status.response) : null;
-    out.push({ ...person, role: wordOf(ROLES, one.type) ?? "REQ-PARTICIPANT", ...(answer === null ? {} : { partstat: answer }) });
+    out.push({
+      ...person, role: wordOf(ROLES, one.type) ?? "REQ-PARTICIPANT",
+      // A room or another resource Outlook books is no person: its line says so (CUTYPE).
+      ...(one.type === "resource" && { kind: "RESOURCE" }), ...(answer === null ? {} : { partstat: answer }),
+    });
   }
   return out;
 }
@@ -352,7 +356,9 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
   if (cls !== null) more.push({ name: "CLASS", params: [], value: cls });
   // The entity tag is the precondition a change is made against; the change key is what it is made of.
   const version = filled(raw["@odata.etag"]) ?? filled(raw.changeKey) ?? "";
-  const event = eventOf({ ...made, properties: [...made.properties, ...more] });
+  // Outlook keeps one reminder, on or off, as minutes before the start.
+  const reminder = raw.isReminderOn === true ? reminderOf(raw.reminderMinutesBeforeStart) : null;
+  const event = eventOf({ ...made, properties: [...made.properties, ...more], components: reminder === null ? [] : [reminder] });
   const selfResponse = selfResponseOf(raw);
   return {
     kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null,
@@ -366,6 +372,8 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
 export type ViewRecord =
   | { readonly kind: "item"; readonly item: ChangeItem }
   | { readonly kind: "day"; readonly id: string; readonly seriesId: string; readonly seriesSegment: string; readonly originalStartMs: number; readonly changed: boolean; readonly raw: Json }
+  /** A day that names its series but not which of its days it is: left out, as a day of that series. */
+  | { readonly kind: "lost_day"; readonly id: string; readonly seriesId: string; readonly seriesSegment: string }
   | { readonly kind: "left"; readonly left: Left };
 
 export function recordOf(raw: unknown, zones: ZoneSource, nowMs: number): ViewRecord {
@@ -380,20 +388,23 @@ export function recordOf(raw: unknown, zones: ZoneSource, nowMs: number): ViewRe
     const seriesSegment = seriesId === undefined || seriesId.length > MAX_PROVIDER_ID_CHARS ? null : pathSegment(seriesId);
     // "originalStart ... always in UTC": which day of its series this is.
     const originalStartMs = typeof raw.originalStart === "string" ? instantOfRfc3339(raw.originalStart) : null;
-    if (seriesId === undefined || seriesSegment === null || originalStartMs === null) return left("unreadable");
+    if (seriesId === undefined || seriesSegment === null) return left("unreadable");
+    if (originalStartMs === null) return { kind: "lost_day", id, seriesId, seriesSegment };
     return { kind: "day", id, seriesId, seriesSegment, originalStartMs, changed: raw.type === "exception", raw };
   }
+  // A series or a single event left out is no day of a series that is read: it hides none of their days.
+  const noDay = (reason: LeftReason): ViewRecord => ({ kind: "left", left: leftOut(id, reason, null) });
   if (raw.type === "seriesMaster") {
     const series = seriesOfRecord(raw, zones, nowMs);
-    return typeof series === "string" ? left(series) : { kind: "item", item: series.item };
+    return typeof series === "string" ? noDay(series) : { kind: "item", item: series.item };
   }
   if (raw.type !== "singleInstance") return left("unreadable");
   const uid = uidOf(raw);
-  if (uid === null) return left("uid_too_long");
+  if (uid === null) return noDay("uid_too_long");
   const times = timesOf(raw, zones);
-  if (typeof times === "string") return left(times);
+  if (typeof times === "string") return noDay(times);
   const item = upsertOf(raw, id, { uid, times }, nowMs);
-  return typeof item === "string" ? left(item) : { kind: "item", item };
+  return typeof item === "string" ? noDay(item) : { kind: "item", item };
 }
 
 /** The record's identifier across calendars, its own id where it carries none; `null` past the reader's ceiling. */

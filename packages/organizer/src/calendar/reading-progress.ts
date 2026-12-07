@@ -6,6 +6,7 @@ import { calCalendars, calEvents, type Tx } from "@trafficflow/db";
 import { inConnection, readingBound, type ConnectionDb, type ConnectionKey } from "./connection.js";
 import { storableKey } from "./storable.js";
 import type { OpenReading } from "./types.js";
+import { WAIT_DAY_MS } from "./words.js";
 
 /** Keep recurrence facts without storing event bodies or invitee lists in the checkpoint. */
 export function recurrenceMaster(event: CalEvent): CalEvent {
@@ -36,6 +37,8 @@ interface ProgressKey {
   readonly calendarId: string;
 }
 
+type WholeReadWait = NonNullable<(typeof calCalendars.$inferSelect)["wholeReadWait"]>;
+
 const calendarRow = ({ key, calendarId }: ProgressKey) =>
   and(
     eq(calCalendars.accountId, key.accountId),
@@ -47,16 +50,28 @@ const calendarRow = ({ key, calendarId }: ProgressKey) =>
 export async function claimProgress(
   scope: ProgressKey,
   token: string | null,
-): Promise<{ scope: ProgressKey; owner: string; previous: string | null } | "gone"> {
+  nowMs: number,
+): Promise<
+  { scope: ProgressKey; owner: string; previous: string | null; wait: WholeReadWait | null } | "gone"
+> {
   const owner = randomUUID();
   return inConnection(scope.db, scope.key, async ({ tx }) => {
     const [row] = await tx
-      .select({ owner: calCalendars.readOwner })
+      .select({ owner: calCalendars.readOwner, wait: calCalendars.wholeReadWait })
       .from(calCalendars)
       .where(and(calendarRow(scope), sql`${calCalendars.syncToken} is not distinct from ${token}`))
       .for("no key update");
     if (row === undefined) return "gone";
-    await tx.update(calCalendars).set({ readOwner: owner }).where(calendarRow(scope));
+    // Shorten an outlying deadline once so later turns cannot extend the wait again.
+    const cap = nowMs + WAIT_DAY_MS;
+    const wait = row.wait !== null && row.wait.untilMs > cap ? { ...row.wait, untilMs: cap } : row.wait;
+    await tx
+      .update(calCalendars)
+      .set({
+        readOwner: owner,
+        ...(wait === row.wait ? {} : { wholeReadWait: wait }),
+      })
+      .where(calendarRow(scope));
     const db = readingBound(scope.db, scope.key, async (held) => {
       const [match] = await held
         .select({ id: calCalendars.id })
@@ -65,7 +80,7 @@ export async function claimProgress(
         .for("no key update");
       return match !== undefined;
     });
-    return { scope: { ...scope, db }, owner, previous: row.owner };
+    return { scope: { ...scope, db }, owner, previous: row.owner, wait };
   });
 }
 
@@ -136,11 +151,12 @@ export async function loadProgress(
 
 export async function saveProgress(
   scope: ProgressKey,
-  reading: OpenReading | null,
+  reading: OpenReading | null | undefined,
   seen?: ReadonlySet<string>,
+  wait?: WholeReadWait,
 ): Promise<"gone" | void> {
   let checkpoint: Checkpoint | null = null;
-  if (reading !== null) {
+  if (reading != null) {
     const { owner: _owner, startedAt, seen, masters, ...state } = reading;
     checkpoint = {
       ...state,
@@ -151,11 +167,16 @@ export async function saveProgress(
     };
   }
   const done = await inConnection(scope.db, scope.key, async ({ tx }) => {
-    if (reading !== null && seen !== undefined && seen.size > 0)
+    if (reading != null && seen !== undefined && seen.size > 0)
       await markSeen(tx, scope, reading.generation, [...seen]);
     await tx
       .update(calCalendars)
-      .set({ readCheckpoint: checkpoint === null ? null : JSON.stringify(checkpoint) })
+      .set({
+        ...(reading === undefined
+          ? {}
+          : { readCheckpoint: checkpoint === null ? null : JSON.stringify(checkpoint) }),
+        ...(wait === undefined ? {} : { wholeReadWait: wait }),
+      })
       .where(calendarRow(scope));
   });
   return done === "gone" ? "gone" : undefined;

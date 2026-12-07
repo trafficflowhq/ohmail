@@ -241,7 +241,11 @@ function CalendarSurface(props: CalendarSurfaceProps) {
   return (
     <section ref={body} tabIndex={-1} className="cal-body" aria-label={t("landmark")}>
       {opened && !actions.proposal.draft && plan.device === "phone" && (
-        <div className="cal-event-backdrop" aria-hidden onClick={() => commands.event(null)} />
+        <div
+          className="cal-event-backdrop"
+          aria-hidden
+          onClick={(e) => commands.event(null, { repeated: e.detail > 1 })}
+        />
       )}
       <CalendarFrameHead
         {...{ where, route, plan, agendaPanel, go, commands, keysHere, settings, port, monthRun, onToday }}

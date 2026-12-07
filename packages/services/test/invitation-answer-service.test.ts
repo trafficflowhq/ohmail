@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt } from "drizzle-orm";
-import { changeLog, contacts, drafts, mailboxes, messageInvitations, messages, outboundSends } from "@trafficflow/db";
+import { accountSettings, changeLog, contacts, drafts, mailboxes, messageInvitations, messages, outboundSends } from "@trafficflow/db";
 import { createLogger, invitationReplyText } from "@trafficflow/core";
 import { outboundToMail } from "@trafficflow/core/adapters/imap";
 import type { MessageDTO } from "@ohmail/wire";
@@ -102,6 +102,19 @@ describe("an answer goes once, from the address that was invited", () => {
     const [draft] = await w.db.select().from(drafts).where(eq(drafts.accountId, w.accountId));
     expect([draft!.status, draft!.threadId, draft!.inReplyToMessageId]).toEqual(["sent", w.threadId, w.messageId]);
     await answerFed(w, before, "accepted", out.seq);
+  });
+
+  it("writes the letter in the account's language: German for an account set to German, English otherwise", async () => {
+    const w = await world();
+    await w.db.insert(accountSettings).values({ accountId: w.accountId, locale: "de" });
+    await w.press("tentative", null, "press-de-1");
+    await w.press("declined", "tentative", "press-de-2");
+    await w.press("accepted", "declined", "press-de-3");
+    expect(w.box.sent.map((l) => [l.subject, l.text])).toEqual([
+      ["Mit Vorbehalt zugesagt", `${ME} hat diese Einladung mit Vorbehalt angenommen.`],
+      ["Abgesagt", `${ME} hat diese Einladung abgelehnt.`],
+      ["Zugesagt", `${ME} hat diese Einladung angenommen.`],
+    ]);
   });
 
   it("one key twice, and two presses at once, give one letter", async () => {
@@ -272,6 +285,15 @@ describe("refused with a word, sending nothing and making no draft", () => {
       await nothingMade(w);
     });
   }
+
+  it("an event the account organized from another of its mailboxes: its own, and no letter goes to itself", async () => {
+    const second = "studio@atelier.example";
+    const w = await world({ organizer: second, attendees: [ME, second] });
+    await w.db.insert(mailboxes).values({ accountId: w.accountId, provider: "imap", address: second });
+    const err = await refusal(w.press("accepted", null, "k"));
+    expect([err.code, err.httpStatus, err.message]).toEqual(["invitation_not_answerable", 422, "This is your own event."]);
+    await nothingMade(w);
+  });
 
   it("a later cancellation from the same organizer, of the event or this occurrence", async () => {
     for (const later of [{ method: "CANCEL" as const, sequence: 0 }, { method: "CANCEL" as const, sequence: 4, recurrenceId: "" }]) {

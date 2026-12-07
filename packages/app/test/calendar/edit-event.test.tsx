@@ -582,6 +582,44 @@ it("preserves an existing long event and its provider fields when only the place
     place: "Studio",
   });
 });
+it("writes a booked room back as a room when the guest list changes, and leaves out who was there for information alone", () => {
+  const room = {
+    name: "Kiln room",
+    address: ["kiln-room", "rooms.example.invalid"].join("@"),
+    role: "info",
+    answer: "accepted",
+    resource: true,
+  } as const;
+  const listener = {
+    name: "Lee",
+    address: ["lee", "example.invalid"].join("@"),
+    role: "info",
+    answer: "none",
+  } as const;
+  const r = meeting({ organizer, invitees: [guest, room, listener] });
+  const initial = draftOfRecord(r, ZURICH);
+  const added = {
+    name: null,
+    address: ["new", "example.invalid"].join("@"),
+    role: "required",
+    answer: "none",
+  } as const;
+  expect(
+    eventChanges(
+      r,
+      { ...initial.draft, invitees: [...initial.draft.invitees!, added] },
+      calendarRecord(),
+      ZURICH,
+    ),
+  ).toEqual({
+    invitees: [
+      { address: guest.address, name: guest.name, role: "required" },
+      { address: room.address, name: room.name, role: "required", resource: true },
+      { address: added.address, name: null, role: "required" },
+    ],
+  });
+});
+
 it("keeps the clock type and exclusive end when rescheduling a simple event", () => {
   const r = meeting({
     start: { kind: "instant", value: "20261116T220000Z" },
@@ -623,6 +661,63 @@ it.each(["google", "microsoft", "caldav"] as const)(
     expect(screen.getByRole("dialog", { name: "Edit event" })).toBeTruthy();
   },
 );
+
+it.each(["google", "microsoft"] as const)(
+  "on a %s calendar shared to write, offers Edit for the sharer's event and only the answer where the account is among its guests",
+  async (provider) => {
+    const me = { ...guest, name: "Me", address: "me@example.invalid" };
+    const attending = meeting({ organizer, invitees: [me, guest], myAnswer: "accepted" });
+    const world = openWithMailboxes(attending, async () => [mailbox(me.address)]);
+    act(() => {
+      world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+      world.put("calendar", "cal-1", calendarRecord({ access: "writer" }));
+    });
+    const card = within(await screen.findByRole("dialog", { name: attending.title }));
+    await act(async () => {});
+    // The provider keeps the account's own copy of an invitation to its answer: nothing else of it is offered.
+    expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
+    act(() => world.put("calendar_event", attending.id, { ...attending, invitees: [guest], myAnswer: null }));
+    await waitFor(() => expect(card.getByRole("button", { name: "Edit" })).toBeTruthy());
+  },
+);
+
+it("lets the organizer change and remove guests in the editor, but leaves a booked room as it is", async () => {
+  const room = {
+    name: "Kiln room",
+    address: ["kiln-room", "rooms.example.invalid"].join("@"),
+    role: "info",
+    answer: "accepted",
+    resource: true,
+  } as const;
+  const record = meeting({ organizer, invitees: [guest, room] });
+  openWithMailboxes(record, async () => [mailbox(organizer.address)]);
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(await card.findByRole("button", { name: "Edit" }));
+  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  expect(editor.getByRole("button", { name: `Remove ${guest.name}` })).toBeTruthy();
+  expect(editor.queryByRole("button", { name: `Remove ${room.name}` })).toBeNull();
+});
+
+it("shows a booked room without a menu and explains where to change it", async () => {
+  const room = {
+    name: "Kiln room",
+    address: ["kiln-room", "rooms.example.invalid"].join("@"),
+    role: "required",
+    answer: "accepted",
+    resource: true,
+  } as const;
+  const record = meeting({ organizer, invitees: [guest, room] });
+  openWithMailboxes(record, async () => [mailbox(organizer.address)]);
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(await card.findByRole("button", { name: "Edit" }));
+
+  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  const roomName = editor.getByText(room.name);
+  expect.soft(roomName.closest("button, [aria-haspopup]")).toBeNull();
+  expect(
+    editor.getByText("The room stays booked. You can only change it in Google or Outlook."),
+  ).toBeTruthy();
+});
 
 it("keeps a shared event read-only when its organizer cannot be identified as this account", async () => {
   const read = vi.fn(async () => [mailbox(organizer.address)]);
@@ -3949,6 +4044,39 @@ it("shows all guests, marks the organizer and groups confirmed answers", async (
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(card.queryByRole("region", { name: "Invitees" })).toBeNull();
   expect(document.activeElement).toBe(trigger);
+});
+
+it("lists rooms and resources apart from the guests, out of the guests' counts, with a room's decline shown", async () => {
+  const room = {
+    name: "Kiln room",
+    address: ["kiln-room", "rooms.example.invalid"].join("@"),
+    role: "info",
+    answer: "declined",
+    resource: true,
+  } as const;
+  // Someone there for information alone is a person, listed with the guests.
+  const listener = {
+    name: "Lee Listener",
+    address: ["lee", "example.invalid"].join("@"),
+    role: "info",
+    answer: "accepted",
+  } as const;
+  const record = meeting({ organizer: guestOrganizer, invitees: [guest, room, listener] });
+  open(record);
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  const trigger = card.getByRole("button", { name: "Invitees" });
+  expect(trigger.textContent).toContain("2 yes");
+  expect(trigger.textContent).not.toContain("no");
+  fireEvent.click(trigger);
+  const list = within(card.getByRole("region", { name: "Invitees" }));
+  expect(list.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+    "yes2",
+    // The organizer, whose own answer the event does not carry.
+    "no answer1",
+    "Rooms and resources1",
+  ]);
+  const row = list.getByText(room.name).closest("li")!;
+  expect(within(row).getByText("no", { exact: true })).toBeTruthy();
 });
 
 it("discloses the invitees and their organizer in German", async () => {

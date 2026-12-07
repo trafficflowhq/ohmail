@@ -10,7 +10,8 @@ import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
 
 export function canvasClickHandler(
   open: boolean,
-  close: () => void,
+  /** Closes the open event; `repeated` for a click that was not the first of its pointer's sequence. */
+  close: (repeated: boolean) => void,
   suppress: MouseEventHandler<HTMLDivElement>,
 ): MouseEventHandler<HTMLDivElement> {
   return (event) => {
@@ -20,7 +21,7 @@ export function canvasClickHandler(
     if (!event.currentTarget.contains(target)) return;
     if (target.closest(".oh-ecard, .oh-over, .cal-event-panel, button, a, input, select, textarea")) return;
     event.stopPropagation();
-    close();
+    close(event.detail > 1);
   };
 }
 

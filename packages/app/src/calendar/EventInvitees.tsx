@@ -32,6 +32,36 @@ function GuestAvatar({ person, answer, compact }: { person: Person; answer: Grou
   );
 }
 
+/** The rooms and resources booked for an event, each with its answer, under a heading of their own. */
+function RoomList({
+  rows,
+  label,
+}: {
+  rows: readonly { person: Person; answer: CalendarAnswer | undefined }[];
+  label: string;
+}) {
+  const t = useText("calendar");
+  return (
+    <section>
+      <GroupHeading count={String(rows.length)}>{label}</GroupHeading>
+      <ul className="cal-guest-list" role="list">
+        {rows.map(({ person, answer }) => (
+          <li className="cal-guest-row" key={person.address}>
+            <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
+            <span className="cal-guest-person">
+              <b>{person.name || person.address}</b>
+              {person.name && person.name.toLowerCase() !== person.address.toLowerCase() && (
+                <small className="cal-guest-meta">{person.address}</small>
+              )}
+            </span>
+            <span className="cal-guest-answer">{t("edit.guestAnswer", { answer: answer ?? "none" })}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function EventInvitees({
   guests,
   organizer,
@@ -47,11 +77,16 @@ export function EventInvitees({
   const summary = useId();
   const title = t("edit.invitees");
   const sent = new Map(sentInvitees(confirmed).map(({ address, answer }) => [address.toLowerCase(), answer]));
-  const guestRows = guests.map((person) => ({
-    person,
-    answer: sent.get(person.address.toLowerCase()),
-    organizer: false,
-  }));
+  /* A room or a resource is booked, not invited: listed apart, and out of the guests' counts. */
+  const rooms = guests.filter(({ resource }) => resource === true);
+  const roomRows = rooms.map((person) => ({ person, answer: sent.get(person.address.toLowerCase()) }));
+  const guestRows = guests
+    .filter(({ resource }) => resource !== true)
+    .map((person) => ({
+      person,
+      answer: sent.get(person.address.toLowerCase()),
+      organizer: false,
+    }));
   const compactCounts = GROUPS.flatMap((group) => {
     const count = guestRows.filter(({ answer }) => answer && groupOf(answer) === group).length;
     return count ? [`${count} ${t("edit.guestAnswer", { answer: group })}`] : [];
@@ -123,6 +158,7 @@ export function EventInvitees({
               </section>
             );
           })}
+        {open && roomRows.length > 0 && <RoomList rows={roomRows} label={t("edit.guestRooms")} />}
       </div>
     </div>
   );

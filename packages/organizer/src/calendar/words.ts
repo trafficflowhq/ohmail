@@ -96,6 +96,17 @@ export const MASS_DROP_FLOOR = 20;
 export const MASS_DROP_RETRY_MS = MINUTE;
 /** Microsoft's unknown `gone` reads the window whole again, at most this often per calendar. */
 export const FORCED_REREAD_EVERY_MS = 15 * MINUTE;
+/**
+ * The revision of what Google's and Outlook's readers keep of an event: 1 reads reminders, rooms and
+ * a calendar's own zone. A calendar last read whole under an older one, or none, is read whole once
+ * more when it is next due, and no faster than the two bounds below allow.
+ */
+export const READER_REVISION = 1;
+/** Of those, one pass of a connection begins at most this many: an account's calendars are read again one at a time. */
+export const REREADS_PER_PASS = 1;
+/** And the worker begins at most this many within `REREAD_WINDOW_MS`, across every account it reads. */
+export const REREADS_PER_WINDOW = 6;
+export const REREAD_WINDOW_MS = MINUTE;
 /** Microsoft's window: days back and ahead of today, and how far it may slide before it is read anew. */
 export const MS_WINDOW_DAYS_BACK = 366;
 export const MS_WINDOW_DAYS_AHEAD = 731;

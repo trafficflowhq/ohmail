@@ -346,7 +346,7 @@ function bodyOf(f: EventChange): Json | "field_unwritable" | "repeat_unsupported
   if (f.attendees !== undefined) {
     body.attendees = f.attendees.map((p) => ({
       emailAddress: { address: p.email, ...(p.name === null ? {} : { name: p.name }) },
-      type: p.optional ? "optional" : "required",
+      type: p.resource === true ? "resource" : p.optional ? "optional" : "required",
     }));
   }
   if (f.alarms !== undefined) {

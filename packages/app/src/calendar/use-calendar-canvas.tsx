@@ -54,7 +54,7 @@ export function useCalendarCanvas(
   } = useEventDrag(actions, where.place, zone, zones, where.today, stepDrag, endDrag);
   const canvasClick = canvasClickHandler(
     !actions.proposal.draft && route.open !== null,
-    () => commands.event(null),
+    (repeated) => commands.event(null, { repeated }),
     suppressClick,
   );
   const [preview, setPreview] = useState<DraftPreview | null>(null);

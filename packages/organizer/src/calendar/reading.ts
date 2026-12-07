@@ -31,12 +31,13 @@ import { cancelledDays } from "./microsoft.js";
 import { advanceCycle, claimProgress, loadProgress, namesInPage, recurrenceMaster, saveProgress } from "./reading-progress.js";
 import { dueAmong } from "./roster.js";
 import type { PassSignIn } from "./sign-in.js";
+import { holdCalendarUntil } from "./state.js";
 import { storableKey } from "./storable.js";
 import type { CalendarSyncDeps, OpenReading } from "./types.js";
 import { pendingDispatchedReply } from "./write-reply-check.js";
 import {
-  faultWord, FORCED_REREAD_EVERY_MS, MASS_DROP_FLOOR, MASS_DROP_RETRY_MS, MAX_CALDAV_READING_PAGES, MS_WINDOW_DAYS_AHEAD,
-  MS_WINDOW_DAYS_BACK, MS_WINDOW_SLIDE_DAYS, pollAfterRead, turnOverdue, type CalendarSyncFault,
+  doublingWait, faultWord, FORCED_REREAD_EVERY_MS, MASS_DROP_FLOOR, MASS_DROP_RETRY_MS, MAX_CALDAV_READING_PAGES, MS_WINDOW_DAYS_AHEAD,
+  MS_WINDOW_DAYS_BACK, MS_WINDOW_SLIDE_DAYS, pollAfterRead, READER_REVISION, REREAD_WINDOW_MS, REREADS_PER_WINDOW, turnOverdue, type CalendarSyncFault,
 } from "./words.js";
 
 const DAY = 86_400_000;
@@ -67,6 +68,25 @@ export interface ReadingContext {
   readonly signal: AbortSignal;
   readonly budget: TurnBudget;
   readonly noticeCoverage?: ReadonlyMap<string, number>;
+  /** Whole re-reads under a newer reader revision this pass may still begin. */
+  readonly rereads?: { left: number };
+}
+
+/**
+ * May this pass begin a whole re-read of one more calendar under the newer reader revision? Only
+ * while the pass has one left and the worker began fewer than its bound within the window: a fleet
+ * of calendars is read again over many passes, inside the normal turns, never all at once.
+ */
+function takeReread(ctx: ReadingContext): boolean {
+  const left = ctx.rereads;
+  if (left === undefined || left.left <= 0) return false;
+  const now = ctx.deps.clock.now();
+  const starts = ctx.deps.memory.rereadStarts;
+  while (starts.length > 0 && starts[0]! <= now - REREAD_WINDOW_MS) starts.shift();
+  if (starts.length >= REREADS_PER_WINDOW) return false;
+  starts.push(now);
+  left.left -= 1;
+  return true;
 }
 
 export type ReadingResult =
@@ -76,6 +96,7 @@ export type ReadingResult =
   /** The turn's budget ended and no place was free to keep the reading: the calendar stays due and begins again when one is. */
   | { readonly kind: "no_place"; readonly pages: number; readonly changed: number }
   | { readonly kind: "refused"; readonly word: CalendarSyncFault; readonly retryAfterMs: number | null; readonly pages: number; readonly changed: number; readonly continuing?: boolean; readonly duringDiscovery?: boolean }
+  | { readonly kind: "waiting"; readonly pages: number; readonly changed: number }
   | { readonly kind: "gone" }
   | { readonly kind: "halted" }
   | { readonly kind: "superseded" };
@@ -104,9 +125,19 @@ function dayMs(text: string): number {
  * given up for another.
  */
 export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Promise<ReadingResult> {
+  return readOnce(ctx, cal);
+}
+
+type RefusedReading = Extract<ReadingResult, { kind: "refused" }>;
+
+async function readOnce(
+  ctx: ReadingContext, cal: StoredCalendar, fallback?: RefusedReading,
+): Promise<ReadingResult> {
+  const connection = ctx;
   const { deps } = ctx;
   const memory = deps.memory;
   const ms = ctx.word === "microsoft";
+  const tracksWholeWait = ms || ctx.word === "google";
   const credentialGeneration = ms || ctx.word === "google"
     ? ctx.map.principal == null ? null : createHash("sha256").update(ctx.map.principal).digest("hex")
     : ctx.signIn.generation();
@@ -117,17 +148,33 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
     if (unknown === "gone") return { kind: "gone" };
     if (unknown) since = null;
   }
+  const claim = await claimProgress({ db: ctx.db, key: ctx.key, calendarId: cal.id }, cal.syncToken, deps.clock.now());
+  if (claim === "gone") return { kind: "gone" };
+  const { scope: progress, owner, previous, wait } = claim;
+  ctx = { ...ctx, db: progress.db };
+  const waitUntil = tracksWholeWait ? (wait?.untilMs ?? 0) : 0;
+  const waiting = () => waitUntil > deps.clock.now();
+  const defer = async (pages: number, changed: number): Promise<ReadingResult> => {
+    memory.readings.delete(cal.id);
+    if (fallback !== undefined) return { ...fallback, pages: fallback.pages + pages, changed: fallback.changed + changed };
+    const held = await inConnection(ctx.db, ctx.key, ({ tx }) => holdCalendarUntil(tx, ctx.key, cal.id, new Date(waitUntil)));
+    return held === "gone" ? { kind: "gone" } : { kind: "waiting", pages, changed };
+  };
+
+  // Read whole under an older reader, paced. A resumed re-read already took its start.
+  const newerReader = tracksWholeWait && cal.readerRevision !== READER_REVISION;
+  const revise = newerReader && since !== null && fallback === undefined && !waiting() &&
+    (memory.readings.get(cal.id)?.since === null || takeReread(ctx));
   if (ms) {
     const fresh = microsoftWindow(deps.clock.now());
     const stored = cal.windowStart !== null && cal.windowEnd !== null ? { start: dayMs(cal.windowStart), end: dayMs(cal.windowEnd) + DAY } : null;
-    // A window that slid too far is read anew from no token: a wider window is a new reading.
-    if (stored === null || fresh.start - stored.start >= MS_WINDOW_SLIDE_DAYS * DAY || since === null) {
-      window = fresh;
-      since = null;
-    } else {
-      window = stored;
-    }
+    // A wider window requires a whole read even when the stored token is valid.
+    if (stored === null || fresh.start - stored.start >= MS_WINDOW_SLIDE_DAYS * DAY) since = null;
+    window = since === null || revise ? fresh : stored;
   }
+  const mayFallBack = revise && since !== null;
+  if (revise) since = null;
+  if (since === null && (fallback !== undefined || waiting())) return defer(0, 0);
 
   let reading = memory.readings.get(cal.id);
   if (reading !== undefined && (reading.since !== since || reading.calendarToken !== cal.syncToken ||
@@ -138,10 +185,6 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
   let kept = reading !== undefined;
   // Its last reading was longer than a turn and found no place: asking the same pages again would end the same way.
   if (!kept && memory.crowded.has(cal.id) && !(await placeFree(ctx))) return { kind: "no_place", pages: 0, changed: 0 };
-  const claim = await claimProgress({ db: ctx.db, key: ctx.key, calendarId: cal.id }, cal.syncToken);
-  if (claim === "gone") return { kind: "gone" };
-  const { scope: progress, owner, previous } = claim;
-  ctx = { ...ctx, db: progress.db };
   if (reading !== undefined) {
     if (reading.owner === previous) {
       reading.owner = owner;
@@ -157,6 +200,19 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
   let changed = 0;
   let lastPageMs = 0;
   const named = new Set<string>();
+  const refuse = async (
+    word: CalendarSyncFault,
+    retryAfterMs: number | null,
+    { checkpoint, ...detail }: Pick<RefusedReading, "continuing" | "duringDiscovery"> & { checkpoint?: OpenReading | null } = {},
+  ): Promise<ReadingResult> => {
+    const failures = (wait?.failures ?? 0) + 1;
+    const delay = tracksWholeWait && reading?.since === null ? Math.max(retryAfterMs ?? 0, doublingWait(failures)) : null;
+    const nextWait = delay === null ? undefined : { failures, untilMs: deps.clock.now() + delay };
+    if ((checkpoint !== undefined || nextWait !== undefined) &&
+      await saveProgress(progress, checkpoint, named, nextWait) === "gone") return { kind: "gone" };
+    const result: RefusedReading = { kind: "refused", word, retryAfterMs: delay ?? retryAfterMs, pages, changed, ...detail };
+    return delay !== null && mayFallBack ? readOnce(connection, cal, result) : result;
+  };
   /** The worker is stopping (a turn whose own time ran out is not: it says so). */
   const stopping = (): boolean => deps.halted() || (ctx.signal.aborted && !turnOverdue(ctx.signal));
 
@@ -186,17 +242,18 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
   for (;;) {
     if (stopping()) return { kind: "halted" };
     if (turnOverdue(ctx.signal)) {
+      let checkpoint: OpenReading | undefined;
       if (reading.cursor !== null) {
         if (!kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
         if (!kept) remember(memory.crowded, cal.id, true);
         else {
           memory.readings.delete(cal.id);
-          if (await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
+          checkpoint = reading;
         }
       } else {
         memory.readings.delete(cal.id);
       }
-      return { kind: "refused", word: "timeout", retryAfterMs: null, pages, changed };
+      return refuse("timeout", null, { checkpoint });
     }
     if (reading.end !== null) {
       const end = await finishReading(ctx, applyFor(reading), cal, reading, reading.end);
@@ -207,8 +264,7 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
     }
     if (ctx.word === "caldav" && reading.pagesRead >= MAX_CALDAV_READING_PAGES) {
       memory.readings.delete(cal.id);
-      if (await saveProgress(progress, null) === "gone") return { kind: "gone" };
-      return { kind: "refused", word: "too_large", retryAfterMs: null, pages, changed };
+      return refuse("too_large", null, { checkpoint: null });
     }
     const msLeft = ctx.budget.deadline - deps.clock.now();
     // One Outlook page can include many series requests. After two pages, leave room for a
@@ -240,6 +296,7 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
     if (!answer.ok) {
       // The token names no state the provider keeps: read from no token once in this turn, then wait.
       if (answer.reason === "token_gone" && !fromNullAgain && reading.since !== null) {
+        if (fallback !== undefined || waiting()) return defer(pages, changed);
         fromNullAgain = true;
         since = null;
         // Forgotten on the row first, so that the next turn goes on with this reading instead of asking the dead token again.
@@ -253,18 +310,13 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
       }
       const resume = reading.cursor !== null &&
         (answer.reason === "timeout" || answer.reason === "unavailable" || answer.reason === "throttled");
-      if (resume) {
-        if (!kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
-        if (!kept) remember(memory.crowded, cal.id, true);
-        else {
-          memory.readings.delete(cal.id);
-          if (await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
-        }
-      } else {
-        memory.readings.delete(cal.id);
-        if (await saveProgress(progress, null, named) === "gone") return { kind: "gone" };
-      }
-      return { kind: "refused", word: faultWord(answer.reason), retryAfterMs: answer.retryAfterMs, pages, changed, continuing: reading.cursor !== null, duringDiscovery: ctx.provider.reader.isDiscoveryFailure?.(answer) };
+      if (resume && !kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
+      if (resume && !kept) remember(memory.crowded, cal.id, true);
+      else memory.readings.delete(cal.id);
+      return refuse(faultWord(answer.reason), answer.retryAfterMs, {
+        checkpoint: resume ? (kept ? reading : undefined) : null,
+        continuing: reading.cursor !== null, duringDiscovery: ctx.provider.reader.isDiscoveryFailure?.(answer),
+      });
     }
     const page = answer.value;
     const names = namesInPage(page);
@@ -272,16 +324,16 @@ export async function readCalendar(ctx: ReadingContext, cal: StoredCalendar): Pr
     if (cycle === null || names.length > MAX_MULTISTATUS_RESPONSES) {
       memory.readings.delete(cal.id);
       if (await saveProgress(progress, null) === "gone") return { kind: "gone" };
-      return { kind: "refused", word: cycle === null ? "page_link_refused" : "too_large", retryAfterMs: null, pages, changed };
+      return refuse(cycle === null ? "page_link_refused" : "too_large", null);
     }
     reading.mode = page.mode;
     if (!page.unchanged && page.items.length > 0) {
       const done = await applyPage(ctx, applyFor(reading), reading, page);
       if ("reason" in done) {
         memory.readings.delete(cal.id);
-        if (kept && reading.cursor !== null &&
-          await saveProgress(progress, reading, named) === "gone") return { kind: "gone" };
-        return { kind: "refused", word: faultWord(done.reason), retryAfterMs: done.retryAfterMs, pages, changed };
+        return refuse(faultWord(done.reason), done.retryAfterMs, {
+          checkpoint: kept && reading.cursor !== null ? reading : undefined,
+        });
       }
       if (!done.ok) return { kind: done.why };
       reading.changed += done.changed;
@@ -331,10 +383,34 @@ async function forgetToken(ctx: ReadingContext, cal: StoredCalendar): Promise<"g
   return done === "gone" ? "gone" : undefined;
 }
 
+/**
+ * Does this reading's silence about a series' day prove anything? Not where it left out a record it
+ * could not name, nor for a series one of whose records it left out; for any other series, yes.
+ */
+export function provenSeries(reading: Pick<OpenReading, "leftOut" | "leftSeries">, uid: string): boolean {
+  return !reading.leftOut && !(reading.leftSeries ?? []).includes(uid);
+}
+
 /** Bounded recurrence information used only at the end of the reading. */
 function note(reading: OpenReading, page: ChangePage, zones: ZoneSource, removed?: ReadonlySet<string>): void {
   // What was left out may be a day this reading should have shown: from here its silence about a day proves nothing.
-  if (page.left.length > 0) reading.leftOut = true;
+  // A record the reader names as a day of one series spares that series alone; one it names as no day spares none.
+  for (const left of page.left) {
+    if (left.series === null) continue;
+    const series = reading.leftSeries ?? [];
+    if (left.series === undefined || reading.leftOut) {
+      reading.leftOut = true;
+      break;
+    }
+    if (series.includes(left.series)) continue;
+    const cost = JSON.stringify(left.series).length + 1;
+    if (reading.recurrenceChars + cost > MAX_RECURRENCE_CHARS) {
+      reading.leftOut = true;
+      break;
+    }
+    reading.recurrenceChars += cost;
+    reading.leftSeries = [...series, left.series];
+  }
   if (page.expanded !== null) {
     for (const day of page.expanded.seen) {
       const source = day.providerId ?? null;
@@ -461,8 +537,9 @@ async function noteAbsentAnswers(apply: ApplyContext, reading: OpenReading) {
     return { pending, seen: new Set(seen.map(({ providerId }) => providerId)) };
   });
   if (lookup === "gone") return lookup;
+  const unproven = new Set(reading.leftSeries ?? []);
   const missing = lookup.pending.filter(({ id, uid, payload, startsAt, endsAt, updatedAt }) => {
-    if (lookup.seen.has(id)) return false;
+    if (lookup.seen.has(id) || (uid !== null && unproven.has(uid))) return false;
     const write = parseWritePayload(payload);
     if (write?.act.kind !== "calendar_event_answer") return false;
     if (write.act.scope.kind === "record") {
@@ -530,7 +607,9 @@ async function finishReading(
     // A day the window should show and no page did was cancelled: only on a whole reading, and only on one that left nothing out.
     if (whole && reading.window !== null && !reading.noDrop && !reading.leftOut) {
       if (await noteAbsentAnswers(apply, reading) === "gone") return { kind: "gone" };
+      const unproven = new Set(reading.leftSeries ?? []);
       for (const lost of cancelledDays(reading.masters, reading.seen, reading.window, deps.zones)) {
+        if (unproven.has(lost.uid)) continue;
         const series = seriesOf.get(lost.uid);
         if (series !== undefined) works.push({ kind: "excluded", eventId: series.id, times: lost.days, changes: 1 });
       }
@@ -607,6 +686,8 @@ async function finishReading(
       ...(reading.window === null ? {} : { windowStart: dayText(reading.window.start), windowEnd: dayText(reading.window.end - DAY) }),
       // Every reading that ends says so, a reading that changed nothing too: a provider's notice is spaced from it (no device reads it).
       lastReadAt: sql`now()`,
+      // A whole reading by this program's readers needs no other.
+      ...(reading.mode === "whole" && (ctx.word === "google" || ctx.word === "microsoft") ? { readerRevision: READER_REVISION, wholeReadWait: null } : {}),
       ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
     }).where(and(eq(calCalendars.id, cal.id), eq(calCalendars.accountId, ctx.key.accountId), eq(calCalendars.connectionId, ctx.key.id)));
     if (wrote || cleared) changes.push({ kind: "calendar", id: cal.id, op: "update" });
@@ -645,8 +726,9 @@ async function removeAbsentObjects(
   }
   confirmation.delete(calendarId);
   if (missing === 0) return { ok: true, confirming: false, changed: 0 };
-  // An absent exception leaves its series only when the complete Microsoft window also omitted its day.
-  const dayLeaves = apply.unite && apply.shown !== null && !reading.leftOut;
+  // An absent exception leaves its series only when the complete Microsoft window also omitted its day,
+  // and nothing left out of the reading could have been that series' day.
+  const dayLeaves = apply.unite && apply.shown !== null;
   let changed = 0;
   after = null;
   for (;;) {
@@ -654,7 +736,8 @@ async function removeAbsentObjects(
     const batch = await plannedMissingObjects(apply, plan, after);
     if (batch === "gone") return { ok: false, why: "gone" };
     if (batch.length === 0) break;
-    const gone = batch.map(({ providerId, rows }) => objectGone(providerId, rows, { withDays: false, dayLeaves, absence: { startedAt, plan } }));
+    const gone = batch.map(({ providerId, rows, uid }) =>
+      objectGone(providerId, rows, { withDays: false, dayLeaves: dayLeaves && provenSeries(reading, uid), absence: { startedAt, plan } }));
     const done = await written(ctx, apply, gone);
     if (!done.ok) return done;
     changed += done.changed;

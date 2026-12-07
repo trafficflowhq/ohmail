@@ -351,17 +351,23 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
             if (!master.ok && master.status !== 404 && master.status !== 410) return refuse(master.reason, master.retryAfterMs);
             // A series that is gone takes its days with it: Graph reports their removal itself.
             const made = master.ok ? seriesOfRecord(master.json, deps.zones, now) : null;
-            if (typeof made === "string") left.push(leftOut(one.seriesId, made));
+            // A series that cannot be read is no series whose days are compared.
+            if (typeof made === "string") left.push(leftOut(one.seriesId, made, null));
             else if (made !== null) items.push(made.item);
             series = made === null || typeof made === "string" ? null : made.series;
             seriesOf.set(one.seriesId, series);
           }
           if (series === null) continue;
+          if (one.kind === "lost_day") {
+            left.push(leftOut(one.id, "unreadable", series.uid));
+            continue;
+          }
           const day = dayOfSeries(one, series, deps.zones, now);
-          if (day === null) left.push(leftOut(one.id, "unreadable"));
+          if (day === null) left.push(leftOut(one.id, "unreadable", series.uid));
           else {
             seen.push({ ...day.seen, providerId: one.id });
-            if (typeof day.item === "string") left.push(leftOut(one.id, day.item));
+            // The day itself was shown: only what it was changed to is left out, and it hides no day.
+            if (typeof day.item === "string") left.push(leftOut(one.id, day.item, null));
             else if (day.item !== null) items.push(day.item);
           }
         }
