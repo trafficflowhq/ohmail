@@ -419,6 +419,8 @@ impl Words {
 /// same thing for the same notice. No sentence has a place for a name, a subject or an address.
 #[cfg_attr(not(feature = "local-engine"), allow(dead_code))]
 pub struct NoticeWords {
+    pub invitation_title: &'static str,
+    pub invitation_body: &'static str,
     pub ohbox_title: &'static str,
     pub ohbox_one: &'static str,
     pub ohbox_many: &'static str,
@@ -445,6 +447,8 @@ pub struct NoticeWords {
 
 /// English notices.
 pub const EN_NOTICES: NoticeWords = NoticeWords {
+    invitation_title: "Calendar invitation",
+    invitation_body: "You have a new calendar invitation.",
     ohbox_title: "New mail",
     ohbox_one: "One new message for you.",
     ohbox_many: "{count} new messages for you.",
@@ -471,6 +475,8 @@ pub const EN_NOTICES: NoticeWords = NoticeWords {
 
 /// German notices.
 pub const DE_NOTICES: NoticeWords = NoticeWords {
+    invitation_title: "Kalendereinladung",
+    invitation_body: "Du hast eine neue Kalendereinladung.",
     ohbox_title: "Neue Mail",
     ohbox_one: "Eine neue Nachricht für dich.",
     ohbox_many: "{count} neue Nachrichten für dich.",

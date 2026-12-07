@@ -4,6 +4,7 @@ import {
   type CalendarLook,
   type CalendarSample,
   type Clock,
+  type NoticeTaken,
   type EntityReader,
   type NoticeChoices,
   type NoticeDevices,
@@ -22,8 +23,30 @@ import { toldDevicesIn, type ToldDevices, type ToldDevicesStore } from "./told-d
  */
 export interface HostNoticeEmitter extends NoticeEmitter {
   readonly showsMailDetails?: true;
+  readonly invitationReceipts?: InvitationReceipts;
   lockSummary?(key: string, run: () => Promise<void>): Promise<void>;
   takeBack(): void;
+}
+
+/** Minimum interval between submissions for the same pending desktop invitation. */
+export const INVITATION_RETRY_MS = 8_000;
+
+/** The desktop's account-scoped record of invitations it has already handled. */
+export interface InvitationReceipts {
+  handled(
+    scope: string,
+    open: ReadonlySet<string>,
+    nowMs: number,
+    endOf?: CalendarLook["invitationEndMs"],
+  ): ReadonlySet<string>;
+  retryAt(scope: string, event: string): number | undefined;
+  post(
+    scope: string,
+    event: string,
+    nowMs: number,
+    endsAtMs: number | null | undefined,
+    send: () => NoticeTaken | void,
+  ): NoticeTaken | void;
 }
 
 /** What the shell hands the hook. */

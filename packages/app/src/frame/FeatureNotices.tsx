@@ -10,7 +10,7 @@ import type { NoticeStore } from "./notice-store.js";
 
 /** The ground's pending question takes the host's optional stage notice's place. */
 export const StageNoticeOffer = createContext<ReactNode>(null);
-/** The Ohbox yields the offer while the owed review shows it. */
+/** The Ohbox defers the offer until the owed review closes. */
 export const StageNoticeInReview = createContext(false);
 const featureFeed = (name: FeatureName) => `feature:${name}`;
 export const STAGE_NOTICE_FEED = featureFeed("stageCard");

@@ -6110,7 +6110,7 @@ fn notify<R: tauri::Runtime>(
         },
         Err(err) => return Err(format!("this computer would not say whether ohmail may post notifications ({err})")),
     }
-    if matches!(mail, None | Some(crate::notice::Notice::Ohbox { .. })) {
+    if matches!(mail, None | Some(crate::notice::Notice::Ohbox { .. } | crate::notice::Notice::CalendarInvitation)) {
         let count = match mail { Some(crate::notice::Notice::Ohbox { count }) => count, _ => 0 };
         let refused = || crate::alerts::Refused::Superseded.to_string();
         let shell = app.try_state::<Arc<Shell>>().ok_or_else(refused)?;
@@ -6129,7 +6129,7 @@ fn notify<R: tauri::Runtime>(
             let (title, body) = details.as_ref().map_or((title.as_str(), body.as_str()), |(sender, subject)| {
                 (sender.as_str(), subject.as_str())
             });
-            if mail.is_none() {
+            if !matches!(mail, Some(crate::notice::Notice::Ohbox { .. })) {
                 return app.notification().builder().title(title).body(body).show()
                     .map_err(|err| format!("the notification could not be shown ({err})"));
             }

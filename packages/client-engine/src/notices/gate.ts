@@ -80,6 +80,8 @@ export interface CalendarSample {
 export interface CalendarLook {
   /** What a maker reads of an event, and whether it lasts whole days; `null` where it is not held. */
   event(id: string): { readonly noticed: NoticedEvent; readonly allDay: boolean } | null;
+  /** The invitation's last end, or no known end. An unloaded event has no answer. */
+  invitationEndMs?(id: string): number | null | undefined;
   /** When something a letter seems to propose starts, as a moment; `null` where that cannot be said. */
   found(id: string): number | null;
   /** A start on the reader's clock, as a notice drawn now says it. */

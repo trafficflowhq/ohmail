@@ -456,7 +456,10 @@ export async function postOsNotice(
   notice: OsNotice, opening?: NoticeWriter & { letter?: string; details?: { sender: string; subject: string }; summary?: readonly unknown[] },
 ): Promise<void> {
   const shell = internals();
-  if (!shell) return;
+  if (!shell) {
+    if (notice.kind === "cal_invitation") throw new Error("The native notification bridge is unavailable.");
+    return;
+  }
   await shell.invoke(NOTIFY_COMMAND, opening === undefined ? { notice } : { notice, opening });
 }
 
