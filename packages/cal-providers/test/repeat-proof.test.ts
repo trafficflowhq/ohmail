@@ -9,6 +9,7 @@
  * A change that writes a series' text otherwise makes every case's digest differ: the proof is then
  * of another text, and it is made again before the row may stand.
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "./support/bench-proven-repeats.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,7 @@ import { intlZones } from "@ohmail/cal-core";
 import { describe, expect, it } from "vitest";
 import { convertEvent } from "../src/google/convert.js";
 import { bodyOf } from "../src/google/writer.js";
-import { BENCH_CALDAV_PLACE, PROVEN_REPEATS } from "../src/repeat-shapes.js";
+import { PROVEN_REPEATS } from "../src/repeat-shapes.js";
 import { carriesInvitees } from "./support/caldav-test-client.ts";
 import {
   PROOF_CASES,
@@ -73,10 +74,8 @@ describe("the repeat proof, as the bench's server answered it", () => {
   it("proves at the bench's own server exactly the shapes every case of which agreed, and nothing at a place the proof was not run at", () => {
     // The row is the place's the record names, and no other CalDAV server's: iCloud's run is owed, and its record brings its own row.
     expect(bench.place).toBe(BENCH_CALDAV_PLACE);
-    expect([...PROVEN_REPEATS[BENCH_CALDAV_PLACE]!].sort()).toEqual(provenBy(bench));
-    expect(Object.keys(PROVEN_REPEATS).sort()).toEqual(
-      [BENCH_CALDAV_PLACE, "google", "ics", "microsoft"].sort(),
-    );
+    expect([...BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE]].sort()).toEqual(provenBy(bench));
+    expect(Object.keys(PROVEN_REPEATS).sort()).toEqual(["google", "ics", "microsoft"].sort());
     expect([PROVEN_REPEATS.microsoft, PROVEN_REPEATS.ics]).toEqual([[], []]);
   });
 

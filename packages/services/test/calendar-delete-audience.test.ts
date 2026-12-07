@@ -1,7 +1,8 @@
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
 import { beforeAll, expect, it } from "vitest";
 import { accounts, calAttendees, calCalendars, calConnections, calEvents, calSettings, mailboxes } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
-import { BENCH_CALDAV_PLACE, PROVEN_REPEATS, proofPlaceOf } from "@ohmail/cal-providers";
+import { proofPlaceOf } from "@ohmail/cal-providers";
 import type { CalendarEventAct } from "@ohmail/wire";
 import { recordCalendarWrite } from "../src/calendar/writes.js";
 import { dbFor, type ServiceContext } from "../src/context.js";
@@ -9,7 +10,7 @@ import { dbFor, type ServiceContext } from "../src/context.js";
 const organizer = "organizer@example.invalid";
 const guest = "guest@example.invalid";
 const dav = "https://calendar.example.invalid/";
-const proven = { [proofPlaceOf("caldav", dav)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+const proven = { [proofPlaceOf("caldav", dav)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
 const now = new Date("2026-11-15T00:00:00Z");
 const at = String(Date.UTC(2026, 10, 18));
 let db: Awaited<ReturnType<typeof makeTestDb>>;

@@ -5,12 +5,13 @@
  * recorded as the door records it (the store's own parser and payload), so a row the door would
  * refuse today can be planted, and the drain is seen refusing it too. Nothing leaves this machine.
  */
+import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../../packages/cal-providers/test/support/bench-proven-repeats.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { fold, intlZones, vtimezoneFrom, writeComponent } from "@ohmail/cal-core";
 import {
-  BENCH_CALDAV_PLACE, PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, Secret, type CalendarProvider, type CalendarWriter, type ProvenRepeats,
+  PROVEN_REPEATS, makeCalendarProviders, proofPlaceOf, Secret, type CalendarProvider, type CalendarWriter, type ProvenRepeats,
 } from "@ohmail/cal-providers";
 import type { HostResolver } from "@trafficflow/core/net";
 import { calCalendars, calConnections, calEvents, calWrites, changeLog } from "@trafficflow/db";
@@ -133,7 +134,7 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
       clock: { now: () => Date.now() }, zones: ZONES, resolver: NOBODY, policy: { kind: "own-network" }, enabled: new Set(["caldav"]), microsoft: null, writes: true,
     }).get("caldav")!;
     const provider: CalendarProvider = { ...real, writer: wrap(real.writer!) };
-    const proven = o.proven ?? { [proofPlaceOf("caldav", serverUrl)!]: PROVEN_REPEATS[BENCH_CALDAV_PLACE]! };
+    const proven = o.proven ?? { [proofPlaceOf("caldav", serverUrl)!]: BENCH_PROVEN_REPEATS[BENCH_CALDAV_PLACE] };
     const drain = calendarWriteDrain({ clock: { now: () => Date.now() }, zones: ZONES, log: capturedLog().log, proven });
     const withDrain = depsFor(w, providersOf({ caldav: provider }), {
       drainWrites: drain, ...(o.clock && { clock: o.clock }),
@@ -295,22 +296,10 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
     });
     const { accountId } = b.t;
     const db = dbFor(w.db, accountId);
-    const [connection] = await w.db.select({ serverUrl: calConnections.serverUrl }).from(calConnections)
-      .where(eq(calConnections.accountId, accountId));
     const [series] = await b.rows("shared.ics");
     const newest = async () => (await w.db.select({ seq: changeLog.seq }).from(changeLog)
       .where(eq(changeLog.accountId, accountId)).orderBy(sql`${changeLog.seq} desc`).limit(1))[0]!.seq;
-    const built = async (ids: string[]) => {
-      // Scope proofs are keyed by provider origin. Use the proven CalDAV fixture's origin for feed materialization.
-      const saved = (serverUrl: string | null) => w.db.update(calConnections).set({ serverUrl })
-        .where(eq(calConnections.accountId, accountId));
-      await saved(BENCH_CALDAV_PLACE.replace("caldav:", "http://"));
-      try {
-        return (await CALENDAR_BUILDERS.calendar_event(db, accountId, ids)).get(series!.id);
-      } finally {
-        await saved(connection!.serverUrl);
-      }
-    };
+    const built = async (ids: string[]) => (await CALENDAR_BUILDERS.calendar_event(db, accountId, ids)).get(series!.id);
     const cached = await built([series!.id]);
     expect(cached).not.toHaveProperty("deleteMembers");
     expect(cached).not.toHaveProperty("deleteScopes");

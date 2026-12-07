@@ -77,8 +77,6 @@ export function proofPlaceOf(provider: ProviderWord, serverUrl: string | null): 
 /** The repeats proven at each place a proof was run. */
 export type ProvenRepeats = Readonly<Record<ProofPlace, readonly RepeatShape[]>>;
 
-/** The bench's own CalDAV server, where its proof was run (`test/support/fixtures/bench/repeat-proof.json` names it). */
-export const BENCH_CALDAV_PLACE: ProofPlace = "caldav:127.0.0.1:8821";
 /** iCloud keeps the standard CalDAV recurrence forms used by its delete writer. */
 export const ICLOUD_CALDAV_PLACE: ProofPlace = "caldav:caldav.icloud.com";
 
@@ -87,60 +85,33 @@ export const ICLOUD_CALDAV_PLACE: ProofPlace = "caldav:caldav.icloud.com";
  * read back by the server's own expansion, compared day by day with the core's). A place no row
  * names is proven nothing.
  *
- * - The bench's CalDAV server: every shape, each as a clock time in a zone and as whole days
- *   (`test/support/fixtures/bench/repeat-proof.json`, 144 cases). That server places a clock time its
- *   zone skips elsewhere than the core does, so a series that meets one is no shape at all
- *   (`repeatShapeAt`). It is that server's row and no other's: iCloud's run of the same file is owed,
- *   and until its record is committed no series is written there.
  * - Google: empty until the proof is run at the test account (`google-repeat-proof.live.ts`).
  * - Microsoft: built and not proven; its row waits for a trial at Microsoft itself.
  */
 export const PROVEN_REPEATS: ProvenRepeats = {
   google: [],
-  [BENCH_CALDAV_PLACE]: [
-    "daily/count",
-    "daily/never",
-    "daily/until",
-    "every_n_days/count",
-    "every_n_days/never",
-    "every_n_days/until",
-    "monthly_by_date/count",
-    "monthly_by_date/never",
-    "monthly_by_date/until",
-    "monthly_last_weekday/count",
-    "monthly_last_weekday/never",
-    "monthly_last_weekday/until",
-    "monthly_late_date/count",
-    "monthly_late_date/never",
-    "monthly_late_date/until",
-    "monthly_nth_weekday/count",
-    "monthly_nth_weekday/never",
-    "monthly_nth_weekday/until",
-    "weekdays/count",
-    "weekdays/never",
-    "weekdays/until",
-    "weekly/count",
-    "weekly/never",
-    "weekly/until",
-    "weeks_on_days/count",
-    "weeks_on_days/never",
-    "weeks_on_days/until",
-    "yearly_by_date/count",
-    "yearly_by_date/never",
-    "yearly_by_date/until",
-    "yearly_by_weekday/count",
-    "yearly_by_weekday/never",
-    "yearly_by_weekday/until",
-  ],
   microsoft: [],
   ics: [],
 };
 
 const DRAFT_ENDS = ["count", "never", "until"] as const satisfies readonly RepeatEnd[];
-const editorShapes: readonly DraftRepeatShape[] = [
-  ...PROVEN_REPEATS[BENCH_CALDAV_PLACE]!,
-  ...DRAFT_ENDS.map((end) => `yearly_leap_date/${end}` as const),
-];
+const editorBases = [
+  "daily",
+  "every_n_days",
+  "monthly_by_date",
+  "monthly_last_weekday",
+  "monthly_late_date",
+  "monthly_nth_weekday",
+  "weekdays",
+  "weekly",
+  "weeks_on_days",
+  "yearly_by_date",
+  "yearly_by_weekday",
+  "yearly_leap_date",
+] as const;
+const editorShapes: readonly DraftRepeatShape[] = editorBases.flatMap((base) =>
+  DRAFT_ENDS.map((end) => `${base}/${end}` as const),
+);
 const graphShapes = editorShapes.filter(
   (shape) => !shape.startsWith("monthly_late_date/") && !shape.startsWith("yearly_leap_date/"),
 );
