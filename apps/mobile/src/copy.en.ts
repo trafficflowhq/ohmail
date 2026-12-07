@@ -2542,6 +2542,7 @@ const TABLE = {
   toastResurfaceCleared: "Resurface cancelled",
   toastResurfaceNow: "Back at the top",
   toastResurfaceDone: "Done — filed under Earlier",
+  toastResurfaceDoneTop: "Done — at the top of Earlier",
   /* SEND + DONE’s one sentence: the send happened AND the source was filed. */
   toastSentAndDone: "Sent · marked done",
   toastMoved: (place: string) => `Moved to ${place}.`,

@@ -235,6 +235,16 @@ export function pileSubjectIds(
 }
 
 /**
+ * WHAT DONE ON A RESURFACED ROW RELEASES, on every device: its pinned members, a booked one beside a pin
+ * included, and never an ordinary letter waiting unread beside them, which stays as it was. The web's and
+ * the desktop's row (`row-verbs.ts#doneRow`) and the phone's row read this one answer, so a conversation
+ * lands in the same section wherever Done was pressed.
+ */
+export function rowDoneIds(row: Pick<OhboxRow, "resurfaced">): string[] {
+  return (row.resurfaced?.pinned ?? []).map((m) => m.id);
+}
+
+/**
  * What Done on `messageId` releases. A member of a Resurfaced row: every member carrying a pin, our own
  * reply included, the pressed id first, when the pressed one carries one. A booked message: its Resurface
  * row, the pressed id first. Otherwise: itself.

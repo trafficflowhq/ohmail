@@ -194,4 +194,47 @@ describe("read order reaches the client on every route (real Postgres)", () => {
     const [afterUnread] = await db.select().from(messageStates).where(eq(messageStates.id, st2!.id));
     expect(afterUnread!.state).toBe("resurfaced");
   });
+
+  it("DONE ON A RESURFACED ROW PLACES IT: open_read_at at the read's instant, carried by the delta", async () => {
+    // A letter that came back and is released with Done goes to the top of Earlier (2026-12-07):
+    // the read that spends the pin stamps the place in the same transaction, so every device that
+    // syncs draws it first. A row that never came back is read without a place.
+    const before = await syncService.getChanges(ctx(), { since: "0", limit: 1000 });
+    const pinned = await freshMessage("done-top");
+    const plain = await freshMessage("done-plain");
+    await db.insert(messageStates).values({ accountId: ACCOUNT, messageId: pinned, state: "resurfaced" });
+    await messageService.markSeen(ctx(LATER), { ids: [pinned, plain], unread: false });
+
+    const [p] = await db.select({ openReadAt: messages.openReadAt }).from(messages).where(eq(messages.id, pinned));
+    const [q] = await db.select({ openReadAt: messages.openReadAt }).from(messages).where(eq(messages.id, plain));
+    expect(p!.openReadAt?.getTime()).toBe(LATER.getTime());
+    expect(q!.openReadAt ?? null, "a read of a row that never came back places nothing").toBeNull();
+
+    const page = await syncService.getChanges(ctx(), { since: before.cursor, limit: 1000 });
+    const rows = [...page.changes.creates, ...page.changes.updates]
+      .filter((c) => c.type === "message" && c.id === pinned)
+      .map((c) => c.entity as MessageDTO & { openReadAt?: string | null });
+    expect(rows[rows.length - 1]!.openReadAt).toBe(LATER.toISOString());
+  });
+
+  it("TWO DONE PRESSES IN ONE MILLISECOND KEEP THEIR ORDER: the batch, then the single PATCH, each above the last", async () => {
+    // The server's clock does not move between the presses. The later Done must still be the higher
+    // place, read inside its own transaction, or a second device files it under the first by arrival.
+    const AT = new Date("2026-08-07T12:30:00.000Z");
+    const newer = await freshMessage("done-same-ms-newer");
+    const older = await freshMessage("done-same-ms-older");
+    await db.update(messages).set({ date: new Date("2026-08-01T08:00:00.000Z") }).where(eq(messages.id, older));
+    await db.insert(messageStates).values([
+      { accountId: ACCOUNT, messageId: newer, state: "resurfaced" },
+      { accountId: ACCOUNT, messageId: older, state: "resurfaced" },
+    ]);
+    await messageService.markSeen(ctx(AT), { ids: [newer], unread: false });
+    await messageService.patch(ctx(AT), older, { unread: false });
+    const placeOf = async (id: string) =>
+      (await db.select({ openReadAt: messages.openReadAt }).from(messages).where(eq(messages.id, id)))[0]!.openReadAt!.getTime();
+    const first = await placeOf(newer);
+    const second = await placeOf(older);
+    expect(first).toBeGreaterThanOrEqual(AT.getTime());
+    expect(second, "the second Done tied the first: Earlier would put it under by arrival").toBeGreaterThan(first);
+  });
 });

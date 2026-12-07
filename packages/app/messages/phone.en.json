@@ -642,6 +642,7 @@
     "toastResurface": "Resurfaces {0}",
     "toastResurfaceCleared": "Resurface cancelled",
     "toastResurfaceDone": "Done — filed under Earlier",
+    "toastResurfaceDoneTop": "Done — at the top of Earlier",
     "toastResurfaceNow": "Back at the top",
     "toastRoutingUndone": "The mail is back where it was, and no rule was made.",
     "toastRuledFuture": "{0} — future mail from {1} files there too. Mail already here stays where it is.",

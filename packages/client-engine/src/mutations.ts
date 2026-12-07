@@ -860,6 +860,11 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
       // cleared by every unread, so the overlay and the answer that replaces it agree. The instant is floored above the
       // newest open read in the mirror: a device clock behind the API cannot drop the row under an earlier one for a drain.
       const paintedAt = m.openRead && !m.unread ? openReadFloor(reader, ctx.now()) : null;
+      /* DONE PLACES THE LETTER: a spent pin takes the read's instant as its place, the server's
+         `spendResurface` in the same transaction, so a resurfaced letter released with Done stands
+         at the top of Earlier from the press's first frame. Floored like the open read. */
+      let doneAt: string | null = null;
+      const placeOfDone = (): string => (doneAt ??= paintedAt ?? openReadFloor(reader, ctx.now()));
       const effects: MutationEffect[] = [];
       for (const id of m.messageIds) {
         const msg = reader.get<EngineMessage>("message", id);
@@ -881,6 +886,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           entity: {
             ...msg, unread: m.unread, lastReadAt: m.unread ? null : iso,
             openReadAt: m.unread ? null
+              : spent ? placeOfDone()
               : restored ?? (paintedAt !== null && msg.unread && !parkedOrPinned(msg) ? paintedAt : (msg.openReadAt ?? null)),
             ...(spent ? { triage: spent } : {}), updatedAt: iso,
           },

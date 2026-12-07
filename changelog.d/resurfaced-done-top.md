@@ -1,0 +1,3 @@
+### Done on a resurfaced letter puts it at the top of Earlier
+
+A letter that came back to the Ohbox and is marked Done now stands first under Earlier, placed by the moment you dealt with it instead of the day it first arrived. The note after the press says so ("Done — at the top of Earlier"), and Undo puts the letter back under Resurfaced. The place is kept on the server, so the web, desktop and phone apps show the same order after they sync. On a conversation, Done releases the letters that came back and leaves a letter still waiting unread beside them as it was, the same on every device. Done on a scheduled return that has not come back yet still files the letter at its arrival day.

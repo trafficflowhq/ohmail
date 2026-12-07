@@ -290,6 +290,10 @@ describe("the horizons are toggles; the chooser writes real instants", () => {
     expect(await live.actions.resurfaceNow("m1")).toBe(true);
     const last = wire(fake, "POST", "/messages/m1/triage").map((r) => (JSON.parse(r.body) as { state: string }).state);
     expect(last[last.length - 1]).toBe("resurfaced");
+
+    // DONE on the resurfaced letter: one deliberate read, and it stands at the top of Earlier.
+    expect(await live.actions.resurfaceDone("m1")).toBe(true);
+    expect(live.toasts[live.toasts.length - 1]).toBe(Copy.toastResurfaceDoneTop);
     live.store.close();
     fake.server.close();
   });
