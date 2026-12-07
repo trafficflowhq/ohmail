@@ -189,6 +189,8 @@ export interface DayAnswer {
   readonly refusal: CalendarWriteFault | null;
   readonly refusedWriteId: string | null;
   readonly replyUnconfirmed?: true;
+  /** What a refused answer asked for: a day that holds it since needs no word of the refusal. */
+  readonly asked?: CalendarEventRecord["myAnswer"];
 }
 
 /** An answer of one day, named on the series' own record (the day has no record of its own). */
@@ -211,6 +213,8 @@ function isRecordAnswer(record: CalendarEventRecord, act: CalendarEventAct | nul
 /** An event as a view draws it: the record with every waiting write laid over, where it waits, and why one was refused. */
 export interface EventWithWrites {
   readonly record: CalendarEventRecord;
+  /** The stored answer of an occurrence before waiting replies are applied. */
+  readonly providerAnswer?: CalendarEventRecord["myAnswer"];
   readonly waiting: "device" | "provider" | null;
   /** The last refusal: the provider's (on the record's marks) or our server's (of an act from this device). */
   readonly refusal: CalendarWriteFault | CalendarReason | null;
@@ -294,6 +298,7 @@ export function eventsWithWrites(
         refusal: waiting ? null : w.reason,
         refusedWriteId: waiting ? null : w.id,
         ...(waiting && w.replyUnconfirmed && { replyUnconfirmed: true }),
+        ...(!waiting && { asked: act.answer }),
       });
     }
     for (const { act: done } of device) {
@@ -306,8 +311,10 @@ export function eventsWithWrites(
       (w.reason !== "answer_unconfirmed" || w === answer));
     const removals = hidden.get(record.id);
     const occurrenceEdits = edits.get(record.id);
+    const stored = original.get(record.id);
     return {
       record,
+      ...(stored?.recurrenceId && { providerAnswer: stored.myAnswer }),
       ...(removals && { removals }),
       ...(occurrenceEdits && { occurrenceEdits }),
       ...(days.size > 0 && { answers: [...days.values()] }),

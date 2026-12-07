@@ -43,7 +43,19 @@ import {
   type Wall,
   type ZoneSource,
 } from "@ohmail/cal-core";
-import { addressOf, callLinkOf, filled, instantOfRfc3339, isRecord, leftOut, MAX_PROVIDER_ID_CHARS, pathSegment, reminderOf, type Json, type Left } from "../json-answers.js";
+import {
+  addressOf,
+  callLinkOf,
+  filled,
+  instantOfRfc3339,
+  isRecord,
+  leftOut,
+  MAX_PROVIDER_ID_CHARS,
+  pathSegment,
+  reminderOf,
+  type Json,
+  type Left,
+} from "../json-answers.js";
 import type { ChangeItem, LeftReason } from "../port.js";
 import { incompleteAudience } from "../write-compare.js";
 
@@ -51,13 +63,23 @@ type Upsert = Extract<ChangeItem, { kind: "upsert" }>;
 
 /* ── the repeat ─────────────────────────────────────────────────────────────────────────────────── */
 
-const WEEKDAYS: Readonly<Record<string, string>> = { monday: "MO", tuesday: "TU", wednesday: "WE", thursday: "TH", friday: "FR", saturday: "SA", sunday: "SU" };
+const WEEKDAYS: Readonly<Record<string, string>> = {
+  monday: "MO",
+  tuesday: "TU",
+  wednesday: "WE",
+  thursday: "TH",
+  friday: "FR",
+  saturday: "SA",
+  sunday: "SU",
+};
 /** "On which instance of the allowed days ... counted from the first instance in the month." */
 const PLACES: Readonly<Record<string, number>> = { first: 1, second: 2, third: 3, fourth: 4, last: -1 };
 const MAX_RULE_NUMBER = 1_000_000;
 
-const wholeIn = (v: unknown, min: number, max: number): number | null => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
-const wordOf = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null => (typeof v === "string" && Object.hasOwn(table, v) ? table[v]! : null);
+const wholeIn = (v: unknown, min: number, max: number): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
+const wordOf = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
+  typeof v === "string" && Object.hasOwn(table, v) ? table[v]! : null;
 
 function dateOf(v: unknown): PlainDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v === "string" && v.length === 10 ? v : "");
@@ -166,7 +188,8 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
 /** Microsoft's two names for the clock that is no zone's. */
 const UTC_NAMES: ReadonlySet<string> = new Set(["UTC", "tzone://Microsoft/Utc"]);
 /** Windows' name for a zone as the name every calendar knows it by; any other name as it stands. */
-const zoneNameOf = (name: string): string => (Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name);
+const zoneNameOf = (name: string): string =>
+  Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name;
 
 const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?$/;
 /** A date, a clock time and seven digits of a second's fraction. */
@@ -183,14 +206,24 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
   if (!isRecord(v) || typeof v.dateTime !== "string" || v.dateTime.length > GRAPH_TIME_MAX_CHARS) return null;
   const m = GRAPH_TIME.exec(v.dateTime);
   if (m === null) return null;
-  const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Number(m[6]) };
+  const wall = {
+    year: Number(m[1]),
+    month: Number(m[2]),
+    day: Number(m[3]),
+    hour: Number(m[4]),
+    minute: Number(m[5]),
+    second: Number(m[6]),
+  };
   if (!isValidWall(wall)) return null;
   const zone = filled(v.timeZone) ?? "UTC";
   return zone.length > MAX_ZONE_NAME_CHARS ? "zone_name_too_long" : { wall, zone };
 }
 
 /** The moment a written time names, or `null` where its zone is one nobody knows. */
-const momentOf = (w: Written, zones: ZoneSource): number | null => (UTC_NAMES.has(w.zone) ? wallSeconds(w.wall) * MS_PER_SECOND : resolveWall(w.wall, zoneNameOf(w.zone), zones));
+const momentOf = (w: Written, zones: ZoneSource): number | null =>
+  UTC_NAMES.has(w.zone)
+    ? wallSeconds(w.wall) * MS_PER_SECOND
+    : resolveWall(w.wall, zoneNameOf(w.zone), zones);
 
 const isMidnight = (w: Wall): boolean => w.hour === 0 && w.minute === 0 && w.second === 0;
 
@@ -199,14 +232,20 @@ const isMidnight = (w: Wall): boolean => w.hour === 0 && w.minute === 0 && w.sec
  * not (Outlook's own "custom" zone, a name no platform has) the moment stands, which is right for one
  * event and no ground for a rule.
  */
-function onClock(ms: number, zoneName: string | undefined, zones: ZoneSource): { readonly time: EventTime; readonly known: boolean } {
+function onClock(
+  ms: number,
+  zoneName: string | undefined,
+  zones: ZoneSource,
+): { readonly time: EventTime; readonly known: boolean } {
   if (zoneName === undefined) return { time: instant(ms), known: false };
   if (UTC_NAMES.has(zoneName)) return { time: instant(ms), known: true };
   const zone = zoneNameOf(zoneName);
   const wall = wallIn(ms, zone, zones);
   if (wall === null) return { time: instant(ms), known: false };
   // A clock time its zone shows twice stays the moment it is.
-  return resolveWall(wall, zone, zones) === ms ? { time: zoned(wall, zone), known: true } : { time: instant(ms), known: false };
+  return resolveWall(wall, zone, zones) === ms
+    ? { time: zoned(wall, zone), known: true }
+    : { time: instant(ms), known: false };
 }
 
 /**
@@ -217,7 +256,10 @@ function onClock(ms: number, zoneName: string | undefined, zones: ZoneSource): {
 function dayOnClock(w: Written, zoneName: string | undefined, zones: ZoneSource): PlainDate | null {
   if (isMidnight(w.wall)) return plainDate(w.wall.year, w.wall.month, w.wall.day);
   const ms = momentOf(w, zones);
-  const own = ms === null || zoneName === undefined || UTC_NAMES.has(zoneName) ? null : wallIn(ms, zoneNameOf(zoneName), zones);
+  const own =
+    ms === null || zoneName === undefined || UTC_NAMES.has(zoneName)
+      ? null
+      : wallIn(ms, zoneNameOf(zoneName), zones);
   return own !== null && isMidnight(own) ? plainDate(own.year, own.month, own.day) : null;
 }
 
@@ -231,18 +273,37 @@ interface Times {
 /** A record's start and end in the calendar's kinds of time. `clock` names the series' own zone where the record is a series. */
 function timesOf(raw: Json, zones: ZoneSource, clock?: string): Times | LeftReason {
   const [startZone, endZone] = [clock ?? filled(raw.originalStartTimeZone), filled(raw.originalEndTimeZone)];
-  if ((startZone?.length ?? 0) > MAX_ZONE_NAME_CHARS || (endZone?.length ?? 0) > MAX_ZONE_NAME_CHARS) return "zone_name_too_long";
-  const [from, to] = [writtenOf(raw.start), raw.end === undefined || raw.end === null ? undefined : writtenOf(raw.end)];
+  if ((startZone?.length ?? 0) > MAX_ZONE_NAME_CHARS || (endZone?.length ?? 0) > MAX_ZONE_NAME_CHARS)
+    return "zone_name_too_long";
+  const [from, to] = [
+    writtenOf(raw.start),
+    raw.end === undefined || raw.end === null ? undefined : writtenOf(raw.end),
+  ];
   if (from === "zone_name_too_long" || to === "zone_name_too_long") return "zone_name_too_long";
   if (from === null || to === null) return "unreadable";
   if (raw.isAllDay === true) {
-    const [first, after] = [dayOnClock(from, startZone, zones), to === undefined ? undefined : dayOnClock(to, endZone ?? startZone, zones)];
-    return first === null || after === null ? "unreadable" : { start: first, end: after ?? null, known: true };
+    const [first, after] = [
+      dayOnClock(from, startZone, zones),
+      to === undefined ? undefined : dayOnClock(to, endZone ?? startZone, zones),
+    ];
+    return first === null || after === null
+      ? "unreadable"
+      : { start: first, end: after ?? null, known: true };
   }
   const [startMs, endMs] = [momentOf(from, zones), to === undefined ? undefined : momentOf(to, zones)];
   if (startMs === null || endMs === null) return "unreadable";
   const start = onClock(startMs, startZone, zones);
-  return { start: start.time, end: endMs === undefined ? null : onClock(endMs, endZone ?? startZone, zones).time, known: start.known };
+  return {
+    start: start.time,
+    end: endMs === undefined ? null : onClock(endMs, endZone ?? startZone, zones).time,
+    known: start.known,
+  };
+}
+
+/** The moment a record starts at, or `null`. */
+function startMomentOf(raw: Json, zones: ZoneSource): number | null {
+  const from = writtenOf(raw.start);
+  return from === null || typeof from === "string" ? null : momentOf(from, zones);
 }
 
 /** The exact instants Graph used for inclusion in a calendar view. */
@@ -265,15 +326,24 @@ function personOf(v: unknown): NewPerson | null {
   return name === undefined || name.length > MAX_PARAM_VALUE_CHARS ? { email } : { email, name };
 }
 
-const ANSWERS: Readonly<Record<string, PartStat>> = { accepted: "ACCEPTED", declined: "DECLINED", tentativelyAccepted: "TENTATIVE", organizer: "ACCEPTED" };
-const ROLES: Readonly<Record<string, string>> = { required: "REQ-PARTICIPANT", optional: "OPT-PARTICIPANT", resource: "NON-PARTICIPANT" };
+const ANSWERS: Readonly<Record<string, PartStat>> = {
+  accepted: "ACCEPTED",
+  declined: "DECLINED",
+  tentativelyAccepted: "TENTATIVE",
+  organizer: "ACCEPTED",
+};
+const ROLES: Readonly<Record<string, string>> = {
+  required: "REQ-PARTICIPANT",
+  optional: "OPT-PARTICIPANT",
+  resource: "NON-PARTICIPANT",
+};
 
 /** The event copy's attendee status, separate from the organizer's attendee list. */
 export function selfResponseOf(raw: Json): PartStat | undefined {
   if (raw.isOrganizer !== false || !isRecord(raw.responseStatus)) return undefined;
   const { response } = raw.responseStatus;
   if (response === "notResponded" || response === "none") return "NEEDS-ACTION";
-  return response === "organizer" ? undefined : wordOf(ANSWERS, response) ?? undefined;
+  return response === "organizer" ? undefined : (wordOf(ANSWERS, response) ?? undefined);
 }
 
 function inviteesOf(v: unknown): NonNullable<NewEvent["attendees"]> {
@@ -284,18 +354,30 @@ function inviteesOf(v: unknown): NonNullable<NewEvent["attendees"]> {
     if (person === null) continue;
     const answer = isRecord(one.status) ? wordOf(ANSWERS, one.status.response) : null;
     out.push({
-      ...person, role: wordOf(ROLES, one.type) ?? "REQ-PARTICIPANT",
+      ...person,
+      role: wordOf(ROLES, one.type) ?? "REQ-PARTICIPANT",
       // A room or another resource Outlook books is no person: its line says so (CUTYPE).
-      ...(one.type === "resource" && { kind: "RESOURCE" }), ...(answer === null ? {} : { partstat: answer }),
+      ...(one.type === "resource" && { kind: "RESOURCE" }),
+      ...(answer === null ? {} : { partstat: answer }),
     });
   }
   return out;
 }
 
 /** "The possible values are: normal, personal, private, and confidential." What its owner marked personal is not shown as public. */
-const CLASS: Readonly<Record<string, string>> = { personal: "PRIVATE", private: "PRIVATE", confidential: "CONFIDENTIAL" };
+const CLASS: Readonly<Record<string, string>> = {
+  personal: "PRIVATE",
+  private: "PRIVATE",
+  confidential: "CONFIDENTIAL",
+};
 /** "free, tentative, busy, oof, workingElsewhere, unknown": only free leaves the time open. */
-const SHOWN_AS: Readonly<Record<string, NonNullable<NewEvent["transparency"]>>> = { free: "TRANSPARENT", tentative: "OPAQUE", busy: "OPAQUE", oof: "OPAQUE", workingElsewhere: "OPAQUE" };
+const SHOWN_AS: Readonly<Record<string, NonNullable<NewEvent["transparency"]>>> = {
+  free: "TRANSPARENT",
+  tentative: "OPAQUE",
+  busy: "OPAQUE",
+  oof: "OPAQUE",
+  workingElsewhere: "OPAQUE",
+};
 
 /* ── one record ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -325,10 +407,17 @@ function idOf(raw: Json): string | Left {
 function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | LeftReason {
   const body = isRecord(raw.body) ? raw.body : null;
   // A body in markup is read as Microsoft's own plain preview of it: nothing here takes markup apart.
-  const description = (body !== null && body.contentType === "text" ? filled(body.content) : undefined) ?? filled(raw.bodyPreview);
-  const [summary, location] = [filled(raw.subject), isRecord(raw.location) ? filled(raw.location.displayName) : undefined];
-  for (const value of [summary, description, location]) if (value !== undefined && value.length > MAX_LINE_CHARS) return "line_too_long";
-  const changed = typeof raw.lastModifiedDateTime === "string" ? instantOfRfc3339(raw.lastModifiedDateTime) : null;
+  const description =
+    (body !== null && body.contentType === "text" ? filled(body.content) : undefined) ??
+    filled(raw.bodyPreview);
+  const [summary, location] = [
+    filled(raw.subject),
+    isRecord(raw.location) ? filled(raw.location.displayName) : undefined,
+  ];
+  for (const value of [summary, description, location])
+    if (value !== undefined && value.length > MAX_LINE_CHARS) return "line_too_long";
+  const changed =
+    typeof raw.lastModifiedDateTime === "string" ? instantOfRfc3339(raw.lastModifiedDateTime) : null;
   const created = typeof raw.createdDateTime === "string" ? instantOfRfc3339(raw.createdDateTime) : null;
   const shownAs = wordOf(SHOWN_AS, raw.showAs);
   const organizer = personOf(raw.organizer);
@@ -358,22 +447,46 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
   const version = filled(raw["@odata.etag"]) ?? filled(raw.changeKey) ?? "";
   // Outlook keeps one reminder, on or off, as minutes before the start.
   const reminder = raw.isReminderOn === true ? reminderOf(raw.reminderMinutesBeforeStart) : null;
-  const event = eventOf({ ...made, properties: [...made.properties, ...more], components: reminder === null ? [] : [reminder] });
+  const event = eventOf({
+    ...made,
+    properties: [...made.properties, ...more],
+    components: reminder === null ? [] : [reminder],
+  });
   const selfResponse = selfResponseOf(raw);
   return {
-    kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null,
+    kind: "upsert",
+    id,
+    version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version,
+    event,
+    text: null,
     ...(selfResponse !== undefined && { selfResponse }),
     // A normal Graph read cannot prove that no legacy extended properties exist.
-    ...(Array.isArray(raw.singleValueExtendedProperties) && Array.isArray(raw.multiValueExtendedProperties) && portableMicrosoft(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }),
+    ...(Array.isArray(raw.singleValueExtendedProperties) &&
+      Array.isArray(raw.multiValueExtendedProperties) &&
+      portableMicrosoft(raw) && { portableCopy: true as const }),
+    ...(incompleteAudience(raw, event) && { audienceIncomplete: true }),
   };
 }
 
 /** One record of a calendar view. A day of a series is not an event yet: it is put with its series first. */
 export type ViewRecord =
   | { readonly kind: "item"; readonly item: ChangeItem }
-  | { readonly kind: "day"; readonly id: string; readonly seriesId: string; readonly seriesSegment: string; readonly originalStartMs: number; readonly changed: boolean; readonly raw: Json }
+  | {
+      readonly kind: "day";
+      readonly id: string;
+      readonly seriesId: string;
+      readonly seriesSegment: string;
+      readonly originalStartMs: number;
+      readonly changed: boolean;
+      readonly raw: Json;
+    }
   /** A day that names its series but not which of its days it is: left out, as a day of that series. */
-  | { readonly kind: "lost_day"; readonly id: string; readonly seriesId: string; readonly seriesSegment: string }
+  | {
+      readonly kind: "lost_day";
+      readonly id: string;
+      readonly seriesId: string;
+      readonly seriesSegment: string;
+    }
   | { readonly kind: "left"; readonly left: Left };
 
 export function recordOf(raw: unknown, zones: ZoneSource, nowMs: number): ViewRecord {
@@ -385,12 +498,26 @@ export function recordOf(raw: unknown, zones: ZoneSource, nowMs: number): ViewRe
   if (raw["@removed"] !== undefined) return { kind: "item", item: { kind: "gone", id } };
   if (raw.type === "occurrence" || raw.type === "exception") {
     const seriesId = filled(raw.seriesMasterId);
-    const seriesSegment = seriesId === undefined || seriesId.length > MAX_PROVIDER_ID_CHARS ? null : pathSegment(seriesId);
-    // "originalStart ... always in UTC": which day of its series this is.
-    const originalStartMs = typeof raw.originalStart === "string" ? instantOfRfc3339(raw.originalStart) : null;
+    const seriesSegment =
+      seriesId === undefined || seriesId.length > MAX_PROVIDER_ID_CHARS ? null : pathSegment(seriesId);
+    // A regular occurrence still starts on its original day when Graph omits originalStart.
+    const originalStartMs =
+      typeof raw.originalStart === "string"
+        ? instantOfRfc3339(raw.originalStart)
+        : raw.type === "occurrence"
+          ? startMomentOf(raw, zones)
+          : null;
     if (seriesId === undefined || seriesSegment === null) return left("unreadable");
     if (originalStartMs === null) return { kind: "lost_day", id, seriesId, seriesSegment };
-    return { kind: "day", id, seriesId, seriesSegment, originalStartMs, changed: raw.type === "exception", raw };
+    return {
+      kind: "day",
+      id,
+      seriesId,
+      seriesSegment,
+      originalStartMs,
+      changed: raw.type === "exception",
+      raw,
+    };
   }
   // A series or a single event left out is no day of a series that is read: it hides none of their days.
   const noDay = (reason: LeftReason): ViewRecord => ({ kind: "left", left: leftOut(id, reason, null) });
@@ -417,7 +544,11 @@ function uidOf(raw: Json): string | null {
  * A series as Microsoft keeps it on its master: the event with its rule, and the clock its days are
  * told on. A series whose rule cannot be said exactly, or whose clock nobody can read, is not made.
  */
-export function seriesOfRecord(raw: Json, zones: ZoneSource, nowMs: number): { readonly item: Upsert; readonly series: SeriesClock } | LeftReason {
+export function seriesOfRecord(
+  raw: Json,
+  zones: ZoneSource,
+  nowMs: number,
+): { readonly item: Upsert; readonly series: SeriesClock } | LeftReason {
   const id = idOf(raw);
   if (typeof id !== "string" || raw.type !== "seriesMaster") return "unreadable";
   const uid = uidOf(raw);
@@ -435,7 +566,12 @@ export function seriesOfRecord(raw: Json, zones: ZoneSource, nowMs: number): { r
   if (typeof item === "string") return item;
   const { start } = times;
   // A series of whole days still has a clock: Microsoft may tell a day of it by that clock's midnight.
-  const zone = start.kind === "zoned" ? start.tzid : start.kind === "date" && clock !== undefined && !UTC_NAMES.has(clock) ? zoneNameOf(clock) : null;
+  const zone =
+    start.kind === "zoned"
+      ? start.tzid
+      : start.kind === "date" && clock !== undefined && !UTC_NAMES.has(clock)
+        ? zoneNameOf(clock)
+        : null;
   return { item, series: { uid, wholeDays: start.kind === "date", zone } };
 }
 
@@ -444,14 +580,16 @@ function seriesRule(value: RRule, start: EventTime, zones: ZoneSource): RRule {
   const rule = normalizeRepeatPosition(value);
   const last = rule.until;
   if (last?.kind !== "date" || (start.kind !== "zoned" && start.kind !== "instant")) return rule;
-  const first = start.kind === "zoned" ? start.wall : wallFromSeconds(Math.floor(start.epochMs / MS_PER_SECOND));
+  const first =
+    start.kind === "zoned" ? start.wall : wallFromSeconds(Math.floor(start.epochMs / MS_PER_SECOND));
   const { year, month, day } = last;
   const wall = { ...first, year, month, day };
   // When the clock skips the usual start, keep the whole last day within the rule.
-  const epochMs = start.kind === "zoned"
-    ? wallInstants(wall, start.tzid, zones)[0] ??
-      wallInstants({ year, month, day, hour: 23, minute: 59, second: 59 }, start.tzid, zones).at(-1)
-    : wallSeconds(wall) * MS_PER_SECOND;
+  const epochMs =
+    start.kind === "zoned"
+      ? (wallInstants(wall, start.tzid, zones)[0] ??
+        wallInstants({ year, month, day, hour: 23, minute: 59, second: 59 }, start.tzid, zones).at(-1))
+      : wallSeconds(wall) * MS_PER_SECOND;
   return epochMs === undefined ? rule : { ...rule, until: instant(epochMs) };
 }
 
@@ -475,11 +613,20 @@ export function dayOfSeries(
   series: SeriesClock,
   zones: ZoneSource,
   nowMs: number,
-): { readonly seen: { readonly uid: string; readonly originalStart: EventTime }; readonly item: Upsert | LeftReason | null } | null {
+): {
+  readonly seen: { readonly uid: string; readonly originalStart: EventTime };
+  readonly item: Upsert | LeftReason | null;
+} | null {
   const originalStart = onSeriesClock(day.originalStartMs, series, zones);
   if (originalStart === null) return null;
   const seen = { uid: series.uid, originalStart };
   if (!day.changed) return { seen, item: null };
   const times = timesOf(day.raw, zones);
-  return { seen, item: typeof times === "string" ? times : upsertOf(day.raw, day.id, { uid: series.uid, times, recurrenceId: originalStart }, nowMs) };
+  return {
+    seen,
+    item:
+      typeof times === "string"
+        ? times
+        : upsertOf(day.raw, day.id, { uid: series.uid, times, recurrenceId: originalStart }, nowMs),
+  };
 }

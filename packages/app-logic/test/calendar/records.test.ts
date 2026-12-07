@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { intlZones, type PlainDate } from "@ohmail/cal-core";
-import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
+import { eventsWithWrites, type EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type { CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { edgeOf, keyTimeOf, occurrencesIn } from "../../src/calendar/index.js";
 import * as records from "../../src/calendar/records.js";
@@ -75,6 +75,7 @@ function event(id: string, over: Partial<CalendarEventRecord> = {}): CalendarEve
 }
 const held = (r: CalendarEventRecord): EventWithWrites => ({
   record: r,
+  ...(r.recurrenceId && { providerAnswer: r.myAnswer }),
   waiting: null,
   refusal: null,
   refusedWriteId: null,
@@ -249,6 +250,42 @@ describe("a series as the device holds it", () => {
     expect(refused.filter(({ writes }) => writes.refusedWriteId).map(({ key }) => key)).toEqual([at]);
   });
 
+  it("shows a day answered elsewhere after its answer here was refused as answered, the series as it stands", () => {
+    const at = mondayAtNine("2026-11-09");
+    const master = event("standup", { myAnswer: "tentative" });
+    const answered = (myAnswer: "accepted" | "tentative") =>
+      event("standup-day", {
+        recurrenceId: at,
+        repeat: null,
+        myAnswer,
+        start: { kind: "zoned", value: "20261109T090000", zone: ZURICH },
+        end: { kind: "zoned", value: "20261109T093000", zone: ZURICH },
+      });
+    const refusedYes = {
+      at,
+      answer: null,
+      waiting: null,
+      refusal: "version_stale",
+      refusedWriteId: "reply-write",
+      asked: "accepted",
+    } as const;
+    const shown = (copy: ReturnType<typeof answered>) =>
+      occurrencesIn({
+        events: [{ ...held(master), answers: [refusedYes] }, held(copy)],
+        calendars: [calendar("cal-1")],
+        query: NOVEMBER,
+        zone: ZURICH,
+        zones,
+      }).shown.map(({ key, record, writes }) => [key === at, record.myAnswer, writes.refusal] as const);
+    expect(shown(answered("accepted"))).toEqual([
+      [false, "tentative", null],
+      [true, "accepted", null],
+      [false, "tentative", null],
+      [false, "tentative", null],
+    ]);
+    expect(shown(answered("tentative")).find(([day]) => day)).toEqual([true, "tentative", "version_stale"]);
+  });
+
   it("draws an event that does not repeat once, with no key", () => {
     const single = event("dentist", { uid: "dentist@studio.test", repeat: null, title: "Dentist" });
     expect(daysOf([single])).toEqual([["2026-11-02", "Dentist", false]]);
@@ -378,5 +415,126 @@ it.each([
       }).shown.map(({ day }) => day);
     expect(list([{ ...rows[0]!, removals: [{ kind, at }] }, ...rows.slice(1)])).toEqual(remaining);
     expect(list(rows)).toEqual(["2026-11-02", "2026-11-09", "2026-11-17"]);
+  },
+);
+
+it.each(["version_stale", "answer_unconfirmed"] as const)(
+  "a matching inherited series reply keeps a real %s day refusal",
+  (refusal) => {
+    const at = mondayAtNine("2026-11-09");
+    const series = event("series", { myAnswer: "accepted" });
+    const shown = occurrencesIn({
+      events: [
+        {
+          ...held(series),
+          answers: [
+            { at, answer: null, waiting: null, refusal, refusedWriteId: "failed", asked: "accepted" },
+          ],
+        },
+      ],
+      calendars: [calendar("cal-1")],
+      query: NOVEMBER,
+      zone: ZURICH,
+      zones,
+    }).shown;
+    expect(shown.find((o) => o.key === at)?.occurrence.source).toBe("rule");
+    expect(shown.find((o) => o.key === at)?.writes).toMatchObject({ refusal, refusedWriteId: "failed" });
+  },
+);
+
+it("an actual day row clears only a matching refusal", () => {
+  const at = mondayAtNine("2026-11-09");
+  const series = event("series", { myAnswer: "tentative" });
+  const show = (myAnswer: "accepted" | "tentative") =>
+    occurrencesIn({
+      events: [
+        {
+          ...held(series),
+          answers: [
+            {
+              at,
+              answer: null,
+              waiting: null,
+              refusal: "version_stale",
+              refusedWriteId: "failed",
+              asked: "accepted",
+            },
+          ],
+        },
+        held(
+          event("exact-day", {
+            recurrenceId: at,
+            repeat: null,
+            myAnswer,
+            start: { kind: "zoned", value: "20261109T090000", zone: ZURICH },
+            end: { kind: "zoned", value: "20261109T093000", zone: ZURICH },
+          }),
+        ),
+      ],
+      calendars: [calendar("cal-1")],
+      query: NOVEMBER,
+      zone: ZURICH,
+      zones,
+    }).shown.find((o) => o.key === at)?.writes;
+  expect(show("tentative")).toMatchObject({ refusal: "version_stale", refusedWriteId: "failed" });
+  expect(show("accepted")).toMatchObject({ refusal: null, refusedWriteId: null });
+});
+
+it.each(["a pending edit on a generated day", "an optimistic reply on a stored day"] as const)(
+  "keeps a day refusal visible underneath %s",
+  (pending) => {
+    const at = mondayAtNine("2026-11-09");
+    const series = event("series", { myAnswer: "accepted" });
+    const answer = {
+      at,
+      answer: null,
+      waiting: null,
+      refusal: "version_stale",
+      refusedWriteId: "failed",
+      asked: "accepted",
+    } as const;
+    const exact = event("exact-day", {
+      recurrenceId: at,
+      repeat: null,
+      myAnswer: "tentative",
+      start: { kind: "zoned", value: "20261109T090000", zone: ZURICH },
+      end: { kind: "zoned", value: "20261109T093000", zone: ZURICH },
+    });
+    const chosen: EventWithWrites[] =
+      pending === "a pending edit on a generated day"
+        ? [
+            {
+              ...held(series),
+              answers: [answer],
+              occurrenceEdits: [{ at, change: { title: "Planning" }, waiting: "provider" }],
+            },
+          ]
+        : [
+            { ...held(series), answers: [answer] },
+            ...eventsWithWrites(
+              [exact],
+              [
+                {
+                  key: "reply",
+                  act: {
+                    kind: "calendar_event_answer",
+                    eventId: exact.id,
+                    base: exact.updatedAt,
+                    scope: { kind: "occurrence", at },
+                    answer: "accepted",
+                  },
+                },
+              ],
+            ),
+          ];
+    const shown = occurrencesIn({
+      events: chosen,
+      calendars: [calendar("cal-1")],
+      query: NOVEMBER,
+      zone: ZURICH,
+      zones,
+    }).shown.find((o) => o.key === at);
+    expect(shown?.record.myAnswer).toBe("accepted");
+    expect(shown?.writes).toMatchObject({ refusal: "version_stale", refusedWriteId: "failed" });
   },
 );

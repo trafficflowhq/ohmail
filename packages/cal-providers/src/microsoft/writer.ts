@@ -92,7 +92,14 @@ type Master = {
   readonly series: SeriesClock;
   readonly pre: MatchTag;
 };
-type Occurrence = { readonly item: Upsert; readonly raw: Json; readonly isException: boolean };
+type Occurrence = {
+  readonly item: Upsert;
+  readonly raw: Json;
+  readonly isException: boolean;
+  readonly seriesId: string;
+};
+type ListedDay = { readonly id: string; readonly seriesId: string | null; readonly exact?: Json };
+type AnswerSeries = { readonly series: SeriesClock; readonly item: Upsert; readonly raw: Json };
 type Instance = Occurrence & { readonly pre: MatchTag };
 
 const carriedFields = [
@@ -165,6 +172,39 @@ const continuationFields = [
   "isReminderOn",
   "reminderMinutesBeforeStart",
   "createdDateTime",
+].join(",");
+
+const exceptionContentFields = [
+  ...carriedFields,
+  "bodyPreview",
+  "isOnlineMeeting",
+  "onlineMeeting",
+  "onlineMeetingProvider",
+  "onlineMeetingUrl",
+  "isDraft",
+] as const;
+
+// The exact record also becomes the stored event when it confirms an answer.
+const dayFields = [
+  "id",
+  "type",
+  "changeKey",
+  "seriesMasterId",
+  "originalStart",
+  "originalStartTimeZone",
+  "originalEndTimeZone",
+  "start",
+  "end",
+  "isAllDay",
+  "isOrganizer",
+  "isCancelled",
+  "organizer",
+  "attendees",
+  "responseStatus",
+  "createdDateTime",
+  "lastModifiedDateTime",
+  "hasAttachments",
+  ...exceptionContentFields,
 ].join(",");
 
 function recurrenceOf(raw: Json): { readonly pattern: Json; readonly range: Json } | null {
@@ -421,6 +461,15 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     return send(token, "GET", eventUrl(id), null, signal);
   }
 
+  /** Read an occurrence by its own address for validation and storage. */
+  async function readDay(token: string, id: string, signal: AbortSignal): Promise<HttpResponse | Refusal> {
+    const uri = segment(id);
+    if (uri === null) return refused("unreadable");
+    const url = new URL(eventUrl(uri));
+    url.searchParams.set("$select", dayFields);
+    return send(token, "GET", url.href, null, signal);
+  }
+
   async function readMaster(
     token: string,
     id: string,
@@ -526,24 +575,19 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
 
   const keyOf = (time: EventTime): string => recurrenceKeyString(recurrenceKeyOf(time, deps.zones));
 
-  /**
-   * A day of the target series. `listed`: read from the series' own instance list, or by an id that
-   * list gave. That address already says whose day it is, and Exchange may spell the series' id on the
-   * day in another form than on the series' own record: such a day is told by its original start.
-   */
   function occurrenceOf(
     raw: unknown,
     target: WriteTarget,
     series: SeriesClock,
-    listed = false,
+    checkSeries = true,
   ): Occurrence | Refusal | null {
     const record = recordOf(raw, deps.zones, deps.clock.now());
-    if (record.kind !== "day" || (!listed && record.seriesId !== target.id) || target.occurrence === null)
+    if (record.kind !== "day" || (checkSeries && record.seriesId !== target.id) || target.occurrence === null)
       return null;
     const day = dayOfSeries({ ...record, changed: true }, series, deps.zones, deps.clock.now());
     if (day === null || keyOf(day.seen.originalStart) !== keyOf(target.occurrence)) return null;
     if (day.item === null || typeof day.item === "string") return refused("unreadable");
-    return { item: day.item, raw: record.raw, isException: record.changed };
+    return { item: day.item, raw: record.raw, isException: record.changed, seriesId: record.seriesId };
   }
 
   function instanceOf(
@@ -565,30 +609,129 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     return pre === null ? refused("version_unknown") : { ...day, pre };
   }
 
-  function answerableInstanceOf(
+  async function answerableInstanceOf(
+    token: string,
+    raw: unknown,
+    target: WriteTarget,
+    master: AnswerSeries,
+    id: string,
+    listedSeries: string | null,
+    alreadySent: boolean,
+    signal: AbortSignal,
+  ): Promise<Occurrence | Refusal> {
+    const day = occurrenceOf(raw, target, master.series, false);
+    if (day === null) return refused("version_stale");
+    if ("ok" in day) return day;
+    if (day.item.id !== id || day.raw.isOrganizer !== false) return refused("version_stale");
+    const alias = segment(day.seriesId);
+    if (alias === null) return refused("version_stale");
+    if (day.seriesId !== target.id && day.seriesId !== listedSeries) {
+      // The different spelling must resolve to the same master.
+      const found = await read(token, alias, signal);
+      if ("ok" in found) return found;
+      if (found.status !== 200) return refusalOf(found, "version_stale");
+      const series = jsonOf(found.body);
+      if (series?.type !== "seriesMaster" || series.id !== target.id) return refused("version_stale");
+    }
+    if (alreadySent) return day;
+    if (day.raw.isCancelled === true || master.raw.isCancelled === true) return refused("version_stale");
+    const reviewed = target.exception;
+    if (reviewed) {
+      if (
+        !day.isException ||
+        day.item.id !== reviewed.id ||
+        (day.item.version !== reviewed.version && day.raw.changeKey !== reviewed.version)
+      )
+        return refused("version_stale");
+    } else if (
+      day.isException &&
+      (!exceptionKeepsSchedule(day, master.item.event) || !exceptionKeepsContent(day, master))
+    ) {
+      return refused("version_stale");
+    }
+    // Graph's response action cannot take a conditional tag.
+    return day;
+  }
+
+  /** The series' instances list supplies identity. A point read supplies the event. */
+  async function listedDayOf(
+    token: string,
     raw: unknown,
     target: WriteTarget,
     series: SeriesClock,
-    masterEvent: Master["item"]["event"],
+    signal: AbortSignal,
+  ): Promise<ListedDay | Refusal | null> {
+    if (
+      !isRecord(raw) ||
+      (raw.type !== "occurrence" && raw.type !== "exception") ||
+      raw["@removed"] !== undefined ||
+      target.occurrence === null
+    )
+      return null;
+    const expected = keyOf(target.occurrence);
+    const id = filled(raw.id);
+    if (id === undefined || segment(id) === null) return null;
+    const seriesId = filled(raw.seriesMasterId) ?? null;
+    const matchesDay = (identity: Json): boolean => {
+      const day = recordOf({ ...identity, seriesMasterId: target.id }, deps.zones, deps.clock.now());
+      if (day.kind !== "day") return false;
+      const named = dayOfSeries({ ...day, changed: false }, series, deps.zones, deps.clock.now());
+      return named !== null && keyOf(named.seen.originalStart) === expected;
+    };
+    if (matchesDay(raw)) return { id, seriesId };
+    // A generated occurrence can name its slot by its start. An exception needs its original start.
+    if (typeof raw.originalStart === "string" || (raw.type === "occurrence" && isRecord(raw.start)))
+      return null;
+    const point = await readDay(token, id, signal);
+    if ("ok" in point) return point;
+    if (point.status !== 200) return refusalOf(point, "version_stale");
+    const exact = jsonOf(point.body);
+    if (exact?.id !== id) return refused("unreadable");
+    return matchesDay(exact) ? { id, seriesId, exact } : null;
+  }
+
+  async function answerableDay(
+    token: string,
+    listed: ListedDay,
+    target: WriteTarget,
+    master: AnswerSeries,
     alreadySent: boolean,
-  ): Occurrence | Refusal | null {
-    // Every answer reads its day from the series' instance list, or by the id that list gave.
-    const day = occurrenceOf(raw, target, series, true);
-    if (!day || "ok" in day) return day;
-    if (day.raw.isOrganizer !== false) return refused("version_stale");
-    if (alreadySent) return day;
-    // Graph may materialize an exception only to hold an RSVP. It is still the generated day when
-    // its schedule is unchanged. A moved exception needs the reviewed copy, so it remains stale.
-    if (!target.exception && day.isException && !exceptionKeepsSchedule(day, masterEvent))
-      return refused("version_stale");
-    const reviewed = target.exception;
-    const matches = reviewed
-      ? day.isException &&
-        day.item.id === reviewed.id &&
-        (day.item.version === reviewed.version || day.raw.changeKey === reviewed.version)
-      : !day.isException || exceptionKeepsSchedule(day, masterEvent);
-    // RSVP uses Graph's action endpoint, which takes no conditional tag.
-    return matches ? day : refused("version_stale");
+    signal: AbortSignal,
+  ): Promise<Occurrence | Refusal> {
+    let exact: unknown = listed.exact;
+    if (exact === undefined) {
+      const point = await readDay(token, listed.id, signal);
+      if ("ok" in point) return point;
+      if (point.status !== 200) return refusalOf(point, "version_stale");
+      exact = jsonOf(point.body);
+    }
+    return answerableInstanceOf(
+      token,
+      exact,
+      target,
+      master,
+      listed.id,
+      listed.seriesId,
+      alreadySent,
+      signal,
+    );
+  }
+
+  function exceptionKeepsContent(day: Occurrence, master: AnswerSeries): boolean {
+    const guests = (item: Upsert) =>
+      item.event.attendees
+        .map(({ email, uri, role, kind }) => JSON.stringify([email ?? uri, role, kind]))
+        .sort();
+    return (
+      day.raw.hasAttachments !== true &&
+      master.raw.hasAttachments !== true &&
+      Array.isArray(day.raw.attendees) &&
+      Array.isArray(master.raw.attendees) &&
+      !day.item.audienceIncomplete &&
+      !master.item.audienceIncomplete &&
+      submittedValuesMatch(guests(master.item), guests(day.item), true) &&
+      exceptionContentFields.every((field) => submittedValuesMatch(master.raw[field], day.raw[field], true))
+    );
   }
 
   function exceptionKeepsSchedule(day: Occurrence, masterEvent: Master["item"]["event"]): boolean {
@@ -621,7 +764,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
   async function uniqueMatch<T extends object>(
     token: string,
     first: string,
-    match: (raw: unknown) => T | Refusal | null,
+    match: (raw: unknown) => T | Refusal | null | Promise<T | Refusal | null>,
     signal: AbortSignal,
     missing: "version_stale" | "event_gone" = "version_stale",
   ): Promise<T | Refusal> {
@@ -636,7 +779,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!Array.isArray(answer?.value)) return refused("unreadable");
       let selected: T | null = null;
       for (const raw of answer.value) {
-        const hit = match(raw);
+        const hit = await match(raw);
         if (hit === null) continue;
         if ("ok" in hit) return hit as Refusal;
         if (selected !== null) return refused("version_stale");
@@ -652,12 +795,12 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     return refused("page_link_refused");
   }
 
-  function findInstance<T extends Occurrence>(
+  function findInstance<T extends object>(
     token: string,
     id: string,
     target: WriteTarget,
     signal: AbortSignal,
-    match: (raw: unknown) => T | Refusal | null,
+    match: (raw: unknown) => T | Refusal | null | Promise<T | Refusal | null>,
     missing?: "version_stale" | "event_gone",
   ): Promise<T | Refusal> {
     const at = target.occurrence === null ? NaN : momentOrUtc(target.occurrence, deps.zones);
@@ -687,11 +830,12 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     source: string,
     req: WriteAnswerRequest,
     signal: AbortSignal,
+    seriesAlias?: string,
   ): Promise<Exclude<AnswerDispatch, { phase: "ready" }> | Refusal> {
     const uri = segment(id);
     if (uri === null) return refused("not_found");
     if (signal.aborted) return refused("timeout");
-    const sending = { phase: "sending", id, source } as const;
+    const sending = { phase: "sending", id, source, ...(seriesAlias && { seriesAlias }) } as const;
     // Earlier builds could dispatch without a receipt. Reconcile their retries without sending again.
     if (req.retry && req.dispatch?.phase !== "ready") {
       await req.rememberDispatch?.(sending);
@@ -735,7 +879,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     token: string,
     target: WriteTarget,
     dispatch: Exclude<AnswerDispatch, { phase: "ready" }>,
-    master: { readonly series: SeriesClock; readonly item: Upsert } | null,
+    master: AnswerSeries | null,
     reply: WriteReply,
     signal: AbortSignal,
     observe?: true,
@@ -743,7 +887,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     const id = segment(dispatch.id);
     if (id === null || dispatch.source !== target.id || (!master && dispatch.id !== target.id))
       return observe ? refused("unreadable") : awaitingAnswer;
-    const after = await read(token, id, signal);
+    const after = master ? await readDay(token, dispatch.id, signal) : await read(token, id, signal);
     if ("ok" in after) return observe ? after : awaitingAnswer;
     const missing = after.status === 404 || after.status === 410;
     if (missing && master && target.occurrence !== null) {
@@ -768,9 +912,19 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     }
     if (after.status !== 200) return observe ? refusalOf(after, "event_gone") : awaitingAnswer;
     const item = master
-      ? answerableInstanceOf(jsonOf(after.body), target, master.series, master.item.event, true)
+      ? await answerableInstanceOf(
+          token,
+          jsonOf(after.body),
+          target,
+          master,
+          dispatch.id,
+          dispatch.seriesAlias ?? null,
+          true,
+          signal,
+        )
       : itemOf(after);
-    const found = item && !("ok" in item) ? item.item : null;
+    if (item && "ok" in item) return observe ? item : awaitingAnswer;
+    const found = item?.item ?? null;
     if (
       found?.kind !== "upsert" ||
       found.id !== dispatch.id ||
@@ -786,7 +940,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     token: string,
     target: WriteTarget,
     previous: string,
-    master: { readonly series: SeriesClock; readonly item: Upsert },
+    master: AnswerSeries,
     reply: WriteReply,
     signal: AbortSignal,
     observe?: true,
@@ -799,30 +953,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       source,
       target,
       signal,
-      (raw) => {
-        const found = occurrenceOf(raw, target, master.series, true);
-        if (!found || "ok" in found) return found;
-        if (found.item.id === previous) return null;
-        return found.raw.isOrganizer === false && found.item.event.organizer?.email === organizer
-          ? found
-          : refused("unreadable");
+      // The list names the day; the day read whole below is what is checked.
+      async (raw) => {
+        const found = await listedDayOf(token, raw, target, master.series, signal);
+        return found && !("ok" in found) && found.id === previous ? null : found;
       },
       "event_gone",
     );
     if ("ok" in listed) return listed.reason === "event_gone" ? null : observe ? listed : awaitingAnswer;
-    const id = segment(listed.item.id);
-    if (id === null) return observe ? refused("unreadable") : awaitingAnswer;
-    const point = await read(token, id, signal);
-    if ("ok" in point) return observe ? point : awaitingAnswer;
-    if (point.status !== 200) return observe ? refusalOf(point, "event_gone") : awaitingAnswer;
-    const exact = answerableInstanceOf(jsonOf(point.body), target, master.series, master.item.event, true);
-    if (
-      !exact ||
-      "ok" in exact ||
-      exact.item.id !== listed.item.id ||
-      exact.item.event.organizer?.email !== organizer ||
-      (observe && exact.item.selfResponse === undefined)
-    )
+    const exact = await answerableDay(token, listed, target, master, true, signal);
+    if ("ok" in exact) return observe ? exact : awaitingAnswer;
+    if (exact.item.event.organizer?.email !== organizer || (observe && exact.item.selfResponse === undefined))
       return observe ? refused("unreadable") : awaitingAnswer;
     return exact.item.selfResponse === reply ? answered([exact.item]) : awaitingAnswer;
   }
@@ -837,21 +978,25 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
   ): Promise<WriteAnswer> {
     if (!raw || raw.isOrganizer !== false) return refused("read_only");
     // Graph can change the series version without changing the selected occurrence.
-    const master = seriesOfRecord(raw, deps.zones, deps.clock.now());
-    if (typeof master === "string" || master.item.id !== target.id) return refused("version_stale");
+    const parsed = seriesOfRecord(raw, deps.zones, deps.clock.now());
+    if (typeof parsed === "string" || parsed.item.id !== target.id) return refused("version_stale");
+    const master = { ...parsed, raw };
     if (req.dispatch && req.dispatch.phase !== "ready")
       return confirmAnswer(token, target, req.dispatch, master, req.reply, signal, req.observeReply);
-    const instance = (alreadySent: boolean) =>
-      findInstance(token, id, target, signal, (raw) =>
-        answerableInstanceOf(raw, target, master.series, master.item.event, alreadySent),
+    // The series' list of days names the day; the day read whole is what the answer checks.
+    const instance = async (alreadySent: boolean): Promise<Occurrence | Refusal> => {
+      const listed = await findInstance(token, id, target, signal, (raw) =>
+        listedDayOf(token, raw, target, master.series, signal),
       );
+      return "ok" in listed ? listed : answerableDay(token, listed, target, master, alreadySent, signal);
+    };
     if (req.observeReply) {
       const day = await instance(true);
       if ("ok" in day) return day;
       return confirmAnswer(
         token,
         target,
-        { phase: "sending", id: day.item.id, source: target.id },
+        { phase: "sending", id: day.item.id, source: target.id, seriesAlias: day.seriesId },
         master,
         req.reply,
         signal,
@@ -868,7 +1013,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     }
     if (!sameOrganizer(day.item, master.item)) return refused("version_stale");
     if (day.item.selfResponse === req.reply) return answered([day.item]);
-    const sent = await sendAnswer(token, day.item.id, target.id, req, signal);
+    const alias = day.seriesId === target.id ? undefined : day.seriesId;
+    const sent = await sendAnswer(token, day.item.id, target.id, req, signal, alias);
     return "ok" in sent ? sent : confirmAnswer(token, target, sent, master, req.reply, signal);
   }
 
