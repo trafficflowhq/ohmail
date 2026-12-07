@@ -458,6 +458,7 @@
     "liveDecidedElsewhere": "Decided — {0} files {1} on its next pass.",
     "liveDecidedElsewhereUnknown": "Decided — the install that organizes this mailbox files {0} on its next pass.",
     "liveOwnAddress": "That's your own address. Rules sort mail from other people.",
+    "liveAskAgain": "Ask me again — {0} is back in Waiting.",
     "livePileAdded": "{0} — added.",
     "livePileFailed": "{0} — could not be saved. Try it again.",
     "liveReleaseFailed": "That release could not be saved — mail from {0} is where it was.",
