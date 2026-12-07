@@ -2188,3 +2188,84 @@ it.each([
     : undefined;
   checkTrip(item?.kind === "upsert" ? item.event : undefined);
 });
+
+describe("Google's writer on another person's calendar the account may write", () => {
+  // Anna's calendar, shared with the account (accessRole `writer`): its events' organizer is Anna's calendar, not the account.
+  const SHARED = "anna.shared@group.calendar.example.test";
+  const sharedBase = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(SHARED)}/events`;
+  const anna = ["anna", "example.test"].join("@");
+  const mila = ["mila", "example.test"].join("@");
+
+  it("makes and changes events there under that calendar's own path, and answers only on the account's own line", async () => {
+    const g = google({ calendarId: encodeURIComponent(SHARED) });
+    const made = await g.writer.create(
+      connection,
+      { id: SHARED },
+      { key: { hex: KEY }, event: draft() },
+      never,
+    );
+    expect(word(made)).toBe("ok");
+    const theirs = g.plant("anna-evt", {
+      organizer: { email: SHARED, self: false },
+      creator: { email: anna },
+    });
+    expect(
+      word(
+        await g.writer.change(
+          connection,
+          { id: SHARED },
+          target(theirs),
+          { summary: "Kiln check, moved" },
+          never,
+        ),
+      ),
+    ).toBe("ok");
+    // An event of Anna's calendar that does not invite the account: there is no line of its own to answer on.
+    expect(
+      word(
+        await g.writer.answer(
+          connection,
+          { id: SHARED },
+          target(
+            g.plant("anna-meeting", {
+              organizer: { email: anna },
+              attendees: [{ email: anna, organizer: true, responseStatus: "accepted" }],
+            }),
+          ),
+          { as: mila, reply: "ACCEPTED" },
+          never,
+        ),
+      ),
+    ).toBe("not_found");
+    // One that invites the account answers on the account's line alone.
+    const invited = g.plant("anna-invite", {
+      organizer: { email: anna },
+      attendees: [
+        { email: anna, organizer: true, responseStatus: "accepted" },
+        { email: mila, self: true, responseStatus: "needsAction" },
+      ],
+    });
+    expect(
+      word(
+        await g.writer.answer(
+          connection,
+          { id: SHARED },
+          target(invited),
+          { as: mila, reply: "DECLINED" },
+          never,
+        ),
+      ),
+    ).toBe("ok");
+    expect(
+      g.sent.filter((s) => s.method !== "GET").map((s) => [s.method, s.url.split("?")[0], s.ifMatch]),
+    ).toEqual([
+      ["POST", sharedBase, null],
+      ["PATCH", `${sharedBase}/anna-evt`, theirs.version],
+      ["PATCH", `${sharedBase}/anna-invite`, invited.version],
+    ]);
+    expect(g.sent.at(-1)!.body).toEqual({
+      attendeesOmitted: true,
+      attendees: [{ email: mila, responseStatus: "declined" }],
+    });
+  });
+});

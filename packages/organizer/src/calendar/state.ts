@@ -22,6 +22,12 @@ export async function holdConnectionUntil(tx: Tx, key: ConnectionKey, at: Date, 
     .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)));
 }
 
+/** A sync pass of the connection ended, whether it read anything or not: a provider's notice is spaced from it. Nothing a person sees moves. */
+export async function markConnectionRead(tx: Tx, key: ConnectionKey): Promise<void> {
+  await tx.update(calConnections).set({ lastReadAt: sql`now()` })
+    .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)));
+}
+
 /** Reschedule discovery without moving an event hold or a wake that arrived during the lookup. */
 export async function storeDiscoverySchedule(tx: Tx, key: ConnectionKey, listToken: string): Promise<void> {
   await tx.update(calConnections).set({ listToken })

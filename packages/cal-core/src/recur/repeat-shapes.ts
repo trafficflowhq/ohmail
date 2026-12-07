@@ -1,6 +1,6 @@
 import { eventOf, newEventComponent } from "../ical/event.js";
 import { momentOrUtc } from "../stored/time.js";
-import { daysInMonth, wallFromSeconds } from "../time/arith.js";
+import { daysFromCivil, daysInMonth, wallFromSeconds, weekdayOf } from "../time/arith.js";
 import { instant, type EventTime, type ZoneSource } from "../time/types.js";
 import type { RRule } from "./rrule.js";
 import { expandSeries, seriesOf } from "./series.js";
@@ -137,7 +137,8 @@ function inStep(
   base: RepeatBase,
   d: { readonly year: number; readonly month: number; readonly day: number },
 ): boolean {
-  const weekday = WEEK[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()]!;
+  // Day arithmetic, not `Date.UTC`, which reads a year under 100 as one in the 1900s.
+  const weekday = WEEK[(weekdayOf(daysFromCivil(d.year, d.month, d.day)) + 1) % 7]!;
   const length = daysInMonth(d.year, d.month);
   /** Which such weekday of the month the day is, from the start (1) or from the end (-1). */
   const nth = (ordinal: number): boolean =>
@@ -215,8 +216,8 @@ function jumpsOf(
  * Does one of the series' own days, from `fromMs` to `toMs`, fall at a clock time its zone skips (its
  * clocks jump over it, as Europe/Zurich's skip 02:00 to 03:00 one Sunday night in March)? A day of
  * the series is one its rule names from its start; a jump on a day the rule does not name skips no
- * day of it. `null` where it cannot be said: a zone the source does not know, an expansion that
- * stops at its ceiling.
+ * day of it, and a day the core places before `fromMs` is past. `null` where it cannot be said: a
+ * zone the source does not know, an expansion that stops at its ceiling.
  */
 function meetsSkippedClock(
   rule: RRule,
@@ -243,6 +244,8 @@ function meetsSkippedClock(
     ])) {
       const clock = midnight + ofDay;
       if (clock < lo || clock >= hi) continue;
+      // The core places that day with the offset before the jump: a day placed before `fromMs` is past.
+      if (clock - j.before < fromMs) continue;
       // The series' clock time is skipped that day: is the day one of the series' own?
       const found = expandSeries(
         series,
@@ -264,8 +267,16 @@ function meetsSkippedClock(
   return false;
 }
 
-/** How far a series runs, as a moment: its UNTIL's, its last day's for a count (`null` where the core cannot tell it), or `null` with no end. */
-function lastOf(rule: RRule, start: EventTime, zones: ZoneSource): number | null | "unknown" {
+/**
+ * How far a series runs, as a moment: its UNTIL's, its last day's for a count, or `null` with no end.
+ * A count past what one expansion works out (`MAX_OCCURRENCES_PER_EXPANSION`) runs at least to the
+ * last day it reached (`reaches`); `"unknown"` where the core cannot tell anything.
+ */
+function lastOf(
+  rule: RRule,
+  start: EventTime,
+  zones: ZoneSource,
+): number | null | { readonly reaches: number } | "unknown" {
   if (rule.until !== null) return momentOrUtc(rule.until, zones);
   if (rule.count === null) return null;
   const [series] = seriesOf(
@@ -280,7 +291,10 @@ function lastOf(rule: RRule, start: EventTime, zones: ZoneSource): number | null
     zones,
   );
   const last = found.occurrences.at(-1);
-  return found.capped || last === undefined ? "unknown" : momentOrUtc(last.start, zones);
+  if (last === undefined) return "unknown";
+  const at = momentOrUtc(last.start, zones);
+  if (!found.capped) return at;
+  return found.stoppedBy.every((stop) => stop === "too_many_occurrences") ? { reaches: at } : "unknown";
 }
 
 /**
@@ -292,7 +306,8 @@ function lastOf(rule: RRule, start: EventTime, zones: ZoneSource): number | null
  * days falls at a clock time its zone skips is no shape either (the bench's server places such a
  * day elsewhere than the calendar core does): its days are looked at from today (`nowMs`), or its
  * start where that is later, to its end (its UNTIL, its count's last day), or ten years on where it
- * has no end (past them nothing is looked at; see `SKIP_LOOK_DAYS`).
+ * has no end or a count longer than the core counts (past them nothing is looked at; see
+ * `SKIP_LOOK_DAYS`).
  */
 export function repeatShapeAt(
   rule: RRule,
@@ -311,7 +326,7 @@ export function repeatShapeAt(
     if (start.kind === "date" ? u.kind !== "date" : u.kind !== "instant") return null;
     const before =
       u.kind === "date"
-        ? Date.UTC(u.year, u.month - 1, u.day) < Date.UTC(d.year, d.month - 1, d.day)
+        ? daysFromCivil(u.year, u.month, u.day) < daysFromCivil(d.year, d.month, d.day)
         : u.kind === "instant" && u.epochMs < from;
     if (before) return null;
   }
@@ -320,7 +335,9 @@ export function repeatShapeAt(
     const looked = Math.max(from, nowMs);
     const last = lastOf(rule, start, zones);
     if (last === "unknown") return null;
-    const to = last === null ? looked + SKIP_LOOK_DAYS * DAY_MS : last;
+    const endless = looked + SKIP_LOOK_DAYS * DAY_MS;
+    // A count the core cannot count to its end is looked at as far as it reached, and ten years on at least.
+    const to = last === null ? endless : typeof last === "object" ? Math.max(last.reaches, endless) : last;
     if (to >= looked && meetsSkippedClock(rule, start, looked, to, zones) !== false) return null;
   }
   const late = base === "monthly_by_date" && rule.byMonthDay.length === 0 && d.day >= 29;

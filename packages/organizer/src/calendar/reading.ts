@@ -605,6 +605,8 @@ async function finishReading(
         then least(coalesce(${calCalendars.nextPollAt}, now()), ${scheduledPoll}::timestamptz)
         else ${scheduledPoll}::timestamptz end`,
       ...(reading.window === null ? {} : { windowStart: dayText(reading.window.start), windowEnd: dayText(reading.window.end - DAY) }),
+      // Every reading that ends says so, a reading that changed nothing too: a provider's notice is spaced from it (no device reads it).
+      lastReadAt: sql`now()`,
       ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
     }).where(and(eq(calCalendars.id, cal.id), eq(calCalendars.accountId, ctx.key.accountId), eq(calCalendars.connectionId, ctx.key.id)));
     if (wrote || cleared) changes.push({ kind: "calendar", id: cal.id, op: "update" });

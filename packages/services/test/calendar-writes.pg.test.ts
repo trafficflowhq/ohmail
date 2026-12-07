@@ -1,4 +1,4 @@
-import { DEFAULT_LIMITS, readCalendar, storedTimeOf } from "@ohmail/cal-core";
+import { DEFAULT_LIMITS, formatRRule, intlZones, parseRRule, readCalendar, storedTimeOf } from "@ohmail/cal-core";
 import { changedTeamsRequest } from "../../cal-core/test/corpus/changed-teams.js";
 import { availabilityOf } from "../src/calendar/availability.js";
 import { randomUUID } from "node:crypto";
@@ -11,7 +11,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { appliedPayloadOf, CALENDAR_WRITE_LIMITS, writePayloadOf } from "@trafficflow/db/calendar";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import type { CalendarEventAct, CalendarEventFields } from "@ohmail/wire";
-import { BENCH_CALDAV_PLACE, PROVEN_REPEATS, proofPlaceOf } from "@ohmail/cal-providers";
+import { BENCH_CALDAV_PLACE, endedRule, PROVEN_REPEATS, proofPlaceOf } from "@ohmail/cal-providers";
 import {
   CALENDAR_BUILDERS, calendarFeed, checkedAct, cutToFit, dismissCalendarWrite, recordCalendarWrite as record, retryCalendarWrite,
 } from "@trafficflow/services/calendar";
@@ -240,6 +240,24 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
       [event.id, "Glaze firing", [[id, "pending", "calendar_event_create"]]],
     ]);
     expect((await pollOf(w)).getTime()).toBeLessThan(before.getTime());
+  });
+
+  it("wakes the connection again on a replay of a press still owed: a wake lost after the first commit is not left to the next turn", async () => {
+    const w = await world();
+    const act = create(w);
+    await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    // The first press committed, and its wake never ran: the connection is due an hour from now again.
+    const later = new Date(Date.now() + 3_600_000);
+    await db.update(calConnections).set({ nextPollAt: later }).where(eq(calConnections.id, w.connectionId));
+    const { answer } = await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    expect(answer.write).toMatchObject({ state: "pending" });
+    expect((await rowsOf(w.accountId)).length).toBe(1);
+    expect((await pollOf(w)).getTime()).toBeLessThan(later.getTime());
+    // A replay of a write that is no longer owed wakes nothing.
+    await db.update(calWrites).set({ state: "applied" }).where(eq(calWrites.accountId, w.accountId));
+    await db.update(calConnections).set({ nextPollAt: later }).where(eq(calConnections.id, w.connectionId));
+    await recordCalendarWrite(ctx(w.accountId), "press-replayed", act);
+    expect((await pollOf(w)).getTime()).toBe(later.getTime());
   });
 
   it("leaves a connection that waits on a provider's word where it is: a press never pulls it inside the provider's wish", async () => {
@@ -845,6 +863,26 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await rowsOf(w.accountId)).map((r) => [r.key, r.state])).toEqual([["stale", "refused"]]);
     expect(await db.select({ id: calEvents.id }).from(calEvents).where(eq(calEvents.id, newEventId))).toEqual([]);
     expect((await rowsOf(v.accountId)).map((r) => r.key)).toEqual(["with-invitees", "with-invitees:2"]);
+  });
+
+  it("lets another change through where a press on a day and the days after it was refused on its only attempt, with a word that says nothing landed", async () => {
+    // Its first part was answered once with a refusal that is no word for time, and another program ended the series on that
+    // same day since: the end at the provider is theirs, not the press's, and nothing of the press is half carried out.
+    const cases = [["read_only", "accepted"], ["timeout", "409 calendar_write_left"]] as const;
+    const got: [string, string][] = [];
+    for (const [word] of cases) {
+      const w = await world({ provider: "caldav" });
+      const series = await weekly(w);
+      await recordCalendarWrite(ctx(w.accountId), `split-${word}`, following(series, randomUUID(), { title: "Wheel class, the new term" }));
+      await db.update(calWrites).set({ state: "refused", refusal: word, attempts: 1 })
+        .where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, `split-${word}`)));
+      const ended = endedRule(parseRRule("FREQ=WEEKLY;BYDAY=MO;COUNT=10")!, { kind: "zoned", wall: { year: 2026, month: 11, day: 23, hour: 9, minute: 0, second: 0 }, tzid: "Europe/Zurich" }, Number(DEC_14), intlZones())!;
+      const [theirs] = await db.update(calEvents).set({ versionTag: '"w2"', repeatRule: formatRRule(ended), updatedAt: new Date(series.updatedAt.getTime() + 60_000) })
+        .where(eq(calEvents.id, series.id)).returning({ updatedAt: calEvents.updatedAt });
+      const removed = { kind: "calendar_event_delete", eventId: series.id, base: theirs!.updatedAt.toISOString(), scope: { kind: "record" } };
+      got.push([word, await refusal(recordCalendarWrite(ctx(w.accountId), `remove-${word}`, removed))]);
+    }
+    expect(got).toEqual(cases);
   });
 
   it("never puts a press's second part back, nor lets it go alone, while its first is not done: retry the first, or let it go with both", async () => {

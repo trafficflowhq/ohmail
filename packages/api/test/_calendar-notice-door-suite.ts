@@ -1,5 +1,5 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp, type ApiDeps } from "@trafficflow/api";
 import {
   calendarNoticeRoutes, makeCalendarNoticeDoor, DOOR_LINE_EVERY_MS, MICROSOFT_NOTICE_ENTRIES_MAX, NOTICE_IN_FLIGHT_MAX,
@@ -17,13 +17,16 @@ import type { Db } from "@trafficflow/services";
  * What is held: every call is answered with the same bytes; only a live channel's own calendar and
  * connection move, by one row each, and only their `next_poll_at`; nothing a call names is
  * followed; a connection or a calendar that waits for a word is not pulled; a storm of notices moves
- * the rows once, never sooner than thirty seconds after the reading they last recorded; a call past
+ * the rows once, never sooner than thirty seconds after their last reading, whether it wrote anything or not; a call past
  * the door's cap of calls in flight runs no statement, a call still sending its body holds no place,
  * and the calls at the store at once leave the API's smallest pool room; the validation echo is
  * Microsoft's alone and only where it is switched on; and the door's log line holds counts and a
  * provider's word, and nothing of any call.
  *
  * Every id, word and address here is made at run time. Nothing is a real provider's.
+ *
+ * A file that runs this suite mocks `node:crypto` with its constant-time compare spied on and nothing
+ * else changed, so that the compares of a word can be counted.
  */
 export interface DoorWorld {
   /** The handle the API's requests run on. */
@@ -384,6 +387,25 @@ export function noticeDoorSuite(name: string, open: () => Promise<DoorWorld>): v
       expect([await dueNow(w, "cal_calendars", never.calendars[0]!), await dueNow(w, "cal_connections", never.connectionId)]).toEqual([true, true]);
     });
 
+    it("spaces a notice from the last reading even where that reading changed nothing, and so wrote no sync time", async () => {
+      const r = rig();
+      // Last written ten minutes ago; read again, unchanged, a moment ago: the reading's time is what a notice is spaced from.
+      const read = await seed(w, { synced: "now() - interval '10 minutes'", next: "now() + interval '5 minutes'" });
+      await w.sql("update cal_connections set last_read_at = now() where id = $1", [read.connectionId]);
+      await w.sql("update cal_calendars set last_read_at = now() where connection_id = $1", [read.connectionId]);
+      await r.call(google(ofChannel(read.channel)));
+      const spaced = await w.sql(
+        `select kind, spaced from (
+           select 'calendar' as kind, next_poll_at >= last_read_at + interval '30 seconds' as spaced from cal_calendars where id = $1
+           union all
+           select 'connection', next_poll_at >= last_read_at + interval '30 seconds' from cal_connections where id = $2
+         ) rows order by kind`,
+        [read.calendars[0], read.connectionId],
+      );
+      expect(spaced).toEqual([{ kind: "calendar", spaced: true }, { kind: "connection", spaced: true }]);
+      expect([await dueNow(w, "cal_calendars", read.calendars[0]!), await dueNow(w, "cal_connections", read.connectionId)]).toEqual([false, false]);
+    });
+
     it("keeps one notice for the next read when an overdue calendar is already reading", async () => {
       const a = await seed(w, { synced: "now() - interval '10 minutes'", next: "now() - interval '1 second'" });
       const id = a.calendars[0]!;
@@ -448,8 +470,11 @@ export function noticeDoorSuite(name: string, open: () => Promise<DoorWorld>): v
         r.call(microsoft(batch([{ subscriptionId: randomUUID(), clientState: word() }])), { select: () => lookUp }));
       for (let turn = 0; turn < 50 && letGo.length < held.length; turn++) await new Promise((go) => setImmediate(go));
       expect(letGo).toHaveLength(NOTICE_IN_FLIGHT_MAX);
-      // The call past them names a live channel with its own word: it is answered, and the store is asked nothing.
+      // The call past them names a live channel with its own word: it is answered, and the store is asked nothing. So is a
+      // Microsoft call past them that names a live channel of its own.
+      const m = await seed(w, { provider: "microsoft" });
       expect(await bytesOf(await r.call(google(ofChannel(a.channel))))).toBe(ALIKE);
+      expect(await bytesOf(await r.call(microsoft(batch([{ subscriptionId: m.channel.id, clientState: m.channel.word }]))))).toBe(ALIKE);
       expect(asked).toEqual([]);
       // The held calls are let go and find no row: still nothing is asked.
       for (const go of letGo.splice(0)) go();
@@ -457,7 +482,7 @@ export function noticeDoorSuite(name: string, open: () => Promise<DoorWorld>): v
       expect(asked).toEqual([]);
       const counts = await r.said();
       expect(counts.google).toEqual({ count: 2, applied: 0, expired: 0, refused: 1, dropped: 1 });
-      expect(counts.microsoft).toEqual({ count: NOTICE_IN_FLIGHT_MAX, applied: 0, expired: 0, refused: NOTICE_IN_FLIGHT_MAX, dropped: 0 });
+      expect(counts.microsoft).toEqual({ count: NOTICE_IN_FLIGHT_MAX + 1, applied: 0, expired: 0, refused: NOTICE_IN_FLIGHT_MAX, dropped: 1 });
       // With room, on a door over the store, the same call is applied.
       const roomy = rig();
       expect(await bytesOf(await roomy.call(google(ofChannel(a.channel))))).toBe(ALIKE);
@@ -486,7 +511,7 @@ export function noticeDoorSuite(name: string, open: () => Promise<DoorWorld>): v
       expect(counts.microsoft).toEqual({ count: NOTICE_IN_FLIGHT_MAX, applied: 0, expired: 0, refused: NOTICE_IN_FLIGHT_MAX, dropped: 0 });
     });
 
-    it("never has more calls at the store at once than its cap, which leaves the API's smallest pool room", async () => {
+    it.each(["google", "microsoft"] as const)("never has more %s calls at the store at once than its cap, which leaves the API's smallest pool room", async (provider) => {
       // The API's pools: a server's own (its session cell is `WORKER_POOL_MAX`) and a hosted instance's.
       const pool = Math.min(WORKER_POOL_MAX, POOLED_MAX_CONNECTIONS);
       // A store that holds every statement until it is let go, as a busy connection would, and counts what it holds.
@@ -501,16 +526,49 @@ export function noticeDoorSuite(name: string, open: () => Promise<DoorWorld>): v
         },
       });
       const r = rig({ db: { select: () => statement } });
-      // A stranger's flood: three times the pool, each call with a well-shaped id and word.
+      // A stranger's flood: three times the pool, each call with a well-shaped id and word, of one provider.
       let answered = 0;
-      const calls = Array.from({ length: 3 * pool }, () =>
-        r.call(google({ id: randomUUID(), word: word() })).then((res) => { answered += 1; return res; }));
+      const flood = (): Request => provider === "google"
+        ? google({ id: randomUUID(), word: word() })
+        : microsoft(batch([{ subscriptionId: randomUUID(), clientState: word() }]));
+      const calls = Array.from({ length: 3 * pool }, () => r.call(flood()).then((res) => { answered += 1; return res; }));
       for (let turn = 0; turn < 50 && answered + holding < calls.length; turn++) await new Promise((go) => setImmediate(go));
       expect(answered + holding).toBe(calls.length);
       expect(most).toBe(NOTICE_IN_FLIGHT_MAX);
       expect(most).toBeLessThan(pool);
       for (const go of letGo.splice(0)) go();
       for (const res of await Promise.all(calls)) expect(await bytesOf(res)).toBe(ALIKE);
+    });
+
+    it("compares a word once for each pair it judges, in constant time, whether a channel's row stands or not", async () => {
+      const compare = vi.mocked(timingSafeEqual);
+      expect(vi.isMockFunction(compare), "the file that runs this suite spies on node:crypto's timingSafeEqual").toBe(true);
+      const r = rig();
+      const a = await seed(w);
+      const m = await seed(w, { provider: "microsoft" });
+      const comparesOf = async (req: Request): Promise<number> => {
+        compare.mockClear();
+        expect(await bytesOf(await r.call(req))).toBe(ALIKE);
+        return compare.mock.calls.length;
+      };
+      expect({
+        "no row stands": await comparesOf(google({ id: randomUUID(), word: word() })),
+        "a row, the wrong word": await comparesOf(google({ ...ofChannel(a.channel), word: word() })),
+        "a row, its own word": await comparesOf(google(ofChannel(a.channel))),
+        "Microsoft: a row, no row, and a row with the wrong word": await comparesOf(microsoft(batch([
+          { subscriptionId: m.channel.id, clientState: m.channel.word },
+          { subscriptionId: randomUUID(), clientState: word() },
+          { subscriptionId: m.channel.id, clientState: word() },
+        ]))),
+        "an id of no channel's shape: refused before any statement": await comparesOf(google({ id: "not-a-channel", word: word() })),
+      }).toEqual({
+        "no row stands": 1,
+        "a row, the wrong word": 1,
+        "a row, its own word": 1,
+        // The third entry names the first's channel again: one notice, judged once.
+        "Microsoft: a row, no row, and a row with the wrong word": 2,
+        "an id of no channel's shape: refused before any statement": 0,
+      });
     });
 
     it("echoes Microsoft's validation token only where the door is switched on, and only a token it may echo", async () => {

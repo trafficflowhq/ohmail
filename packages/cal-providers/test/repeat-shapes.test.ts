@@ -294,6 +294,29 @@ describe("a series' shape as it is written, from its start", () => {
       ["daily 02:30 where the zone first jumps in 2038, from 2026, no end", "daily/never"],
     ]);
   });
+
+  it("looks at the days from today on: the night a clock was skipped, once it is past, refuses nothing", () => {
+    const Z = "Europe/Zurich";
+    const nightly = (until: string) => `FREQ=DAILY;UNTIL=${until}`;
+    const first = zoned(wall(2027, 3, 20, 2, 30), Z);
+    // Europe/Zurich skips 02:00 to 03:00 on 28 March 2027 (01:00 UTC).
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 27, 12))).toBeNull();
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 28, 0, 30))).toBeNull();
+    // The day after the skipped night, and the days after it: none of the series' own days left is skipped.
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 29, 12))).toBe("daily/until");
+    expect(at(nightly("20270415T235959Z"), first, Date.UTC(2027, 2, 30, 12))).toBe("daily/until");
+    // A series that starts on the skipped night itself is still none.
+    expect(
+      at(nightly("20270415T235959Z"), zoned(wall(2027, 3, 28, 2, 30), Z), Date.UTC(2027, 2, 20)),
+    ).toBeNull();
+  });
+
+  it("holds a count past what one expansion counts to the days it can read, as a series with no end", () => {
+    // 20,001 days from 23 November 2026: past the core's 20,000 a series, and past any skipped night ten years on.
+    expect(at("FREQ=DAILY;COUNT=20001", nine(2026, 11, 23))).toBe("daily/count");
+    expect(at("FREQ=WEEKLY;BYDAY=MO;COUNT=25000", nine(2026, 11, 23))).toBe("weekly/count");
+    expect(at("FREQ=DAILY;COUNT=20001", zoned(wall(2026, 11, 23, 2, 30), "Europe/Zurich"))).toBeNull();
+  });
 });
 
 describe("a series' end when its first day moves, and the series its days from one on become", () => {

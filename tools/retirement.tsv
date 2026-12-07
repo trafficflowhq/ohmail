@@ -1164,6 +1164,7 @@ packages/cal-providers/test/caldav-multistatus.test.ts	data	reads data files (js
 packages/cal-providers/test/caldav-reader.test.ts	data	reads data files (json): recorded CalDAV exchanges	none	cal-read	
 packages/cal-providers/test/google-reader.test.ts	data	reads data files (json): recorded Google answers	none	cal-read	
 packages/cal-providers/test/microsoft-reader.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-read	
+packages/cal-providers/test/microsoft-shared-calendar.test.ts	data	reads data files (json): the Microsoft double's seed, to add a calendar another person shares	none	cal-write	
 packages/cal-providers/test/microsoft-writer.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
 packages/cal-providers/test/ms-double-answer.test.ts	data	reads data files (json): the dedicated Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/providers.test.ts	data	reads data files (json): the apps' manifests	none	cal-read	

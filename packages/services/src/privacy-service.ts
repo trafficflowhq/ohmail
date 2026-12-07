@@ -114,8 +114,8 @@ export function isTransportFailure(err: unknown): boolean {
   // content-type allow-list on the route is.
   // `HPE_` is the parser reading the far side's bytes, `UNABLE_TO_`, `ERROR_IN_` and `CRL_` the check of the
   // certificate it presents: a sender chooses both, and neither is a fault of ours. Every code and family the
-  // calendar's request port reads as a failed request is one here too, but two (`test/transport-failure-parity.test.ts`
-  // holds both halves): `OUT_OF_MEM` is this server's memory, and `ERR_OSSL_` a cryptography call on our own inputs.
+  // calendar's request port reads as a failed request is one here too (`test/transport-failure-parity.test.ts`); neither
+  // reads `OUT_OF_MEM` (this server's memory) or `ERR_OSSL_` (a cryptography call on our own inputs) so.
   return TRANSPORT_ERROR_CODES.has(e.code) || /^(CERT_|CRL_|ERR_TLS_|ERR_SSL_|HPE_|UNABLE_TO_|ERROR_IN_)/.test(e.code);
 }
 

@@ -20,7 +20,7 @@ export {
   sweepCalendarConnectionStep, sweepMailboxCalendarStep, CALENDAR_ERASE_BATCH, type CalendarErasureStep,
 } from "./erasure.js";
 export {
-  holdCalendarConnection, holdCalendarMailbox, fencedConnectionWrite, CalendarConnectionGone, type HeldCalendarConnection,
+  holdCalendarConnection, holdCalendarMailbox, fencedConnectionWrite, CalendarConnectionGone, type CalendarConnectionLock, type HeldCalendarConnection,
 } from "./fence.js";
 export {
   CAL_WRITE_OPS, CAL_WRITE_STATES, CALENDAR_WRITE_FAULTS, isCalWriteOp, isCalWriteState, isCalendarWriteFault, asCalendarWriteFault,
