@@ -677,16 +677,24 @@ describe("the map's two rules, on a planted tree", () => {
 
   it("runs the two parts of a split shard once each and verifies their reports separately", () => {
     const cli = join(ROOT, "test/support/ci-shards.mjs");
-    const files = (part: string) =>
-      execFileSync(process.execPath, [cli, "--shard", "12", part], { encoding: "utf8" }).trim().split("\n");
-    const a = files("a");
-    const b = files("b");
+    const files = (shard: string, part: string) =>
+      execFileSync(process.execPath, [cli, "--shard", shard, part], { encoding: "utf8" }).trim().split("\n");
+    const a = files("12", "a");
+    const b = files("12", "b");
     expect(a.length).toBeGreaterThan(1);
     expect(b.length).toBeGreaterThan(1);
     expect([...a, ...b].sort()).toEqual(shardFiles(12).sort());
     const report = { testResults: a.map((file) => ({ name: join(ROOT, file), startTime: 0, endTime: 1 })) };
     expect(verifyReport(12, report, ROOT, readMap(), "a")).toEqual({ missing: [], extra: [], gated: [] });
     expect(verifyReport(12, report, ROOT, readMap(), "b")).toEqual({ missing: b, extra: a, gated: [] });
+
+    const browser = files("8", "a");
+    const rest = files("8", "b");
+    expect(browser).toEqual(["packages/app/test/states/write-discard-in-a-browser.test.ts"]);
+    expect([...browser, ...rest].sort()).toEqual(shardFiles(8).sort());
+    const browserReport = { testResults: browser.map((file) => ({ name: join(ROOT, file), startTime: 0, endTime: 1 })) };
+    expect(verifyReport(8, browserReport, ROOT, readMap(), "a")).toEqual({ missing: [], extra: [], gated: [] });
+    expect(verifyReport(8, browserReport, ROOT, readMap(), "b")).toEqual({ missing: rest, extra: browser, gated: [] });
   });
 
   /* A shard that ran a file as the service gate's stand-in measured nothing in it: every service a CI

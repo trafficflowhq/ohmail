@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.4] — 2026-12-07
+
+### Answering one day of a repeating Outlook invitation reaches the organizer
+
+Answering a single day of a repeating invitation in a Microsoft 365 or Outlook.com calendar no longer fails with "Not saved" and "changed elsewhere" when Microsoft writes the series or its organizer in another form on that day. The answer goes to the organizer for that day, stays after sync, and the rest of the series keeps its own answer.
+
 ## [2.1.3] — 2026-12-07
 
 ### Organizing notices reset when you sign out
@@ -22566,7 +22572,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.3...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.4...HEAD
+[2.1.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.4
 [2.1.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.3
 [2.1.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.2
 [2.1.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.1

@@ -704,7 +704,18 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
       await admin.unsafe("drop trigger reject_erasure_slice on messages");
       await admin.unsafe("drop function reject_erasure_slice()");
     }
-    await Promise.all([resumeAccountErasure(runWorker()), resumeAccountErasure(runWorker())]);
+    const firstWorker = runWorker();
+    const secondWorker = runWorker();
+    // Keep the first slice's account lock until the second handle hits its deadline.
+    await firstWorker.db.transaction(async (tx) => {
+      await expect(resumeAccountErasure({ ...firstWorker, db: tx as ServiceContext["db"] })).resolves.toBeNull();
+      await expect(resumeAccountErasure(secondWorker)).rejects.toMatchObject({
+        code: "55P03",
+        where: expect.stringContaining('relation "accounts"'),
+      });
+    });
+    // Retry once the first slice commits, using its saved progress.
+    await expect(resumeAccountErasure(secondWorker)).resolves.toBeNull();
     const receipt = await resumeAccountErasure(runWorker());
     expect(receipt?.deleted).toMatchObject({ messages: 2_100, message_bodies: 2_100 });
     expect(await bodyCount()).toBe(0);
