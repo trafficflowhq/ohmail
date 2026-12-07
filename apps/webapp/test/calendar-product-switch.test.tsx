@@ -274,6 +274,132 @@ it("keeps the results at the same scroll offset when returning from Calendar", a
   expect(resultsScroller().scrollTop).toBe(280);
 });
 
+it("keeps the phone results' place and the highlighted result through Calendar and back", async () => {
+  vi.stubGlobal("innerWidth", 390);
+  const mirror = await inboxPage(18).json();
+  const mail = mirror.changes.creates.slice(1).map(({ entity }: { entity: { subject: string } }) => entity);
+  const third = mail[2].subject;
+  await prepareMailPage({
+    "GET /api/hello": hello,
+    "GET /api/search": () => scopedSyncResponse({ items: mail, total: mail.length, totalExact: true, ms: 4 }),
+    "GET /api/sync": () => scopedSyncResponse(mirror),
+  });
+  await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.change(screen.getByRole<HTMLInputElement>("textbox", { name: "Search" }), {
+    target: { value: "Subject" },
+  });
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Search" }), { key: "Enter" });
+  await tick(1000);
+  history.back();
+  await tick(100);
+  const searchAddress = location.hash;
+  fireEvent.click(screen.getByRole("button", { name: (name) => name.includes(third) }));
+  await tick(0);
+  history.back();
+  await tick(100);
+  expect(screen.getByRole("list", { name: "Search" })).toBeTruthy();
+  const hit = () =>
+    screen.getByRole("button", { name: (name) => name.includes(third) }).closest("[aria-current]");
+  expect(hit()).not.toBeNull();
+  /* The list's scroller: the nearest box round the results that takes the focus only when asked. */
+  const resultsScroller = () =>
+    screen.getByRole("list", { name: "Search" }).parentElement!.closest<HTMLElement>('[tabindex="-1"]')!;
+  fireEvent.scroll(resultsScroller(), { target: { scrollTop: 240 } });
+
+  fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+  await tick(0);
+  expect(screen.queryByRole("list", { name: "Search" })).toBeNull();
+  /* As in a browser, the list can be scrolled only as far as its drawn rows reach, and they are drawn after it mounts. */
+  const offsets = new WeakMap<Element, number>();
+  let reach = 0;
+  Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+    configurable: true,
+    get() {
+      return offsets.get(this) ?? 0;
+    },
+    set(this: HTMLElement, top: number) {
+      const results = this.querySelector('[role="list"][aria-label="Search"]') !== null;
+      offsets.set(this, results ? Math.max(0, Math.min(top, reach)) : top);
+    },
+  });
+  let top: number;
+  try {
+    history.back();
+    await tick(0);
+    reach = 10_000;
+    await tick(1000);
+    top = resultsScroller().scrollTop;
+  } finally {
+    delete (HTMLElement.prototype as { scrollTop?: number }).scrollTop;
+  }
+
+  expect(location.hash).toBe(searchAddress);
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search" }).value).toBe("Subject");
+  expect(top).toBe(240);
+  expect(hit()).not.toBeNull();
+});
+
+it("never stands the cursor of an earlier question on a new one after a trip through Calendar", async () => {
+  vi.stubGlobal("innerWidth", 390);
+  const mirror = await inboxPage(18).json();
+  const mail = mirror.changes.creates.slice(1).map(({ entity }: { entity: { subject: string } }) => entity);
+  const third = mail[2].subject;
+  await prepareMailPage({
+    "GET /api/hello": hello,
+    "GET /api/search": () => scopedSyncResponse({ items: mail, total: mail.length, totalExact: true, ms: 4 }),
+    "GET /api/sync": () => scopedSyncResponse(mirror),
+  });
+  await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
+  fireEvent.change(field(), { target: { value: "Subject" } });
+  fireEvent.keyDown(field(), { key: "Enter" });
+  await tick(1000);
+  history.back();
+  await tick(100);
+  fireEvent.click(screen.getByRole("button", { name: (name) => name.includes(third) }));
+  await tick(0);
+  history.back();
+  await tick(100);
+  const current = () => screen.getByRole("list", { name: "Search" }).querySelector("[aria-current]");
+  expect(current()?.textContent).toContain(third);
+  const toCalendarAndBack = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+    await tick(0);
+    history.back();
+    await tick(1000);
+  };
+  fireEvent.scroll(screen.getByRole("list", { name: "Search" }).parentElement!.closest<HTMLElement>('[tabindex="-1"]')!, {
+    target: { scrollTop: 240 },
+  });
+  /* As in a browser before the rows are drawn: the list cannot be scrolled yet, so the position waits to be put back. */
+  const offsets = new WeakMap<Element, number>();
+  Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+    configurable: true,
+    get() {
+      return offsets.get(this) ?? 0;
+    },
+    set(this: HTMLElement, top: number) {
+      const results = this.querySelector('[role="list"][aria-label="Search"]') !== null;
+      offsets.set(this, results ? 0 : top);
+    },
+  });
+  try {
+    await toCalendarAndBack();
+    // A new question while the old position still waits to be put back.
+    fireEvent.change(field(), { target: { value: "Subject 1" } });
+    await tick(1000);
+    await toCalendarAndBack();
+  } finally {
+    delete (HTMLElement.prototype as { scrollTop?: number }).scrollTop;
+  }
+  expect(field().value).toBe("Subject 1");
+  expect(current()?.textContent).not.toContain(third);
+});
+
 it("explains unavailable From mail detection on a self-hosted server with dated workshop mail", async () => {
   build.selfHost = true;
   vi.stubGlobal("innerWidth", 1440);

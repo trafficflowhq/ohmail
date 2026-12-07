@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Dot, EndDot, Menu, MenuItem, Page, Sentence, Slot, Spinner } from "@ohmail/ui/base";
 import type { CalendarConnectionRecord, CalendarPort, CalendarRecord } from "@ohmail/app-logic/calendar";
 import {
+  faultToShow,
   newEventsCalendarOf,
   connectFaultKeyOf,
   writableOf,
@@ -38,9 +39,12 @@ interface StepBase {
 const ownOf = (mirror: Pick<CalendarMirror, "calendars">, connection: string) =>
   mirror.calendars.filter((k) => k.connectionId === connection);
 
-/** Every calendar of the connection has been read once, or has said why it could not be. */
+/**
+ * Every calendar of the connection has been read once, or has said why it could not be. A passing failure says
+ * nothing: the worker tries that calendar again by itself, so it is still being read.
+ */
 const allRead = (own: readonly CalendarRecord[]) =>
-  own.length > 0 && own.every((k) => k.lastSyncedAt !== null || k.errorCode !== null);
+  own.length > 0 && own.every((k) => k.lastSyncedAt !== null || faultToShow(k.errorCode) !== null);
 
 /**
  * A phase while it runs: the waiting mark, its words, what it has counted so far. Its words are said when they change;
@@ -85,23 +89,26 @@ function ReadLines({
   const why = (fault: string) => t(way === null ? connectFaultKeyOf(fault) : setupFaultKeyOf(fault, way));
   return (
     <div className="cal-read-lines" role="group" aria-label={t("calendars.group")}>
-      {own.map((k, i) => (
-        <div key={k.id} className="cal-read-arrive">
-          <CalendarLine
-            calendar={k}
-            tone={mirror.tones.get(k.id) ?? "neutral"}
-            gutter="cal-read-sq"
-            describedBy={k.errorCode === null ? undefined : `${id}-${i}`}
-            switchLabel={t("calendars.show", { name: k.name })}
-            onToggle={setCalendar === "none" ? undefined : (on) => show(k, on)}
-          />
-          {k.errorCode === null ? null : (
-            <p id={`${id}-${i}`} className="cal-read-why">
-              <span className="cal-read-why-words">{why(k.errorCode)}</span>
-            </p>
-          )}
-        </div>
-      ))}
+      {own.map((k, i) => {
+        const fault = faultToShow(k.errorCode);
+        return (
+          <div key={k.id} className="cal-read-arrive">
+            <CalendarLine
+              calendar={k}
+              tone={mirror.tones.get(k.id) ?? "neutral"}
+              gutter="cal-read-sq"
+              describedBy={fault === null ? undefined : `${id}-${i}`}
+              switchLabel={t("calendars.show", { name: k.name })}
+              onToggle={setCalendar === "none" ? undefined : (on) => show(k, on)}
+            />
+            {fault === null ? null : (
+              <p id={`${id}-${i}`} className="cal-read-why">
+                <span className="cal-read-why-words">{why(fault)}</span>
+              </p>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

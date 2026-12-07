@@ -26,7 +26,7 @@ import {
   type TypedOperator,
 } from "@ohmail/app-logic/search";
 import { ListLine, ListHead, Sheet } from "@ohmail/ui/mail";
-import { useFrame, useSearchPosition } from "../frame/commands.js";
+import { useFrame, useSearchPosition, type SearchPosition } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
 import { fragmentOf, routeOf } from "../frame/route.js";
@@ -176,7 +176,18 @@ function useSearchResultFocus(
   }, [openId, beside, scrollerRef, boxRef]);
 }
 
-function useReturningSearchPosition(model: SearchListModel, route: PaneProps["route"]): () => void {
+const samePlace = (a: Omit<SearchPosition, "top">, b: Omit<SearchPosition, "top">) =>
+  a.address === b.address && a.query === b.query && a.sort === b.sort;
+
+/**
+ * WHERE SEARCH STOOD WHEN CALENDAR WAS OPENED: the list's offset and the result under the cursor, kept as the person
+ * scrolls and moves, never read off the list as it goes (another copy of the list may stand hidden beside it). On the
+ * way back from Calendar to the same question, the offset is put back once the results are there.
+ */
+function useReturningSearchPosition(
+  model: SearchListModel,
+  route: PaneProps["route"],
+): { readonly cancel: () => void; readonly keep: (scroller: HTMLElement) => void } {
   const { host, previousProduct } = useFrame();
   const deviceAddress = host.device.address;
   const memory = useSearchPosition();
@@ -184,27 +195,37 @@ function useReturningSearchPosition(model: SearchListModel, route: PaneProps["ro
   const { scrollerRef, query, sort, length, found, listing } = model;
   const verdict = model.verdict.kind;
   const address = fragmentOf(route);
-  const here = useRef({ address, query, sort });
-  here.current = { address, query, sort };
+  const slot = model.cursor < 0 ? null : model.slotAt(model.cursor);
+  const hit = slot?.kind === "hit" ? slot.hit.message.id : null;
+  const here = useRef({ address, query, sort, hit });
+  here.current = { address, query, sort, hit };
   const nearEnd = useStableCallback(model.nearEnd);
 
   useLayoutEffect(() => {
-    const scroller = scrollerRef.current;
+    if (pending.current === null) memory.current = null;
     return () => {
-      memory.current =
-        scroller && isCalendarPlace(routeOf(deviceAddress.read()).place)
-          ? (pending.current ?? { ...here.current, top: scroller.scrollTop })
-          : null;
+      memory.current = isCalendarPlace(routeOf(deviceAddress.read()).place)
+        ? (pending.current ?? memory.current)
+        : null;
     };
-  }, [deviceAddress, memory, scrollerRef]);
+  }, [deviceAddress, memory]);
+
+  /* The same question keeps its offset while a letter opens and closes beside it, or the cursor moves. */
+  useLayoutEffect(() => {
+    // A position still waiting to be put back belongs to its question: another one lets it go, and is kept instead.
+    if (pending.current !== null && pending.current.query === query) return;
+    pending.current = null;
+    const was = memory.current;
+    const kept = was !== null && was.query === query && was.sort === sort;
+    memory.current = { ...here.current, top: kept ? was.top : 0 };
+  }, [hit, address, query, sort, memory]);
 
   useLayoutEffect(() => {
     const saved = pending.current;
     if (!saved) return;
-    if (saved.address !== address || saved.query !== query || saved.sort !== sort) {
-      pending.current = null;
-      return;
-    }
+    // Another question lets the position go; the address or the order may still be settling as the list mounts.
+    if (saved.query !== query) pending.current = null;
+    if (!samePlace(saved, { address, query, sort })) return;
     const scroller = scrollerRef.current;
     if (!scroller || found === 0 || verdict === "searching" || verdict === "unfinished") return;
     scroller.scrollTop = saved.top;
@@ -213,8 +234,13 @@ function useReturningSearchPosition(model: SearchListModel, route: PaneProps["ro
     else pending.current = null;
   }, [address, query, sort, length, found, listing, verdict, scrollerRef, nearEnd]);
 
-  return () => {
-    pending.current = null;
+  return {
+    cancel: () => {
+      pending.current = null;
+    },
+    keep: (scroller) => {
+      if (pending.current === null) memory.current = { ...here.current, top: scroller.scrollTop };
+    },
   };
 }
 
@@ -229,10 +255,12 @@ export function SearchList({ route, plan }: PaneProps) {
   const root = useRef<HTMLDivElement>(null);
   useFocusFollows(root, { enter: false });
   useSearchResultFocus(route.open, plan.columns === 2, scrollerRef, model.boxRef);
-  const cancelScrollRestore = useReturningSearchPosition(model, route);
+  const position = useReturningSearchPosition(model, route);
+  const cancelScrollRestore = position.cancel;
   const people = model.searchBy === "people";
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
+    position.keep(el);
     if (el.scrollTop + el.clientHeight < el.scrollHeight - PAGE_AHEAD_PX) return;
     model.nearEnd();
   };

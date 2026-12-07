@@ -1,9 +1,12 @@
 /**
  * THE SIGN-IN: what a person types to connect a calendar. Every value lives in an uncontrolled field, is read by ref
  * at the press, handed once to the port and cleared at once, on the press and when the step goes. It is never kept
- * in React's state, the stage's words, a stored key, a report, a notice or the console.
+ * in React's state, the stage's words, a stored key, a report, a notice or the console. Only the server and the user
+ * name come back after a refusal, so a retry asks for the password alone: into the fields when the port refuses, and
+ * from the stage's memory when Try again follows a refusal found while reading. The password and a subscription's
+ * address never come back.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Blank, Button, Dot, Page, Sentence } from "@ohmail/ui/base";
 import {
   type CalendarSetupPort,
@@ -22,6 +25,17 @@ const BLANKS = {
   ics: ["address"],
 } as const satisfies Record<SteppedWay, readonly string[]>;
 type BlankName = (typeof BLANKS)[SteppedWay][number];
+
+/** The blanks that may come back after a refusal; a password and a subscription's address never do. */
+const KEPT = ["server", "user"] as const satisfies readonly BlankName[];
+
+/** What a sign-in that was taken leaves for its retry, held in memory while the setup stands and nowhere else. */
+export interface KeptSignIn {
+  readonly way: SteppedWay;
+  readonly connectionId: string;
+  readonly server?: string;
+  readonly user?: string;
+}
 
 /** iCloud's user is an Apple Account's address; another server's user is whatever that server calls one. */
 function kindOf(
@@ -50,6 +64,19 @@ function askOf(
 
 type Said = { readonly key: string } | null;
 
+/** The server and user name an ask carries: what may come back after a refusal. */
+const keptOf = (ask: TypedConnectAsk) => ({
+  server: "server" in ask ? ask.server : undefined,
+  user: "user" in ask ? ask.user : undefined,
+});
+
+/** Nothing was sent: what was typed stays, but for a password, and the first empty blank takes the focus. */
+function holdTyped(blanks: readonly (HTMLInputElement | null | undefined)[]): void {
+  const empty = blanks.find((el) => el && (el.type === "password" ? el.value : el.value.trim()) === "");
+  for (const el of blanks) if (el && el.type === "password") el.value = "";
+  empty?.focus();
+}
+
 export interface SignInStepProps {
   readonly way: SteppedWay;
   /** The connection a new sign-in is for; null: a new connection. */
@@ -59,9 +86,11 @@ export interface SignInStepProps {
   readonly trail: ReactNode;
   /** The ask was taken: the reading of this connection follows. */
   readonly taken: (connectionId: string) => void;
+  /** The server and user name of the last sign-in taken, put back for a retry of that connection. */
+  readonly kept?: RefObject<KeptSignIn | null>;
 }
 
-export function SignInStep({ way, again, port, back, trail, taken }: SignInStepProps) {
+export function SignInStep({ way, again, port, back, trail, taken, kept }: SignInStepProps) {
   const t = useText("calsetup");
   const fields = useRef<Partial<Record<BlankName, HTMLInputElement | null>>>({});
   /* Every field this step drew. A field's ref is let go and taken again whenever the step draws again, so emptying
@@ -78,6 +107,15 @@ export function SignInStep({ way, again, port, back, trail, taken }: SignInStepP
     clear();
     setSaid(null);
   });
+  const putBack = (from: Partial<Record<BlankName, string>>) => {
+    for (const name of KEPT) {
+      const el = fields.current[name];
+      const value = from[name];
+      if (el && value) el.value = value;
+    }
+  };
+  const last = kept?.current ?? null;
+  const keptHere = last && last.way === way && (again === null || again === last.connectionId) ? last : null;
   useEffect(() => {
     const all = drawn.current;
     return () => {
@@ -86,8 +124,10 @@ export function SignInStep({ way, again, port, back, trail, taken }: SignInStepP
     };
   }, []);
 
-  const send = async (connectionId: string, connect: () => Promise<ConnectAnswer>) => {
+  const send = async (ask: TypedConnectAsk, connect: () => Promise<ConnectAnswer>) => {
     if (asking.current) return;
+    const { connectionId } = ask;
+    const named = keptOf(ask);
     clear();
     asking.current = true;
     setBusy(true);
@@ -100,6 +140,8 @@ export function SignInStep({ way, again, port, back, trail, taken }: SignInStepP
     }
     asking.current = false;
     setBusy(false);
+    if (answer?.kind === "taken" && kept) kept.current = { way, connectionId, ...named };
+    else putBack(named);
     if (answer === null) setSaid({ key: "signin.notSent" });
     else if (answer.kind === "refused") setSaid({ key: setupFaultKeyOf(answer.fault, way) });
     else if (answer.kind === "step_up") setSaid({ key: "signin.factorExpired" });
@@ -112,11 +154,11 @@ export function SignInStep({ way, again, port, back, trail, taken }: SignInStepP
     const ask = askOf(way, connectionId, (name) => fields.current[name]?.value ?? "");
     saved.dismiss();
     if (ask === null) {
-      clear();
+      holdTyped(BLANKS[way].map((name) => fields.current[name]));
       setSaid({ key: "signin.empty" });
       return;
     }
-    void send(connectionId, () => door(ask));
+    void send(ask, () => door(ask));
   };
 
   const blank = (name: BlankName) => (
@@ -132,6 +174,9 @@ export function SignInStep({ way, again, port, back, trail, taken }: SignInStepP
       ref={(el) => {
         fields.current[name] = el;
         if (el === null) return;
+        // A field's first draw takes what an earlier sign-in kept; what is typed afterwards is the person's.
+        if (!drawn.current.has(el) && keptHere && name !== "password" && name !== "address")
+          el.value = keptHere[name] ?? "";
         drawn.current.add(el);
         el.setAttribute("autocapitalize", "off");
       }}

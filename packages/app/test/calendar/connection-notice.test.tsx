@@ -81,6 +81,77 @@ describe("calendar connection notices", () => {
     },
   );
 
+  it("shows the next account that needs a sign-in once the first notice is hidden", async () => {
+    const w = mirror();
+    for (const [id, label] of [
+      ["conn-1", "Studio account"],
+      ["conn-2", "Home account"],
+    ] as const)
+      w.put(
+        "calendar_connection",
+        id,
+        connectionRecord({
+          id,
+          label,
+          status: "reconnect",
+          errorCode: "sign_in_refused",
+          updatedAt: stamp(-1),
+        }),
+      );
+    mountFrame(
+      "#/cal/week",
+      w,
+      setupPort(async () => []),
+      { words: settingsEn },
+    );
+    await act(async () => undefined);
+    const notice = () => screen.getByRole("button", { name: "Open Calendars" }).closest('[role="status"]');
+    expect(notice()?.textContent).toContain("Studio account: Sign in again");
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await act(async () => undefined);
+    expect(notice()?.textContent).toContain("Home account: Sign in again");
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: "Open Calendars" })).toBeNull();
+  });
+
+  it.each([
+    ["caldav", "dav.studio.test", "dav.studio.test: Sign in again"],
+    ["caldav", "caldav.icloud.com", "iCloud: Sign in again"],
+    ["google", null, "Google: Sign in again"],
+  ] as const)(
+    "names a %s account without a name of its own by its server or its way",
+    async (provider, serverHost, title) => {
+      const w = mirror();
+      w.put(
+        "calendar_connection",
+        "conn-1",
+        connectionRecord({
+          provider,
+          serverHost,
+          label: "",
+          status: "reconnect",
+          errorCode: "sign_in_refused",
+          lastSyncedAt: null,
+          updatedAt: stamp(-1),
+        }),
+      );
+      mountFrame(
+        "#/cal/week",
+        w,
+        setupPort(async () => []),
+        { words: settingsEn },
+      );
+      await act(async () => undefined);
+      const action = screen.getByRole("button", { name: "Open Calendars" });
+      expect(action.closest('[role="status"]')?.textContent).toContain(title);
+      fireEvent.click(action);
+      expect(
+        await screen.findByRole("button", { name: new RegExp(title.split(":")[0]!), expanded: true }),
+      ).toBeTruthy();
+    },
+  );
+
   it("explains that Calendar will retry after a server moves its calendars", async () => {
     const w = mirror();
     w.put(

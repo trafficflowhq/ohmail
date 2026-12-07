@@ -219,6 +219,39 @@ it("writes a pasted HTTPS call link through the existing CalDAV create", async (
   await act(async () => {});
 });
 
+it("says why a call link is not taken and takes one typed without https://", async () => {
+  const w = world();
+  const press = vi.fn(async () => ({ key: "create" }));
+  w.port.press = press;
+  mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
+  fireEvent.click(form.getByRole("button", { name: "Video call" }));
+  const link = form.getByRole("textbox", { name: "Call link" });
+  const add = form.getByRole("button", { name: "Add" }) as HTMLButtonElement;
+  fireEvent.change(link, { target: { value: "http://call.example.test/room" } });
+  expect(add.disabled).toBe(true);
+  expect(form.getByRole("status").textContent).toBe("A call link starts with https://");
+  for (const word of ["standup", "meet/room", "call.example.1"]) {
+    fireEvent.change(link, { target: { value: word } });
+    expect(add.disabled).toBe(true);
+    expect(form.getByRole("status").textContent).toBe("A call link starts with https://");
+  }
+  fireEvent.change(link, { target: { value: "call.example.test/room" } });
+  expect(form.queryByRole("status")).toBeNull();
+  fireEvent.click(add);
+  expect(press.mock.calls).toEqual([
+    [
+      expect.objectContaining({
+        kind: "calendar_event_create",
+        event: expect.objectContaining({ callLink: "https://call.example.test/room" }),
+      }),
+    ],
+  ]);
+  await act(async () => {});
+});
+
 it("adds and edits invitees in a new draft and asks before sending invitations", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
@@ -758,6 +791,35 @@ it("recovers the words and the chosen calendar after closing a new draft", async
   expect(restored.getByDisplayValue("Studio visit")).toBeTruthy();
   expect(restored.getByRole("button", { name: "Calendar" }).textContent).toBe("Studio");
   expect(press).not.toHaveBeenCalled();
+});
+
+it.each(["Escape", "Cancel"] as const)(
+  "gives the focus back to New event when the editor closes by %s",
+  async (way) => {
+    mountFrame("#/cal/week/2026-11-16", world(), NONE);
+    const opener = screen.getByRole("button", { name: "New event" });
+    opener.focus();
+    fireEvent.click(opener);
+    const form = within(await screen.findByRole("dialog", { name: "New event" }));
+    const title = form.getByRole("textbox", { name: "New event" });
+    expect(document.activeElement).toBe(title);
+    if (way === "Escape") fireEvent.keyDown(title, { key: "Escape" });
+    else fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+    await act(async () => undefined);
+    expect(screen.queryByRole("dialog", { name: "New event" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New event" }));
+  },
+);
+
+it("gives the focus to New event when the editor opened by the key closes, though nothing had the focus", async () => {
+  mountFrame("#/cal/week/2026-11-16", world(), NONE);
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.keyDown(document.body, { key: "c" });
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  fireEvent.keyDown(form.getByRole("textbox", { name: "New event" }), { key: "Escape" });
+  await act(async () => undefined);
+  expect(screen.queryByRole("dialog", { name: "New event" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "New event" }));
 });
 
 it("recovers an unfinished new event after the page is remounted", async () => {

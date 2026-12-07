@@ -92,6 +92,7 @@ export function MiniMonth({
     <div
       className="oh-mini"
       data-size={size === "rail" ? undefined : size}
+      data-week-numbers={weekNumbers?.some(Boolean) ? "" : undefined}
       data-compact-days={compactDays ? "" : undefined}
       data-busy-dots={busyDots ? "" : undefined}
       data-weekdays={columns === 5 ? "" : undefined}

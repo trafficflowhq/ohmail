@@ -33,6 +33,8 @@ export interface WorldState {
   readonly refused: boolean;
   readonly extraAccounts?: number;
   readonly recordWrites?: boolean;
+  /** View: week numbers are on. */
+  readonly weekNumbers?: boolean;
 }
 
 const connection = (
@@ -467,13 +469,29 @@ export function worldOf(at: WorldState): World {
   const engine = {
     store: { entries, get: (type: string, id: string) => kinds[type]?.find((entity) => entity.id === id) },
     subscribe,
+    /* The account's place lookup: every question is noted on the page, and two invented places answer it. */
+    suggestPlaces: async ({ text }: { text: string }) => {
+      document.body.dataset.placeAsked = text;
+      return {
+        state: "ok" as const,
+        credit: "osm" as const,
+        places: ["Quartz Hall", "Quartz Yard"].map((first) => ({
+          kind: "venue" as const,
+          first,
+          second: "Lichtgrat",
+          country: null,
+          lat: 0,
+          lon: 0,
+        })),
+      };
+    },
     read: () => ({ version: () => version }),
   } as unknown as OhmailEngine;
   const settings: CalendarSettingsWire = {
     enabledAt: unconfigured ? null : UPDATED,
     ...(unconfigured ? { unconfigured: true } : {}),
     secondZone: at.secondZone ? "Europe/Lisbon" : null,
-    weekNumbers: false,
+    weekNumbers: at.weekNumbers === true,
     dayFromMinute: 7 * 60,
     dayToMinute: 21 * 60,
     newEventsCalendarId: "mila",

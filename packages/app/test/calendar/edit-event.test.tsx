@@ -27,7 +27,7 @@ import { InvitationLetterCard } from "../../src/reader/InvitationLetterCard.js";
 import { fakeMail, mountReader, WORDS as readerWords } from "../reader/support/mail.js";
 import type { CalendarTime, EngineMessage, MessageDTO } from "@ohmail/wire";
 import { letter } from "../reader/support/fake-mail.js";
-import { fakeAddress } from "../support/fake-window.js";
+import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { draftOfRecord, eventChanges, patchOnScope } from "../../src/calendar/edit-draft.js";
 import type { CalendarEventFace } from "../../src/calendar/faces.js";
 import type { EditableEvent } from "../../src/calendar/editable-event.js";
@@ -520,6 +520,22 @@ it("saves only the fields changed in a personal event and returns to its card", 
   ]);
   expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
   expect(screen.getByRole("dialog", { name: record.title })).toBeTruthy();
+});
+
+it("takes the focus into the editor on a touch screen without raising the keyboard, and closes it by Escape", async () => {
+  mountFrame("#/cal/week/2026-11-16/e/firing", eventWorld(meeting()), NONE, {
+    words: calmail,
+    window: fakeWindow("phone"),
+  });
+  expect(document.documentElement.dataset.touch).toBe("1");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const edit = screen.getByRole("dialog", { name: "Edit event" });
+  const focused = document.activeElement as HTMLElement;
+  expect(edit.contains(focused)).toBe(true);
+  expect(focused).not.toBe(within(edit).getByRole("textbox", { name: "Event title" }));
+  fireEvent.keyDown(focused, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Kiln check" })).toBeTruthy();
 });
 
 it("the event date opens the current calendar picker and accepts a day with the keyboard", async () => {
@@ -2290,6 +2306,30 @@ it("names the series and its repeat in the Delete scope prompt", async () => {
   for (const label of ["This event", "This and following", "All events"]) {
     expect(prompt.getByRole("menuitem", { name: new RegExp(label) })).toBeTruthy();
   }
+});
+
+it("says, before This and following, that a day moved across the pressed one is lost and its first date comes back", async () => {
+  const day = (d: number) => Date.UTC(2026, 10, d, 8);
+  const master = meeting({ repeat: { rules: ["FREQ=DAILY;COUNT=7"], added: [], excluded: [] } });
+  const moved = meeting({
+    id: "firing-moved",
+    recurrenceId: String(day(21)),
+    title: "Kiln check, moved",
+    start: { kind: "zoned", value: "20261117T140000", zone: ZURICH },
+    end: { kind: "zoned", value: "20261117T150000", zone: ZURICH },
+    startsAt: new Date(Date.UTC(2026, 10, 17, 13)).toISOString(),
+  });
+  const world = eventWorld(master);
+  world.put("calendar_event", moved.id, moved);
+  mountFrame(`#/cal/week/2026-11-16/e/firing@${day(19)}`, world, NONE, { words: calmail });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const edit = within(screen.getByRole("dialog", { name: "Edit event" }));
+  fireEvent.change(edit.getByRole("textbox", { name: "Event title" }), { target: { value: "Glaze check" } });
+  fireEvent.click(edit.getByRole("button", { name: "Save" }));
+  const question = await screen.findByRole("dialog", { name: /Glaze check/ });
+  expect(question.textContent).toContain(
+    "This and following loses the change to an event moved across this date: it shows again on its first date, unchanged",
+  );
 });
 
 it("withholds only the single-date deletion at a range override's anchor", async () => {

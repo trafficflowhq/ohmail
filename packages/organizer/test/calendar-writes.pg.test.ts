@@ -1899,6 +1899,38 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     },
   );
 
+  it("keeps a shared CalDAV removal that does not say whom it tells on its version when an earlier change lands", async () => {
+    const a = await account("caldav");
+    await w.db.update(calCalendars).set({ access: "writer" }).where(eq(calCalendars.id, a.calendarId));
+    await press(a.accountId, "retitle", update(a, "Retitled"));
+    await press(a.accountId, "remove", { kind: "calendar_event_delete", eventId: a.eventId, base: a.base, scope: { kind: "record" }, after: "retitle" }, "retitle");
+    // The server answers the change with its whole object, one event whose guests it tells when it is removed.
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN", "BEGIN:VEVENT", "UID:uid-1", "DTSTAMP:20261113T120000Z",
+      "DTSTART:20261118T090000Z", "DTEND:20261118T100000Z", "SUMMARY:Retitled", "ORGANIZER:mailto:sharer@example.test",
+      "ATTENDEE:mailto:guest@example.test", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    const writer = scriptedWriter("caldav", { answer: (call) => call.kind === "change"
+      ? { ok: true, items: [upsert("evt-1", '"v2"', single("uid-1", 18, "Retitled"), text)], written: true }
+      : "default" });
+    await run(a, writer, { word: "caldav" });
+    expect(writer.calls.map((c) => c.kind)).toEqual(["change"]);
+    expect((await rows(a)).map((r) => [r.key, r.state, r.base])).toEqual([
+      ["retitle", "applied", '"v1"'], ["remove", "refused", '"v1"'],
+    ]);
+  });
+
+  it("keeps a waiting removal that tells guests on the version its audience was confirmed against", async () => {
+    const a = await account();
+    await press(a.accountId, "retitle", update(a, "Retitled"));
+    const audience = { organizer: "mila@example.test", guests: ["guest@example.test"] };
+    await press(a.accountId, "cancel", { kind: "calendar_event_delete", eventId: a.eventId, base: a.base, scope: { kind: "record" }, after: "retitle", audience }, "retitle");
+    const writer = scriptedWriter("google");
+    await run(a, writer);
+    expect(writer.calls.map((c) => c.kind)).toEqual(["change"]);
+    expect((await rows(a)).map((r) => [r.key, r.state, r.base])).toEqual([
+      ["retitle", "applied", '"v1"'], ["cancel", "refused", '"v1"'],
+    ]);
+  });
+
   it("leaves ONE event when the drain is cut after the provider took the write and before it was settled, and is run again", async () => {
     const a = await account();
     const act = create(a);
