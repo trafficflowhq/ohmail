@@ -117,3 +117,92 @@ export function drainPageLimit<T extends number | undefined>(
 ): number | T {
   return staleResume ? BACKLOG_PAGE_LIMIT : defaultLimit;
 }
+
+/**
+ * HOW LONG A MIRROR WATCHES FOR A BOOKED RESURFACE TO COME BACK. A message put away until a time
+ * (`state: "bubbled_up"`, `bubbleUpAt`) is flipped to `resurfaced` by its organizer — on Cloud the
+ * worker's pass, which runs about once a minute — so the flip lands up to a minute after the time,
+ * plus the cycle it rides in. Three minutes covers that with room, and bounds what a booking whose
+ * organizer never flips it (a mailbox nobody organizes) can cost: the watch ends either way.
+ */
+export const RESURFACE_WATCH_MS = 3 * 60_000;
+
+/**
+ * The booked times a mirror holds, as instants: every `bubbled_up` claim's `bubbleUpAt`, in no
+ * particular order. Another state, or a time that does not parse, books nothing.
+ */
+export function bookedResurfaceTimes(
+  claims: Iterable<{ state: string; bubbleUpAt?: string | null }>,
+): number[] {
+  const out: number[] = [];
+  for (const c of claims) {
+    if (c.state !== "bubbled_up" || typeof c.bubbleUpAt !== "string") continue;
+    const t = Date.parse(c.bubbleUpAt);
+    if (!Number.isNaN(t)) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * THE NEXT POLL, WITH A BOOKED RESURFACE IN VIEW. A mirror with no wake stream spaces its polls out
+ * while nothing changes (up to a minute), and that spacing used to decide when a letter booked for
+ * nine came back on this device: up to a minute after another device showed it. The booked time is
+ * already in the mirror, so the poll is armed for it instead — never later than `steadyMs`, never
+ * sooner than it would have been without a booking — and from that time until the flip lands (the
+ * booking leaves `booked`) or {@link RESURFACE_WATCH_MS} passes, the poll runs at `watchStepMs`, the
+ * cadence a device someone is looking at already polls at. Nothing changes for a mirror with no
+ * booking, which is almost every poll: the cost is a few polls around each booked time, not a
+ * tighter poll everywhere, and {@link createResurfaceWatch} bounds it across bookings by the hour.
+ */
+export function resurfaceWatchDelay(
+  steadyMs: number,
+  booked: readonly number[],
+  nowMs: number,
+  watchStepMs: number,
+): number {
+  let delay = steadyMs;
+  for (const at of booked) {
+    if (!Number.isFinite(at)) continue;
+    const until = at - nowMs;
+    if (until > 0) delay = Math.min(delay, until);
+    else if (-until <= RESURFACE_WATCH_MS) delay = Math.min(delay, watchStepMs);
+  }
+  return Math.max(0, delay);
+}
+
+/**
+ * HOW MANY POLLS AN HOUR A BOOKED RESURFACE MAY BRING FORWARD, across every booking a copy holds.
+ * One watch is the poll at the booked time plus its short steps until the flip — about two dozen when
+ * the organizer is late, a handful when it is not — and watches that overlap share their steps. What
+ * no single watch bounds is a run of bookings spread through the hour (twenty letters put away three
+ * minutes apart kept the short cadence going for the hour); past this many brought-forward polls in
+ * an hour the copy goes back to its own spacing, and a later booking lands on its next ordinary poll.
+ */
+export const RESURFACE_FAST_POLLS_PER_HOUR = 24;
+
+const HOUR_MS = 60 * 60_000;
+
+/** One copy's booked-resurface poll, with the hourly budget its brought-forward polls draw on. */
+export interface ResurfaceWatch {
+  /** {@link resurfaceWatchDelay}, while this hour's budget lasts; `steadyMs` once it is spent. */
+  delay(steadyMs: number, booked: readonly number[], nowMs: number, watchStepMs: number): number;
+}
+
+/**
+ * A booked-resurface poll for one mirror's schedule, called once per scheduled poll. A delay shorter
+ * than `steadyMs` is a brought-forward poll and spends one of {@link RESURFACE_FAST_POLLS_PER_HOUR}
+ * over the last hour; with none left it answers `steadyMs`.
+ */
+export function createResurfaceWatch(budgetPerHour: number = RESURFACE_FAST_POLLS_PER_HOUR): ResurfaceWatch {
+  const spent: number[] = [];
+  return {
+    delay(steadyMs, booked, nowMs, watchStepMs) {
+      const wanted = resurfaceWatchDelay(steadyMs, booked, nowMs, watchStepMs);
+      if (wanted >= steadyMs) return steadyMs;
+      while (spent.length > 0 && spent[0]! <= nowMs - HOUR_MS) spent.shift();
+      if (spent.length >= budgetPerHour) return steadyMs;
+      spent.push(nowMs);
+      return wanted;
+    },
+  };
+}

@@ -12,7 +12,9 @@ import { calendarProfileMayRecover } from "../calendar/live-port";
 import { calendarLifecycle, refreshWidgetViews, setWidgetAccounts, setWidgetsLocked } from "../calendar/calendar-native";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, AppState, Platform } from "react-native";
-import { classifyWindowSyncFailure, unsentDraftsOf, type PullRing } from "@ohmail/client-engine";
+import {
+  bookedResurfaceTimes, classifyWindowSyncFailure, unsentDraftsOf, winningStates, type PullRing,
+} from "@ohmail/client-engine";
 import { Copy } from "../copy";
 import { PAIRING_DEVICE_NAMES } from "../copy.en";
 import { faultDetail, refuse, type Refusal, type RefusalArg } from "../refusal";
@@ -619,7 +621,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             lifecycle: appLifecycle,
             network: networkDoor,
             // An idle paired phone spaces its rounds out; a touch, a wake or a pull brings them back.
-            ...idleSpacing(session, appActivity),
+            // …and a letter booked for a time comes back within a round of its flip, not on the rest.
+            ...idleSpacing(session, appActivity, () => bookedResurfaceTimes(winningStates(session.engine.read()).values())),
             round: () => {
               const atRound = live.now();
               if (atRound.k !== "live" || atRound.session !== session) return Promise.resolve(0);

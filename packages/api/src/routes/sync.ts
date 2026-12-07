@@ -131,6 +131,11 @@ export const syncRoutes: Route[] = [
       const since = url.searchParams.get("since") ?? undefined;
       const limit = pagingNumber(url.searchParams.get("limit"));
       const types = parseTypes(url.searchParams.get("types"));
+      // `peek=1`: a SIDE READ — a returning copy's early ask for one kind (its triage states) ahead
+      // of its replay. Its empty answer says that kind did not change, not that the copy holds the
+      // account, so it never stamps the device caught up. Only a request that says so is one: every
+      // other ask, filtered or not and from any client of any age, stamps exactly as it always has.
+      const peek = url.searchParams.get("peek") === "1";
 
       const calendar = deps.services?.calendar;
       const result = await sync(deps).getChanges(serviceContext(deps, req), {
@@ -145,7 +150,7 @@ export const syncRoutes: Route[] = [
       const emptyTail = !result.hasMore && since !== undefined && result.cursor === since
         && result.changes.creates.length === 0 && result.changes.updates.length === 0
         && result.changes.moves.length === 0 && result.changes.deletes.length === 0;
-      if (emptyTail) await stampDeviceSynced(deps);
+      if (emptyTail && !peek) await stampDeviceSynced(deps);
       return answer<"GET /sync">()(result, { headers: { [BODY_PRELOAD_LIMIT_HEADER]: String(BODY_PRELOAD_IDS_MAX) } });
     },
   },

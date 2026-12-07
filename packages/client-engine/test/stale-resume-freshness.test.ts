@@ -113,7 +113,9 @@ function staleWorld(opts: {
       // changes, so the honest filtered answer is an empty page — routed and unrecorded, because
       // this file's claims are about the freshness/delta sequence, which the pass is not part
       // of (`bootstrap-rules-first.test.ts` owns the pass's own claims).
-      if (params.types?.length === 1 && params.types[0] === "rule") {
+      // The stale resume's states-first ask (`types=["message_state"]`) is routed the same way:
+      // `stale-resume-states-first.test.ts` owns its claims, these feeds carry no state change.
+      if (params.types?.length === 1 && (params.types[0] === "rule" || params.types[0] === "message_state")) {
         return { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: params.since, hasMore: false, serverTime: t0.toISOString() };
       }
       calls.push(`sync:${params.since}`);

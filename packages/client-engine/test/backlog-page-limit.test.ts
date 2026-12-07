@@ -50,8 +50,9 @@ function limitRecorder(backlog: SyncResponse[]): { adapter: EngineAdapter; limit
   let page = 0;
   const adapter = {
     sync: async (params: { since: string; limit?: number; types?: string[] }): Promise<SyncResponse> => {
-      if (params.types?.length === 1 && params.types[0] === "rule") {
-        // The resumed-incomplete rules-first pass (owned by bootstrap-rules-first.test.ts).
+      if (params.types?.length === 1 && (params.types[0] === "rule" || params.types[0] === "message_state")) {
+        // The resumed-incomplete rules-first pass (owned by bootstrap-rules-first.test.ts), and the
+        // stale resume's states-first ask (owned by stale-resume-states-first.test.ts).
         return { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: params.since, hasMore: false, serverTime: t0.toISOString() };
       }
       limits.push(params.limit);

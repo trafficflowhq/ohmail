@@ -128,7 +128,13 @@ describe("the drain's belt", () => {
     let syncs = 0;
     const engine = engineOn({
       snapshot: () => never<SyncSnapshotPage>(),
-      sync: async () => { syncs += 1; return quiet(encodeSeqCursor(41)); },
+      // The delta drain's asks are counted; the stale resume's states-first ask is answered quietly
+      // and not counted (`stale-resume-states-first.test.ts` owns it).
+      sync: async (p: { types?: string[] }) => {
+        if (p.types?.length === 1 && p.types[0] === "message_state") return quiet(encodeSeqCursor(40));
+        syncs += 1;
+        return quiet(encodeSeqCursor(41));
+      },
       fetchBody: async () => null,
       mutate: async () => ({ changes: [], seq: null }),
       withdrawSend: async () => ({ outcome: "unsupported" as const }),

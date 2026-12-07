@@ -367,6 +367,7 @@ apps/sidecar/test/cloud-mirror-organizer-role.test.ts	source-text	reads source a
 apps/sidecar/test/cloud-mirror-owa-invitation.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-page-turns.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-profile.test.ts	data	reads data files (json, test)	none	desktop-engine	
+apps/sidecar/test/cloud-mirror-resurface-latency.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-screener-suggestion.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-mirror-sender-check.test.ts	source-text	reads source as text (ts)	layer 1	desktop-engine	
 apps/sidecar/test/cloud-mirror-settings.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
