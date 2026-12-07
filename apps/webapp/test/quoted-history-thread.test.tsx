@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { installShellEnv, teardownShellEnv } from "./fixtures/live-walk-shell.js";
 import { click, mountThread, msg, openTheRow, patches, settle } from "./fixtures/thread-read-shell.js";
@@ -66,7 +67,7 @@ describe("a conversation of replies, each carrying its history", () => {
     }
   }, 60_000);
 
-  it("a forward shows the letter it forwards, one already in the conversation too; the hop below it folds", async () => {
+  it("a forward folds its duplicate conversation member and opens the earlier hop separately", async () => {
     // p1 is the letter p2 forwards: Outlook's WG: carries no forward wording in its body, only its subject says so.
     const letter = FX["11"]!.text.split("\n").slice(14, 23).join("\n");
     const host = await mountThread([msg("p1", 0, { subject: "AW: Wartung Lüftungsanlage 2. OG" }), msg("p2", 10, { subject: FX["11"]!.subject })], {
@@ -74,11 +75,18 @@ describe("a conversation of replies, each carrying its history", () => {
     });
     await openTheRow(host);
     await settle();
-    const p2 = qhNorm(panel("p2").textContent ?? "");
-    expect(p2, "the forwarded letter is on screen").toContain("vielen Dank für das Angebot.");
-    expect(p2).not.toContain("anbei wie besprochen unser Angebot");
-    await click(panel("p2").querySelector("button.msg-history-toggle"), "p2's toggle");
-    expect(qhNorm(panel("p2").textContent ?? "")).toContain("anbei wie besprochen unser Angebot");
+    const member = panel("p2");
+    const copy = () => qhNorm(member.textContent ?? "");
+    const show = () => within(member).getByRole("button", { name: "Show history" });
+    expect(qhNorm(panel("p1").textContent ?? "")).toContain("vielen Dank für das Angebot.");
+    expect(copy()).toContain("bitte die Bestellung vorbereiten");
+    expect(copy()).not.toContain("vielen Dank für das Angebot.");
+    expect(copy()).not.toContain("anbei wie besprochen unser Angebot");
+    await click(show(), "open the forwarded letter");
+    expect(copy()).toContain("vielen Dank für das Angebot.");
+    expect(copy()).not.toContain("anbei wie besprochen unser Angebot");
+    await click(show(), "open the earlier reply");
+    expect(copy()).toContain("anbei wie besprochen unser Angebot");
   }, 60_000);
 
   it("a folded member reads after its dwell; a toggle press reads nothing by itself", async () => {

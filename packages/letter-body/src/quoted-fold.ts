@@ -5,13 +5,14 @@
  * folded document fetches and links is what is still in it: a folded history loads no picture
  * and reports no link.
  */
-import { quotedDomTree, quotedHistoryCut, quotedHistoryReadingOfHtml, type QuotedAt, type QuotedDomNode, type QuotedVerdict } from "@ohmail/client-engine";
+import { quotedDomTree, quotedHistoryCut, quotedHistoryReadingOfHtml, type QuotedAt, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import type { BodyNode, RichFold } from "./BodyText";
 
 interface Blocked { url: string; via: string }
 
 export interface SanitizedFold<B extends Blocked = Blocked> {
   at: QuotedAt;
+  envelope?: true;
   /** The body markup with the history cut out: before it, and after it. */
   html: string;
   blocked: B[];
@@ -46,9 +47,10 @@ export function foldSanitized<B extends Blocked>(root: HTMLElement, o: {
   walk: (holder: Element) => BodyNode[] | null;
   /** The message's subject: a forward's prefix keeps the forwarded message open. */
   subject?: string | null;
+  envelope?: QuotedHint["envelope"];
 }): { historyAt: QuotedVerdict; fold: SanitizedFold<B> | null } {
   const tree = root as unknown as QuotedDomNode;
-  const { range, verdict: historyAt } = quotedHistoryReadingOfHtml(tree, quotedDomTree, { subject: o.subject });
+  const { range, verdict: historyAt } = quotedHistoryReadingOfHtml(tree, quotedDomTree, { subject: o.subject, envelope: o.envelope });
   if (range === null) return { historyAt, fold: null };
   const cut = quotedHistoryCut(tree, quotedDomTree, range);
   if (cut.history.length === 0) return { historyAt, fold: null };
@@ -66,7 +68,7 @@ export function foldSanitized<B extends Blocked>(root: HTMLElement, o: {
   let rich: RichFold | null = null;
   if (o.prose) {
     const parts = [o.walk(root), o.walk(history), o.walk(after)];
-    if (parts.every((p) => p !== null)) rich = { at: range.at, before: parts[0]!, history: parts[1]!, after: parts[2]! };
+    if (parts.every((p) => p !== null)) rich = { at: range.at, envelope: range.envelope, before: parts[0]!, history: parts[1]!, after: parts[2]! };
   }
-  return { historyAt, fold: { at: range.at, html, blocked, cids, links, asks, rich } };
+  return { historyAt, fold: { at: range.at, envelope: range.envelope, html, blocked, cids, links, asks, rich } };
 }

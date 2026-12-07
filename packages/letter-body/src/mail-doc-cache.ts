@@ -19,7 +19,7 @@
  * asked again here. The html is held on the entry and compared whole — a replaced body is a miss,
  * and overwrites.
  */
-import { letterBand, type LetterBreak, type OhmailEngine } from "@ohmail/client-engine";
+import { letterBand, type LetterBreak, type OhmailEngine, type QuotedHint } from "@ohmail/client-engine";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 
 /** Entries kept per engine, least recently used first out. */
@@ -41,6 +41,7 @@ export interface MailDocInputs {
   darkWanted: boolean;
   /** The subject is a forward's: the history fold differs. */
   forward: boolean;
+  envelope?: QuotedHint["envelope"];
   /** A marked link asks in a tab of its own, so it carries no `href` (`link-ask.ts`). */
   askInPage: boolean;
   reader?: boolean;
@@ -117,6 +118,7 @@ function keyOf(i: CacheInputs): string {
     i.loadPixels ? "x" : "-",
     i.hasText ? "t" : "-",
     i.darkWanted ? "d" : "-",
+    i.envelope ?? "-",
     i.forward ? "f" : "-",
     i.askInPage ? "a" : "-",
     i.reader ? "r" : "-",

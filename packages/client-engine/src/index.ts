@@ -1024,6 +1024,7 @@ export {
   quotedHistoryReadingOfHtml,
   quotedHistoryVerdictOfHtml,
   type QuotedAt,
+  type QuotedHint,
   type QuotedDomNode,
   type QuotedNodeRange,
   type QuotedTextRange,

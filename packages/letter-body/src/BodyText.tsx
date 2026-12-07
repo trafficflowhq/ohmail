@@ -31,7 +31,7 @@
  */
 import { Fragment, memo, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
-import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedVerdict } from "@ohmail/client-engine";
+import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import { bodyCopy } from "./words";
 import { RenderedLinks } from "./rendered-links";
 import { ASK_ATTR, useAskPage } from "./link-ask";
@@ -723,6 +723,7 @@ export function HistoryToggle({ open, controls, onToggle }: { open: boolean; con
 
 /** `MessageBody`'s reading of a prose html part's history: the walk of each side of the cut. */
 export interface RichFold {
+  envelope?: true;
   at: QuotedAt;
   before: BodyNode[];
   history: BodyNode[];
@@ -750,7 +751,7 @@ function plainPart(text: string, key: string, links: DrawnLinks, ownEnd: boolean
  * text part folds only where it folds; absent when there is no html part. `subject`: the message's,
  * whose forward prefix keeps the forwarded message open.
  */
-export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, foldKey, htmlFold, subject, askPage }: {
+export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, foldKey, htmlFold, subject, envelope, onOpenEnvelope, askPage }: {
   text: string;
   rich?: BodyNode[] | null;
   richHistory?: RichFold | null;
@@ -758,6 +759,8 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   foldKey?: string;
   htmlFold?: QuotedVerdict;
   subject?: string | null;
+  envelope?: QuotedHint["envelope"];
+  onOpenEnvelope?: () => void;
   /** The ask page a marked link of `rich` opens instead of its address; absent where the shell asks. */
   askPage?: (url: string) => string;
 }) {
@@ -775,15 +778,15 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   // CRLF is what an IMAP body actually carries; the detector and the parts read the same lines.
   const lines = useMemo(() => body.replace(/\r\n?/g, "\n").split("\n"), [body]);
   const range = useMemo(
-    () => (useRich || body.length > QUOTED_HISTORY_LIMITS.chars ? null : quotedHistoryOfText(lines, { html: htmlFold, subject })),
-    [useRich, body, lines, htmlFold, subject],
+    () => (useRich || body.length > QUOTED_HISTORY_LIMITS.chars ? null : quotedHistoryOfText(lines, { html: htmlFold, subject, envelope })),
+    [useRich, body, lines, htmlFold, subject, envelope],
   );
   const open = openedFor === key;
   // Every href drawn below, reported as on screen (`rendered-links.ts`): a folded history draws
   // nothing, so it reports nothing until it is open.
   const links: DrawnLinks = { hrefs: [], asks: [], askPage };
   const toggle = (
-    <HistoryToggle key="t" open={open} controls={region} onToggle={() => setOpenedFor(open ? null : key)} />
+    <HistoryToggle key="t" open={open} controls={region} onToggle={(richHistory ?? range)?.envelope && onOpenEnvelope ? onOpenEnvelope : () => setOpenedFor(open ? null : key)} />
   );
   const shown = (children: ReactNode): ReactNode =>
     open ? <div key="h" id={region} className="msg-history">{children}</div> : null;
