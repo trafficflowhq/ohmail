@@ -2,7 +2,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarConnectionRecord, CalendarRecord } from "@ohmail/wire";
-import { ACCOUNT, ISO, closeMailPage, mountMailPage, prepareMailPage, scopedSyncResponse } from "./fixtures/mounted-mail-page";
+import { ACCOUNT, ISO, scopedSyncResponse } from "./fixtures/mounted-mail-page";
 import { json, refusal } from "./account/account-harness";
 
 const setup = "#/cal/cal-setup";
@@ -10,10 +10,16 @@ const state = "fixture-state";
 const code = "fixture-code";
 type Provider = "google" | "microsoft";
 
-beforeEach(() => vi.resetModules());
+let page: typeof import("./fixtures/mounted-mail-page");
+
+beforeEach(async () => {
+  vi.resetModules();
+  // Mount with the same text and session contexts as the freshly imported shell.
+  page = await import("./fixtures/mounted-mail-page");
+});
 
 afterEach(() => {
-  closeMailPage();
+  page.closeMailPage();
   history.replaceState(null, "", "/");
 });
 
@@ -31,7 +37,7 @@ async function arrive(provider: Provider, locale: "en" | "de" = "en") {
     replace({ ...data, ...nextState }, unused, url);
   });
   try {
-    await mountMailPage(false, locale);
+    await page.mountMailPage(false, locale);
     expect(canonical).toBe(location.href);
   } finally {
     integration.mockRestore();
@@ -57,7 +63,7 @@ it.each(["google", "microsoft"] as const)("finishes the %s return on the hosted 
     timeZone: "UTC", window: null, defaultAlarms: [], lastSyncedAt: ISO, errorCode: null, updatedAt: ISO,
   };
   const atPost: string[] = [];
-  const server = await prepareMailPage({
+  const server = await page.prepareMailPage({
     ...connectRoutes(),
     [complete]: () => {
       atPost.push(location.hash);
@@ -88,13 +94,13 @@ it.each(["google", "microsoft"] as const)("finishes the %s return on the hosted 
   expect(within(choice).getByRole("switch", { name: "Work", checked: true })).toBeTruthy();
 
   cleanup();
-  await mountMailPage();
+  await page.mountMailPage();
   expect(server.on(complete)).toHaveLength(1);
 });
 
 it("says why the calendar could not be connected when completion refuses", async () => {
   const complete = "POST /api/calendar/oauth/google/complete";
-  const server = await prepareMailPage({
+  const server = await page.prepareMailPage({
     ...connectRoutes(),
     [complete]: () => refusal(403, "forbidden", { reason: "account_mismatch" }),
   });
@@ -108,7 +114,7 @@ it("says why the calendar could not be connected when completion refuses", async
 
 it("does not resend the code after a session refusal and explains how to reconnect in German", async () => {
   const complete = "POST /api/calendar/oauth/microsoft/complete";
-  const server = await prepareMailPage({
+  const server = await page.prepareMailPage({
     ...connectRoutes(),
     [complete]: () => refusal(403, "csrf_failed"),
   });
