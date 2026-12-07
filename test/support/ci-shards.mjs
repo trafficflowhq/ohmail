@@ -109,9 +109,15 @@ export function shardFiles(n, root = ROOT, map = readMap(root)) {
   return [...own, ...unmapped];
 }
 
-function shardPart(files, part) {
+// Repeated browser timeouts can hold this file for over half an hour.
+const SLOW_WRITE_BROWSER_TEST = "packages/app/test/states/write-discard-in-a-browser.test.ts";
+
+function shardPart(shard, files, part) {
   if (!part) return files;
   if (part !== "a" && part !== "b") throw new Error(`unknown shard part: ${part}`);
+  if (shard === 8 && files.includes(SLOW_WRITE_BROWSER_TEST)) {
+    return part === "a" ? [SLOW_WRITE_BROWSER_TEST] : files.filter((file) => file !== SLOW_WRITE_BROWSER_TEST);
+  }
   const parity = part === "a" ? 0 : 1;
   return files.filter((_, index) => index % 2 === parity);
 }
@@ -140,7 +146,7 @@ export function checkMap(root = ROOT, map = readMap(root)) {
 /** A shard's report (or the desktop job's, n = "desktop") against the files it was handed: the ones that
  *  did not run, the ones that ran unasked, and the ones the service gate skipped for a missing service. */
 export function verifyReport(n, report, root = ROOT, map = readMap(root), part = "") {
-  const want = new Set(shardPart(n === "desktop" ? desktopFiles(root) : shardFiles(n, root, map), part));
+  const want = new Set(shardPart(n, n === "desktop" ? desktopFiles(root) : shardFiles(n, root, map), part));
   const ran = new Set(report.testResults.map((r) => relative(root, r.name).split("\\").join("/")));
   return { missing: [...want].filter((f) => !ran.has(f)), extra: [...ran].filter((f) => !want.has(f)), gated: gatedFiles(report, root) };
 }
@@ -364,7 +370,7 @@ function main(argv) {
     const n = Number(rest[0]);
     const map = readMap();
     if (!Number.isInteger(n) || n < 0 || n >= map.shards.length) throw new Error(`${cmd} takes a shard index 0..${map.shards.length - 1}`);
-    const files = shardPart(shardFiles(n, ROOT, map), rest[1]);
+    const files = shardPart(n, shardFiles(n, ROOT, map), rest[1]);
     if (cmd === "--shard") {
       if (!files.length) throw new Error(`shard ${n} has no file to run`);
       process.stdout.write(`${files.join("\n")}\n`);
