@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.4" date="2026-12-07">
+      <description>
+        <ul>
+          <li>Answering one day of a repeating Outlook invitation reaches the organizer</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.3" date="2026-12-07">
       <description>
         <ul>
@@ -179,13 +186,6 @@
           <li>Existing provider Junk mail keeps its Spam placement</li>
           <li>Set the name people see on outgoing mail</li>
           <li>Writing and sending in the conversation, with Undo send</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.24" date="2026-12-02">
-      <description>
-        <ul>
-          <li>First-run setup recovers from a slow start</li>
         </ul>
       </description>
     </release>

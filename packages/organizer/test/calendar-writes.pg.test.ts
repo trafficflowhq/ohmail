@@ -425,6 +425,9 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       replacement: false,
       instanceReplacement: false,
       upperCaseReplacementOrganizer: false,
+      // Exchange's other spellings on a day of the series: its series id, and the organizer's internal address.
+      daySeriesSpelling: undefined as string | undefined,
+      internalDayOrganizer: false,
       replacementPointMatches: true,
       pointReads: 0,
       next: undefined as string | undefined, removeMaster: false as false | "delta" | "whole",
@@ -440,7 +443,8 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         const path = new URL(url).pathname;
         const master = { ...series, changeKey: response.masterVersion, responseStatus: { response: response.master } };
         const day = (revision: number, status: string) => ({
-          ...series, id: "first-day", seriesMasterId: series.id, recurrence: null,
+          ...series, id: "first-day", seriesMasterId: response.daySeriesSpelling ?? series.id, recurrence: null,
+          ...(response.internalDayOrganizer && { organizer: { emailAddress: { address: "/o=ExchangeLabs/cn=Recipients/cn=host" } } }),
           type: revision ? "exception" : "occurrence", changeKey: `day-${revision}`,
           originalStart: "2026-10-06T07:30:00Z", responseStatus: { response: status },
           ...(response.modification !== "absent" && {
@@ -487,7 +491,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         const tombstone = { id: current.id, "@removed": { reason: "deleted" } };
         const trade = path.endsWith("/token");
         const body = trade ? { access_token: "short-fixture", expires_in: 3600 } :
-          path.endsWith("/series") ? master :
+          path.endsWith("/series") || (response.daySeriesSpelling !== undefined && path.endsWith(`/${response.daySeriesSpelling}`)) ? master :
           path.endsWith("/instances") ? { value: response.includeLaterInstance ? [later] : [response.instanceReplacement ? replacement : current] } :
           path.endsWith("/replacement-day") ? response.replacementPointMatches ? replacement : {
             ...replacement, originalStart: "2026-10-07T07:30:00Z",
@@ -633,6 +637,36 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect((await read()).find(({ providerId }) => providerId === "series")).toMatchObject({ answer: "tentative" });
     expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({ answer: "accepted" });
     expect(posts).toEqual(["/v1.0/me/events/first-day/accept", "/v1.0/me/events/series/tentativelyAccept"]);
+  });
+
+  it("answers one day Yes of a series answered Maybe when Exchange spells the day's series and organizer otherwise", async () => {
+    const { response, posts, read, turn, queue, writes, due } = await quarterlyWorld();
+    response.master = "tentativelyAccepted";
+    response.current = "tentativelyAccepted";
+    response.daySeriesSpelling = "SERIES-as-listed";
+    response.internalDayOrganizer = true;
+    await turn();
+    expect((await read()).find(({ providerId }) => providerId === "series")).toMatchObject({ answer: "tentative" });
+    await queue("accepted");
+    await turn();
+    // The reply went out for that one day: Graph's accept on that occurrence, which mails the organizer.
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
+    expect(await writes()).toEqual([{ state: "pending", reason: null }]);
+    response.current = "accepted";
+    response.revision = 1;
+    await due();
+    await turn();
+    expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({ answer: "accepted" });
+    // The next readings keep that day's Yes, and the series keeps its Maybe.
+    response.revision = 2;
+    await due();
+    await turn();
+    await turn();
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({ answer: "accepted", version: "day-2" });
+    expect((await read()).find(({ providerId }) => providerId === "series")).toMatchObject({ answer: "tentative" });
+    expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
   });
 
   it.each(["timeout", "worker stop"] as const)("sends one answer when a %s interrupts delivery before the status becomes visible", async (condition) => {

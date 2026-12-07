@@ -1283,7 +1283,7 @@ describe("the packing", () => {
 });
 
 describe("the plan job's outputs", () => {
-  const base = { indexes: [0, 1, 2], sqliteIndexes: [0, 1], alone: ["packages/q/test/twin.pg.test.ts"] };
+  const base = { indexes: [0, 1, 3], sqliteIndexes: [0, 1], alone: ["packages/q/test/twin.pg.test.ts"] };
   const plan: Plan = {
     scope: "selected", why: "2 changed path(s)", alone: [], sqlite: null,
     shards: [{ shard: 0, files: "packages/q/test/a.test.ts\ntest/root.test.ts", dovecot: "no" }],
@@ -1305,7 +1305,7 @@ describe("the plan job's outputs", () => {
     const sel = composeOutputs({ ...base, scope: "selected", selectOutcome: "success", plan });
     expect(sel).toMatchObject({ scope: "selected", shards: plan.shards, alone: [], sqlite: [{ shard: 0 }, { shard: 1 }] });
     const whole = composeOutputs({ ...base, scope: "whole", scopeWhy: "a schedule run is whole" });
-    expect(whole).toEqual({ scope: "whole", why: "a schedule run is whole", shards: [{ shard: 0 }, { shard: 1 }, { shard: 2 }], alone: base.alone, sqlite: [{ shard: 0 }, { shard: 1 }], summary: null });
+    expect(whole).toEqual({ scope: "whole", why: "a schedule run is whole", shards: [{ shard: 0 }, { shard: 1 }, { shard: 3 }], alone: base.alone, sqlite: [{ shard: 0 }, { shard: 1 }], summary: null });
     const refused: Array<[string, Plan]> = [
       ["a bad path", { ...plan, shards: [{ shard: 0, files: "packages/q/test/a b.test.ts", dovecot: "no" }] }],
       ["a file twice", { ...plan, shards: [...plan.shards, { shard: 1, files: "test/root.test.ts", dovecot: "no" }] }],
@@ -1344,10 +1344,16 @@ describe("the plan job's outputs", () => {
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('scope=whole\nwhy=the selector wrote no plan\nshards=[{"shard":0},{"shard":1}]\nalone=[]\nsqlite=[{"shard":0}]\n');
 
-    const out = composeOutputs({ indexes: [11, 12, 13], sqliteIndexes: [0], alone: [], scope: "whole" });
+    const out = composeOutputs({ indexes: [2, 8, 11, 12, 13], sqliteIndexes: [0], alone: [], scope: "whole" });
     expect(out.shards).toEqual([
-      { shard: 11 }, { shard: "12a", baseShard: 12, part: "a" },
-      { shard: "12b", baseShard: 12, part: "b" }, { shard: 13 },
+      { shard: "2a", baseShard: 2, part: "a" },
+      { shard: "2b", baseShard: 2, part: "b" },
+      { shard: "8a", baseShard: 8, part: "a" },
+      { shard: "8b", baseShard: 8, part: "b" },
+      { shard: 11 },
+      { shard: "12a", baseShard: 12, part: "a" },
+      { shard: "12b", baseShard: 12, part: "b" },
+      { shard: 13 },
     ]);
     expect(out.sqlite).toEqual([{ shard: 0 }]);
   });
