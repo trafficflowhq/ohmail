@@ -213,8 +213,12 @@ function installWorld(): void {
         release?: { messageIds: string[]; from: string; to: string };
       };
       if (release) {
-        expect(release.from).toBe(QUARANTINE);
-        for (const id of release.messageIds) w.posts.push(`move ${id} → ${release.to}`);
+        for (const id of release.messageIds) {
+          const message = w.msgs.get(id);
+          expect(message, "the release names a seeded message").toBeDefined();
+          expect(release.from).toBe(message!.folder);
+          w.posts.push(`move ${id} → ${release.to}`);
+        }
         if (w.refuseMove) {
           return new Response(JSON.stringify({ error: { code: "not_found", message: "message not found" } }),
             { status: 404, headers: { "content-type": "application/json" } });

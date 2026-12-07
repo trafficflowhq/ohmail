@@ -6,7 +6,7 @@ import { FixtureReport } from "./report-fixture.js";
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { waterlineIdOf } from "../../../../test/support/engine-fixtures.js";
-import { useStreamModel } from "@ohmail/app-logic/streams";
+import { useStreamModel, type StreamLook } from "@ohmail/app-logic/streams";
 import { Frame } from "../../src/frame/Frame.js";
 import { MailGround, mailPlaces, mailReader } from "../../src/mail/index.js";
 import { letterBody } from "../../src/reader/body/index.js";
@@ -92,29 +92,63 @@ const mail = fakeMail(
     },
   },
 );
+export interface TimedStreamRead {
+  id: string;
+  at: number;
+  since: number | null;
+}
+
+const carried: string[] = [];
+const rests: TimedStreamRead[] = [];
+const displayed: TimedStreamRead[] = [];
 let earned: () => string[] = () => [];
-const rests: string[] = [];
-const displayed: string[] = [];
+
+function visibleLeads(look: StreamLook | null, previous: ReadonlyMap<string, number>): Map<string, number> {
+  const visible = new Map<string, number>();
+  if (!look) return visible;
+  const bottom = look.scrollTop + look.viewHeight;
+  for (const item of look.items) {
+    const lead = item.lines?.lead;
+    if (item.ready && lead && lead.top >= look.scrollTop - 0.5 && lead.bottom <= bottom + 0.5)
+      visible.set(item.id, previous.get(item.id) ?? look.at);
+  }
+  return visible;
+}
+
 function ObservedReading(props: PaneProps) {
   const { read } = useStreamModel();
   useLayoutEffect(() => {
     earned = () => letters.filter((letter) => read.rule.read(letter.id)).map((letter) => letter.id);
-    const rest = read.rule.rest;
-    const previewDwell = read.rule.previewDwell;
+    const { look, rest, previewDwell } = read.rule;
+    let lastTop: number | null = null;
+    let lastScrollAt: number | null = null;
+    let leads = new Map<string, number>();
+    read.rule.look = (...args) => {
+      const [{ scrollTop, at }] = args;
+      if (lastTop !== scrollTop) lastScrollAt = at;
+      lastTop = scrollTop;
+      const ids = look(...args);
+      carried.push(...ids);
+      return ids;
+    };
     read.rule.rest = (...args) => {
       const ids = rest(...args);
-      rests.push(...ids);
+      const [{ at }] = args;
+      rests.push(...ids.map((id) => ({ id, at, since: lastScrollAt })));
       return ids;
     };
     read.rule.previewDwell = (...args) => {
+      const [observation] = args;
+      leads = visibleLeads(observation, leads);
       const ids = previewDwell(...args);
-      displayed.push(...ids);
+      if (observation) {
+        displayed.push(...ids.map((id) => ({ id, at: observation.at, since: leads.get(id) ?? null })));
+      }
       return ids;
     };
     return () => {
       earned = () => [];
-      read.rule.rest = rest;
-      read.rule.previewDwell = previewDwell;
+      Object.assign(read.rule, { look, rest, previewDwell });
     };
   }, [read.rule]);
   return <StreamReading {...props} />;
@@ -122,8 +156,9 @@ function ObservedReading(props: PaneProps) {
 
 Object.defineProperties(globalThis, {
   streamReadEvidence: { get: () => earned() },
-  streamRestReads: { get: () => rests },
-  streamDisplayedReads: { get: () => displayed },
+  streamReadReasons: { get: () => ({ carried, rests, displayed }) },
+  streamRestReads: { get: () => rests.map(({ id }) => id) },
+  streamDisplayedReads: { get: () => displayed.map(({ id }) => id) },
   streamWrites: {
     get: () =>
       mail.mutations.flatMap((mutation) => {

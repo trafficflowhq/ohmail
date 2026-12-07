@@ -12,6 +12,7 @@ import { useSeedOfferHere } from "@ohmail/app-logic/mailboxes/first-run/seed-off
 import { useSeedReviewHere } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import { useFirstRun } from "@ohmail/app-logic/mailboxes/first-run/use-first-run";
 import type { MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
+import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import type { PaneProps, Route, StageEntry } from "../../frame/contract.js";
 import { useFrame } from "../../frame/index.js";
@@ -95,8 +96,10 @@ function Run(p: RunProps): ReactNode {
   const ground = p.slots.ground();
   if (ground.rows === null) return null;
   const { how, word, list } = runWordsOf(p.route);
-  /* A run about another mailbox is a new run: nothing chosen, asked or parked for one stands for another. */
-  return <Walk key={how + "|" + (word ?? "") + "|" + list} {...p} ground={ground} />;
+  const implicitMailbox =
+    word === null ? subjectOf(ground.rows, word, how === "add" ? "add" : "run").mailbox : null;
+  /* A refresh can change the mailbox in a run that names none. */
+  return <Walk key={JSON.stringify([how, word, list, implicitMailbox?.id])} {...p} ground={ground} />;
 }
 
 function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {

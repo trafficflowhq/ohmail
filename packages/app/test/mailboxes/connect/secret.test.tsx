@@ -21,7 +21,6 @@ import {
   noEncryption,
   refusal,
   type Call,
-  MICROSOFT,
 } from "./support.js";
 
 /**
@@ -172,29 +171,34 @@ describe("a typed password", () => {
 
   it("is not held once its field is no longer drawn: taking the provider's sign-in drops it, and the leave carries nothing typed", async () => {
     const { door, calls, of } = fakeDoor({
-      ways: { microsoft: { redirect: true, device: false } },
+      ways: {
+        microsoft: { redirect: false, device: false },
+        google: { redirect: true, device: false },
+      },
       start: [{ ok: true, value: "leaving" }],
     });
     draw(door, { purpose: { kind: "join" } });
     await settle();
     type(J.mailboxAddress, ADDRESS);
-    press(MICROSOFT);
-    press(M.microsoftUseAppPassword);
+    press("Gmail");
     type(J.appPasswordLabel, MARKER);
     expect(onThePage()).toEqual({ markup: false, fields: ["password"] });
-    press(MICROSOFT);
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${M.googleContinue}`) }));
     expect(onThePage()).toEqual({ markup: false, fields: [] });
-    press(M.oauthContinue);
+    press(M.googleContinue);
     await settle();
     expect(of("start")).toHaveLength(1);
-    press(M.microsoftUseAppPassword);
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${M.googleAppPasswordFirst}`) }));
     expect((screen.getByLabelText(J.appPasswordLabel) as HTMLInputElement).value).toBe("");
     clean(calls);
   });
 
   it("the sign-in offered beside a refused password leaves with no password held: the field is empty before the shell is asked to leave", async () => {
     const { door, calls, of } = fakeDoor({
-      ways: { microsoft: { redirect: true, device: false } },
+      ways: {
+        microsoft: { redirect: false, device: false },
+        google: { redirect: true, device: false },
+      },
       connect: [REFUSED_PASSWORD],
       start: [{ ok: true, value: "leaving" }],
     });
@@ -209,13 +213,12 @@ describe("a typed password", () => {
     draw(leaving, { purpose: { kind: "join" } });
     await settle();
     type(J.mailboxAddress, ADDRESS);
-    press(MICROSOFT);
-    press(M.microsoftUseAppPassword);
+    press("Gmail");
     type(J.appPasswordLabel, MARKER);
     press(J.connectMailbox);
     await settle();
     // The provider refused the password; its own sign-in stands beside the refusal, one press.
-    press(M.oauthContinue);
+    press(M.googleContinue);
     await settle();
     expect(of("start")).toHaveLength(1);
     const field = screen.queryByLabelText(J.appPasswordLabel) as HTMLInputElement | null;

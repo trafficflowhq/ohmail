@@ -411,6 +411,7 @@ describe("the Microsoft PROVIDER TILE reaches the consent flow, not the app-pass
     expect(go, "the primary action is Connect with Microsoft").toBeTruthy();
     // No app-password form is present — the address is asked first, but there is no password to type.
     expect(password(el), "the armed Microsoft path shows no password field").toBeNull();
+    expect(byText(el, copy.microsoftUseAppPassword!)).toBeNull();
 
     // The false claim is GONE, and the honest sign-in sentence is what shows instead.
     expect(el.textContent, "the stale app-password claim is absent when OAuth is available").not.toContain(APP_PW_CLAIM);
@@ -431,29 +432,22 @@ describe("the Microsoft PROVIDER TILE reaches the consent flow, not the app-pass
     const el = await mount([]);
     await openAndPickMicrosoft(el);
 
-    // No armed registration ⇒ the app-password path is the only one that can work, so it is shown:
-    // the fields render and the preset's app-password note (help link and all) is honest here.
-    expect(password(el), "the shut-door Microsoft path shows the password field").toBeTruthy();
-    expect(el.textContent).toContain(APP_PW_REQUIREMENT);
-    // The primary action is the ordinary Continue, and nothing has navigated to Microsoft.
-    expect(byText(el, messages.onboarding.connect), "the fallback keeps the ordinary connect action").toBeTruthy();
-    expect(byText(el, copy.oauthContinue!), "no sign-in action when the door is shut").toBeNull();
-    expect(mockStartCalls, "a shut door never starts a ceremony").toHaveLength(0);
+    expect(el.textContent).toContain(copy.microsoftUnavailable);
+    expect(password(el)).toBeNull();
+    expect(byText(el, messages.onboarding.connect)).toBeNull();
+    expect(byText(el, copy.oauthContinue!)).toBeNull();
+    expect(mockStartCalls).toHaveLength(0);
     expect(mockNavigatedTo).toBeNull();
   });
 
+  // This case covers the former escape hatch. The Microsoft connection has one sign-in path.
   it("the app-password escape hatch is secondary, and reveals the form on an armed deployment", async () => {
     mockAvailable = true;
     const el = await mount([]);
     await openAndPickMicrosoft(el);
-    // Armed: no fields yet, but the explicit escape hatch is offered…
     expect(password(el)).toBeNull();
-    const useAppPw = byText(el, copy.microsoftUseAppPassword!);
-    expect(useAppPw, "an armed deployment still offers the app-password escape hatch").toBeTruthy();
-    // …and taking it reveals the app-password form, for a tenant that blocks the sign-in.
-    await click(useAppPw!);
-    expect(password(el), "the escape hatch reveals the password field").toBeTruthy();
-    expect(byText(el, copy.oauthContinue!), "the escape hatch drops the sign-in action").toBeNull();
+    expect(byText(el, copy.microsoftUseAppPassword!)).toBeNull();
+    expect(byText(el, copy.oauthContinue!)).toBeTruthy();
   });
 });
 

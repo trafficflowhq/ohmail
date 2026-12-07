@@ -25,7 +25,7 @@ import {
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
 import { senderNameOf } from "./sender-name.js";
-import { codeElsewhere, newWaysOf, wayOf } from "./sign-in.js";
+import { codeElsewhere, newWaysOf, wayOf, WAYS_SHUT } from "./sign-in.js";
 import { NAME_REFUSED } from "./standalone-said.js";
 import {
   hostsNow,
@@ -66,6 +66,9 @@ export interface ConnectForm {
   readonly way: { readonly provider: SignInProvider; readonly by: "redirect" | "code" } | null;
   /** The provider's sign-in by code exists on this server and is run elsewhere, after setup. */
   readonly codeElsewhere: boolean;
+  /** Outlook.com and Exchange Online require provider sign-in for new connections. */
+  readonly microsoftOnly: boolean;
+  readonly readingWays: boolean;
   /** A password stands refused on a tile whose provider signs people in here: that sign-in may be offered beside it. */
   readonly signInInstead: boolean;
   /** The password way was taken on a tile whose provider signs people in here: whose sign-in that is. */
@@ -196,13 +199,31 @@ function readyOf(machine: Machine, facts: ConnectFacts, door: ConnectFormInput["
   );
 }
 
+function useConnectAddress(
+  lookup: ConnectFormInput["door"]["discover"],
+  edits: boolean,
+  typed: ConnectState["typed"],
+  dispatch: Machine["dispatch"],
+) {
+  return useAddressFirst({
+    address: edits ? "" : typed.address,
+    ...(lookup === NONE || edits
+      ? {}
+      : { lookup: (body: { domain: string }, signal: AbortSignal) => lookup(body.domain, signal) }),
+    chosen: typed.provider,
+    chosenByHand: typed.byHand,
+    choose: (id) => dispatch({ kind: "provider", id, byHand: false }),
+  });
+}
+
 export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const { door, purpose, subject } = input;
   const longWait =
     useSyncExternalStore(localTestPending.subscribe, localTestPending.read, localTestPending.read) &&
     door.localServerWait;
   const edits = purpose === "edit" || purpose === "reconnect";
-  const ways = useWays(door.signIn);
+  const readWays = useWays(door.signIn);
+  const ways = readWays ?? WAYS_SHUT;
   const runsCode = door.signIn !== NONE && door.signIn.code !== NONE;
   const facts = useMemo(
     (): ConnectFacts => ({ purpose, subject, factor: input.factor, ways, code: runsCode }),
@@ -210,7 +231,10 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   );
   const machine = useMachine(input, facts);
   const { state, dispatch } = machine;
-  const preset = presetOf(state.typed, facts);
+  const addressFirst = useConnectAddress(door.discover, edits, state.typed, dispatch);
+  const guessed = addressFirst.guess?.preset;
+  const preset = guessed?.id === "microsoft" ? guessed : presetOf(state.typed, facts);
+  const microsoftOnly = !edits && preset?.id === "microsoft";
   const fresh = newWaysOf(preset?.id ?? null, ways, runsCode, state.typed.byPassword, state.authChoice);
   const way = edits
     ? subject?.signsIn === "provider"
@@ -218,23 +242,13 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
       : null
     : fresh.way;
 
-  const lookup = door.discover;
-  const addressFirst = useAddressFirst({
-    address: edits ? "" : state.typed.address,
-    ...(lookup === NONE || edits
-      ? {}
-      : { lookup: (body: { domain: string }, signal: AbortSignal) => lookup(body.domain, signal) }),
-    chosen: state.typed.provider,
-    chosenByHand: state.typed.byHand,
-    choose: (id) => dispatch({ kind: "provider", id, byHand: false }),
-  });
   const signInReturnedWithoutConnection = useSignInReturn(input, machine);
   const instead = edits ? null : fresh.instead;
   const signIn = useSignInPress(input, machine, way, instead);
 
   const press = (verb: Parked["verb"]): void => {
     // A submit event can arrive even when the button is disabled.
-    if (door.localServerWait && localTestPending.read()) return;
+    if (microsoftOnly || (door.localServerWait && localTestPending.read())) return;
     const separatePorts = edits || (newServerPortFields(facts.purpose) && preset?.manual === true);
     const bad = (port: string): boolean => filled(port) && !validPort(port.trim());
     if (separatePorts && (bad(state.typed.imapPort) || bad(state.typed.smtpPort)))
@@ -269,6 +283,8 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
       (providerById(subject.provider).authHints === true ||
         appPasswordPresetFor(subject.address)?.authHints === true),
     way,
+    microsoftOnly,
+    readingWays: readWays === null,
     codeElsewhere: !edits && codeElsewhere(preset?.id ?? null, ways, runsCode),
     signInInstead:
       instead !== null && state.shown !== null && !state.shown.calm && state.lastReason === "auth",
@@ -281,7 +297,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     lines: linesOf(state.consents, hosts),
     busy: signIn.signingIn ? "signIn" : gate.at === "trying" ? gate.act.verb : null,
     asking: askingOf(machine),
-    ready: !longWait && readyOf(machine, facts, door),
+    ready: !microsoftOnly && !longWait && readyOf(machine, facts, door),
     looking: !edits && addressFirst.looking,
     found: found.imap !== null || found.smtp !== null ? found : null,
     longWait,

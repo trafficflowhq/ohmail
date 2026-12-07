@@ -970,6 +970,7 @@ function LocalDoor({
     setFields((cur) => ({
       ...cur,
       providerId: id,
+      password: id === "microsoft" ? "" : cur.password,
       // The preset's own hosts, so the manual fields open pre-filled where there is
       // something to pre-fill — and, for the generic entry, which has nothing to
       // pre-fill with, whatever is already typed rather than two empty strings over it.
@@ -997,6 +998,8 @@ function LocalDoor({
   /* Hosts and ports are shown for the generic entry and hidden for the named ones. A named
      preset's host is a fact this app knows and the user does not have to; the "any other IMAP
      mailbox" entry is the one where nobody but them can supply it. */
+  const mailboxes = useText("mailboxes");
+  const microsoft = addressFirst.guess?.preset?.id === "microsoft" || preset?.id === "microsoft";
   const manual = preset?.manual === true;
 
   /* One host on both legs: the one line covers both servers' consent. */
@@ -1006,6 +1009,7 @@ function LocalDoor({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (microsoft) return;
         onSubmit(fields, { ...plaintextClaims(offer, plain, sameHost), trust: trustClaims(trustOffer, trusted, sameHost) });
       }}
     >
@@ -1029,97 +1033,105 @@ function LocalDoor({
         value={fields.providerId || null}
         onChange={(id) => { addressFirst.pick(id); chooseProvider(id); }}
         proton={addressFirst.guess?.proton === true}
+        note={microsoft ? mailboxes("microsoftUnavailable") : undefined}
+        showHelp={!microsoft}
         bridgeHere
       />
 
-      <label className="join-label" htmlFor="door-password">{DOOR_COPY.localPassword}</label>
-      {/* The MAILBOX's password, often an app password: never the saved ohmail account password. */}
-      <input
-        id="door-password"
-        className="join-input"
-        type="password"
-        autoComplete="off"
-        value={fields.password}
-        onChange={(e) => set("password", e.target.value)}
-      />
-      {preset?.id !== "gmail" ? <p className="join-hint">{DOOR_COPY.localPasswordHint}</p> : null}
-
-      {manual ? (
+      {microsoft ? null : (
         <>
-          <label className="join-label" htmlFor="door-imap-host">{DOOR_COPY.localImapHost}</label>
+          <label className="join-label" htmlFor="door-password">{DOOR_COPY.localPassword}</label>
+          {/* The MAILBOX's password, often an app password: never the saved ohmail account password. */}
           <input
-            id="door-imap-host"
+            id="door-password"
             className="join-input"
-            spellCheck={false}
-            value={fields.imapHost}
-            onChange={(e) => setServer("imapHost", e.target.value)}
-          />
-          <label className="join-label" htmlFor="door-imap-port">{DOOR_COPY.localImapPort}</label>
-          <input
-            id="door-imap-port"
-            className="join-input join-code"
-            inputMode="numeric"
-            value={fields.imapPort}
-            onChange={(e) => setServer("imapPort", e.target.value)}
-          />
-          <label className="join-label" htmlFor="door-smtp-host">{DOOR_COPY.localSmtpHost}</label>
-          <input
-            id="door-smtp-host"
-            className="join-input"
-            spellCheck={false}
-            value={fields.smtpHost}
-            onChange={(e) => setServer("smtpHost", e.target.value)}
-          />
-          <label className="join-label" htmlFor="door-smtp-port">{DOOR_COPY.localSmtpPort}</label>
-          <input
-            id="door-smtp-port"
-            className="join-input join-code"
-            inputMode="numeric"
-            value={fields.smtpPort}
-            onChange={(e) => setServer("smtpPort", e.target.value)}
-          />
-          <label className="join-label" htmlFor="door-user">{DOOR_COPY.localUser}</label>
-          <input
-            id="door-user"
-            className="join-input"
-            spellCheck={false}
+            type="password"
             autoComplete="off"
-            value={fields.user}
-            onChange={(e) => set("user", e.target.value)}
+            value={fields.password}
+            onChange={(e) => set("password", e.target.value)}
           />
-        </>
-      ) : null}
+          {preset?.id !== "gmail" ? <p className="join-hint">{DOOR_COPY.localPasswordHint}</p> : null}
 
-      {/* THE ADD FORM'S CONSENT, one line per transport the refusal offered it for, and its warning. */}
-      <PlaintextConsent
-        id="door-plaintext" offer={offer} checked={plain} sameHost={sameHost}
-        onChange={(k, on) => setPlain((v) => ({ ...v, [k]: on }))}
-      />
-      {/* A SERVER ON THIS COMPUTER WITH ITS OWN CERTIFICATE (Proton Mail Bridge): trusted by its fingerprint. */}
-      <CertificateTrust
-        id="door-trust" offer={trustOffer} ticked={trusted} sameHost={sameHost}
-        onChange={(k, sha256) => setTrusted((v) => ({ ...v, [k]: sha256 }))}
-      />
-      {/* ── THE REFUSAL, AND THE HOST IT NAMED, BESIDE THE BUTTON THAT WAS PRESSED ────────────
-          `onUse` is passed ONLY while the host fields are on screen. Behind a named provider the
-          host is this app's own fact and there is no field to fill, so the sentence names the
-          host (as it did before this control existed) and no control presses into nothing. */}
-      <DoorProblem
-        problem={problem}
-        suggestion={suggestion}
-        atPress
-        {...(manual
-          ? {
-              onUse: (named: HostSuggestion) =>
-                setServer(named.transport === "smtp" ? "smtpHost" : "imapHost", named.host),
-            }
-          : {})}
-      />
-      {problem && authLinks ? <ProviderHelpLinks preset={authHintPreset()} /> : null}
+          {manual ? (
+            <>
+              <label className="join-label" htmlFor="door-imap-host">{DOOR_COPY.localImapHost}</label>
+              <input
+                id="door-imap-host"
+                className="join-input"
+                spellCheck={false}
+                value={fields.imapHost}
+                onChange={(e) => setServer("imapHost", e.target.value)}
+              />
+              <label className="join-label" htmlFor="door-imap-port">{DOOR_COPY.localImapPort}</label>
+              <input
+                id="door-imap-port"
+                className="join-input join-code"
+                inputMode="numeric"
+                value={fields.imapPort}
+                onChange={(e) => setServer("imapPort", e.target.value)}
+              />
+              <label className="join-label" htmlFor="door-smtp-host">{DOOR_COPY.localSmtpHost}</label>
+              <input
+                id="door-smtp-host"
+                className="join-input"
+                spellCheck={false}
+                value={fields.smtpHost}
+                onChange={(e) => setServer("smtpHost", e.target.value)}
+              />
+              <label className="join-label" htmlFor="door-smtp-port">{DOOR_COPY.localSmtpPort}</label>
+              <input
+                id="door-smtp-port"
+                className="join-input join-code"
+                inputMode="numeric"
+                value={fields.smtpPort}
+                onChange={(e) => setServer("smtpPort", e.target.value)}
+              />
+              <label className="join-label" htmlFor="door-user">{DOOR_COPY.localUser}</label>
+              <input
+                id="door-user"
+                className="join-input"
+                spellCheck={false}
+                autoComplete="off"
+                value={fields.user}
+                onChange={(e) => set("user", e.target.value)}
+              />
+            </>
+          ) : null}
+
+          {/* THE ADD FORM'S CONSENT, one line per transport the refusal offered it for, and its warning. */}
+          <PlaintextConsent
+            id="door-plaintext" offer={offer} checked={plain} sameHost={sameHost}
+            onChange={(k, on) => setPlain((v) => ({ ...v, [k]: on }))}
+          />
+          {/* A SERVER ON THIS COMPUTER WITH ITS OWN CERTIFICATE (Proton Mail Bridge): trusted by its fingerprint. */}
+          <CertificateTrust
+            id="door-trust" offer={trustOffer} ticked={trusted} sameHost={sameHost}
+            onChange={(k, sha256) => setTrusted((v) => ({ ...v, [k]: sha256 }))}
+          />
+          {/* ── THE REFUSAL, AND THE HOST IT NAMED, BESIDE THE BUTTON THAT WAS PRESSED ────────────
+              `onUse` is passed ONLY while the host fields are on screen. Behind a named provider the
+              host is this app's own fact and there is no field to fill, so the sentence names the
+              host (as it did before this control existed) and no control presses into nothing. */}
+          <DoorProblem
+            problem={problem}
+            suggestion={suggestion}
+            atPress
+            {...(manual
+              ? {
+                  onUse: (named: HostSuggestion) =>
+                    setServer(named.transport === "smtp" ? "smtpHost" : "imapHost", named.host),
+                }
+              : {})}
+          />
+          {problem && authLinks ? <ProviderHelpLinks preset={authHintPreset()} /> : null}
+        </>
+      )}
       <div className="join-actions">
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? DOOR_COPY.localOpening : DOOR_COPY.localOpen}
-        </Button>
+        {microsoft ? null : (
+          <Button variant="primary" type="submit" disabled={busy}>
+            {busy ? DOOR_COPY.localOpening : DOOR_COPY.localOpen}
+          </Button>
+        )}
         <Button variant="ghost" type="button" onClick={onBack} disabled={busy}>
           {DOOR_COPY.back}
         </Button>

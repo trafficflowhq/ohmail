@@ -156,6 +156,7 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   messages_account_from_domain_idx: { table: "messages", read: "view", through: "messages" },
   messages_account_sender_date_idx: { table: "messages", read: "view", through: "messages" },
   messages_recipient_keys_column_idx: { table: "messages", read: "view", through: "messages" },
+  messages_search_native_folder_idx: { table: "messages", read: "view", through: "messages" },
   // The letters otherwise: a plain order, a NULL test, an ordered walk.
   messages_account_date_order_idx: { table: "messages", read: "kept",
     why: "the storage eviction's walk, oldest first: the account is its condition and the index gives the order, with no condition on the expression" },
@@ -189,6 +190,7 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   folder_state_outstanding_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_pending_queue_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_screener_held_idx: { table: "folder_state", read: "kept", why: PREDICATE },
+  folder_state_search_folder_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   junk_rescues_due_idx: { table: "junk_rescues", read: "kept", why: PREDICATE },
   login_tokens_account_idx: { table: "login_tokens", read: "kept", why: PREDICATE },
   message_bodies_withheld_idx: { table: "message_bodies", read: "kept", why: PREDICATE },

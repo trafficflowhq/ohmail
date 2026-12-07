@@ -121,7 +121,7 @@ const ABOUT: FirstRunAbout = {
 };
 
 /** The first-run stage in the app's Frame, over a host that confirms `account` (or none) as its scope's. */
-function setup(at: string, o: { rows?: FirstRunRow[]; account?: string | null } = {}) {
+function setup(at: string, o: { rows?: FirstRunRow[]; account?: string | null; connect?: ConnectWire } = {}) {
   const facts = movable<FirstRunGround>({
     rows: o.rows ?? [],
     account: { onboardingCompletedAt: null },
@@ -150,7 +150,7 @@ function setup(at: string, o: { rows?: FirstRunRow[]; account?: string | null } 
     address: fakeAddress(at),
   });
   const capabilities: HostCapabilities = { ...made.host.capabilities, firstRunDoor: "selfhost" };
-  const host: FrameHost = { ...made.host, capabilities, wires: { ...made.host.wires, firstRun: verbs, connect: door() } };
+  const host: FrameHost = { ...made.host, capabilities, wires: { ...made.host.wires, firstRun: verbs, connect: o.connect ?? door() } };
   render(
     <TextProvider locale="en" messages={messages as never} timeZone="UTC">
       <Frame host={host} />
@@ -182,6 +182,50 @@ afterEach(() => {
   cleanup();
   retireDeviceSignIn();
   vi.useRealTimers();
+});
+
+describe("Microsoft redirect from setup", () => {
+  it.each(["first-run", "add"])("switches the %s form from manual IMAP after Microsoft 365 discovery", async (mode) => {
+    let discovered: (value: unknown) => void = () => {};
+    const discovery = new Promise((resolve) => { discovered = resolve; });
+    const wire = webConnectWire({ owner: () => ACCOUNT, returned: "page" });
+    if (wire.signIn === NONE) throw new Error("the web wire has a sign-in");
+    const start = vi.fn(async () => ({ ok: true, value: "leaving" }) as const);
+    const discover = vi.fn(() => discovery);
+    const connect: ConnectWire = {
+      ...wire,
+      discover,
+      signIn: {
+        ...wire.signIn,
+        ways: async () => ({ microsoft: { redirect: true, device: false } }),
+        start,
+      },
+    };
+    setup(mode === "add" ? "#/first-run/add" : "#/first-run", {
+      rows: mode === "add" ? [MAILBOX] : [],
+      connect,
+    });
+    await settle();
+    if (mode === "first-run") {
+      await press(screen.getByRole("button", { name: new RegExp(`^${messages.onboarding.welcomeStart}`) }));
+    }
+    fireEvent.change(screen.getByRole("textbox", { name: messages.onboarding.address }), {
+      target: { value: ["fixture", "work.example"].join("@") },
+    });
+    await press(screen.getByRole("button", { name: messages.providerPicker.otherShort }));
+    expect(screen.getByLabelText(messages.onboarding.password)).toBeTruthy();
+    await tick(800);
+    expect(discover).toHaveBeenCalledWith("work.example", expect.any(AbortSignal));
+    await act(async () => { discovered({ preset: "microsoft" }); });
+    const go = screen.getByRole("button", { name: copy.oauthContinue });
+    expect(screen.queryByLabelText(messages.onboarding.password)).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.microsoftUseAppPassword })).toBeNull();
+    await press(go);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({
+      purpose: mode === "add" ? "add" : "firstRun",
+      provider: "microsoft",
+    }));
+  });
 });
 
 describe("a started code retires the form, and its refusals are the catalogue's", () => {

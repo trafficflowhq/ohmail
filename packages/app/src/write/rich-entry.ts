@@ -11,19 +11,26 @@ import { lazyView, LoadFailed } from "../frame/lazy-view.js";
 import { preloadLetter, writeEntry } from "./entry.js";
 import type { WriteEntry } from "./ports.js";
 
-const loadEditor = () =>
-  import("./editor/index.js").then(({ richEditor }) => ({
-    default: richEditor({ href: linkHref, useRendered: useRenderedLinks }),
-  }));
+/** Make an editor with its own lazy load and retry state. */
+export function createMailRichEditor(load = () => import("./editor/index.js")) {
+  return lazyView(
+    async () => {
+      const { richEditor } = await load();
+      return { default: richEditor({ href: linkHref, useRendered: useRenderedLinks }) };
+    },
+    {
+      loading: ({ label }) => createElement("div", { role: "group", "aria-label": label, "aria-busy": true }),
+      failed: (onRetry, { label }) =>
+        createElement("div", { role: "group", "aria-label": label }, createElement(LoadFailed, { onRetry })),
+    },
+  );
+}
+
+export const MailRichEditor = createMailRichEditor();
 
 /** Warm the same code-split views an early Write or Reply opens directly. */
 export const prepareWriting = async (): Promise<void> => {
   await Promise.all([preloadLetter(), MailRichEditor.preload()]);
 };
 
-export const MailRichEditor = lazyView(loadEditor, {
-  loading: ({ label }) => createElement("div", { role: "group", "aria-label": label, "aria-busy": true }),
-  failed: (onRetry, { label }) =>
-    createElement("div", { role: "group", "aria-label": label }, createElement(LoadFailed, { onRetry })),
-});
 export const WRITE: WriteEntry = writeEntry({ editor: MailRichEditor });

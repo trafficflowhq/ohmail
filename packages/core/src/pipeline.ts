@@ -1243,15 +1243,12 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     evidence = { kind: "verified_absence" };
   }
 
-  // A Sent folder the Sent-shaped names miss is known by the mailbox's record: read only when an
-  // INBOX arrival meets a row stored elsewhere, outside those names.
-  const knownFolder = existing === null ? null : canonicalDestination(existing.nativeLocator.folder);
   const specialFolders = deps.specialFolders ?? (existing !== null && change.junk !== true
     ? await repo.getMailboxSpecialFolders?.(mailboxId) ?? null
     : null);
-  const junkFolder = specialFolders?.junkFolder ?? null;
-  const providerJunkArrival = change.junk === true || change.locator.folder === junkFolder
-    || nameRoleOf(change.locator.folder) === "junk";
+  // A targeted retry carries the locator and can use the mailbox's resolved Junk folder.
+  const mirroredJunk = change.junk === true || change.locator.folder === specialFolders?.junkFolder;
+  const knownFolder = existing === null ? null : canonicalDestination(existing.nativeLocator.folder);
   const sentFolder = knownFolder !== null && knownFolder !== "INBOX" && !isSentFolderPath(knownFolder)
     && change.ownAuthored !== true && canonicalDestination(change.locator.folder) === "INBOX"
     ? specialFolders?.sentFolder ?? null
@@ -1346,7 +1343,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
      * may NOT do is force `INBOX`: that is a MOVE. `seen` is the SERVER's flag: a reader claiming
      * mail unread would mark somebody's archive unread in every other client.
      */
-    if (deps.readerMode === true && !change.junk) {
+    if (deps.readerMode === true && !mirroredJunk) {
       return {
         outcome: "new",
         new: {
@@ -1367,8 +1364,8 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       };
     }
 
-    if (change.junk || change.passive) {
-      const desired = change.junk ? "ohmail/Quarantine" : arrivalLocator.folder;
+    if (mirroredJunk || change.passive) {
+      const desired = mirroredJunk ? "ohmail/Quarantine" : arrivalLocator.folder;
       return {
         outcome: "new",
         new: {
@@ -1377,7 +1374,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           sensitivity,
           arrivalLocator,
           desired,
-          ...(change.junk ? { satisfiedBy: arrivalLocator.folder } : {}),
+          ...(mirroredJunk ? { satisfiedBy: arrivalLocator.folder } : {}),
           snippet: bodySnippet(normalized),
           arrivedAt: change.internalDate ?? null,
           seen: change.seen ?? false,
@@ -1695,6 +1692,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   const existingMsg = outcome.existing;
   // Mail 0164: any arrival of a letter marked missing on the server is a copy seen again.
   const clears = existingMsg.serverMissing === true ? { clearsServerMissing: existingMsg.id } : {};
+  const providerJunkArrival = mirroredJunk || nameRoleOf(change.locator.folder) === "junk";
 
   // A person-deleted row remains a tombstone when the provider re-presents its old bytes in Junk.
   // Record that physical copy through the existing own-copy path, without clearing the tombstone

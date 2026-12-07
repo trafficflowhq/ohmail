@@ -88,6 +88,7 @@ async function mount(): Promise<void> {
     root!.render(h(screeningSettingsFrame(), { locale: "en", messages }));
   });
   await flush();
+  await within(host).findByRole("textbox", { name: messages.settings.screening.barLabel });
 }
 
 const textarea = (): HTMLTextAreaElement =>

@@ -60,6 +60,7 @@
     "connect": "Add a mailbox",
     "oauthContinue": "Sign in with Microsoft",
     "microsoftOauthNote": "Sign in with Microsoft to connect this mailbox — there is no app password to create, and ohmail never sees or stores your Microsoft password.",
+    "microsoftUnavailable": "Signing in with Microsoft is not set up here.",
     "microsoftUseAppPassword": "Use an app password instead",
     "oauthReconnect": "Reconnect Microsoft",
     "deviceOauthNote": "Sign in with Microsoft to connect this mailbox. This server has no Microsoft app registration of its own, so it connects the other way Microsoft supports: it gives you a short code to enter at microsoft.com, and Microsoft sends the access straight back to this server. There is no app password to create, and your Microsoft password is never typed here.",

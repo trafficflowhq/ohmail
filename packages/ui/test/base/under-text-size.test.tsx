@@ -885,7 +885,7 @@ describe("words a part measures for itself, in German at the largest Text size",
   ] as const)(
     "in %s on a phone at Text size %s: the draft control draws its fewer words where the whole would be cut, whole and inside the foot, and keeps its whole name",
     async (face, zoom) => {
-      const page = await mount("draftFoot", zoom, { face, phone: true });
+      const page = await mount("draftFoot", zoom, { face, phone: true, window: [360, 844] });
       try {
         await frames(page);
         const control = page.getByRole("button", { name: "Aus deinem Text entwerfen", exact: true });

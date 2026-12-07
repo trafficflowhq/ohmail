@@ -49,10 +49,15 @@ function wire(o: Partial<AttachmentWire> = {}): AttachmentWire {
   };
 }
 
-/** One engine over the given parts per message; `hold` parks a part's fetch until released. */
+/** One engine over the given parts per message, with optional gates on the list and part reads. */
 function rig(
   parts: AttachmentWire[],
-  opts: { mode?: "object" | "data"; bytes?: (id: string) => Uint8Array; hold?: Map<string, Promise<void>> } = {},
+  opts: {
+    mode?: "object" | "data";
+    bytes?: (id: string) => Uint8Array;
+    hold?: Map<string, Promise<void>>;
+    listGate?: Promise<void>;
+  } = {},
 ) {
   const fetched: string[] = [];
   const adapter: EngineAdapter = {
@@ -60,7 +65,10 @@ function rig(
     mutate: async () => ({ changes: [], seq: null }),
     withdrawSend: async () => ({ outcome: "unsupported" as const }),
     fetchBody: async () => null,
-    listAttachments: async (messageId: string) => parts.filter((p) => p.messageId === messageId),
+    listAttachments: async (messageId: string) => {
+      if (opts.listGate) await opts.listGate;
+      return parts.filter((p) => p.messageId === messageId);
+    },
     fetchAttachment: async (id: string) => {
       fetched.push(id);
       await opts.hold?.get(id);
@@ -118,6 +126,26 @@ describe("inlineImageUrls: \"object\" — the frame draws the part's own object 
     expect(revoked).toEqual([a]);
     expect(engine.inlineImagesOf("m2").get("logo@corp")).toBe(b);
     expect(live.has(b)).toBe(true);
+  });
+
+  it("a late attachment list cannot pin a picture after the letter closes", async () => {
+    const { promise: listGate, resolve: answerList } = Promise.withResolvers<void>();
+    const { engine, fetched } = rig([wire()], { mode: "object", listGate });
+    const pass = engine.loadInlineImages("m1", ["logo@corp"]);
+    engine.releaseAttachments("m1");
+    answerList();
+    await pass;
+
+    expect(live.size).toBe(0);
+    expect(engine.inlineImagesOf("m1").size).toBe(0);
+    expect(fetched).toEqual([]);
+
+    await engine.loadInlineImages("m1", ["logo@corp"]);
+    const url = engine.inlineImagesOf("m1").get("logo@corp");
+    expect(url).toMatch(/^blob:/);
+    engine.releaseAttachments("m1");
+    expect(revoked).toEqual([url]);
+    expect(live.size).toBe(0);
   });
 
   for (const mode of ["object", "data"] as const) {

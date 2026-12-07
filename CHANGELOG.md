@@ -21,6 +21,57 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.3] — 2026-12-07
+
+### Organizing notices reset when you sign out
+
+Signing out in a browser clears the account’s saved organizing notice dismissals.
+
+### Cloud upgrades check the key ring before changing the database
+
+If the configured keys cannot open stored values, setup refuses the upgrade before applying migrations or building indexes on an already upgraded database.
+
+### Compact invitation dates match the selected look
+
+The date in a compact invitation uses the same corners and background colours as the full card.
+
+### Folders open when older folder data is incomplete
+
+The folder list and reader stay available when a folder has no mailbox details.
+
+### Inline pictures use less memory on paired phones
+
+When you read mail in a phone browser paired to your desktop, ohmail displays inline pictures without copying them into the message. Closing a letter releases its pictures and skips downloading pictures whose attachment list is still pending.
+
+### Junk mail reaches Spam after a sync retry
+
+When ohmail retries a letter from your provider's Junk folder, the letter appears in Spam.
+
+### Late mail deliveries are confirmed
+
+When your mail server accepts a message after ohmail has reported it as unconfirmed, ohmail records
+the delivery and files the message in Sent when the mail server leaves that to ohmail.
+
+### Setup asks each mailbox its own organizing question
+
+If a mailbox update switches setup to a different mailbox that is already organized elsewhere, the web and desktop apps ask what to do with that mailbox before you can continue.
+
+### Sign in with Microsoft when adding an Outlook or Microsoft 365 mailbox
+
+The join wizard and mailbox setup offer Microsoft sign-in for Outlook.com, Hotmail, Live, MSN, and domains discovered as Microsoft 365. If sign-in is unavailable, setup says so.
+
+### Ohbox follows moves made in another mail app
+
+When another mail app files, archives, or deletes a letter from your inbox, Ohbox updates after syncing. A letter moved back to your inbox appears again, and ohmail keeps changes such as marking it read.
+
+### Faster search in large mailboxes
+
+Search returns the first results sooner in small folders, including when a word is mistyped.
+
+### Write keeps drafts reachable after a send stops
+
+If another device changed a draft before Send, Write opens again with the words you wrote here. A waiting letter keeps its text visible and explains why a new message cannot open over it.
+
 ## [2.1.2] — 2026-12-05
 
 ### Ask me again has a shortcut label
@@ -22515,7 +22566,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.3...HEAD
+[2.1.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.3
 [2.1.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.2
 [2.1.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.1
 [2.1.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.0

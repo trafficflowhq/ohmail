@@ -7,6 +7,8 @@ import { makeOwnedDb, readLock } from "@trafficflow/db/cloud";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
 import { MIGRATED_DB_TEARDOWN_BUDGET_MS, MIGRATOR_ROLE, ownServersAvailable, realPgAvailable, startLockGround, throwawayDb } from "../../../packages/db/src/testing.js";
+import { readJournalOf } from "../../../packages/db/src/baseline.js";
+import { MAIL_JOURNAL } from "../../../packages/db/src/journal-specs.js";
 import { fingerprintOf } from "../../../packages/db/test/_plant-1-0-11.js";
 import { keyRingVar } from "../../../test/support/key-ring-env.js";
 import { makeStoreAtOldHeads, plantAccount } from "../../../packages/db/test/_store-at-old-heads.js";
@@ -120,6 +122,30 @@ describe.skipIf(!pgUp)("the server migration command", () => {
       expect(result.out).toMatch(/rolled back whole at sealed:.*mailbox_credentials.secret_enc: expected 0, found 2/);
       expect(result.status).toBe(1);
       expect(await fingerprintOf(sql)).toEqual(before);
+    });
+  }, 25_000);
+
+  it("leaves pending journals and prebuilds untouched when the ring cannot open a transitioned store", async () => {
+    await withFixture("cloud_migration_moved_wrong_ring", async (sql, url) => {
+      expect(migrate(url, key, ["--store", "cloud"]).status).toBe(0);
+      const pending = readJournalOf(MAIL_JOURNAL).find(({ tag }) => tag === "0238_search_sparse_folders");
+      expect(pending).toBeDefined();
+      await sql`drop index public.folder_state_search_folder_idx, public.messages_search_native_folder_idx,
+        public.message_bodies_withheld_idx`;
+      const removed = await sql`delete from ${sql(MAIL_JOURNAL.migrationsSchema)}.__drizzle_migrations
+        where created_at = ${pending!.when} returning 1`;
+      expect(removed).toHaveLength(1);
+      const before = await fingerprintOf(sql);
+
+      const result = migrate(url, randomBytes(32), ["--store", "cloud"]);
+      expect(result.status).toBe(1);
+      expect(result.out).toContain("mailbox_credentials.secret_enc: 1 sampled, 0 opened, 1 failed");
+      expect(result.out).toContain("the configured ring could not open the store's sealed values");
+      expect(result.out).not.toContain("SEALED_VALUES_OK");
+      const after = await fingerprintOf(sql);
+      expect.soft(after.catalog === before.catalog, "catalog is unchanged").toBe(true);
+      expect.soft(after.counts).toEqual(before.counts);
+      expect.soft(after.ledgers === before.ledgers, "both journals are unchanged").toBe(true);
     });
   }, 25_000);
 

@@ -78,6 +78,24 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.3" date="2026-12-07">
+      <description>
+        <ul>
+          <li>Organizing notices reset when you sign out</li>
+          <li>Cloud upgrades check the key ring before changing the database</li>
+          <li>Compact invitation dates match the selected look</li>
+          <li>Folders open when older folder data is incomplete</li>
+          <li>Inline pictures use less memory on paired phones</li>
+          <li>Junk mail reaches Spam after a sync retry</li>
+          <li>Late mail deliveries are confirmed</li>
+          <li>Setup asks each mailbox its own organizing question</li>
+          <li>Sign in with Microsoft when adding an Outlook or Microsoft 365 mailbox</li>
+          <li>Ohbox follows moves made in another mail app</li>
+          <li>Faster search in large mailboxes</li>
+          <li>Write keeps drafts reachable after a send stops</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.2" date="2026-12-05">
       <description>
         <ul>
@@ -168,14 +186,6 @@
       <description>
         <ul>
           <li>First-run setup recovers from a slow start</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.0.23" date="2026-12-02">
-      <description>
-        <ul>
-          <li>The Screener reviews claimed-company mail in the mail list style</li>
-          <li>Cloud shows a worker stopping during a release</li>
         </ul>
       </description>
     </release>

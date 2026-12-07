@@ -496,9 +496,28 @@ export const FLAG_STATE_PENDING_QUEUE_PREBUILD_SPEC: ConcurrentIndexSpec = {
   ddl: sql`create index concurrently if not exists "flag_state_pending_queue_idx" on public.flag_state using btree ("pending_account_id","updated_at","message_id") where "reconcile_status" = 'pending'`,
 };
 
-export const PREMIGRATION_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
+/** Mail's folder indexes build after the transition has committed, before its journal resumes. */
+export const SEARCH_FOLDER_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
+  {
+    name: "folder_state_search_folder_idx", table: "folder_state", requiresColumn: "account_id",
+    ddl: sql`create index concurrently if not exists "folder_state_search_folder_idx" on public.folder_state using btree ("account_id", "desired_folder", "message_id") where "desired_folder" <> 'INBOX'`,
+  },
+  {
+    name: "messages_search_native_folder_idx", table: "messages", requiresColumn: "native_locator",
+    ddl: sql`create index concurrently if not exists "messages_search_native_folder_idx"
+      on public.messages using btree ("account_id", (("native_locator"->>'folder')), "id")
+      where "deleted_at" is null and ("native_locator"->>'folder') <> 'INBOX'`,
+  },
+];
+
+const EARLY_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
   WITHHELD_PROVENANCE_SPEC, HISTORY_ORDER_PREBUILD_SPEC, ARRIVAL_ORDER_PREBUILD_SPEC,
   SENDER_DATE_PREBUILD_SPEC, MAILBOXES_ACCOUNT_PREBUILD_SPEC,
+];
+
+export const PREMIGRATION_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
+  ...EARLY_PREBUILD_SPECS,
+  ...SEARCH_FOLDER_PREBUILD_SPECS,
 ];
 
 /**
@@ -520,7 +539,7 @@ export const RETIRED_PREBUILD_SPECS: readonly ConcurrentIndexSpec[] = [
 export async function ensureWithheldProvenanceIndex(
   db: SessionExecutor, opts: { log?: (msg: string) => void } = {},
 ): Promise<void> {
-  await ensureConcurrentIndexes(db, PREMIGRATION_PREBUILD_SPECS, {
+  await ensureConcurrentIndexes(db, EARLY_PREBUILD_SPECS, {
     label: "the pre-migration index prebuild",
     ...(opts.log ? { log: opts.log } : {}),
   });

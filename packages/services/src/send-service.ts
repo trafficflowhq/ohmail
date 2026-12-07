@@ -1,11 +1,11 @@
 import type { DraftForwardSource, EmailAddress } from "@ohmail/wire";
 import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import {
   accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
   outboundSendFingerprints, outboundSentCopies, readAccountErasedAt, reclaimSpace, recordChange,
-  SERVER_UNAVAILABLE_RESPONSE_CODES, threads, type LedgerTx, type Tx, upgradeContactsToPerson,
+  SERVER_UNAVAILABLE_RESPONSE_CODES, threads, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import {
   createLogger, cutFileParts, HTML_TRUNCATION_MARKER, htmlWords, isMessageGone, mintMessageId, normalizeMessageId, normalizeMime,
@@ -1838,7 +1838,7 @@ export class SendService {
       // The draft is recorded only when this account holds it: the composite FK refuses anything else.
       // KEY SHARE, FIRST: the reservation takes this row `FOR UPDATE` before it inserts the key, and
       // the tombstone's FK check takes this lock after; read later, the two deadlocked (measured, the
-      // race arm). Key share still admits the finalize's non-key UPDATE, which locks in the other order.
+      // race arm). Key share still admits the settle's draft lock.
       let ownDraft: string | null = null;
       if (draftId !== null) {
         const [d] = await dialect(ctx.db).forUpdate(tx.select({ id: drafts.id }).from(drafts)
@@ -2138,7 +2138,7 @@ export class SendService {
               (deps.log ?? defaultLog).warn("send_sent_copy_append_failed", {
                 draftId, accountId: ctx.accountId, sendId, err: err.cause, ...copyFailureFields(err.cause, carries, null),
               });
-              const seq = await this.finalizeSent(ctx, sendId, err.providerMessageId, draftId, mailboxId);
+              const seq = await this.finalizeSent(ctx, sendId, err.providerMessageId, draftId, mailboxId, "accepted");
               const reason = sentCopyRefusalOf(err.cause, carries);
               return {
                 result: {
@@ -2195,7 +2195,7 @@ export class SendService {
           const tFinalize = Date.now();
           let seq: number | null;
           try {
-            seq = await this.finalizeSent(ctx, sendId, providerMessageId, draftId, mailboxId);
+            seq = await this.finalizeSent(ctx, sendId, providerMessageId, draftId, mailboxId, "accepted");
           } catch (err) {
             // ACCEPTED, AND THE RECORD COULD NOT BE WRITTEN (the settle's tries are spent, or the
             // database failed it another way). The row stays `pending` and `complete`, so the copy is
@@ -4218,20 +4218,31 @@ export class SendService {
    */
   private async finalizeSent(
     ctx: ServiceContext, sendId: string, providerMessageId: string, draftId: string, mailboxId: string,
-    /** Who found it delivered, when this attempt did not deliver it itself. */
-    resolvedBy: "sent_folder" | null = null,
+    evidence: "accepted" | "sent_folder" | null = null,
   ): Promise<number | null> {
     const now = ctx.now();
+    const accepted = evidence === "accepted";
     const seq = await settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
       /* The account's erasure stamp, FIRST — the fence's lock order against `deleteAccount` — and
          then the draft row (`settleLocks`). The stamp is read, never thrown on: a message already
          delivered must still finalize `sent`, and all it decides is whether this send may teach the
          address book (the contacts write below). */
       const { erasedAt } = await settleLocks(tx, ctx, draftId);
+      // A stale replay can miss the letter before the provider answers. A positive answer for
+      // this attempt can still confirm it while its released reservation remains unresolved.
+      const pending = eq(outboundSends.status, "pending");
+      const canSettle = accepted ? or(pending, and(
+        eq(outboundSends.status, "unverified"),
+        eq(outboundSends.offerState, "complete"),
+        isNull(outboundSends.resolvedBy),
+      )) : pending;
       // scoped-by: sendId names the reservation this request minted; the status predicate makes the CAS single-winner
       const won = await tx.update(outboundSends)
-        .set({ status: "sent", providerMessageId, sentAt: now, ...(resolvedBy ? { resolvedBy, resolvedAt: now } : {}) })
-        .where(and(eq(outboundSends.id, sendId), eq(outboundSends.status, "pending")))
+        .set({
+          status: "sent", providerMessageId, sentAt: now,
+          ...(evidence === "sent_folder" ? { resolvedBy: evidence, resolvedAt: now } : {}),
+        })
+        .where(and(eq(outboundSends.id, sendId), canSettle))
         .returning({ id: outboundSends.id });
       // THE CAS LOST — see {@link SendService.resolveStale}. Nothing else in this transaction may
       // run: the draft belongs to whoever won, and a `recordChange` here would publish a `draft`
@@ -4242,14 +4253,11 @@ export class SendService {
       // outlived its delivery would be re-claimed by the sweep and replayed forever. A manual
       // send carries NULLs here anyway, so this is byte-identical for it.
       //
-      // `status='sending'` is the draft's OWN compare-and-swap, and it is a separate question
-      // from the reservation's: a draft a person has already recovered by hand, or one a
-      // different terminal path returned to `draft`, must not be dragged back out of the state
-      // it is in by a finalize that arrives afterwards. Winning the reservation says what became
-      // of the SEND; this says the composer is still waiting to be told.
+      // The draft follows while it is still waiting for the outcome of the attempt.
       await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
-          eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending"),
+          eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId),
+          or(eq(drafts.status, "sending"), accepted ? eq(drafts.status, "unverified") : undefined),
         ));
       /* SOMEBODY YOU HAVE WRITTEN TO IS NOT A STRANGER. `contacts` is what routing reads as
          "senders this account knows", and nothing kept it current. Here, not in the Sent
@@ -4260,8 +4268,11 @@ export class SendService {
       if (learned.length > 0) {
         await tx.insert(contacts)
           .values(learned.map((address) => ({ accountId: ctx.accountId, address, source: "person" })))
-          .onConflictDoNothing();
-        await upgradeContactsToPerson(tx, ctx.accountId, learned);
+          .onConflictDoUpdate({
+            target: [contacts.accountId, contacts.address],
+            set: { source: "person" },
+            setWhere: eq(contacts.source, "inferred"),
+          });
       }
       // See the note above: the doorbell is skipped rather than waited on, because waiting
       // strands a message already sent. `SKIP LOCKED` needs the row selected, so the update is

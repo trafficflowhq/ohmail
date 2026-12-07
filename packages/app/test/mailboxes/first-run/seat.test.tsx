@@ -78,6 +78,7 @@ const type = (label: string, value: string): void =>
 const title = (): string | null => screen.queryByRole("heading", { level: 1 })?.textContent ?? null;
 
 const SCOPE = "acct-1";
+const SETUP_DOORS = ["cloud", "selfhost", "local"] as const;
 /** What the app behind the stage ran by a key of its own. */
 const ran: string[] = [];
 /** The list behind the stage, with its keys bound as a place and their owners bind them: a verb, a place, Write, Search. */
@@ -428,45 +429,47 @@ describe("organizing a mailbox starts once, after the person's yes", () => {
 });
 
 describe("a run about another mailbox is a new run: nothing chosen for one stands for another", () => {
-  it("a second mailbox's claim question opens with nothing chosen and Continue off, and its own Just read it here organizes nothing", async () => {
-    const held = (raw: string): MailboxFacts =>
-      mailbox(raw, {
-        organizerRole: "reader",
-        organizedBy: { kind: "cloud", name: "ohmail Cloud", since: "2026-11-01T09:30:00.000Z" },
-        organizerState: "held",
-      });
-    const v = verbs({ ai: "on" });
-    const { address } = seated({ mailboxes: async () => [held("mb-a"), held("mb-b")], verbs: v });
-    await answered();
-    expect(title()).toBe(O.chooseTitle);
-    press(words("mb-a@"));
-    await answered();
-    expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
-    /* For A the person chooses to organize it here, and goes no further. */
-    fireEvent.click(screen.getByRole("radio", { name: words(O.elsewhereChoiceHere) }));
-    await settle();
-    /* Back to the choice of mailbox, and B. */
-    await act(async () => address.visit("#/first-run"));
-    await answered();
-    expect(title()).toBe(O.chooseTitle);
-    press(words("mb-b@"));
-    await answered();
-    expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
-    const asked = {
-      chosen: screen.queryAllByRole("radio", { checked: true }).length,
-      continueOn: !(screen.getByRole("button", { name: words(O.continue) }) as HTMLButtonElement).disabled,
-    };
-    /* B's own answer: read it here. */
-    fireEvent.click(screen.getByRole("radio", { name: words(O.elsewhereChoiceRead) }));
-    await settle();
-    press(words(O.continue));
-    await answered();
-    expect({ ...asked, organized: v.organize.mock.calls.length }).toEqual({
-      chosen: 0,
-      continueOn: false,
-      organized: 0,
-    });
-  });
+  it.each(SETUP_DOORS)(
+    "%s: a second mailbox starts without a claim choice and can stay a reader",
+    async (door) => {
+      const held = (raw: string): MailboxFacts =>
+        mailbox(raw, {
+          organizerRole: "reader",
+          organizedBy: {
+            kind: "cloud",
+            name: "ohmail Cloud",
+            since: new Date(Date.UTC(2026, 10, 1, 9, 30)).toISOString(),
+          },
+          organizerState: "held",
+        });
+      const v = verbs({ ai: "on" });
+      const { address } = seated({ door, mailboxes: async () => [held("mb-a"), held("mb-b")], verbs: v });
+      await answered();
+      expect(title()).toBe(O.chooseTitle);
+      press(words("mb-a@"));
+      await answered();
+      expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
+      /* For A the person chooses to organize it here, and goes no further. */
+      fireEvent.click(screen.getByRole("radio", { name: words(O.elsewhereChoiceHere) }));
+      await settle();
+      expect(screen.getByRole("radio", { name: words(O.elsewhereChoiceHere), checked: true })).toBeTruthy();
+      /* Browser Back returns to the choice of mailbox, then the person picks B. */
+      await act(async () => address.visit("#/first-run"));
+      await answered();
+      expect(title()).toBe(O.chooseTitle);
+      press(words("mb-b@"));
+      await answered();
+      expect(title()).toContain(O.elsewhereSay.replace("{name}", "").replace(/\.$/, "").trim());
+      expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: words(O.continue) }).disabled).toBe(true);
+      /* B's own answer: read it here. */
+      fireEvent.click(screen.getByRole("radio", { name: words(O.elsewhereChoiceRead) }));
+      await settle();
+      press(words(O.continue));
+      await answered();
+      expect(v.organize).not.toHaveBeenCalled();
+    },
+  );
 });
 
 /** A recorded call of the connect wire with every `pass` taken out. */
@@ -713,47 +716,46 @@ describe("what the run says of the account is what the ground holds of it", () =
     });
   });
 
-  it("a re-run over the device's cached consent row waits for the live row: it shows and stores the window the account stored, never one chosen from the cache", async () => {
-    keptRow();
-    const live = later<unknown>();
-    const v = verbs();
-    seated({
-      at: "#/first-run/again",
-      mailboxes: async () => [organized("mbx-1")],
-      consent: consentOf(() => live.promise),
-      verbs: v,
-    });
-    /* The account's mailboxes answer first; its live consent row is still on its way. */
-    await answered();
-    const drawnBeforeTheRow = title();
-    await act(async () =>
-      live.resolve({
-        ...CONSENT,
-        dormancyDays: 365,
-        screeningBaselineAt: "2026-11-02T00:00:00.000Z",
-        screeningScope: "all_time",
-        onboardingCompletedAt: "2026-11-03T00:00:00.000Z",
-      }),
-    );
-    await answered();
-    await settle();
-    const onWindow = title();
-    const chosen = screen.getByRole("heading", { level: 1 }).querySelector(".oh-slot")?.textContent ?? "";
-    press(words(O.agree));
-    await answered();
-    const body = v.organize.mock.calls[0]?.[1] as { screening?: unknown } | undefined;
-    expect({
-      drawnBeforeTheRow,
-      onWindow,
-      chosenAll: chosen.startsWith(O.windowEverything),
-      screening: body?.screening,
-    }).toEqual({
-      drawnBeforeTheRow: null,
-      onWindow: O.organizeAll.replace("<window></window>.", O.windowEverything),
-      chosenAll: true,
-      screening: { scope: "all_time" },
-    });
-  });
+  it.each(SETUP_DOORS)(
+    "%s: a warm re-run opens with the live scope and agrees to that scope",
+    async (door) => {
+      keptRow();
+      const live = later<unknown>();
+      const v = verbs();
+      seated({
+        at: "#/first-run/again",
+        door,
+        mailboxes: async () => [organized("mbx-1")],
+        consent: consentOf(() => live.promise),
+        verbs: v,
+      });
+      /* The account's mailboxes answer first; its live consent row is still on its way. */
+      await answered();
+      expect(title()).toBeNull();
+      expect(screen.queryByRole("button", { name: words(O.agree) })).toBeNull();
+
+      await act(async () =>
+        live.resolve({
+          ...CONSENT,
+          dormancyDays: 365,
+          screeningBaselineAt: new Date(Date.UTC(2026, 10, 2)).toISOString(),
+          screeningScope: "all_time",
+          onboardingCompletedAt: new Date(Date.UTC(2026, 10, 3)).toISOString(),
+        }),
+      );
+      const heading = () => within(screen.getByRole("heading", { level: 1 }));
+      const scope = heading().getByRole("button", { name: O.windowEverything });
+      expect(heading().queryByRole("button", { name: O.windowYear })).toBeNull();
+      expect(title()).toBe(O.organizeAll.replace("<window></window>.", O.windowEverything));
+      await answered();
+      expect(heading().getByRole("button", { name: O.windowEverything })).toBe(scope);
+
+      press(words(O.agree));
+      await answered();
+      expect(v.organize).toHaveBeenCalledTimes(1);
+      expect(v.organize.mock.calls[0]?.[1].screening).toEqual({ scope: "all_time" });
+    },
+  );
 
   it("a mailbox another install organizes is asked about with that holder's day, as a date in the reader's language", async () => {
     const elsewhere = mailbox("mbx-1", {
