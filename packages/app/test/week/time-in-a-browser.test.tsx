@@ -144,6 +144,8 @@ async function dayHours(page: Page, view: string, name = /Tuesday.*10/, legacy =
   await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto(url);
   const day = view === "month" ? page.locator(".cal-mo") : page.getByRole("group", { name });
+  await day.waitFor();
+  await page.evaluate(() => document.fonts.ready);
   const box = await day.boundingBox();
   if (!box) throw new Error("The selected day has no hours");
   return {
@@ -353,7 +355,10 @@ it.each(["top", "bottom"])(
         .poll(async () => ((await scrollTop()) - before) * direction, { timeout: 2000 })
         .toBeGreaterThan(20);
       expect(await editor.count()).toBe(0);
+      const draft = day.locator('[data-state="draft"][data-drag="copy"]');
+      await draft.waitFor({ state: "attached", timeout: 2000 });
       await page.keyboard.press("Escape");
+      await draft.waitFor({ state: "detached", timeout: 2000 });
       const stopped = await scrollTop();
       await page.mouse.up();
       const nextFrame = await hours.evaluate(

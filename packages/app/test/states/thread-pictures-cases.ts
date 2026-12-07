@@ -14,7 +14,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerStatesPage } from "./reader-states.mjs";
 
 const requireFromRoot = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium, webkit } = requireFromRoot("@playwright/test") as typeof import("@playwright/test");
+const {
+  chromium,
+  expect: browserExpect,
+  webkit,
+} = requireFromRoot("@playwright/test") as typeof import("@playwright/test");
 type Page = import("@playwright/test").Page;
 type Browser = import("@playwright/test").Browser;
 
@@ -247,16 +251,20 @@ export function threadPictureCases() {
         it("draws the opened letter's own picture in the first pass, before the letters above", async () => {
           const page = await open(browser, { width: 1440, height: 900 }, "device=desktop");
           try {
-            await expect
-              .poll(async () => (await arrivals(page)).includes(`cid ${NEWEST}`), { timeout: 8_000 })
-              .toBe(true);
-            const order = await arrivals(page);
-            expect(order.indexOf(`cid ${NEWEST}`), `arrivals: ${order.join(", ")}`).toBeLessThanOrEqual(1);
             const picture = page
               .locator(`[data-conv-id="${NEWEST}"]`)
               .frameLocator("iframe")
               .locator('img[width="507"]');
-            await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(507);
+            // File delivery and the iframe's decoded image share one deadline.
+            const timeout = 8_000;
+            await Promise.all([
+              expect
+                .poll(async () => (await arrivals(page)).includes(`cid ${NEWEST}`), { timeout })
+                .toBe(true),
+              browserExpect(picture).toHaveJSProperty("naturalWidth", 507, { timeout }),
+            ]);
+            const order = await arrivals(page);
+            expect(order.indexOf(`cid ${NEWEST}`), `arrivals: ${order.join(", ")}`).toBeLessThanOrEqual(1);
           } finally {
             await page.close();
           }
