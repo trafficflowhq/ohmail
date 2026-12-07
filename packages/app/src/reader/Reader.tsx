@@ -14,6 +14,7 @@ import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohm
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
 import { ListMoveContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
+import { KEY_WRITING } from "@ohmail/app-logic/keys";
 import type { FrameCommands, PaneProps, Route } from "../frame/contract.js";
 import { useText, useTextLookup } from "../text/index.js";
 import { letterEventSeed, useNewEvent } from "../calendar/use-new-event.js";
@@ -342,7 +343,8 @@ function facesOf(people: readonly { name: string; address: string }[]) {
   };
 }
 
-/** A wheel beside the sheets scrolls them as the person's own scroll. */
+/** A wheel beside the sheets scrolls them as the person's own scroll. Over the reply being written it is the reply's
+    own: its text scrolls inside itself and the conversation stays where it was read. */
 function scrollConversation(e: WheelEvent<HTMLDivElement>, sc: HTMLElement | null): void {
   // Portaled menus and suggestions scroll independently of the conversation.
   const target = e.target as Element;
@@ -351,7 +353,7 @@ function scrollConversation(e: WheelEvent<HTMLDivElement>, sc: HTMLElement | nul
     e.ctrlKey ||
     !e.currentTarget.contains(target) ||
     sc.contains(target) ||
-    target.closest?.("[data-popover]")
+    target.closest?.(`[data-popover], [${KEY_WRITING}]`)
   )
     return;
   const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? sc.clientHeight : 1);

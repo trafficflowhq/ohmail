@@ -815,6 +815,7 @@ apps/webapp/test/reply-ergonomics.test.ts	source-text	reads source as text (css,
 apps/webapp/test/reply-panel.test.tsx	source-text	reads source as text (css, tsx)	layer 2	write	
 apps/webapp/test/reply-recipients.test.tsx	source-text	reads source as text (ts)	layer 2	write	
 apps/webapp/test/reply-run.test.ts	source-text	reads source as text (tsx)	layer 2	write	
+apps/webapp/test/reply-scroll-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the send frames harness with the product's sheets, run in Chromium and WebKit	layer 2	write	
 apps/webapp/test/resume-lane-doors.test.ts	source-text	reads source as text (ts, tsx)	layer 2	doors	
 apps/webapp/test/resume-no-blank.test.tsx	source-text	reads source as text (tsx): the resume screen	layer 2	removals	
 apps/webapp/test/resume-owner.test.tsx	source-text	reads source as text (tsx)	layer 2	removals	
