@@ -6,6 +6,7 @@ import { PassThrough } from "node:stream";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { eq } from "drizzle-orm";
+import { emlOf, uidInFolder } from "../../../packages/organizer/test/_workerenv.js";
 import { mailboxes, outboundSends, scheduledSendFiles } from "@trafficflow/db";
 import { afterEach, describe, expect, it } from "vitest";
 import { ImapAdapter, type ImapConfig } from "@trafficflow/core/adapters/imap";
@@ -367,6 +368,99 @@ describe("the LOCAL engine sends, end to end against a real SMTP server", () => 
   const PDF = { filename: "invoice.pdf", contentType: "application/pdf", bytes: randomBytes(3_300_000) };
   const sha = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
   const authed = (l: Launch) => ({ authorization: `Bearer ${l.sidecar.sessionToken}`, "content-type": "application/json" });
+
+  async function setFolders(l: Launch, enabled: boolean): Promise<void> {
+    const mailboxId = l.sidecar.world.mailboxId;
+    const response = await l.client.fetch("/consent/settings", {
+      method: "PATCH",
+      headers: authed(l),
+      body: JSON.stringify({ foldersEnabled: enabled, folderMailboxes: { [mailboxId]: enabled } }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      foldersEnabledAt: enabled ? expect.any(String) : null,
+      folderMailboxesOff: enabled ? {} : { [mailboxId]: expect.any(String) },
+    });
+  }
+
+  it("mirrors Junk and files marked Spam through the standalone engine with folders off", async () => {
+    const cfg = greenmail();
+    const l = await launch({ dataDir: freshDataDir(), cfg, keks: { 1: aKek() }, pass: cfg.auth.pass });
+    expect((await enterCredential(l, cfg)).status).toBe(200);
+    const server = new ImapFlow({ host: cfg.host, port: cfg.port, secure: false, auth: cfg.auth, logger: false });
+    await server.connect();
+    rawClients.push(server);
+    await server.mailboxCreate("Junk");
+
+    const mailboxId = l.sidecar.world.mailboxId;
+    const press = (path: string, body: object, method = "POST") =>
+      l.client.fetch(path, { method, headers: authed(l), body: JSON.stringify(body) });
+    const list = async (view: string): Promise<Array<{ id: string; subject: string }>> => {
+      const response = await l.client.fetch(`/messages?view=${view}`, { headers: authed(l) });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { items: Array<{ id: string; subject: string }> }).items;
+    };
+
+    await setFolders(l, true);
+    await setFolders(l, false);
+    const marked = "marked-spam@fixture.test";
+    const provider = "provider-filed@fixture.test";
+    await server.append("Junk", emlOf({ from: "provider@fixture.test", subject: "Provider spam", messageId: provider }));
+    await server.append("INBOX", emlOf({ from: "sender@fixture.test", subject: "Personal verdict", messageId: marked }));
+    await l.sidecar.db.update(mailboxes).set({ organizeConsentedAt: new Date(), organizerRole: "organizer" });
+    await l.sidecar.start();
+    await expect.poll(async () => (await list("quarantine")).map(({ subject }) => subject)).toEqual(["Provider spam"]);
+    const item = (await list("all")).find(({ subject }) => subject === "Personal verdict");
+    expect(item).toBeDefined();
+    expect((await press(`/messages/${item!.id}/move`, { folder: "ohmail/Quarantine" })).status).toBe(200);
+    expect((await press("/sync/pull", { mailboxIds: [mailboxId] })).status).toBe(202);
+    await expect.poll(() => uidInFolder(server, "Junk", marked), { timeout: 15_000 }).toHaveLength(1);
+    expect(await uidInFolder(server, "INBOX", marked)).toHaveLength(0);
+
+    await setFolders(l, true);
+    expect((await list("quarantine")).map(({ subject }) => subject).sort()).toEqual(["Personal verdict", "Provider spam"]);
+    expect(await uidInFolder(server, "Junk", provider)).toHaveLength(1);
+    expect(await uidInFolder(server, "Junk", marked)).toHaveLength(1);
+  }, 120_000);
+
+  it("keeps the standalone Drafts lifecycle available through a folders round trip", async () => {
+    const cfg = greenmail();
+    const l = await launch({ dataDir: freshDataDir(), cfg, keks: { 1: aKek() }, pass: cfg.auth.pass });
+    expect((await enterCredential(l, cfg)).status).toBe(200);
+    await l.sidecar.start();
+
+    await setFolders(l, true);
+    const kept = await createDraft(l, { subject: "Kept during the switch", html: "<p>First version.</p>", to: [] });
+    await setFolders(l, false);
+    const read = async (id: string) => l.client.fetch(`/drafts/${id}`, { headers: authed(l) });
+    expect(await (await read(kept.id)).json()).toMatchObject({ subject: "Kept during the switch" });
+
+    const sendable = await createDraft(l, {
+      subject: "Write with folders off",
+      html: "<p>First version.</p>",
+      to: [{ name: null, address: cfg.auth.user }],
+    });
+    const edited = await l.client.fetch(`/drafts/${sendable.id}`, {
+      method: "PUT", headers: authed(l), body: JSON.stringify({ html: "<p>Edited with folders off.</p>" }),
+    });
+    expect(edited.status).toBe(200);
+    expect(await (await read(sendable.id)).json()).toMatchObject({
+      body: "Edited with folders off.", html: '<p style="margin:0">Edited with folders off.</p>',
+    });
+    const sent = await sendDraft(l, sendable.id);
+    expect(sent.status).toBe(200);
+    const sentBody = await sent.json() as { status: string; providerMessageId: string };
+    expect(sentBody.status).toBe("sent");
+    expect(await sentSource(cfg, sentBody.providerMessageId)).toContain("Edited with folders off.");
+
+    const discard = await createDraft(l, { subject: "Discard with folders off", html: "<p>Discard me.</p>", to: [] });
+    expect((await l.client.fetch(`/drafts/${discard.id}`, { method: "DELETE", headers: authed(l) })).status).toBe(204);
+    expect((await read(discard.id)).status).toBe(404);
+    await setFolders(l, true);
+    expect(await (await read(kept.id)).json()).toMatchObject({ subject: "Kept during the switch", status: "draft" });
+    expect(await (await read(sendable.id)).json()).toMatchObject({ status: "sent" });
+    expect((await read(discard.id)).status).toBe(404);
+  }, 120_000);
 
   async function scheduleWithFiles(cfg: Greenmail, dataDir: string, keks: Record<number, Buffer>, subject: string) {
     const first = await launch({ dataDir, cfg, keks, pass: cfg.auth.pass });
