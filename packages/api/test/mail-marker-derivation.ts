@@ -102,6 +102,7 @@ export const DELIBERATE_DOUBLE_PROBES: Record<string, string> = {
   "0078_inbound_quiet|mailboxes": "inbound_quiet_since (worker evidence) and inbound_quiet_dismissed_at (user dismissal)",
   "0083_organizer_role|mailboxes": "organizer_role (the gate) and organize_consented_at (the ceremony record)",
   "0083_organizer_role|account_settings": "onboarding_completed_at and screening_scope",
+  "0241_cal_reader_revision|cal_calendars": "reader_revision and the durable whole_read_wait",
 };
 
 /**

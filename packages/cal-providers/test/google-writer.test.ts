@@ -141,6 +141,30 @@ describe("editing a Google series", () => {
     },
   );
 
+  it.each(["reader", "freeBusyReader"] as const)(
+    "refuses a series change on a calendar shared to read (%s) as read only, and writes nothing",
+    async (accessRole) => {
+      const g = google({ accessRole });
+      const master = plantSeries(g);
+      const whole = { ...master, audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+      expect(word(await g.writer.change(connection, calendar, whole, { summary: "All events" }, never))).toBe(
+        "read_only",
+      );
+      expect(mutations(g)).toEqual([]);
+      expect(g.records.get(master.id)?.summary).toBe("Kiln check");
+    },
+  );
+
+  it("changes a series on a calendar shared to write", async () => {
+    const g = google({ accessRole: "writer" });
+    const master = plantSeries(g);
+    const whole = { ...master, audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+    expect(word(await g.writer.change(connection, calendar, whole, { summary: "All events" }, never))).toBe(
+      "ok",
+    );
+    expect(g.records.get(master.id)?.summary).toBe("All events");
+  });
+
   it("refuses an instance edit if the master version or either complete audience moved", async () => {
     const g = google();
     const master = plantSeries(g);
@@ -216,6 +240,45 @@ describe("editing a Google series", () => {
       expect(mutations(g)).toHaveLength(2);
     },
   );
+
+  it("continues a series with its booked room as Google's resource, whatever shape the stored copy gave it", async () => {
+    const g = google();
+    const room = ["kiln-room", "resource.example.invalid"].join("@");
+    const master = plantSeries(g);
+    const withRoom = [
+      { email: guest },
+      { email: room, displayName: "Kiln room", resource: true, responseStatus: "accepted" },
+    ];
+    g.records.set(master.id, { ...g.records.get(master.id), attendees: withRoom });
+    g.generated.set(master.id, { ...g.generated.get(master.id), attendees: withRoom });
+    const { occurrence, next } = carry(false);
+    // Stored before rooms were kept: the room came back as a plain required guest.
+    const event = {
+      ...next.event,
+      attendees: [
+        { email: guest, optional: false, name: null },
+        { email: room, optional: false, name: "Kiln room" },
+      ],
+    };
+    const from = {
+      ...master,
+      occurrence,
+      audience: { organizer, guests: [guest, room] },
+      recurringSeries: true as const,
+    };
+    const ended = await g.writer.endSeries(
+      connection,
+      calendar,
+      from,
+      { then: { ...next, event }, mayBeDone: false },
+      never,
+    );
+    expect(word(ended)).toBe("ok");
+    expect(g.sent.find((s) => s.method === "POST")?.body?.attendees).toEqual([
+      { email: guest },
+      { email: room, displayName: "Kiln room", resource: true },
+    ]);
+  });
 
   it("shortens the master when deleting this and following events", async () => {
     const g = google();
@@ -1245,6 +1308,31 @@ describe("Google's writer", () => {
     expect(g.sent[0]!.authorization).toBe("Bearer short-lived");
   });
 
+  it("writes a booked room as Google's resource, never as an optional guest", async () => {
+    const g = google();
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const made = await g.writer.create(
+      connection,
+      calendar,
+      {
+        key: { hex: KEY },
+        event: draft({
+          organizer: "mila@example.test",
+          attendees: [
+            { email: "guest@example.test", name: null, optional: false },
+            { email: room, name: "Kiln room", optional: false, resource: true },
+          ],
+        }),
+      },
+      never,
+    );
+    expect(word(made)).toBe("ok");
+    expect(g.sent.find((s) => s.method === "POST")?.body?.attendees).toEqual([
+      { email: "guest@example.test" },
+      { email: room, displayName: "Kiln room", resource: true },
+    ]);
+  });
+
   it("makes ONE event of a write sent again after its answer was lost: the second insert is refused 409, and the event is read where it was made", async () => {
     const g = google();
     const first = await g.writer.create(
@@ -1569,6 +1657,85 @@ describe("Google's writer", () => {
       { email: "anna@example.test", organizer: true, responseStatus: "accepted" },
       { email: "mila@example.test", self: true, responseStatus: "tentative" },
     ]);
+  });
+
+  it("changes an answer on the same invitation, and the organizer's next change reads as asked again or as cancelled", async () => {
+    const g = google();
+    const invited = g.plant("evt-10", {
+      organizer: { email: "anna@example.test" },
+      attendees: [
+        { email: "anna@example.test", organizer: true, responseStatus: "accepted" },
+        { email: "mila@example.test", self: true, responseStatus: "needsAction" },
+      ],
+    });
+    const mine = (items: readonly { kind: string }[]) =>
+      items.flatMap((i) =>
+        i.kind === "upsert"
+          ? [
+              (
+                i as { event: { attendees: readonly { email: string | null; partstat: string | null }[] } }
+              ).event.attendees.find((p) => p.email === "mila@example.test")?.partstat,
+            ]
+          : [i.kind],
+      );
+    const yes = await g.writer.answer(
+      connection,
+      calendar,
+      target(invited),
+      { as: "mila@example.test", reply: "ACCEPTED" },
+      never,
+    );
+    expect(word(yes)).toBe("ok");
+    expect(mine(yes.ok ? yes.items : [])).toEqual(["ACCEPTED"]);
+    const held = yes.ok && yes.items[0]?.kind === "upsert" ? yes.items[0] : null;
+    const no = await g.writer.answer(
+      connection,
+      calendar,
+      { ...target(invited), version: held!.version },
+      { as: "mila@example.test", reply: "DECLINED" },
+      never,
+    );
+    expect(word(no)).toBe("ok");
+    expect(g.records.get(invited.id)?.attendees).toContainEqual({
+      email: "mila@example.test",
+      self: true,
+      responseStatus: "declined",
+    });
+    // The organizer moves the meeting, and Google asks the guests again.
+    const record = g.records.get(invited.id)!;
+    g.records.set(invited.id, {
+      ...record,
+      etag: '"moved"',
+      sequence: 2,
+      start: { dateTime: "2026-11-18T11:00:00+01:00", timeZone: "Europe/Zurich" },
+      end: { dateTime: "2026-11-18T12:00:00+01:00", timeZone: "Europe/Zurich" },
+      attendees: (record.attendees as { email: string }[]).map((p) =>
+        p.email === "mila@example.test" ? { ...p, responseStatus: "needsAction" } : p,
+      ),
+    });
+    const moved = await g.reader.readChanges(
+      connection,
+      calendar,
+      null,
+      { limit: 250, cursor: null, window: null },
+      never,
+    );
+    if (!moved.ok) throw new Error(moved.reason);
+    expect(mine(moved.value.items)).toEqual(["NEEDS-ACTION"]);
+    expect(moved.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.start])).toEqual([
+      [2, zoned(wall(2026, 11, 18, 11), "Europe/Zurich")],
+    ]);
+    // Then cancels it: the next reading says it is gone.
+    g.records.set(invited.id, { ...g.records.get(invited.id)!, status: "cancelled", etag: '"cancelled"' });
+    const cancelled = await g.reader.readChanges(
+      connection,
+      calendar,
+      null,
+      { limit: 250, cursor: null, window: null },
+      never,
+    );
+    if (!cancelled.ok) throw new Error(cancelled.reason);
+    expect(cancelled.value.items).toEqual([{ kind: "gone", id: invited.id }]);
   });
 
   it.each(["series", "occurrence"] as const)(

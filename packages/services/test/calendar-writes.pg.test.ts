@@ -714,6 +714,63 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     }
   });
 
+  it("keeps a booked room in a guest change from an app that does not know rooms (2.1.4 writes back only the people it can change)", async () => {
+    const w = await world({ provider: "google" });
+    const owner = ["owner", "example.test"].join("@");
+    const guest = ["guest", "example.test"].join("@");
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const added = ["added", "example.test"].join("@");
+    await db.update(calConnections).set({ principal: owner }).where(eq(calConnections.id, w.connectionId));
+    await db.update(calEvents).set({ organizer: owner }).where(eq(calEvents.id, w.eventId));
+    await db.insert(calAttendees).values([
+      { accountId: w.accountId, eventId: w.eventId, address: guest, name: "Guest", role: "required", answer: "accepted" },
+      { accountId: w.accountId, eventId: w.eventId, address: room, name: "Kiln room", role: "resource", answer: "accepted" },
+    ]);
+    // 2.1.4's editor: the room was shown for information and left out of what it wrote back.
+    const legacy = { ...update(w, { invitees: [{ address: guest, name: "Guest", role: "required" }, { address: added, name: null, role: "required" }] }),
+      audience: { organizer: owner, guests: [guest, room] } };
+    expect((await record(ctx(w.accountId), "legacy-guests", legacy, { proven: DAV_PROVEN })).answer.write).toMatchObject({ state: "pending" });
+    // An app that sent the room as a plain guest still writes it as the room it is.
+    const plain = { ...update(w, { invitees: [{ address: room, name: "Kiln room", role: "optional" }] }), audience: { organizer: owner, guests: [guest, room] } };
+    await record(ctx(w.accountId), "plain-room", plain, { proven: DAV_PROVEN });
+    const written = (await rowsOf(w.accountId)).map((r) => (r.payload as { act: { change: { invitees: unknown[] } } }).act.change.invitees);
+    expect(written).toEqual([
+      [{ address: guest, name: "Guest", role: "required" }, { address: added, name: null, role: "required" }, { address: room, name: "Kiln room", role: "required", resource: true }],
+      [{ address: room, name: "Kiln room", role: "required", resource: true }],
+    ]);
+  });
+
+  it("carries a booked room into the days a Google series continues from as a room, never as an optional guest", async () => {
+    const w = await world({ provider: "google" });
+    const owner = ["owner", "example.test"].join("@");
+    const guest = ["guest", "example.test"].join("@");
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const listener = ["listener", "example.test"].join("@");
+    await db.update(calConnections).set({ principal: owner }).where(eq(calConnections.id, w.connectionId));
+    const series = await weekly(w, { organizer: owner });
+    await db.insert(calAttendees).values([
+      { accountId: w.accountId, eventId: series.id, address: guest, name: "Guest", role: "required", answer: "accepted" },
+      { accountId: w.accountId, eventId: series.id, address: room, name: "Kiln room", role: "resource", answer: "accepted" },
+      { accountId: w.accountId, eventId: series.id, address: listener, name: "Listener", role: "info", answer: "none" },
+    ]);
+    // Shown as a booking, apart from the person there for information alone.
+    const shown = (await CALENDAR_BUILDERS.calendar_event(db, w.accountId, [series.id])).get(series.id);
+    expect(shown?.invitees).toEqual(expect.arrayContaining([
+      { address: room, name: "Kiln room", role: "info", answer: "accepted", resource: true },
+      { address: listener, name: "Listener", role: "info", answer: "none" },
+    ]));
+    const act = { ...following(series, randomUUID(), { title: "New firing" }), audience: { organizer: owner, guests: [guest, listener, room] } };
+    expect((await record(ctx(w.accountId), "split-room", act, { proven: DAV_PROVEN })).answer.write).toMatchObject({ state: "pending" });
+    const made = (await rowsOf(w.accountId)).find((r) => r.op === "create");
+    const invitees = (made!.payload as { act: { event: { invitees: unknown[] } } }).act.event.invitees;
+    expect(invitees).toEqual(expect.arrayContaining([
+      { address: guest, name: "Guest", role: "required" },
+      { address: room, name: "Kiln room", role: "required", resource: true },
+      { address: listener, name: "Listener", role: "optional" },
+    ]));
+    expect(invitees).toHaveLength(3);
+  });
+
   async function weeklyWithException(
     w: World, provider: string, people: Pick<Partial<typeof calEvents.$inferInsert>, "organizer" | "myAnswer"> = {},
   ) {

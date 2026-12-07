@@ -337,7 +337,7 @@ export interface NewEvent {
   readonly transparency?: Transparency;
   readonly url?: string;
   readonly organizer?: NewPerson;
-  readonly attendees?: readonly (NewPerson & { readonly role?: string; readonly partstat?: PartStat; readonly rsvp?: boolean })[];
+  readonly attendees?: readonly (NewPerson & { readonly role?: string; readonly partstat?: PartStat; readonly rsvp?: boolean; readonly kind?: string })[];
 }
 
 /** A VEVENT component written new, in the standard's forms. A zone it names needs its definition beside it (`vtimezoneFrom`). */
@@ -362,6 +362,7 @@ export function newEventComponent(e: NewEvent): Component {
   for (const a of e.attendees ?? []) {
     properties.push(
       person("ATTENDEE", a, [
+        ...(a.kind === undefined ? [] : [makeParam("CUTYPE", [a.kind])]),
         ...(a.role === undefined ? [] : [makeParam("ROLE", [a.role])]),
         makeParam("PARTSTAT", [a.partstat ?? "NEEDS-ACTION"]),
         ...(a.rsvp ? [makeParam("RSVP", ["TRUE"])] : []),

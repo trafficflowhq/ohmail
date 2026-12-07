@@ -787,7 +787,6 @@ packages/cal-providers/test/google.live.ts	prettier	1	cal-read
 packages/cal-providers/test/ics.live.ts	prettier	1	cal-read
 packages/cal-providers/test/ics.test.ts	prettier	1	cal-read
 packages/cal-providers/test/microsoft-answers.test.ts	prettier	1	cal-read
-packages/cal-providers/test/microsoft-reader.test.ts	prettier	1	cal-read
 packages/cal-providers/test/providers.test.ts	prettier	1	cal-read
 packages/cal-providers/test/request.test.ts	prettier	1	cal-read
 packages/cal-providers/test/support/bench-events.ts	prettier	1	cal-read

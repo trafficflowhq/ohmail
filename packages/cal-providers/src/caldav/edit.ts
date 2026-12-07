@@ -82,6 +82,7 @@ function attendeeLine(p: EventInvitee): Property {
     name: "ATTENDEE",
     params: [
       ...(p.name === null ? [] : [makeParam("CN", [p.name])]),
+      ...(p.resource === true ? [makeParam("CUTYPE", ["RESOURCE"])] : []),
       makeParam("ROLE", [p.optional ? "OPT-PARTICIPANT" : "REQ-PARTICIPANT"]),
       makeParam("PARTSTAT", ["NEEDS-ACTION"]),
       makeParam("RSVP", ["TRUE"]),

@@ -132,6 +132,45 @@ describe("Microsoft's writer, at the double", () => {
     expect((await held(id)).length).toBe(1);
   });
 
+  it("writes the one reminder as Outlook keeps it, turns it off for none, and reads it back as the event's reminder", async () => {
+    const made = await writer.create(
+      signedIn(),
+      studio,
+      { key: { hex: KEY }, event: draft({ alarms: [30] }) },
+      never,
+    );
+    const item = made.ok ? made.items[0]! : null;
+    if (item === null || item.kind !== "upsert") throw new Error("not made");
+    expect(sent.at(-1)!.body).toMatchObject({ isReminderOn: true, reminderMinutesBeforeStart: 30 });
+    expect(
+      item.event.alarms.map((a) => a.trigger?.kind === "relative" && a.trigger.duration.minutes),
+    ).toEqual([30]);
+    const target = { id: item.id, version: item.version, text: null, occurrence: null };
+    expect(word(await writer.change(signedIn(), studio, target, { alarms: [] }, never))).toBe("ok");
+    expect(sent.at(-1)!.body).toMatchObject({ isReminderOn: false });
+    expect((await held(item.id)).map((i) => i.kind === "upsert" && i.event.alarms.length)).toEqual([0]);
+  });
+
+  it("writes a booked room as Outlook's resource", async () => {
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const made = await writer.create(
+      signedIn(),
+      studio,
+      {
+        key: { hex: KEY },
+        event: draft({
+          organizer: "mila@lichtgrat.example",
+          attendees: [{ email: room, name: "Kiln room", optional: false, resource: true }],
+        }),
+      },
+      never,
+    );
+    expect(word(made)).toBe("ok");
+    expect(sent.find((s) => s.method === "POST")?.body?.attendees).toEqual([
+      { emailAddress: { address: room, name: "Kiln room" }, type: "resource" },
+    ]);
+  });
+
   it("changes against the stored tag, refuses a tag Graph moved past and overwrites nothing, and takes a 412 already holding the change as done", async () => {
     const made = await writer.create(signedIn(), studio, { key: { hex: KEY }, event: draft() }, never);
     const item = made.ok ? made.items[0]! : null;

@@ -179,8 +179,13 @@ export function eventChanges(
   if (draft.private !== first.private) patch.private = draft.private;
   if (JSON.stringify(draft.alarms) !== JSON.stringify(first.alarms)) patch.alarms = [...(draft.alarms ?? [])];
   if (JSON.stringify(draft.invitees) !== JSON.stringify(first.invitees)) {
-    patch.invitees = (draft.invitees ?? []).flatMap(({ address, name, role }) =>
-      role === "required" || role === "optional" ? [{ address, name, role }] : [],
+    // A room or a resource goes back as the booking it is; whoever was there for information alone is not written anew.
+    patch.invitees = (draft.invitees ?? []).flatMap(({ address, name, role, resource }) =>
+      resource === true
+        ? [{ address, name, role: "required" as const, resource: true as const }]
+        : role === "required" || role === "optional"
+          ? [{ address, name, role }]
+          : [],
     );
   }
   if (draftTimeChanged(draft, first)) {

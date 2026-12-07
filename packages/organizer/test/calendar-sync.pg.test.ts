@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { and, eq, sql } from "drizzle-orm";
 import { PG_TEST_URL } from "@trafficflow/db/testing";
-import { CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calCalendars, calConnections, calCredentials, calEvents, calSettings, calWrites, changeLog, mailboxes, type Tx } from "@trafficflow/db";
+import { CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calAttendees, calCalendars, calConnections, calCredentials, calEvents, calSettings, calWrites, changeLog, mailboxes, type Tx } from "@trafficflow/db";
 import { plainDate, zoned, wall, type ZoneSource } from "@ohmail/cal-core";
 import { Secret, type ChangeItem, type HttpPort, type StoredCredential } from "@ohmail/cal-providers";
 import { makeReader as makeGoogleReader } from "@ohmail/cal-providers/google";
@@ -23,7 +23,7 @@ import {
   CalendarTurnOverdue, calendarPool, inConnection, loadDueConnections, newCalendarSyncMemory, occurrenceKey, parkConnection, passDb, rowsOfObject,
   type CalendarSyncOutcome,
 } from "../src/calendar/index.js";
-import { RETRY_FLOOR_MS, WAIT_DAY_MS } from "../src/calendar/words.js";
+import { REREADS_PER_WINDOW, RETRY_FLOOR_MS, WAIT_DAY_MS } from "../src/calendar/words.js";
 import {
   AVAILABLE, ZONES, calendarsOf, capturedLog, changesOf, childrenOf, connectionOf, depsFor, eventOf, eventsOf, openWorld, providersOf, scriptedReader,
   seedConnection, silentHttp, single, upsert, type ScriptedPage, type World,
@@ -399,7 +399,7 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
       accountId: t.accountId, calendarId: cal!.id, eventId: rows[3]!.id, op: "update", payload: {}, idempotencyKey: "earlier-press",
     });
     const candidates = await planMissingObjects(ctx, { startedAt, plan, generation: randomUUID(), window: null }, null);
-    expect(candidates).toEqual(["race0.ics", "race1.ics", "race2.ics"].map((providerId) => ({ providerId, rows: 1 })));
+    expect(candidates).toEqual([0, 1, 2].map((n) => ({ providerId: `race${n}.ics`, rows: 1, uid: `race${n}@x.test` })));
     await w.db.insert(calWrites).values({
       accountId: t.accountId, calendarId: cal!.id, eventId: rows[0]!.id, op: "update", payload: {}, idempotencyKey: "late-press",
     });
@@ -419,6 +419,7 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     ["a collection missing both cursors", { items: [] }],
     ["a collection with both cursors", { items: [], nextPageToken: "next-page", nextSyncToken: "sync-token" }],
   ])("keeps Google events when a token reset returns %s", async (_label, malformed) => {
+    let now = Date.now();
     const t = await seedConnection(w, { provider: "google", credential: google });
     const items = Array.from({ length: 10 }, (_, n) => ({
       id: `appointment-${n}`, status: "confirmed", start: { date: "2026-11-19" }, end: { date: "2026-11-20" },
@@ -436,8 +437,10 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
           body: new TextEncoder().encode(JSON.stringify(body)) };
       },
     };
-    const reader = makeGoogleReader({ http, zones: ZONES, clock: { now: () => Date.now() } });
-    const deps = depsFor(w, providersOf({ google: { reader, http } }), { oauth: { google: GOOGLE_REGISTRATION, microsoft: null } });
+    const reader = makeGoogleReader({ http, zones: ZONES, clock: { now: () => now } });
+    const deps = depsFor(w, providersOf({ google: { reader, http } }), {
+      clock: { now: () => now }, oauth: { google: GOOGLE_REGISTRATION, microsoft: null },
+    });
     await calendarSyncPass(deps, t.due, never);
     expect((await eventsOf(w, t.accountId)).length).toBe(10);
     const [before] = await calendarsOf(w, t.accountId);
@@ -449,6 +452,7 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect.soft((await changesOf(w, t.accountId))["calendar_event:delete"] ?? 0).toBe(0);
     expect((await calendarsOf(w, t.accountId))[0]).toMatchObject({ syncToken: null, errorCode: "unreadable" });
     whole = { kind: "calendar#events", nextSyncToken: "after-reset" };
+    now += RETRY_FLOOR_MS;
     await makeDue(t.accountId);
     expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", dropped: 10 });
     expect(await eventsOf(w, t.accountId)).toEqual([]);
@@ -545,6 +549,304 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
       expect.objectContaining({ providerId: "ordinary", googleDefaultEvent: true }),
       expect.objectContaining({ providerId: "imported", googleDefaultEvent: false }),
     ]));
+  }, 60_000);
+
+  it.each(["google", "microsoft"] as const)("%s: an event stored without its reminder takes it from a later reading at the same version", async (provider) => {
+    const credential = provider === "google" ? google : { kind: "oauth" as const, provider: "microsoft" as const, refreshToken: new Secret(["lasting", "ms", "fixture"].join("-")) };
+    const seeded = await seedConnection(w, { provider, credential });
+    const reminder = ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-PT30M", "END:VALARM"];
+    // Stored as a reader before reminders were read stored it: no reminder, the provider's version.
+    const bare = upsert("kiln", "same-version", single("kiln", 17));
+    const reminded = upsert("kiln", "same-version", single("kiln", 17, "Event kiln", reminder));
+    const window = { start: { kind: "instant" as const, epochMs: Date.UTC(2023, 11, 10) }, end: { kind: "instant" as const, epochMs: Date.UTC(2026, 11, 11) } };
+    const shown = provider === "microsoft" ? { expanded: { window, seen: [] } } : {};
+    const readings = new Map<string, readonly ScriptedPage[]>([
+      ["", [{ items: [bare], ...shown }]],
+      ["cursor", [{ items: [reminded], ...shown }]],
+    ]);
+    const reader = scriptedReader(provider, { readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ [provider]: { reader, http: silentHttp() } }), {
+      clock: { now: () => Date.UTC(2024, 11, 10, 12) },
+      oauth: { google: GOOGLE_REGISTRATION, microsoft: async () => ({ clientId: "calendar-test-client", clientSecret: ["ms", "fixture"].join("-"), defaultTenant: "common", kind: "confidential" }) },
+    });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await makeDue(seeded.accountId);
+      expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "synced" });
+    }
+    const alarms = await w.db.select({ minutesBefore: calAlarms.minutesBefore, method: calAlarms.method }).from(calAlarms)
+      .where(eq(calAlarms.accountId, seeded.accountId));
+    expect(alarms).toEqual([{ minutesBefore: 30, method: "notice" }]);
+  }, 60_000);
+
+  it("reads each Google calendar read whole under an older reader whole once more, one a pass, and its events take their reminders", async () => {
+    const seeded = await seedConnection(w, { provider: "google", credential: google });
+    const reminder = ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-PT30M", "END:VALARM"];
+    const calendars = [1, 2, 3].map((n) => ({ id: `cal-${n}`, name: `Studio ${n}`, color: null, writable: true, byToken: true, zone: null }));
+    const readings = new Map<string, readonly ScriptedPage[]>([
+      ["", [{ items: [upsert("kiln", "same-version", single("kiln", 17))] }]],
+      ["cursor", [{ items: [] }]],
+    ]);
+    const reader = scriptedReader("google", { calendars, readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), { oauth: { google: GOOGLE_REGISTRATION, microsoft: null } });
+    const pass = async () => {
+      await makeDue(seeded.accountId);
+      expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "synced" });
+    };
+    await pass();
+    // Each calendar was read whole by this reader: none asks again.
+    const revisions = async () => (await w.db.select({ r: calCalendars.readerRevision }).from(calCalendars).where(eq(calCalendars.accountId, seeded.accountId))).map((c) => c.r);
+    expect(await revisions()).toEqual([1, 1, 1]);
+    // As calendars stand that an older reader read whole: their events stored without the reminder Google keeps.
+    await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, seeded.accountId));
+    readings.set("", [{ items: [upsert("kiln", "same-version", single("kiln", 17, "Event kiln", reminder))] }]);
+    const wholeReads = () => reader.calls.filter((c) => c.since === null && c.cursor === null).length;
+    const alarmed = async () => (await w.db.select({ id: calAlarms.id }).from(calAlarms).where(eq(calAlarms.accountId, seeded.accountId))).length;
+    const before = wholeReads();
+    await pass();
+    expect([wholeReads() - before, await alarmed()]).toEqual([1, 1]);
+    await pass();
+    await pass();
+    expect([wholeReads() - before, await alarmed(), await revisions()]).toEqual([3, 3, [1, 1, 1]]);
+    await pass();
+    expect(wholeReads() - before).toBe(3);
+  }, 60_000);
+
+  it("a whole re-read the provider refuses waits for its calendar alone: that calendar and the others go on reading by token", async () => {
+    const seeded = await seedConnection(w, { provider: "google", credential: google });
+    const calendars = [1, 2].map((n) => ({ id: `cal-${n}`, name: `Studio ${n}`, color: null, writable: true, byToken: true, zone: null }));
+    const readings = new Map<string, readonly (ScriptedPage | { readonly refuse: { ok: false; reason: "unavailable"; retryAfterMs: null } })[]>([
+      ["", [{ items: [] }]],
+      ["cursor", [{ items: [upsert("kiln", "v1", single("kiln", 17))] }]],
+    ]);
+    let now = Date.UTC(2026, 11, 7, 12);
+    const reader = scriptedReader("google", { calendars, readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), {
+      clock: { now: () => now },
+      oauth: { google: GOOGLE_REGISTRATION, microsoft: null },
+    });
+    const pass = async () => {
+      await makeDue(seeded.accountId);
+      return calendarSyncPass(deps, seeded.due, never);
+    };
+    await pass();
+    // The provider now answers no whole reading; a reading by token works. The first calendar was read whole by an older reader.
+    readings.set("", [{ refuse: { ok: false, reason: "unavailable", retryAfterMs: null } }]);
+    const [first] = await w.db.select({ id: calCalendars.id }).from(calCalendars)
+      .where(and(eq(calCalendars.accountId, seeded.accountId), eq(calCalendars.providerId, "cal-1")));
+    await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.id, first!.id));
+    const wholeAsks: number[] = [];
+    for (let turn = 0; turn < 7; turn += 1) {
+      const callsBefore = reader.calls.length;
+      expect(await pass()).toMatchObject({ kind: "synced" });
+      const asked = reader.calls.slice(callsBefore).map((c) => c.since);
+      // Both calendars are read by token every turn, whatever the whole reading came to.
+      expect(asked.filter((since) => since === "cursor")).toHaveLength(2);
+      wholeAsks.push(asked.filter((since) => since === null).length);
+      now += 30_000;
+    }
+    // The whole reading is asked again after a minute, then after two: the wait grows with each refusal.
+    expect(wholeAsks).toEqual([1, 0, 1, 0, 0, 0, 1]);
+    const titles = await w.db.select({ calendar: calEvents.calendarId, title: calEvents.title }).from(calEvents).where(eq(calEvents.accountId, seeded.accountId));
+    expect(titles).toHaveLength(2);
+  }, 60_000);
+
+  it("begins no more whole re-reads within a minute than its bound, across every account", async () => {
+    const accounts = await Promise.all(Array.from({ length: REREADS_PER_WINDOW + 2 }, () => seedConnection(w, { provider: "google", credential: google })));
+    const readings = new Map<string, readonly ScriptedPage[]>([["", [{ items: [] }]], ["cursor", [{ items: [] }]]]);
+    const reader = scriptedReader("google", { readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), {
+      clock: { now: () => Date.UTC(2026, 11, 7, 12) },
+      oauth: { google: GOOGLE_REGISTRATION, microsoft: null },
+    });
+    for (const a of accounts) {
+      await makeDue(a.accountId);
+      await calendarSyncPass(deps, a.due, never);
+      await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, a.accountId));
+    }
+    const before = reader.calls.filter((c) => c.since === null).length;
+    for (const a of accounts) {
+      await makeDue(a.accountId);
+      await calendarSyncPass(deps, a.due, never);
+    }
+    expect(reader.calls.filter((c) => c.since === null).length - before).toBe(REREADS_PER_WINDOW);
+  }, 60_000);
+
+  it("waits before another whole read of an aged Outlook window", async () => {
+    let now = Date.now();
+    const retryAfter = 10 * 60_000;
+    const seeded = await seedConnection(w, { provider: "microsoft", credential: {
+      kind: "oauth", provider: "microsoft", refreshToken: new Secret(["fixture", "ms"].join("-")),
+    } });
+    type Refusal = { readonly refuse: { ok: false; reason: "unavailable"; retryAfterMs: number } };
+    const empty = [{ items: [] }];
+    const pages = new Map<string, readonly (ScriptedPage | Refusal)[]>([["", empty], ["cursor", empty]]);
+    const reader = scriptedReader("microsoft", { readings: pages, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ microsoft: { reader, http: silentHttp() } }), {
+      clock: { now: () => now },
+      oauth: { google: null, microsoft: async () => ({
+        clientId: "calendar-test-client", clientSecret: "fixture", defaultTenant: "common", kind: "confidential",
+      }) },
+    });
+    expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "synced" });
+    await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, seeded.accountId));
+    pages.set("", [{ refuse: { ok: false, reason: "unavailable", retryAfterMs: retryAfter } }]);
+    const pass = async () => {
+      await makeDue(seeded.accountId);
+      return calendarSyncPass(deps, seeded.due, never);
+    };
+    const offset = reader.calls.length;
+    now += 31 * 86_400_000;
+    expect(await pass()).toMatchObject({ kind: "backed_off", untilMs: now + retryAfter });
+    expect(reader.calls.slice(offset).map(({ since }) => since)).toEqual([null]);
+    now += 30_000;
+    await pass();
+    expect(reader.calls.slice(offset).map(({ since }) => since)).toEqual([null]);
+  }, 90_000);
+
+  it("keeps whole-read Retry-After and backoff across worker restarts", async () => {
+    let now = Date.now();
+    const retryAfter = 10 * 60_000;
+    const accounts = await Promise.all(Array.from({ length: 8 }, () => seedConnection(w, { provider: "google", credential: google })));
+    type Refusal = { readonly refuse: { ok: false; reason: "unavailable"; retryAfterMs: number | null } };
+    const empty = [{ items: [] }];
+    const pages = new Map<string, readonly (ScriptedPage | Refusal)[]>([["", empty], ["cursor", empty]]);
+    const reader = scriptedReader("google", { readings: pages, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), {
+      clock: { now: () => now }, oauth: { google: GOOGLE_REGISTRATION, microsoft: null },
+    });
+    for (const account of accounts) {
+      expect(await calendarSyncPass(deps, account.due, never)).toMatchObject({ kind: "synced" });
+      await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, account.accountId));
+    }
+    const waiting = accounts.slice(0, REREADS_PER_WINDOW);
+    const scan = async (worker: typeof deps, targets = accounts, { wake = true, wholeSucceeds = false } = {}) => {
+      const whole: boolean[] = [];
+      for (const account of targets) {
+        const offset = reader.calls.length;
+        if (wake) await makeDue(account.accountId);
+        const [due] = await loadDueConnections(worker.db, new Date(now), 10, (column) => eq(column, account.accountId));
+        expect(due).toBeDefined();
+        expect(await calendarSyncPass(worker, due!, never)).toMatchObject({ kind: "synced" });
+        const calls = reader.calls.slice(offset);
+        const reads = calls.filter(({ since }) => since === null);
+        expect(reads.length).toBeLessThanOrEqual(1);
+        expect(calls.filter(({ since }) => since === "cursor")).toHaveLength(wholeSucceeds && reads.length ? 0 : 1);
+        whole.push(reads.length === 1);
+      }
+      return whole;
+    };
+    const restart = () => ({ ...deps, memory: newCalendarSyncMemory() });
+    pages.set("", [{ refuse: { ok: false, reason: "unavailable", retryAfterMs: retryAfter } }]);
+    expect(await scan(deps)).toEqual([true, true, true, true, true, true, false, false]);
+    now += 30_000;
+    expect(await scan(deps)).toEqual(accounts.map(() => false));
+    // Only the two calendars without a refusal can take a start from a new process's budget.
+    expect(await scan(restart())).toEqual([false, false, false, false, false, false, true, true]);
+    now += 5 * 60_000 + 1;
+    expect(await scan(restart(), accounts, { wake: false })).toEqual(accounts.map(() => false));
+
+    // Once Retry-After ends, a second refusal without that header doubles the first backoff.
+    now += retryAfter - 30_000 - (5 * 60_000 + 1);
+    pages.set("", [{ refuse: { ok: false, reason: "unavailable", retryAfterMs: null } }]);
+    expect(await scan(restart(), waiting)).toEqual(waiting.map(() => true));
+    now += 60_000;
+    expect(await scan(restart(), waiting)).toEqual(waiting.map(() => false));
+    now += 60_000;
+    pages.set("", empty);
+    expect(await scan(restart(), waiting, { wholeSucceeds: true })).toEqual(waiting.map(() => true));
+    expect(await scan(restart(), waiting)).toEqual(waiting.map(() => false));
+  }, 90_000);
+
+  it("caps a whole-read wait after the worker clock is corrected", async () => {
+    const corrected = Date.now();
+    const retryAfter = 10 * 60_000;
+    let now = corrected + 365 * WAIT_DAY_MS;
+    const seeded = await seedConnection(w, { provider: "google", credential: google });
+    const pages = new Map<string, readonly (ScriptedPage | {
+      readonly refuse: { ok: false; reason: "unavailable"; retryAfterMs: number };
+    })[]>([["", [{ refuse: { ok: false, reason: "unavailable", retryAfterMs: retryAfter } }]]]);
+    const reader = scriptedReader("google", { readings: pages, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), {
+      clock: { now: () => now }, oauth: { google: GOOGLE_REGISTRATION, microsoft: null },
+    });
+    const state = async () => (await w.db.select({
+      wait: calCalendars.wholeReadWait, cursor: calCalendars.syncToken, poll: calCalendars.nextPollAt,
+    }).from(calCalendars).where(eq(calCalendars.accountId, seeded.accountId)))[0];
+
+    expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "backed_off" });
+    expect(await state()).toMatchObject({ cursor: null, wait: { untilMs: now + retryAfter, failures: 1 } });
+
+    now = corrected;
+    const deadline = now + WAIT_DAY_MS;
+    pages.set("", [{ items: [] }]);
+    const offset = reader.calls.length;
+    const restarted = { ...deps, memory: newCalendarSyncMemory() };
+    const wake = async () => {
+      await makeDue(seeded.accountId);
+      return calendarSyncPass(restarted, seeded.due, never);
+    };
+    await wake();
+    expect.soft((await state())?.poll?.getTime()).toBe(deadline);
+    // A second wake during the wait must keep the same deadline.
+    now += WAIT_DAY_MS / 2;
+    await wake();
+    expect.soft((await state())?.poll?.getTime()).toBe(deadline);
+    expect(reader.calls).toHaveLength(offset);
+
+    now = deadline + 1;
+    const [due] = await loadDueConnections(restarted.db, new Date(now), 10, (column) => eq(column, seeded.accountId));
+    if (due) await calendarSyncPass(restarted, due, never);
+    expect.soft(reader.calls.slice(offset).map(({ since }) => since)).toEqual([null]);
+    expect((await state())?.wait).toBeNull();
+  }, 90_000);
+
+  it("Google: a room stored as a plain guest, and a time stored in no zone, are what a later reading at the same version says", async () => {
+    const seeded = await seedConnection(w, { provider: "google", credential: google });
+    const room = ["kiln-room", "resource.example.test"].join("@");
+    const line = (kind: string) => `ATTENDEE;${kind}ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED:mailto:${room}`;
+    const at = (kind: "floating" | "zoned") => kind === "floating"
+      ? ["DTSTART:20261117T090000", "DTEND:20261117T100000"]
+      : ["DTSTART;TZID=America/New_York:20261117T090000", "DTEND;TZID=America/New_York:20261117T100000"];
+    const shaped = (kind: "floating" | "zoned", roomKind: string) =>
+      eventOf(["UID:kiln@x.test", "DTSTAMP:20261113T120000Z", ...at(kind), "SUMMARY:Kiln", "ORGANIZER:mailto:mila@lichtgrat.example", line(roomKind)]);
+    // Stored as the readers before this change stored it: the room a guest, the clock time in no zone.
+    const before = upsert("kiln", "same-version", shaped("floating", ""));
+    const now = upsert("kiln", "same-version", shaped("zoned", "CUTYPE=RESOURCE;"));
+    const readings = new Map<string, readonly ScriptedPage[]>([
+      ["", [{ items: [before] }]],
+      ["cursor", [{ items: [now] }]],
+    ]);
+    const reader = scriptedReader("google", { readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), { oauth: { google: GOOGLE_REGISTRATION, microsoft: null } });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await makeDue(seeded.accountId);
+      expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "synced" });
+    }
+    const people = await w.db.select({ address: calAttendees.address, role: calAttendees.role }).from(calAttendees).where(eq(calAttendees.accountId, seeded.accountId));
+    expect(people).toEqual([{ address: room, role: "resource" }]);
+    const [held] = await w.db.select({ kind: calEvents.startKind, zone: calEvents.startZone }).from(calEvents).where(eq(calEvents.accountId, seeded.accountId));
+    expect(held).toEqual({ kind: "zoned", zone: "America/New_York" });
+  }, 60_000);
+
+  it("Google: a write's answer that keeps the calendar's default reminders without naming them leaves the stored reminder", async () => {
+    const seeded = await seedConnection(w, { provider: "google", credential: google });
+    const reminder = ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-PT30M", "END:VALARM"];
+    const listed = upsert("kiln", "v1", single("kiln", 17, "Kiln", reminder));
+    // A single event's own answer: its new version, its reminders the calendar's, which it does not name.
+    const answered = { ...upsert("kiln", "v2", single("kiln", 17, "Kiln, moved")), remindersUnread: true as const };
+    const readings = new Map<string, readonly ScriptedPage[]>([
+      ["", [{ items: [listed] }]],
+      ["cursor", [{ items: [answered] }]],
+    ]);
+    const reader = scriptedReader("google", { readings, endToken: () => "cursor" });
+    const deps = depsFor(w, providersOf({ google: { reader, http: silentHttp() } }), { oauth: { google: GOOGLE_REGISTRATION, microsoft: null } });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await makeDue(seeded.accountId);
+      expect(await calendarSyncPass(deps, seeded.due, never)).toMatchObject({ kind: "synced" });
+    }
+    expect((await eventsOf(w, seeded.accountId)).map((e) => e.title)).toEqual(["Kiln, moved"]);
+    const alarms = await w.db.select({ minutesBefore: calAlarms.minutesBefore }).from(calAlarms).where(eq(calAlarms.accountId, seeded.accountId));
+    expect(alarms).toEqual([{ minutesBefore: 30 }]);
   }, 60_000);
 
   it("Google: a cancelled day joins its series' excluded days, survives the series' next change, and leaves it once the day is changed", async () => {
@@ -929,6 +1231,24 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect(await mended.turn()).toEqual([{ id: "wheel", excluded: ["20261124T180000"] }]);
     expect(await mended.turn()).toEqual([{ id: "wheel", excluded: [] }]);
     expect((await changesOf(w, mended.accountId))["calendar_event:update"]).toBe(2);
+  }, 60_000);
+
+  it("Microsoft: a record left out of one series spares only that series' days; another series' missing day is still excluded", async () => {
+    const glaze = eventOf(["UID:glaze@x.test", "DTSTAMP:20261113T120000Z", "DTSTART;TZID=Europe/Zurich:20261118T090000",
+      "DTEND;TZID=Europe/Zurich:20261118T100000", "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Glaze firing"]);
+    const morning = (day: number, month = 11) => ({ uid: "glaze@x.test", originalStart: zoned(wall(2026, month, day, 9), "Europe/Zurich") });
+    // Graph showed every evening but the 24th, and of the glaze mornings it showed two; the third was a record the reader could not read.
+    const world = await microsoftWorld(new Map<string, readonly ScriptedPage[]>([
+      ["", [{
+        items: [upsert("wheel", "e1", wheel()), upsert("glaze", "g1", glaze)],
+        left: [{ id: "glaze.2026-11-25", reason: "unreadable", series: "glaze@x.test" }, { id: "lunch", reason: "line_too_long", series: null }],
+        expanded: shown(evening(17), evening(1, 12), evening(8, 12), morning(18), morning(2, 12)),
+      }]],
+    ]));
+    expect((await world.turn()).sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "glaze", excluded: [] },
+      { id: "wheel", excluded: ["20261124T180000"] },
+    ]);
   }, 60_000);
 
   it("a record a page hands twice is stored once; two events for one day inside one object's text are still no object", async () => {

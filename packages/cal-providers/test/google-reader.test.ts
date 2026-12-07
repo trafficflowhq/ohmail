@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expandSeries, instantOf, intlZones, parseRRule, plainDate, seriesOf, wall, zoned, type CalEvent, type EventTime } from "@ohmail/cal-core";
+import { expandSeries, floating, instantOf, intlZones, parseRRule, plainDate, seriesOf, wall, zoned, type CalEvent, type EventTime } from "@ohmail/cal-core";
 import { describe, expect, it } from "vitest";
 import { convertEvent } from "../src/google/convert.js";
 import { makeReader, provider } from "../src/google/index.js";
@@ -266,6 +266,50 @@ describe("Google: what a calendar holds", () => {
     expect([b.start, b.end]).toEqual([{ kind: "instant", epochMs: Date.UTC(2026, 10, 19, 14) }, { kind: "instant", epochMs: Date.UTC(2026, 10, 19, 14, 30) }]);
   });
 
+  it("reads a time Google writes with no zone at all (an imported floating time) as the moment it names, the same moment in every viewer's zone", async () => {
+    const imported = { id: "float-1", status: "confirmed", iCalUID: "float-1@bench.example", updated: "2026-11-13T12:00:00.000Z", start: { dateTime: "2026-11-19T09:00:00+01:00" }, end: { dateTime: "2026-11-19T10:00:00+01:00" } };
+    const { reader } = readerOver({ [EVENTS]: { json: { items: [imported], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [e] = upserts(answer.value.items).map((i) => i.event) as [CalEvent];
+    // Google files a floating time in the calendar's zone and answers it as a moment with an offset.
+    expect([e.start, e.end]).toEqual([{ kind: "instant", epochMs: Date.UTC(2026, 10, 19, 8) }, { kind: "instant", epochMs: Date.UTC(2026, 10, 19, 9) }]);
+  });
+
+  it("reads a clock time Google writes without an offset by the zone named beside it, and one with neither as the clock time it is", async () => {
+    const named = { id: "named-1", status: "confirmed", iCalUID: "named-1@bench.example", updated: "2026-11-13T12:00:00.000Z", start: { dateTime: "2026-11-19T09:00:00", timeZone: ZURICH }, end: { dateTime: "2026-11-19T10:00:00", timeZone: ZURICH } };
+    const bare = { ...named, id: "bare-1", iCalUID: "bare-1@bench.example", start: { dateTime: "2026-11-19T09:00:00" }, end: { dateTime: "2026-11-19T10:00:00" } };
+    const { reader } = readerOver({ [EVENTS]: { json: { items: [named, bare], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    expect(answer.value.left).toEqual([]);
+    const [a, b] = upserts(answer.value.items).map((i) => i.event) as [CalEvent, CalEvent];
+    expect([a.start, a.end]).toEqual([zoned(wall(2026, 11, 19, 9), ZURICH), zoned(wall(2026, 11, 19, 10), ZURICH)]);
+    expect([b.start, b.end]).toEqual([floating(wall(2026, 11, 19, 9)), floating(wall(2026, 11, 19, 10))]);
+  });
+
+  it("reads a clock time Google writes with neither an offset nor a zone in the calendar's own zone, as the list names it", async () => {
+    const bare = { id: "bare-2", status: "confirmed", iCalUID: "bare-2@bench.example", updated: "2026-11-13T12:00:00.000Z", start: { dateTime: "2026-11-19T09:00:00" }, end: { dateTime: "2026-11-19T10:00:00" } };
+    const { reader } = readerOver({ [EVENTS]: { json: { timeZone: "America/New_York", items: [bare], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [e] = upserts(answer.value.items).map((i) => i.event) as [CalEvent];
+    // "The time zone of the calendar" is the default of an event that names none: never the clock of whoever reads it.
+    expect([e.start, e.end]).toEqual([zoned(wall(2026, 11, 19, 9), "America/New_York"), zoned(wall(2026, 11, 19, 10), "America/New_York")]);
+  });
+
+  it("reads an all-day event of three days and a timed one across midnight as their whole spans", async () => {
+    const fair = { id: "fair-1", status: "confirmed", iCalUID: "fair-1@bench.example", updated: "2026-11-13T12:00:00.000Z", start: { date: "2026-11-27" }, end: { date: "2026-11-30" } };
+    const night = { id: "night-1", status: "confirmed", iCalUID: "night-1@bench.example", updated: "2026-11-13T12:00:00.000Z", start: { dateTime: "2026-11-28T22:00:00+01:00", timeZone: ZURICH }, end: { dateTime: "2026-11-29T06:00:00+01:00", timeZone: ZURICH } };
+    const { reader } = readerOver({ [EVENTS]: { json: { items: [fair, night], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [a, b] = upserts(answer.value.items).map((i) => i.event) as [CalEvent, CalEvent];
+    // A whole day ends at the next day's start: the fair's days are the 27th, 28th and 29th.
+    expect([a.start, a.end]).toEqual([plainDate(2026, 11, 27), plainDate(2026, 11, 30)]);
+    expect([b.start, b.end]).toEqual([zoned(wall(2026, 11, 28, 22), ZURICH), zoned(wall(2026, 11, 29, 6), ZURICH)]);
+  });
+
   it("reads who is invited and what each answered, and whether the event is private", async () => {
     const invitation = {
       id: "kiln-1",
@@ -304,6 +348,74 @@ describe("Google: what a calendar holds", () => {
       ["petra@makersfest.example", "Petra Wyss", "ACCEPTED", "REQ-PARTICIPANT"],
       ["giulia@terracotta-milano.example", null, "NEEDS-ACTION", "OPT-PARTICIPANT"],
     ]);
+  });
+});
+
+it("reads a room Google books as no guest of the event, its answer kept", async () => {
+  const meeting = {
+    id: "room-1", iCalUID: "room-1@bench.example", status: "confirmed", updated: "2026-11-13T12:00:00.000Z",
+    start: { dateTime: "2026-11-25T15:00:00Z", timeZone: ZURICH }, end: { dateTime: "2026-11-25T15:30:00Z", timeZone: ZURICH },
+    organizer: { email: "mila@lichtgrat.example" },
+    attendees: [
+      { email: "petra@makersfest.example", responseStatus: "accepted" },
+      { email: "c_kiln-room@resource.calendar.google.com", displayName: "Kiln room", resource: true, responseStatus: "declined" },
+    ],
+  };
+  const { reader } = readerOver({ [EVENTS]: { json: { items: [meeting], nextSyncToken: "sync-2" } } });
+  const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+  if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+  const [e] = upserts(answer.value.items).map((i) => i.event) as [CalEvent];
+  expect(e.attendees.map((a) => [a.email, a.role, a.kind, a.partstat])).toEqual([
+    ["petra@makersfest.example", "REQ-PARTICIPANT", null, "ACCEPTED"],
+    ["c_kiln-room@resource.calendar.google.com", "REQ-PARTICIPANT", "RESOURCE", "DECLINED"],
+  ]);
+});
+
+describe("Google: reminders", () => {
+  const timed = { status: "confirmed", updated: "2026-11-13T12:00:00.000Z", start: { dateTime: "2026-11-19T09:00:00+01:00", timeZone: ZURICH }, end: { dateTime: "2026-11-19T10:00:00+01:00", timeZone: ZURICH } };
+  const minutesOf = (e: CalEvent) =>
+    e.alarms.map((a) => [a.action, a.trigger?.kind === "relative" ? { ...a.trigger.duration } : a.trigger]);
+
+  it("reads an event's own reminders, and the calendar's default ones where the event keeps those", async () => {
+    const own = { ...timed, id: "own-1", iCalUID: "own-1@bench.example", reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }, { method: "email", minutes: 1440 }] } };
+    const usual = { ...timed, id: "usual-1", iCalUID: "usual-1@bench.example", reminders: { useDefault: true } };
+    const none = { ...timed, id: "none-1", iCalUID: "none-1@bench.example", reminders: { useDefault: false } };
+    const { reader } = readerOver({ [EVENTS]: { json: { defaultReminders: [{ method: "popup", minutes: 30 }], items: [own, usual, none], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [a, b, c] = upserts(answer.value.items).map((i) => i.event) as [CalEvent, CalEvent, CalEvent];
+    const before = (minutes: number) => ({ negative: true, weeks: 0, days: 0, hours: 0, minutes, seconds: 0 });
+    expect(minutesOf(a)).toEqual([["DISPLAY", before(10)], ["EMAIL", before(1440)]]);
+    expect(minutesOf(b)).toEqual([["DISPLAY", before(30)]]);
+    expect(minutesOf(c)).toEqual([]);
+  });
+
+  it("reads the recorded list's default reminder onto the events that keep it", async () => {
+    const { reader } = readerOver({ [EVENTS]: { json: recorded("events-list-marked") } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [glaze] = upserts(answer.value.items).map((i) => i.event) as [CalEvent];
+    expect(glaze.alarms.map((a) => [a.action, a.trigger?.kind === "relative" ? a.trigger.duration.minutes : null])).toEqual([["DISPLAY", 30]]);
+  });
+
+  it("says where an answer about one event keeps the calendar's reminders without naming them, so that the stored ones stand", () => {
+    const keeps = { ...timed, id: "one-1", iCalUID: "one-1@bench.example", reminders: { useDefault: true } };
+    const own = { ...keeps, reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] } };
+    const flagOf = (c: ReturnType<typeof convertEvent>) => (c.kind === "item" && c.item.kind === "upsert" ? c.item.remindersUnread ?? false : "no item");
+    // A write's or a single read's answer: Google names no default there.
+    expect(flagOf(convertEvent(keeps, zones, NOW))).toBe(true);
+    expect(flagOf(convertEvent(own, zones, NOW))).toBe(false);
+    // A list's answer names the defaults, even none.
+    expect(flagOf(convertEvent(keeps, zones, NOW, []))).toBe(false);
+  });
+
+  it("takes no reminder Google could not have written: an unknown way, a negative or broken number", async () => {
+    const odd = { ...timed, id: "odd-1", iCalUID: "odd-1@bench.example", reminders: { useDefault: false, overrides: [{ method: "sms", minutes: 5 }, { method: "popup", minutes: -5 }, { method: "popup", minutes: "ten" }, { method: "popup", minutes: 0 }] } };
+    const { reader } = readerOver({ [EVENTS]: { json: { items: [odd], nextSyncToken: "sync-2" } } });
+    const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+    if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+    const [e] = upserts(answer.value.items).map((i) => i.event) as [CalEvent];
+    expect(e.alarms.map((a) => [a.action, a.trigger?.kind === "relative" ? a.trigger.duration.minutes : null])).toEqual([["DISPLAY", 0]]);
   });
 });
 

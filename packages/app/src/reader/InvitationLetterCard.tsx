@@ -50,9 +50,8 @@ export function InvitationLetterCard(props: InvitationLetterProps) {
 
 type LetterCardProps = InvitationLetterProps & { port: CalendarPort | typeof NONE };
 
-function unavailableCalendar(port: LetterCardProps["port"], ready: boolean, canFile: boolean) {
+function unavailableCalendar(port: LetterCardProps["port"], canFile: boolean) {
   if (port === NONE) return "calendarDisabled";
-  if (!ready) return "calendarRequired";
   return canFile ? null : "detailsUnavailable";
 }
 
@@ -79,14 +78,14 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     confirmed ?? (providerCopy ? view.answer : mailAnswerOf(invitation.answer, view.copy?.mailAnswer));
   const { canFile, maySave, failed, waiting, save } = useInvitationFiling(props, answer, port, view, live);
   const mayAdd = !providerCopy && answer !== null && !waiting && maySave;
+  /* With no calendar to keep it in, the answer still goes by mail; connecting one is offered beside it. */
   const connect =
     !target && !alreadyOnCalendar && !providerCopy && port !== NONE
       ? () => commands.go({ place: "calsettings", sub: "calaccounts" })
       : undefined;
-  const ready = !connect;
 
   const send = async (value: InvitationAnswer) => {
-    if (view.cancelled || !ready || waiting || request.current) return;
+    if (view.cancelled || waiting || request.current) return;
     request.current = true;
     setReplyNotice(null);
     try {
@@ -111,11 +110,11 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
       request.current = false;
     }
   };
-  const unavailableKey = providerCopy || alreadyOnCalendar ? null : unavailableCalendar(port, ready, canFile);
+  const unavailableKey =
+    providerCopy || alreadyOnCalendar || connect ? null : unavailableCalendar(port, canFile);
   const unavailable = unavailableKey && text(unavailableKey);
   const existingCopy = !!view.copy && !view.copy.uid.startsWith("pending:");
-  const couldNotFile =
-    ready && !providerCopy && !canFile && answer !== null && (!existingCopy || confirmed !== null);
+  const couldNotFile = !providerCopy && !canFile && answer !== null && (!existingCopy || confirmed !== null);
   const reason = failed ?? (couldNotFile ? unavailable : null);
   const notice =
     replyNotice ??
@@ -163,7 +162,6 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     add,
     gone,
     answer,
-    ready,
     canFile,
     mayAdd,
     connect,
@@ -290,11 +288,11 @@ function LetterAnswers({
 }) {
   if (view.cancelled || !view.mailAnswer) return null;
   const { text } = view;
-  const { send, add, addLabel, answer, ready, mayAdd, connect, unavailable, notice, waiting } = actions;
+  const { send, add, addLabel, answer, mayAdd, connect, unavailable, notice, waiting } = actions;
   return (
     <>
-      {compact && connect && (
-        <Button kind="two" size="s" onPress={connect}>
+      {connect && (
+        <Button kind={compact ? "two" : "quiet"} size="s" onPress={connect}>
           {text("connect")}
         </Button>
       )}
@@ -308,11 +306,11 @@ function LetterAnswers({
           {notice}
         </RefusalLine>
       )}
-      {(ready || answer !== null) && !(compact && (connect || (notice && mayAdd))) && (
+      {!(compact && notice && mayAdd) && (
         <AnswerChoices
           on="sheet"
           answer={answer ?? "none"}
-          readOnly={!ready || waiting}
+          readOnly={waiting}
           onAnswer={(value) => void send(value)}
         />
       )}

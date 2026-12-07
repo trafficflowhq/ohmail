@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, like, ne } from "drizzle-orm";
 import {
-  drafts, invitationStanding, mailboxes, messageInvitations, messages, outboundSends, recordChanges, recordInvitationAnswer,
+  accountSettings, drafts, invitationStanding, readOwnAddresses, mailboxes, messageInvitations, messages, outboundSends, recordChanges, recordInvitationAnswer,
   sameAddress, type ChangeInput, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -72,9 +72,26 @@ export interface InvitationAnswerOutcome {
 }
 
 const ANSWERS: ReadonlySet<string> = new Set<InvitationAnswer>(["accepted", "tentative", "declined"]);
-/** The reply's Subject and its one sentence: product words, never the letter's own. */
-const SUBJECT: Readonly<Record<InvitationAnswer, string>> = { accepted: "Accepted", tentative: "Tentatively accepted", declined: "Declined" };
-const SAID: Readonly<Record<InvitationAnswer, string>> = { accepted: "has accepted", tentative: "has tentatively accepted", declined: "has declined" };
+/** The reply's Subject and its one sentence, in the account's language: product words, never the letter's own. */
+const WORDS: Readonly<Record<"en" | "de", Readonly<Record<InvitationAnswer, { subject: string; body: (address: string) => string }>>>> = {
+  en: {
+    accepted: { subject: "Accepted", body: (a) => `${a} has accepted this invitation.` },
+    tentative: { subject: "Tentatively accepted", body: (a) => `${a} has tentatively accepted this invitation.` },
+    declined: { subject: "Declined", body: (a) => `${a} has declined this invitation.` },
+  },
+  de: {
+    accepted: { subject: "Zugesagt", body: (a) => `${a} hat diese Einladung angenommen.` },
+    tentative: { subject: "Mit Vorbehalt zugesagt", body: (a) => `${a} hat diese Einladung mit Vorbehalt angenommen.` },
+    declined: { subject: "Abgesagt", body: (a) => `${a} hat diese Einladung abgelehnt.` },
+  },
+};
+
+/** The account's language for a letter it sends: German where the account says German, English otherwise. */
+async function letterLanguage(ctx: ServiceContext): Promise<"en" | "de"> {
+  const [settings] = await bridgeTx(ctx.db).select({ locale: accountSettings.locale }).from(accountSettings)
+    .where(eq(accountSettings.accountId, ctx.accountId)).limit(1);
+  return settings?.locale === "de" ? "de" : "en";
+}
 
 const defaultLog = createLogger({ service: "send" });
 
@@ -120,7 +137,10 @@ async function refusalOf(
   if (row.method === "CANCEL") return cancelled();
   if (row.method !== "REQUEST") return notAnswerable("This letter asks for no answer.");
   if (row.organizer === null) return notAnswerable("This invitation names no organizer to answer.");
-  if (sameAddress(row.organizer, address)) return notAnswerable("This is your own event.");
+  // The account's own event, organized from this mailbox or another of its own: no letter goes to itself.
+  if (sameAddress(row.organizer, address) || (await readOwnAddresses(bridgeTx(ctx.db), ctx.accountId)).has(row.organizer.toLowerCase())) {
+    return notAnswerable("This is your own event.");
+  }
   if (row.invitedAddress === null || !sameAddress(row.invitedAddress, address)) {
     return new ServiceError("invitation_not_invited", 422, "This invitation was sent to another address.");
   }
@@ -240,9 +260,10 @@ async function answerOnce(
   }
   await refuseWithdrawnKey(ctx, key);
 
+  const words = WORDS[await letterLanguage(ctx)][answer];
   const draft = await (deps.drafts ?? draftsService).createOnce(ctx, {
-    mailboxId: row.mailboxId, threadId, inReplyToMessageId: messageId, forwardOfMessageId: null, subject: SUBJECT[answer],
-    body: `${mailbox!.address} ${SAID[answer]} this invitation.`, to: [{ name: null, address: row.organizer! }],
+    mailboxId: row.mailboxId, threadId, inReplyToMessageId: messageId, forwardOfMessageId: null, subject: words.subject,
+    body: words.body(mailbox!.address), to: [{ name: null, address: row.organizer! }],
   }, invitationAnswerKey(ctx.accountId, messageId, answer, row.answeredAt), { createdAt: (tx) => nextStamp(ctx, tx, messageId) });
   if (draft.status === "sent" || draft.status === "sending" || draft.status === "unverified") {
     return heldElsewhere(ctx, row, answer, draft, deps.recordCalendarMailAnswer);

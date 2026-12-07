@@ -12,7 +12,7 @@ import { CURSOR_MAX_CHARS, MAX_CALENDAR_NAME_CHARS, MAX_COLOR_CHARS, MAX_MASTERS
 import { addressOf, bearerOf, isRecord, jsonOf, MAX_PROVIDER_ID_CHARS, pathSegment, refuse, type Json, type Left, type Refused } from "../json-answers.js";
 import type { Answer, CalendarInfo, CalendarReader, ChangeItem, ChangePage, Connection } from "../port.js";
 import { retryAfterMs, type AdapterDeps, type Authorization } from "../request/index.js";
-import { convertEvent } from "./convert.js";
+import { convertEvent, remindersOf } from "./convert.js";
 import { GOOGLE_API_HOST, GOOGLE_CALENDAR_BASE } from "./hosts.js";
 
 /**
@@ -151,7 +151,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       const url = `${events}?${EVENT_QUERY}${from === "" ? "" : `&syncToken=${from}`}${at === "" ? "" : `&pageToken=${at}`}`;
       const answer = await ask(signedIn.token, url, since !== null || page.cursor !== null, signal);
       if (!answer.ok) return refuse(answer.reason, answer.retryAfterMs);
-      const { kind, items: records = [], nextPageToken: next, nextSyncToken: token, error } = answer.json;
+      const { kind, items: records = [], nextPageToken: next, nextSyncToken: token, error, defaultReminders, timeZone } = answer.json;
       if ((kind !== undefined && kind !== "calendar#events") || error !== undefined) return refuse("unreadable");
       if (!Array.isArray(records)) return refuse("unreadable");
       if (records.length > MAX_PAGE_LIMIT) return refuse("too_large");
@@ -171,7 +171,11 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       const left: Left[] = [];
       /** The UID of each series met, by Google's id of it: from the page itself, or asked for once. `null`: the series is gone. */
       const uidOf = new Map<string, string | null>();
-      const converted = records.map((record) => convertEvent(record, deps.zones, now));
+      // The reminders of an event that keeps the calendar's own are the defaults the list names beside it.
+      const defaults = Array.isArray(defaultReminders) ? remindersOf(defaultReminders) : undefined;
+      // An event that names no zone of its own is in the calendar's, as the list names it.
+      const calendarZone = text(timeZone, MAX_ZONE_NAME_CHARS) ?? undefined;
+      const converted = records.map((record) => convertEvent(record, deps.zones, now, defaults, calendarZone));
       for (const one of converted) {
         if (one.kind === "item" && one.item.kind === "upsert" && one.item.event.recurrenceId === null && one.item.event.uid !== null) uidOf.set(one.item.id, one.item.event.uid);
       }

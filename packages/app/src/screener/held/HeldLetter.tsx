@@ -25,6 +25,12 @@ import type { HeldParts } from "../ports.js";
 import { HeldInvitation } from "./HeldInvitation.js";
 import { HeldUnsubscribe } from "./HeldUnsubscribe.js";
 
+/** The held letter's body as its invitation note reads it: the text, the markup it is drawn from, whether it is whole. */
+const invitationBody = (body: { text: string; html: string | null; state: string }) => ({
+  text: body.text,
+  html: body.html,
+  full: body.state === "full",
+});
 export interface HeldLetterOf {
   readonly id: string;
   readonly subject: string;
@@ -172,8 +178,7 @@ function HeldLetterContent({
             <Invitation
               messageId={letter.id}
               invitationWithoutEvent={message?.invitationWithoutEvent === true}
-              text={body.text}
-              full={body.state === "full"}
+              {...invitationBody(body)}
             />
           ) : invites && invitation !== NONE ? (
             <HeldInvitation messageId={letter.id} segment={segment} />

@@ -272,6 +272,7 @@ function useLetterContent(
         message={message}
         invitationWithoutEvent={message.invitationWithoutEvent === true}
         text={renderedText}
+        html={loaded ? loaded.html : body.html}
         full={loaded !== null || body.state === "full"}
       />
     );

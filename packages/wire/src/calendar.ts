@@ -98,6 +98,8 @@ export interface CalendarInvitee {
   name: string | null;
   role: CalendarInviteeRole;
   answer: CalendarAnswer;
+  /** A room or another resource booked for the event, not a person invited to it. Absent from a server older than the field. */
+  resource?: true;
 }
 
 // ── the records ──────────────────────────────────────────────────────────────
@@ -436,6 +438,8 @@ export interface CalendarWriteInvitee {
   address: string;
   name: string | null;
   role: "required" | "optional";
+  /** A room or another resource booked for the event, written back as one. */
+  resource?: true;
 }
 
 /** An event's fields as a person writes them: times as the store keeps them, an end always. */

@@ -24,7 +24,7 @@ import type { CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./typ
 import { checkOutlookReplies } from "./write-reply-check.js";
 import {
   CALDAV_DISCOVERY_CEILING_MS, CALDAV_LEGACY_LOOKUP_FAULTS, FAILING_FROM, LIST_EVERY_MS, OFF_RECHECK_MS, PAGE_LINK_RESET_AFTER, READING_PLACE_WAIT_MS, TURN_MS, TURN_PAGES, WAIT_DAY_MS, WORD_PLAN,
-  actsOnConnection, doublingWait, faultWord, turnOverdue, waitFor, type CalendarSyncFault,
+  actsOnConnection, doublingWait, faultWord, REREADS_PER_PASS, turnOverdue, waitFor, type CalendarSyncFault,
 } from "./words.js";
 
 const PROVIDER_WORDS: ReadonlySet<string> = new Set<ProviderWord>(["google", "caldav", "microsoft", "ics"]);
@@ -370,7 +370,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   const noticeInput = { db, key, provider: p, connection: signIn.connection, calendars, signal };
   const noticeCoverage = await deps.noticeCoverage?.(noticeInput);
   const reading: ReadingContext = {
-    deps, db, key, word: w, provider: p, signIn, signal, budget,
+    deps, db, key, word: w, provider: p, signIn, signal, budget, rereads: { left: REREADS_PER_PASS },
     ...(noticeCoverage === undefined ? {} : { noticeCoverage }),
     map: { zones: deps.zones, ownAddresses: identityAmbiguous ? new Set<string>() : owners, principal, schedulingAddresses },
   };
@@ -404,6 +404,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
       crowded = true;
       continue;
     }
+    if (r.kind === "waiting") continue;
     if (r.kind === "done") {
       if (gate.repliesBefore !== undefined) completed.push(cal.id);
       read += 1;

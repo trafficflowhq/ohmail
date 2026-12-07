@@ -250,7 +250,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       .orderBy(calAttendees.address);
     for (const p of people) {
       const list = invitees.get(p.eventId) ?? [];
-      list.push({ address: p.address, name: p.name, role: roleOf(p.role), answer: answerOf(p.answer) });
+      // A room or a resource is booked, not invited: there for information, and said to be one.
+      list.push(p.role === "resource"
+        ? { address: p.address, name: p.name, role: "info", answer: answerOf(p.answer), resource: true }
+        : { address: p.address, name: p.name, role: roleOf(p.role), answer: answerOf(p.answer) });
       invitees.set(p.eventId, list);
     }
   }

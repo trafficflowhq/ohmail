@@ -87,7 +87,7 @@ export function draftOf(f: Fields, organizer: string | null): EventDraft | null 
   return {
     start, end, summary: f.title, description: f.notes, location: f.place, url: f.callLink, busy: f.busy, private: f.private,
     rule, organizer: f.invitees.length > 0 ? organizer : null,
-    attendees: f.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional" })),
+    attendees: f.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) })),
     alarms: [...f.alarms],
   };
 }
@@ -130,7 +130,7 @@ export function changeOf(c: Partial<Fields>, organizer: string | null): EventCha
     out.rule = rule;
   }
   if (c.invitees !== undefined) {
-    out.attendees = c.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional" }));
+    out.attendees = c.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) }));
     out.organizer = c.invitees.length > 0 ? organizer : null;
   }
   if (c.alarms !== undefined) out.alarms = [...c.alarms];
