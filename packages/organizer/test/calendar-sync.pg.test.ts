@@ -249,6 +249,25 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect(t.reader.calls.at(-1)).toEqual({ since: "tok", cursor: null });
   }, 60_000);
 
+  it("an unchanged reading says when it ended, which a provider's notice is spaced from, and writes no sync time a device reads", async () => {
+    const t = await caldavWorld(new Map([["", eventsInPages("r", 2, 2)], ["tok", [{ items: [], unchanged: true }]]]), () => "tok");
+    await calendarSyncPass(t.deps, t.due, never);
+    const stamps = async () => (await w.db.select({ read: calCalendars.lastReadAt, synced: calCalendars.lastSyncedAt }).from(calCalendars)
+      .where(eq(calCalendars.accountId, t.accountId)))[0]!;
+    const connectionRead = async () => (await w.db.select({ read: calConnections.lastReadAt }).from(calConnections)
+      .where(eq(calConnections.id, t.connectionId)))[0]!.read;
+    const first = await stamps();
+    expect(first.read).not.toBeNull();
+    const firstConnection = await connectionRead();
+    expect(firstConnection).not.toBeNull();
+    await makeDue(t.accountId);
+    expect(await calendarSyncPass(t.deps, t.due, never)).toMatchObject({ kind: "synced", calendars: 1, changed: 0 });
+    const second = await stamps();
+    expect(second.synced).toEqual(first.synced);
+    expect(second.read!.getTime()).toBeGreaterThan(first.read!.getTime());
+    expect((await connectionRead())!.getTime()).toBeGreaterThan(firstConnection!.getTime());
+  }, 60_000);
+
   it("a crash between two pages loses and doubles nothing: the next turn reads again from the token that stands", async () => {
     const pages = eventsInPages("k", 9, 3);
     const unbroken = await caldavWorld(new Map([["", pages]]));
@@ -1439,6 +1458,59 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect(await relist()).toEqual(["cal-1"]);
     expect((await calendarsOf(w, t.accountId))[0]?.name).toBe("Studio, upstairs");
     expect((await changesOf(w, t.accountId))["calendar:update"]).toBe(updates + 1);
+  }, 60_000);
+
+  it("a listing that removes a calendar hands what is left to the provider's notices, though no calendar was read: their channels go with them", async () => {
+    const two = [
+      { id: "cal-1", name: "Studio", color: null, writable: true, byToken: true, zone: null },
+      { id: "cal-2", name: "Market", color: null, writable: true, byToken: true, zone: null },
+    ];
+    let listed: typeof two = two;
+    const t = await caldavWorld(new Map([["", eventsInPages("v", 2, 2)]]));
+    t.reader.listCalendars = async () => ({ ok: true, value: listed });
+    const handed: string[][] = [];
+    const deps = { ...t.deps, notices: async (input: { calendars: readonly { providerId: string }[] }) => { handed.push(input.calendars.map((c) => c.providerId)); } };
+    /** Only the connection due: its listing is asked, and no calendar is read. */
+    const listOnly = async () => {
+      deps.memory.listedAt.clear();
+      await w.db.update(calCalendars).set({ nextPollAt: new Date(Date.now() + 3_600_000) }).where(eq(calCalendars.accountId, t.accountId));
+      await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.accountId, t.accountId));
+      expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", calendars: 0 });
+    };
+    expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", calendars: 2 });
+    handed.length = 0;
+    listed = [two[0]!];
+    await listOnly();
+    // Missed once: nothing is removed, and nothing read hands the notices anything.
+    expect(handed).toEqual([]);
+    await listOnly();
+    expect((await calendarsOf(w, t.accountId)).map((c) => c.providerId)).toEqual(["cal-1"]);
+    expect(handed).toEqual([["cal-1"]]);
+    // A listing that removes nothing, and reads nothing, hands nothing again.
+    await listOnly();
+    expect(handed).toEqual([["cal-1"]]);
+  }, 60_000);
+
+  it("asks the provider's notices again on the next turn while they owe a channel's end, though that turn reads and removes nothing", async () => {
+    const t = await caldavWorld(new Map([["", eventsInPages("o", 1, 1)]]));
+    t.reader.listCalendars = async () => ({ ok: true, value: [{ id: "cal-1", name: "Studio", color: null, writable: true, byToken: true, zone: null }] });
+    const answers: { live: boolean; owed?: true }[] = [{ live: false, owed: true }, { live: false }];
+    let asked = 0;
+    const deps = { ...t.deps, notices: async () => answers[asked++] ?? { live: false } };
+    expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", calendars: 1 });
+    expect(asked).toBe(1);
+    /** Only the connection due: no calendar is read and the listing removes none. */
+    const listOnly = async () => {
+      deps.memory.listedAt.clear();
+      await w.db.update(calCalendars).set({ nextPollAt: new Date(Date.now() + 3_600_000) }).where(eq(calCalendars.accountId, t.accountId));
+      await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.accountId, t.accountId));
+      expect(await calendarSyncPass(deps, t.due, never)).toMatchObject({ kind: "synced", calendars: 0 });
+    };
+    await listOnly();
+    expect(asked).toBe(2);
+    // Nothing owed any more: a turn that reads nothing asks nothing.
+    await listOnly();
+    expect(asked).toBe(2);
   }, 60_000);
 
   it("a removed calendar of more events than one transaction records goes in parts, each event with its delete", async () => {

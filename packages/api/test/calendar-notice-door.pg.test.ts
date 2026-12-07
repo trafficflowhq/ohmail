@@ -1,8 +1,14 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { makeOwnedDb, readLock, type OwnedDb } from "@trafficflow/db/cloud";
 import { MIGRATOR_ROLE, PG_MAJORS, ownServersAvailable, startLockGround, type LockGround } from "@trafficflow/db/testing";
 import type { Db } from "@trafficflow/services";
 import { noticeDoorSuite, type DoorWorld } from "./_calendar-notice-door-suite.js";
+
+/** The suite counts the compares of a word: `node:crypto` as it is, its constant-time compare spied on. */
+vi.mock("node:crypto", async (original) => {
+  const real = await original<typeof import("node:crypto")>();
+  return { ...real, timingSafeEqual: vi.fn(real.timingSafeEqual) };
+});
 
 /**
  * THE DOOR A CALENDAR'S PROVIDER RINGS, ON A REAL POSTGRES WITH THE LOCK FORCED, AS THE API'S OWN

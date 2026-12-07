@@ -35,7 +35,8 @@ export const CALENDAR_RING_GAP_MS = 1_000;
  * How long a read a ring starts waits before it reads: a press rings at its act's commit, and the
  * door pulls the act's connection due in a transaction of its own just after it (the services'
  * `wakeCalendarConnection`), never inside the act's. Read at once, the roster would find that
- * connection not yet due, and the press would wait for the floor.
+ * connection not yet due, and the press would wait for the floor. The worker looks once more as long
+ * after, for a wake that commits later than the first read.
  */
 export const CALENDAR_RING_SETTLE_MS = 100;
 /** Connections the roster hands over in one read. */

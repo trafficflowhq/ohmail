@@ -1990,3 +1990,46 @@ it.each([
   const item = read.ok ? read.value.items.find((item) => item.kind === "upsert") : undefined;
   checkTrip(item?.kind === "upsert" ? item.event : undefined);
 });
+
+describe("CalDAV's writer on another principal's calendar shared to edit", () => {
+  it("makes and changes members there under that calendar's own address, each only on the tag it was read with", async () => {
+    const b = await bench();
+    // Anna's calendar, in the account's home as a server lists a share: its owner is another principal.
+    b.dav.addCalendar("anna-workshop", { owner: "/dav/principals/anna/" });
+    const base = `http://127.0.0.1:${b.dav.port}`;
+    const cal = { id: `${base}${b.dav.paths.collection("anna-workshop")}` };
+    const made = await b.writer.create(b.connection, cal, { key: { hex: KEY }, event: draft() }, never);
+    expect(word(made)).toBe("ok");
+    const theirs = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Example//EN",
+      "BEGIN:VEVENT",
+      "UID:raku@example.test",
+      "DTSTAMP:20261101T000000Z",
+      "DTSTART;TZID=Europe/Zurich:20261127T140000",
+      "DTEND;TZID=Europe/Zurich:20261127T160000",
+      "SUMMARY:Raku firing",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    b.dav.put("anna-workshop", "raku.ics", theirs, '"anna-1"');
+    const target = {
+      id: `${base}${b.dav.paths.member("anna-workshop", "raku.ics")}`,
+      version: '"anna-1"',
+      text: theirs,
+      occurrence: null,
+    };
+    expect(
+      word(await b.writer.change(b.connection, cal, target, { summary: "Raku firing, moved" }, never)),
+    ).toBe("ok");
+    expect(
+      b.writes().map((s) => [s.method, s.path, s.headers["if-none-match"], s.headers["if-match"]]),
+    ).toEqual([
+      ["PUT", b.dav.paths.member("anna-workshop", `${UID}.ics`), "*", undefined],
+      ["PUT", b.dav.paths.member("anna-workshop", "raku.ics"), undefined, '"anna-1"'],
+    ]);
+    expect(textOf(b.dav, "raku.ics")).toContain("SUMMARY:Raku firing\\, moved");
+  });
+});

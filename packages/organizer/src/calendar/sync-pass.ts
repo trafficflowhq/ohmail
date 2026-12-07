@@ -19,7 +19,7 @@ import { exchangeInvitationPass } from "./exchange-invitations.js";
 import { releaseReadings, remember } from "./memory.js";
 import { holdCalendar, readCalendar, type ReadingContext, type TurnBudget } from "./reading.js";
 import { CalendarKeyRingFault, forgetCalendarBearer, openPassSignIn, sealedCredentialOf, type PassSignIn } from "./sign-in.js";
-import { calendarEnabledAt, holdCalendarUntil, holdConnectionUntil, setConnectionState, storeDiscoverySchedule } from "./state.js";
+import { calendarEnabledAt, holdCalendarUntil, holdConnectionUntil, markConnectionRead, setConnectionState, storeDiscoverySchedule } from "./state.js";
 import type { CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./types.js";
 import { checkOutlookReplies } from "./write-reply-check.js";
 import {
@@ -348,6 +348,8 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     if (drained.wait !== undefined) return settle(resourceFault(drained.wait.word), drained.wait.retryAfterMs);
   }
 
+  /** Calendars this turn's listing removed: the channels of a provider's notices that rang for them are ended, though nothing was read. */
+  let removedCalendars = 0;
   if (missing !== null) {
     const merged = await mergeDuplicateCalendars(listingContext, duplicates);
     if (!merged.ok) return merged.why === "gone" ? interrupted() : { kind: merged.why };
@@ -355,6 +357,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     const pruned = await pruneUnlistedCalendars(listingContext, missing);
     if (!pruned.ok) return pruned.why === "gone" ? interrupted() : { kind: pruned.why };
     changed += pruned.changed;
+    removedCalendars = pruned.removed;
   }
   if (freshList || accessChanges > 0) {
     const again = await inConnection(db, key, ({ tx }) => storedCalendars(tx, key));
@@ -438,6 +441,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     if (w !== "ics") at = Math.min(at, discoveryAt ?? (deps.memory.listedAt.get(key.id) ?? nowMs) + LIST_EVERY_MS);
     await holdConnectionUntil(tx, key, new Date(at),
       knownCalDav ? (discoveryAt === undefined ? null : discoveryToken(discoveryAt)) : undefined);
+    await markConnectionRead(tx, key);
     await setConnectionState(tx, key, held, { status: "active", errorCode: null, synced: freshList || read > 0 });
   }, { lock: "no key update" });
   if (settled === "gone") return interrupted();
@@ -466,9 +470,13 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     }
   }
 
-  if (replyWait === undefined && !more && deps.notices !== undefined && read > 0) {
+  const noticesOwed = deps.memory.noticesOwed.has(key.id);
+  if (replyWait === undefined && !more && deps.notices !== undefined && (read > 0 || removedCalendars > 0 || noticesOwed)) {
     const live = calendars.filter((cal) => cal.errorCode !== "ended");
-    await deps.notices({ db, key, provider: p, connection: signIn.connection, calendars: live, signal });
+    const told = await deps.notices({ db, key, provider: p, connection: signIn.connection, calendars: live, signal });
+    // Channels it could not end this turn are ended on the next, even where that turn reads nothing.
+    if (told?.owed === true) remember(deps.memory.noticesOwed, key.id, true);
+    else deps.memory.noticesOwed.delete(key.id);
   }
   return { kind: "synced", calendars: read, pages, changed, dropped, more };
 }

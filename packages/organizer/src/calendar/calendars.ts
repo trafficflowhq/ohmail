@@ -266,19 +266,21 @@ export async function mergeDuplicateCalendars(
 /** A calendar goes only after two listings miss it. */
 export async function pruneUnlistedCalendars(
   ctx: ListingContext, missing: readonly string[],
-): Promise<{ readonly ok: true; readonly changed: number } | { readonly ok: false; readonly why: "gone" | "halted" }> {
+): Promise<{ readonly ok: true; readonly changed: number; readonly removed: number } | { readonly ok: false; readonly why: "gone" | "halted" }> {
   const missedBefore = ctx.memory.unlisted.get(ctx.key.id) ?? new Set<string>();
   const goes = missing.filter((id) => missedBefore.has(id));
   const missedNow = new Set(missing.filter((id) => !missedBefore.has(id)));
   remember(ctx.memory.unlisted, ctx.key.id, missedNow);
   let changed = 0;
+  let removed = 0;
   for (const calendarId of goes) {
-    const removed = await removeCalendar(ctx, calendarId);
-    if (!removed.ok) return removed;
-    changed += removed.changed;
-    if (!removed.whole) missedNow.add(calendarId);
+    const gone = await removeCalendar(ctx, calendarId);
+    if (!gone.ok) return gone;
+    changed += gone.changed;
+    if (gone.whole) removed += 1;
+    else missedNow.add(calendarId);
   }
-  return { ok: true, changed };
+  return { ok: true, changed, removed };
 }
 
 /**

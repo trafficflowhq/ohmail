@@ -119,10 +119,9 @@ export interface ConnectionTx {
  * nothing is written. The key decides the ids every write takes; nothing a provider answered ever
  * names one.
  *
- * `lock: "no key update"` is for a transaction that writes the connection row itself: it takes the
- * row for that before `fn`, over the fence's share. Two such at once on one connection (two workers
- * in a deploy's overlap) can each wait on the other's share; the database then ends one, whose turn
- * throws and is written `unknown`.
+ * `lock: "no key update"` is for a transaction that writes the connection row itself: the fence takes
+ * the row for that in its own step, never FOR SHARE first. Two such at once on one connection (two
+ * workers in a deploy's overlap) then wait one for the other, and neither is ended as a deadlock.
  */
 export async function inConnection<T>(
   db: ConnectionDb, key: ConnectionKey, fn: (c: ConnectionTx) => Promise<T>,
@@ -137,14 +136,15 @@ export async function inConnection<T>(
         mailboxId: calConnections.mailboxId, serverUrl: calConnections.serverUrl, principal: calConnections.principal, organizerAddresses: calConnections.organizerAddresses,
         listToken: calConnections.listToken, lastSyncedAt: calConnections.lastSyncedAt, nextPollAt: calConnections.nextPollAt,
       }).from(calConnections).where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId))).limit(1);
-      const [row] = opts.lock === "no key update" ? await dialect(tx).forUpdate(read, { mode: "no key update" }) : await read;
+      // The fence holds the row already, as `opts.lock` asks.
+      const [row] = await read;
       if (row === undefined || !LIVE_STATUSES.has(row.status)) return "gone" as const;
       const credential = db[CREDENTIAL];
       if (credential?.id === key.id && !await credential.current(tx)) return "gone" as const;
       const reading = db[READING];
       if (reading?.id === key.id && !await reading.current(tx)) return "gone" as const;
       return fn({ tx, held: { ...row, status: row.status as HeldConnection["status"] } });
-    });
+    }, opts.lock ?? "share");
   } catch (err) {
     if (err instanceof AccountErasedError || err instanceof MailboxErasedError || err instanceof CalendarConnectionGone) return "gone";
     throw err;

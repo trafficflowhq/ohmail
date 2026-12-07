@@ -93,7 +93,8 @@ export interface CalendarNoticeInput {
   readonly calendars: readonly { readonly id: string; readonly providerId: string; readonly access: string }[];
   readonly signal: AbortSignal;
 }
-export type CalendarNoticeHook = (input: CalendarNoticeInput) => Promise<{ readonly live: boolean }>;
+/** `owed`: a channel to be ended waits for a request this turn had no more of; the next turn asks the hook again. */
+export type CalendarNoticeHook = (input: CalendarNoticeInput) => Promise<{ readonly live: boolean; readonly owed?: true }>;
 
 /**
  * A reading still open. Its next page and bounded recurrence state are checkpointed at the end
@@ -182,4 +183,6 @@ export interface CalendarSyncMemory {
   readonly exchangeLookups: Map<string, number>;
   /** When each connection last looked at its letters for such links, epoch ms. */
   readonly exchangeScannedAt: Map<string, number>;
+  /** Connections whose provider's notices still owe a channel's end: their next turn asks the notices again, whatever it reads. */
+  readonly noticesOwed: Map<string, true>;
 }
