@@ -6,13 +6,16 @@
  * classing total, so a row added to the registry without a class here is a red test. The native
  * keeper is handed {@link KEPT_FAMILIES} and refuses any key outside them.
  */
+import { CALENDAR_EVENT_DRAFT_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
 import { SCOPE_SHAPE } from "./scope";
 
-/** Unsent letters and replies, the send's lock and note, and the three intent journals. */
+export { CALENDAR_EVENT_DRAFT_PREFIX };
+
+/** Unsent letters and replies, unfinished events, the send's lock and note, and the three intent journals. */
 export const KEPT_FAMILIES = [
   "ohmail.ui.compose.", "ohmail.compose.session.", "ohmail.compose.row.", "ohmail.ui.reply:", "ohmail.ui.replymeta:",
   "ohmail.ui.reply.", "ohmail.ui.replymeta.", "ohmail.send.locks.", "ohmail.send.notes.", "ohmail.screener.intents.",
-  "ohmail.delete.intents.", "ohmail.routing.intents.",
+  "ohmail.delete.intents.", "ohmail.routing.intents.", CALENDAR_EVENT_DRAFT_PREFIX,
 ] as const;
 
 /**

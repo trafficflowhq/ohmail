@@ -23,11 +23,13 @@ describe("the subject line", () => {
   });
   it("the row asks before drawing the line, and the line still carries the amount", () => {
     const row = withoutComments(readFileSync(fileURLToPath(new URL("../src/ui/MailRow.tsx", import.meta.url)), "utf8"));
-    const at = row.indexOf("{rowSubjectLine(m.subject, m.amount) ? (");
-    expect(at, "the row draws the subject line unconditionally").toBeGreaterThan(-1);
-    const line = row.slice(at, row.indexOf(") : null}", at));
-    expect(line).toContain("{m.subject}");
-    expect(line).toContain("{m.amount}");
+    const lines = [...row.matchAll(/^( +)\{rowSubjectLine\(m\.subject, m\.amount\) \? \(\n([\s\S]*?)^\1\) : null\}/gm)];
+    expect(lines, "the ordinary row and the receipt each guard their subject line").toHaveLength(2);
+    for (const [, , line] of lines) {
+      expect(line.trimStart()).toMatch(/^<View[ >]/);
+      expect(line).toContain("{m.subject}");
+      expect(line).toContain("{m.amount}");
+    }
   });
 });
 

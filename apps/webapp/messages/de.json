@@ -5921,6 +5921,7 @@
     "liveDecidedElsewhere": "Entschieden — {0} sortiert {1} beim nächsten Durchlauf ein.",
     "liveDecidedElsewhereUnknown": "Entschieden — die Installation, die dieses Postfach organisiert, sortiert {0} beim nächsten Durchlauf ein.",
     "liveOwnAddress": "Das ist deine eigene Adresse. Regeln sortieren Mails von anderen.",
+    "liveAskAgain": "Noch einmal fragen — {0} steht wieder unter „Wartend“.",
     "livePileAdded": "{0} — hinzugefügt.",
     "livePileFailed": "{0} — ließ sich nicht speichern. Versuch es nochmal.",
     "liveReleaseFailed": "Diese Freigabe ließ sich nicht speichern. Mails von {0} liegen, wo sie lagen.",

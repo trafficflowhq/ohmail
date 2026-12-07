@@ -223,16 +223,16 @@ export function MailRow({
             <Txt variant="caption" tone="ink2" numberOfLines={1} tabular
               style={{ flexShrink: 0 }}>{m.time}</Txt>
           </View> : null}
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
-            {rowSubjectLine(m.subject, m.amount) ? (
-              receiptPaper && Platform.OS === "ios"
+          {rowSubjectLine(m.subject, m.amount) ? (
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
+              {receiptPaper && Platform.OS === "ios"
                 ? <ReceiptTitle subject={m.subject}>{searchTerm ? highlightSearch(m.subject, searchTerm, t) : m.subject}</ReceiptTitle>
                 : <Txt variant={receiptTitle} textBreakStrategy={receiptPaper ? "balanced" : undefined} style={{ flex: 1 }}>
                     {searchTerm ? highlightSearch(m.subject, searchTerm, t) : m.subject}
-                  </Txt>
-            ) : null}
-            {m.amount ? <Txt variant={receiptTitle} tabular>{m.amount}</Txt> : null}
-          </View>
+                  </Txt>}
+              {m.amount ? <Txt variant={receiptTitle} tabular>{m.amount}</Txt> : null}
+            </View>
+          ) : null}
           {!receiptPaper ? receiptDetail : null}
           {!receiptPaper && preview ? <Txt variant="streamBody" numberOfLines={3}>{preview}</Txt> : null}
         </>
