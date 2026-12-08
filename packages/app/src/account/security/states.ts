@@ -17,6 +17,7 @@ const VERBS = {
   confirmNewCodes: nothing,
   cancelNewCodes: nothing,
   codesDone: nothing,
+  checkCodes: async () => true,
   startAuthenticator: nothing,
   typeCode: nothing,
   activate: nothing,

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactorSlot, GatedAsk } from "@ohmail/app/account";
 import {
@@ -153,6 +153,82 @@ async function refusedOnce(verb: (typeof VERBS)[number], ...more: Response[]) {
   return view;
 }
 
+it("copies fresh recovery codes when both replies use the previous format", async () => {
+  const writeText = vi.fn(async () => {});
+  const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    await opened();
+    await press(en.security.codesReplace);
+    await press(en.security.codesConfirm);
+    server.forget();
+
+    await press(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(1);
+    expect(server.asked()).toEqual([`${SESSION} {}`]);
+    expect(screen.getByText(ownEn.accountSecurity.copied, { exact: true }).getAttribute("role")).toBe("status");
+
+    // If a new server can name the current set, an old receipt cannot prove it is that set.
+    server.answer(SESSION, json(session({ twofaEnrolled: { ...enrolled, recoveryGeneration: "current" } })));
+    await press(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(1);
+
+    enrolled = { ...enrolled, recoveryCodes: false };
+    await press(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(1);
+  } finally {
+    if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+it("hides recovery codes replaced in another pane without copying the earlier set", async () => {
+  let generation = 0;
+  const replacement = ["13025-37004"];
+  server.restore();
+  server = serve({
+    [SESSION]: () => json(session({ twofaEnrolled: { ...enrolled, recoveryGeneration: String(generation) } })),
+    [CODES]: () => {
+      generation += 1;
+      return json({ codes: generation === 1 ? FRESH : replacement, generation: String(generation) });
+    },
+  });
+  const writeText = vi.fn(async () => {});
+  const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    const first = await opened();
+    await press(en.security.codesReplace);
+    await press(en.security.codesConfirm);
+    expect(within(first.container).getByText(FRESH[0]!)).toBeTruthy();
+
+    const second = await opened();
+    const pressInSecond = async (name: string) => {
+      await act(async () => { fireEvent.click(within(second.container).getByRole("button", { name })); });
+      await settle();
+    };
+    await pressInSecond(en.security.codesReplace);
+    await press(en.security.codesConfirm);
+
+    await pressInSecond(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(1);
+
+    server.answer(SESSION, json(session({ twofaEnrolled: enrolled })));
+    await pressInSecond(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(1);
+    second.unmount();
+    writeText.mockClear();
+
+    await press(ownEn.accountSecurity.copy);
+    expect(writeText.mock.calls.length).toBe(0);
+    expect(within(first.container).queryByText(FRESH[0]!)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("These recovery codes are no longer current.");
+  } finally {
+    if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
 describe("a refused verb, as its word", () => {
   const say = (): string => "said by the renderer";
   const word = (err: unknown) => securityRefusal(err, say);
@@ -192,7 +268,7 @@ describe("a refused verb, as its word", () => {
       value: { passkey: false, authenticator: true, recoveryCodes: false },
     });
     expect(await door.startAuthenticator()).toEqual({ ok: true, value: { key: KEY } });
-    expect(await door.newCodes()).toEqual({ ok: true, value: FRESH });
+    expect(await door.newCodes()).toEqual({ ok: true, value: { codes: FRESH } });
   });
 });
 

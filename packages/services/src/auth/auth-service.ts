@@ -1384,7 +1384,7 @@ export class AuthService extends SessionLifecycle {
         purpose: "login",
         expiresAt: new Date(ctx.now().getTime() + this.cfg.loginTokenTtlMs),
       });
-      return { status: "twofa_required", loginToken: rawToken, methods };
+      return { status: "twofa_required", accountId: user.accountId, loginToken: rawToken, methods };
     }, { fence: { accountId: user.accountId, onErased: refusedSignIn } });
     if (!minted) {
       // What this sign-in checked is a wrong password now, and it is answered as one: counted (the
@@ -2711,17 +2711,17 @@ export class AuthService extends SessionLifecycle {
     const userId = this.requireUser(ctx);
     await this.requireStepUp(ctx);
     const codes: string[] = [];
+    const batchId = randomUUID();
     await this.inTransaction(ctx, async (txCtx) => {
       const db = asTx(txCtx);
       // Serializes regeneration per user. See the note above for why it is this row.
       await lockUserRow(db, userId);
       await this.holdCredentialSession(txCtx, userId);
-      if (ifMissing && await this.hasUnusedRecoveryCodes(db, userId)) {
+      if (ifMissing && (await this.unusedRecoveryGeneration(db, userId)) !== undefined) {
         throw new ServiceError("recovery_codes_exist", 409, "this account already has unused recovery codes");
       }
       // Regenerating invalidates the prior set.
       await db.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId));
-      const batchId = randomUUID();
       const values = [] as Array<Omit<typeof recoveryCodes.$inferInsert, "accountId">>;
       for (let i = 0; i < 10; i++) {
         const code = `${rand4()}-${rand4()}-${rand4()}`;
@@ -2730,7 +2730,7 @@ export class AuthService extends SessionLifecycle {
       }
       await db.insert(recoveryCodes).values(values.map((v) => ({ ...v, accountId: accountOfUser(userId) })));
     }, { fence: { accountId: ctx.accountId } });
-    return { codes, generatedAt: ctx.now().toISOString() };
+    return { codes, generation: batchId, generatedAt: ctx.now().toISOString() };
   }
 
   /**
@@ -2750,15 +2750,15 @@ export class AuthService extends SessionLifecycle {
       .limit(1);
   }
 
-  private async hasUnusedRecoveryCodes(db: Tx, userId: string): Promise<boolean> {
-    const rows = await db.select({ id: recoveryCodes.id }).from(recoveryCodes)
+  private async unusedRecoveryGeneration(db: Tx, userId: string): Promise<string | undefined> {
+    const [row] = await db.select({ batchId: recoveryCodes.batchId }).from(recoveryCodes)
       .where(and(
         eq(recoveryCodes.userId, userId),
         eq(recoveryCodes.batchId, this.liveRecoveryBatch(db, userId)),
         isNull(recoveryCodes.usedAt),
       ))
       .limit(1);
-    return rows.length > 0;
+    return row?.batchId;
   }
 
   /**
@@ -3883,8 +3883,9 @@ export class AuthService extends SessionLifecycle {
       .where(eq(webauthnCredentials.userId, userId)).limit(1)).length > 0;
     const totp = (await db.select({ id: totpSecrets.id }).from(totpSecrets)
       .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.activated, true))).limit(1)).length > 0;
-    const rc = await this.hasUnusedRecoveryCodes(db, userId);
-    return { webauthn: wa, totp, recoveryCodes: rc };
+    const generation = await this.unusedRecoveryGeneration(db, userId);
+    return { webauthn: wa, totp, recoveryCodes: generation !== undefined,
+      ...(generation === undefined ? {} : { recoveryGeneration: generation }) };
   }
 
   protected override async audit(

@@ -56,7 +56,7 @@ export function DeleteAccountRoute() {
     service: SELF_HOST_BUILD ? "self" : "managed",
     type: c.setTyped,
     begin: c.begin,
-    back: leaveFor("/"),
+    back: leaveFor("/#/settings/account"),
     // A full navigation, not a router push: it tears down what this tab held of the erased account, and the cookies
     // are already cleared, so `/` re-decides.
     home: () => { window.location.replace("/"); },

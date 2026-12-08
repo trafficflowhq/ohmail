@@ -185,6 +185,14 @@ describe("the join's page over its ceremony", () => {
     const code = ui.blank(J.totpLabel)!;
     expect(code.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(code.getAttribute("aria-describedby")!)?.textContent).toBe(J.refusedTotpCode);
+
+    await unmount!();
+    const reloaded = await mount();
+    expect(reloaded.blank(J.totpLabel)).toBeNull();
+    expect(sent.filter(({ path }) => path === "/auth/2fa/totp/enroll")).toHaveLength(1);
+    expect(reloaded.host.textContent).toContain("If you already added an entry to your authenticator app, replace it with the new one.");
+    await reloaded.press(J.factorApp);
+    expect(sent.filter(({ path }) => path === "/auth/2fa/totp/enroll")).toHaveLength(2);
   });
 
   it("the plan: one way on, a link to the account page the service mints; no Not now", async () => {

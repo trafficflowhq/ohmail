@@ -48,13 +48,14 @@ export function securityDoor(say: (err: unknown) => string, expectedOwner?: stri
             passkey: Boolean(enrolled?.webauthn),
             authenticator: Boolean(enrolled?.totp),
             recoveryCodes: Boolean(enrolled?.recoveryCodes),
+            ...(enrolled?.recoveryGeneration === undefined ? {} : { recoveryGeneration: enrolled.recoveryGeneration }),
           },
         };
       } catch (err) {
         return { ok: false, word: "said", said: say(err) };
       }
     },
-    newCodes: () => tried(async () => (await auth.recoveryCodes(expectedOwner)).codes),
+    newCodes: () => tried(() => auth.recoveryCodes(expectedOwner)),
     startAuthenticator: () => tried(async () => ({ key: (await auth.totpEnroll(expectedOwner)).secret })),
     activate: (code) =>
       tried(async () => {

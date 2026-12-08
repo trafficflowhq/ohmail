@@ -265,6 +265,7 @@
     "factorPasskey": "Passkey",
     "factorPasskeyWord": "einem Passkey",
     "factorApp": "Authenticator-App",
+    "authenticatorRestartWarning": "Wenn du die Authenticator-App auswählst, wird ein neuer Schlüssel erstellt. Falls du schon einen Eintrag in deiner Authenticator-App hinzugefügt hast, ersetze ihn durch den neuen.",
     "factorAppWord": "einer Authenticator-App",
     "factorTag": "2FA",
     "codeIs": "Ihr Code lautet <blank></blank>.",
@@ -6071,6 +6072,7 @@
     "none": "Keine Einladungen"
   },
   "accountSecurity": {
+    "codesSuperseded": "Diese Wiederherstellungscodes sind nicht mehr gültig.",
     "setupQr": "QR-Code zum Einrichten der Authenticator-App",
     "notRead": "Nicht gelesen",
     "notDone": "Nicht ausgeführt",

@@ -191,6 +191,7 @@ export interface SessionUser {
         webauthn: boolean;
         totp: boolean;
         recoveryCodes: boolean;
+        recoveryGeneration?: string;
     };
     emailVerified: boolean;
 }
@@ -218,6 +219,7 @@ export interface RegistrationPending {
 
 export interface TwofaChallenge {
     status: "twofa_required";
+    accountId?: string;
     loginToken: string;
     methods: Array<"webauthn" | "totp" | "recovery_code">;
 }
@@ -330,7 +332,12 @@ export const auth: {
         email: string;
         password: string;
     }) => Promise<LoginResult>;
-    session: () => Promise<{
+    session: (opts?: {
+        signal?: AbortSignal;
+        ceremony?: boolean;
+        expectedOwner?: string | null;
+        noRefresh?: true;
+    }) => Promise<{
         user: SessionUser;
         scope: "full" | "enrollment";
         reuseSweeps?: ReuseSweep[];
@@ -365,8 +372,9 @@ export const auth: {
         twofaEnrolled: SessionUser["twofaEnrolled"];
         session?: AuthenticatedSession;
     }>;
-    recoveryCodes: () => Promise<{
+    recoveryCodes: (expectedOwner?: string | null) => Promise<{
         codes: string[];
+        generation?: string;
     }>;
     totpRemove: () => Promise<void>;
     webauthnAssertOptions: (b: {

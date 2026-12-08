@@ -166,6 +166,23 @@ async function mountPage(): Promise<HTMLElement> {
   return mountIn(h(DeleteAccountRoute));
 }
 
+it("returns to Account settings before asking to delete a zero-mailbox account", async () => {
+  const original = window.location;
+  const assign = vi.fn();
+  Object.defineProperty(window, "location", { configurable: true, value: { ...original, assign } });
+  try {
+    const page = await mountPage();
+    await waitFor(() => blank(page) !== null, "the deletion form");
+    const back = page.querySelector(`button[aria-label="${W.back}"]`)!;
+    await click(back);
+    expect(assign.mock.calls).toEqual([["/#/settings/account"]]);
+    expect(stepUps()).toBe(0);
+    expect(deletes()).toBe(0);
+  } finally {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  }
+});
+
 /** The page's blank, its press and the dialog's code field, by what a person reads. */
 const blank = (c: HTMLElement): HTMLInputElement | null =>
   [...c.querySelectorAll<HTMLInputElement>("input")].find((i) => i.closest('[role="dialog"]') === null) ?? null;
