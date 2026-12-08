@@ -545,6 +545,9 @@ describe("worker dependency boundary", () => {
       // The press is `MailboxService.organizeHere` itself: the doorbell it rings beside the takeover
       // stamp is the subject, and a hand-written stamp would test a copy. The import boundary still holds.
       "organize-here-wakes-the-pass.pg.test.ts",
+      // Folders are switched off through `setFoldersEnabled` and the letters read through
+      // `MessageService`, the doors a person uses: a hand-written flag would test a copy. The import boundary still holds.
+      "parked-account.e2e.test.ts",
       // A part read while the organizer moves its message goes through `AttachmentsService` itself:
       // the re-read where it went is the door's, so a copy would miss it. The import boundary still holds.
       "part-cut-by-move.e2e.test.ts",
@@ -612,6 +615,10 @@ describe("worker dependency boundary", () => {
       "trash-restore.e2e.test.ts",
       "two-world-reader-decides.test.ts",
       "uidvalidity-reset.e2e.test.ts",
+      // The import's progress is read where a person reads it, the mailbox card's counts from
+      // `MailboxService.list`: the claim is that a long first import keeps moving on that card, and
+      // a hand-written count would test a copy. The import boundary still holds.
+      "worker-multimailbox.e2e.test.ts",
     ]);
   });
 });
