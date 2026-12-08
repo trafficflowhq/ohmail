@@ -3,9 +3,17 @@
  * the list may say about itself, and the voices and the people a folded row speaks for.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { countWhen, foldOhboxRows, isOwnSent, listSurface, ohboxUnreadIds } from "@ohmail/client-engine";
+import {
+  countWhen,
+  foldOhboxRows,
+  isOwnSent,
+  listSurface,
+  NOT_DERIVED_FROM,
+  ohboxUnreadIds,
+} from "@ohmail/client-engine";
 import type { ListSurface, OhboxRow as OhboxRowGroup, ResurfacedThreadRow } from "@ohmail/client-engine";
 import { useMemo } from "react";
+import { atStamp } from "../engine/context.js";
 import { NO_ROWS, type SessionPlacement } from "./placement.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
 import { groupPeople, type OhboxPerson } from "./people.js";
@@ -20,6 +28,7 @@ export interface OhboxGroupsInput {
   previouslySeen: EngineMessage[];
   settled: boolean;
   owed: boolean;
+  conversationReader?: OhboxListInput["conversationReader"];
 }
 
 /** The model's fields the groups answer. */
@@ -49,20 +58,36 @@ export function useOhboxGroups(
   input: OhboxListInput,
   { displayResurfaced, displayNew, displayPrev }: SessionPlacement,
 ): OhboxGroups {
-  const { resurfacedRows = NO_ROWS, newForYou, previouslySeen, settled, owed } = input;
+  const { resurfacedRows = NO_ROWS, newForYou, previouslySeen, settled, owed, conversationReader } = input;
+  const conversationStamp = conversationReader?.stampExcept(NOT_DERIVED_FROM) ?? -1;
   return useMemo(
     () =>
-      ohboxGroups({
-        displayResurfaced,
-        displayNew,
-        displayPrev,
-        resurfacedRows,
-        newForYou,
-        previouslySeen,
-        settled,
-        owed,
-      }),
-    [displayResurfaced, displayNew, displayPrev, resurfacedRows, newForYou, previouslySeen, settled, owed],
+      atStamp(
+        conversationStamp,
+        ohboxGroups({
+          displayResurfaced,
+          displayNew,
+          displayPrev,
+          resurfacedRows,
+          newForYou,
+          previouslySeen,
+          settled,
+          owed,
+          conversationReader,
+        }),
+      ),
+    [
+      displayResurfaced,
+      displayNew,
+      displayPrev,
+      resurfacedRows,
+      newForYou,
+      previouslySeen,
+      settled,
+      owed,
+      conversationReader,
+      conversationStamp,
+    ],
   );
 }
 
@@ -75,6 +100,7 @@ export function ohboxGroups({
   previouslySeen,
   settled,
   owed,
+  conversationReader,
 }: OhboxGroupsInput): OhboxGroups {
   // Selection and read-state follow the MESSAGES on screen, top to bottom.
   const all = [...displayResurfaced, ...displayNew, ...displayPrev];
@@ -96,6 +122,7 @@ export function ohboxGroups({
   const folded = foldOhboxRows(
     { resurfaced: displayResurfaced, new: displayNew, earlier: displayPrev, older: [] },
     resurfacedRows,
+    conversationReader,
   );
   const groupedResurfaced: OhboxRowGroup[] = folded.resurfaced;
   const groupedNew: OhboxRowGroup[] = folded.new;

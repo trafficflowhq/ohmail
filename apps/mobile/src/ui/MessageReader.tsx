@@ -285,7 +285,9 @@ export function MessageReader({
   const opening = useRef<{ for: string; target: string | null }>({ for: id, target: null });
   if (opening.current.for !== id) opening.current = { for: id, target: null };
   if (opening.current.target === null && (selectMember || railItems.length > 0)) {
-    opening.current.target = selectMember ? id : newestId;
+    // A letter filed in after its conversation was read is landed on, never passed over at the end.
+    // The live projection qualifies a filing against the conversation's last read.
+    opening.current.target = selectMember || m?.filedIn === true ? id : newestId;
   }
   const openingId = opening.current.target ?? id;
   const handed = useRef<string | null>(null);

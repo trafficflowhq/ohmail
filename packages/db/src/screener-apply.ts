@@ -347,7 +347,7 @@ async function rerouteHeldBag(
 
     const changes: ChangeInput[] = moved.map((m) => ({
       accountId, entityType: "message", entityId: m.messageId, op: "move",
-      meta: { from: m.observedFolder, to: appliedFolder },
+      meta: { from: SCREENER_FOLDER, to: appliedFolder },
     }));
     const seqs = await recordChanges(ledger(tx), changes);
     lastSeq = seqs[seqs.length - 1]!;

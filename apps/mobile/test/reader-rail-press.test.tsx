@@ -831,6 +831,62 @@ describe("a conversation opens on its newest, every time", () => {
   });
 });
 
+/**
+ * A LETTER FILED INTO A CONVERSATION ALREADY READ is what its row opens (`filedIn`): the reader lands on it, between
+ * the read letter above and the read newest below, and reads it; it is never passed over at the bottom end. The
+ * same open without the fact lands at the bottom end, as every conversation opens on its newest.
+ */
+describe("a letter filed into a conversation already read", () => {
+  const OPENED = 18 + 2000 + 34;
+  const CONTENT = OPENED + 700 + 34 + 2000 + 100;
+  const BOTTOM = CONTENT - 640;
+  const NEWEST = OPENED + 700 + 34;
+  const openFiled = (filedIn: boolean, id = "f2"): void => {
+    world.mail = {
+      ...mailOf(id, [{ ...memberOf("t1", "Mara"), seen: true }, { ...memberOf("t3", "Mara"), seen: true, later: true }]),
+      ...(filedIn ? { filedIn: true } : {}),
+    };
+    native.offset = 0; native.content = CONTENT;
+    const el = mountReader(id);
+    const v = views(el);
+    lay(v.scroll, { y: 0, height: 640 });
+    lay(v.padded, { y: 0, height: CONTENT });
+    lay(v.above, { y: 18, height: 2000 });
+    const t1 = v.member("t1");
+    lay(t1.panel, { y: 0, height: 2000 });
+    lay(t1.header, { y: 18, height: 22 });
+    lay(t1.body, { y: 50, height: 0 });
+    lay(t1.end, { y: 1982, height: 0 });
+    lay(v.opened, { y: OPENED, height: 700 });
+    lay(v.from, { y: 0, height: 20 });
+    lay(v.obody, { y: 120, height: 0 });
+    lay(v.oend, { y: 700, height: 0 });
+    lay(v.below, { y: OPENED + 700 + 34, height: 2000 });
+    const t3 = v.member("t3");
+    lay(t3.panel, { y: 0, height: 2000 });
+    lay(t3.header, { y: 18, height: 22 });
+    lay(t3.body, { y: 50, height: 0 });
+    lay(t3.end, { y: 1982, height: 0 });
+    act(() => { native.props!.onContentSizeChange?.(360, native.content); });
+    flushNative();
+    pass(3000);
+    flushNative();
+  };
+
+  it("lands on the filed letter and reads it", () => {
+    openFiled(true);
+    expect(native.offset, "not the bottom end").not.toBe(BOTTOM);
+    expect(native.offset, "the filed letter's top, less its air").toBeGreaterThanOrEqual(OPENED - 60);
+    expect(native.offset).toBeLessThanOrEqual(OPENED);
+    expect(world.glanced.flat(), "on screen, it is read").toEqual(["f2"]);
+  });
+
+  it("control: without the fact the open lands on the newest letter", () => {
+    openFiled(false, "g2");
+    expect(native.offset, "the newest letter's top, less its air").toBe(NEWEST - 8);
+  });
+});
+
 type Geo = { width: number; view: number; heights: [number, number, number]; opened: number };
 /** The tops in the scroll content, as the reader draws them: padded 18, gaps 12, 34 above the opened message. */
 const tops = (g: Geo) => {

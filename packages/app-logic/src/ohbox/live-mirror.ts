@@ -50,7 +50,12 @@ const NO_PARTICIPANTS: { initials: string; hue: number }[] = [];
 /** The conversation's people, length, squares and stored name for a row, and the conversation a letter stands in. */
 export function useThreadFacts(): Pick<
   OhboxListInput,
-  "threadParticipants" | "threadCountOf" | "threadMarksOf" | "threadSubject" | "conversationOf"
+  | "threadParticipants"
+  | "threadCountOf"
+  | "threadMarksOf"
+  | "threadSubject"
+  | "conversationOf"
+  | "conversationReader"
 > {
   const engine = useEngine();
   const presented = usePresented();
@@ -77,5 +82,6 @@ export function useThreadFacts(): Pick<
     threadMarksOf: useStableCallback((threadId: string) => marks.get(threadId)),
     threadSubject: useStableCallback((threadId: string) => threadSubject(presented, threadId)),
     conversationOf,
+    conversationReader: presented,
   };
 }

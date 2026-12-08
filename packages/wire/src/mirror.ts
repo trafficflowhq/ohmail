@@ -92,6 +92,8 @@ export interface EngineMessage extends EngineMessageExtras {
    * it. OPTIONAL for {@link lastReadAt}'s reason: `absent === null` = arrival.
    */
   openReadAt?: ISODateTime | null;
+  /** The wire's `filedInAt`: when a move last filed this letter into the Ohbox; absent when it arrived there. */
+  filedInAt?: ISODateTime;
   hasAttachments: boolean;
   attachmentCount: number;
   sensitivity: SensitivityFlags;

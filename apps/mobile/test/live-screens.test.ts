@@ -163,6 +163,29 @@ describe("the world reads the engine's mirror", () => {
     }
   });
 
+  it("anchors the reader only for filings after the conversation was read", async () => {
+    const fake = mailServer();
+    const origin = await listen(fake.server);
+    const at = (minute: number) => new Date(Date.UTC(2026, 7, 19, 8, minute)).toISOString();
+    try {
+      fake.addRule(ruleDto("r-allow", "sender", "sender@fake.test", "INBOX"));
+      fake.addMessage({ ...dto("read", { unread: false, date: at(0) }), threadId: "plan", lastReadAt: at(30) });
+      const oldFiling = { ...dto("old", { date: at(5) }), threadId: "plan", filedInAt: at(10) };
+      const newFiling = { ...dto("filed", { date: at(15) }), threadId: "plan", filedInAt: at(35) };
+      fake.addMessage(oldFiling);
+      fake.addMessage(newFiling);
+      const live = await liveWorldOn(fake, origin);
+      try {
+        expect(liveMessage(live.engine, "filed", view)?.filedIn).toBe(true);
+        expect(liveMessage(live.engine, "old", view)?.filedIn).toBeUndefined();
+      } finally {
+        live.store.close();
+      }
+    } finally {
+      fake.server.close();
+    }
+  });
+
   it("a letter dated after it arrived, or with no Date, is placed and timed by its arrival", async () => {
     const fake = mailServer();
     const origin = await listen(fake.server);

@@ -124,6 +124,7 @@ export interface OhboxListInput {
   onThreadRead?: (wiring: ThreadReadWiring | null) => void;
   threadMarksOf?: (threadId: string) => readonly ThreadMark[] | undefined;
   conversationOf?: (messageId: string) => readonly EngineMessage[];
+  conversationReader?: EntityReader;
   readerId: string | null;
   readSetFor: (messageId: string) => string[];
   undoLink?: MutableRefObject<UndoLink | null>;

@@ -178,6 +178,8 @@ export default defineConfig({
       // clamped `sortAt`, whose device arm is the `timestamp_ms` round trip through this store's
       // own binder — the sidecar and the standalone phone ingest through exactly this dialect.
       "packages/services/test/ohbox-sort-instant.test.ts",
+      // When a move filed a letter into the Ohbox: a change-log read the device store answers too.
+      "packages/services/test/dto-filed-in-at-dialect.test.ts",
       // History's month rail by the reader's zone: the window arithmetic over `ts()` literals and a
       // VALUES table, which the phone's standalone engine serves from this store.
       "packages/services/test/history-timeline-zone.test.ts",

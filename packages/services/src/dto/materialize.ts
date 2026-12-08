@@ -11,7 +11,7 @@ import {
   accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind,
   invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql,
   messages, folderState, messageStates, threads, routingDecisions, approvals, rules, drafts,
-  tags, messageTags, messageInvitations, invitationFieldOf,
+  tags, messageTags, messageInvitations, invitationFieldOf, changeLog,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, SCREENER_LEARNED_SUGGESTION_STATUS, isScreenerActRefusal, rulesTheActWrote, pendingRefileFrom, refileOwed,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -335,6 +335,8 @@ export function messageRowToDTO(
    * not ask) ⇒ the key is ABSENT, never null: `MessageDTO.invitation`.
    */
   invitation?: MessageDTO["invitation"],
+  /** When a move last filed the letter into the Ohbox; undefined ⇒ the key is ABSENT (nothing moved it there). */
+  filedInAt?: string,
 ): MessageDTO {
   const loc = (m.nativeLocator as { folder?: string } | null) ?? null;
   const folder = (fs?.desiredFolder ?? loc?.folder ?? "INBOX") as Folder;
@@ -388,6 +390,7 @@ export function messageRowToDTO(
     // ends up placing one page differently from the next.
     lastReadAt: iso(m.lastReadAt),
     openReadAt: iso(m.openReadAt),
+    ...(filedInAt === undefined ? {} : { filedInAt }),
     hasAttachments: m.hasAttachments,
     attachmentCount: m.attachmentCount,
     sensitivity,
@@ -532,6 +535,13 @@ async function materializeRows(
     previousInvitation: previousInvitation.as("inv_previous"),
     tagId: sql<string | null>`${messageTags.tagId}`.as("mt_tag_id"),
     awaySentAt: sql`${awayReplies.sentAt}`.mapWith(awayReplies.sentAt).as("ar_sent_at"),
+    /* When a move last filed the letter into the Ohbox: the move-to-INBOX change rows, which the retention pass
+       never compacts, read through their partial index (`change_log_move_to_inbox_idx`). Repeat placements do not count. */
+    filedInAt: sql`(select max(cl.created_at) from ${changeLog} cl
+      where cl.account_id = ${messages.accountId} and cl.entity_id = ${messages.id}
+        and cl.entity_type = 'message' and cl.op = 'move' and cl.meta ->> 'to' = 'INBOX'
+        and cl.meta ->> 'from' <> 'INBOX')`
+      .mapWith(changeLog.createdAt).as("m_filed_in"),
     autoReply: sql<unknown>`case when ${autoReplyByUsWhere(d, {
       accountId: d.castUuid(accountId),
       id: sql`${messages.id}`,
@@ -551,7 +561,7 @@ async function materializeRows(
     m: typeof messages.$inferSelect; fs: typeof folderState.$inferSelect;
     st: typeof messageStates.$inferSelect; inv: typeof messageInvitations.$inferSelect; tagId: string | null;
     previousInvitation: PreviousInvitation | string | null;
-    awaySentAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
+    awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
   // Dynamic: the page join is present only for a joined page. Every join is 1:1 but the tags.
   // scoped-by: the `.where` below carries `eq(messages.accountId, accountId)`; every join keys on this row
@@ -611,6 +621,7 @@ async function materializeRows(
         isYes(r.itipReply),
         isYes(r.listAddress),
         invitation,
+        iso(r.filedInAt) ?? undefined,
       ),
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),
     });
