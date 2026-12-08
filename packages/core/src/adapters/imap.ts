@@ -1255,6 +1255,17 @@ export function isRefusedCommand(err: unknown): boolean {
   return status === "NO" || status === "BAD";
 }
 
+/** A provider-wide refusal that calls for backoff, including RFC 5530 responses. */
+export function isProviderRefusal(err: unknown): boolean {
+  if (err === null || typeof err !== "object") return false;
+  const { code, throttleReset, serverResponseCode } = err as {
+    code?: unknown; throttleReset?: unknown; serverResponseCode?: unknown;
+  };
+  return code === "ETHROTTLE"
+    || (typeof throttleReset === "number" && Number.isFinite(throttleReset) && throttleReset > 0)
+    || serverResponseCode === "UNAVAILABLE" || serverResponseCode === "LIMIT";
+}
+
 /** A tagged refusal to a FETCH that we sent, without any of the server's response text. */
 export function imapFetchRefusal(err: unknown): "NO" | "BAD" | null {
   for (let hops = 0; err != null && hops < 8; hops++) {
@@ -4613,7 +4624,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // silently — a hostile LIST rendered as "you have no folders". So it propagates and
         // fails this mailbox's cycle, which is the whole isolation story (`imap-bounds.ts`).
         // A lost connection fails the cycle too: the cached inventory would read as a complete pass.
-        if (err instanceof ImapBoundExceeded || this.lostConnection(err)) throw err;
+        if (err instanceof ImapBoundExceeded || this.lostConnection(err)
+          || (this.firstImportPending && (isProviderRefusal(err) || isRefusedCommand(err)))) throw err;
         // A LIST that fails costs the refresh and nothing else: keep the inventory we have rather
         // than dropping every customer folder out of the scan on one bad command.
         this.passiveFolders ??= [];
@@ -4780,10 +4792,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     } = await this.foldersToScan();
     const uidWindowSize = 4096;
     const initialImport = this.firstImportPending;
-    // The hosted first import can read one full window of Sent history. Later
-    // scans use the saved watermark and the usual depth for a reset.
-    const sentHistory = this.opts.sentHistoryMessages
-      ?? (initialImport ? uidWindowSize : DEFAULT_SENT_HISTORY_MESSAGES);
+    const sentHistory = this.opts.sentHistoryMessages ?? DEFAULT_SENT_HISTORY_MESSAGES;
     const creates: InternalCreate[] = [];
     const flagChanges: Change[] = [];
     const deletes: InternalDelete[] = [];
@@ -4899,6 +4908,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (next !== undefined) stoppedAt = { folder: next, uidValidity: stored.get(next)?.uidValidity ?? "0", uid: 0 };
     };
     for (const [folderIndex, folder] of scanOrder.entries()) {
+      if (initialImport && folderIndex > inboxIndex && (budget.messages <= 0 || budget.bytes <= 0)) {
+        // Carry the lead without selecting a folder we have no body budget to read.
+        const next = scanOrder.slice(folderIndex).find((name) =>
+          listedPaths === null || listedPaths.has(name) || epochOf(stored.get(name)?.uidValidity).known);
+        if (next !== undefined) {
+          stoppedAt ??= { folder: next, uidValidity: stored.get(next)?.uidValidity ?? "0", uid: 0 };
+          hasBacklog = true;
+          createsOwed = true;
+        }
+        break;
+      }
       let folderMessages = budget.messages;
       let folderBytes = budget.bytes;
       if (folder === "INBOX" && peerAfterInbox) {
@@ -4931,12 +4951,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       try {
         lock = await this.bounded(this.client.getMailboxLock(serverPath), folder);
       } catch (err) {
-        if (err instanceof ImapBoundExceeded || this.lostConnection(err)) {
+        if (err instanceof ImapBoundExceeded || this.lostConnection(err) || (initialImport && isProviderRefusal(err))) {
           stopAfterReadFailure(err, folder, folderIndex);
           break;
         }
         if (folder === "INBOX" || listedPaths?.has(folder) || (prev && epochOf(prev.uidValidity).known)) {
           recordIncomplete(folder);
+          if (initialImport && isRefusedCommand(err)) break;
         } else if (!prev) {
           newFolders[folder] = { uidValidity: "0", uidNext: 0, highestModseq: "0" };
         }
@@ -5222,6 +5243,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           overrun: breach,
         } = capped;
         if (!windowed && !isSent && !quiet && !reusedMembership && truncated && freshKeys && liveEpoch.known
+          && (!initialImport || folder === "INBOX" || this.importMembership?.folder !== "INBOX")
           && selected.exists === currentUids.length && selected.exists === mb.exists && selected.uidNext > 0
           && currentUids.every((uid) => uid < selected.uidNext)) {
           this.importMembership = {
@@ -5459,7 +5481,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
                 try {
                   found = await this.searchBounded({ header: { "message-id": id } }, { uid: true }, folder);
                 } catch (err) {
-                  if (err instanceof ImapBoundExceeded || this.lostConnection(err)) {
+                  if (err instanceof ImapBoundExceeded || this.lostConnection(err)
+                    || (initialImport && isProviderRefusal(err))) {
                     stopAfterReadFailure(err, folder, folderIndex);
                   } else recordIncomplete(folder);
                   break;
@@ -5564,7 +5587,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (scanFailure) break;
       } catch (err) {
         if (readingLocators) throw err;
-        const disconnected = err instanceof ImapBoundExceeded || this.lostConnection(err);
+        const stopRead = err instanceof ImapBoundExceeded || this.lostConnection(err)
+          || (initialImport && isProviderRefusal(err));
         creates.length = before.creates;
         deletes.slice(before.deletes).forEach((d) => provedGone.delete(d));
         deletes.length = before.deletes;
@@ -5577,12 +5601,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         createsOwed = before.createsOwed;
         if (before.drain) this.flagDrain.set(folder, before.drain);
         else this.flagDrain.delete(folder);
-        if (disconnected) {
+        if (stopRead) {
           stopAfterReadFailure(err, folder, folderIndex);
           break;
         }
         fetchRefusal ??= imapFetchRefusal(err);
         recordIncomplete(folder);
+        if (initialImport && (isRefusedCommand(err) || fetchRefusal)) break;
       } finally {
         releaseKnown?.();
         lock.release();

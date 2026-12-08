@@ -1,6 +1,8 @@
 import type { Tx } from "@trafficflow/db";
 import { ImapAdapter, WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
-import { CYCLE_WAKE_REVISITS, FIRST_IMPORT_PAUSE_MS, FIRST_IMPORT_TURN_MS, nextTurnMessages } from "../config.js";
+import {
+  CYCLE_WAKE_REVISITS, FIRST_IMPORT_PAUSE_MS, FIRST_IMPORT_MAX_PAUSE_MS, FIRST_IMPORT_TURN_TARGET_MS, nextTurnMessages,
+} from "../config.js";
 import { LockLostError } from "../leader-lock.js";
 import { newCycleCensus, runSyncCycle, type SyncCycleOutcome, LeaderFencedError, refusalIsRemoval } from "@ohmail/organizer/sync";
 import {
@@ -11,7 +13,7 @@ import { asDatabaseFault } from "../db-fault.js";
 import { ClassifierFaultError } from "../ai-circuit.js";
 import { sensitiveBackfillPass } from "../sensitive-backfill.js";
 import {
-  markOrganizedThrough, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
+  isProviderRefusal, markOrganizedThrough, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
 } from "../mailboxes.js";
 import { syncProfileMirror } from "@ohmail/organizer/profile";
 import type { ProfileIo } from "@trafficflow/core/adapters/organizer-profile";
@@ -96,7 +98,7 @@ export function cycleSection(scope: WorkerScope): void {
        */
       function admitWoken(): void {
         for (const rt of scope.runtimes.values()) {
-          if (rt.wokenAt === null) continue;
+          if (rt.wokenAt === null || owedAfterThePass(rt)) continue;
           if (!servedIds.has(rt.mailboxId) && !pending.includes(rt)) {
             pending.push(rt);
             continue;
@@ -318,8 +320,7 @@ export function cycleSection(scope: WorkerScope): void {
        * attached, since one cycle per account keeps that one out of every lane for the whole turn.
        */
       function turnTargetMs(rt: MailboxRuntime): number {
-        // Short first-import turns leave time for a pause between batches.
-        if (rt.initialImportPending) return Math.min(scope.heavyTurnMs, FIRST_IMPORT_TURN_MS);
+        if (rt.initialImportPending) return Math.min(scope.heavyTurnMs, FIRST_IMPORT_TURN_TARGET_MS);
         if (rt.lastSuccessAt === null || rt.owesBacklog) return scope.heavyTurnMs;
         for (const other of scope.runtimes.values()) {
           if (other !== rt && other.accountId === rt.accountId) return scope.sharedAccountTurnMs;
@@ -543,7 +544,7 @@ export function cycleSection(scope: WorkerScope): void {
           } catch (err) {
             // Held for the split below — a fence is not a fault.
             cycleError = err;
-            if (census.scanFailure && census.scanFailure === err) {
+            if (census.scanFailure && census.scanFailure === err && !(rt.initialImportPending && isProviderRefusal(err))) {
               scope.recoverableReadBreaches.add(census.scanFailure);
               scope.closedOwed.set(rt.mailboxId, rt);
             }
@@ -615,7 +616,7 @@ export function cycleSection(scope: WorkerScope): void {
            * because a persistent fault used to drain nothing and a reader's decisions expired reporting
            * NOBODY TOOK THEM while an organizer was live — the throw is held, this runs, and it is
            * rethrown immediately below. ONE call site: a copy inside the catch applies a decision twice. */
-          if (!cycleMayStillWrite) {
+          if (!cycleMayStillWrite || (rt.initialImportPending && isProviderRefusal(cycleError))) {
             /* Nothing, deliberately, and it is not a silent skip: the fence arm below logs the
              * handover with its own sentence, and the successor drains this mailbox on its next
              * pass. */
@@ -627,6 +628,7 @@ export function cycleSection(scope: WorkerScope): void {
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
               );
             } catch (err) {
+              if (rt.initialImportPending && isProviderRefusal(err)) cycleError = err;
               scope.log.error("outstanding_requests_drive_failed", {
                 mailboxId: rt.mailboxId, accountId: rt.accountId, err,
                 reason: "this cycle reads mail regardless; the next cycle tries again",
@@ -647,6 +649,7 @@ export function cycleSection(scope: WorkerScope): void {
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
               );
             } catch (err) {
+              if (rt.initialImportPending && isProviderRefusal(err)) cycleError = err;
               scope.log.error("organizer_requests_drain_failed", {
                 mailboxId: rt.mailboxId, accountId: rt.accountId, err,
                 reason: "this cycle organizes mail regardless; the next cycle's drain tries again",
@@ -853,6 +856,7 @@ export function cycleSection(scope: WorkerScope): void {
           try {
             await rt.adapter.rearmWatch?.();
           } catch (err) {
+            if (rt.initialImportPending && isProviderRefusal(err)) throw err;
             scope.log.warn("watch_rearm_failed", {
               mailboxId: rt.mailboxId, accountId: rt.accountId, err,
               reason: "the post-visit INBOX re-select failed — the connection is likely dying " +
@@ -1018,7 +1022,9 @@ export function cycleSection(scope: WorkerScope): void {
             });
           }
 
-          if (!recoverableRead && rt.failures >= scope.maxSyncFailures) toQuarantine.push({ rt, err });
+          // A provider cooldown applies on the first refusal, including after retained work.
+          if (!recoverableRead && (rt.failures >= scope.maxSyncFailures
+            || (rt.initialImportPending && isProviderRefusal(err)))) toQuarantine.push({ rt, err });
         }
       }
 
@@ -1110,10 +1116,9 @@ export function cycleSection(scope: WorkerScope): void {
             try {
               const keepImporting = await visitMailbox(rt, wokenVisit, !pacedImport && (dueTurn || (firstVisit && poll)));
               if (keepImporting) {
-                // A slow turn yields proportionally longer, up to one target
-                // interval. Only successful, productive IMAP turns get here.
+                // A slow, productive turn yields longer before its next batch.
                 const now = Date.now();
-                const pause = Math.max(FIRST_IMPORT_PAUSE_MS, Math.min(FIRST_IMPORT_TURN_MS, now - visitStarted));
+                const pause = Math.max(FIRST_IMPORT_PAUSE_MS, Math.min(FIRST_IMPORT_MAX_PAUSE_MS, now - visitStarted));
                 rt.nextImportAt = now + pause;
               }
             } finally {

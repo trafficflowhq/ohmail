@@ -841,21 +841,7 @@ export function classifyMailboxError(err: unknown, phase: MailboxErrorPhase): Ma
   return phase === "sync" ? "sync" : "unknown";
 }
 
-/**
- * Did the mail server itself say "not now"? A throttle (`ETHROTTLE`, or a finite `throttleReset`
- * hint) or an RFC 5530 `UNAVAILABLE`/`LIMIT` response code — each arrives only after the server
- * received and parsed our command, so none is a statement about the mailbox or its credentials
- * (mail 0130). CLOSED: a connection that merely closed, an errno or an unknown atom is not a
- * refusal, because it cannot be told from an outage. Read before {@link classifyMailboxError},
- * whose `connect` answer for the same evidence is what used to put `status='error'` on the row.
- */
-export function isProviderRefusal(err: unknown): boolean {
-  const e = err as (ErrorShape & { throttleReset?: unknown }) | null;
-  if (e === null || typeof e !== "object") return false;
-  if (codeOf(err) === "ETHROTTLE") return true;
-  if (typeof e.throttleReset === "number" && Number.isFinite(e.throttleReset) && e.throttleReset > 0) return true;
-  return SERVER_UNAVAILABLE_RESPONSE_CODES.has(responseCodeOf(err));
-}
+export { isProviderRefusal } from "@trafficflow/core/adapters/imap";
 
 /**
  * The ONLY value that may be written to `mailboxes.error_detail`. NEVER `err.message`, `err.stack`,

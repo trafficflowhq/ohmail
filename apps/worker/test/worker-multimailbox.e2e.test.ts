@@ -162,11 +162,55 @@ describe("worker multi-mailbox (DB creds)", () => {
     expect(badRow!.status).toBe("error");
   }, 30000);
 
+  it("keeps the provider wait when a refused folder follows retained import work", async () => {
+    const db = makeDb(DB_URL);
+    const cfg = imapCfg();
+    const { id } = await seedImportMailbox(db, cfg);
+    await appendTo(cfg, "sender@fixture.test", "first batch", "first-batch@fixture.test");
+    const wait = 600_000;
+    const refusal = Object.assign(new Error("folder refused"), {
+      code: "ETHROTTLE", responseStatus: "NO", throttleReset: wait,
+    });
+    let visits = 0;
+    const worker = await startWorker({
+      databaseUrl: DB_URL,
+      keyProvider: KP,
+      sentDomain: "fixture.test",
+      pollIntervalMs: 100,
+      rosterIntervalMs: 100,
+      mailboxRetryMs: 60_000,
+      adapterFactory: (config, ctx) => {
+        const adapter = new ImapAdapter(config, { onConnectionError: ctx.onConnectionError });
+        const scan = adapter.changesSince.bind(adapter);
+        adapter.changesSince = async (...args) => {
+          visits++;
+          const batch = await scan(...args);
+          return { ...batch, hasBacklog: true, incompleteFolders: ["Sent"], scanFailure: refusal };
+        };
+        return adapter;
+      },
+    });
+    try {
+      const mailbox = async () => (await db.select().from(mailboxes).where(eq(mailboxes.id, id)))[0]!;
+      const started = Date.now();
+      await expect.poll(async () => (await mailbox()).syncBlockedReason, { timeout: 8_000 })
+        .toBe("provider_unavailable");
+      expect((await mailbox()).retryAfter!.getTime()).toBeGreaterThanOrEqual(started + wait - 1_000);
+      expect((await mailbox()).initialImportCompletedAt).toBeNull();
+      expect(await waitForMessage(db, id, "first-batch@fixture.test")).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 4_100));
+      expect(visits).toBe(1);
+    } finally {
+      await worker.stop();
+      await db.$client.end();
+    }
+  }, 30_000);
+
   it(
     "imports both GreenMail histories while the worker still serves new mail during an open rotation",
     async () => {
       const inboxTotal = 5_000;
-      const sentTotal = 3_000;
+      const sentTotal = 2_000;
       const db = makeDb(DB_URL);
       function fixtureMail(label: string) {
         return emlOf({ from: "sender@fixture.test", subject: label, messageId: `${label}@fixture.test` });
