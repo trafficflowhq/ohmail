@@ -9,6 +9,7 @@ import {
   type ChangeInput, type ImportAskRefusal, type LedgerTx, type ProfileFoundMarker, type StoredPreferences, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
+import { billingFilingPolicy } from "../sender-check.js";
 import { ruleMatchKey } from "../rule-order.js";
 import { canonicalDestination } from "../types.js";
 import { DEFAULT_STALE_AFTER_MS, clockSkewBoundMs } from "./organizer-lease.js";
@@ -694,7 +695,7 @@ export async function applyOrganizerProfile(
   for (const r of screenOuts) {
     const moved = await rerouteOwnHeldBag(tx, {
       accountId: o.accountId, kind: r.kind as "sender" | "domain", match: r.match,
-      appliedFolder: r.destination, now, automatic: r.byOhmail === true,
+      appliedFolder: r.destination, now, automatic: r.byOhmail === true, billingPolicy: billingFilingPolicy,
     });
     if (moved.lastSeq !== null) rerouteSeq = moved.lastSeq;
   }

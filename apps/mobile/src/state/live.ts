@@ -1842,7 +1842,11 @@ const AI_DESTS = new Set<string>(["ohbox", "reads", "receipts", "screened", "spa
  */
 function aiOfDto(ai: ScreenerSenderDTO["ai"]): ScreenerRow["ai"] {
   return ai && !ai.noAnswer && AI_DESTS.has(ai.dest)
-    ? { dest: ai.dest as Destination, confidence: ai.confidence, rationale: ai.rationale }
+    ? {
+      dest: ai.dest as Destination,
+      confidence: ai.confidence,
+      rationale: ai.reasonCode === "impersonation" && !ai.reasonBrand ? Copy.senderCheckBillingClaim : ai.rationale,
+    }
     : null;
 }
 

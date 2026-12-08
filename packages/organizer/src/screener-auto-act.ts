@@ -56,6 +56,8 @@ import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
 import { correspondentsAmong, sendersAnsweringOwnWriting } from "@trafficflow/core/adapters/drizzle-repo";
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
+  BILLING_ADVISORY_REASON,
+  billingFilingPolicy,
   canonicalDestination,
   denyMayRuleTheAddress,
   effectForDestination,
@@ -264,6 +266,8 @@ export function plannedDecision(
         authVerdict: string | null;
         /** Required: an advice shape without the reason must not read as one that may rule. */
         senderReason: string | null;
+        fromName?: string | null;
+        subject?: string;
         personalized?: boolean;
       }
     | undefined,
@@ -271,7 +275,14 @@ export function plannedDecision(
   /** A list address the person let in (mail 0150): anyone on it writes as it, so one letter is all a deny may reach. */
   letInList: boolean,
 ): ActPlan | null {
-  if (!advice) return null;
+  if (!advice || advice.senderReason === BILLING_ADVISORY_REASON) return null;
+  const billing = billingFilingPolicy({
+    fromAddress: address,
+    fromName: advice.fromName ?? null,
+    subject: advice.subject ?? "",
+    legacyImpersonation: advice.senderReason === "impersonation",
+  });
+  if (billing === "advisory") return null;
   const folder = canonicalDestination(advice.destination);
   if (!DECIDABLE_FOLDERS.has(folder)) return null;
   const admits = effectForDestination(folder as Destination) === "allow";
@@ -307,7 +318,7 @@ export function plannedDecision(
     suggestionId: advice.id,
     refused: advice.actRefusal != null,
     confirmed,
-    standing: confirmed && denyMayRuleTheAddress(advice.senderReason) && !letInList,
+    standing: confirmed && billing !== "urgent" && denyMayRuleTheAddress(advice.senderReason) && !letInList,
   };
 }
 
@@ -491,6 +502,7 @@ export async function screenerAutoActPass(
             appliedFolder: plan.appliedFolder,
             now: now(),
             messageId: plan.messageId,
+            billingPolicy: billingFilingPolicy,
           });
           if (plan.refused && filed.skipped === undefined)
             await clearActRefusal(tx, accountId, plan.suggestionId, now());
@@ -502,6 +514,7 @@ export async function screenerAutoActPass(
             address: plan.address,
             appliedFolder: plan.appliedFolder,
             now: now(),
+            billingPolicy: billingFilingPolicy,
             ...(plan.confirmed ? {} : { only: plan.messageId }),
           });
           if (plan.refused && filed.skipped === undefined)
@@ -530,8 +543,10 @@ export async function screenerAutoActPass(
           liftOverDomain: false,
           // NOT A PRESS: a filing this pass makes never licenses an unsubscribe.
           decidedBy: "pass",
+          billingPolicy: billingFilingPolicy,
+          advisedMessageId: plan.messageId,
         });
-        if (plan.refused && applied.skipped === undefined)
+        if (plan.refused && (applied.skipped === undefined || applied.rerouted.length > 0))
           await clearActRefusal(tx, accountId, plan.suggestionId, now());
         return { door: "decision" as const, applied };
       });
@@ -563,6 +578,10 @@ export async function screenerAutoActPass(
       // Nor is one holding a code or a reset, under the selection's exclusion.
       if (applied.skipped !== undefined) {
         result.kept++;
+        if (applied.skipped === "billing_review") {
+          result.crowdDenies++;
+          crowdFiled += applied.rerouted.length;
+        }
         continue;
       }
       result.filed++;

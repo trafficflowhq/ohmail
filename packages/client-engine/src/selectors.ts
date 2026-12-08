@@ -1617,6 +1617,11 @@ function withInertRule(dto: ScreenerSenderDTO, inert: ReadonlySet<string>): Scre
   return inert.has(domain) ? { ...dto, inertRule: { domain } } : dto;
 }
 
+/** The gate can mark a letter for individual review with or without a confirmed identity claim. */
+export function isUnconfirmedHold(m: EngineMessage): boolean {
+  return m.unconfirmedHold === true || m.senderCheck?.held === true;
+}
+
 /**
  * THE IDENTITY FACT FOR A SENDER'S ROW, off the messages it lists (newest first): the newest held
  * message the server marked names the brand; with none marked, the newest one the server says its
@@ -1968,9 +1973,9 @@ export function screenerSegments(
     // guard the partition applies to its reckoning, applied to the grouping that renders it.
     // Screened and Quarantine are explicit placements somebody made and keep their rows.
     if (segment === "waiting" && own.has(key)) continue;
-    // …nor a sender this account has ALREADY ANSWERED FOR, whose mail is at the gate only because
-    // the rule's backlog has not been released — see {@link heldReleaseClaim}.
-    if (segment === "waiting" && alreadyDecided(key)) continue;
+    // An earlier decision can release a sender's backlog. Any letter still marked for review waits.
+    // See {@link heldReleaseClaim}.
+    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m)) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);
     else grouped[segment].set(key, [m]);

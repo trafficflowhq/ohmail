@@ -1010,7 +1010,6 @@ packages/organizer/src/sync.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/thread-join-heal.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/trash-gone.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/_calendar-world.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/_correspondent-suite.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/_door.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/_fakeadapter.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/_fault.ts	prettier	1	ruling:organizer-cut
@@ -1543,9 +1542,7 @@ packages/wire/src/base.ts	prettier	1	wire
 packages/wire/src/bodies.ts	prettier	1	wire
 packages/wire/src/client.ts	prettier	1	wire
 packages/wire/src/complete.ts	prettier	1	wire
-packages/wire/src/mail.ts	prettier	1	wire
 packages/wire/src/mailboxes.ts	prettier	1	wire
-packages/wire/src/mirror.ts	prettier	1	wire
 packages/wire/src/readings.ts	prettier	1	wire
 packages/wire/src/reasons.ts	prettier	1	wire
 packages/wire/src/records.ts	prettier	1	wire

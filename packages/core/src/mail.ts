@@ -87,6 +87,7 @@ export * from "./model-rules.js";
 // question and the facts the question is asked WITH are one contract: a deployment asking the
 // screening question without them is the state this file exists to end.
 export * from "./sender-check.js";
+export * from "./screener-advice.js";
 export * from "./brands.js";
 export * from "./draft-prompt.js";
 export { inSentFolderSql } from "./correspondent.js";

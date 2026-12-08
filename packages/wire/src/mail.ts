@@ -15,8 +15,7 @@ import type { MessageInvitationDTO } from "./invitations.js";
  * pass runs, gated at 60s in the worker and never run on a standalone desktop. `bubbleUpAt` is
  * null on it in both directions: there is no schedule to spend.
  */
-export type TriageState =
-  | "none" | "reply_later" | "set_aside" | "bubbled_up" | "muted" | "resurfaced";
+export type TriageState = "none" | "reply_later" | "set_aside" | "bubbled_up" | "muted" | "resurfaced";
 
 export interface MessageStateDTO {
   messageId: string;
@@ -154,6 +153,8 @@ export interface MessageDTO {
    * read off `authVerdict` beside it: see {@link SenderCheckDTO.reason}.
    */
   senderCheck?: SenderCheckDTO | null;
+  /** A letter held for individual review without a sender identity flag. */
+  unconfirmedHold?: true;
   /**
    * THIS LETTER'S PLACE IS DECIDED (`folder_state.decided_at`, mail 0145): a person placed it — a
    * press here, a move adopted from another client — or the gate admitted it as an answer to the

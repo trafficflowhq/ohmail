@@ -15,7 +15,9 @@ import type { SenderReasonCode } from "@ohmail/wire";
  * the answer where they decide. Pure: no clock, no store, no network, no node builtin.
  */
 
-/** Which fact decided a capped suggestion; declared with the wire's vocabulary. */
+/** Stored separately from the displayed reason so automatic action can refuse advisory decisions. */
+export const BILLING_ADVISORY_REASON = "billing_advisory";
+export const BILLING_ADVISORY_CONFIDENCE = 0.7;
 
 /**
  * MAY A DENY STORED UNDER THIS REASON STAND AS A RULE ON THE ADDRESS (`routing_decisions.sender_reason`,
@@ -69,6 +71,10 @@ export interface SenderSignals {
    * fact and from nothing else, so the gate and this cap can never disagree about one message.
    */
   impersonation?: { brand: string; brandDomains: readonly string[] };
+  /** A dictionary claim from a foreign domain accompanied by an urgent billing or account subject. */
+  urgentBrandImpersonation?: true;
+  /** A billing identity mismatch without a dictionary entry, with or without a spoofing signal. */
+  billingImpersonation?: "spoofing" | "unverified";
   /**
    * A brand named elsewhere — mid-subject, or in the preview beside urgency — by an address that
    * is not the brand's. Advice only: it bounds an admitting suggestion like `brandMismatch` does.
@@ -181,7 +187,7 @@ const GENERIC_NAME_TOKENS = new Set([
 const SERVICE_WORDS: ReadonlySet<string> = new Set([
   ...GENERIC_NAME_TOKENS,
   "paket", "sendung", "lieferung", "zustellung", "versand", "karte", "card", "bank", "zahlung",
-  "payment", "login", "anmeldung",
+  "payment", "login", "anmeldung", "abrechnungsteam", "zahlungsteam", "kontoservice",
 ]);
 
 /** Everything this file compares is folded one way — `text-fold.ts#foldForMatch`. */
@@ -508,6 +514,7 @@ export interface IdentityInput {
  */
 const LEAD_IN_FACT = /^([\p{L}][\p{L}\p{N}&.\- ]{2,30}?)\s*["'\u2019\u201C\u201D\u00BB]?\s*[:|\u2013\u2014-]\s+\S/u;
 const REPLY_PREFIX = /^(?:re|aw|wg|fwd?)\s*:\s*/iu;
+const FORWARD_PREFIX = /^(?:(?:re|aw)\s*:\s*)*(?:wg|fwd?)\s*:/iu;
 const LEAD_SYMBOLS = /^[^\p{L}\p{N}[]+/u;
 const BRACKET_TAG = /^\[([^\]]{2,40})\]/u;
 function leadInOf(subject: string): { text: string; tag: boolean } | undefined {
@@ -564,7 +571,8 @@ function readClaim(input: IdentityInput): ClaimReading | undefined {
   const at = input.fromAddress.lastIndexOf("@");
   const local = fold(capped(at < 0 ? input.fromAddress : input.fromAddress.slice(0, at))).slice(0, MAX_FOLDED_LOCAL_PART);
   if (local !== "") sources.push({ via: "local_part", hay: local, tag: false });
-  const lead = leadInOf(capped(input.subject));
+  const subject = capped(input.subject);
+  const lead = leadInOf(subject);
   if (lead !== undefined) sources.push({ via: "subject_lead", hay: fold(splitCase(lead.text)), tag: lead.tag });
 
   const domain = senderDomainOf(input.fromAddress);
@@ -580,6 +588,10 @@ function readClaim(input: IdentityInput): ClaimReading | undefined {
     if (claim) {
       const spans = hits.filter((h) => h.brand === claim.brand).map((h): [number, number] => [h.s, h.e]);
       return { brand: claim.brand, via, hay, spans, name };
+    }
+    if (via === "name" && owned.length === 0) {
+      const billing = billingClaim(name, subject, domain);
+      if (billing) return billing;
     }
   }
   return undefined;
@@ -633,11 +645,127 @@ function wordsOutside(hay: string, spans: ReadonlyArray<readonly [number, number
 /** Beside a brand, a word that adds no second name: a service word, a legal form, or digits. */
 const besideOnly = (w: string): boolean => SERVICE_WORDS.has(w) || LEGAL_FORMS.has(w) || letters(w) === 0;
 
+const BILLING_SUBJECT = [
+  "account", "billing", "card", "invoice", "payment", "subscription",
+  "abo", "abonnement", "abrechnung", "karte", "konto", "rechnung", "zahlung",
+  "zahlungsart", "zahlungsmethode", "zahlungsdaten",
+];
+const BILLING_URGENCY = [...URGENCY, "final reminder", "letzte erinnerung", "urgent", "dringend"].map(fold);
+const BILLING_ROLES = new Set([
+  "abrechnung", "abrechnungsteam", "abrechnungsabteilung", "accounting", "accounts",
+  "billing", "billingdepartment", "billingteam", "buchhaltung", "kundendienst", "kundenservice",
+  "kundensupport", "security", "sicherheit", "support", "zahlungsteam",
+]);
+const DEPARTMENT_WORDS = new Set([
+  "abteilung", "center", "centre", "department", "dept", "finance", "finanzen", "payable", "receivable", "zentrale",
+]);
+
+export function hasBillingPressure(subject: string): boolean {
+  const folded = fold(subject.slice(0, MAX_IDENTITY_INPUT));
+  if (FORWARD_PREFIX.test(folded)) return false;
+  const words = folded.replace(/[^\p{L}\p{N}]+/gu, " ");
+  return BILLING_SUBJECT.some((term) => names(words, term))
+    && BILLING_URGENCY.some((term) => names(words, term));
+}
+
+/** An urgent subject can corroborate a display name presenting itself as a brand's own service. */
+function billingClaim(name: string, subject: string, domain: string): ClaimReading | undefined {
+  if (!domain || !hasBillingPressure(subject)) return undefined;
+
+  for (const brand of BRANDS) {
+    if (owns(brand, domain)) continue;
+    const spans = [fold(brand.name), ...brand.aliases.map(fold)].flatMap((needle) =>
+      namedAt(name, needle).map((start): [number, number] => [start, start + needle.length]),
+    );
+    if (spans.length === 0) continue;
+    const outside = wordsOutside(name, spans);
+    if (outside.every(besideOnly) && (brand.gateBilling || outside.some((word) => SERVICE_WORDS.has(word)))) {
+      return { brand, via: "name", hay: name, spans, name };
+    }
+  }
+  return undefined;
+}
+
 /** Folded, letters and digits only: `hosting-renewals.example` reads `hostingrenewalsexample`. */
 function bareOf(s: string): string {
   let out = "";
   for (const cp of fold(s)) if (isWordChar(cp)) out += cp;
   return out;
+}
+
+const DICTIONARY_NAMES = new Set(BRANDS.flatMap((brand) => [brand.name, ...brand.aliases].map(bareOf)));
+const THIRD_PARTY_NAME = /(?:^|[^\p{L}\p{N}])(?:via|for|fur|forwarded by|on behalf of|im auftrag von)(?:$|[^\p{L}\p{N}])/u;
+
+/** Read a contraction as successive prefixes of the company's words, in order. */
+function contractedName(label: string, words: readonly string[]): boolean {
+  if (words.length < 2 || label.length > 63 || label.length < words.length * 2) return false;
+  let offsets = new Set([0]);
+  for (const word of words) {
+    const next = new Set<number>();
+    for (const offset of offsets) {
+      for (let i = 0; i < word.length && label[offset + i] === word[i]; i++) {
+        if (i >= 1) next.add(offset + i + 1);
+      }
+    }
+    if (next.size === 0) return false;
+    offsets = next;
+  }
+  return offsets.has(label.length);
+}
+
+function nameMatchesDomain(words: readonly string[], domain: string): boolean {
+  const domainLabel = fold(domain.split(".")[0] ?? "");
+  const label = bareOf(domainLabel);
+  const initials = words.map((word) => word[0]).join("");
+  return label.includes(words.join(""))
+    || words.some((word) => word.length >= 5 && label.includes(word))
+    || (words.length >= 2 && domainLabel.split("-").some((part) => part === initials || contractedName(part, words)));
+}
+
+function knownDomainLookalike(domain: string): boolean {
+  const [label, ...suffix] = domain.split(".");
+  if (!label || label.length < 5) return false;
+  const skeleton = skeletonOf(fold(label), true).text;
+  const ending = suffix.join(".");
+  return BRANDS.some((brand) => brand.domains.some((owned) => {
+    if (owned === domain) return false;
+    const [ownLabel, ...ownSuffix] = owned.split(".");
+    return ownLabel !== undefined && ownLabel.length >= 5 && ownSuffix.join(".") === ending
+      && skeletonOf(fold(ownLabel), true).text === skeleton;
+  }));
+}
+
+/** An unknown organisation's service claim. The role or subject alone is no identity claim. */
+function unknownBillingClaim(input: SenderCheckInput, domain: string): boolean {
+  if (!domain || !input.fromName || !hasBillingPressure(input.subject)) return false;
+  const name = fold(input.fromName.slice(0, MAX_IDENTITY_INPUT)).slice(0, MAX_FOLDED_NAME);
+  if (THIRD_PARTY_NAME.test(name)) return false;
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.some((word) => BILLING_ROLES.has(word))) return false;
+  const claim = words.filter((word) => !besideOnly(word) && !BILLING_ROLES.has(word) && !DEPARTMENT_WORDS.has(word));
+  const organization = claim.join("");
+  return organization.length >= 5 && !DICTIONARY_NAMES.has(organization) && !nameMatchesDomain(claim, domain);
+}
+
+/** Missing telemetry cannot stand in for a failed or explicitly unaligned check. */
+function lacksAlignment(raw: string | null | undefined): boolean {
+  const verdict = raw?.trim();
+  return verdict === "fail" || verdict === "signed_unaligned" || verdict === "unsigned" || verdict === "unauthenticated";
+}
+
+export function urgentBrandImpersonation(input: IdentityInput): boolean {
+  return hasBillingPressure(input.subject) && senderDomainOf(input.fromAddress) !== "" && claimedIdentity(input) !== undefined;
+}
+
+/** Assess the letter itself before it can move with a sender-wide decision. */
+export function billingFilingPolicy(input: IdentityInput & { legacyImpersonation?: boolean }): "urgent" | "advisory" | undefined {
+  const domain = senderDomainOf(input.fromAddress);
+  const known = claimedIdentity(input) !== undefined;
+  if (known && domain && hasBillingPressure(input.subject)) return "urgent";
+  if (known || input.legacyImpersonation || unknownBillingClaim({
+    ...input, snippet: "",
+  }, domain)) return "advisory";
+  return undefined;
 }
 
 /** Every token the brand's own name is spelled with, separators removed: what its own domains carry. */
@@ -650,7 +778,7 @@ function brandTokens(b: Brand): string[] {
 /** Why a held letter claiming a brand stays where the person decides it. */
 export type ImpersonationKeep =
   | "own" | "consented" | "correspondent" | "listed" | "put_back"
-  | "no_claim" | "stale_claim" | "not_presented" | "brand_domain" | "code";
+  | "no_claim" | "stale_claim" | "not_presented" | "brand_domain" | "code" | "no_billing_pressure";
 
 /** One held letter as the filing reads it: the stored fact and the fields it is read from again. */
 export interface ImpersonationLetter extends IdentityInput {
@@ -704,6 +832,7 @@ export function impersonationFiling(input: { letter: ImpersonationLetter; ties: 
   const domain = bareOf(senderDomainOf(letter.fromAddress));
   if (brandTokens(claim.brand).some((t) => domain.includes(t))) return keep("brand_domain");
   if (letter.sensitivityCategory !== null) return keep("code");
+  if (!domain || !hasBillingPressure(letter.subject)) return keep("no_billing_pressure");
   return { file: true, brand: claim.brand.name };
 }
 
@@ -803,7 +932,12 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     const factBrand = fact ? BRANDS.find((b) => b.name === fact.brand) : undefined;
     if (factBrand) {
       out.impersonation = { brand: factBrand.name, brandDomains: factBrand.domains };
+      if (senderDomain && hasBillingPressure(input.subject)) out.urgentBrandImpersonation = true;
     } else if (senderDomain) {
+      if (unknownBillingClaim(input, senderDomain)) {
+        out.billingImpersonation = lacksAlignment(input.authVerdict) || knownDomainLookalike(senderDomain)
+          ? "spoofing" : "unverified";
+      }
       // A snippet MENTION counts only with urgency beside it — see `mentionedBrand`.
       const named = mentionedBrand(input);
       if (named && !owns(named.brand, senderDomain) && (named.claim === "strong" || out.urgency)) {
@@ -835,8 +969,10 @@ export function senderCheck(input: SenderCheckInput): SenderSignals {
  */
 function decideReason(s: SenderSignals): SenderReasonCode | undefined {
   if (s.correspondent && s.auth !== "fail") return "correspondent";
-  if (s.impersonation) return "impersonation";
+  if (s.urgentBrandImpersonation) return "impersonation";
+  if (s.billingImpersonation) return s.billingImpersonation === "spoofing" ? "impersonation" : undefined;
   if (s.auth === "fail") return "auth_fail";
+  if (s.impersonation) return "brand_mismatch";
   if (s.campaign && s.campaign.count >= 2) return "campaign";
   if (s.brandMention || (s.brandMismatch && s.urgency)) return "brand_mismatch";
   return undefined;
@@ -849,6 +985,12 @@ export interface CheckedSuggestion {
   rationale: string;
   spam: boolean;
   reasonCode?: SenderReasonCode;
+  /** This recommendation requires a person's decision, regardless of its confidence. */
+  advisory?: true;
+}
+
+export function storedSuggestionReason(suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory">): string {
+  return suggestion.advisory ? BILLING_ADVISORY_REASON : suggestion.reasonCode ?? "none";
 }
 
 /** The floor a capped suggestion is stated at — never below what the model itself said. */
@@ -867,11 +1009,13 @@ const ADMITTING: readonly Destination[] = DESTINATIONS.filter(isConsentingDestin
  * how sure an admitting pile may sound. NO SIGNAL RETURNS THE ANSWER UNTOUCHED, field for field,
  * including the absence of `reasonCode`: today's behaviour for every ordinary sender.
  */
-export function capSuggestion(model: CheckedSuggestion, s: SenderSignals): CheckedSuggestion {
+export function capSuggestion(
+  model: CheckedSuggestion, s: SenderSignals, storedReason?: string | null,
+): CheckedSuggestion {
   // The signal is read, not the stored code: a caller that attaches the fact after the check ran
   // is still bounded, and a correspondent is re-decided whatever code the check computed.
-  const reason = s.correspondent && s.auth !== "fail" ? "correspondent" : s.reasonCode;
-  if (reason === undefined) return model;
+  const reason = s.correspondent && s.auth !== "fail" ? "correspondent"
+    : s.reasonCode === "impersonation" && !s.urgentBrandImpersonation ? "brand_mismatch" : s.reasonCode;
   /* SOMEBODY THIS ACCOUNT WROTE TO IS NOT SPAM, however sure the model sounded. An admitting
      answer stands with the reason beside it; anything else becomes the Ohbox, and the model's
      sentence goes with it — a rationale arguing spam must not print under an Ohbox verdict. */
@@ -880,11 +1024,28 @@ export function capSuggestion(model: CheckedSuggestion, s: SenderSignals): Check
     // The fact's confidence, never the model's: its 1.0 was about spam, not about the Ohbox.
     return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false, reasonCode: reason };
   }
+  const wasImpersonation = storedReason === "impersonation" || storedReason === BILLING_ADVISORY_REASON;
+  const proposedSpam = model.spam || model.destination === "ohmail/Quarantine";
+  if (s.billingImpersonation === "spoofing") {
+    return {
+      destination: "ohmail/Quarantine",
+      confidence: BILLING_ADVISORY_CONFIDENCE,
+      rationale: model.destination === "ohmail/Quarantine" ? model.rationale : "",
+      spam: true,
+      reasonCode: "impersonation",
+      advisory: true,
+    };
+  }
+  const softKnownClaim = reason === "brand_mismatch" && s.impersonation !== undefined;
+  if (proposedSpam && (s.billingImpersonation === "unverified" || softKnownClaim ||
+    (wasImpersonation && !s.urgentBrandImpersonation && reason !== "auth_fail"))) {
+    return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
+  }
+  if (s.billingImpersonation === "unverified") return { ...model, advisory: true };
+  if (reason === undefined) return model;
   if (reason === "brand_mismatch") {
-    if (!ADMITTING.includes(model.destination) || model.confidence <= SOFT_CEILING) {
-      return { ...model, reasonCode: reason };
-    }
-    return { ...model, confidence: SOFT_CEILING, reasonCode: reason };
+    const confidence = ADMITTING.includes(model.destination) ? Math.min(model.confidence, SOFT_CEILING) : model.confidence;
+    return { ...model, confidence, reasonCode: reason, ...(softKnownClaim ? { advisory: true as const } : {}) };
   }
   const agreed = model.destination === "ohmail/Quarantine";
   return {
@@ -893,6 +1054,7 @@ export function capSuggestion(model: CheckedSuggestion, s: SenderSignals): Check
     rationale: agreed ? model.rationale : "",
     spam: true,
     reasonCode: reason,
+    ...(s.impersonation && !s.urgentBrandImpersonation ? { advisory: true as const } : {}),
   };
 }
 
@@ -907,15 +1069,18 @@ export function senderFacts(s: SenderSignals): string | undefined {
   // a block on every mail that says "renew" would change the question for a large share of
   // ordinary mail for no added fact. The block appears only where ohmail checked something the
   // model cannot see; urgency then rides along inside it.
-  if (!s.impersonation && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent) {
+  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent) {
     return undefined;
   }
   const lines: string[] = [];
   if (s.senderDomain) lines.push(`- the sender's address is at ${s.senderDomain}`);
   if (s.correspondent) lines.push("- this account wrote to this sender, or their mail answers a message it sent");
   const named = s.impersonation ?? s.brandMention;
-  if (named) {
-    lines.push(`- the mail names ${named.brand}, whose own addresses are at `
+  if (s.billingImpersonation === "spoofing") {
+    lines.push("- the billing or account claim does not match the sending domain and has a spoofing signal");
+  } else if (named) {
+    const relation = s.impersonation ? "the sender claims to be" : "the mail names";
+    lines.push(`- ${relation} ${named.brand}, whose own addresses are at `
       + `${named.brandDomains.join(", ")}`);
   } else if (s.brandMismatch) {
     // THE MISMATCH, NEVER THE SENDER'S OWN WORDS. `claimed` is a fragment of the RAW subject, and

@@ -1,15 +1,10 @@
-import type { Destination, OhboxPolicy, SenderSignals } from "@trafficflow/core/mail";
-import { CLASSIFY_DESTINATIONS, canonicalDestination, rationaleHoldsAtGate } from "@trafficflow/core/mail";
+import type { SenderReasonCode } from "@ohmail/wire";
+import { canonicalDestination, type Destination } from "./types.js";
+import { CLASSIFY_DESTINATIONS, rationaleHoldsAtGate } from "./classify-prompt.js";
+import type { OhboxPolicy } from "./rules.js";
+import type { CheckedSuggestion, SenderSignals } from "./sender-check.js";
 
-/**
- * How a stored classifier verdict reads as Screener advice — the derivation, in ONE place, for
- * THREE readers: `ScreenerService`'s fresh and stored paths, and `materializeScreenerSuggestion`
- * (`dto/materialize.ts`), which puts the same reading on `/sync` so a chip cannot say one thing
- * on the page and another in the mirror. Moved out of `screener-service.ts` unchanged when the
- * materializer became the third reader; the service re-exports nothing — every caller imports
- * from here. Pure functions over the row and the account's posture; no I/O, nothing to spend.
- */
-
+/** Choose the Screener disposition from the classifier's verdict and the account's posture. */
 /** The bulk-actionable reading of one verdict. See {@link SCREEN_DISPOSITION} for `hold`. */
 export type ScreenDecision = "yes" | "no" | "hold";
 
@@ -83,12 +78,24 @@ export function suggestionAdvice(
  * dictionary and the count out of the set we just measured, so a surface may render both.
  * Built in one place because three paths emit them and a second spelling is a second answer.
  */
-export function reasonDetail(signals: SenderSignals): { reasonBrand?: string; reasonCount?: number } {
-  if (signals.reasonCode === "impersonation" && signals.impersonation) {
+export function reasonDetail(signals: SenderSignals, reason = signals.reasonCode): { reasonBrand?: string; reasonCount?: number } {
+  if (reason === "impersonation" && signals.impersonation) {
     return { reasonBrand: signals.impersonation.brand };
   }
-  if (signals.reasonCode === "campaign" && signals.campaign) {
+  if (reason === "campaign" && signals.campaign) {
     return { reasonCount: signals.campaign.count };
   }
   return {};
+}
+
+/** Choose the purchase's presentation once, alongside the verdict and its filing reason. */
+export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy): {
+  decision: ScreenDecision; destination: Destination; spam: boolean; confidence: number;
+  reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
+} {
+  return {
+    ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale, policy),
+    confidence: verdict.confidence,
+    ...(verdict.reasonCode ? { reasonCode: verdict.reasonCode, ...reasonDetail(signals, verdict.reasonCode) } : {}),
+  };
 }

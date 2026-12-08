@@ -32,7 +32,7 @@ describe("the phone's waiting row names the claim", () => {
   });
 
   it("the chip's words are the sheet's", () => {
-    expect(Copy.senderCheckChip("PayPal")).toBe("Not PayPal");
+    expect(Copy.senderCheckChip("PayPal")).toBe("This sender is not PayPal.");
   });
 
   it("the fact reaches the row the tab renders (the data half)", async () => {

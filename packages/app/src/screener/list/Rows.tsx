@@ -61,7 +61,11 @@ function rowFacts(sender: ScreenerSenderDTO, t: Text, model: ReturnType<typeof u
     });
   } else if (advice?.reasonCode) {
     const values = { brand: advice.reasonBrand ?? "", count: advice.reasonCount ?? 0 };
-    labels.push(t(`aiReasonChip.${advice.reasonCode}`, values));
+    const reason =
+      advice.reasonCode === "impersonation" && !advice.reasonBrand
+        ? "senderCheck.billingClaim"
+        : `aiReasonChip.${advice.reasonCode}`;
+    labels.push(t(reason, values));
   }
   const spoken = [...labels, ...(explanation === undefined ? [] : [explanation])].join(" · ");
   return { labels, flag, spoken: spoken || undefined };

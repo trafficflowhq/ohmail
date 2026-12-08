@@ -73,7 +73,7 @@ describe("a pressed suggestion about a correspondent", () => {
   /** An answer from an address the copy does not name, under a company's name in the display name. */
   const claimant = async (w: Awaited<ReturnType<typeof wired>>, checked: boolean): Promise<string> => {
     const id = await seedMessage(w.db, w.accountId, w.mailboxId, {
-      from: "assistant@else.invalid", fromName: "PayPal", subject: "Re: the north elevation",
+      from: "assistant@else.invalid", fromName: "PayPal", subject: "Re: Action required for your payment method",
     });
     await w.db.insert(messageBodies).values({ messageId: id, accountId: accountOfMessage(id), text: "", headers: { "in-reply-to": ["<sent-1@own.invalid>"] } });
     if (checked) {
