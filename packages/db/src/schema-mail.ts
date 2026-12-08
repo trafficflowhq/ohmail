@@ -2775,19 +2775,13 @@ export const accountSettings = pgTable("account_settings", {
    */
   blockAutoUnsubscribeAt: timestamp("block_auto_unsubscribe_at", { withTimezone: true }),
   /**
-   * The interface language — `'en' | 'de'`, or NULL for "nobody has chosen" (mail 0053). The only
-   * column here a CLIENT resolves: `GET /consent` sends it and the client adopts it at boot — "my
-   * account is in German" has to hold on a machine that has never seen this account. NULL is not
-   * `'en'`: a device remembers its own language in `localStorage`, an account preference WINS
-   * over the device's, and an account with no preference LEAVES THE DEVICE ALONE. Storing `'en'`
-   * for everyone would make every boot on a German-set browser silently reset to English — the
-   * default is never stored, and `setLocale` maps a request for the default back to NULL. A
-   * FAILED read is not "English": the field stays null, meaning "keep the device's language".
+   * The account's chosen interface language, including explicit English. The client adopts the
+   * preference from `GET /consent`. NULL leaves each device's language in use.
    */
   locale: text("locale"),
   /**
    * The appearance FACE — `'paper' | 'ohmarchy'`, or NULL for "nobody has chosen" (mail 0082);
-   * light/dark stays device-local. As {@link locale}, with ONE inversion: the default IS stored.
+   * light/dark stays device-local. Like {@link locale}, an explicit default choice is stored.
    * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" remain
    * distinguishable for wire compatibility. This column is the "apply for
    * all devices" half; "only this device" never reaches the server — it is the device's

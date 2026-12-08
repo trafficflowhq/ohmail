@@ -1632,21 +1632,7 @@ export async function setBlockAutoUnsubscribe(
  */
 export const SUPPORTED_LOCALES: readonly string[] = ["en", "de"];
 
-/**
- * THE DEFAULT, which is never stored. See {@link setLocale} and the migration's header.
- */
-const DEFAULT_LOCALE = "en";
-
-/**
- * Set the interface language — the only string-valued knob. `null` — and `'en'`, which means the
- * same — persist NULL: the default is never stored, and the client reads the difference: NULL
- * means "no account preference — the device's language stands"; `'de'` OVERRIDES the device, on
- * every machine. Storing `'en'` for an account that never opened the selector would reset a
- * German-set browser to English at every boot. Asking for English is how an account gives its
- * devices their choice back. It authorises NOTHING. Column-scoped upsert; returns the STORED
- * value — a client that asked for English reads back `null`, exactly what it needs to stop
- * overriding its own device.
- */
+/** Store the selected interface language for every device. Null leaves each device's language in use. */
 export async function setLocale(
   ctx: ServiceContext, locale: string | null,
 ): Promise<{ locale: string | null }> {
@@ -1656,9 +1642,6 @@ export async function setLocale(
       `locale must be one of ${SUPPORTED_LOCALES.join(", ")}, or null`,
     );
   }
-  // NEVER STORE THE DEFAULT — see the note above. The two spellings of "use the default" collapse
-  // to one stored representation so no reader has to handle both.
-  const stored = locale === null || locale === DEFAULT_LOCALE ? null : locale;
   // Column-scoped upsert unchanged; the transaction adds the settings change row — see
   // {@link recordSettingsChange}.
   await bridgeTx(ctx.db).transaction(async (tx) => {
@@ -1669,14 +1652,14 @@ export async function setLocale(
     // the two-sided argument.
     await fenceErasedAccount(tx, dialect(ctx.db), ctx.accountId);
     await tx.insert(accountSettings)
-      .values({ accountId: ctx.accountId, locale: stored, updatedAt: ctx.now() })
+      .values({ accountId: ctx.accountId, locale, updatedAt: ctx.now() })
       .onConflictDoUpdate({
         target: accountSettings.accountId,
-        set: { locale: stored, updatedAt: ctx.now() },
+        set: { locale, updatedAt: ctx.now() },
       });
     await recordSettingsChange(tx, ctx.accountId); // AFTER the settings row — the global lock order above
   });
-  return { locale: stored };
+  return { locale };
 }
 
 /**

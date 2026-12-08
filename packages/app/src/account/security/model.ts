@@ -6,9 +6,8 @@
  * Two secrets pass through, each held only until its sheet is closed: the fresh recovery codes, and the
  * authenticator's key. Everything the pane says is a claim about what is enrolled, so a read that failed draws its
  * reason and nothing below it: an unread session never offers the verb that replaces the codes in use. A set just
- * made is no such claim but the act's own answer, and the only set that works: a read that fails after it is said
- * beside it, and Done still drops it. So is a new authenticator's key: its code, the factor that code may ask, and
- * its Cancel still work over such a read.
+ * made stays visible until Done or until a read confirms it has been superseded. A failed read is shown beside
+ * it. A new authenticator's key and its controls also stay available over a failed read.
  */
 import type { Answer, GatedAsk } from "../contract.js";
 import {
@@ -27,13 +26,14 @@ export interface Enrolled {
   readonly authenticator: boolean;
   /** Unused recovery codes exist. */
   readonly recoveryCodes: boolean;
+  readonly recoveryGeneration?: string;
 }
 
 /** How a host reaches the account's second factors. Every call is one request. */
 export interface SecurityDoor {
   read(): Promise<Answer<Enrolled>>;
   /** Makes a new set of recovery codes. The set in use stops working. */
-  newCodes(): Promise<Answer<readonly string[]>>;
+  newCodes(): Promise<Answer<{ readonly codes: readonly string[]; readonly generation?: string }>>;
   /** Starts an authenticator's enrolment: the key to type into the app. */
   startAuthenticator(): Promise<Answer<{ readonly key: string; readonly uri?: string }>>;
   /** Finishes the enrolment with the app's code, as typed and trimmed. */
@@ -62,7 +62,8 @@ export interface SecurityModel {
   readonly codes:
     | { readonly at: "rest" }
     | { readonly at: "asked" }
-    | { readonly at: "shown"; readonly codes: readonly string[] };
+    | { readonly at: "superseded" }
+    | { readonly at: "shown"; readonly codes: readonly string[]; readonly generation?: string };
   /** The authenticator's sheet: at rest, or its key with the code being typed. */
   readonly authenticator:
     | { readonly at: "rest" }
@@ -82,6 +83,7 @@ export interface SecurityModel {
   cancelNewCodes(): void;
   /** Done: the codes leave memory. */
   codesDone(): void;
+  checkCodes(): Promise<boolean>;
   startAuthenticator(): void;
   typeCode(code: string): void;
   activate(): void;
@@ -116,7 +118,7 @@ export type SecurityEvent =
   /** The door answered the read of what is enrolled. */
   | { readonly kind: "read"; readonly answer: Answer<Enrolled> }
   /** The door made the new set: it is shown before anything else is asked. */
-  | { readonly kind: "made"; readonly codes: readonly string[] }
+  | { readonly kind: "made"; readonly codes: readonly string[]; readonly generation?: string }
   /** The door started an enrolment: its key. */
   | { readonly kind: "started"; readonly key: string; readonly uri?: string }
   /** The door took the code: the key and the code leave memory. */
@@ -180,7 +182,9 @@ function pressed(state: SecurityState, press: SecurityPress): SecurityStepped {
   if (enrolled.at !== "read") return stays(state);
   switch (press.kind) {
     case "askNewCodes":
-      return codes.at === "rest" ? stays({ ...state, codes: { at: "asked" } }) : stays(state);
+      return codes.at === "rest" || codes.at === "superseded"
+        ? stays({ ...state, codes: { at: "asked" } })
+        : stays(state);
     case "cancelNewCodes":
       return codes.at === "asked" ? stays({ ...state, codes: { at: "rest" } }) : stays(state);
     case "confirmNewCodes":
@@ -201,10 +205,29 @@ function pressed(state: SecurityState, press: SecurityPress): SecurityStepped {
 /** One event, applied: the state after it, and the verb to send now, if any. */
 export function securityStep(state: SecurityState, event: SecurityEvent): SecurityStepped {
   switch (event.kind) {
-    case "read":
-      return stays({ ...state, enrolled: enrolledOf(event.answer) });
+    case "read": {
+      const enrolled = enrolledOf(event.answer);
+      const shown = state.codes;
+      if (
+        enrolled.at === "read" &&
+        shown.at === "shown" &&
+        shown.generation !== undefined &&
+        (!enrolled.recoveryCodes ||
+          (enrolled.recoveryGeneration !== undefined && enrolled.recoveryGeneration !== shown.generation))
+      ) {
+        return stays({ ...state, enrolled, codes: { at: "superseded" } });
+      }
+      return stays({ ...state, enrolled });
+    }
     case "made":
-      return stays({ ...state, codes: { at: "shown", codes: event.codes } });
+      return stays({
+        ...state,
+        codes: {
+          at: "shown",
+          codes: event.codes,
+          ...(event.generation === undefined ? {} : { generation: event.generation }),
+        },
+      });
     case "started":
       return stays({
         ...state,
@@ -231,6 +254,7 @@ export function securityModelOf(
   state: SecurityState,
   ask: GatedAsk | null,
   press: (press: SecurityPress) => void,
+  checkCodes: SecurityModel["checkCodes"],
 ): SecurityModel {
   const { gate } = state;
   return {
@@ -245,6 +269,7 @@ export function securityModelOf(
     confirmNewCodes: () => press({ kind: "confirmNewCodes" }),
     cancelNewCodes: () => press({ kind: "cancelNewCodes" }),
     codesDone: () => press({ kind: "codesDone" }),
+    checkCodes,
     startAuthenticator: () => press({ kind: "startAuthenticator" }),
     typeCode: (code) => press({ kind: "typeCode", code }),
     activate: () => press({ kind: "activate" }),

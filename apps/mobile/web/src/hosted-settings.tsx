@@ -24,7 +24,7 @@ type Session = {
     accountId: string;
     email: string;
     displayName?: string | null;
-    twofaEnrolled?: { webauthn?: boolean; totp?: boolean; recoveryCodes?: boolean };
+    twofaEnrolled?: { webauthn?: boolean; totp?: boolean; recoveryCodes?: boolean; recoveryGeneration?: string };
   };
 };
 type PairRow = { id: string; grant: PairGrant; label: string; createdAt: string; expiresAt: string; status: string };
@@ -260,12 +260,13 @@ export function hostedSettingsPanes(
             passkey: twofaEnrolled.webauthn === true,
             authenticator: twofaEnrolled.totp === true,
             recoveryCodes: twofaEnrolled.recoveryCodes === true,
+            recoveryGeneration: twofaEnrolled.recoveryGeneration,
           } };
         } catch {
           return { ok: false, word: "said", said: ref("loadFailed") };
         }
       },
-      newCodes: () => tried(async () => (await request<{ codes: string[] }>("/auth/2fa/recovery-codes", "POST", {})).codes, ref("tryAgain")),
+      newCodes: () => tried(async () => request<{ codes: string[]; generation?: string }>("/auth/2fa/recovery-codes", "POST", {}), ref("tryAgain")),
       startAuthenticator: () => tried(async () => {
         const { secret, otpauthUrl } = await request<{ secret: string; otpauthUrl?: string }>("/auth/2fa/totp/enroll", "POST", {});
         return { key: secret, uri: otpauthUrl?.startsWith("otpauth://totp/") && otpauthUrl.length <= 350 ? otpauthUrl : undefined };

@@ -69,7 +69,10 @@ export function fakeSecurityDoor(
   }
   return {
     read: () => next<Enrolled>("read"),
-    newCodes: () => next<readonly string[]>("newCodes"),
+    newCodes: async () => {
+      const answer = await next<readonly string[]>("newCodes");
+      return answer.ok ? ok({ codes: answer.value }) : answer;
+    },
     startAuthenticator: () => next<{ readonly key: string }>("startAuthenticator"),
     activate: (code) => {
       codes.push(code);

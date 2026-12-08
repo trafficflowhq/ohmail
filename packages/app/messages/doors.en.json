@@ -249,6 +249,7 @@
     "factorPasskey": "Passkey",
     "factorPasskeyWord": "passkey",
     "factorApp": "Authenticator app",
+    "authenticatorRestartWarning": "Choosing Authenticator app creates a new key. If you already added an entry to your authenticator app, replace it with the new one.",
     "factorAppWord": "authenticator",
     "factorTag": "2FA",
     "codeIs": "Its code is <blank></blank>.",

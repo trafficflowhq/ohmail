@@ -28,10 +28,8 @@ const refusalSaid = (refusal: GatedRefusal, t: Text): string =>
 /**
  * Settings › Security: whether unused recovery codes exist and whether an authenticator is set up, each with its
  * verb. Everything it says is a claim about what the account has enrolled, so while that is not read it draws
- * nothing, and over a read that failed it draws the reason and nothing below it. A set of codes just made is the
- * act's own answer and the only set that works, so it stands until Done, a failed read said beside it; a new
- * authenticator's key stands the same way, with its code and its Cancel. It holds no state and reaches nothing: it
- * draws its model, and its verbs are the model's.
+ * nothing, and over a read that failed it draws the reason and nothing below it. A failed read can appear beside
+ * a fresh recovery set or authenticator key. The pane draws the model and hands each action back to it.
  */
 export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
   const t = useText("security");
@@ -39,7 +37,10 @@ export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
   const { enrolled } = model;
   if (enrolled.at === "loading") return null;
   const fresh =
-    model.codes.at === "shown" ? <FreshCodes codes={model.codes.codes} done={model.codesDone} /> : null;
+    model.codes.at === "shown" ? (
+      <FreshCodes codes={model.codes.codes} done={model.codesDone} check={model.checkCodes} />
+    ) : null;
+  const superseded = model.codes.at === "superseded" ? own("codesSuperseded") : null;
   const key = model.authenticator.at === "key" ? <NewAuthenticator model={model} qr={qr} /> : null;
   // A verb parked behind the factor; over a failed read that is only ever the key's code.
   const asked = model.ask ? factor?.(model.ask) : null;
@@ -56,6 +57,7 @@ export function SecurityPane({ model, factor, qr, phone }: SecurityPaneProps) {
   return (
     <>
       {fresh}
+      {superseded ? <p role="alert">{superseded}</p> : null}
       {key}
       <Enrolment model={model} phone={phone} canManage={factor !== undefined} />
       <Dialog
@@ -181,14 +183,22 @@ function Enrolment({
 }
 
 /** The new set, shown once: each code a line of its own to copy from, and Done, which drops them. */
-function FreshCodes({ codes, done }: { readonly codes: readonly string[]; readonly done: () => void }) {
+function FreshCodes({
+  codes,
+  done,
+  check,
+}: {
+  readonly codes: readonly string[];
+  readonly done: () => void;
+  readonly check: () => Promise<boolean>;
+}) {
   const t = useText("security");
   return (
     <SettingsSheet title={t("codesTitle")} sign="key" aside={t("shownOnce")} hot>
       {codes.map((code) => (
         <SettingNote key={code}>{code}</SettingNote>
       ))}
-      <CopySecret value={codes.join("\n")} />
+      <CopySecret value={codes.join("\n")} check={check} />
       <Button kind="ink" size="s" onPress={done}>
         {t("codesDone")}
       </Button>
@@ -240,7 +250,7 @@ function NewAuthenticator({ model, qr }: { readonly model: SecurityModel; readon
   );
 }
 
-function CopySecret({ value }: { readonly value: string }) {
+function CopySecret({ value, check }: { readonly value: string; readonly check?: () => Promise<boolean> }) {
   const own = useText("accountSecurity");
   const [result, setResult] = useState<"copied" | "copyFailed">();
   return (
@@ -250,7 +260,7 @@ function CopySecret({ value }: { readonly value: string }) {
         size="s"
         onPress={async (event) => {
           const win = event.currentTarget.ownerDocument.defaultView;
-          const copied = win ? await browserClipboard(win)(value) : false;
+          const copied = win ? await copyVerified(win, value, check) : false;
           setResult(copied ? "copied" : "copyFailed");
         }}
       >
@@ -259,4 +269,25 @@ function CopySecret({ value }: { readonly value: string }) {
       <span role="status">{result ? own(result) : null}</span>
     </>
   );
+}
+
+async function copyVerified(win: Window, value: string, check?: () => Promise<boolean>): Promise<boolean> {
+  if (check === undefined) return browserClipboard(win)(value);
+  const clipboard = win.navigator.clipboard;
+  if (typeof ClipboardItem !== "function" || typeof clipboard?.write !== "function") {
+    return (await check()) && browserClipboard(win)(value);
+  }
+
+  // Start the clipboard write during the click. The browser only gets the text after verification.
+  const content = check().then((current) => {
+    if (!current) throw new Error("The recovery codes could not be verified.");
+    return new Blob([value], { type: "text/plain" });
+  });
+  try {
+    await clipboard.write([new ClipboardItem({ "text/plain": content })]);
+    return true;
+  } catch {
+    await content.catch(() => {});
+    return false;
+  }
 }

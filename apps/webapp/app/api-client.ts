@@ -1445,7 +1445,7 @@ export interface SessionUser {
   accountId: string;
   email: string;
   displayName: string;
-  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean };
+  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean; recoveryGeneration?: string };
   /**
    * Has this address been proven? `withVerifiedEmail` refuses `POST /billing/checkout`
    * and `POST /mailboxes` while this is false, so `JoinScreen`'s `bootstrap()` reads it to
@@ -1477,6 +1477,7 @@ export interface RegistrationPending {
 /** `POST /auth/login` for a user who HAS a second factor. */
 export interface TwofaChallenge {
   status: "twofa_required";
+  accountId?: string;
   loginToken: string;
   methods: Array<"webauthn" | "totp" | "recovery_code">;
 }
@@ -1874,7 +1875,7 @@ export const auth = {
    * ordinary shell read of the signed-in person's email, account id and enrolled factors, and is
    * owner-bound like the rest of the account surface. See {@link RequestOptions.ceremony}.
    */
-  session: async (opts: { signal?: AbortSignal; ceremony?: boolean; expectedOwner?: string | null } = {}) => {
+  session: async (opts: { signal?: AbortSignal; ceremony?: boolean; expectedOwner?: string | null; noRefresh?: true } = {}) => {
     const answer = await api<{ user: SessionUser; scope: "full" | "enrollment"; familyId?: string; reuseSweeps?: ReuseSweep[] }>(
       "/auth/session", opts,
     );
@@ -1961,7 +1962,7 @@ export const auth = {
    * two are independent — which is what makes "passkey first, then codes" a structural
    * order rather than client discipline. Calling this before a factor lands 403s.
    */
-  recoveryCodes: (expectedOwner?: string | null) => api<{ codes: string[] }>("/auth/2fa/recovery-codes", { expectedOwner, method: "POST", body: {} }),
+  recoveryCodes: (expectedOwner?: string | null) => api<{ codes: string[]; generation?: string }>("/auth/2fa/recovery-codes", { expectedOwner, method: "POST", body: {} }),
 
   recoveryCodesIfMissing: async (account: string, family?: string) => {
     const owner = readOwnerMarker();
@@ -3252,15 +3253,7 @@ export const consent = {
       body: { blockAutoUnsubscribe: blocked },
       expectedOwner,
     }),
-  /**
-   * SET THE INTERFACE LANGUAGE — the fourth knob on the same route (field-present ⇒ acted-on). Resolves to the STORED
-   * value, which is not always the one that was asked for: the service never stores the default, so `setLocale("en")`
-   * answers `null`. The caller must apply the ECHO — `AccountLocale` does — because `null` is what tells this and
-   * every other device that the account has stopped overriding their remembered language. Applying the argument
-   * instead would leave one tab believing the account still says English while the row says nothing. `null` is a
-   * legal argument and means "back to the default"; it is NOT the same as omitting the field, which would leave the
-   * stored value untouched.
-   */
+  /** Set the account's interface language. Null leaves each device's language in use. */
   setLocale: (locale: string | null, expectedOwner?: string) =>
     api<{ locale: string | null }>("/consent/settings", {
       expectedOwner,
