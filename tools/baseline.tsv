@@ -941,9 +941,7 @@ packages/organizer/src/calendar/microsoft.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/roster.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/sign-in.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/types.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/write-drain.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/write-request.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/write-settle.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/dead-letter.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/entry.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/folder-ops.ts	prettier	1	ruling:organizer-cut

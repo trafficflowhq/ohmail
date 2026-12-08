@@ -7,10 +7,26 @@
  */
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { ChangeItem, ProviderWord } from "@ohmail/cal-providers";
-import { calCalendars, calEvents, calWrites, recordCalendarChanges, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
+import {
+  calCalendars,
+  calEvents,
+  calWrites,
+  recordCalendarChanges,
+  type CalendarChange,
+  type LedgerTx,
+  type Tx,
+} from "@trafficflow/db";
 import { calendarActFingerprint, parseWritePayload } from "@trafficflow/db/calendar";
 import {
-  ObjectRefused, StaleOutlookReply, applyChunk, applyChunks, chunksOf, objectWrite, planItems, type ApplyContext, type Work,
+  ObjectRefused,
+  StaleOutlookReply,
+  applyChunk,
+  applyChunks,
+  chunksOf,
+  objectWrite,
+  planItems,
+  type ApplyContext,
+  type Work,
 } from "./apply.js";
 import { inConnection, type ConnectionDb, type ConnectionKey } from "./connection.js";
 import { rowsOfObject, type MapContext, type Upsert } from "./map.js";
@@ -47,11 +63,14 @@ export interface SettleContext {
 }
 
 /** The closing statement's guard: this row, this account, the attempt that claimed it, still owed. */
-export const claimed = (w: ClaimedWrite, accountId: string) => and(
-  eq(calWrites.id, w.id), eq(calWrites.accountId, accountId), eq(calWrites.attempts, w.attempts),
-  eq(calWrites.state, w.observedReply?.state ?? "pending"),
-  w.observedReply && sql`${calWrites}.xmin::text = ${w.observedReply.revision}`,
-);
+export const claimed = (w: ClaimedWrite, accountId: string) =>
+  and(
+    eq(calWrites.id, w.id),
+    eq(calWrites.accountId, accountId),
+    eq(calWrites.attempts, w.attempts),
+    eq(calWrites.state, w.observedReply?.state ?? "pending"),
+    w.observedReply && sql`${calWrites}.xmin::text = ${w.observedReply.revision}`,
+  );
 
 class ReplyChanged extends Error {}
 
@@ -65,8 +84,15 @@ function one(rows: readonly unknown[], what: string): void {
  * write. Of any event: the second part of a press on a day and the days after it is the new
  * series', and waits for the first, the old series' end.
  */
-async function followersOf(tx: Tx, accountId: string, w: ClaimedWrite, keepNewAnswer: boolean): Promise<string[]> {
-  const open = await tx.select({ id: calWrites.id, payload: calWrites.payload }).from(calWrites)
+async function followersOf(
+  tx: Tx,
+  accountId: string,
+  w: ClaimedWrite,
+  keepNewAnswer: boolean,
+): Promise<string[]> {
+  const open = await tx
+    .select({ id: calWrites.id, payload: calWrites.payload })
+    .from(calWrites)
     .where(and(eq(calWrites.accountId, accountId), eq(calWrites.state, "pending")));
   const chain = new Set([w.id]);
   for (let grew = true; grew;) {
@@ -74,8 +100,12 @@ async function followersOf(tx: Tx, accountId: string, w: ClaimedWrite, keepNewAn
     for (const r of open) {
       const payload = parseWritePayload(r.payload);
       const after = payload?.after ?? null;
-      if (keepNewAnswer && after === w.id && payload?.act.kind === "calendar_event_answer" &&
-        payload.act.eventId === w.eventId) {
+      if (
+        keepNewAnswer &&
+        after === w.id &&
+        payload?.act.kind === "calendar_event_answer" &&
+        payload.act.eventId === w.eventId
+      ) {
         const at = payload.act.scope.kind === "occurrence" ? payload.act.scope.at : "";
         if (payload.act.answer !== w.kept.answer || at !== w.kept.answerAt) continue;
       }
@@ -90,7 +120,8 @@ async function followersOf(tx: Tx, accountId: string, w: ClaimedWrite, keepNewAn
 }
 
 const eventChange = (changes: CalendarChange[], eventId: string | null): void => {
-  if (eventId !== null && !changes.some((c) => c.id === eventId)) changes.push({ kind: "calendar_event", id: eventId, op: "update" });
+  if (eventId !== null && !changes.some((c) => c.id === eventId))
+    changes.push({ kind: "calendar_event", id: eventId, op: "update" });
 };
 
 /**
@@ -98,14 +129,38 @@ const eventChange = (changes: CalendarChange[], eventId: string | null): void =>
  * transaction: one change for each event whose mark changed, the head's and its followers' (the
  * second half of a press is the new series' record's).
  */
-export async function refuseInTx(tx: Tx, accountId: string, w: ClaimedWrite, word: WriteWord | MoveRefusal | "expired" | "earlier_refused" | "answer_unconfirmed", changes: CalendarChange[]): Promise<void> {
-  one(await tx.update(calWrites).set({ state: "refused", refusal: word, nextAttemptAt: null, updatedAt: sql`now()` })
-    .where(claimed(w, accountId)).returning({ id: calWrites.id }), "refusal");
-  const followers = await followersOf(tx, accountId, w, word === "answer_unconfirmed" && w.kept.answer !== undefined);
+export async function refuseInTx(
+  tx: Tx,
+  accountId: string,
+  w: ClaimedWrite,
+  word: WriteWord | MoveRefusal | "expired" | "earlier_refused" | "answer_unconfirmed" | "answer_changed",
+  changes: CalendarChange[],
+): Promise<void> {
+  const held = await tx
+    .update(calWrites)
+    .set({ state: "refused", refusal: word, nextAttemptAt: null, updatedAt: sql`now()` })
+    .where(claimed(w, accountId))
+    .returning({ id: calWrites.id });
+  if (w.observedReply && held.length === 0) throw new ReplyChanged();
+  one(held, "refusal");
+  const followers = await followersOf(
+    tx,
+    accountId,
+    w,
+    word === "answer_unconfirmed" && w.kept.answer !== undefined,
+  );
   eventChange(changes, w.eventId);
   if (followers.length > 0) {
-    const refused = await tx.update(calWrites).set({ state: "refused", refusal: "earlier_refused", nextAttemptAt: null, updatedAt: sql`now()` })
-      .where(and(eq(calWrites.accountId, accountId), inArray(calWrites.id, followers), eq(calWrites.state, "pending")))
+    const refused = await tx
+      .update(calWrites)
+      .set({ state: "refused", refusal: "earlier_refused", nextAttemptAt: null, updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(calWrites.accountId, accountId),
+          inArray(calWrites.id, followers),
+          eq(calWrites.state, "pending"),
+        ),
+      )
       .returning({ eventId: calWrites.eventId });
     for (const r of refused) eventChange(changes, r.eventId);
   }
@@ -117,16 +172,30 @@ export async function refuseInTx(tx: Tx, accountId: string, w: ClaimedWrite, wor
  * is what waited for it. A version the provider moved past makes the calendar due, so its copy is
  * read again.
  */
-export async function settleRefused(ctx: SettleContext, w: ClaimedWrite, word: WriteWord | MoveRefusal | "expired"): Promise<"gone" | void> {
+export async function settleRefused(
+  ctx: SettleContext,
+  w: ClaimedWrite,
+  word: WriteWord | MoveRefusal | "expired",
+): Promise<"gone" | void> {
   const done = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
     const changes: CalendarChange[] = [];
     await refuseInTx(tx, ctx.key.accountId, w, word, changes);
     if (word === "version_stale") {
-      await tx.update(calCalendars).set({ nextPollAt: sql`now()` })
+      await tx
+        .update(calCalendars)
+        .set({ nextPollAt: sql`now()` })
         .where(and(eq(calCalendars.id, w.calendarId), eq(calCalendars.accountId, ctx.key.accountId)));
     } else if (ctx.word === "caldav" && w.op === "create" && word === "invitees_unsupported") {
-      const [calendar] = await tx.update(calCalendars).set({ autoSchedule: false, updatedAt: sql`now()` })
-        .where(and(eq(calCalendars.id, w.calendarId), eq(calCalendars.accountId, ctx.key.accountId), eq(calCalendars.autoSchedule, true)))
+      const [calendar] = await tx
+        .update(calCalendars)
+        .set({ autoSchedule: false, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(calCalendars.id, w.calendarId),
+            eq(calCalendars.accountId, ctx.key.accountId),
+            eq(calCalendars.autoSchedule, true),
+          ),
+        )
         .returning({ id: calCalendars.id });
       if (calendar) changes.push({ kind: "calendar", id: calendar.id, op: "update" });
     }
@@ -136,11 +205,20 @@ export async function settleRefused(ctx: SettleContext, w: ClaimedWrite, word: W
 }
 
 /** The write waits until the next attempt. */
-export async function settleLater(ctx: SettleContext, w: ClaimedWrite, waitMs: number): Promise<Date | "gone"> {
+export async function settleLater(
+  ctx: SettleContext,
+  w: ClaimedWrite,
+  waitMs: number,
+): Promise<Date | "gone"> {
   const done = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
-    const [row] = await tx.update(calWrites)
-      .set({ nextAttemptAt: sql`now() + make_interval(secs => ${Math.ceil(waitMs / 1000)})`, updatedAt: sql`now()` })
-      .where(claimed(w, ctx.key.accountId)).returning({ at: calWrites.nextAttemptAt });
+    const [row] = await tx
+      .update(calWrites)
+      .set({
+        nextAttemptAt: sql`now() + make_interval(secs => ${Math.ceil(waitMs / 1000)})`,
+        updatedAt: sql`now()`,
+      })
+      .where(claimed(w, ctx.key.accountId))
+      .returning({ at: calWrites.nextAttemptAt });
     one(row === undefined ? [] : [row], "wait");
     return row!.at!;
   });
@@ -158,11 +236,21 @@ export async function settleLater(ctx: SettleContext, w: ClaimedWrite, waitMs: n
  * end at the provider only with an attempt counted. One attempt is given back, never more: an
  * earlier one that ended unheard stays counted.
  */
-export async function settleGivenBack(ctx: SettleContext, w: ClaimedWrite, cut = false): Promise<"gone" | void> {
+export async function settleGivenBack(
+  ctx: SettleContext,
+  w: ClaimedWrite,
+  cut = false,
+): Promise<"gone" | void> {
   const back = cut ? sql`greatest(${calWrites.attempts} - 1, 1)` : sql`${calWrites.attempts} - 1`;
   const done = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
-    one(await tx.update(calWrites).set({ attempts: back, nextAttemptAt: null, updatedAt: sql`now()` })
-      .where(claimed(w, ctx.key.accountId)).returning({ id: calWrites.id }), "give-back");
+    one(
+      await tx
+        .update(calWrites)
+        .set({ attempts: back, nextAttemptAt: null, updatedAt: sql`now()` })
+        .where(claimed(w, ctx.key.accountId))
+        .returning({ id: calWrites.id }),
+      "give-back",
+    );
   });
   return done === "gone" ? "gone" : undefined;
 }
@@ -170,9 +258,10 @@ export async function settleGivenBack(ctx: SettleContext, w: ClaimedWrite, cut =
 /** The provider's version of the object as its answer names it, for the writes that wait behind this one. */
 function versionIn(items: readonly ChangeItem[], providerId: string | null): string | null {
   const ups = items.filter((i): i is Upsert => i.kind === "upsert");
-  const own = providerId === null
-    ? ups.find((u) => u.event.recurrenceId === null)
-    : ups.find((u) => u.id === providerId && u.event.recurrenceId === null);
+  const own =
+    providerId === null
+      ? ups.find((u) => u.event.recurrenceId === null)
+      : ups.find((u) => u.id === providerId && u.event.recurrenceId === null);
   return own === undefined || own.version === "" ? null : own.version;
 }
 
@@ -180,29 +269,53 @@ function versionIn(items: readonly ChangeItem[], providerId: string | null): str
 async function archiveOutlookReplies(tx: Tx, accountId: string, w: ClaimedWrite) {
   const at = w.kept.answerAt;
   if (w.eventId === null || at === undefined) return;
-  const prior = await tx.select({ id: calWrites.id, payload: calWrites.payload, refusal: calWrites.refusal }).from(calWrites).where(and(
-    eq(calWrites.accountId, accountId), eq(calWrites.calendarId, w.calendarId), eq(calWrites.eventId, w.eventId),
-    eq(calWrites.op, "answer"),
-    sql`(${calWrites.createdAt}, ${calWrites.id}) < (select confirmed.created_at, confirmed.id
+  const prior = await tx
+    .select({ id: calWrites.id, payload: calWrites.payload, refusal: calWrites.refusal })
+    .from(calWrites)
+    .where(
+      and(
+        eq(calWrites.accountId, accountId),
+        eq(calWrites.calendarId, w.calendarId),
+        eq(calWrites.eventId, w.eventId),
+        eq(calWrites.op, "answer"),
+        sql`(${calWrites.createdAt}, ${calWrites.id}) < (select confirmed.created_at, confirmed.id
       from ${calWrites} confirmed where confirmed.id = ${w.id} and confirmed.account_id = ${accountId})`,
-    or(at === "" ? eq(calWrites.state, "pending") : undefined,
-    and(inArray(calWrites.state, ["pending", "refused"]), or(eq(calWrites.refusal, "answer_unconfirmed"),
-      sql`${calWrites.payload} #>> '{answerDispatch,phase}' in ('sending', 'accepted')`,
-      sql`${calWrites.payload} ->> 'acceptedAnswerId' is not null`,
-      sql`${calWrites.payload} ->> 'resendsReply' = 'true'`)),
-    sql`${calWrites.payload} ->> 'dismissedReply' = 'true'`),
-  ));
+        or(
+          at === "" ? eq(calWrites.state, "pending") : undefined,
+          and(
+            inArray(calWrites.state, ["pending", "refused"]),
+            or(
+              eq(calWrites.refusal, "answer_unconfirmed"),
+              sql`${calWrites.payload} #>> '{answerDispatch,phase}' in ('sending', 'accepted')`,
+              sql`${calWrites.payload} ->> 'acceptedAnswerId' is not null`,
+              sql`${calWrites.payload} ->> 'resendsReply' = 'true'`,
+            ),
+          ),
+          sql`${calWrites.payload} ->> 'dismissedReply' = 'true'`,
+        ),
+      ),
+    );
   for (const row of prior) {
     const payload = parseWritePayload(row.payload);
     if (payload?.act.kind !== "calendar_event_answer") continue;
     const { act } = payload;
     if (at !== "" && (act.scope.kind !== "occurrence" || act.scope.at !== at)) continue;
-    await tx.update(calWrites).set({
-      state: "refused", refusal: payload.resendsReply ? "answer_unconfirmed" : row.refusal ?? "answer_unconfirmed",
-      payload: { fingerprint: calendarActFingerprint(act), replySuperseded: true },
-      nextAttemptAt: null, updatedAt: sql`now()`,
-    }).where(and(eq(calWrites.accountId, accountId), eq(calWrites.id, row.id),
-      sql`${calWrites.payload} = ${JSON.stringify(row.payload)}::jsonb`));
+    await tx
+      .update(calWrites)
+      .set({
+        state: "refused",
+        refusal: payload.resendsReply ? "answer_unconfirmed" : (row.refusal ?? "answer_unconfirmed"),
+        payload: { fingerprint: calendarActFingerprint(act), replySuperseded: true },
+        nextAttemptAt: null,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(calWrites.accountId, accountId),
+          eq(calWrites.id, row.id),
+          sql`${calWrites.payload} = ${JSON.stringify(row.payload)}::jsonb`,
+        ),
+      );
   }
 }
 
@@ -216,11 +329,21 @@ async function archiveOutlookReplies(tx: Tx, accountId: string, w: ClaimedWrite)
  * cancellation always keeps the version whose audience it was confirmed against.
  */
 export async function settleApplied(
-  ctx: SettleContext, w: ClaimedWrite, items: readonly ChangeItem[], targetProviderId: string | null, written: boolean,
+  ctx: SettleContext,
+  w: ClaimedWrite,
+  items: readonly ChangeItem[],
+  targetProviderId: string | null,
+  written: boolean,
+  answerChanged = false,
 ): Promise<{ readonly changed: number; readonly unkept: number } | "gone" | "stale_reply"> {
   const apply: ApplyContext = {
-    db: ctx.db, key: ctx.key, calendar: { id: w.calendarId, providerId: w.calendarProviderId }, zones: ctx.map.zones,
-    unite: ctx.word === "google" || ctx.word === "microsoft", shown: null, halted: () => false,
+    db: ctx.db,
+    key: ctx.key,
+    calendar: { id: w.calendarId, providerId: w.calendarProviderId },
+    zones: ctx.map.zones,
+    unite: ctx.word === "google" || ctx.word === "microsoft",
+    shown: null,
+    halted: () => false,
     ...(ctx.word === "microsoft" && { outlook: w.observedReply ? "confirmation" : "mirror" }),
     ...(ctx.word === "google" && { googleSnapshot: null }),
   };
@@ -235,7 +358,10 @@ export async function settleApplied(
     const uid = ups.find((u) => u.event.recurrenceId === null)?.event.uid ?? ups[0]?.event.uid ?? null;
     if (id !== null && uid !== null) {
       named = id;
-      const mapped = rowsOfObject(ups.filter((u) => u.id === id), ctx.map);
+      const mapped = rowsOfObject(
+        ups.filter((u) => u.id === id),
+        ctx.map,
+      );
       works = [
         { kind: "repoint", eventId: w.eventId, providerId: id, uid, changes: 2 },
         ...(mapped.ok ? [objectWrite(id, mapped.rows, [], apply.unite)] : []),
@@ -250,28 +376,52 @@ export async function settleApplied(
   }
   const version = versionIn(items, named);
   const close = async (tx: Tx, changes: CalendarChange[]): Promise<void> => {
-    const closed = await tx.update(calWrites).set({ state: "applied", refusal: null, payload: w.kept, nextAttemptAt: null, updatedAt: sql`now()` })
-      .where(claimed(w, ctx.key.accountId)).returning({ id: calWrites.id });
+    if (answerChanged) {
+      await refuseInTx(tx, ctx.key.accountId, w, "answer_changed", changes);
+      return;
+    }
+    const closed = await tx
+      .update(calWrites)
+      .set({ state: "applied", refusal: null, payload: w.kept, nextAttemptAt: null, updatedAt: sql`now()` })
+      .where(claimed(w, ctx.key.accountId))
+      .returning({ id: calWrites.id });
     if (w.observedReply && closed.length === 0) throw new ReplyChanged();
     one(closed, "close");
     if (ctx.word === "microsoft" && w.op === "answer") await archiveOutlookReplies(tx, ctx.key.accountId, w);
     if (w.eventId === null) return;
     if (version !== null && written) {
-      await tx.update(calWrites).set({ baseVersionTag: version, updatedAt: sql`now()` }).where(and(
-        eq(calWrites.accountId, ctx.key.accountId), eq(calWrites.eventId, w.eventId), eq(calWrites.state, "pending"),
-        ne(calWrites.op, "delete"),
-        sql`${calWrites.id} <> ${w.id}`, sql`(${calWrites.payload}->'act'->>'personalSeries') is null`,
-        ...(w.series ? [sql`(${calWrites.payload}->'act'->'audience') is null`] : []),
-        sql`${calWrites.baseVersionTag} is not distinct from ${w.provisional ? null : w.baseVersionTag}`,
-      ));
+      await tx
+        .update(calWrites)
+        .set({ baseVersionTag: version, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(calWrites.accountId, ctx.key.accountId),
+            eq(calWrites.eventId, w.eventId),
+            eq(calWrites.state, "pending"),
+            ne(calWrites.op, "delete"),
+            sql`${calWrites.id} <> ${w.id}`,
+            sql`(${calWrites.payload}->'act'->>'personalSeries') is null`,
+            ...(w.series ? [sql`(${calWrites.payload}->'act'->'audience') is null`] : []),
+            sql`${calWrites.baseVersionTag} is not distinct from ${w.provisional ? null : w.baseVersionTag}`,
+          ),
+        );
     }
-    const stamped = await tx.update(calEvents).set({ updatedAt: sql`now()` })
-      .where(and(eq(calEvents.id, w.eventId), eq(calEvents.accountId, ctx.key.accountId))).returning({ id: calEvents.id });
+    const stamped = await tx
+      .update(calEvents)
+      .set({ updatedAt: sql`now()` })
+      .where(and(eq(calEvents.id, w.eventId), eq(calEvents.accountId, ctx.key.accountId)))
+      .returning({ id: calEvents.id });
     if (stamped.length > 0) eventChange(changes, w.eventId);
     if (w.op === "move") {
-      await tx.update(calCalendars).set({ nextPollAt: sql`now()` }).where(and(
-        eq(calCalendars.accountId, ctx.key.accountId), inArray(calCalendars.id, [w.calendarId, ...(w.toCalendarId === null ? [] : [w.toCalendarId])]),
-      ));
+      await tx
+        .update(calCalendars)
+        .set({ nextPollAt: sql`now()` })
+        .where(
+          and(
+            eq(calCalendars.accountId, ctx.key.accountId),
+            inArray(calCalendars.id, [w.calendarId, ...(w.toCalendarId === null ? [] : [w.toCalendarId])]),
+          ),
+        );
     }
   };
   // An object past one transaction's bound is written in parts first; the close rides the last part.

@@ -1725,6 +1725,28 @@ describe("Google's writer", () => {
     expect(moved.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.start])).toEqual([
       [2, zoned(wall(2026, 11, 18, 11), "Europe/Zurich")],
     ]);
+    const updated = moved.value.items[0];
+    if (updated?.kind !== "upsert") throw new Error("moved invitation missing");
+    const self = (record.attendees as { email: string; self?: boolean }[]).find((person) => person.self)!;
+    const answerMoved = (version: string) =>
+      g.writer.answer(
+        connection,
+        calendar,
+        { ...target(invited), version },
+        { as: self.email, reply: "ACCEPTED" },
+        never,
+      );
+    expect(word(await answerMoved(held!.version))).toBe("version_stale");
+    expect(word(await answerMoved(updated.version))).toBe("ok");
+    const afterAnswer = await g.reader.readChanges(
+      connection,
+      calendar,
+      null,
+      { limit: 250, cursor: null, window: null },
+      never,
+    );
+    if (!afterAnswer.ok) throw new Error(afterAnswer.reason);
+    expect(mine(afterAnswer.value.items)).toEqual(["ACCEPTED"]);
     // Then cancels it: the next reading says it is gone.
     g.records.set(invited.id, { ...g.records.get(invited.id)!, status: "cancelled", etag: '"cancelled"' });
     const cancelled = await g.reader.readChanges(
@@ -2009,8 +2031,8 @@ describe("Google's writer", () => {
       attendees: people,
       recurringEventId: master.id,
       originalStartTime: { dateTime: "2026-11-18T09:00:00Z" },
-      start: { dateTime: "2026-11-18T12:00:00Z" },
-      end: { dateTime: "2026-11-18T13:00:00Z" },
+      start: { dateTime: new Date(Date.UTC(2026, 10, 25, 12)).toISOString() },
+      end: { dateTime: new Date(Date.UTC(2026, 10, 25, 13)).toISOString() },
     });
     const occurrence = instant(Date.UTC(2026, 10, 18, 9));
     const write = (version: string) =>

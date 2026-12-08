@@ -18,6 +18,8 @@ export interface InvitationRow {
   readonly ref: ListedRef;
   /** The record an answer names: a changed day's own record, else the event's. */
   readonly recordId: string;
+  readonly updatedAt: string;
+  readonly seriesUpdatedAt?: string;
   readonly title: string;
   /** Its first day on the reader's clock, `YYYY-MM-DD`. */
   readonly day: string;
