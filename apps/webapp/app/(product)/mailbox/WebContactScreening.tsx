@@ -213,7 +213,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       : undefined;
     if (waiting) {
       screener.decide(waiting, dest, {
-        read: false, scope, applyRetro, unsubscribeIds, ...(seedMove ? { seedMove } : {}),
+        read: false, scope, applyRetro, unsubscribeIds, reportPending: true, ...(seedMove ? { seedMove } : {}),
       });
       return;
     }

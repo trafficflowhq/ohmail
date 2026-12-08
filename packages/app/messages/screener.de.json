@@ -277,10 +277,12 @@
     "notSpamOhbox": "→ Ohbox",
     "delete": "Löschen",
     "today": "heute",
+    "toastFilingAfterUndo": "Sobald du die Entscheidung nicht mehr rückgängig machen kannst, werden die Mails in {dest} einsortiert.",
     "toastFiled": "{dest} — einsortiert{read, select, true { · als gelesen markiert} other {}}. Künftige Mails von {target} landen automatisch dort.",
     "toastScreened": "Aussortiert — {target}.{read, select, true { Zurückgehaltene Mails als gelesen markiert.} other {}}{unsub, select, sends { Rückgängig stoppt auch die Ein-Klick-Abmeldung. Sobald Rückgängig weg ist, wird sie gesendet und lässt sich nicht zurücknehmen.} may { Bietet der Absender Ein-Klick-Abmeldung an, meldet ohmail dich ab, sobald Rückgängig weg ist; Rückgängig stoppt das auch.} sent { ohmail sendet eine Ein-Klick-Abmeldung, die sich nicht zurücknehmen lässt.} maysent { Bietet der Absender Ein-Klick-Abmeldung an, meldet ohmail dich ab; eine gesendete Abmeldung lässt sich nicht zurücknehmen.} other {}}",
     "toastSpam": "Als Spam markiert — {target}.{unsub, select, sends { Rückgängig stoppt auch die Ein-Klick-Abmeldung. Sobald Rückgängig weg ist, wird sie gesendet und lässt sich nicht zurücknehmen.} may { Bietet der Absender Ein-Klick-Abmeldung an, meldet ohmail dich ab, sobald Rückgängig weg ist; Rückgängig stoppt das auch.} sent { ohmail sendet eine Ein-Klick-Abmeldung, die sich nicht zurücknehmen lässt.} maysent { Bietet der Absender Ein-Klick-Abmeldung an, meldet ohmail dich ab; eine gesendete Abmeldung lässt sich nicht zurücknehmen.} other {}}",
     "toastListClaims": "{dest, select, spam {Als Spam markiert} other {Aussortiert}} — nur die Nachrichten von {target}, die sich als {brand} ausgeben. Es wurde keine Regel erstellt, die übrigen Mails der Liste bleiben, wo sie sind.",
+    "toastListClaimsAfterUndo": "Sobald du die Entscheidung nicht mehr rückgängig machen kannst, werden nur die Nachrichten von {target}, die sich als {brand} ausgeben, {dest, select, spam {als Spam markiert} other {aussortiert}}. Es wird keine Regel erstellt, und die übrigen Mails der Liste bleiben, wo sie sind.",
     "toastUndo": "Rückgängig",
     "toastUndone": "{count, plural, one {Rückgängig — 1 wartet wieder.} other {Rückgängig — # warten wieder.}}",
     "toastUndoExpired": "Zu spät — diese Entscheidung ist schon raus.",
@@ -401,6 +403,10 @@
       "windowNotice": {
         "title": "Alle Absender im Screener-Ordner werden angezeigt",
         "unread": "{holder} hat die Screening-Einstellungen noch nicht geteilt.",
+        "unreadMailbox": "Das ohmail auf {holder} hat die Screening-Einstellungen für {mailbox} noch nicht geteilt.",
+        "unreadMailboxUnknown": "Das ohmail, das {mailbox} organisiert, hat seine Screening-Einstellungen noch nicht geteilt.",
+        "unstatedMailbox": "Das ältere ohmail auf {holder} teilt die Screening-Einstellungen für {mailbox} nicht.",
+        "unstatedMailboxUnknown": "Das ohmail, das {mailbox} organisiert, ist eine ältere Version, die ihre Screening-Einstellungen nicht teilt.",
         "unreadUnknown": "Das ohmail, das dieses Postfach organisiert, hat die Screening-Einstellungen noch nicht geteilt.",
         "unstated": "Auf {holder} läuft ein älteres ohmail, das seine Screening-Einstellungen nicht teilt.",
         "unstatedUnknown": "Das ohmail, das dieses Postfach organisiert, verwendet eine ältere Version, die ihre Screening-Einstellungen nicht teilt."

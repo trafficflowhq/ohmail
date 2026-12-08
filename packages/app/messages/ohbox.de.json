@@ -33,6 +33,7 @@
     "actionReplyAll": "Allen antworten",
     "actionSetAside": "Parken",
     "actionResurface": "Wieder auftauchen",
+    "actionResurfaceAt": "Am {date} um {time} wieder auftauchen lassen.",
     "resurfaceWhen": "Wann wieder auftauchen?",
     "resurfaceNow": "Jetzt",
     "resurfaceTomorrow": "Morgen",

@@ -660,16 +660,16 @@ export function cutlineOfMailbox(opts: ConsentOptions): (mailboxId: string | und
 /**
  * WHAT A READER SAYS ABOUT ITS COUNT: `null` while every mailbox is screened by a stated window;
  * otherwise the folder-whole state and whose window is missing — `unstated` (an older organizer)
- * before `unread` (not read yet), then by mailbox id, so one sentence names one holder.
+ * before `unread` (not read yet), then by mailbox id, so one sentence names the affected mailbox.
  */
 export function screeningDegrade(
   byMailbox: Readonly<Record<string, ScreeningSource>> | null | undefined,
-): { state: "unread" | "unstated"; holderName: string | null } | null {
+): { state: "unread" | "unstated"; mailboxId: string; holderName: string | null } | null {
   if (byMailbox == null) return null;
   const ids = Object.keys(byMailbox).sort();
   for (const state of ["unstated", "unread"] as const) {
     const id = ids.find((k) => byMailbox[k]!.source === state);
-    if (id !== undefined) return { state, holderName: byMailbox[id]!.holderName ?? null };
+    if (id !== undefined) return { state, mailboxId: id, holderName: byMailbox[id]!.holderName ?? null };
   }
   return null;
 }

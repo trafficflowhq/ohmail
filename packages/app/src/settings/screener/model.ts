@@ -143,6 +143,7 @@ export interface ScreenerReview {
 export interface ScreenerLearner {
   readonly mailboxes: ReadonlyArray<{ id: string; label: string }>;
   readonly metered: boolean;
+  readonly openAiSettings?: () => void;
   read(mailboxId: string): Promise<ScreenerLearningView>;
   change(mailboxId: string, edit: ScreenerLearningEdit): Promise<ScreenerLearningView>;
 }

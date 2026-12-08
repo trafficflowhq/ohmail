@@ -127,6 +127,7 @@
     "themeAutoNow": "{scheme, select, dark {Theme: Auto, follows the system (dark now)} other {Theme: Auto, follows the system (light now)}}",
     "cycleLayout": "Switch layout (Zero / classic)",
     "resurfaceSel": "Resurface selection",
+    "resurfaceSelAt": "Resurface selection on {date} at {time}.",
     "footNavigate": "navigate",
     "footRun": "run",
     "footClose": "close",

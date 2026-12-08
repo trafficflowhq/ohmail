@@ -166,6 +166,8 @@ export interface DecideOptions {
   quiet?: boolean;
   confirmedIds?: readonly string[];
   unsubscribeIds?: readonly string[];
+  /** Name the pending decision when the reader still shows the letter in its current folder. */
+  reportPending?: boolean;
   /**
    * Whether the rule the decide promotes also reaches the mail already filed — the sender sheet's
    * second answer. Absent, the decide carries none, as every press from the list always has.
@@ -1957,8 +1959,18 @@ export function useScreenerState(
     dest: DecisionDestination,
     opts: DecideOptions,
     read: boolean,
+    pending: boolean,
   ): string => {
     const target = scopeText(sender, opts.scope);
+    const claimsAlone =
+      DECISION_QUIET.has(dest) && opts.scope === "sender" && sender.checked?.claimsOnly === true;
+    if (claimsAlone)
+      return t(pending ? "toastListClaimsAfterUndo" : "toastListClaims", {
+        dest,
+        target,
+        brand: sender.checked!.brand,
+      });
+    if (pending) return t("toastFilingAfterUndo", { dest: piles[dest] });
     /**
      * The unsubscribe sentence, on the two demoting toasts only. `screened` and `spam` are the
      * whole of the endpoint's `no`, which is the whole of what arms the pass
@@ -1970,20 +1982,15 @@ export function useScreenerState(
      */
     const claim = opts.unsubscribeIds?.length ? unsubClaimOf(sender, opts.scope) : "none";
     const unsub = claim === "none" ? "none" : claim === "sends" ? "sent" : "maysent";
-    // A screen-out of a list's claims filed them alone: what it set aside, and no rule promised.
-    const claimsAlone =
-      DECISION_QUIET.has(dest) && opts.scope === "sender" && sender.checked?.claimsOnly === true;
-    return claimsAlone
-      ? t("toastListClaims", { dest, target, brand: sender.checked!.brand })
-      : dest === "screened"
-        ? t("toastScreened", { target, read: read ? "true" : "false", unsub })
-        : dest === "spam"
-          ? t("toastSpam", { target: displayAddress(sender.from.address), unsub })
-          : t("toastFiled", {
-              dest: piles[dest],
-              read: read ? "true" : "false",
-              target,
-            });
+    return dest === "screened"
+      ? t("toastScreened", { target, read: read ? "true" : "false", unsub })
+      : dest === "spam"
+        ? t("toastSpam", { target: displayAddress(sender.from.address), unsub })
+        : t("toastFiled", {
+            dest: piles[dest],
+            read: read ? "true" : "false",
+            target,
+          });
   };
 
   const decide = (sender: ScreenerSenderDTO, dest: DecisionDestination, opts: DecideOptions) => {
@@ -2050,8 +2057,6 @@ export function useScreenerState(
       }, OUT_MS),
       commitTimer: setTimeout(() => commit(id), COMMIT_MS),
     };
-    // The optimistic move can empty the gate before the toast is drawn.
-    const message = opts.quiet ? null : decisionMessage(sender, dest, opts, read);
     /**
      * The decision is on disk before anything else happens to it — ahead of `s.pending.set`,
      * the toast, the render, and synchronously, which is why this journal is `localStorage` and
@@ -2074,6 +2079,9 @@ export function useScreenerState(
      */
     // An irreversible request belongs to the warned press. Only filing can wait for Undo.
     const holds = written === "stored" && !opts.unsubscribeIds?.length;
+    const message = opts.quiet
+      ? null
+      : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
     if (holds) {
       s.pending.set(id, entry);
       s.out.add(id);

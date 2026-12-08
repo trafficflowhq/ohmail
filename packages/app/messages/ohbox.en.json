@@ -33,6 +33,7 @@
     "actionReplyAll": "Reply all",
     "actionSetAside": "Park",
     "actionResurface": "Resurface",
+    "actionResurfaceAt": "Resurface on {date} at {time}.",
     "resurfaceWhen": "Resurface when?",
     "resurfaceNow": "Now",
     "resurfaceTomorrow": "Tomorrow",
