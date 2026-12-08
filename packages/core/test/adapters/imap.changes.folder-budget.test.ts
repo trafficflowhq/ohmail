@@ -272,7 +272,12 @@ describe("first-import folder shares", () => {
       expect(refusedSelects).toBe(1);
       expect(second.incompleteFolders).toContain(refusedFolder);
       expect(second.scanFailure).toBe(throttled ? refusal : undefined);
-      expect(second.creates).toHaveLength(0);
+      // A provider wait ends the pass; a refusal of one folder does not hold the others.
+      if (throttled) expect(second.creates).toHaveLength(0);
+      else {
+        expect(second.creates.length).toBeGreaterThan(0);
+        expect(second.creates.every((item) => item.locator.folder !== refusedFolder)).toBe(true);
+      }
     } finally {
       await adapter.close();
     }

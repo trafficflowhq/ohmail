@@ -27,7 +27,8 @@ type Refusal = "body" | "envelope" | "unavailable";
 
 /** A relay in front of GreenMail that refuses a FETCH naming a poisoned letter of the selected folder. */
 async function poisonRelay(target: { host: string; port: number }) {
-  const poison = new Map<string, number>();
+  /** Per folder: the one letter refused, or every letter ("all"). */
+  const poison = new Map<string, number | "all">();
   let refusal: Refusal = "body";
   let refused = 0;
   const live = new Set<net.Socket>();
@@ -46,9 +47,9 @@ async function poisonRelay(target: { host: string; port: number }) {
     const onLine = (line: string): boolean => {
       const select = /^\S+ (?:SELECT|EXAMINE) (?:"((?:[^"\\]|\\.)*)"|(\S+))/i.exec(line);
       if (select) selected = select[1] ?? select[2] ?? "";
-      const fetch = /^(\S+) UID FETCH (\S+) (.*)$/i.exec(line);
+      const fetch = /^(\S+) (?:UID )?FETCH (\S+) (.*)$/i.exec(line);
       const uid = poison.get(selected.toUpperCase() === "INBOX" ? "INBOX" : selected);
-      if (!fetch || uid === undefined || !inSet(fetch[2]!, uid)) return false;
+      if (!fetch || uid === undefined || (uid !== "all" && !inSet(fetch[2]!, uid))) return false;
       const asks = refusal === "envelope"
         ? /\bENVELOPE\b/i.test(fetch[3]!)
         : /BODY(?:\.PEEK)?\[|BINARY(?:\.PEEK)?\[|\bRFC822\b(?!\.SIZE)/i.test(fetch[3]!);
@@ -87,7 +88,8 @@ async function poisonRelay(target: { host: string; port: number }) {
   const port = await new Promise<number>((r) => srv.listen(0, "127.0.0.1", () => r((srv.address() as net.AddressInfo).port)));
   return {
     port,
-    poison: (folder: string, uid: number, how: Refusal) => { poison.set(folder, uid); refusal = how; },
+    poison: (folder: string, uid: number | "all", how: Refusal) => { poison.set(folder, uid); refusal = how; },
+    heal: () => poison.clear(),
     refused: () => refused,
     close: () => { for (const c of live) c.destroy(); srv.close(); },
   };
@@ -99,7 +101,7 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
   afterEach(async () => { for (const c of closers.splice(0).reverse()) await c(); });
 
   /** INBOX letters 1..9 and Sent letters 1..6; the mailbox has read letter 1 of each before the stall. */
-  async function stalledMailbox() {
+  async function stalledMailbox(stalled = true) {
     const real = imapCfg();
     const relay = await poisonRelay({ host: real.host, port: real.port });
     closers.push(() => relay.close());
@@ -127,12 +129,12 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
       }
     } finally { await more.logout(); }
     // The stalled rows: the first window owed, no arrival watermark yet.
-    await h.db.execute(sql`
+    if (stalled) await h.db.execute(sql`
       update mailbox_folders set uidnext = 0, scan_next_uid = 1
       where mailbox_id = ${h.mailboxId} and folder in ('INBOX', 'Sent')`);
     // Stored history past the cold projection, so the known set is read in pages and every
     // folder in windows. The coordinates sit above anything the server answers.
-    await h.db.execute(sql`
+    if (stalled) await h.db.execute(sql`
       insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid)
       select mi.account_id, mi.mailbox_id, mi.message_id, mi.folder, mi.uidvalidity, g
       from (select * from message_instances where mailbox_id = ${h.mailboxId} and folder = 'INBOX' limit 1) mi
@@ -141,7 +143,7 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     const adapter = new ImapAdapter(cfg);
     await adapter.connect();
     closers.push(() => adapter.close());
-    adapter.setFirstImportPending(true);
+    adapter.setFirstImportPending(stalled);
     const events: Array<Record<string, unknown>> = [];
     const log = createLogger({ service: "worker", level: "info", sink: (line) => { events.push(JSON.parse(line)); } });
     const cache = new KnownSetCache(h.mailboxId, new KnownSetBudget(128 * 1024 * 1024));
@@ -153,7 +155,8 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
       .where(eq(messages.mailboxId, h.mailboxId))).map((r) => r.mid ?? "").filter((m) => m.startsWith(prefix)).sort();
     const failures = async () => (await h.db.select().from(messageFailures)
       .where(eq(messageFailures.mailboxId, h.mailboxId))).map((f) => ({ folder: f.folder, uid: f.uid, code: f.code }));
-    return { h, real, relay, adapter, cycle, row, held, failures, events, cache };
+    const open = async () => (await failures()).length;
+    return { h, real, relay, adapter, cycle, row, held, failures, open, events, cache };
   }
 
   const inbox = (...n: number[]) => n.map((i) => `in-${i}@x.example`).sort();
@@ -232,5 +235,98 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     expect(reasons.length).toBeGreaterThan(0);
     expect(reasons.every((r) => typeof r === "string" && /^[a-z_A-Z]+$/.test(r) && r !== "unstated")).toBe(true);
     expect(reasons).toContain("stopped_provider_refusal");
+  }, 90_000);
+
+  /**
+   * A refusal that is not one letter's: every content FETCH in INBOX answered with a plain NO, as an
+   * account or session in trouble answers. Nothing may be written off, and the folders after INBOX
+   * must still be read in the same passes.
+   */
+  it("writes nothing off when every letter of a folder is refused, and still reads the folders after it", async () => {
+    const m = await stalledMailbox();
+    m.relay.poison("INBOX", "all", "body");
+    for (let i = 0; i < 4; i++) await m.cycle();
+    expect(await m.failures()).toEqual([]);
+    expect(await m.held("in-")).toEqual(inbox(1));
+    expect(Number((await m.row("INBOX")).scanNextUid)).toBe(1);
+    expect(await m.held("out-")).toEqual(sent(1, 2, 3, 4, 5, 6));
+    expect(m.events.filter((e) => e.event === "sync_folder_read_incomplete").map((e) => e.kind)).toContain("read_fetch_no");
+    m.relay.heal();
+    for (let i = 0; i < 3; i++) await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9));
+    expect(await m.failures()).toEqual([]);
+  }, 90_000);
+
+  it("does not write new mail off on one passing refusal; it arrives on the next pass", async () => {
+    const m = await stalledMailbox(false);
+    await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9));
+    const c = await rawClient(m.real);
+    try {
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 10", messageId: "in-10@x.example" }));
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 11", messageId: "in-11@x.example" }));
+    } finally { await c.logout(); }
+    m.relay.poison("INBOX", "all", "body");
+    await m.cycle();
+    expect(await m.failures()).toEqual([]);
+    m.relay.heal();
+    await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11));
+    expect(await m.failures()).toEqual([]);
+  }, 90_000);
+
+  it("writes nothing off when the session breaks in the middle of a fetch", async () => {
+    const m = await stalledMailbox();
+    type Rows = (...args: unknown[]) => AsyncIterable<{ uid: number }>;
+    const client = (m.adapter as unknown as { client: { fetch: Rows } }).client;
+    const fetch = client.fetch.bind(client);
+    let rows = 0;
+    let broken = false;
+    let healed = false;
+    // Exchange's answer once a session has lost its backend: a BAD with no response code.
+    const notConnected = () => Object.assign(new Error("Command failed"), {
+      responseStatus: "BAD", executedCommand: "x1 UID FETCH 1:9 (UID BODY.PEEK[])",
+    });
+    client.fetch = async function* (...args: unknown[]) {
+      const query = (args[1] ?? {}) as Record<string, unknown>;
+      const content = !!(query.source || query.envelope || query.bodyParts || query.headers);
+      if (broken && !healed && content) throw notConnected();
+      for await (const row of fetch(...args)) {
+        if (!healed && query.source && ++rows === 2) { broken = true; throw notConnected(); }
+        yield row;
+      }
+    };
+    await m.cycle();
+    expect(await m.failures()).toEqual([]);
+    healed = true;
+    for (let i = 0; i < 3; i++) await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9));
+    expect(await m.held("out-")).toEqual(sent(1, 2, 3, 4, 5, 6));
+    expect(await m.failures()).toEqual([]);
+  }, 90_000);
+
+  it("re-reads the other owed letters when one letter of the retry is refused", async () => {
+    const m = await stalledMailbox(false);
+    const c = await rawClient(m.real);
+    try {
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 10", messageId: "in-10@x.example" }));
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 11", messageId: "in-11@x.example" }));
+    } finally { await c.logout(); }
+    const [inboxRow] = await m.h.db.select().from(mailboxFolders)
+      .where(and(eq(mailboxFolders.mailboxId, m.h.mailboxId), eq(mailboxFolders.folder, "INBOX")));
+    // Two owed letters, due now: 10 the server will hand over, 11 it refuses for good.
+    for (const uid of [10, 11]) {
+      await m.h.repo.recordMessageFailure(m.h.mailboxId, {
+        accountId: m.h.accountId, folder: "INBOX", uidValidity: String(inboxRow!.uidvalidity), uid,
+        code: "unclassified", version: "test", nextAttemptAt: new Date(Date.now() - 60_000),
+      });
+    }
+    m.relay.poison("INBOX", 11, "body");
+    await m.cycle();
+    expect(await m.held("in-")).toContain("in-10@x.example");
+    expect(await m.held("in-")).not.toContain("in-11@x.example");
+    const open = (await m.h.db.select().from(messageFailures).where(eq(messageFailures.mailboxId, m.h.mailboxId)))
+      .filter((f) => f.resolvedAt === null).map((f) => f.uid);
+    expect(open).toEqual([11]);
   }, 90_000);
 });

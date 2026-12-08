@@ -127,6 +127,10 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "single_message",
     why: "fetchOne asks for one sequence under the read deadline and the answer must carry that sequence and a valid UID",
   },
+  "sessionAnswers|fetchOne": {
+    how: "single_message",
+    why: "fetchOne asks for the last message's Message-ID header under the read deadline, once, before a twice-refused letter is written off",
+  },
   "lastUid|fetchOne": {
     how: "single_message",
     why: "fetchOne asks for the last message's UID under the read deadline when a folder states no UIDNEXT; the answer must carry a valid UID",
