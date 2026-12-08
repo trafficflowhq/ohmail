@@ -10,7 +10,7 @@ import { profileRuleByOhmail, readProfileApplied, subjectHeadingOf } from "@traf
 import {
   accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind, readScreenerAdvice,
   invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql, senderIsDecidedSql,
-  messages, folderState, messageStates, threads, routingDecisions, approvals, rules, drafts,
+  messages, folderState, messageBodies, messageStates, threads, routingDecisions, approvals, rules, drafts,
   tags, messageTags, messageInvitations, invitationFieldOf, changeLog, outboundSends,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, SCREENER_LEARNED_SUGGESTION_STATUS, isScreenerActRefusal, rulesTheActWrote, pendingRefileFrom, refileOwed,
 } from "@trafficflow/db";
@@ -338,6 +338,7 @@ export function messageRowToDTO(
   invitation?: MessageDTO["invitation"],
   /** When a move last filed the letter into the Ohbox; undefined ⇒ the key is ABSENT (nothing moved it there). */
   filedInAt?: string,
+  loadedRemoteContent?: boolean,
 ): MessageDTO {
   const loc = (m.nativeLocator as { folder?: string } | null) ?? null;
   const folder = (fs?.desiredFolder ?? loc?.folder ?? "INBOX") as Folder;
@@ -407,7 +408,7 @@ export function messageRowToDTO(
     // not fetch assignments) and "no assignments" both flatten to `[]` here, because the wire
     // contract has no third state and a missing array would crash `tagsOfMessage`.
     labels: labels ? [...labels] : [],
-    remoteContent: "none",
+    remoteContent: loadedRemoteContent ? "loaded" : "none",
     updatedAt: m.updatedAt.toISOString(),
     // On the row, so every projection carries it; a word from the other vocabulary reads `null`.
     authVerdict: asAuthVerdict(m.authVerdict),
@@ -552,6 +553,8 @@ async function materializeRows(
     inv: prefixed(messageInvitations, "inv"),
     previousInvitation: previousInvitation.as("inv_previous"),
     tagId: sql<string | null>`${messageTags.tagId}`.as("mt_tag_id"),
+    loadedRemoteContent: sql`${messageBodies.loadedRemoteContent}`
+      .mapWith(messageBodies.loadedRemoteContent).as("mb_loaded_remote_content"),
     awaySentAt: sql`${awayReplies.sentAt}`.mapWith(awayReplies.sentAt).as("ar_sent_at"),
     /* When a move last filed the letter into the Ohbox: the move-to-INBOX change rows, which the retention pass
        never compacts, read through their partial index (`change_log_move_to_inbox_idx`). Repeat placements do not count. */
@@ -579,6 +582,7 @@ async function materializeRows(
     m: typeof messages.$inferSelect; fs: typeof folderState.$inferSelect;
     st: typeof messageStates.$inferSelect; inv: typeof messageInvitations.$inferSelect; tagId: string | null;
     previousInvitation: PreviousInvitation | string | null;
+    loadedRemoteContent: boolean | null;
     sentBcc: EmailAddress[] | null;
     awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
@@ -589,6 +593,7 @@ async function materializeRows(
     .leftJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)))
     .leftJoin(folderState, eq(folderState.messageId, messages.id))
     .leftJoin(messageStates, eq(messageStates.messageId, messages.id))
+    .leftJoin(messageBodies, and(eq(messageBodies.messageId, messages.id), eq(messageBodies.accountId, accountId)))
     // The invitation the letter carries (mail 0204): its key is `(account_id, message_id)`, one row at most.
     .leftJoin(messageInvitations, and(eq(messageInvitations.messageId, messages.id), eq(messageInvitations.accountId, accountId)))
     .leftJoin(messageTags, and(eq(messageTags.messageId, messages.id), eq(messageTags.accountId, accountId)))
@@ -641,6 +646,7 @@ async function materializeRows(
       isYes(r.listAddress),
       invitation,
       iso(r.filedInAt) ?? undefined,
+      isYes(r.loadedRemoteContent),
     );
     out.push({
       dto: r.sentBcc?.length ? { ...dto, sentBcc: r.sentBcc } : dto,

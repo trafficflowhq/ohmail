@@ -624,6 +624,7 @@
     "@tiptap/starter-kit": "3.31.3"
   },
   "devDependencies": {
-    "@ohmail/testing": "*"
+    "@ohmail/testing": "*",
+    "pdfjs-dist": "6.2.108"
   }
 }

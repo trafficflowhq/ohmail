@@ -4830,6 +4830,7 @@
     "imagesCaption": "Images blocked",
     "sheetCaption": "Stylesheet blocked",
     "show": "Show images",
+    "retryImages": "Retry images.",
     "frameTitle": "Message content",
     "unsupported": "You are reading this message's plain text.",
     "sheetOne": "A remote stylesheet was blocked, so this message may look plain.",

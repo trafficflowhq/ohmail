@@ -12,7 +12,7 @@
  * flight. Pictures on the first screen start before the rest of the frame's batch. A CSS url is fetched by
  * a probe `<img>` of the frame's own document, so the live style swapped in once its urls have
  * ended finds them already loaded there and asks for none of them again. A url whose probe did not
- * load (a refusal carries no cache lifetime) is swapped in as `none`, never asked a second time.
+ * load is swapped in as `none` until the reader retries it.
  *
  * A picture's end is read off `complete` on a timer rather than from its events: a sandboxed
  * frame without scripts calls no listener in WebKit. A picture whose frame went away (its
@@ -27,6 +27,8 @@ export const DEFERRED_STYLE_ATTR = "data-ohmail-style";
 export const DEFERRED_SHEET_ATTR = "data-ohmail-sheet";
 /** The proxied urls a parked style or sheet waits for, a JSON array. */
 export const DEFERRED_URLS_ATTR = "data-ohmail-css-src";
+/** Proxied CSS beacons, which cannot be retried. */
+const DEFERRED_CSS_PIXELS_ATTR = "data-ohmail-css-pixels";
 /** A parked picture's temporary size: flat for an unknown height, or the declared ratio. */
 export const PARK_FLAT_ATTR = "data-ohmail-parkflat";
 /** Pictures in flight at once, per tab: what a browser allows one host over HTTP/1.1. */
@@ -37,23 +39,41 @@ const SLOT_MAX_MS = 15_000;
 
 export interface ProxiedImageQueue {
   /** Start the parked pictures of a frame's document that has just loaded. */
-  admit(doc: Document | null | undefined): void;
+  admit(doc: Document | null | undefined, reportFailure?: (failed: boolean) => void): void;
+  retry(doc: Document): void;
   /** How many pictures are being fetched now. */
   inFlight(): number;
 }
 
 /** One fetch: `start` begins it and gives the image whose `complete` ends it; `settle` runs at its end. */
-interface Task { owner: Element; start(): HTMLImageElement | null; settle(img: HTMLImageElement): void }
+interface Task {
+  owner: Element;
+  start(): HTMLImageElement | null;
+  settle(failed: boolean): void;
+  retryable?: boolean;
+}
 
 const live = (el: Element): boolean => el.isConnected && el.ownerDocument.defaultView !== null;
 
-function urlsOf(el: Element): string[] {
+function urlsOf(el: Element, attr: string): Set<string> {
   try {
-    const urls: unknown = JSON.parse(el.getAttribute(DEFERRED_URLS_ATTR) ?? "[]");
-    return Array.isArray(urls) ? [...new Set(urls.filter((u): u is string => typeof u === "string" && u !== ""))] : [];
+    const urls: unknown = JSON.parse(el.getAttribute(attr) ?? "[]");
+    return new Set(Array.isArray(urls) ? urls.filter((u): u is string => typeof u === "string" && u !== "") : []);
   } catch {
-    return [];
+    return new Set();
   }
+}
+
+/** Park the proxied CSS urls and identify beacons that cannot be retried. */
+export function deferCss(el: Element, images: ReadonlyMap<string, boolean>): void {
+  const urls = urlsOf(el, DEFERRED_URLS_ATTR);
+  const pixels = urlsOf(el, DEFERRED_CSS_PIXELS_ATTR);
+  for (const [url, pixel] of images) {
+    urls.add(url);
+    if (pixel) pixels.add(url);
+  }
+  el.setAttribute(DEFERRED_URLS_ATTR, JSON.stringify([...urls]));
+  if (pixels.size > 0) el.setAttribute(DEFERRED_CSS_PIXELS_ATTR, JSON.stringify([...pixels]));
 }
 
 /** Each `failed` url out of a live css text, as the sanitizer wrote it (`url("…")`), as `none`. */
@@ -65,14 +85,37 @@ function without(css: string, failed: ReadonlySet<string>): string {
   return css;
 }
 
-function swapIn(el: Element, failed: ReadonlySet<string> = new Set()): void {
+function cssTasks(el: Element): Task[] {
   const style = el.getAttribute(DEFERRED_STYLE_ATTR);
-  if (style !== null) el.setAttribute("style", without(style, failed));
   const sheet = el.getAttribute(DEFERRED_SHEET_ATTR);
-  if (sheet !== null) el.textContent = without(sheet, failed);
-  el.removeAttribute(DEFERRED_STYLE_ATTR);
-  el.removeAttribute(DEFERRED_SHEET_ATTR);
-  el.removeAttribute(DEFERRED_URLS_ATTR);
+  const urls = urlsOf(el, DEFERRED_URLS_ATTR);
+  const pixels = urlsOf(el, DEFERRED_CSS_PIXELS_ATTR);
+  const pending = new Set(urls);
+  const unavailable = new Set<string>();
+  const apply = (): void => {
+    if (style !== null) el.setAttribute("style", without(style, unavailable));
+    if (sheet !== null) el.textContent = without(sheet, unavailable);
+    el.removeAttribute(DEFERRED_STYLE_ATTR);
+    el.removeAttribute(DEFERRED_SHEET_ATTR);
+    el.removeAttribute(DEFERRED_URLS_ATTR);
+    el.removeAttribute(DEFERRED_CSS_PIXELS_ATTR);
+  };
+  if (pending.size === 0) apply();
+  return [...urls].map((url) => ({
+    owner: el,
+    start: () => {
+      const probe = el.ownerDocument.createElement("img");
+      probe.src = url;
+      return probe;
+    },
+    settle: (failed) => {
+      const first = pending.delete(url);
+      if (failed) unavailable.add(url);
+      const recovered = !failed && unavailable.delete(url);
+      if (pending.size === 0 && (first || recovered)) apply();
+    },
+    retryable: !pixels.has(url),
+  }));
 }
 
 function tasksOf(doc: Document): Task[] {
@@ -89,32 +132,15 @@ function tasksOf(doc: Document): Task[] {
         owner: el,
         start: () => {
           el.removeAttribute(DEFERRED_SRC_ATTR);
+          el.removeAttribute("src");
           el.setAttribute("src", src);
           return el as HTMLImageElement;
         },
         settle: () => el.removeAttribute(PARK_FLAT_ATTR),
+        retryable: !el.hasAttribute("data-ohmail-pixel"),
       });
     }
-    if (!el.hasAttribute(DEFERRED_URLS_ATTR)) continue;
-    const urls = urlsOf(el);
-    if (urls.length === 0) swapIn(el);
-    let left = urls.length;
-    const failed = new Set<string>();
-    for (const url of urls) {
-      tasks.push({
-        owner: el,
-        start: () => {
-          const probe = el.ownerDocument.createElement("img");
-          probe.src = url;
-          return probe;
-        },
-        settle: (probe) => {
-          left -= 1;
-          if (!probe.complete || probe.naturalWidth === 0) failed.add(url);
-          if (left === 0) swapIn(el, failed);
-        },
-      });
-    }
+    if (el.hasAttribute(DEFERRED_URLS_ATTR)) tasks.push(...cssTasks(el));
   }
   return [...first, ...rest];
 }
@@ -124,6 +150,8 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   const waiting: Task[][] = [];
   const flying = new Map<HTMLImageElement, { task: Task; at: number }>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const failures = new WeakMap<Document, Task[]>();
+  const reports = new WeakMap<Document, (failed: boolean) => void>();
 
   const pump = (): void => {
     const now = Date.now();
@@ -131,7 +159,16 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
       const gone = !live(task.owner);
       if (img.complete || gone || now - at > SLOT_MAX_MS) {
         flying.delete(img);
-        if (!gone) task.settle(img);
+        if (gone) continue;
+        const failedLoad = !img.complete || img.naturalWidth === 0;
+        task.settle(failedLoad);
+        if (task.retryable && failedLoad) {
+          const doc = task.owner.ownerDocument;
+          const failed = failures.get(doc);
+          if (failed) failed.push(task);
+          else failures.set(doc, [task]);
+          reports.get(doc)?.(true);
+        }
       }
     }
     while (flying.size < max && waiting.length > 0) {
@@ -151,9 +188,18 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   };
 
   return {
-    admit(doc) {
+    admit(doc, reportFailure) {
+      if (doc && reportFailure) reports.set(doc, reportFailure);
       const parked = doc ? tasksOf(doc) : [];
       if (parked.length > 0) waiting.unshift(parked);
+      pump();
+    },
+    retry(doc) {
+      const failed = failures.get(doc);
+      if (!failed) return;
+      failures.delete(doc);
+      reports.get(doc)?.(false);
+      waiting.unshift(failed);
       pump();
     },
     inFlight: () => flying.size,

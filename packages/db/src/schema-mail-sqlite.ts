@@ -1095,6 +1095,8 @@ export const messageBodies = sqliteTable("message_bodies", {
   // the reader's own mail. DB-generated; the app never writes it. ──
   /** The message's account (mail 0201): `folder_state.account_id`'s pair. Nullable here: NOT NULL is a table rebuild on this store. */
   accountId: text("account_id"),
+  /** Whether the account’s consent has been published to its cached mirrors. */
+  remoteContentPublished: integer("remote_content_published", { mode: "boolean" }).notNull().default(false),
 }, (t) => ({
   uqMessage: unique().on(t.messageId),
   /**

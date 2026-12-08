@@ -16,7 +16,7 @@ export interface PictureSeam {
   /** A tracking pixel may ride the proxy with the pictures. */
   readonly loadPixels: boolean;
   readonly resolvedFor: (messageId: string) => ReadonlyMap<string, string>;
-  readonly needRemote: (messageId: string, urls: string[]) => void;
+  readonly needRemote?: (messageId: string, urls: string[]) => void;
 }
 
 /** The embedded pictures' half of the file door. */
@@ -93,13 +93,14 @@ export function letterPictures(
     return { remoteLoaded: false, imageProxy: null, loadTrackingPixels: false, ...cid };
   }
   const auto = presented && autoLoadsImages(pictures, letter);
+  const fetchRemote = pictures.needRemote;
   return {
     remoteLoaded: loadedRemoteContent || auto || pictures.consented(id),
     imageProxy: pictures.proxyFor(id),
     ...(auto ? {} : { onLoadRemote: () => pictures.consent(id) }),
     loadTrackingPixels: pictures.loadPixels,
     resolvedRemoteImages: pictures.resolvedFor(id),
-    onRemoteImages: (urls: string[]) => pictures.needRemote(id, urls),
+    ...(fetchRemote ? { onRemoteImages: (urls: string[]) => fetchRemote(id, urls) } : {}),
     ...cid,
   };
 }

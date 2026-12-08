@@ -209,6 +209,7 @@
     "imagesCaption": "Bilder blockiert",
     "sheetCaption": "Stylesheet blockiert",
     "show": "Bilder anzeigen",
+    "retryImages": "Versuche erneut, die Bilder zu laden.",
     "frameTitle": "Nachrichteninhalt",
     "unsupported": "Du liest den Klartext dieser Nachricht.",
     "sheetOne": "Ein externes Stylesheet wurde blockiert, diese Nachricht kann also schlicht aussehen.",

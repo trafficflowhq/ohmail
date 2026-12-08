@@ -1569,6 +1569,13 @@
       "when": 1796718776879,
       "tag": "0243_rule_admitted_thread",
       "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1796718776880,
+      "tag": "0244_remote_content_published",
+      "breakpoints": true
     }
   ]
 }
