@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   accountPass,
   assertAccountOrganizes,
@@ -156,7 +156,7 @@ export async function screenerThreadAdmissionPass(
           sql`not exists (select 1 from ${rulesTbl} tr where tr.account_id = ${accountId} and tr.kind = 'sender'
             and ${ruleMatchKeySql(sql`tr.match`)} = ${sender})`,
         ),
-        sql`exists (${admittedInThread})`,
+        exists(admittedInThread),
       ),
     )!,
     page,
