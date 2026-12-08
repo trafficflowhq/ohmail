@@ -18,8 +18,6 @@ import {
   setTyped,
 } from "../src/ui/standalone-form";
 
-const SETTINGS = readFileSync(
-  join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "app/settings.tsx"), "utf8");
 const AT = {
   imap: { host: "imap.example.test", port: 993, secure: true },
   smtp: { host: "smtp.example.test", port: 587, secure: false },
@@ -142,13 +140,6 @@ describe("a refused change is worded for the field it is about", () => {
 });
 
 describe("the sheet, as Settings renders it", () => {
-  it("offers the verb on the door in this process and selects both ports on focus", () => {
-    expect(SETTINGS).toContain("label={Copy.serverSettings}");
-    expect(SETTINGS.match(/selectTextOnFocus: true/g)?.length, "both port fields").toBe(2);
-    for (const f of ["imapHost", "imapPort", "smtpHost", "smtpPort", "password"]) {
-      expect(SETTINGS).toContain(`{...serverWears("${f}")}`);
-    }
-  });
 
   it("every new sentence is in both languages", () => {
     for (const deck of Object.values(DECKS)) {

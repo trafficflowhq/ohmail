@@ -129,7 +129,8 @@ describe("apps/mobile reads every synthetic event in the handler that received i
 
   it("the census read the tree — a zero finding is a reading, not an empty walk", () => {
     expect(sources.length).toBeGreaterThan(100);
-    expect(all.length).toBeGreaterThanOrEqual(20);
+    /* The phone's own native files are few since the shared views took the mail: the floor is what they hold. */
+    expect(all.length).toBeGreaterThanOrEqual(12);
   });
 
   it("every read is classified — an unclassified one is named, never skipped", () => {

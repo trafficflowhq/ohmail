@@ -47,7 +47,11 @@ export type SaveRefusal = "no-downloads-folder" | "not-saved";
  */
 export interface FileShell {
   save: (attachmentId: string, filename: string) => Promise<true | false | SaveRefusal>;
-  stage: (attachmentId: string, mimeType: string) => Promise<StagedPreview>;
+  /**
+   * Absent where the window looks at a file from the bytes it holds, as a browser does, and only saving goes through
+   * the shell (the phone's: its page previews what it fetched, and the system's own picker saves).
+   */
+  stage?: (attachmentId: string, mimeType: string) => Promise<StagedPreview>;
 }
 
 export type { AttachmentsChrome, DoorAttachmentsView };
@@ -141,12 +145,13 @@ export function ensurePreview(
   opts: { retry?: boolean } = {},
 ): Promise<void> {
   const retry = opts.retry ? { retry: true } : {};
-  if (shell === "none") return engine.openAttachment(messageId, attachmentId, retry);
+  const stage = shell === "none" ? undefined : shell.stage;
+  if (stage === undefined) return engine.openAttachment(messageId, attachmentId, retry);
   const held = engine.attachmentsOf(messageId, { includeInlineParts: true });
   const item = held.state === "ready" ? held.items.find((i) => i.id === attachmentId) : undefined;
   if (!item) return Promise.resolve();
   if (fileLookOf(item.mimeType) === "pdf") return engine.openAttachment(messageId, attachmentId, retry);
-  return engine.stageAttachment(messageId, attachmentId, () => shell.stage(attachmentId, item.mimeType), retry);
+  return engine.stageAttachment(messageId, attachmentId, () => stage(attachmentId, item.mimeType), retry);
 }
 
 /**

@@ -1,11 +1,10 @@
 /**
  * WHERE THIS PHONE LAST FOUND EACH PAIRED ACCOUNT — `open` or `closed`, written on every fresh
- * access answer and every wall the sink raises. It decides one thing: whether the tabs may paint
- * the mirror at once (`open`) or must ask first (`ui/first-paint.ts`). It never lifts a wall.
+ * access answer and every wall the sink raises. The shell checks it before mounting the WebView:
+ * a recorded refusal stays up until the service answers with a fresh open verdict.
  *
- * Keyed by the PAIRING's own id, which names no server and no account: this keystore row outlives
- * a forget, and on iOS a reinstall, so it may say nothing about either. One row for all pairings,
- * bounded, written only when a verdict changes.
+ * Keyed by the pairing's opaque id. Removing a profile removes its verdict. Only open verdicts
+ * are evicted while their pairings remain.
  */
 import type { SecureKV } from "./servers";
 
@@ -13,8 +12,7 @@ export const ACCESS_VERDICT_KEY = "ohmail.access";
 
 export type StoredVerdict = "open" | "closed";
 
-/** Pairings a phone keeps a verdict for; past this the oldest entry goes. */
-export const VERDICTS_KEPT = 16;
+const OPEN_VERDICTS_KEPT = 16;
 
 let held = new Map<string, StoredVerdict>();
 let kv: SecureKV | null = null;
@@ -71,14 +69,34 @@ export function recordVerdict(pairing: string, verdict: StoredVerdict): void {
   if (held.get(pairing) === verdict) return;
   held.delete(pairing);
   held.set(pairing, verdict);
-  while (held.size > VERDICTS_KEPT) held.delete(held.keys().next().value as string);
+  if (verdict === "open" && held.size > OPEN_VERDICTS_KEPT) {
+    const open = Array.from(held).filter(([, v]) => v === "open");
+    for (const [id] of open.slice(0, Math.max(0, open.length - OPEN_VERDICTS_KEPT))) held.delete(id);
+  }
   const store = kv;
   if (store === null) return;
-  // After the read, and one at a time: the row is written whole, so order is the whole contract.
-  writes = writes
-    .then(() => verdictsSettled())
-    .then(() => store.set(ACCESS_VERDICT_KEY, JSON.stringify(Object.fromEntries(held))))
-    .catch(() => undefined);
+  void writeVerdicts(() => store.set(ACCESS_VERDICT_KEY, JSON.stringify(Object.fromEntries(held))));
+}
+
+/** The row is written whole, so every edit waits for the preceding one. */
+function writeVerdicts<T>(write: () => Promise<T>): Promise<T> {
+  const pending = writes.then(verdictsSettled).then(write);
+  writes = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
+/** Remove just this pairing's verdict, including when the cache has yet to load. */
+export function forgetStoredVerdict(pairing: string, store: SecureKV): Promise<boolean> {
+  return writeVerdicts(async () => {
+    const remaining = new Map(decode(await store.get(ACCESS_VERDICT_KEY)));
+    if (remaining.delete(pairing)) {
+      await store.set(ACCESS_VERDICT_KEY, JSON.stringify(Object.fromEntries(remaining)));
+      if (decode(await store.get(ACCESS_VERDICT_KEY)).some(([id]) => id === pairing)) return false;
+    }
+    await verdictsSettled();
+    held.delete(pairing);
+    return true;
+  });
 }
 
 /** Tests only: forget every verdict and the binding. */

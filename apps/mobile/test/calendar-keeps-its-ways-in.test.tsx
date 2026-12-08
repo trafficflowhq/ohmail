@@ -49,7 +49,6 @@ vi.mock("expo-crypto", () => ({
 vi.mock("expo-sqlite", () => ({ defaultDatabaseDirectory: "/data" }));
 vi.mock("../src/state/servers-native", () => ({ nativeServerProfiles: () => null, nativeFamilyDigest: async () => "", secureKV: () => null }));
 vi.mock("../src/engine/native", () => ({ nativeEngineDeps: () => null }));
-vi.mock("../src/state/access-verdict-native", () => ({}));
 /* The gate reads the connection it is handed; the surface is the real module's, for this app. */
 vi.mock("../src/net/connection", async (original) => ({
   ...((await original()) as object),
@@ -62,10 +61,6 @@ vi.mock("../src/ui/base", () => ({
   Screen: () => null,
 }));
 vi.mock("../src/ui/Skeleton", () => ({ BootShell: () => (scene.drawn.push("the connect's own screen"), null) }));
-vi.mock("../src/ui/AccountWall", () => ({ AccountWall: () => null }));
-vi.mock("../src/ui/UpdateCard", () => ({ UpdateCard: () => null }));
-vi.mock("../src/ui/LifecycleStrip", () => ({ LifecycleStrip: () => null }));
-vi.mock("../src/ui/StorageNotice", () => ({ StorageNotice: () => null }));
 vi.mock("../src/ui/Icon", () => ({ Wordmark: () => null }));
 vi.mock("../src/ui/posture", () => ({ usePosture: () => ({ hasFold: false, fold: null }) }));
 vi.mock("../src/ui/posture/posture-native", () => ({ nativePosture: () => null }));
@@ -83,6 +78,7 @@ vi.mock("../src/engine/diagnostics-native", () => ({
   shareDiagnosticFile: vi.fn(),
 }));
 vi.mock("../src/engine/backup-exclusion-native", () => ({ nativeBackupExclusion: () => null }));
+vi.mock("../src/shell/file-save-native", () => ({ nativeFileSave: () => null, nativeFileShow: () => null }));
 vi.mock("../src/switch/switch-native", () => ({ switchNative: () => null }));
 vi.mock("../src/shell/bridge-host", () => ({
   BridgeHost: class {
@@ -95,8 +91,7 @@ vi.mock("../src/shell/bridge-host", () => ({
   },
 }));
 
-import { Gated } from "../src/ui/Gated";
-import { MAIL_SURFACE, type ConnectionState } from "../src/net/connection";
+import type { ConnectionState } from "../src/net/connection";
 import type { ShellSession } from "../src/net/pairing";
 import { refuse } from "../src/refusal";
 import { takeDoorAsk } from "../src/shell/door-at";
@@ -114,25 +109,6 @@ afterEach(() => {
 });
 
 describe("the calendar app on the door's pages", () => {
-  it("is the shell, and its gate sends it to the door for the welcome, its list of servers and a connect in flight", () => {
-    expect(MAIL_SURFACE, "the calendar app carries no screens").toBe("shell");
-    const reached = (state: ConnectionState, paired: number): string | undefined => {
-      scene.conn = { state, profiles: Array.from({ length: paired }, (_, i) => ({ id: `row-${i}` })) };
-      scene.drawn.splice(0);
-      const view = mount(h(Gated, { children: null }));
-      view.unmount();
-      return scene.drawn.at(-1);
-    };
-    expect({
-      nothingPaired: reached({ k: "idle" }, 0),
-      paired: reached({ k: "idle" }, 1),
-      refused: reached({ k: "refused", reason: refuse("pairEnded") }, 1),
-      connecting: reached({ k: "connecting", origin: "https://mail.example.test" }, 1),
-      upgrading: reached({ k: "connecting", origin: "https://mail.example.test", migrating: { applied: 3, pending: 12, fresh: false, since: 1 } } as ConnectionState, 1),
-    }).toEqual({
-      nothingPaired: "/door", paired: "/door", refused: "/door", connecting: "/door", upgrading: "the connect's own screen",
-    });
-  });
 
   it("its shell page's two acts that open the list of servers push the door, and ask it to open at the list", async () => {
     const session = {

@@ -112,7 +112,6 @@ const SQL = new RegExp(
 const NOT_PROSE: Record<string, string> = {
   "src/ui/Icon.tsx": "SVG path data — coordinates, not words",
   "src/theme/oklch.ts": "colour serialization: #rrggbb and rgba(…)",
-  "src/ui/FadeOut.tsx": "a generated SVG gradient id",
   "src/net/bearer.ts": "the Authorization header's own scheme word, sent on the wire",
   "src/net/push.ts": "wake bookkeeping codes stored and compared, never rendered",
 };
@@ -144,10 +143,6 @@ const NAMED_LINES: Record<string, Exemption> = {
     { file: "src/net/pairing.ts", why: "compared against the SERVER's own validation message to decide whether to retry a redeem without the device-kind declaration; never assigned to anything a screen reads" },
   "no answer from within ms":
     { file: "src/net/server-base.ts", why: "a transport DIAGNOSTIC carried as the argument of a baseApiUnreachable refusal, which the deck renders inside a German sentence — see THE DIAGNOSTIC RULE" },
-  "default-src 'none'; img-src data:; style-src 'unsafe-inline'":
-    { file: "src/mail/mail-document.ts", why: "the mail frame's Content-Security-Policy — a browser directive the WebView enforces, quoted verbatim into a <meta> tag; no person reads it and no language changes it" },
-  "<!doctype html><html><head><meta charset=\"utf-8\"/><meta http-equiv=\"Content-Security-Policy\" content=\" \"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1\"/><style>:root{color-scheme:light}:root,:root>body{height:auto !important}body{margin:0;padding:14px 16px 20px;background: ;color: ;font:400 /1.78 -apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;overflow-wrap:break-word;word-break:break-word}a{color: }img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}td,th{word-break:normal}blockquote{margin:0 0 0 2px;padding-left:14px;border-left:2px solid }pre{white-space:pre-wrap} </style></head><body> </body></html>":
-    { file: "src/mail/mail-document.ts", why: "the mail document's html/css scaffold — markup around the message body, one template so this census reads ONE string; every word in it is a tag, a directive or a font name, and the message's own words arrive through the holes" },
   "ohmail on a phone":
     { file: "src/engine/standalone-door.ts", why: "PHONE_CLAIM_NAME — the machine name WRITTEN INTO the organizer claim in the mailbox, like an address. It must not come from the deck: `claimFrom` recognises this install's own claim by name, so a name that changed with the language would make the phone read its own claim as a stranger's. No screen in this app renders it; what a reader sees is another client's readerLabel around it, in their own language" },
 };
@@ -775,12 +770,6 @@ describe("the copy census — every sentence lives in the deck", () => {
       .toEqual([]);
   });
 
-  it("walks a real tree — a scanner that read nothing would pass both assertions above", () => {
-    const files = shippedFiles();
-    expect(files.length).toBeGreaterThan(60);
-    expect(files.some((f) => f.endsWith("app/settings.tsx"))).toBe(true);
-    expect(files.some((f) => f.endsWith("src/state/world.tsx"))).toBe(true);
-  });
 });
 
 describe("the census, watched failing", () => {

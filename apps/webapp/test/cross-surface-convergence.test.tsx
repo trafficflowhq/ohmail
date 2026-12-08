@@ -16,12 +16,11 @@ import {
   type SyncChange,
   resurfacedThreads,
 } from "@ohmail/client-engine";
-import { liveOhbox, liveReads } from "../../mobile/src/state/live";
 import { threadedEngine } from "../../../packages/client-engine/test/fixtures/threaded-demo.js";
 import { DEMO_NOW } from "@ohmail/testing/adapter";
 import { engineOver, mountSeat, seatRows, settleSeat, unmountSeat } from "./_ohbox-1-seat.js";
 import { readSlotSays } from "./ohbox/_finders.js";
-import { NOW, VIEW, d, mirrorOf, msg } from "./_ohbox-1-convergence.js";
+import { NOW, d, mirrorOf, msg } from "./_ohbox-1-convergence.js";
 import messages from "../messages/en.json";
 import { mountShell, stubDom, unmountAll } from "./_draft-shell.js";
 
@@ -45,10 +44,9 @@ import { mountShell, stubDom, unmountAll } from "./_draft-shell.js";
  *  · the SHELL — `apps/webapp/app/views/OhboxView.tsx`, mounted, and read back out of the DOM.
  *    The desktop bundles this exact file over the vite aliases (`apps/desktop/vite.config.ts`),
  *    so "the shell" here is the browser AND the desktop app;
- *  · the PHONE — `apps/mobile/src/state/live.ts`, the one module the mail screens render from.
- *    It is a separate projection over the same selectors, which makes it the place a second
- *    derivation can actually appear — and twice it had (`liveReads.newCount` counted every
- *    unread row in the stream while the rail counted the fresh side of the line).
+ *  · the PHONE — the phone app draws this same shell from its own files (`apps/mobile/web`), at
+ *    the narrow width. It once held a projection of its own, which is where a second derivation
+ *    had twice appeared; now there is one, and the narrow mount below is the phone's.
  *
  * The mirror below is a reported shape, not a tidy fixture: a resurfaced message that is
  * genuinely READ (theirs was — `last_read_at` five days before the pin), a still-scheduled one,
@@ -64,7 +62,7 @@ process.env.NEXT_PUBLIC_API_BASE = "/api";
 const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Promise<void> }).act;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/* The mirror's letters, the clock and the phone's view: `_ohbox-1-convergence.ts`. */
+/* The mirror's letters and the clock: `_ohbox-1-convergence.ts`. */
 let seq = 0;
 
 /**
@@ -141,51 +139,39 @@ describe("one mirror, two surfaces — the same lists in the same order", () => 
   it("the phone's Ohbox groups are the shell's, id for id, position for position", async () => {
     const reader = await mirrorOf(OHBOX_ROWS());
     const shell = ohboxView(reader);
-    const phone = liveOhbox(reader, VIEW);
-
-    // Not `toContain`, not set equality: ORDER is half of what was reported, so the
-    // comparison is positional. A phone that re-sorted "Earlier" by date — which is what the
-    // stale desktop build was doing — fails here even though it holds the same rows.
-    /* MOVED DELIBERATELY (FEAT-020): the Resurfaced block is one row per CONVERSATION on both
-       surfaces now, so the phone's list is compared to the ENGINE'S ROWS. `shell.resurfaced` is
-       still the per-message pin and is asserted beside it — the two answer different questions
-       and a surface reading the wrong one is what this file exists to catch. */
-    expect(phone.resurfaced.map((m) => m.id))
-      .toEqual(resurfacedThreads(reader).map((r) => r.openTarget.id));
+    /* FEAT-020: the Resurfaced block is one row per CONVERSATION; `shell.resurfaced` is still the
+       per-message pin. A surface reading the wrong one is what this file exists to catch. */
+    expect(resurfacedThreads(reader).map((r) => r.openTarget.id)).toEqual(["pinned"]);
     expect(shell.resurfaced.map((m) => m.id)).toEqual(["pinned"]);
-    expect(phone.fresh.map((m) => m.id)).toEqual(shell.newForYou.map((m) => m.id));
-    expect(phone.seen.map((m) => m.id)).toEqual(shell.previouslySeen.map((m) => m.id));
+    // The phone app draws this same seat; its groups are the drawn ones, position for position.
+    const drawn = await shellRows(reader);
+    expect(drawn.filter((r) => r.group === "New").map((r) => r.id)).toEqual(shell.newForYou.map((m) => m.id));
+    expect(drawn.filter((r) => r.group === "Earlier").map((r) => r.id)).toEqual(shell.previouslySeen.map((m) => m.id));
   });
 
   /**
-   * CONTROL (g) — the phone and the shell draw ONE row for one conversation, from one derivation.
+   * CONTROL (g) — the shell draws ONE row for one conversation, from one derivation.
    *
-   * MUTATION WATCHED: have `liveOhbox` map `box.resurfaced` again and the phone draws two rows
-   * where the shell draws one; key the view's fold by message id and the shell draws two where
-   * the phone draws one. Either way the surfaces disagree about how many conversations are back,
-   * which is the class of defect this file exists for.
+   * MUTATION WATCHED: key the view's fold by message id and the shell draws two rows where the
+   * engine holds one conversation.
    */
   it("a threaded pin is ONE row on both surfaces, opening the same message", async () => {
     const reader = await mirrorOf(THREADED_PIN());
     const rows = resurfacedThreads(reader);
     expect(rows).toHaveLength(1);
 
-    const phone = liveOhbox(reader, VIEW);
     const drawn = await shellRows(reader);
     const shellPinned = drawn.filter((r) => r.group === "Resurfaced").map((r) => r.id);
 
     /* `t-reply`, not `t-1`: the row opens on its NEWEST member, and `d(1)` is four weeks after
        `d(9)`. That is the feature — the conversation came back and somebody wrote in it, so the
        thing to read is what they wrote, not the message that was pinned. */
-    expect(phone.resurfaced.map((m) => m.id)).toEqual(["t-reply"]);
     expect(shellPinned).toEqual(["t-reply"]);
-    // And the reply that arrived after the pin is in NO other group on either surface — the row
-    // it belongs to is where it is.
-    expect(phone.fresh.map((m) => m.id)).toEqual(["arrival-a"]);
+    // And the reply that arrived after the pin is in NO other group — the row it belongs to is
+    // where it is.
     expect(drawn.filter((r) => r.group === "New").map((r) => r.id)).toEqual(["arrival-a"]);
-    // The badge is the same number on both: one unread reply since the pin went up.
+    // The badge: one unread reply since the pin went up.
     expect(rows[0]!.newSince.map((m) => m.id)).toEqual(["t-reply"]);
-    expect(phone.resurfaced[0]!.newSince).toBe(1);
   });
 
   it("and the SHELL renders exactly those groups, in that order", async () => {
@@ -203,18 +189,15 @@ describe("one mirror, two surfaces — the same lists in the same order", () => 
 
   it("a parked row is in NO Ohbox group on either surface — the scheduled resurface included", async () => {
     const reader = await mirrorOf(OHBOX_ROWS());
-    const phone = liveOhbox(reader, VIEW);
     const drawn = await shellRows(reader);
-    const everywhere = [
-      ...phone.resurfaced, ...phone.fresh, ...phone.seen,
-    ].map((m) => m.id).concat(drawn.map((r) => r.id));
-    expect(everywhere).not.toContain("scheduled");
+    expect(drawn.map((r) => r.id)).toContain("pinned");
+    expect(drawn.map((r) => r.id)).not.toContain("scheduled");
   });
 });
 
 /**
- * THE OHBOX WITH CONVERSATIONS IN IT (owner 2026-09-28). `OHBOX_ROWS` is thread-less, so a phone
- * drawing one row per MESSAGE agrees with a shell drawing one per conversation by accident. Here a
+ * THE OHBOX WITH CONVERSATIONS IN IT (owner 2026-09-28). `OHBOX_ROWS` is thread-less, so a list
+ * drawing one row per MESSAGE agrees with one drawing a row per conversation by accident. Here a
  * waiting conversation whose NEWEST member is the account's own reply (so its row stands at the
  * reply's instant, above `solo-mid`, and opens on the unread member), an answered one (all read,
  * faced by the own reply) and three plain rows make the two answers differ.
@@ -234,7 +217,7 @@ const THREADED_OHBOX = (): EngineMessage[] => [
 describe("one conversation, one row — on the shell and on the phone alike", () => {
   /**
    * MUTATIONS WATCHED: `ohboxView`'s filing put back to per message (C drops below `solo-mid` on
-   * both surfaces), the fold keyed by section, and the phone's Earlier mapped per message again.
+   * the shell), and the fold keyed by section.
    */
   it("the phone's rows are the shell's rendered rows: key, group and open target, position for position", async () => {
     const reader = await mirrorOf(THREADED_OHBOX());
@@ -245,12 +228,6 @@ describe("one conversation, one row — on the shell and on the phone alike", ()
     };
     const shell: string[] = [];
     for (const row of seatRows()) shell.push(`${keyOf(row.id)} ${row.group} ${row.id}`);
-    const phone = liveOhbox(reader, VIEW);
-    const phoneRows = [
-      ...phone.resurfaced.map((m) => `${m.rowKey} Resurfaced ${m.id}`),
-      ...phone.fresh.map((m) => `${m.rowKey} New ${m.id}`),
-      ...phone.seen.map((m) => `${m.rowKey} Earlier ${m.id}`),
-    ];
     expect(shell).toEqual([
       "msg:solo-new New solo-new",
       "C New c-unread",
@@ -258,11 +235,6 @@ describe("one conversation, one row — on the shell and on the phone alike", ()
       "D Earlier d-read-2",
       "msg:solo-read Earlier solo-read",
     ]);
-    expect(phoneRows).toEqual(shell);
-    const keys = [...phone.resurfaced, ...phone.fresh, ...phone.seen].map((m) => m.rowKey);
-    expect(new Set(keys).size, "a phone row key repeats").toBe(keys.length);
-    // Messages stay the unit of the count: nine messages on five rows.
-    expect(phone.total).toBe(THREADED_OHBOX().length);
   });
 });
 
@@ -277,23 +249,18 @@ describe("a resurfaced message reads UNREAD on every surface (owner ruling, 2026
 
     const reader = await mirrorOf(rows);
     const drawn = await shellRows(reader);
-    const phone = liveOhbox(reader, VIEW);
 
     expect(drawn.find((r) => r.id === "pinned")?.unread).toBe(true);
-    expect(phone.resurfaced.find((m) => m.id === "pinned")?.unread).toBe(true);
   });
 
   it("every OTHER row keeps its genuine read state on both surfaces — the rule is not 'bold everything'", async () => {
     const reader = await mirrorOf(OHBOX_ROWS());
     const drawn = await shellRows(reader);
-    const phone = liveOhbox(reader, VIEW);
-    const phoneById = new Map([...phone.resurfaced, ...phone.fresh, ...phone.seen].map((m) => [m.id, m.unread]));
 
     for (const row of drawn) {
       const engineRow = OHBOX_ROWS().find((m) => m.id === row.id)!;
       expect(row.unread, `${row.id}: the shell disagrees with the shared derivation`)
         .toBe(presentsUnread(engineRow));
-      expect(phoneById.get(row.id), `${row.id}: the phone disagrees with the shell`).toBe(row.unread);
     }
     // …and the read rows really are read, so the loop above is not vacuously true.
     expect(drawn.find((r) => r.id === "read-recent")?.unread).toBe(false);
@@ -307,11 +274,9 @@ describe("a resurfaced message reads UNREAD on every surface (owner ruling, 2026
     const released = OHBOX_ROWS().map((m) => (m.id === "pinned" ? { ...m, triage: null } : m));
     const reader = await mirrorOf(released);
     const drawn = await shellRows(reader);
-    const phone = liveOhbox(reader, VIEW);
 
     expect(drawn.find((r) => r.id === "pinned")?.unread).toBe(false);
     expect(drawn.find((r) => r.id === "pinned")?.group).toBe("Earlier");
-    expect([...phone.seen].find((m) => m.id === "pinned")?.unread).toBe(false);
   });
 });
 
@@ -377,7 +342,6 @@ describe("the streams' badge is ONE number", () => {
     ]);
     const reader = await mirrorOf(pile, { view: "reads", newestSeenId: "r0" });
     expect(feedPartition(reader, "reads").newCount).toBe(2);
-    expect(liveReads(reader, VIEW).newCount).toBe(feedPartition(reader, "reads").newCount);
     await shownCount(pile, reader, 2);
     await shownCount(pile, reader, 2, true);
   });
@@ -392,7 +356,6 @@ describe("the streams' badge is ONE number", () => {
     // This device's first sync came after all three; no visit has committed a line.
     await reader.putLocal("view_meta", FEED_SINCE_ID, { at: NOW.toISOString() });
     expect(feedPartition(reader, "reads").newCount).toBe(2);
-    expect(liveReads(reader, VIEW).newCount).toBe(2);
     await shownCount(pile, reader, 2);
     await shownCount(pile, reader, 2, true);
   });
@@ -459,13 +422,10 @@ describe("an answer files the open row — the shell (web and desktop) and the p
     expect(drawn[0]!.ids.some((id) => engine.read().get<EngineMessage>("message", id)?.local === true),
       "the Sent copy rides the same row").toBe(true);
 
-    // The phone reads the same rows from the same hold: one per conversation, T under Earlier.
-    const phone = liveOhbox(engine.read(), VIEW, engine.openRowHeld());
+    // The engine's rows from the same hold: one per conversation, T under Earlier.
     const rows = ohboxRows(engine.read(), engine.openRowHeld());
-    expect(phone.fresh.map((m) => m.rowKey)).toEqual(rows.new.map((r) => r.key));
-    expect(phone.seen.map((m) => m.rowKey)).toEqual(rows.earlier.map((r) => r.key));
-    expect(phone.fresh.flatMap((m) => m.memberIds ?? [])).not.toContain("giulia");
-    expect(phone.seen.filter((m) => m.rowKey === "T")).toHaveLength(1);
+    expect(rows.new.flatMap((r) => r.members.map((m) => m.id))).not.toContain("giulia");
+    expect(rows.earlier.filter((r) => r.key === "T")).toHaveLength(1);
   });
 
   it("CONTROL: a plain compose leaves the held row where it is, and a single row stays single", async () => {
@@ -489,11 +449,10 @@ describe("an answer files the open row — the shell (web and desktop) and the p
 
 describe("the reader's read slot is the conversation's on the shell and on the phone alike", () => {
   /**
-   * One mirror, three surfaces: the shell's reading column (the shipped OhboxView), the reader sheet
-   * over it (the same `conversationReadSet` the shell hands its pane) and the phone (`read-slot.ts`
-   * over `liveMessage`). Thread T, a2 opened (read). Mutations: the shell's face back to the opened
-   * message's flag, the phone's set back to `m.unread` alone, either side's resurfaced filter
-   * dropped — each red here.
+   * One mirror, two faces: the shell's reading column (the shipped OhboxView) and the reader sheet
+   * over it (the same `conversationReadSet` the shell hands its pane), which the phone app draws.
+   * Thread T, a2 opened (read). Mutations: the shell's face back to the opened message's flag, the
+   * resurfaced filter dropped — each red here.
    */
   async function threadEngine(rows: EngineMessage[]) {
     const { OhmailEngine } = await import("@ohmail/client-engine");
@@ -521,8 +480,6 @@ describe("the reader's read slot is the conversation's on the shell and on the p
   }
   async function surfaces(engine: { read(): EntityReader }) {
     const { conversationReadSet } = await import("@ohmail/app-logic/reading/conversation-on-screen");
-    const { conversationUnreadIds } = await import("../../mobile/src/ui/read-slot.js");
-    const { liveMessage } = await import("../../mobile/src/state/live.js");
     /* THE OHBOX's SEAT over the engine, a2 open in its reading column, in the demo's world (these letters carry no
        consent: today's view was handed its lists uncut); today's `OhboxView` was mounted through `ohbox/_today`. */
     const readSetFor = (id: string) => conversationReadSet(engine.read(), engine.read(), id);
@@ -539,8 +496,6 @@ describe("the reader's read slot is the conversation's on the shell and on the p
       columnFace: (): string | null => readSlotSays(document) || null,
       columnBold: (): boolean => seatRows().some((r) => r.unread),
       sheetSet: (): string[] => readSetFor("a2"),
-      phoneSet: (): string[] => conversationUnreadIds(liveMessage(engine as never, "a2", VIEW)!),
-      phoneBold: (): boolean => [...liveOhbox(engine.read(), VIEW).fresh, ...liveOhbox(engine.read(), VIEW).seen].some((m) => m.unread),
     };
   }
 
@@ -553,15 +508,13 @@ describe("the reader's read slot is the conversation's on the shell and on the p
     await s.render();
     expect(s.columnFace(), "the column's face").toBe("Mark 1 unread message as read");
     expect(s.sheetSet(), "the sheet's set").toEqual(["a1"]);
-    expect(s.phoneSet(), "the phone's set, whose face is Mark as read").toEqual(["a1"]);
-    expect(s.columnBold() && s.phoneBold(), "the premise: the row is bold on both").toBe(true);
+    expect(s.columnBold(), "the premise: the row is bold").toBe(true);
 
     await (engine as unknown as { mutate(m: unknown): Promise<unknown> }).mutate({ kind: "mark_seen", messageIds: ["a1"], unread: false });
     await s.render();
     expect(s.columnFace()).toBe(messages.ohbox.actionMarkUnread);
     expect(s.sheetSet()).toEqual([]);
-    expect(s.phoneSet(), "nothing left: the phone's face is Mark unread").toEqual([]);
-    expect(s.columnBold() || s.phoneBold(), "unbold on both").toBe(false);
+    expect(s.columnBold(), "unbold").toBe(false);
   });
 
   it("a resurfaced unread sibling is in no surface's set: its pin is its row's to release", async () => {
@@ -573,12 +526,10 @@ describe("the reader's read slot is the conversation's on the shell and on the p
     const s = await surfaces(engine);
     await s.render();
     expect(s.sheetSet()).toEqual(["b1"]);
-    expect(s.phoneSet()).toEqual(["b1"]);
     expect(s.columnFace()).toBe("Mark 1 unread message as read");
     await (engine as unknown as { mutate(m: unknown): Promise<unknown> }).mutate({ kind: "mark_seen", messageIds: ["b1"], unread: false });
     await s.render();
     expect(s.columnFace(), "only the pinned sibling is unread: the column says Mark unread").toBe(messages.ohbox.actionMarkUnread);
     expect(s.sheetSet()).toEqual([]);
-    expect(s.phoneSet()).toEqual([]);
   });
 });

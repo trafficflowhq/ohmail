@@ -97,6 +97,7 @@ describe("the phone shell's answers, per setting", () => {
   const has: PhoneSupplies = {
     signOut: named("signOut"),
     notifications: named<DeviceNotifications>("notifications"),
+    files: named("files"),
     mailFetch: async (path) => {
       if (path === "/mailboxes?counts=1") {
         return Response.json({ items: [{ id: "mailbox", address: "Fixture mailbox", status: "connected", messageCount: 8 }] });
@@ -188,9 +189,22 @@ describe("the phone shell's answers, per setting", () => {
           read: expect.any(Function), change: expect.any(Function),
           readLearning: expect.any(Function), changeLearning: expect.any(Function),
         },
+        // The windows and acts every engine door serves, over the page's one transport, as the desktop's.
+        organizerNotice: expect.any(Function), gapLetters: expect.any(Function), liveBody: expect.any(Function),
+        olderBody: { body: expect.any(Function) }, folderSummary: expect.any(Function),
+        junk: expect.objectContaining({ list: expect.any(Function), rescue: expect.any(Function) }),
+        trash: { list: expect.any(Function), body: expect.any(Function) },
+        autoFiled: { list: expect.any(Function), putBack: expect.any(Function) },
+        seedReview: { read: expect.any(Function), confirm: expect.any(Function) },
+        // A paired phone's pictures come through its server's proxy; the phone's own engine fetches none.
+        ...(setting === "standalone" ? {} : {
+          images: { fetch: expect.any(Function), record: expect.any(Function) },
+          draftReply: expect.objectContaining({ create: expect.any(Function), read: expect.any(Function) }),
+        }),
       },
       capabilities: {
         ...w.capabilities,
+        ...(setting === "standalone" ? {} : { imagesFrom: setting === "desktopHost" ? "computer" : "service" }),
         ...(calendar === NONE ? {} : { products: "calendar" }),
         ...(hosted ? { pairing: "account", account: "here" } : {}),
       },
@@ -204,7 +218,11 @@ describe("the phone shell's answers, per setting", () => {
         ...Object.fromEntries((hosted ? ["account", "subscription", "storage", "invites", "security"] : [])
           .map((name) => [name, { name, render: expect.any(Function) }])),
       },
-      device: DEVICE,
+      device: {
+        ...DEVICE,
+        openLink: expect.any(Function),
+        saveFile: has.files,
+      },
       signals: SIGNALS,
     });
     const { mailboxes } = host.reads;

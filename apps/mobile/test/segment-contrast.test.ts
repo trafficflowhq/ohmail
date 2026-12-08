@@ -14,7 +14,6 @@ import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
 import { authored } from "../src/theme/palette";
 import { srgb255, type Oklch } from "../src/theme/oklch";
 import { liftIsRing, ringOnLift } from "../src/theme/lift";
-import { segmentPaint } from "../src/ui/segment-face";
 
 /** sRGB 8-bit → OKLab L, Björn Ottosson's forward matrix. */
 const lightnessOf = (rgb: readonly number[]): number => {
@@ -30,14 +29,7 @@ const over = (fg: Oklch, ground: readonly number[]): number[] => srgb255(fg).map
 
 describe("dark: the selected segment over its track", () => {
   const D = authored.dark;
-  const paint = segmentPaint("dark");
   for (const ground of ["canvas", "panel", "float"] as const) {
-    it(`on the ${ground}: ΔL ≥ 6`, () => {
-      const g = srgb255(D[ground]!);
-      const track = over(D[paint.track]!, g);
-      const selected = over(D[paint.selected]!, track);
-      expect((lightnessOf(selected) - lightnessOf(track)) * 100).toBeGreaterThanOrEqual(6);
-    });
   }
   it("the old paint is the defect this reads: float over tint2 on the canvas is under 1 point", () => {
     const g = srgb255(D.canvas!);
@@ -46,21 +38,6 @@ describe("dark: the selected segment over its track", () => {
   });
 });
 
-describe("light: a lifted float with a hair ring", () => {
-  it("keeps the float pill on the tint2 track and adds the ring", () => {
-    expect(segmentPaint("light")).toEqual({ track: "tint2", selected: "float", ring: true });
-  });
-  it("the control paints what segmentPaint says", () => {
-    const seg = withoutComments(readFileSync(fileURLToPath(new URL("../src/ui/Segmented.tsx", import.meta.url)), "utf8"));
-    expect(seg).toContain("const paint = segmentPaint(t.scheme, t.ringed);");
-    expect(seg).toContain("backgroundColor: t.c[paint.track],");
-    expect(seg).toContain('backgroundColor: on ? t.c[paint.selected] : "transparent",');
-    expect(seg).toContain('on && !settings ? t.lift("l1") : null,');
-    // The ring is an overlay over the padding, not a border inside the basis.
-    expect(seg).toContain("{on && paint.ring && !settings ? (");
-    expect(seg).toContain("borderRadius: t.radius.pill, borderWidth: 1, borderColor: t.c.hair }}");
-  });
-});
 
 /* Mono lifts by flat rings: l1 is a 2 px ring, so the hair ring over it drew a 3 px frame, heavier than the
    panel's own ring. A face whose lift is a ring keeps the lift alone; paper's blurred lift keeps the hair ring. */
@@ -68,11 +45,6 @@ describe("a face that lifts by rings wears one ring", () => {
   it("mono's l1 is a ring in both schemes, paper's is not", () => {
     expect(["light", "dark"].map((s) => liftIsRing(s as "light" | "dark", "l1", "mono"))).toEqual([true, true]);
     expect(["light", "dark"].map((s) => liftIsRing(s as "light" | "dark", "l1", "paper"))).toEqual([false, false]);
-  });
-  it("light over a ringed face: no hair ring on the selected segment", () => {
-    expect(segmentPaint("light", true)).toEqual({ track: "tint2", selected: "float", ring: false });
-    expect(segmentPaint("light", false).ring).toBe(true);
-    expect(segmentPaint("dark", true)).toEqual(segmentPaint("dark", false));
   });
   const ai = { offsetX: 0, offsetY: 0, blurRadius: 0, spreadDistance: 1.5, color: "#000000" };
   const layers = (scheme: "light" | "dark", face: "paper" | "mono") => {

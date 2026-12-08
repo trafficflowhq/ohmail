@@ -10,7 +10,6 @@ import {
 } from "@ohmail/client-engine";
 
 export const NOW = new Date("2026-08-31T08:01:00.000Z");
-export const VIEW = { now: NOW, zone: "UTC" };
 
 let seq = 0;
 

@@ -174,16 +174,16 @@ describe("the bundle the host door serves names no shell command", () => {
  */
 describe("the wire modules the host client imports spell no door", () => {
   const WIRES = [
-    "src/junk-wire.ts",
-    "src/trash-wire.ts",
+    "../../packages/app/src/host/junk-wire.ts",
+    "../../packages/app/src/host/trash-wire.ts",
     "src/profile-import-wire.ts",
     "src/mailbox-facts-wire.ts",
   ];
 
   it("every wire module exists and names its factory — so the absences below are measured", () => {
     for (const [rel_, factory] of [
-      ["src/junk-wire.ts", "export function junkVia("],
-      ["src/trash-wire.ts", "export function trashVia("],
+      ["../../packages/app/src/host/junk-wire.ts", "export function junkVia("],
+      ["../../packages/app/src/host/trash-wire.ts", "export function trashVia<"],
       ["src/profile-import-wire.ts", "export function profileImportVia("],
       ["src/mailbox-facts-wire.ts", "export async function readMailboxFactsVia("],
     ] as const) {
@@ -203,7 +203,7 @@ describe("the wire modules the host client imports spell no door", () => {
     const src = fs.readFileSync(TRANSPORTS, "utf8");
     const specifiers = [...src.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
     /* The positive control for this case: the parse found the imports it is judging. */
-    expect(specifiers).toContain("../../desktop/src/junk-wire.js");
+    expect(specifiers).toContain("@ohmail/app/host");
     expect(specifiers).toContain("@ohmail/client-engine");
     /* A relative specifier that lands on a `local-*` module is the defect this closed: every one
        of them binds its factory to the bridge in a module constant. */

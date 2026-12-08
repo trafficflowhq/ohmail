@@ -53,7 +53,9 @@ afterEach(() => {
 
 describe("the phone's refusals, said by the page's reader", () => {
   it("says every sentence whole in both languages, each quoted value in its place", () => {
-    expect(KEYS.length).toBeGreaterThan(250);
+    /* The native edges and the phone engine refuse; the mail views say their own words, so about a hundred and
+       forty keys. The floor keeps the walk from going vacuous. */
+    expect(KEYS.length).toBeGreaterThan(120);
     for (const locale of ["en", "de"] as const) {
       const t = readerIn(locale);
       for (const key of KEYS) {
@@ -80,12 +82,10 @@ describe("the phone's refusals, said by the page's reader", () => {
 
   it("says a choice's own branch for one and for many", () => {
     const t = readerIn("en");
-    expect(sayRefusal(t, said("lettersKept", "1"))).toBe(
-      "A letter you were writing when ohmail stopped is in Drafts.",
-    );
-    expect(sayRefusal(t, said("lettersKept", "3"))).toBe(
-      "3 letters you were writing when ohmail stopped are in Drafts.",
-    );
+    const claim =
+      "The mailbox and its mail are gone from this phone. Its claim on the mailbox could not be given back, so another machine can take the mailbox in";
+    expect(sayRefusal(t, said("forgetClaimStands", "1"))).toBe(`${claim} about 1 minute.`);
+    expect(sayRefusal(t, said("forgetClaimStands", "3"))).toBe(`${claim} about 3 minutes.`);
   });
 
   it("says a refusal inside a refusal in the same language", () => {

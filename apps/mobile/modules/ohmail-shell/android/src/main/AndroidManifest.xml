@@ -5,5 +5,14 @@
       android:exported="false"
       android:process=":approval"
       android:theme="@android:style/Theme.Material.Light" />
+    <provider
+      android:name=".ShellFileProvider"
+      android:authorities="${applicationId}.shellfiles"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/ohmail_shell_files" />
+    </provider>
   </application>
 </manifest>

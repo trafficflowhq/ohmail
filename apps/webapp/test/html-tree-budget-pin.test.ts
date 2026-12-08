@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { fileURLToPath, URL as NodeURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MAX_FRAME_ELEMENTS, MAX_FRAME_TEXT_CHARS } from "../../../packages/letter-body/src/MessageBody";
-import { FRAME_BUDGET } from "../../mobile/src/mail/frame-budget";
 
 const REPO = join(fileURLToPath(new NodeURL(import.meta.url)), "..", "..", "..", "..");
 const read = (rel: string): string => readFileSync(join(REPO, rel), "utf8");
@@ -74,8 +73,4 @@ describe("one tree counter, one parse5", () => {
     ]);
   });
 
-  it("the phone's two frame bounds are this app's", () => {
-    expect(FRAME_BUDGET.elements).toBe(MAX_FRAME_ELEMENTS);
-    expect(FRAME_BUDGET.textChars).toBe(MAX_FRAME_TEXT_CHARS);
-  });
 });

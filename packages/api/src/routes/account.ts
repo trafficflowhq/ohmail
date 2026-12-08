@@ -175,7 +175,8 @@ export const accountRoutes: Route[] = [
    * must see a reopening within seconds, not a cached refusal for a minute; every OTHER door
    * keeps the 60 s cache. `metered: false` is a host with no program. `canAddMailbox` is not
    * derivable from the numbers: an account may keep the mailboxes it has and be forbidden another.
-   * `access` is the gate's own `verdict.ok` in a word — the one field a wall lifts on.
+   * `degraded` marks an allow returned after a billing fault. It keeps mail available while
+   * the account's current access verdict remains unknown.
    */
   {
     method: "GET",
@@ -191,11 +192,12 @@ export const accountRoutes: Route[] = [
       const reading = entitlementsPort(deps) !== null
         ? await storageReadingOf(ctx.db as unknown as Tx, ctx.accountId).catch(() => null)
         : null;
-      // A fault in this read (it always dials) moves the fault count: such an allow reopens nothing.
-      const before = entitlementsPort(deps)?.accessFaults?.();
-      const verdict = await accessFor(deps, ctx.accountId,
-        reading !== null ? { fresh: true, storageNeed: reading.need } : { fresh: true });
-      const answered = before === undefined || entitlementsPort(deps)?.accessFaults?.() === before;
+      let answered = true;
+      const verdict = await accessFor(deps, ctx.accountId, {
+        fresh: true,
+        ...(reading !== null ? { storageNeed: reading.need } : {}),
+        onFault: () => { answered = false; },
+      });
       // `null` = this host declared no program. Not an error, and not a refusal.
       if (verdict === null) return json({ metered: false }, 200);
       if (!verdict.ok) {
@@ -232,6 +234,7 @@ export const accountRoutes: Route[] = [
       return json({
         metered: true,
         access: "open",
+        ...(!answered ? { degraded: true } : {}),
         canAddMailbox: verdict.limits.canAddMailbox,
         mailboxes: verdict.limits.mailboxes,
         // `aiEnabled` IS THE VERDICT'S OWN FIELD and was being read and dropped. It is what a

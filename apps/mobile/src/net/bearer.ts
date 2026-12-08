@@ -184,11 +184,15 @@ export type FetchLike = (url: string, init?: unknown) => Promise<Response>;
 /** A native caller can check the credential about to be stamped, including on a replay. */
 export const CREDENTIAL_CHECK = Symbol("credentialCheck");
 
+/** Native identity probes wait for an existing rotation and cancel any rotation they start. */
+export const CREDENTIAL_PROBE = Symbol("credentialProbe");
+
 interface LooseInit {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal;
+  [CREDENTIAL_PROBE]?: true;
   [CREDENTIAL_CHECK]?: (generation: number | null) => boolean;
 }
 
@@ -419,7 +423,8 @@ export class BearerManagerRN implements SessionRenewalDoor {
    * No lock and no storage re-read around the critical section: the registry holds one
    * manager per slot for the process, so this flight is the slot's only presenter.
    */
-  private rotate(handoff?: HandoffAsk): Promise<boolean> {
+  private rotate(handoff?: HandoffAsk, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false);
     return (this.rotating ??= (async (): Promise<boolean> => {
       const presented = this.refresh;
       if (presented === null) return false;
@@ -436,11 +441,13 @@ export class BearerManagerRN implements SessionRenewalDoor {
            inside this process is recognised; only one that outlives the process is not — which
            is exactly where every phone stood before the name existed. */
       });
+      if (signal?.aborted) return false;
       let res: Response;
       try {
         // A handoff's rotation is the same rotation at the handoff's door, the sibling's challenge beside it.
         res = await this.fetchImpl(`${this.origin}${handoff ? "/pair/handoff" : "/auth/refresh"}`, {
           method: "POST",
+          ...(signal ? { signal } : {}),
           headers: { "content-type": "application/json", [ERASED_ANSWER_HEADER]: ACCOUNT_ERASED, ...this.clientPair },
           body: JSON.stringify({ refreshToken: presented, attemptId, ...(handoff ? { challenge: handoff.challenge, target: handoff.target } : {}) }),
         });
@@ -449,8 +456,10 @@ export class BearerManagerRN implements SessionRenewalDoor {
         // cleared; the lost-response case is the documented residual in the header.
         return false;
       }
+      if (signal?.aborted) return false;
       const copy = handoff ? res.clone() : null;
       const answer = await readRefreshAnswer(res);
+      if (signal?.aborted) return false;
       if (answer.kind === "minted") {
         await this.adopt(answer.tokens);
         if (copy !== null) this.handedOff = handoffOf(await copy.json().catch(() => null));
@@ -491,28 +500,38 @@ export class BearerManagerRN implements SessionRenewalDoor {
     /* ITS OWN ORIGIN ONLY: a URL elsewhere (a staged upload's grant) is passed through unstamped and
        never renewed, so the bearer cannot leave the server that minted it. */
     if (!this.ownOrigin(url)) return this.fetchImpl(url, init);
-    const { [CREDENTIAL_CHECK]: check, ...options } = (init ?? {}) as LooseInit;
+    const { [CREDENTIAL_CHECK]: check, [CREDENTIAL_PROBE]: probe, ...options } = (init ?? {}) as LooseInit;
+    const signal = options.signal;
+    const checkAbort = () => {
+      if (signal?.aborted) throw signal.reason ?? Object.assign(new Error("aborted"), { name: "AbortError" });
+    };
+    // A canceled probe's refresh may still be settling. Join it before sending another probe.
+    while (probe && this.rotating !== null) {
+      checkAbort();
+      await this.rotating;
+    }
+    const rotationSignal = probe ? signal : undefined;
     const stamped = (): LooseInit => ({
       ...options,
       headers: { ...(options.headers ?? {}), ...this.headers() },
     });
-    const send = (): Promise<Response> =>
-      check && !check(this.credentialGeneration())
+    const send = (): Promise<Response> => {
+      if (probe) checkAbort();
+      return check && !check(this.credentialGeneration())
         ? Promise.resolve(new Response(null, { status: 503 }))
         : this.fetchImpl(url, stamped());
+    };
     // A press whose 401 is never renewed leaves on a live token: a lapsed window rotates FIRST,
     // then the press is sent once, so a correct code is not refused for a session that only
     // needed renewing. An unstated window with a token held is today's path.
-    if (!mayRenewFor(url) && this.refresh !== null && this.windowLapsed()) await this.rotate();
+    if (!mayRenewFor(url) && this.refresh !== null && this.windowLapsed()) await this.rotate(undefined, rotationSignal);
     const stampedIn = this.generation;
     const first = await this.heard(await send());
     if (first.status !== 401 || this.refresh === null || !mayRenewFor(url)) return first;
     // The server named the CREDENTIAL (a wrong code): the answer itself, never a lapsed session.
     if (await isCredentialRefusal(first)) return first;
-    if (this.generation === stampedIn && !(await this.rotate())) return first;
-    // A caller that gave up while the pair rotated (the outbox ends a write at its ceiling) is sent
-    // nothing more, whatever the platform fetch does with an aborted signal.
-    if (options.signal?.aborted) throw options.signal.reason ?? Object.assign(new Error("aborted"), { name: "AbortError" });
+    if (this.generation === stampedIn && !(await this.rotate(undefined, rotationSignal))) return first;
+    checkAbort();
     // Either the rotation minted a fresh pair, or one had ALREADY happened since this request
     // was stamped — both mean the same thing: replay once under the current generation.
     return this.heard(await send());

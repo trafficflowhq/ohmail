@@ -1348,13 +1348,6 @@ export const DE: Deck = {
   faceApplyAll: "Auf allen Geräten anwenden",
   faceFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
 
-  /* ────────────────────────────────────────────────── who organizes this mailbox */
-
-  phoneBanner: (name: string) => `Organisiert von ${name}`,
-  phoneBannerWhy:
-    "Dieses Handy liest das Postfach. Entschieden wird dort, wo es organisiert wird.",
-  phoneBannerStopped: (name: string) =>
-    `${name} meldet sich nicht mehr. Bis wieder etwas dieses Postfach organisiert, warten neue Mails in der Inbox.`,
 
   about: "Über diesen Build",
   buildVersion: (version: string) => `Version ${version}`,
@@ -1517,11 +1510,6 @@ export const DE: Deck = {
   groupResurfaced: "Wieder aufgetaucht",
   newSinceResurfaced: (n: number) => `${n} neu`,
   liveSaveFailed: "Diese Änderung ließ sich nicht speichern. Versuch es nochmal.",
-  readerPressRefused: (name: string) =>
-    `Nichts hat sich geändert — dieses Handy liest dieses Postfach nur. ${name} organisiert es, und Stapel und Tags werden dort gesetzt.`,
-  readerPressRefusedUnknown:
-    "Nichts hat sich geändert — dieses Handy liest dieses Postfach nur. Stapel und Tags werden dort gesetzt, wo es organisiert wird.",
-  readerPressReadOnly: "Als gelesen markiert. Sonst hat sich nichts geändert — dieses Handy liest dieses Postfach nur.",
   readerPressRefusedNobody:
     "Nichts hat sich geändert — dieses Handy liest dieses Postfach nur. Im Moment organisiert es nichts.",
   liveDecided: (dest: string, target: string) =>
@@ -2542,6 +2530,7 @@ export const DE: Deck = {
     "Deine Mails und Einstellungen bleiben. Es wurde nichts gelöscht, und deine Mails liegen ohnehin auf deinem eigenen Server.",
   updateTooOld: "Dieses ohmail ist zu alt für seinen Server.",
   updateServerUpdating: "ohmail wird gerade aktualisiert und ist gleich wieder da.",
+  updateRetry: "Erneut versuchen",
   updateOpenStore: "Store öffnen",
   updateOpenDownload: "Download-Seite öffnen",
   updateOpenBrowser: "Im Browser öffnen",
@@ -2791,7 +2780,6 @@ export const DE: Deck = {
   previewShareHint: "Teile sie, um sie in einer anderen App zu öffnen.",
   previewPdfMore: (n: number) => `Die ersten ${n} Seiten werden angezeigt.`,
   previewFrameLabel: "Anhangvorschau",
-  shellOpening: "Deine Mails werden geöffnet…",
   shellWebViewMissing: "Die Web-Ansicht dieses Handys fehlt oder ist zu alt für ohmail. Aktualisiere Android System WebView und öffne ohmail dann erneut.",
   shellEnded: "Die Ansicht von ohmail wurde mehrmals hintereinander beendet. Schließe ohmail und öffne es erneut.",
 };

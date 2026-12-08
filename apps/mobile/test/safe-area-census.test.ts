@@ -43,7 +43,7 @@ function routeFiles(dir: string, out: string[] = []): string[] {
  * `Scroller`). Named rather than inferred from "has no paddingTop", which would exempt the very
  * defect this census exists for.
  */
-const NO_TOP_STRIP = new Set(["_layout.tsx", join("(tabs)", "_layout.tsx")]);
+const NO_TOP_STRIP = new Set(["_layout.tsx", join("(tabs)", "_layout.tsx"), "index.tsx"]);
 
 /**
  * Routes whose WHOLE BODY is a `src/ui` component — the two-pane surfaces mount the same body
@@ -52,14 +52,6 @@ const NO_TOP_STRIP = new Set(["_layout.tsx", join("(tabs)", "_layout.tsx")]);
  * strip into the carrier's source. A delegation this table does not know is still a refusal.
  */
 const BODY_CARRIERS: Record<string, { component: string; file: string }> = {
-  "welcome.tsx": { component: "OnboardingPage", file: "src/ui/OnboardingPage.tsx" },
-  "standalone.tsx": { component: "OnboardingPage", file: "src/ui/OnboardingPage.tsx" },
-  "scan.tsx": { component: "OnboardingPage", file: "src/ui/OnboardingPage.tsx" },
-  "connect.tsx": { component: "OnboardingPage", file: "src/ui/OnboardingPage.tsx" },
-  [join("message", "[id].tsx")]: { component: "MessageReader", file: "src/ui/MessageReader.tsx" },
-  [join("sender", "[seg]", "[id].tsx")]: { component: "SenderDetail", file: "src/ui/SenderDetail.tsx" },
-  [join("trash", "[id].tsx")]: { component: "TrashReader", file: "src/ui/TrashReader.tsx" },
-  [join("drafts", "[id].tsx")]: { component: "DraftReader", file: "src/ui/DraftReader.tsx" },
 };
 
 const routes = routeFiles(ROUTES);
@@ -83,8 +75,9 @@ function insetReachesTheTop(src: string): boolean {
 describe("the top of every route clears the OS status bar", () => {
   it("the route list is not empty and holds the door chooser", () => {
     // A census whose glob has gone stale is a census that passes for nothing.
-    expect(routes.length).toBeGreaterThan(10);
-    expect(routes).toContain("welcome.tsx");
+    /* The root (which only decides and draws the page's ground: no strip, in NO_TOP_STRIP), the shell and the door. */
+    expect(routes.length).toBeGreaterThanOrEqual(4);
+    expect(routes).toContain("door.tsx");
   });
 
   for (const route of routes) {
@@ -116,31 +109,7 @@ describe("the top of every route clears the OS status bar", () => {
    * margin rather than a padding; EVERY margin in the file must read the one helper, because the
    * component has two panels and fixing one leaves the other under the bar.
    */
-  it("src/ui/LifecycleStrip.tsx clears the status bar, in both its panels", () => {
-    const src = readFileSync(join(APP, "src/ui/LifecycleStrip.tsx"), "utf8");
-    const bound = /const\s+(\w+)\s*=\s*useTopPad\s*\(/.exec(src);
-    expect(bound, "the strip does not read useTopPad at all").not.toBeNull();
-    const margins = src.match(/marginTop:\s*[^,\n]+/g) ?? [];
-    expect(margins.length, "no marginTop left to check — has the strip stopped drawing?")
-      .toBeGreaterThan(1);
-    for (const m of margins) {
-      expect(m, `${m} does not read the inset`).toMatch(
-        new RegExp(`useTopPad\\(|:\\s*${bound![1]}\\b`),
-      );
-    }
-    expect(/insets\.top/.test(src), "the strip re-spells the top inset").toBe(false);
-  });
 
-  it("both chrome bars and the bar-less pane top read the ONE helper — no second spelling of the arithmetic", () => {
-    const chrome = readFileSync(join(APP, "src/ui/chrome.tsx"), "utf8");
-    // Three strips, three calls: TopBar, DetailBar and PaneTop. A strip that went back to
-    // `insets.top + n` would be a second place the arithmetic lives, which is how the chooser's
-    // copy of it drifted in the first place.
-    expect(chrome.match(/useTopPad\s*\(/g) ?? []).toHaveLength(3);
-    expect(insetReachesTheTop(chrome), "a chrome bar asks for the inset and ignores it").toBe(true);
-    expect(chrome.match(/paddingTop:\s*top\b/g) ?? []).toHaveLength(3);
-    expect(/insets\.top/.test(chrome), "chrome.tsx re-spells the top inset").toBe(false);
-  });
 });
 
 describe("topPad — driven at a real inset", () => {

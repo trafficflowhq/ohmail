@@ -71,9 +71,6 @@ import {
 } from "../src/ui/standalone-form";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ROUTE = readFileSync(join(APP, "app/standalone.tsx"), "utf8");
-const PAGE = readFileSync(join(APP, "src/ui/OnboardingPage.tsx"), "utf8");
-const SETTINGS = readFileSync(join(APP, "app/settings.tsx"), "utf8");
 
 beforeEach(() => {
   resetLocaleRegisterForTests();
@@ -123,30 +120,7 @@ describe("screen 1: the limitations, before any password field", () => {
     }
   });
 
-  it("puts focus on the heading, because the step is a read", () => {
-    expect(focusTargetFor("limits")).toBe("title");
-    expect(ROUTE).toContain("<OnboardingTitle text={Copy.phoneStandaloneTitle}");
-    const title = PAGE.slice(PAGE.indexOf("export function OnboardingTitle"), PAGE.indexOf("export function OnboardingButton"));
-    expect(title, "the heading is not the a11y header").toContain('accessibilityRole="header"');
-  });
 
-  it("offers Continue and a way back out, and nothing else", () => {
-    expect(ROUTE).toContain("Copy.phoneStandaloneGo");
-    expect(ROUTE).toContain("Copy.phoneStandaloneBack");
-    /* The confirm is the SOLID one and the exit is quiet — a chooser whose two buttons weigh the
-       same is a chooser that has not made a recommendation. Read as whole elements, because the
-       attribute order inside a JSX tag is not a property worth pinning. */
-    const element = (key: string): string => {
-      const at = ROUTE.indexOf(key);
-      expect(at, `${key} is not rendered`).toBeGreaterThan(-1);
-      const open = ROUTE.lastIndexOf("<OnboardingButton", at);
-      return ROUTE.slice(open, ROUTE.indexOf("/>", at) + 2);
-    };
-    expect(element("Copy.phoneStandaloneGo")).toContain('<OnboardingButton label={Copy.phoneStandaloneGo}');
-    expect(element("Copy.phoneStandaloneGo")).not.toMatch(/kind=/);
-    expect(PAGE).toMatch(/kind = "ink"[\s\S]+kind === "ink" \? palette.solid/);
-    expect(element("Copy.phoneStandaloneBack")).toContain('kind="quiet"');
-  });
 
   /**
    * THE STEP ORDER, read off the route: the form is behind a step the limitations advance to.
@@ -154,10 +128,6 @@ describe("screen 1: the limitations, before any password field", () => {
    * A presence check would pass over a screen that rendered the form first and the limits below
    * it. This is the render-order property `no-host-census` §5 also holds, from its own side.
    */
-  it("cannot show the form first", () => {
-    expect(ROUTE).toContain('useState<StandaloneStep>("limits")');
-    expect(ROUTE.indexOf("limitationLines(")).toBeLessThan(ROUTE.indexOf("secret"));
-  });
 });
 
 /* ── screen 2 — the credentials ─────────────────────────────────────────────────────────────── */
@@ -245,41 +215,10 @@ describe("screen 2: the credential form", () => {
     expect(imapConfigFor(setImapTls(base, true)).secure).toBe(true);
   });
 
-  it("puts focus on the first field, because the step is work", () => {
-    expect(focusTargetFor("credentials")).toBe("address");
-    expect(ROUTE, "the address field takes no ref to focus").toContain("inputRef={address}");
-  });
 
   /* The mailbox password is often an App Password: autofill offers an address, never a saved password. */
-  it("carries the autofill hints both platforms read", () => {
-    for (const field of ["address", "password"] as const) {
-      expect(ROUTE, `the ${field} field does not take the form's hints`).toContain(`...standaloneAutofill("${field}")`);
-    }
-    expect(standaloneAutofill("address")).toEqual({ autoComplete: "email", textContentType: "emailAddress" });
-    expect(standaloneAutofill("password")).toMatchObject({ autoComplete: "off", textContentType: "none" });
-    expect(ROUTE, "the address field is not an email keyboard")
-      .toContain('keyboardType: "email-address"');
-  });
 
-  it("offers a labelled reveal toggle, and masks by default", () => {
-    expect(ROUTE).toContain("Copy.phoneStandaloneShowPassword");
-    expect(ROUTE).toContain("Copy.phoneStandaloneHidePassword");
-    const field = readFileSync(join(APP, "src/ui/Field.tsx"), "utf8");
-    // Masked unless explicitly revealed — `revealed !== true` rather than `!revealed`, so an
-    // absent prop masks rather than revealing.
-    expect(field).toContain("secret === true && revealed !== true");
-  });
 
-  it("states the disclosure's expanded state, in both positions", () => {
-    const start = ROUTE.indexOf("accessibilityLabel={Copy.phoneStandaloneAdvanced}");
-    const disclosure = ROUTE.slice(ROUTE.lastIndexOf("<OnboardingTag", start), ROUTE.indexOf("/>", start));
-    expect(disclosure).toContain("<OnboardingTag");
-    expect(disclosure).toContain("expanded={advanced}");
-    expect(disclosure).toContain("onPress={() => setAdvanced");
-    const tag = PAGE.slice(PAGE.indexOf("export function OnboardingTag"), PAGE.indexOf("export function OnboardingButton"));
-    expect(tag).toContain('accessibilityRole="button"');
-    expect(tag).toContain("accessibilityState={{ expanded: expanded }}");
-  });
 
   it("says the server sentences verbatim, in both languages", () => {
     // Byte-equal to the web catalogue — the probe's own words, not a phone rewrite.
@@ -315,12 +254,6 @@ describe("a refusal is shown where it names something", () => {
     expect(refusalNamesServerFields(refuse("standaloneRefused", "anything"))).toBe(false);
   });
 
-  it("the route asks it on BOTH sites — the field's error and the line beside the verb", () => {
-    // Anti-vacuity: the two conditions have to be there at all for the assertion to mean anything.
-    expect(ROUTE).toContain("if (phase.k === \"failed\" && failedOn === field) return { error: sayRefusal(phase.reason) };");
-    for (const f of ["imapHost", "imapPort", "smtpHost", "smtpPort"]) expect(ROUTE).toContain(`{...wears("${f}")}`);
-    expect(ROUTE).toContain("!(advanced && refusalNamesServerFields(phase.reason))");
-  });
 });
 
 /* ── the door itself, and the password ──────────────────────────────────────────────────────── */
@@ -916,19 +849,6 @@ describe("screen 3: the Settings row", () => {
    * phone organizes only while it is open, so "It organizes while its notification is shown" stood
    * over the sentence that contradicts it; the decline's own sentence is the card's statement.
    */
-  it("says no platform rule over a decline, and keeps the stop's own sentence", () => {
-    setActiveLocale("en");
-    const ours = { k: "ours", stopping: false, releasePending: false } as const;
-    expect(claimNoteLine(ours, "android", { declined: false }), "control: the rule stands with no decline")
-      .toBe(platformRuleLine("android"));
-    expect(claimNoteLine(ours, "android", { declined: true }), "the rule line stood over the decline").toBeNull();
-    expect(claimNoteLine({ ...ours, releasePending: true }, "android", { declined: true }))
-      .toBe(DECKS.en.phoneStateStopPendingWhy);
-    expect(claimNoteLine({ k: "theirs", name: "Studio Mac", kind: "local" }, "android", { declined: true }))
-      .toBe(claimNoteLine({ k: "theirs", name: "Studio Mac", kind: "local" }, "android"));
-    /* The card's records, over the door in this process only — both declines, one helper. */
-    expect(SETTINGS).toContain("key === HERE_CARD && (organizerRestrictedSaid() || organizerNotificationsOffSaid())");
-  });
 
   /**
    * A STOP THIS APP ASKED FOR IS THE NEWEST WORD until the row carries it.
@@ -988,38 +908,13 @@ describe("screen 3: the Settings row", () => {
    * roster's rows under their mailbox ids — so `row.key === HERE_CARD` is "the door in this
    * process" and can be nothing else.
    */
-  it("says the app-is-open notes only on the card this phone's own engine holds", () => {
-    for (const said of ["organizerNotificationsOffSaid()", "organizerRestrictedSaid()"]) {
-      expect(SETTINGS, `${said} is rendered over a paired row, where its sentence is false`)
-        .toContain(`{${said} && row.key === HERE_CARD ? (`);
-    }
-    /* WHAT THE KEY MEANS — the two card sources, so the gate above cannot be green on a constant
-       that names something else. */
-    expect(SETTINGS).toContain("key: HERE_CARD,");
-    expect(SETTINGS).toContain("claim: claimHere(here, organizerInstruction(), organizerHandedBack()),");
-    expect(SETTINGS).toMatch(/const roster = mailbox\s*\? w\.mailboxes\.rows\.filter\(\(row\) => row\.id === mailbox\)\s*:\s*w\.mailboxes\.rows;/);
-    expect(SETTINGS).toContain("roster.map((row) => ({");
-    expect(SETTINGS).toContain("key: row.id,");
-  });
 
   /**
    * AND THE ROLE REACHES THE PANEL. The claim is composed in the screen, so the read it is built
    * from is where the defect lived: a composition that passes only the holder can answer nothing but
    * `free` for a mailbox the answering server organizes, whatever `claimFrom` is taught.
    */
-  it("hands the panel's paired read the server's own role", () => {
-    expect(SETTINGS).toContain("role: row.organizerRole,");
-    expect(SETTINGS).toContain("serverHolds: row.organizedByThisInstall,");
-  });
 
-  it("names the mailbox, the state, what this phone does about it, and the verb", () => {
-    for (const piece of ["row.address", "claimChipLabel(", "claimNoteLine(claim, Platform.OS, { declined: declinedHere(row.key) })",
-                         "Copy.settingsStopHere"]) {
-      expect(SETTINGS, `the panel does not render ${piece}`).toContain(piece);
-    }
-    expect(SETTINGS, "the platform rule is rendered over every state again")
-      .not.toContain("platformRuleLine(Platform.OS)");
-  });
 
   /**
    * THE DANGER IS ON THE CONFIRM AND NOWHERE ELSE — the spec's rule, read off the file.
@@ -1028,17 +923,6 @@ describe("screen 3: the Settings row", () => {
    * this app's own destructive idiom (`FoldersGroup`'s delete). A `solid` or accented verb in the
    * panel would make the press look like the recommendation.
    */
-  it("keeps the danger style on the confirm", () => {
-    const verb = SETTINGS.indexOf("label={Copy.settingsStopHere}");
-    expect(verb, "the panel does not render the verb").toBeGreaterThan(-1);
-    const element = SETTINGS.slice(SETTINGS.lastIndexOf("<Button", verb), verb + 300);
-    expect(element, "the panel's verb is not the quiet one").toContain('variant="quiet"');
-    expect(element, "the panel's verb wears the accent fill").not.toContain('variant="solid"');
-    expect(SETTINGS, "the consequence is not stated before the confirm")
-      .toContain("Copy.settingsStopHereWhat");
-    expect(SETTINGS).toContain("Copy.settingsStopHereConfirm");
-    expect(SETTINGS, "there is no way out of the confirm").toContain("Copy.settingsStopHereCancel");
-  });
 
   /**
    * RENDERS ONLY WHERE AN ENGINE IS REGISTERED — and over the DOOR, not over a read that landed.
@@ -1053,15 +937,6 @@ describe("screen 3: the Settings row", () => {
    * PAIRED arm's roster source is asserted still to be there — a fix that took the roster away from
    * the door it still serves would be half-applied.
    */
-  it("renders at all only where an engine is registered, and asks the DOOR rather than a read", () => {
-    expect(SETTINGS).toContain("standaloneAvailable({ startEngine: phoneEngineStart() })");
-    expect(SETTINGS, "the panel still gates on a roster read landing").not.toContain("!w.mailboxes.known");
-    expect(SETTINGS, "the panel does not ask the door").toContain("const here = standaloneHereFor({ standalone: w.standalone })");
-    expect(SETTINGS, "the paired arm lost its roster").toMatch(/const roster = mailbox\s*\? w\.mailboxes\.rows\.filter\(\(row\) => row\.id === mailbox\)\s*:\s*w\.mailboxes\.rows;/);
-    expect(SETTINGS, "an unavailable mailbox must not disclose another mailbox's card")
-      .toContain("if (mailbox && roster.length === 0) return null;");
-    expect(SETTINGS, "the paired arm lost its roster").toContain("roster.map((row) => ({");
-  });
 
   /**
    * ══ A PRESS'S SENTENCE MAY NOT OUTLIVE THE STATE IT DESCRIBES ══════════════════════════════
@@ -1111,13 +986,4 @@ describe("screen 3: the Settings row", () => {
     expect(pressSaidLine(null, oursNow)).toBeNull();
   });
 
-  it("renders that sentence through the derivation and keeps no latch of its own", () => {
-    /* The screen half. The panel held two booleans and rendered each on its own, which is where
-       the stale sentence came from: nothing but another press could clear either. One record, one
-       reader, and the reader is the claim the rest of the row is already drawn from. */
-    expect(SETTINGS, "the panel does not render the press sentence through its derivation")
-      .toContain("pressSaidLine(said, claim)");
-    expect(SETTINGS, "the panel still renders a bare stop latch").not.toContain("stopFailed &&");
-    expect(SETTINGS, "the panel still keeps a second press latch").not.toContain("setStartRefusal(");
-  });
 });

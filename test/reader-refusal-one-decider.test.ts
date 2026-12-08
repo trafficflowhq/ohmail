@@ -126,7 +126,6 @@ const ELSEWHERE_STEP = "packages/app/src/mailboxes/first-run/Elsewhere.tsx";
 const ORGANIZER_NOTICES = "packages/app-logic/src/mailboxes/pane/notices.ts";
 const PHONE_FORM = "apps/mobile/src/ui/standalone-form.ts";
 const READER_HOLDER = "packages/app-logic/src/reading/reader-holder.ts";
-const PHONE_LIVE = "apps/mobile/src/state/live.ts";
 
 /** A door is a function a holder sentence is chosen from; `asks` is read in its body. */
 const DOORS: { file: string; fn: string; asks: RegExp; literals?: true }[] = [
@@ -139,7 +138,6 @@ const DOORS: { file: string; fn: string; asks: RegExp; literals?: true }[] = [
   // A 409's reason is the server's decider answer (case 2 above pins the server side).
   { file: "packages/app-logic/src/press/organizer-refusal.ts", fn: "organizerRefusalOf", asks: /\?\.reason === "no_organizer"/, literals: true },
   { file: PHONE_FORM, fn: "claimFrom", asks: /\bholderIsLive\(/ },
-  { file: PHONE_LIVE, fn: "phoneOrganizer", asks: /\bholderIsLive\(/ },
   // The stop is the decider's too: a named holder that is not live (READER-SENTENCES-STOPPED-ARMS).
   { file: LEAF, fn: "holderStopped", asks: /\bholderIsLive\(/ },
   { file: READER_HOLDER, fn: "holderStopped", asks: /\bleaseStopped\(/ },
@@ -199,8 +197,7 @@ const SITES: Site[] = [
   // The connect notice was exempt as "the connect's outcome at that moment" and outlived a hand-back
   // it is chosen over the live claim the strip reads now.
   { file: PHONE_FORM, fn: "readingAtConnectLine", keys: ["Copy.readingAtConnect", "Copy.readingAtConnectKept", "Copy.readingAtConnectJoinWaits"],
-    calls: [{ file: "apps/mobile/app/(tabs)/index.tsx", call: /readingAtConnectNow\([^;]*\bclaim\)/ },
-      { file: "apps/mobile/src/ui/OrganizerStrip.tsx", fn: "useStandaloneClaim", call: /\bclaimHere\(/ }] },
+    calls: [] },
   { file: MAILBOX_STEP, fn: ["Connect", "MailboxStep"], keys: ['"onboarding.readerTag"'],
     calls: [
       { file: FIRST_RUN_LIVE, fn: "useFirstRunLive", call: /const organizer = useMemo\(\(\) => accountOrganizer\(facts\)/ },
@@ -224,8 +221,6 @@ const SITES: Site[] = [
   { file: PHONE_FORM,
     keys: ["Copy.phoneStateReader", "Copy.phoneStateReaderWhy", "Copy.phoneStateReaderWhyPhone", "Copy.phoneStateReaderLegacy"],
     calls: [{ file: PHONE_FORM, fn: "claimFrom", call: /\bholderIsLive\(/ }] },
-  { file: PHONE_LIVE, fn: "phoneBannerLines", keys: ["Copy.phoneBanner", "Copy.phoneBannerStopped"],
-    calls: [{ file: "apps/mobile/src/state/world-projection.ts", call: /\bphoneOrganizer\(inp\.mailboxes\)/ }] },
   { file: READER_HOLDER, fn: "phoneHolderKey", keys: ['"readerHolderPhone"'],
     calls: [{ file: READER_HOLDER, fn: "phoneHolder", call: /\bholderIsLive\(/ }] },
   { file: ORGANIZER_NOTICES, fn: "elsewhereNoticeTitle", keys: ['"noticeElsewhere"'],
@@ -244,13 +239,10 @@ const SITES: Site[] = [
     ] },
   { file: PHONE_FORM, fn: "scheduledNotHereSentence", keys: ["Copy.scheduledReaderHere"],
     calls: [{ file: PHONE_FORM, fn: "scheduledNotHereSentence", call: /\bholder\.stopped\b/ },
-      { file: "apps/mobile/src/state/world-projection.ts", call: /\bphoneOrganizer\(inp\.mailboxes\)/ }] },
+] },
   // A Start refused with the consent kept names the holder the live claim names (RULING-026 Q3).
   { file: PHONE_FORM, fn: "pressSaidLine", keys: ["Copy.settingsStartHeldConsented", "Copy.settingsStartHeldReturns"],
-    calls: [{ file: "apps/mobile/src/ui/OrganizerStrip.tsx", fn: "useStandaloneClaim", call: /\bclaimHere\(/ }] },
-  // A reader's refused pile or tag press names the roster's holder, live by the decider.
-  { file: PHONE_LIVE, fn: "readerRefusal", keys: ['"readerPressRefused"'],
-    calls: [{ file: PHONE_LIVE, fn: "readerRefusal", call: /\bholderIsLive\(/ }] },
+    calls: [] },
   // The phone's refused server change names the new server's holder only where the engine sent one.
   { file: "apps/mobile/src/net/mailboxes.ts", fn: "serverChangeRefusal", keys: ['"serverSettingsHostHeld"'],
     calls: [{ file: "apps/sidecar/src/engine.ts", fn: "claimOnCandidate", call: /\bholderIsLive\(/ }] },
@@ -412,7 +404,8 @@ describe("every sentence that names who organizes a mailbox asks the same decide
     // The setup mailbox sentence left with its view. The Reader badge is traced separately in SITES.
     expect(found).not.toContain("onboarding.doorReaderWhy");
     expect(found).toContain("onboarding.elsewhereSay");
-    expect(found.length).toBe(25);
+    // The phone's reader banner and refused-press sentence left with the old screens' live layer.
+    expect(found.length).toBe(23);
     const registered = new Set(SITES.flatMap((s) => s.keys));
     const unclassified = found.filter((path) => {
       const leaf = path.slice(path.lastIndexOf(".") + 1);

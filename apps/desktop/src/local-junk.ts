@@ -9,8 +9,8 @@
  */
 
 import { bridgeFetch } from "./bridge-fetch.js";
-import { junkVia } from "./junk-wire.js";
+import { junkVia } from "@ohmail/app/host";
 
-export { JunkBridgeError, junkVia } from "./junk-wire.js";
+export { JunkBridgeError, junkVia } from "@ohmail/app/host";
 
 export const junkOverBridge = junkVia(bridgeFetch);

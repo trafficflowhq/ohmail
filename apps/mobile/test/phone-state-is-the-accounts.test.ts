@@ -47,7 +47,6 @@ import {
   claimChipLabel, claimHere, claimNoteLine, mayStopHere, pressSaidLine, stopAndRemoveAsks,
 } from "../src/ui/standalone-form";
 import { connectProfile, forgetProfile, listHeldStandalone, type PairingEnv } from "../src/net/pairing";
-import { connectionSaid, connectionSay } from "../src/state/live";
 import { ServerProfileStore, type SecureKV } from "../src/state/servers";
 import { readFoldersEnabled } from "../src/net/consent";
 import { readMailboxes } from "../src/net/mailboxes";
@@ -206,54 +205,8 @@ afterEach(() => {
       down ══════════════════════════════════════════════════════════════════════════════════ */
 
 describe("A — a mailbox somebody switched away from is not the account on screen", () => {
-  it("stands the retained engine down on a switch, so nothing answers for the other mailbox", async () => {
-    /**
-     * Measured: switch from the mailbox on this phone to a paired account, then let the RETAINED
-     * standalone engine lose its IMAP connection. The world read the GLOBAL door and put that
-     * other mailbox's "Connection lost" over a healthy account.
-     */
-    const log = doorLog();
-    log.connection = { reachable: false, unreachableSince: null, signInRefused: false, firstSync: "finished" };
-    const door = fakeDoor(log);
-    const standDowns = { n: 0 };
-    const env = testEnv(heldPort(door, standDowns));
-    expect(holdStandaloneDoor(door)).toBe(true);
-    const paired = await env.profiles.add({
-      origin: "https://srv.example", flavor: "selfhost", accountId: "a1", refreshToken: "r1",
-    });
 
-    await connectProfile(env, (await env.profiles.list()).find((p) => p.id === paired.id)!);
 
-    expect(standDowns.n, "the switch left the phone's own engine running").toBe(1);
-    /* AND THE ENGINE ACTUALLY WENT — read from the door, not from the call count. */
-    expect(log.handedBack, "the lease was not handed back").toBeGreaterThanOrEqual(1);
-    expect(standaloneHere(), "a door still answers for a mailbox nobody is looking at").toBeNull();
-    /* THE RENDERED SENTENCE, which is what a person sees. */
-    expect(
-      connectionSaid(connectionSay(standaloneHere(), new Date(), "Europe/Zurich")),
-      "the healthy account renders the other mailbox's outage",
-    ).toBeNull();
-  });
-
-  it("the phone's own account still renders its own outage", async () => {
-    const log = doorLog();
-    log.connection = { reachable: false, unreachableSince: null, signInRefused: false, firstSync: "finished" };
-    holdStandaloneDoor(fakeDoor(log));
-    expect(connectionSaid(connectionSay(standaloneHere(), new Date(), "Europe/Zurich")))
-      .toBe(EN.connectionLost);
-  });
-
-  it("the door is read for the session being rendered and for no other", () => {
-    /* The scoping's own subject, with no switch in it: it is what decides here, so it is measured
-       by asking the same held door under both sessions in one pass. */
-    const log = doorLog();
-    log.connection = { reachable: false, unreachableSince: null, signInRefused: false, firstSync: "finished" };
-    holdStandaloneDoor(fakeDoor(log));
-    const said = (standalone: boolean): string | null =>
-      connectionSaid(connectionSay(standaloneHereFor({ standalone }), new Date(), "Europe/Zurich"));
-    expect(said(false), "a paired session rendered the phone's own engine's outage").toBeNull();
-    expect(said(true), "the phone's own session lost its outage").toBe(EN.connectionLost);
-  });
 
   it("switching back is an ordinary resume — the engine is opened again, with no consent press", async () => {
     const log = doorLog();
@@ -328,11 +281,6 @@ describe("A — a mailbox somebody switched away from is not the account on scre
     expect(await own.profiles.list()).toEqual([row]);
   });
 
-  it("the world asks for the door of the session it is rendering, never the module's", () => {
-    const src = read("src/state/world.tsx");
-    expect(src, "the world reads the global door").not.toMatch(/connectionSay\(standaloneHere\(\)/);
-    expect(src).toContain("standaloneHereFor(session)");
-  });
 });
 
 /* ══ B — a refused Stop is the engine's state, and a second press reaches it ═══════════════ */
@@ -366,14 +314,6 @@ describe("B — a Stop the mail server refused", () => {
     expect(claim).toEqual({ k: "ours", stopping: false, releasePending: true });
   });
 
-  it("the panel does not wipe the answer to the last press when a new one is made", () => {
-    const src = read("app/settings.tsx");
-    /* THE CONDITION CLEARS A REFUSAL, NEVER A PRESS. `pressSaidLine` already spends the record
-       against the claim, which is the state change; a `setSaid(null)` on the way into a press
-       destroys the sentence before the press has an answer of its own. */
-    expect(src).not.toMatch(/setSaid\(null\);\s*\n\s*void pressOrganizeHere/);
-    expect(src).not.toMatch(/setSaid\(null\);\s*\n\s*\/\* THROUGH THE ONE DOOR/);
-  });
 
   it("the chip is the pending stop, and the verb to ask again is still there", () => {
     const log = doorLog();

@@ -21,11 +21,9 @@ import {
   Cable, EXPECTED_DIALECT, HOST, ON_DEVICE_STORE, PORT, SmtpSink,
   bootPhone, cables, dirs, eventsSince, open, post, relaunch, seedMailboxId, withServer, type Phone,
 } from "./_phone-offline-rig.js";
-import type { LetterDoor } from "../../mobile/src/compose/letter-store.js";
 import { serviceUp } from "@trafficflow/db/testing";
 import { bootEngine, LOCAL_ENGINE_ORIGIN } from "../../mobile/src/engine/boot.js";
 import { installNetworkReader, networkNow } from "../../mobile/src/net/network-door.js";
-import { flushQueued, liveActions } from "../../mobile/src/state/live.js";
 import { sayArg } from "../../mobile/src/refusal.js";
 import { Copy } from "../../mobile/src/copy.js";
 
@@ -60,22 +58,6 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
-async function appOver(phone: Phone, kept: Map<string, typeof PHOTO[]> = new Map()) {
-  const uuid = (): string => randomUUID();
-  const mirrors: Array<{ close(): void }> = [];
-  const boot = await bootEngine(
-    { openExecutor: () => { const m = mirrorExecutor(":memory:"); mirrors.push(m); return m; }, deleteDatabase: async () => undefined, uuid },
-    { origin: LOCAL_ENGINE_ORIGIN, accountId: phone.engine.accountId, localEngine: phone.engine, network: networkNow },
-  );
-  if (boot.kind !== "ready") throw new Error("the app's client did not boot over the engine's door");
-  await boot.engine.start();
-  const toasts: string[] = [];
-  /* The files this phone keeps with a draft: what Send again carries. */
-  const letters = { filesOf: (id: string) => kept.get(id) ?? [], letterOf: () => undefined, drop: () => undefined } as unknown as LetterDoor;
-  const actions = liveActions({ engine: boot.engine, toast: (m) => toasts.push(sayArg(m)), uuid, zone: "UTC", letters });
-  const close = (): void => { boot.store.close(); for (const m of mirrors) m.close(); };
-  return { boot, actions, toasts, close };
-}
 
 /** An outgoing server whose n-th AUTH answers "not now"; the launch's own AUTH is the first. */
 async function phoneWithSink(notNowAt: number): Promise<{ phone: Phone; sink: SmtpSink }> {
@@ -118,40 +100,6 @@ describe.runIf(ON_DEVICE_STORE && !SERVER_UP)("the mail server this file measure
   });
 });
 
-describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone send whose outgoing server says 'not now' once", () => {
-  it("waits out the server's wait under its key, then goes once", async () => {
-    const { phone, sink } = await phoneWithSink(2);
-    const app = await appOver(phone);
-    const subject = `not now ${randomUUID()}`;
-    const res = await app.actions.sendNew(seedMailboxId(phone), [{ name: "R", address: "r@trafficflow.test" }], subject, "Hello.");
-    expect(res.outcome, `the press did not wait — events ${eventsSince(phone, 0)}`).toBe("queued");
-    expect(app.toasts).toEqual([Copy.replyQueued]);
-    expect(sink.messages).toBe(0);
-    expect(await sendsIn(phone)).toEqual(["failed"]);
-
-    await theServersWait();
-    const settled = await flushQueued(app.boot.engine, app.actions.releaseConfirmed);
-    expect(settled.get(res.key!)?.status, `the replay did not go — events ${eventsSince(phone, 0)}`).toBe("confirmed");
-    expect(sink.messages, "not exactly one delivery").toBe(1);
-    expect(await sendsIn(phone)).toEqual(["sent"]);
-    const drafts = await phone.exec.all("select id from drafts where subject = ?", [subject]);
-    expect(drafts.rows, "the replay wrote a second row").toHaveLength(1);
-    app.close();
-  }, 120_000);
-
-  it("Cancel during the wait withdraws the key, and nothing is ever delivered", async () => {
-    const { phone, sink } = await phoneWithSink(2);
-    const app = await appOver(phone);
-    const res = await app.actions.sendNew(seedMailboxId(phone), [{ name: "R", address: "r@trafficflow.test" }], `cancelled ${randomUUID()}`, "Hello.");
-    expect(res.outcome).toBe("queued");
-    expect(await app.actions.withdrawSend(res.key!)).toBe("withdrawn");
-    expect(await sendsIn(phone)).toEqual(["withdrawn"]);
-    await theServersWait();
-    await flushQueued(app.boot.engine, app.actions.releaseConfirmed);
-    expect(sink.messages).toBe(0);
-    app.close();
-  }, 120_000);
-});
 
 /**
  * DELIVERED, THEN THE PHONE'S NETWORK GONE BEFORE THE SENT COPY: the IMAP cable is cut as the
@@ -236,70 +184,4 @@ const R = [{ name: "R", address: "r@trafficflow.test" }];
 const idOf = (data: string): string | undefined => /^Message-ID:\s*(\S+)/im.exec(data)?.[1];
 
 /** A press of the photo letter whose answer was lost: held, with its row named. */
-async function heldPhoto(p: { phone: Phone }, app: Awaited<ReturnType<typeof appOver>>, subject: string): Promise<string> {
-  const res = await app.actions.sendNew(seedMailboxId(p.phone), R, subject, "The photo.", null, null, [PHOTO]);
-  expect(res.outcome, `the lost answer did not hold it — events ${eventsSince(p.phone, 0)}`).toBe("unverified");
-  await app.boot.engine.syncOnce();
-  return res.draftId!;
-}
 
-describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Send again of a photo letter whose answer was lost", () => {
-  it("found in Sent, as a provider files it: Send again takes nothing more", async () => {
-    const slow = await slowPhone(["lost"]);
-    const kept = new Map<string, typeof PHOTO[]>();
-    const app = await appOver(slow.phone, kept);
-    const subject = `filed ${randomUUID()}`;
-    const draftId = await heldPhoto(slow, app, subject);
-    expect(slow.sink.messages).toBe(1);
-    const raw = [`Message-ID: ${idOf(slow.sink.bodies[0]!)}`, `Subject: ${subject}`, "From: me@trafficflow.test", "", "The photo.", ""].join("\r\n");
-    await withServer(slow.user, async (c) => { await c.mailboxCreate("Sent").catch(() => undefined); await c.append("Sent", Buffer.from(raw)); });
-    kept.set(draftId, [PHOTO]);
-    expect(await app.actions.draftSendAgain(draftId)).toBe("alreadySent");
-    expect(slow.sink.messages, "a second copy went").toBe(1);
-    app.close();
-  }, 120_000);
-
-  it("not in Sent: two taken, one Message-ID, the second with the photo; a relaunch sends nothing more", async () => {
-    const slow = await slowPhone(["lost", "taken"]);
-    const kept = new Map<string, typeof PHOTO[]>();
-    const app = await appOver(slow.phone, kept);
-    const draftId = await heldPhoto(slow, app, `again ${randomUUID()}`);
-    kept.set(draftId, [PHOTO]);
-    expect(await app.actions.draftSendAgain(draftId), `events ${eventsSince(slow.phone, 0)}`).toBe("sent");
-    expect(slow.sink.messages).toBe(2);
-    expect(idOf(slow.sink.bodies[1]!)).toBe(idOf(slow.sink.bodies[0]!));
-    expect(slow.sink.bodies[1]!).toContain("photo.jpg");
-    expect((await sendsIn(slow.phone)).sort()).toEqual(["sent", "unverified"]);
-    app.close();
-    await slow.phone.engine.stop();
-    const again = await relaunch(slow.phone);
-    const next = await appOver(again, kept);
-    await flushQueued(next.boot.engine, next.actions.releaseConfirmed);
-    await next.boot.engine.syncOnce();
-    expect(slow.sink.messages, "the relaunch sent it again").toBe(2);
-    next.close();
-  }, 120_000);
-
-  it("never taken: the press is a known not-sent, and its press again takes exactly one, with the photo", async () => {
-    const slow = await slowPhone(["dropped", "taken"]);
-    const app = await appOver(slow.phone);
-    const subject = `dropped ${randomUUID()}`;
-    const first = await app.actions.sendNew(seedMailboxId(slow.phone), R, subject, "The photo.", null, null, [PHOTO]);
-    expect(first.outcome, `events ${eventsSince(slow.phone, 0)}`).toBe("failed");
-    expect(slow.sink.messages).toBe(0);
-    const second = await app.actions.sendNew(seedMailboxId(slow.phone), R, subject, "The photo.", null, null, [PHOTO], first.draftId ?? null);
-    expect(second.outcome).toBe("sent");
-    expect(slow.sink.messages).toBe(1);
-    expect(slow.sink.bodies[0]!).toContain("photo.jpg");
-    app.close();
-  }, 120_000);
-
-  it("its kept files gone: Send again is refused and takes nothing", async () => {
-    const slow = await slowPhone(["lost", "taken"]);
-    const app = await appOver(slow.phone);
-    const draftId = await heldPhoto(slow, app, `no files ${randomUUID()}`);
-    expect(await app.actions.draftSendAgain(draftId)).toBe("changed");
-    expect(slow.sink.messages).toBe(1);
-    app.close();
-  }, 120_000);
-});

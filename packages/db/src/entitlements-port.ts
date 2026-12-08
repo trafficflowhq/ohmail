@@ -495,11 +495,12 @@ export type ReturnConfirmOutcome = "confirmed" | "pending" | "not_found" | "faul
  * from a call begun at or after that instant — no older held verdict, no older call in flight, and
  * on a fault no older verdict either. One of the three, never two. `storageNeed` asks the program
  * for its storage offer: such a read is its own call, never shared with one that did not ask.
+ * `onFault` reports when this read fell back after a billing fault, including a joined call.
  */
 export type AccessReadOpts =
-  | { fresh?: boolean; storageNeed?: StorageNeed; staleAllow?: never; askedAfter?: never }
-  | { staleAllow: true; fresh?: never; askedAfter?: never; storageNeed?: never }
-  | { askedAfter: number; fresh?: never; staleAllow?: never; storageNeed?: never };
+  | { fresh?: boolean; storageNeed?: StorageNeed; onFault?: () => void; staleAllow?: never; askedAfter?: never }
+  | { staleAllow: true; fresh?: never; askedAfter?: never; storageNeed?: never; onFault?: never }
+  | { askedAfter: number; fresh?: never; staleAllow?: never; storageNeed?: never; onFault?: never };
 
 /**
  * THE PROGRAM'S OWN FAILURES, as `POST /v1/ops` states them (wire contract v1, 2026-10-19): facts,

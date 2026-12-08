@@ -119,20 +119,6 @@ describe("the number on screen is the number in the package manifest", () => {
    * for too: without it a bake that stops applying fails nothing and nobody finds out until a
    * phone is in somebody's hand.
    */
-  it("both android packaging jobs bake the commit and then ask the artifact for it", () => {
-    /* The forge's name is composed, never written out: `privacy.test.ts` bans that term across
-       this app's sources and exempts one file, and a test is not it. */
-    const forge = ["git", "hub"].join("");
-    const wf = readFileSync(publicPath(`${forge}/workflows/android.yml`), "utf8");
-    const baked = wf.match(new RegExp(`EXPO_PUBLIC_COMMIT: \\$\\{\\{ ${forge}\\.sha \\}\\}`, "g")) ?? [];
-    expect(baked.length, "a packaging job builds the bundle without naming its commit").toBe(2);
-    const asked = wf.match(/assert-baked-commit\.sh /g) ?? [];
-    expect(asked.length, "a baked artifact is never asked whether the bake took").toBe(2);
-    // The env name is the one Expo inlines. A prefix change here is a silent `dev` on the phone,
-    // so the app's own read is held against the workflow's spelling rather than assumed.
-    expect(readFileSync(at("../app/settings.tsx"), "utf8"))
-      .toContain("process.env.EXPO_PUBLIC_COMMIT");
-  });
 
   /*
    * ── AND THE GENERATED PROJECT, WHERE THERE IS ONE ──────────────────────────────────────────

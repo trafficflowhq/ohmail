@@ -31,6 +31,7 @@ import { readCalendarDevice } from "./calendar-device";
 import { phoneSettingsFactor } from "./hosted-settings";
 import { accountFetch } from "./account-fetch";
 import { bridgeFetch } from "./bridge-fetch";
+import { phoneFileShell } from "./file-shell";
 import { createPhoneEngine, keptStoreOf } from "./engine";
 import { phoneFrameSupplies } from "./frame-supplies";
 import { phoneHost } from "./host";
@@ -189,6 +190,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     mailboxWires: mountedPlaces.mailboxWires,
     ...(!calendarOnly ? {
       mailFetch: read,
+      files: phoneFileShell(bridge, config.scope),
       accountFetch: accountFetch(bridge, config.scope),
       search: {
         by: config.setting === "standalone" ? "people" : () => readSearchBy(read),

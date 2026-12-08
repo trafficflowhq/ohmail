@@ -38,11 +38,11 @@ import { eraseShellKeeper, fenceCalendarWipe, payShellWipe, type ShellStores } f
 import { oldCopyDoor, type OldCopyDoor } from "../shell/old-copy";
 import { accountRows } from "../state/account-rows";
 import { ServerProfileStore, StoreFault, type PendingSignOut, type ServerProfile } from "../state/servers";
-import { CREDENTIAL_CHECK, logoutConfirmed, requestSignOut, type BearerManagerRN, type FetchLike, type RefreshVault, type SessionDeath, type SignOutOutcome } from "./bearer";
+import { CREDENTIAL_CHECK, CREDENTIAL_PROBE, logoutConfirmed, requestSignOut, type BearerManagerRN, type FetchLike, type RefreshVault, type SessionDeath, type SignOutOutcome } from "./bearer";
 import { bearers as processBearers, type BearerRegistry } from "./bearer-registry";
 import { deathRefusal } from "./session-death";
 import { withinApprovalDeadline } from "./approval-deadline";
-import { withAccessLock } from "./access-lock";
+import { accessSessionIsCurrent, withAccessLock } from "./access-lock";
 import { withUpdateAnswer } from "./update-answer";
 import { forgetAccessFeed } from "./account";
 import { networkNow } from "./network-door";
@@ -58,7 +58,7 @@ import { dropWakeRow, type UnifiedPushDistributor } from "./push.js";
 import { resolveApiBase } from "./server-base.js";
 import type { HelloAnswer as WireHelloAnswer, Untrusted } from "@ohmail/wire";
 
-import { apiBaseOf } from "./request-base";
+import { sameOrigin, apiBaseOf } from "./request-base";
 /** The hosted service — the managed picker card negotiates against this and nothing else. */
 export const MANAGED_ORIGIN = "https://api.ohmail.app";
 
@@ -267,7 +267,7 @@ export async function resolveAccountId(
 }
 
 async function resolveCalendarAccount(
-  fetchImpl: FetchLike, base: string, authHeaders: () => Record<string, string>,
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, base: string, authHeaders: () => Record<string, string>,
 ): Promise<{ accountId: string | null; unavailable?: true }> {
   try {
     const res = await fetchImpl(`${base}/calendar/sync/snapshot?limit=1`, { headers: authHeaders() });
@@ -286,7 +286,7 @@ async function resolveCalendarAccount(
 }
 
 async function resolveAccountFromRows(
-  fetchImpl: FetchLike,
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
   base: string,
   authHeaders: () => Record<string, string>,
   expected?: string,
@@ -1927,6 +1927,13 @@ export type OpenedTransport =
   }
   | { kind: "local"; profile: ServerProfile; door: LocalEngineDoor };
 
+/** Each paired session owns the verdicts heard on its authenticated transport. */
+function pairedTransport(opened: Extract<OpenedTransport, { kind: "paired" }>, lifetime?: AbortSignal): FetchLike {
+  const { origin } = opened.profile;
+  const current = () => accessSessionIsCurrent(lifetime);
+  return withUpdateAnswer(withAccessLock(opened.fetch, (url) => current() && sameOrigin(url, origin)), origin, current);
+}
+
 /**
  * THE SHELL'S SESSION: a profile's transport opened and no engine booted on this side. The shell's
  * page builds the session's one client engine; this side keeps what a web view must never hold: the
@@ -1984,7 +1991,8 @@ export function shellSessionOf(
       leave,
     };
   }
-  const { bearer, fetch } = opened;
+  const { bearer } = opened;
+  const fetch = pairedTransport(opened, lifetime.signal);
   const base = apiBaseOf(profile.origin, opened.apiBase);
   const ownerKey = mirrorOwnerKey(profile.origin, profile.accountId);
   let verified: number | null = null;
@@ -1997,11 +2005,12 @@ export function shellSessionOf(
     if (checking !== null) return checking;
     let stamped: number | null = null;
     let calendarUnavailable = false;
-    const probe: FetchLike = (url, init) => fetch(url, {
-      ...(init as RequestInit), credentials: "omit", signal: lifetime.signal,
+    const probe = (url: string, init?: RequestInit) => fetch(url, {
+      ...init, credentials: "omit",
+      [CREDENTIAL_PROBE]: true,
       [CREDENTIAL_CHECK]: (generation: number | null) => {
         stamped = generation;
-        return !lifetime.signal.aborted;
+        return !lifetime.signal.aborted && init?.signal?.aborted !== true;
       },
     });
     const authHeaders = () => bearer.headers();
@@ -2013,7 +2022,7 @@ export function shellSessionOf(
         })
         : resolveAccountFromRows(probe, base, authHeaders, accountId)
       : undefined;
-    checking = identityProbe(probe, profile.origin, authHeaders, accountId, deadlineMs, desktopAccount)
+    checking = identityProbe(probe, profile.origin, authHeaders, accountId, deadlineMs, desktopAccount, lifetime.signal)
       .then((identity): ShellIdentity => {
         if (lifetime.signal.aborted || stamped === null || stamped !== bearer.credentialGeneration()) {
           return { kind: "unverified" };
@@ -2057,7 +2066,7 @@ async function buildSession(
   if (opened.kind === "local") return buildLocalSession(env, opened.profile, opened.door);
   if (opened.kind !== "paired") return opened;
   const { bearer, apiBase } = opened;
-  const paired = opened.fetch;
+  const paired = pairedTransport(opened);
   const boot = await bootEngine(env.engineDeps, {
     origin: profile.origin,
     // WHERE THIS SERVER'S `/sync` FAMILY ANSWERS — measured at pairing time and stored on the
@@ -2241,15 +2250,7 @@ export async function openTransport(
     if (dying !== null) return diedOutcome(await dying, bearer.removesCopy);
     return needsPairing();
   }
-  /**
-   * THE WALL'S ONE SINK, composed HERE and nowhere else — on the PAIRED door's transport, which
-   * every authenticated request this session makes rides: the engine's adapter below and the
-   * app's own reads through {@link ConnectedSession.fetch} alike. The standalone door has no
-   * plane and no gate to refuse it, so it is not wrapped and cannot raise a wall — the property
-   * `access-lock.ts` states, held by construction rather than by a check.
-   */
-  const paired = withUpdateAnswer(withAccessLock(bearer.fetch), profile.origin);
-  return { kind: "paired", profile, bearer, fetch: paired, apiBase };
+  return { kind: "paired", profile, bearer, fetch: bearer.fetch, apiBase };
 }
 
 /**

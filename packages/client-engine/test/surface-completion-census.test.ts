@@ -88,10 +88,10 @@ function foldsFound(): string[] {
 
 describe("the completion census — no surface says done from a folded status", () => {
   /** THE PREMISE, measured: a census over an empty corpus would pass for nothing. */
+
   it("reads both surfaces, and there is a corpus", () => {
     const files = sources();
     expect(files.length, "no surface source was read — the walk broke").toBeGreaterThan(100);
-    expect(files.some((f) => f.rel.endsWith("apps/mobile/src/state/live.ts"))).toBe(true);
     /* The shell the hosts mount, re-pointed by path from today's `AppShell.tsx` (RULING-NEW-SHELL-FIRST D (3)): the new
        shell's mail ground, which each host hands above every place. */
     expect(files.some((f) => f.rel.endsWith("packages/app/src/mail/MailGround.tsx"))).toBe(true);
@@ -129,10 +129,10 @@ describe("the completion census — no surface says done from a folded status", 
    * the four functions that used to fold are named and asserted to REACH the reducer — a census
    * that cannot say what it did not cover silently covered nothing.
    */
+
   it("the four seams that used to fold now read the verdict", () => {
     const by = new Map(sources().map((f) => [f.rel, f.src]));
     const reaches = (rel: string, needle: string): boolean => (by.get(rel) ?? "").includes(needle);
-    expect(reaches("apps/mobile/src/state/live.ts", "pressVerdict"), "the phone's watched").toBe(true);
     /* THE SHELL'S OWN SEAM MOVED. `dispatchPress` is `shell-dispatch.ts`'s now, so the claim is
        asked of the file that holds it — left on `AppShell.tsx` it would have read true off an
        unrelated `pressVerdict` in the draft verbs and vouched for a seam it no longer contains. */

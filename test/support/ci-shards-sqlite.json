@@ -28,7 +28,6 @@
     ],
     [
       "apps/sidecar/test/agree-doorbell-after-the-commit.test.ts",
-      "apps/sidecar/test/phone-forward-draft-is-a-forward.imap.test.ts",
       "apps/sidecar/test/phone-gap-after-stop.imap.test.ts",
       "apps/sidecar/test/phone-removal-finishes.test.ts",
       "apps/sidecar/test/phone-sync-flag-race.imap.test.ts",
@@ -167,10 +166,8 @@
     [
       "apps/mobile/test/engine-store-durable-commits.test.ts",
       "apps/sidecar/test/phone-offer-holds-pre-connect-senders.imap.test.ts",
-      "apps/sidecar/test/phone-offline-send-waits.imap.test.ts",
       "apps/sidecar/test/phone-organize-here-wakes.test.ts",
       "apps/sidecar/test/phone-resume-that-did-not-start.test.ts",
-      "apps/sidecar/test/phone-send-is-one-row.imap.test.ts",
       "apps/sidecar/test/phone-send-rearm.imap.test.ts",
       "apps/sidecar/test/phone-settings-document.imap.test.ts",
       "apps/sidecar/test/phone-stop-then-start.test.ts",

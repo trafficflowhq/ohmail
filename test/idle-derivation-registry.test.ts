@@ -83,13 +83,6 @@ const REGISTRY: readonly Site[] = [
     needle: "census.observed > 0 || tailWrote",
   },
   {
-    site: 6,
-    what: "status transitions triggered retained-mailbox derivation through a shared memo owner",
-    file: "apps/mobile/src/state/world.tsx",
-    signal: "the mirror's derived stamp (bodies excluded), the screening answer and the folders flag — never the connection",
-    needle: "const projected = useMemo<",
-  },
-  {
     site: 7,
     what: "the session timer can reclaim after an Android reader backgrounded without its service",
     file: "apps/mobile/src/engine/background.ts",
@@ -108,8 +101,9 @@ const codeOf = (file: string): string => withoutComments(readAsUnit(join(REPO, f
 
 describe("the idle-derivation registry", () => {
   it("covers the seven sites the inventory named, and no others", () => {
+    /* Site 6 was the old phone screens' world memo; it left with them, and the phone draws the shared views. */
     expect([...new Set(REGISTRY.map((r) => r.site))].sort((a, b) => a - b))
-      .toEqual([1, 2, 3, 4, 5, 6, 7]);
+      .toEqual([1, 2, 3, 4, 5, 7]);
   });
 
   it("refuses a site that is neither keyed nor deferred, by name", () => {
@@ -153,14 +147,4 @@ describe("the idle-derivation registry", () => {
    * wrong exactly when the connection's state is back in its dependency array. Read off the array
    * itself, between the memo and the line that closes it.
    */
-  it("keeps the connection out of the phone's projection", () => {
-    const code = codeOf("apps/mobile/src/state/world.tsx");
-    const start = code.indexOf("const projected = useMemo<");
-    expect(start).toBeGreaterThan(0);
-    const deps = code.slice(code.indexOf("}, [", start), code.indexOf("]);", code.indexOf("}, [", start)));
-    // The mirror's derived stamp: the version less the bodies, which no list reads.
-    expect(deps).toContain("derivedStamp");
-    expect(deps).not.toContain("conn.syncing");
-    expect(deps).not.toContain("conn.syncError");
-  });
 });

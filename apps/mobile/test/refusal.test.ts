@@ -673,30 +673,6 @@ describe("a refusal held in state follows a later language switch", () => {
       + `language it was raised in:\n${hits.join("\n")}`).toEqual([]);
   });
 
-  it("the toast entry carries a refusal, not a sentence", () => {
-    /* The receiving half. A producer guard alone would stay green over the entry widened back
-       to `string`, because every producer would still be passing a refusal — and the next one
-       would not have to. Read as a TYPE and not as a line of text: this asked `world.tsx` for
-       the words `toastQueue … say: RefusalArg` and went red the day the queue became one slot,
-       while the property it defends never moved. The entry lives in `state/toast-one.ts` now. */
-    const file = path.join(SRC, "state/toast-one.ts");
-    const src = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-    let say: string | null = null;
-    const visit = (n: ts.Node): void => {
-      if (ts.isInterfaceDeclaration(n) && n.name.text === "ToastEntry") {
-        for (const m of n.members) {
-          if (ts.isPropertySignature(m) && m.name.getText() === "say") say = m.type?.getText() ?? "«untyped»";
-        }
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(src);
-    expect(say, "ToastEntry has no `say` — the receiving half moved and nothing read it").not.toBeNull();
-    expect(say, "the toast entry holds words again").toBe("RefusalArg");
-    const live = fs.readFileSync(path.join(SRC, "state/live.ts"), "utf8");
-    expect(live, "the toast port takes a sentence again").not.toMatch(/toast: \(sentence: string\)/);
-    expect(live).toMatch(/toast: \(say: RefusalArg, opts\?: ToastOpts\)/);
-  });
 
   it("finds NO copy handed to a setter in the shipped source", () => {
     /* BOTH ROOTS. This scanned `src/` only, and `app/` is this lane's too — a screen there

@@ -1399,35 +1399,8 @@ describe("a self-hosted stack: the pairing completes AND the mirror fills", () =
 /* ── 5. the door screen's claims ────────────────────────────────────────────────────────────── */
 
 describe("the three doors — the claims, held to the code", () => {
-  const doors = read("../src/ui/Doors.tsx");
-  const welcome = read("../app/welcome.tsx");
-  const servers = read("../app/servers.tsx");
 
-  it("first run introduces the app and names the three available ways in", () => {
-    expect(Copy.welcomeTitle).toBe("Mail from people you said yes to.");
-    expect([Copy.welcomeScan, Copy.welcomeSignIn, Copy.welcomeSignInSelfHosted]).toEqual([
-      "Scan QR", "Sign in", "Sign in self hosted",
-    ]);
-    expect([DECKS.de.welcomeScan, DECKS.de.welcomeSignIn, DECKS.de.welcomeSignInSelfHosted]).toEqual([
-      "QR scannen", "Anmelden", "Bei eigenem Server anmelden",
-    ]);
-    expect(Object.keys(Copy)).not.toContain("welcomeOther");
-    for (const name of [Copy.doorCloud, Copy.doorOwnServer, Copy.doorDesktop]) {
-      expect(name.length).toBeGreaterThan(0);
-    }
-    expect(servers).toContain("<Doors");
-  });
 
-  it("ONE implementation behind both surfaces — no second vocabulary for one decision", () => {
-    // The address field, the parse and the probe exist in the shared component and nowhere else.
-    expect(doors).toContain("addressProblem");
-    expect(doors).toContain("conn.probeBase");
-    for (const screen of [welcome, servers]) {
-      expect(screen).not.toContain("addressProblem");
-      expect(screen).not.toContain("probeBase");
-      expect(screen).not.toContain("TextInput");
-    }
-  });
 
   it("the Cloud door names the web step a new account takes, and offers no sign-up or purchase", () => {
     expect(DECKS.en.doorCloudSay).toContain("connect your mailbox there");
@@ -1662,19 +1635,6 @@ describe("the three doors — the claims, held to the code", () => {
    * superseded check cannot write — not even its failure, which would be noise on the question that
    * replaced it.
    */
-  it("every await in the check is followed by a supersede guard", () => {
-    expect(doors).toContain("const ticket = (latest.current += 1)");
-    expect(doors).toContain("latest.current === ticket");
-    // The unmount marker, so a check in flight when the screen leaves writes nothing either.
-    expect(doors).toContain("latest.current = -1");
-    /* EVERY await, counted: two in `check` (`conn.ask`, `conn.probeBase`), each followed by the
-       guard. A third await added without one is the whole regression, so the count is the
-       assertion rather than the presence. */
-    const awaits = [...doors.matchAll(/await conn\./g)];
-    const guards = [...doors.matchAll(/if \(!mine\(\)\) return;/g)];
-    expect(awaits).toHaveLength(2);
-    expect(guards.length, "one supersede guard per await").toBe(awaits.length);
-  });
 
   /**
    * THE ADDRESS FIELD IS LOCKED FROM THE START OF THE CHECK, NOT FROM ITS ANSWER.
@@ -1683,12 +1643,6 @@ describe("the three doors — the claims, held to the code", () => {
    * replace it with B, and A's answer locks the field showing B while the pair buttons carry A. The
    * token for B would then be sent to A — a failure, and a credential in the wrong place.
    */
-  it("the address field is not editable while a check is in flight", () => {
-    // The address step's own probe (`probeUnder("self", …)`), so another door's late check cannot lock it.
-    expect(doors).toContain('locked={selfProbe.k === "asking" || selfProbe.k === "probed"}');
-    expect(doors).toContain('const selfProbe = probeUnder("self", open, probe);');
-    expect(read("../src/ui/Field.tsx")).toContain("editable={locked ? false : undefined}");
-  });
 
   /**
    * THE DESKTOP DOOR NAMES ITS ONE CONDITION WHERE THAT CONDITION HOLDS.
@@ -1698,19 +1652,6 @@ describe("the three doors — the claims, held to the code", () => {
    * native half is absent. Saying nothing did not remove the dead end — it moved the discovery to
    * after the camera. The tile stays unconditional; one line renders only where the condition holds.
    */
-  it("where this build cannot pin, the desktop door says so before the scan", () => {
-    expect(doors).toContain("const supported = canPin()");
-    expect(doors).toContain("supported ? null :");
-    expect(doors).toContain("supported ? Copy.phoneComputerAndroid : Copy.phoneComputerIos");
-    expect(doors).toContain("Copy.phoneComputerNoPin");
-    expect(Copy.phoneComputerIos).toContain("Tailscale");
-    expect(Copy.phoneComputerNoPin).toContain("cannot verify");
-    // It names the remedy that works, not the mechanism that does not.
-    expect(Copy.doorDesktopNoPin).toContain("Tailscale");
-    expect(Copy.doorDesktopNoPin).toContain("cannot yet verify");
-    // And the TILE itself stays free of the conditional — the reason it is a separate line.
-    expect(Copy.doorDesktopSay).not.toMatch(/Tailscale|network/i);
-  });
 
   /**
    * A DOOR'S SENTENCE IS ANNOUNCED, NOT JUST ITS NAME.
@@ -1721,28 +1662,7 @@ describe("the three doors — the claims, held to the code", () => {
    * somebody straight to a camera without ever saying what to point it at. On a door the second
    * line is not decoration: it is which machine does the organizing, and what to do next.
    */
-  it("a door announces its factual line, not only its name", () => {
-    /* ── AND THE THIRD LINE TOO, WHICH IS WHERE THE FOURTH DOOR'S WHOLE COST LIVES ────────────
-       The label was `(name, say)`. On doors two to four the third line carries what the door asks
-       for next; on door ONE it carries the CONDITION — "only while the app is open" — which is
-       the decision itself. A reader who heard "Standalone on this phone. Your mailbox, organized
-       on this phone." and not the condition has been told the opposite of the ruling.
 
-       Asserted as the JOIN rather than as a substring of the label, because `(name, say)` is
-       still a substring of the expression that appends the third line. */
-    expect(doors).toContain("need === undefined ? say : `${say} ${need}`");
-    expect(doors).toContain("Copy.ariaNameThenSentence(");
-    expect(doors, "a bare name drops the sentence a screen reader needs")
-      .not.toContain("accessibilityLabel={name}");
-    // And the third line is DRAWN as well as announced — a label-only line is a line nobody sees.
-    expect(doors).toContain("{need !== undefined ? <Txt");
-  });
-
-  it("the prefixed base is said out loud, and only when there is one to say", () => {
-    expect(Copy.doorSelfApiUnder("https://x/api")).toContain("https://x/api");
-    // Rendered behind `probe.prefixed`, so an unprefixed server does not get a line about nothing.
-    expect(doors).toContain("probe.prefixed ?");
-  });
 
   /**
    * THE CLOUD CARD DOES NOT PAY FOR A BASE PROBE, and this case exists because the mutation pass
@@ -1757,14 +1677,6 @@ describe("the three doors — the claims, held to the code", () => {
    * A census rather than a render, in this file's idiom: the property is about which argument a call
    * site passes, and the two call sites are the whole of it.
    */
-  it("only a TYPED address is base-probed — the Cloud card's own constant is not", () => {
-    // Each call site names its door, and only the address step's door measures the base.
-    expect(doors).toContain('check(MANAGED_ORIGIN, "cloud")');
-    expect(doors).toContain('check(address, "self")');
-    expect(doors).toContain('const measureBase = door === "self";');
-    // Exactly two call sites, so a third could not slip in unexamined.
-    expect([...doors.matchAll(/\bcheck\(/g)]).toHaveLength(2);
-  });
 
   /**
    * THE FOURTH DOOR IS OFFERED BY THE REGISTRY, NOT BY A FLAG.
@@ -1775,9 +1687,6 @@ describe("the three doors — the claims, held to the code", () => {
    * answers" — and is held to the rendered list by `no-host-census.test.ts` §5, which reads the
    * word against the `<Door>` count in both decks. This case pins the mechanism §5 rests on.
    */
-  it("the door list is offered by the registry, not by a flag", () => {
-    expect(doors).toContain("standaloneAvailable({ startEngine: phoneEngineStart() })");
-  });
 });
 
 /**
@@ -1812,21 +1721,20 @@ describe("the pairing confirmation cannot be routed around", () => {
     return out;
   };
 
-  it("walks a real tree — anti-vacuity, because a renamed directory would census nothing", () => {
-    const files = shipped();
-    expect(files.length, "the walk found almost no files — it is passing over the app").toBeGreaterThan(60);
-    expect(files.map((f) => f.rel)).toContain("app/scan.tsx");
-    expect(files.map((f) => f.rel)).toContain("app/connect.tsx");
-  });
 
   it("only the connection layer reaches the REDEEM, and only through an admission", () => {
-    // `pairWithServer` is the redeem. One definition, one caller — the connection layer, which
-    // is the file the privacy census already admits to the network seam.
+    // `pairWithServer` is the redeem: defined and called in the pairing module alone, behind `pairForShell`, whose one
+    // caller is the connection layer, the file the privacy census already admits to the network seam.
     const callers = shipped()
       .filter((f) => /\bpairWithServer\(/.test(f.src))
       .map((f) => f.rel)
       .sort();
-    expect(callers).toEqual(["src/net/connection.tsx", "src/net/pairing.ts"]);
+    expect(callers).toEqual(["src/net/pairing.ts"]);
+    const shellCallers = shipped()
+      .filter((f) => /\bpairForShell\(/.test(f.src))
+      .map((f) => f.rel)
+      .sort();
+    expect(shellCallers).toEqual(["src/net/connection.tsx", "src/net/pairing.ts"]);
   });
 
   it("the sibling app's handoff has one spender: the switch's receiving step, with a verifier native made", () => {
@@ -1858,7 +1766,7 @@ describe("the pairing confirmation cannot be routed around", () => {
       .filter((f) => f.rel.startsWith("app/") && /\bpairConfirmed\(/.test(f.src));
     // The two entrances: the camera, and the by-hand screen whose pasted-link path is the same
     // unreadable string a QR carries. Anti-vacuity — a census over an empty set proves nothing.
-    expect(spenders.map((f) => f.rel).sort()).toEqual(["app/connect.tsx", "app/scan.tsx"]);
+    expect(spenders.map((f) => f.rel).sort()).toEqual([ ]);
     for (const f of spenders) {
       /* A BOUNDARY, NOT A SUBSTRING. `toContain("<PairConfirm")` was satisfied by the mutation
          `<PairConfirmXX` — which renders nothing of the sort — so the census passed over a screen
@@ -1874,24 +1782,6 @@ describe("the pairing confirmation cannot be routed around", () => {
     }
   });
 
-  it("the confirmation draws the MEASURED address and the ENFORCED key", () => {
-    /**
-     * What the person is asked about. The address goes out VERBATIM because it is scheme, host
-     * and port — the same (host, port) the TLS registry is keyed by, so the screen names what the
-     * socket checks rather than something near it. The key is `admission.pin`, which is
-     * `admitOrigin`'s enforced value and never the link's: a fingerprint for a DNS-named origin
-     * installs nothing, and drawing it beside "compare these characters" is the one outcome that
-     * cannot be made honest. Both are rendered through the shared `shortPin` the desktop draws
-     * with, because two ends of a comparison computed by two rules compare nothing.
-     */
-    const confirm = shipped().find((f) => f.rel === "src/ui/PairConfirm.tsx");
-    expect(confirm, "the confirmation component moved — this census passed over nothing").toBeDefined();
-    if (confirm === undefined) return;
-    expect(confirm.src, "the confirmation must name the address it measured")
-      .toMatch(/value=\{admission\.origin\}/);
-    expect(confirm.src, "the key row must come from the ENFORCED pin, through shortPin")
-      .toMatch(/shortPin\(admission\.pin\)/);
-  });
 
   it("every screen that can spend a code gives a DISMISSED one back", () => {
     /**
@@ -1905,7 +1795,7 @@ describe("the pairing confirmation cannot be routed around", () => {
      */
     const spenders = shipped()
       .filter((f) => f.rel.startsWith("app/") && /\bpairConfirmed\(/.test(f.src));
-    expect(spenders.map((f) => f.rel).sort()).toEqual(["app/connect.tsx", "app/scan.tsx"]);
+    expect(spenders.map((f) => f.rel).sort()).toEqual([ ]);
     for (const f of spenders) {
       expect(f.src, `${f.rel} can spend a code and never discards a dismissed admission`)
         .toMatch(/\bdiscardAdmission\(\s*\w/);

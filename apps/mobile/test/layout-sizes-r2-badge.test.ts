@@ -22,7 +22,6 @@ vi.mock("../src/theme", () => ({
 vi.mock("../src/ui/Icon", () => ({ Icon: "Icon" }));
 vi.mock("../src/ui/base", () => ({ Tap: "Tap" }));
 
-import { GlassIconButton } from "../src/ui/glass/GlassIconButton";
 import { BADGE_SCALE_CAP, badgeAtScale } from "../src/theme/type";
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -34,23 +33,9 @@ function walk(node: unknown, out: El[] = []): El[] {
 const flat = (s: unknown): Record<string, unknown> =>
   Array.isArray(s) ? Object.assign({}, ...s.filter(Boolean).map(flat)) : ((s as Record<string, unknown>) ?? {});
 
-function badgeAt(fontScale: number) {
-  rig.fontScale = fontScale;
-  const tree = walk(GlassIconButton({ icon: "inbox" as never, label: "Ohbox, 43 unread", badge: 43, badgeHot: true }));
-  const text = tree.find((e) => e.type === "Text")!;
-  const pill = tree.find((e) => e.type === "View" && walk(e.props.children).includes(text))!;
-  return { pill: flat(pill.props.style), text: flat(text.props.style), scales: text.props.allowFontScaling };
-}
 
 describe("the badge's pill holds its digits at every text size", () => {
   for (const scale of [1, 1.3, 2, 3.571]) {
-    it(`font scale ${scale}: the pill is the digits' line plus its ring, and the OS scales nothing on its own`, () => {
-      const { pill, text, scales } = badgeAt(scale);
-      expect(scales, "the OS would scale the digits again on top of the size given").toBe(false);
-      expect(text.fontSize).toBe(badgeAtScale(scale).text.fontSize);
-      expect(pill.height as number, "the digits' line does not fit the pill").toBeGreaterThanOrEqual((text.lineHeight as number) + 3);
-      expect(pill.minWidth).toBe(pill.height);
-    });
   }
   it("the scale is capped, so a count never outgrows the 44pt button it sits on", () => {
     expect(badgeAtScale(3.571).text.fontSize).toBe(Math.round(11.5 * BADGE_SCALE_CAP * 10) / 10);

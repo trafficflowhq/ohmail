@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { Copy } from "../src/copy";
-import { connectionSaid, connectionSay } from "../src/state/live";
 import { resupplyPassword } from "../src/net/mailboxes";
 import { maySignInAgain } from "../src/ui/standalone-form";
 
@@ -95,22 +94,3 @@ describe("resupplyPassword — the request, and the words a refusal comes back w
   });
 });
 
-describe("a refused sign-in is said, where it used to be silence", () => {
-  const say = (over: Record<string, unknown>) => connectionSay(
-    { reachable: false, unreachableSince: null, signInRefused: false, ...over } as never,
-    new Date("2026-09-18T12:00:00Z"),
-    "UTC",
-  );
-
-  it("names the refusal in the words every other surface uses", () => {
-    expect(connectionSaid(say({ signInRefused: true }))).toBe(Copy.connectionSignInRefused);
-  });
-
-  it("and is still not dressed as an outage — the two sentences stay apart", () => {
-    /* The reason it was silent was that "Connection lost. Reconnecting…" is a promise nothing is
-       keeping. That stays true: this is a different sentence, not the outage one. */
-    expect(connectionSaid(say({ signInRefused: true }))).not.toBe(Copy.connectionLost);
-    expect(connectionSaid(say({}))).toBe(Copy.connectionLost);
-    expect(connectionSaid(say({ reachable: true }))).toBeNull();
-  });
-});

@@ -6,8 +6,7 @@
  * verbs this build may offer, and a verb with nowhere to go is not drawn at all.
  *
  * "Too old" offers the way to the update for this build (the store, or the download page), and the way into
- * the browser, because the web is there from the first day. "Being updated" offers no verb: there is
- * nothing to press, and the card clears on the next answer from the server.
+ * the browser. While the server is being updated, the card can ask for another check at a press.
  */
 import { useCallback } from "react";
 import { Linking, Platform, View } from "react-native";
@@ -23,10 +22,11 @@ const LABEL: Record<UpdateVerbId, () => string> = {
   browser: () => Copy.updateOpenBrowser,
 };
 
-export function UpdateCard({ answer, server }: {
+export function UpdateCard({ answer, server, onRetry }: {
   answer: UpdateAnswerFacts["answer"];
   /** The server this session is paired with: which page the browser verb opens is decided from it. */
   server: PairedServer | null;
+  onRetry: () => void;
 }) {
   const verbs = answer === "tooOld" ? updateVerbs({ os: Platform.OS, distribution: DISTRIBUTION, server }) : [];
   /* The SYSTEM's own handler: a store page or a browser. A refusal to open is silent by the platform's own
@@ -38,6 +38,9 @@ export function UpdateCard({ answer, server }: {
         <Txt variant="h1" accessibilityRole="header">
           {answer === "tooOld" ? Copy.updateTooOld : Copy.updateServerUpdating}
         </Txt>
+        {answer === "serverUpdating" ? (
+          <Button label={Copy.updateRetry} variant="solid" onPress={onRetry} style={{ alignSelf: "flex-start" }} />
+        ) : null}
         {verbs.length > 0 ? (
           <View style={{ gap: 10, marginTop: 20 }}>
             {verbs.map((verb, i) => (

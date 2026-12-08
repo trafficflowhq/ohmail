@@ -5,7 +5,6 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { mailSurfaceOf } from "../src/shell/mail-surface";
 import {
   appOfNative, assertEmbeddedApp, siblingOf, standaloneOf, VARIANTS, variantOfAppId, type VariantId,
 } from "../src/variant";
@@ -22,7 +21,7 @@ describe("the variant table", () => {
     expect(ohmail.id).toBe(app.expo.ios.bundleIdentifier);
     expect(ohmail.name).toBe(app.expo.name);
     expect(ohmail.scheme).toBe(app.expo.scheme);
-    expect(ohmail.carries).toEqual({ screens: true, organizes: true, mailPush: true });
+    expect(ohmail.carries).toEqual({ organizes: true, mailPush: true });
     expect(ohmail.without).toEqual({ plugins: [], modules: [] });
   });
 
@@ -63,7 +62,7 @@ describe("the variant table", () => {
   it("lets only the mail app organize a mailbox alone; the calendar app needs a server or a paired computer", () => {
     expect(standaloneOf(VARIANTS.ohmail)).toBe(true);
     expect(standaloneOf(VARIANTS.ohcal)).toBe(false);
-    expect(VARIANTS.ohcal.carries).toEqual({ screens: false, organizes: false, mailPush: false });
+    expect(VARIANTS.ohcal.carries).toEqual({ organizes: false, mailPush: false });
   });
 
   it("cannot be changed at run time", () => {
@@ -88,18 +87,3 @@ describe("the variant table", () => {
   });
 });
 
-describe("the surface each app shows mail in", () => {
-  it("is the screens in ohmail until the build asks for the shell, and the shell in ohcal whatever it asks", () => {
-    expect(mailSurfaceOf(undefined, VARIANTS.ohmail)).toBe("screens");
-    expect(mailSurfaceOf("", VARIANTS.ohmail)).toBe("screens");
-    expect(mailSurfaceOf("shell", VARIANTS.ohmail)).toBe("shell");
-    expect(mailSurfaceOf(undefined, VARIANTS.ohcal)).toBe("shell");
-    expect(mailSurfaceOf("shell", VARIANTS["ohcal-preview"])).toBe("shell");
-  });
-
-  it("refuses the screens for an app that carries none, and any other word, as a build error", () => {
-    expect(() => mailSurfaceOf("screens", VARIANTS.ohcal)).toThrow(/ohcal carries no screens/);
-    expect(() => mailSurfaceOf("web", VARIANTS.ohmail)).toThrow(/EXPO_PUBLIC_OHMAIL_MAIL_SURFACE is "web"/);
-    expect(() => mailSurfaceOf("web", VARIANTS.ohcal)).toThrow(/EXPO_PUBLIC_OHMAIL_MAIL_SURFACE is "web"/);
-  });
-});

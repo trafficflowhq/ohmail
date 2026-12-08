@@ -1,7 +1,10 @@
 package app.ohmail.shell
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.webkit.ValueCallback
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -27,6 +30,39 @@ object ShellRuntime {
   fun attach(view: ShellView) = synchronized(views) { views.add(view) }
   fun detach(view: ShellView) = synchronized(views) { views.remove(view) }
   fun live(): List<ShellView> = synchronized(views) { views.toList() }
+
+  /**
+   * THE FILE CHOOSER A PAGE'S `<input type="file">` OPENED: one at a time, answered from the module's activity
+   * results. The web view reads the documents the person picked through the grant the picker gave; nothing of the
+   * app's own files is offered.
+   */
+  private var chooser: ValueCallback<Array<Uri>>? = null
+  const val CHOOSER_REQUEST = 27421
+
+  @MainThread fun choose(activity: Activity?, intent: Intent, callback: ValueCallback<Array<Uri>>): Boolean {
+    if (activity == null || chooser != null) {
+      callback.onReceiveValue(null)
+      return true
+    }
+    chooser = callback
+    return try {
+      activity.startActivityForResult(intent, CHOOSER_REQUEST)
+      true
+    } catch (_: RuntimeException) {
+      chooser = null
+      callback.onReceiveValue(null)
+      true
+    }
+  }
+
+  @MainThread fun chosen(resultCode: Int, data: Intent?) {
+    val callback = chooser ?: return
+    chooser = null
+    if (resultCode != Activity.RESULT_OK || data == null) return callback.onReceiveValue(null)
+    val clip = data.clipData
+    val picked = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+    callback.onReceiveValue(picked.filter { it.scheme == "content" }.toTypedArray().takeIf { it.isNotEmpty() })
+  }
 
   fun count(name: String) {
     counts.getOrPut(name) { AtomicLong(0) }.incrementAndGet()
@@ -74,6 +110,11 @@ class ShellModule : Module() {
 
   private var approval: Promise? = null
   private val approvalRequest = 27419
+  /** The one save the system's picker is asked for at a time, and the cached file it copies from. */
+  private var saving: Pair<Promise, Uri>? = null
+  private val saveRequest = 27420
+  private var showing: Promise? = null
+  private val showRequest = 27422
 
   override fun definition() = ModuleDefinition {
     Name("OhmailShell")
@@ -95,12 +136,89 @@ class ShellModule : Module() {
       }
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
+    /*
+     * A LETTER'S FILE, WHERE THE PERSON PICKS: the Storage Access Framework's create-document with the clean name and
+     * the type as hints. The cached copy is the app's own (`file-save.ts` wrote it and removes it); it is copied into
+     * the document the picker answered, and nowhere else.
+     */
+    AsyncFunction("saveDocument") { uri: String, name: String, mime: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      val source = Uri.parse(uri)
+      if (activity == null || saving != null || source.scheme != "file") {
+        promise.resolve("cancelled")
+      } else {
+        saving = promise to source
+        try {
+          activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_TITLE, name), saveRequest)
+        } catch (_: RuntimeException) {
+          saving = null
+          promise.reject("ERR_SAVE", "no picker", null)
+        }
+      }
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+
+    /*
+     * A LETTER'S FILE, IN THE SYSTEM'S VIEWER: a file in a folder of the cache's `shown` folder (`file-show.ts` wrote it, of a
+     * listed type, and removes it once this answers), handed to a viewer through the shell's own file provider with a
+     * one-use read grant and nothing else: no write grant, no other folder. Answered when the viewer returns.
+     */
+    AsyncFunction("showDocument") { uri: String, mime: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      val source = Uri.parse(uri)
+      val shown = java.io.File(context.cacheDir, "shown")
+      val file = source.path?.let { java.io.File(it) }
+      if (activity == null || showing != null || source.scheme != "file" || file == null ||
+          file.parentFile?.parentFile?.canonicalPath != shown.canonicalPath) {
+        promise.resolve("noViewer")
+      } else {
+        try {
+          val content = ShellFileProvider.uriOf(context, file)
+          val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(content, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          showing = promise
+          activity.startActivityForResult(view, showRequest)
+        } catch (_: RuntimeException) {
+          showing = null
+          promise.resolve("noViewer")
+        }
+      }
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+
     AsyncFunction("closeSelfHostApproval") {
       if (approval != null) appContext.currentActivity?.finishActivity(approvalRequest)
       Unit
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     OnActivityResult { _, result ->
+      if (result.requestCode == ShellRuntime.CHOOSER_REQUEST) ShellRuntime.chosen(result.resultCode, result.data)
+      if (result.requestCode == showRequest) {
+        val pending = showing
+        showing = null
+        pending?.resolve("shown")
+      }
+      if (result.requestCode == saveRequest) {
+        val (promise, source) = saving ?: return@OnActivityResult
+        saving = null
+        val target = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || target == null) {
+          promise.resolve("cancelled")
+        } else {
+          Thread {
+            try {
+              context.contentResolver.openOutputStream(target, "wt")!!.use { out ->
+                java.io.File(requireNotNull(source.path)).inputStream().use { it.copyTo(out) }
+              }
+              promise.resolve("saved")
+            } catch (e: Exception) {
+              promise.reject("ERR_SAVE", "not written", null)
+            }
+          }.start()
+        }
+      }
       if (result.requestCode == approvalRequest) {
         val pending = approval
         approval = null

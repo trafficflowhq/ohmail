@@ -14,14 +14,12 @@ import {
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
 import { hostedSettingsPanes } from "./hosted-settings";
 import { accountDataPanes } from "./account-data-panes";
+import { phoneLook } from "./file-shell";
 import type { Bridge } from "./bridge";
 import type { Mounted } from "./frame-supplies";
 import { phoneMailboxWires } from "./mailboxes-wire";
 import { phoneSettingsParts } from "./remaining-settings";
 import { phoneGeneralPane, phoneHelpPane, phoneNewMailPane, PhoneScreenerPane } from "./settings-panes";
-
-// The phone's page has no framed PDF preview.
-const reader = mailReader({ body: letterBody, look: NONE });
 
 export const calendarBuild = false;
 
@@ -29,6 +27,8 @@ export default function mounted(
   bridge: Bridge,
   config: Pick<ShellConfig, "scope" | "setting" | "os" | "build"> & Pick<ShellConfig, "serverName" | "accountId">,
 ): Mounted {
+  /* Made once, at the page's start: a file is looked at in the system's viewer, and the page frames no PDF. */
+  const reader = mailReader({ body: letterBody, look: phoneLook(bridge, config.scope) });
   const places = {
     ...mailPlaces(),
     settings: mailSettings({

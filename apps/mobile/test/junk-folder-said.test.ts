@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Copy } from "../src/copy";
-import { junkFolderSaid } from "../src/state/folders";
 import { readMailboxes } from "../src/net/mailboxes";
 import type { ConnectedSession } from "../src/net/pairing";
 
@@ -32,40 +31,6 @@ import type { ConnectedSession } from "../src/net/pairing";
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const read = (p: string) => readFileSync(at(p), "utf8");
 
-describe("junkFolderSaid — which sentence the phone's folders group is owed", () => {
-  it("names the folder the roster resolved, by its LEAF", () => {
-    expect(junkFolderSaid([{ status: "connected", junkFolder: "Junk" }])).toEqual({ named: "Junk" });
-    expect(junkFolderSaid([{ status: "connected", junkFolder: "INBOX/Spamverdacht" }]))
-      .toEqual({ named: "Spamverdacht" });
-  });
-
-  it("drops the name when the account's mailboxes call it different things", () => {
-    expect(junkFolderSaid([
-      { status: "connected", junkFolder: "Junk" },
-      { status: "connected", junkFolder: "INBOX/Spam" },
-    ])).toBe("unnamed");
-  });
-
-  it("says nothing for no Junk folder, nothing attached yet, or a server that cannot say", () => {
-    expect(junkFolderSaid([{ status: "connected", junkFolder: null }])).toBeNull();
-    expect(junkFolderSaid([{ status: null, junkFolder: "" }])).toBeNull();
-    expect(junkFolderSaid([])).toBeNull();
-  });
-
-  it("does not speak for a stood-down mailbox — another install's", () => {
-    expect(junkFolderSaid([{ status: "disabled", junkFolder: "Junk" }])).toBeNull();
-    expect(junkFolderSaid([
-      { status: "disabled", junkFolder: "Spam" },
-      { status: "connected", junkFolder: "Junk" },
-    ])).toEqual({ named: "Junk" });
-  });
-
-  it("a mailbox the wire gave no status is not disabled", () => {
-    // `null` here is "the wire named none", which the roster reader writes for an older server.
-    // Reading it as a stand-down would silence the sentence on every such deployment.
-    expect(junkFolderSaid([{ status: null, junkFolder: "Junk" }])).toEqual({ named: "Junk" });
-  });
-});
 
 /* ───────────────────────────────────────────────────────── the roster read carries it */
 
@@ -101,43 +66,7 @@ describe("the phone's roster read carries the folder name off the wire", () => {
     }]);
   });
 
-  it("an empty string is not a folder name, and an older server sends neither", async () => {
-    // Both land as `null`, which is the one instruction the group needs: say nothing.
-    const rows = await readMailboxes(sessionAnswering({
-      items: [
-        { id: "mb1", address: "a@x.test", junkFolder: "" },
-        { id: "mb2", address: "b@x.test" },
-      ],
-    }));
-    expect(rows?.map((r) => r.junkFolder)).toEqual([null, null]);
-    expect(rows?.map((r) => r.status)).toEqual([null, null]);
-    expect(junkFolderSaid(rows ?? [])).toBeNull();
-  });
 });
 
 /* ──────────────────────────────────────────────────── the surface, at its own source */
 
-describe("the folders group renders it at the foot, and only when there is something to say", () => {
-  const group = read("../src/ui/FoldersGroup.tsx");
-  const more = read("../app/(tabs)/more.tsx") +
-    /* The rows moved into the shared MoreNav (the big-screen drawer mounts the same list, so
-       the two cannot drift) — the More screen's properties live in the pair. */
-    read("../src/ui/MoreNav.tsx");
-
-  it("the group is gated on a resolved folder — not on the flag, not unconditionally", () => {
-    expect(group).toMatch(/\{junkSaid !== null \?/);
-    expect(group).toContain("Copy.junkNote(junkSaid.named)");
-    expect(group).toContain("Copy.junkNoteUnnamed");
-  });
-
-  it("the More screen feeds it from the world's own derivation", () => {
-    expect(more).toMatch(/junkSaid=\{w\.folders\.junkSaid\}/);
-  });
-
-  it("the phone offers no way in, because it has no Junk window to offer", () => {
-    // The webapp's pointer key. Present here it would send somebody to a screen this app
-    // does not have — a false claim in the one sentence that exists to stop one.
-    expect(group).not.toContain("junkElsewhere");
-    expect(Copy).not.toHaveProperty("junkElsewhere");
-  });
-});

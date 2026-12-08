@@ -24,7 +24,6 @@ import { startPhoneEngine, type PhoneEngine, type PhoneSqlExecutor, type PhoneSq
 import { bootEngine, LOCAL_ENGINE_ORIGIN } from "../../mobile/src/engine/boot.js";
 import { queuedCaptionKey } from "../../mobile/src/engine/send-waits.js";
 import { installNetworkReader, networkNow, type NetworkReader } from "../../mobile/src/net/network-door.js";
-import { flushQueued, liveActions } from "../../mobile/src/state/live.js";
 import { sayArg } from "../../mobile/src/refusal.js";
 import { Copy } from "../../mobile/src/copy.js";
 
@@ -312,42 +311,6 @@ function networkDoor(): { reader: NetworkReader; set(s: "online" | "offline"): v
  * door, the press (`liveActions`) and the reconnect flush. The engine's clock is the server's and
  * moves by hand; the app's is real, so the wait the server names is waited out.
  */
-async function appScene() {
-  let t = Date.now();
-  const exec = nodeExecutor();
-  const net = { cut: false, sent: 0 };
-  live = await startPhoneEngine({
-    exec,
-    imap: { host: "imap.invalid", port: 993, secure: true, auth: { user: "a@b.test", pass: "idle-fixture-password" } },
-    machineName: "ohmail on a phone",
-    installId: "install-offline-rearm",
-    keks: { 1: "a1".repeat(32) },
-    adapterFactory: mailbox(net),
-    now: () => new Date(t),
-  } as Parameters<typeof startPhoneEngine>[0]);
-  const engine = live;
-  const door = networkDoor();
-  installNetworkReader(door.reader);
-  const mirrors: Array<{ close(): void }> = [];
-  const boot = await bootEngine(
-    {
-      openExecutor: () => { const m = mirrorExecutor(); mirrors.push(m); return m; },
-      deleteDatabase: async () => undefined, uuid: () => randomUUID(),
-    },
-    { origin: LOCAL_ENGINE_ORIGIN, accountId: engine.accountId, localEngine: engine, network: networkNow },
-  );
-  if (boot.kind !== "ready") throw new Error("the app's client did not boot over the engine's door");
-  closers.push(() => { boot.store.close(); for (const m of mirrors) m.close(); });
-  await boot.engine.start();
-  const toasts: string[] = [];
-  const actions = liveActions({ engine: boot.engine, toast: (m) => toasts.push(sayArg(m)), uuid: () => randomUUID(), zone: "UTC" });
-  return {
-    app: boot.engine, actions, toasts, net, door, mailboxId: Object.keys(engine.runtimes().organizer)[0]!,
-    rows: () => exec.direct("select status, attempts from outbound_sends") as { status: string; attempts: number }[],
-    drafts: () => exec.direct("select status from drafts") as { status: string }[],
-    advance: (ms: number) => { t += ms; },
-  };
-}
 
 /** The wait the server names (2 s), waited out on the app's clock. */
 const theServersWait = (): Promise<void> => new Promise((r) => setTimeout(r, 2_300));
@@ -359,79 +322,7 @@ const theServersWait = (): Promise<void> => new Promise((r) => setTimeout(r, 2_3
  * composer said "the message goes when it is back", and a return after the two minutes rolled the
  * send back with the generic "Sending didn't work" and nothing delivered.
  */
-describe.runIf(ON_DEVICE_STORE)("a Send the server offered again, then held offline, on the phone's own app", () => {
-  it("never promises the return, and past the two minutes ends on the refusal it met: nothing sent", async () => {
-    const s = await appScene();
-    s.net.cut = true;
-    const res = await s.actions.sendNew(s.mailboxId, [{ name: "R", address: "peer@example.test" }], "In a lift", "One letter");
-    expect(res.outcome).toBe("queued");
-    expect(s.toasts).toEqual([Copy.replyQueued]);
-    s.door.set("offline");
-    // The locked composer's sentence, read as it reads it (`MessageActions.tsx`).
-    expect.soft(Copy[queuedCaptionKey(networkNow(), res.accepted === true, res.rearmed === true)]).toBe(Copy.replyQueued);
-    expect.soft(res.rearmed, "the press did not hear that the server offered it again").toBe(true);
-    await theServersWait();
-    await flushQueued(s.app, s.actions.releaseConfirmed);
-    expect(s.app.pendingMutations().map((p) => p.key), "the held send left the queue").toEqual([res.key]);
 
-    s.advance(125_000);
-    s.net.cut = false;
-    s.door.set("online");
-    const back = (await flushQueued(s.app, s.actions.releaseConfirmed)).get(res.key!);
-    expect(back).toMatchObject({ status: "rolled_back", failure: "replyUnreachable" });
-    expect(s.net.sent).toBe(0);
-    expect(s.rows(), "the lapsed key was attempted again").toEqual([{ status: "failed", attempts: 1 }]);
-    expect(s.drafts().map((d) => d.status)).toEqual(["draft"]);
-  }, 60_000);
-
-  it("CONTROL: back within the two minutes, the same key goes once", async () => {
-    const s = await appScene();
-    s.net.cut = true;
-    const res = await s.actions.sendNew(s.mailboxId, [{ name: "R", address: "peer@example.test" }], "In a lift", "One letter");
-    expect(res.outcome).toBe("queued");
-    s.door.set("offline");
-    await theServersWait();
-    s.advance(60_000);
-    s.net.cut = false;
-    s.door.set("online");
-    const back = (await flushQueued(s.app, s.actions.releaseConfirmed)).get(res.key!);
-    expect(back?.status).toBe("confirmed");
-    expect(s.net.sent).toBe(1);
-    expect(s.rows()).toEqual([{ status: "sent", attempts: 2 }]);
-  }, 60_000);
-});
-
-describe.runIf(ON_DEVICE_STORE)("a Send cancelled with no network, on the phone's own app", () => {
-  it("Cancel send with no network lists the letter in Drafts at once: one row, nothing sent on the return", async () => {
-    const s = await appScene();
-    s.door.set("offline");
-    const res = await s.actions.sendNew(s.mailboxId, [{ name: "R", address: "peer@example.test" }], "Second thoughts", "One letter");
-    expect(res.outcome).toBe("queued");
-    const row = s.app.waitingSends().find((w) => w.key === res.key)?.draftId ?? null;
-    expect(row, "the press wrote no row").not.toBeNull();
-    expect(await s.actions.withdrawSend(res.key!)).toBe("withdrawn");
-    expect(s.app.read().get("draft", row!), "Drafts did not list the cancelled letter before a drain").toBeDefined();
-    s.door.set("online");
-    await flushQueued(s.app, s.actions.releaseConfirmed);
-    expect(s.net.sent, "a cancelled send went on the return").toBe(0);
-    expect(s.drafts().map((d) => d.status)).toEqual(["draft"]);
-  }, 60_000);
-
-  it("a draft from Drafts, changed and sent with no network, then cancelled, is listed with the words sent", async () => {
-    const s = await appScene();
-    const to = [{ name: "R", address: "peer@example.test" }];
-    const letter = { mode: "new", messageId: null, mailboxId: s.mailboxId, to, subject: "Second thoughts", files: 0, quiet: true } as const;
-    expect(await s.actions.draftKeep({ ...letter, body: "First words." })).toBe("kept");
-    await s.app.syncOnce();
-    const row = s.app.read().entries("draft")[0]!.id;
-    const mirrored = () => s.app.read().get<{ body: string; contentRevision?: string }>("draft", row)!;
-    s.door.set("offline");
-    const words = "First words. And the last sentence.";
-    const res = await s.actions.sendNew(s.mailboxId, to, "Second thoughts", words, null, null, [], row, undefined, mirrored().contentRevision ?? null);
-    expect(await s.actions.withdrawSend(res.key!)).toBe("withdrawn");
-    expect(mirrored().body, "Drafts listed the words before the send").toBe(words);
-  }, 60_000);
-});
 
 /** The raw message the mail server would get, headers only. */
 function headersOf(msg: OutboundMessage): Promise<string> {

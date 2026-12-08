@@ -20,13 +20,10 @@ import type { OlderBodyWire } from "../../webapp/app/shell/older-body";
 import type { TrashWire } from "../../webapp/app/shell/trash-window";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { olderBodyVia } from "@ohmail/client-engine";
+import { draftReplyVia, gapLettersVia, junkVia, trashVia } from "@ohmail/app/host";
 import { consentVia } from "../../desktop/src/consent-wire.js";
-import { draftReplyVia } from "../../desktop/src/draft-reply-wire.js";
-import { gapLettersVia } from "../../desktop/src/gap-letters-wire.js";
-import { junkVia } from "../../desktop/src/junk-wire.js";
 import { readMailboxFactsVia } from "../../desktop/src/mailbox-facts-wire.js";
 import { profileImportVia } from "../../desktop/src/profile-import-wire.js";
-import { trashVia } from "../../desktop/src/trash-wire.js";
 import type { BearerManager } from "./bearer.js";
 
 /** The sync strip's mailbox facts — `GET /mailboxes` over the bearer, window rules verbatim. */
@@ -81,7 +78,7 @@ export function junkOverBearer(bearer: BearerManager): ReturnType<typeof junkVia
 }
 
 export function trashOverBearer(bearer: BearerManager): TrashWire {
-  return trashVia(bearer.fetch);
+  return trashVia(bearer.fetch) as TrashWire;
 }
 
 /**

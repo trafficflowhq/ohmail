@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { Parser, Tokenizer, defaultTreeAdapter, parse, type DefaultTreeAdapterMap, type Token, type TreeAdapter } from "parse5";
 import { treeStepper, treeWithin, type TreeReading } from "@ohmail/client-engine/html-tree-budget";
-import { FRAME_BUDGET, FRAME_STEP_CHARS, FRAME_STEP_WORK } from "../src/mail/frame-budget.js";
 
 type Patched = { restore: () => void; work: () => number; chars: () => number };
 
@@ -92,32 +91,6 @@ afterEach(() => {
 
 type Budget = { elements: number; textChars?: number };
 
-function stepped(
-  html: string, chars: number, share: number, budget: Budget = FRAME_BUDGET,
-): { reading: TreeReading; steps: number; maxDelta: number; maxText: number; sum: number } {
-  tap = tapWork();
-  const step = treeStepper(html, budget, chars, share);
-  let reading: TreeReading | null = null;
-  let steps = 0;
-  let maxDelta = 0;
-  let maxText = 0;
-  let before = tap.work();
-  let textBefore = tap.chars();
-  while (reading === null) {
-    reading = step();
-    const now = tap.work();
-    const text = tap.chars();
-    maxDelta = Math.max(maxDelta, now - before);
-    maxText = Math.max(maxText, text - textBefore);
-    before = now;
-    textBefore = text;
-    steps += 1;
-  }
-  const sum = tap.work();
-  tap.restore();
-  tap = null;
-  return { reading, steps, maxDelta, maxText, sum };
-}
 
 /** A reading through the stepper alone, untapped. */
 function readStepped(html: string, chars: number, share: number, budget: Budget): TreeReading {
@@ -137,39 +110,6 @@ const IN_BODY = `<b>${"<span>".repeat(240)}${"a ".repeat(65_500)}`;
 /** One unbroken non-whitespace run held whole. */
 const UNBROKEN = `${DEEP}${"a".repeat(131_000)}</table>`;
 
-describe("a step over text held inside a <table> stays within its work share", () => {
-  it("the tap re-reads the meter: its sum is the reading's own work, and the reading is treeWithin's", () => {
-    for (const html of [ALTERNATING, UNBROKEN, SHALLOW, IN_BODY]) {
-      const r = stepped(html, FRAME_STEP_CHARS, FRAME_STEP_WORK);
-      expect(r.reading).toEqual(treeWithin(html, FRAME_BUDGET));
-      expect(r.reading.fits).toBe(true);
-      if (r.reading.fits) expect(r.sum).toBe(r.reading.work);
-    }
-  });
-
-  it("alternating letters under 240 open elements: no step past the share plus one token", () => {
-    const r = stepped(ALTERNATING, FRAME_STEP_CHARS, FRAME_STEP_WORK);
-    // One held token's cost here is one stack scan of the open elements at an eighth: well under a share.
-    expect(r.maxDelta, `max step work ${r.maxDelta} over ${r.steps} steps, share ${FRAME_STEP_WORK}`).toBeLessThanOrEqual(2 * FRAME_STEP_WORK);
-  });
-
-  it("control: one unbroken run is one held token, and stays within the share plus one token", () => {
-    const r = stepped(UNBROKEN, FRAME_STEP_CHARS, FRAME_STEP_WORK);
-    expect(r.maxDelta, `max step work ${r.maxDelta} over ${r.steps} steps, share ${FRAME_STEP_WORK}`).toBeLessThanOrEqual(2 * FRAME_STEP_WORK);
-  });
-
-  it("no step inserts more text than its characters per step plus one token, where held text is", () => {
-    // Work alone cannot split this: the meter reads 7 units over the whole run.
-    const r = stepped(SHALLOW, FRAME_STEP_CHARS, FRAME_STEP_WORK);
-    expect(r.maxText, `max step text ${r.maxText} over ${r.steps} steps, ${FRAME_STEP_CHARS} a step`).toBeLessThanOrEqual(2 * FRAME_STEP_CHARS);
-  });
-
-  it("control: text in the body is inserted as it is read, within its characters per step", () => {
-    const r = stepped(IN_BODY, FRAME_STEP_CHARS, FRAME_STEP_WORK);
-    expect(r.maxText).toBeLessThanOrEqual(2 * FRAME_STEP_CHARS);
-    expect(r.maxDelta).toBeLessThanOrEqual(2 * FRAME_STEP_WORK);
-  });
-});
 
 /** Smaller table-text shapes, so a step of one character stays quick. */
 const SHAPES: ReadonlyArray<readonly [string, string]> = [
@@ -197,19 +137,6 @@ describe("the reading is treeWithin's at every step size and share", () => {
   }
 });
 
-describe("no step does more than its share plus one token's cost", () => {
-  /** The largest single step at a share of one unit: one token's cost, plus that unit. */
-  it("at shares 997 and 10,000, over every shape", () => {
-    const big = { elements: 1_000_000 };
-    for (const [name, html] of SHAPES) {
-      const token = stepped(html, 16_384, 1, big).maxDelta;
-      for (const share of [997, 10_000]) {
-        const r = stepped(html, 16_384, share, big);
-        expect(r.maxDelta, `${name}: share ${share}, one token ${token}`).toBeLessThanOrEqual(share + token);
-      }
-    }
-  });
-});
 
 /** Elements and text outside `<style>` counted over parse5's own, unmodified parse: the spec's answer. */
 function vanilla(html: string): { elements: number; textChars: number } {

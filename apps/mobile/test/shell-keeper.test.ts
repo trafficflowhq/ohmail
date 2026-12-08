@@ -31,6 +31,7 @@ const DEVICE_KEYS = [
   "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
   "ohmail.desktopCtaDismissed", "ohmail.updateAsked", "ohmail.notifications.channels", "ohmail.notices.calendar",
   "ohmail.notices.devices.told.", "ohmail.notifications.subscription",
+  "ohmail.notices.invitations.", "ohmail.notices.invitationTimes.",
   "ohmail.mirror.", "ohmail.desktop.cloudScope", "ohmail.desktop.cloudDisclosureOwner", "ohmail.window.sent-folders.", "ohmail.desktopDefaultMailAsked",
   "ohmail.diagnostics.install", "ohmail.first-run.ai", "ohmail.omarchy.palette", "ohmail.host.refreshToken",
   "ohmail.host.pairScope", "ohmail.host.refreshAttempt", "ohmail.host.refreshAttemptOwed", "ohmail.host.signOutsOwed",

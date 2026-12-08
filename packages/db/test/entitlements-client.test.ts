@@ -588,6 +588,37 @@ describe("access — the TTL cache", () => {
     await expect(c.port.access(ACC, { fresh: true })).resolves.toMatchObject({ ok: false });
   });
 
+  it("reports a fallback to a fresh read that joins after the shared fault was counted", async () => {
+    let port: EntitlementsClient | undefined;
+    let joining = false;
+    let joined: Promise<unknown> | undefined;
+    const onFault = vi.fn();
+    const opts = { fresh: true, onFault };
+    const c = client([
+      { status: 503, body: { error: "unavailable" } },
+      { status: 200, body: wire("access-200-active") },
+    ], {
+      now: () => {
+        if (!joining && port?.accessFaults?.() === 1) {
+          joining = true;
+          joined = port.access(ACC, opts);
+        }
+        return 1_000;
+      },
+    });
+    port = c.port;
+
+    await expect(port.access(ACC)).resolves.toEqual(UNMETERED_ACCESS);
+    expect(joined).toBeDefined();
+    await expect(joined).resolves.toEqual(UNMETERED_ACCESS);
+    expect(c.paths).toEqual(["/v1/access"]);
+    expect(onFault).toHaveBeenCalledOnce();
+
+    onFault.mockClear();
+    await expect(port.access(ACC, opts)).resolves.toMatchObject({ ok: true });
+    expect(onFault).not.toHaveBeenCalled();
+  });
+
   it("a REFUSAL is asked again after five seconds, an allow after a minute — the person may have just paid", async () => {
     let t = 1_000;
     const refused = wire("access-200-active") as { entitlements: Record<string, unknown> };

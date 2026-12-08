@@ -14,7 +14,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { logNotice } from "../src/engine/engine-log";
 
-const CHROME = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "ui", "chrome.tsx");
 
 function linesOf(body: () => void): Record<string, unknown>[] {
   const written: string[] = [];
@@ -32,28 +31,4 @@ describe("a notice on screen", () => {
     ]);
   });
 
-  it("is written by the pill once it is on screen, from the entry's key and never its words", () => {
-    const src = ts.createSourceFile(CHROME, fs.readFileSync(CHROME, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    let laidOut: ts.Node | undefined;
-    const find = (n: ts.Node): void => {
-      if (ts.isVariableDeclaration(n) && n.name.getText() === "laidOut") laidOut = n.initializer;
-      ts.forEachChild(n, find);
-    };
-    find(src);
-    expect(laidOut, "the pill's onLayout handler").toBeDefined();
-    const calls: ts.CallExpression[] = [];
-    const walk = (n: ts.Node): void => {
-      if (ts.isCallExpression(n) && n.expression.getText() === "logNotice") calls.push(n);
-      ts.forEachChild(n, walk);
-    };
-    walk(laidOut!);
-    expect(calls, "logNotice is called in the pill's onLayout").toHaveLength(1);
-    const body = laidOut!.getText();
-    // After the early return for a pill already on screen, so once per entry.
-    expect(body.indexOf("logNotice(")).toBeGreaterThan(body.indexOf("if (hold.current.id === toastId) return;"));
-    const [key, undo] = calls[0]!.arguments.map((a) => a.getText());
-    expect(key).toContain("entry.say.say");
-    expect(key).not.toContain("sayArg");
-    expect(undo).toBe("undo !== undefined");
-  });
 });
