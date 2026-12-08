@@ -122,11 +122,14 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     host.wires.firstRun !== NONE &&
     host.capabilities.firstRunDoor !== NONE;
   const scope = host.session.scope;
-  useDecisionReopensOncePerLaunch(route.stage?.id === "firstRun", { facts, consent, stage, scope }, (run) =>
-    commands.go({
-      place: route.place,
-      stage: { id: "firstRun", words: { ...(run.rerun ? { how: "again" } : {}), mailbox: run.mailboxId } },
-    }),
+  useDecisionReopensOncePerLaunch(
+    route.stage !== null || route.place === "settings",
+    { facts, consent, stage, scope },
+    (run) =>
+      commands.go({
+        place: route.place,
+        stage: { id: "firstRun", words: { ...(run.rerun ? { how: "again" } : {}), mailbox: run.mailboxId } },
+      }),
   );
   /* One object while nothing of the offer moved: its readers draw when it does, not at every draw of this mount. */
   const { owed, reopened, fresh, reopen, later, nothingToDecide, done } = offer;

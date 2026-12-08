@@ -2,7 +2,7 @@
 /**
  * THE JOIN WIZARD'S LAST SCREEN DOES NOT SAY "YOU'RE SET UP" BEFORE THE ORGANIZE DECISION. The mailbox
  * is connected there and nothing has been agreed, so the screen names the step that is left and its press leads into
- * it (`/#/first-run` opens on "What ohmail will do to this mailbox"). A mailbox somebody already agreed to keeps
+ * it (`/#/first-run` opens on "What ohmail will do to this mailbox"). An account that completed setup keeps
  * "You're set up" and "Open ohmail".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,9 +122,11 @@ describe("the join wizard's last screen and the organize decision", () => {
     });
   }
 
-  it("CONTROL: a mailbox somebody already agreed to keeps \"You're set up\" and \"Open ohmail\"", async () => {
+  it("CONTROL: completed account setup keeps \"You're set up\" and \"Open ohmail\"", async () => {
     answers["/api/auth/session"] = { status: 200, body: sessionUser() };
-    answers["/api/mailboxes"] = { status: 200, body: { items: [box({ organizeConsentedAt: "2026-10-09T10:00:00.000Z" })] } };
+    const completed = new Date(Date.UTC(2026, 9, 9, 10)).toISOString();
+    answers["/api/mailboxes"] = { status: 200, body: { items: [box({ organizeConsentedAt: completed })] } };
+    answers["/api/consent"] = { status: 200, body: { onboardingCompletedAt: completed } };
     const c = await mountJoin();
     expect(c.textContent).toContain(messages.join.step_done_title);
     expect(c.textContent).not.toContain(messages.join.myMailboxes.replace(/\.$/, ""));

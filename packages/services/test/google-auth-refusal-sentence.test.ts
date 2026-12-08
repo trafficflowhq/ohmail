@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { accounts } from "@trafficflow/db";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { GOOGLE_AUTH_HINTS } from "@trafficflow/core/adapters/imap";
 import { dbFor, makeMailboxService, type ServiceContext } from "@trafficflow/services";
-import { GOOGLE_AUTH_REFUSAL, launchRefused } from "../src/mailbox-service.js";
+import { GOOGLE_AUTH_REFUSAL, launchRefused, type MailboxProbe, type SmtpProbe } from "../src/mailbox-service.js";
 
 /**
  * GOOGLE'S REFUSED SIGN-IN SAYS WHY. The probe's `authHint` (Google's hosts, `auth` only) becomes
@@ -98,4 +98,38 @@ describe("Sign in again's refusal", () => {
     expect(launchRefused("auth", false, null)).toEqual(launchRefused("auth"));
     expect((launchRefused("tls", false, "invalid") as unknown as Refused).details).toEqual({ reason: "tls", transport: "imap" });
   });
+});
+
+it("reports both missing transports on the first Test or Connect press", async () => {
+  const body = {
+    provider: "other",
+    address: "box@example.invalid",
+    imap: { host: "incoming.home.arpa", pass: "sample" },
+    smtp: { host: "outgoing.home.arpa" },
+  };
+  const unavailable = {
+    verdict: "refuse",
+    code: "tls",
+    tls: { kind: "tls_unavailable", plaintext: "offered" },
+  } as const;
+  const opts = {
+    probe: vi.fn<MailboxProbe>(async () => unavailable),
+    smtpProbe: vi.fn<SmtpProbe>(async () => unavailable),
+  };
+  const refusal = {
+    code: "mailbox_probe_failed",
+    details: {
+      transport: "imap",
+      tls: unavailable.tls,
+      plaintextOffers: ["imap", "smtp"],
+    },
+  };
+
+  await expect(svc.probeConnection(ctx, body, opts)).rejects.toMatchObject(refusal);
+  await expect(svc.create(ctx, body, opts)).rejects.toMatchObject(refusal);
+  expect(opts.probe).toHaveBeenCalledTimes(2);
+  expect(opts.smtpProbe).toHaveBeenCalledTimes(2);
+  for (const [dial] of opts.smtpProbe.mock.calls) {
+    expect(dial.smtp.allowInsecure).toBeUndefined();
+  }
 });

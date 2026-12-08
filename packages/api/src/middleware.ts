@@ -589,16 +589,21 @@ export function accountErasedResponse(): Response {
  * every protected step-up route `withSession` still answers first and this branch stays
  * unreachable.
  */
-export function stepUpRefusal(deps: ApiDeps): ReturnType<typeof errorResponse> | null {
+export function stepUpRefusal(
+  deps: ApiDeps,
+  windowMs = deps.authConfig.stepUpWindowMs,
+): ReturnType<typeof errorResponse> | null {
   const s = deps.session;
   if (!s) return errorResponse("unauthorized", 401, "authentication required");
   const withinWindow =
-    s.lastTwofaAt != null && deps.now().getTime() - s.lastTwofaAt.getTime() <= deps.authConfig.stepUpWindowMs;
+    s.lastTwofaAt != null && deps.now().getTime() - s.lastTwofaAt.getTime() <= windowMs;
   return withinWindow ? null : errorResponse("step_up_required", 403, "recent two-factor authentication required");
 }
 
 export const withStepUp: Middleware = (next, route) => async (req, deps, params) =>
-  (route.options?.stepUp ? stepUpRefusal(deps) : null) ?? next(req, deps, params);
+  (route.options?.stepUp
+    ? stepUpRefusal(deps, route.options.mailboxSetupStepUp ? deps.authConfig.mailboxSetupStepUpWindowMs : undefined)
+    : null) ?? next(req, deps, params);
 
 /**
  * An unverified account must not be able to generate meaningful cost. Every route declares a

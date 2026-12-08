@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { durableSet } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
 
@@ -49,6 +49,15 @@ export function usePersistedFlag(key: string, fallback: boolean): [boolean, (nex
  */
 const OVERRIDE_CAP = 300;
 
+function readIds(key: string, cap: number): string[] | null {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string").slice(-cap) : [];
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A NULL KEY is a part drawn where no scope names an account: it reads nothing and writes nothing, and the set lives
  * for the mount alone. The same for {@link usePersistedChoice}.
@@ -58,9 +67,11 @@ export function usePersistedIdSet(
   cap = OVERRIDE_CAP,
 ): { has: (id: string) => boolean; set: (id: string, on: boolean) => void } {
   const [ids, setIds] = useState<string[]>([]);
+  const writeLost = useRef(false);
 
   // Read AFTER mount — the hydration note above. Runs once per key.
   useEffect(() => {
+    writeLost.current = false;
     if (key === null) {
       setIds((prev) => (prev.length === 0 ? prev : []));
       return;
@@ -71,13 +82,7 @@ export function usePersistedIdSet(
     } catch {
       /* storage blocked — nothing of it is read either */
     }
-    let read: string[] = [];
-    try {
-      const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-      if (Array.isArray(parsed)) read = parsed.filter((x): x is string => typeof x === "string").slice(-cap);
-    } catch {
-      /* storage blocked, or a malformed value — the empty set stands */
-    }
+    const read = readIds(key, cap) ?? [];
     // Another account's key starts from its own set, never from the one this hook held before.
     setIds((prev) => (read.length === 0 && prev.length === 0 ? prev : read));
   }, [key, cap]);
@@ -85,11 +90,14 @@ export function usePersistedIdSet(
   const set = useCallback(
     (id: string, on: boolean) => {
       setIds((prev) => {
-        // Re-adding moves an id to the newest slot, so eviction stays honestly oldest-first.
-        const without = prev.filter((x) => x !== id);
+        // Other notices or tabs may have changed this set since the hook last read it.
+        const latest = key !== null && !writeLost.current ? readIds(key, cap) : null;
+        const current = latest ?? prev;
+        const without = current.filter((x) => x !== id);
+        if (!on && without.length === current.length) return current;
+        // Re-adding moves an id to the newest slot, so eviction stays oldest-first.
         const next = on ? [...without, id].slice(-cap) : without;
-        // The choice still holds for this session; a jar that refused it says so once.
-        if (key !== null) durableSet(key, JSON.stringify(next), "ui.idset");
+        if (key !== null) writeLost.current = durableSet(key, JSON.stringify(next), "ui.idset") === "lost";
         return next;
       });
     },

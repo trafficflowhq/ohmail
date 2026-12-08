@@ -183,8 +183,10 @@ describe("the rail ends with what follows the setup", () => {
     });
   });
 
-  it("organizing already agreed: Organize is done too", async () => {
-    connected("2026-10-09T10:00:00.000Z");
+  it("marks all five stages done after account setup is completed", async () => {
+    const completed = new Date(Date.UTC(2026, 9, 9, 10)).toISOString();
+    connected(completed);
+    answers["/consent"] = { status: 200, body: { onboardingCompletedAt: completed } };
     const ui = await render("join");
     expect(ui.host.querySelector("h1")?.textContent).toBe(en.join.step_done_title);
     expect(ui.progress()).toEqual({ label: en.join.progressComplete, dots: ["ink", "ink", "ink", "ink", "ink"] });

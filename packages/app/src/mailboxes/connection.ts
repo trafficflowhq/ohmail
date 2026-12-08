@@ -8,6 +8,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { connectionReason } from "@ohmail/app-logic/mail-state/connection-reason";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
+import { hasLiveMailbox } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { routeOf, useFrame } from "../frame/index.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
@@ -19,7 +20,7 @@ export function useMailConnectionReading() {
   const tm = useText("mailboxes");
   const managed = useManagedService();
   const online = useBrowserOnline();
-  const { state: mail, freshness } = useMailState();
+  const { state: mail, freshness, mailboxes } = useMailState();
   const setupHref = useSetupHref();
   const locale = useLocale();
   const zone = useTimeZone();
@@ -30,6 +31,7 @@ export function useMailConnectionReading() {
   });
   return {
     mail,
+    hasMailbox: hasLiveMailbox(mailboxes),
     online,
     setupHref,
     copyAsOf: freshness.asOf,

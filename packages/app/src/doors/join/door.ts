@@ -5,6 +5,7 @@
  * is at, hands back what is typed and presses the door's acts; it holds no token, and the only addresses it draws are
  * the ways out the host hands (`DoorWay`): on the web, literals of the route, and the account page the ceremony holds.
  */
+import type { OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 import type { ReactNode } from "react";
 import type { ConnectFormProps } from "../../mailboxes/connect/contract.js";
 import type { None } from "../../host/contract.js";
@@ -66,8 +67,13 @@ export type JoinState =
       readonly waiting: boolean;
       readonly link: "asking" | "ready" | "none";
     }
-  /** Set up: the mailbox connected here, and whether the organize decision is still ahead. */
-  | { readonly at: "done"; readonly mailbox: string | null; readonly decisionAhead: boolean };
+  /** The connected mailbox and the setup step that opening ohmail will resume. */
+  | {
+      readonly at: "done";
+      readonly mailbox: string | null;
+      readonly decisionAhead: boolean;
+      readonly resumeAt?: OnboardingStep | null;
+    };
 
 export type JoinField = "code" | "email" | "name" | "password" | "otp";
 
@@ -97,6 +103,7 @@ export interface JoinDoor {
   changeAddress(): void;
   /** To the sign-in, for a person who already has an account. */
   readonly signIn: DoorWay;
+  readonly signedIn?: boolean;
   resend(): void;
   /** Ask the server again where the setup stands. */
   recheck(): void;

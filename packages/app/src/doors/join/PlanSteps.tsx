@@ -134,11 +134,10 @@ export function MailboxStep({ door, join }: StepProps<"mailbox">): ReactNode {
 }
 
 /**
- * Set up. "You're set up" only once organizing is agreed: before that the decision is ahead (the first run opens on
- * it), and a person who left believing setup was over would have a mailbox nothing screens.
+ * The mailbox is connected. If setup is still open, Continue hands off to the first-run stage.
  */
 export function DoneStep({ door, state, join, progress }: StepProps<"done">): ReactNode {
-  const ahead = state.decisionAhead;
+  const ahead = state.decisionAhead || state.resumeAt != null;
   return (
     <Page
       aside={progress}
@@ -154,7 +153,7 @@ export function DoneStep({ door, state, join, progress }: StepProps<"done">): Re
       acts={
         <>
           {/* Every mailbox before the one Agree: the next one is a press away, and setup goes on from the list. */}
-          {ahead && state.mailbox !== null && door.addMailbox !== undefined ? (
+          {state.decisionAhead && state.mailbox !== null && door.addMailbox !== undefined ? (
             <WayButton way={door.addMailbox} kind="two" size="l">
               {join("addMailbox")}
             </WayButton>

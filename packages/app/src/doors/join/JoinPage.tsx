@@ -29,7 +29,14 @@ export function JoinPage({ door }: { door: JoinDoor | None }): ReactNode {
   const back = <JoinBack door={door} join={join} signIn />;
   switch (state.at) {
     case "unavailable":
-      return <Unavailable gate={gate} demo={door.demo} signIn={door.signIn} back={leave} />;
+      return (
+        <Unavailable
+          gate={gate}
+          demo={door.demo}
+          signIn={door.signedIn ? undefined : door.signIn}
+          back={leave}
+        />
+      );
     case "resolving":
       return <Resolving onboarding={onboarding} back={back} leave={leave} />;
     case "unreachable":

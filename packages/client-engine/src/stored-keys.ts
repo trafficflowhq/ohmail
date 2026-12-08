@@ -171,7 +171,7 @@ export const STORED_KEYS = [
   {
     key: "ohmail.ui.ohbox.organizingNotice.notNow.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/storage/persisted-ui.ts"],
-    holds: "which organizing notices this account dismissed, by reason and mailbox ids",
+    holds: "which mailbox notices this account dismissed, by reason and mailbox ids",
     words: false, erased: "sign-out", mark: "kept",
   },
   {
@@ -502,6 +502,12 @@ export const STORED_KEYS = [
     key: "ohmail.setup.offered", store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/doors/setup-resume.ts"],
     holds: "that this tab was offered the setup",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.setup.windowDraft", store: "sessionStorage", owner: "web",
+    at: ["packages/app-logic/src/mailboxes/first-run/use-agree.ts"],
+    holds: "the organizing range still awaiting agreement for this account and mailbox in the current tab",
     words: false, erased: "never", mark: "kept",
   },
   {

@@ -5,8 +5,7 @@ import { DoorForm } from "../stage/DoorForm.js";
 import { PASSWORD_MIN, accountReady, passwordLength } from "../stage/fields.js";
 import { Address, SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
-import { WayButton } from "../stage/way.js";
-import { refusalOf, SignOutAgain, JoinBack, type StepProps } from "./parts.js";
+import { refusalOf, SignOutAgain, JoinBack, JoinSignIn, type StepProps } from "./parts.js";
 
 const ACCOUNT_FIELDS = ["name", "email", "password"] as const;
 const ACCOUNT_IDS = { name: "join-name", email: "join-email", password: "join-pw" };
@@ -133,9 +132,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
               {busy ? join("working") : join("continue")}
             </Button>
             <SignOutAgain pending={pending} busy={busy} />
-            <WayButton way={door.signIn} kind="quiet" size="l">
-              {join("signIn")}
-            </WayButton>
+            <JoinSignIn door={door} join={join} size="l" />
           </>
         }
       >
@@ -225,9 +222,7 @@ export function SentStep({ door, state, join, progress }: StepProps<"sent">): Re
             {door.busy ? join("working") : state.resent ? join("verifyResent") : join("verifyResend")}
           </Button>
           <SignOutAgain pending={door.pending} busy={door.busy} />
-          <WayButton way={door.signIn} kind="quiet" size="l">
-            {join("signIn")}
-          </WayButton>
+          <JoinSignIn door={door} join={join} size="l" />
         </>
       }
     >

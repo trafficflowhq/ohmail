@@ -113,6 +113,8 @@ export interface AuthConfig {
    */
   desktopApprovalTtlMs: number;
   stepUpWindowMs: number;      // 5 min
+  /** Absolute freshness for testing and adding mailboxes in one sitting. */
+  mailboxSetupStepUpWindowMs: number;
   /**
    * How long a replacement authenticator stays confirmable (cloud 0046's pending trio). Required:
    * an absent value would make every pending read as stale. `AuthService` refuses anything but a
