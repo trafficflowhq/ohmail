@@ -9,7 +9,6 @@
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import aliases from "../../sidecar/src/phone/aliases.js";
@@ -48,9 +47,10 @@ describe("the row", () => {
     expect(source).not.toMatch(/from\s*"entities\//);
   });
 
-  it("the narrower module binds the very functions the package index exports", async () => {
-    const index = await import(pathToFileURL(join(ENTITIES, "lib", "esm", "index.js")).href);
-    const escape = await import(pathToFileURL(join(ENTITIES, "lib", "esm", "escape.js")).href);
+  it("the narrower module binds the very functions the package index exports", () => {
+    const load = createRequire(import.meta.url);
+    const index = load(join(ENTITIES, "lib", "esm", "index.js")) as Record<string, unknown>;
+    const escape = load(join(ENTITIES, "lib", "esm", "escape.js")) as Record<string, unknown>;
     for (const name of NAMES) {
       expect(typeof index[name], name).toBe("function");
       expect(escape[name], name).toBe(index[name]);
@@ -59,6 +59,27 @@ describe("the row", () => {
 });
 
 describe("the artifact", () => {
+  it("shares the identical HTML entity table between both decoders", async () => {
+    const coreParser = rootOf(join(REPO, "packages", "core"), "htmlparser2");
+    const tableOf = (parser: string, directory: string) =>
+      join(rootOf(parser, "entities"), "dist", directory, "generated", "decode-data-html.js");
+    const currentTable = tableOf(coreParser, "");
+    const olderTable = tableOf(PARSER, "esm");
+    const requireTable = createRequire(import.meta.url);
+    const current = requireTable(currentTable) as { htmlDecodeTree: Uint16Array };
+    const older = requireTable(olderTable) as { htmlDecodeTree: Uint16Array };
+    expect(current.htmlDecodeTree).toEqual(older.htmlDecodeTree);
+
+    const { metafile } = await buildPhoneEngine({ write: false });
+    const outputs = Object.values(metafile.outputs) as { inputs: Record<string, { bytesInOutput: number }> }[];
+    const shippedTables = outputs.flatMap(({ inputs }) =>
+      Object.entries(inputs)
+        .filter(([file, entry]) => file.endsWith("/decode-data-html.js") && entry.bytesInOutput > 0)
+        .map(([file]) => file),
+    );
+    expect(shippedTables).toEqual([relative(REPO, currentTable)]);
+  }, 120_000);
+
   for (const workspaceSources of [false, true]) {
     it(`carries only escape.js of the serializer's entities (${workspaceSources ? "published" : "built"} resolution)`, async () => {
       const { inputs } = await buildPhoneEngine({ write: false, workspaceSources });

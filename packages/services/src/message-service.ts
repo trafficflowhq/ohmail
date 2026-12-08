@@ -925,18 +925,19 @@ export class MessageService {
     const limit = args.limit + 1;
     // Equal tuple bounds seek the account and folder together. Independent predicates let the
     // planner price a deployment-wide folder scan and discard another account's rows afterwards.
-    const folderKey = sql`(${ctx.accountId}::uuid, ${args.folderName}::text)`;
+    const folderKey = sql`(${ctx.accountId}, ${args.folderName})`;
+    const folderScope = sql`(${folderState.accountId}, ${folderState.desiredFolder}) between ${folderKey} and ${folderKey}
+      and ${folderState.desiredFolder} <> 'INBOX'`;
     // scoped-by: both scopes pin their table to this account. The message scope also pins the mailbox.
     const rows = d.name === "pg"
       ? (await d.exec(ctx.db, sql`
         with folder_ids as materialized (
-          select f.message_id from folder_state f
-          join messages scoped on scoped.id = f.message_id and scoped.account_id = f.account_id
-          where (f.account_id, f.desired_folder) between ${folderKey} and ${folderKey}
-            and f.desired_folder <> 'INBOX'
+          select folder_state.message_id from folder_state
+          join messages scoped on scoped.id = folder_state.message_id and scoped.account_id = folder_state.account_id
+          where ${folderScope}
             and scoped.account_id = ${ctx.accountId} and scoped.mailbox_id = ${args.mailboxId}
             and scoped.deleted_at is null
-          order by f.account_id, f.desired_folder, f.message_id limit ${FOLDER_CANDIDATE_LIMIT + 1}
+          order by folder_state.account_id, folder_state.desired_folder, folder_state.message_id limit ${FOLDER_CANDIDATE_LIMIT + 1}
         ), small as (select count(*) <= ${FOLDER_CANDIDATE_LIMIT} as ok from folder_ids)
         select id, key from (
           (select page.id, page.key from folder_ids f
@@ -953,10 +954,11 @@ export class MessageService {
             order by ${key} desc, messages.id desc limit ${limit})
         ) page order by key desc, id desc
       `)).map(([id, date]) => ({ id: String(id), key: new Date(instantText(date)) }))
-      // scoped-by: messageWhere binds the account and mailbox, and args.folder binds the folder account.
+      // scoped-by: messageWhere binds the account and mailbox, and folderScope binds the folder account.
       : await ctx.db.select({ id: messages.id, key }).from(messages)
         .innerJoin(folderState, eq(folderState.messageId, messages.id))
-        .where(and(messageWhere, args.folder))
+        // The folder-only index on SQLite needs the name as a separate equality.
+        .where(and(messageWhere, eq(folderState.desiredFolder, args.folderName), folderScope))
         .orderBy(...msgOrder(ctx.db))
         .limit(limit);
     const pageRows = rows.slice(0, args.limit);
