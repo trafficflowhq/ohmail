@@ -12,11 +12,12 @@ interface Way {
 export interface QuickLookProps {
   open: boolean;
   onClose: () => void;
+  returnFocus?: () => HTMLElement | null;
   /** Stand over the whole window and keep paste and drop away from the composer. */
   portal?: boolean;
   /** Its name, said to a screen reader. */
   label: string;
-  /** The file's name, and its facts in one line: kind, size, page, which of how many. */
+  /** The file's name, and its facts in one line: kind, size, which of how many. */
   name: string;
   facts: string;
   kind?: "image" | "pdf" | "text" | "other";
@@ -28,6 +29,7 @@ export interface QuickLookProps {
   prev?: Way;
   next?: Way;
   /** The page before and the page after, where the file has pages. `end`: there is none that way. */
+  pageCount?: string;
   pages?: { up: Way & { end?: boolean }; down: Way & { end?: boolean } };
   /** The keys at its foot: what each does, and the keys that do it. */
   hints?: readonly { label: string; keys: readonly string[] }[];
@@ -73,6 +75,7 @@ export function QuickLook(props: QuickLookProps) {
     <Overlay
       open={open}
       onClose={onClose}
+      returnFocus={props.returnFocus}
       label={label}
       className="oh-quicklook"
       scrimMotion="backdrop"
@@ -116,7 +119,7 @@ export function QuickLook(props: QuickLookProps) {
   );
 }
 
-function quickLookHead({ name, facts, pages, all, download, close, onClose }: QuickLookProps) {
+function quickLookHead({ name, facts, pageCount, pages, all, download, close, onClose }: QuickLookProps) {
   return (
     <header className="oh-quicklook-head">
       <div className="oh-quicklook-id">
@@ -124,26 +127,31 @@ function quickLookHead({ name, facts, pages, all, download, close, onClose }: Qu
         <span className="oh-quicklook-facts">{facts}</span>
       </div>
       <div className="oh-quicklook-tools">
-        {pages ? (
+        {pages || pageCount ? (
           <span className="oh-quicklook-pager">
-            <span data-turned="">
+            {pages ? (
+              <span data-turned="">
+                <Button
+                  kind="quiet"
+                  size="s"
+                  icon="down"
+                  label={pages.up.label}
+                  disabled={pages.up.end}
+                  onPress={pages.up.onPress}
+                />
+              </span>
+            ) : null}
+            {pageCount ? <span className="oh-quicklook-page-count">{pageCount}</span> : null}
+            {pages ? (
               <Button
                 kind="quiet"
                 size="s"
                 icon="down"
-                label={pages.up.label}
-                disabled={pages.up.end}
-                onPress={pages.up.onPress}
+                label={pages.down.label}
+                disabled={pages.down.end}
+                onPress={pages.down.onPress}
               />
-            </span>
-            <Button
-              kind="quiet"
-              size="s"
-              icon="down"
-              label={pages.down.label}
-              disabled={pages.down.end}
-              onPress={pages.down.onPress}
-            />
+            ) : null}
           </span>
         ) : null}
         {all ? (

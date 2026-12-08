@@ -3,6 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QuickLook } from "@ohmail/ui/mail";
+import { TextProvider } from "@ohmail/app/text";
+import { MissingFilesNote } from "../../../packages/app/src/write/files/Files";
+import messages from "../messages/en.json";
+import german from "../messages/de.json";
 
 /**
  * THE PREVIEW STAGE IN A REAL ENGINE — what jsdom cannot show: where a preview sits in the stage.
@@ -159,3 +166,192 @@ for (const [name, engine] of ENGINES) {
       }, 60_000);
   });
 }
+
+
+const compactSheets = [
+  "packages/tokens/src/design/tokens.css",
+  "packages/ui/src/base/base.css",
+  "packages/ui/src/base/Primitives/button.css",
+  "packages/ui/src/base/Overlays/overlay.css",
+  "packages/ui/src/mail/Reading/quick-look.css",
+  "packages/ui/src/mail/Editor/send-status.css",
+].map((path) => readFileSync(join(ROOT, path), "utf8")).join("\n");
+const { chromium } = pw;
+
+describe.runIf(existsSync(chromium.executablePath()))("compact attachment layout in Chromium", () => {
+  let browser: Awaited<ReturnType<typeof chromium.launch>>;
+  beforeAll(async () => {
+    browser = await chromium.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  async function show(
+    width: number,
+    markup: string,
+    inspect: (page: import("@playwright/test").Page) => Promise<void>,
+    { touch = true, zoom = 1 } = {},
+  ) {
+    const page = await browser.newPage({
+      viewport: { width, height: 844 },
+      hasTouch: touch,
+      reducedMotion: "reduce",
+    });
+    try {
+      await page.setContent(
+        `<!doctype html><html data-touch="${touch ? 1 : 0}" data-device="phone" style="zoom:${zoom};--ui-zoom:${zoom}"><style>${compactSheets}</style><body class="oh-root" style="margin: 0">${markup}</body>`,
+      );
+      await inspect(page);
+    } finally {
+      await page.close();
+    }
+  }
+
+  it.each([360, 390])("keeps file arrows clear of text while scrolling at %i px", async (width) => {
+    const markup = renderToStaticMarkup(
+      createElement(QuickLook, {
+        open: true,
+        onClose: () => {},
+        label: "Attachment preview",
+        name: "notes.txt",
+        facts: "TXT · 6 KB · 1 / 3",
+        kind: "text",
+        close: { label: "Close" },
+        prev: { label: "Previous attachment" },
+        next: { label: "Next attachment" },
+        children: createElement(
+          "pre",
+          { "data-file-text": "" },
+          "The preview wraps each line to the available width. ".repeat(400),
+        ),
+      }),
+    );
+    await show(width, markup, async (page) => {
+      const data = await page.locator(".oh-quicklook-stage").evaluate((stage) => {
+        const text = stage.querySelector("pre")!;
+        const arrows = [...document.querySelectorAll(".oh-quicklook-nav button")];
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const overlap = [0, 100, 300].map((scroll) => {
+          stage.scrollTop = scroll;
+          return arrows.some((arrow) =>
+            intersects(arrow.getBoundingClientRect(), text.getBoundingClientRect()),
+          );
+        });
+        return { overlap, scroll: stage.scrollTop, arrows: arrows.length };
+      });
+      expect(data.arrows).toBe(2);
+      expect(data.scroll).toBeGreaterThan(0);
+      expect(data.overlap).toEqual([false, false, false]);
+    });
+  });
+
+  it.each([360, 390])("fits the full PDF page fraction beside its controls at %i px", async (width) => {
+    const markup = renderToStaticMarkup(
+      createElement(QuickLook, {
+        open: true,
+        onClose: () => {},
+        label: "Attachment preview",
+        name: "a lengthy title for the first document.pdf",
+        facts: "PDF · 2.4 MB · 1 / 3",
+        kind: "pdf",
+        close: { label: "Close" },
+        download: { label: "Download" },
+        pageCount: "3 / 3",
+        pages: { up: { label: "Previous page" }, down: { label: "Next page", end: true } },
+        children: null,
+      }),
+    );
+    await show(width, markup, async (page) => {
+      const count = page.getByText("3 / 3", { exact: true });
+      const box = (await count.boundingBox())!;
+      const previous = (await page.getByRole("button", { name: "Previous page" }).boundingBox())!;
+      const next = (await page.getByRole("button", { name: "Next page" }).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(previous.x + previous.width - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(next.x + 0.5);
+      expect(await count.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(box.width + 1);
+    });
+  });
+
+  it.each([
+    [360, true, 1.5, messages],
+    [390, true, 1.5, messages],
+    [360, false, 1, german],
+    [390, false, 1.5, german],
+  ] as const)("keeps the PDF title, page count and toolbar in view at %i px (touch: %s, zoom: %f)", async (width, touch, zoom, catalogue) => {
+    const words = catalogue.attachmentPreview;
+    const count = words.page.replace("{page}", "37").replace("{total}", "120");
+    const markup = renderToStaticMarkup(createElement(QuickLook, {
+      open: true,
+      onClose: () => {},
+      label: words.ariaLabel,
+      name: "Field map.pdf",
+      facts: "PDF · 2.4 MB · 1 / 3",
+      kind: "pdf",
+      close: { label: words.close },
+      download: { label: words.download },
+      all: { label: catalogue.attachments.downloadAll },
+      pageCount: count,
+      pages: { up: { label: words.prevPage }, down: { label: words.nextPage } },
+      children: null,
+    }));
+    await show(width, markup, async (page) => {
+      const measured = await page.locator(".oh-quicklook").evaluate((panel) => {
+        const bounds = panel.getBoundingClientRect();
+        const controls = [...panel.querySelectorAll(".oh-quicklook-tools button, .oh-quicklook-page-count")]
+          .filter((control) => control.checkVisibility());
+        const clipped = controls.filter((control) => {
+          const box = control.getBoundingClientRect();
+          return box.left < bounds.left - 1 || box.right > Math.min(bounds.right, innerWidth) + 1;
+        }).map((control) => control.getAttribute("aria-label") ?? control.textContent);
+        return {
+          clipped,
+          controls: controls.length,
+          titleWidth: panel.querySelector(".oh-quicklook-name")!.getBoundingClientRect().width,
+        };
+      });
+      expect(measured.controls).toBe(5);
+      expect.soft(measured.clipped).toEqual([]);
+      expect(measured.titleWidth).toBeGreaterThan(0);
+    }, { touch, zoom });
+  });
+
+  it.each([360, 390])(
+    "wraps the recovery action below a readable missing-file warning at %i px",
+    async (width) => {
+      const markup = renderToStaticMarkup(
+        createElement(TextProvider, {
+          locale: "en",
+          messages,
+          timeZone: "UTC",
+          children: createElement(MissingFilesNote, {
+            names: ["field".repeat(45) + ".txt"],
+            remove: () => {},
+          }),
+        }),
+      );
+      await show(width, markup, async (page) => {
+        const warning = page.locator(".oh-sendstatus-words");
+        const action = page.getByRole("button", { name: "Remove missing attachments" });
+        const textRect = (await warning.boundingBox())!;
+        const actionRect = (await action.boundingBox())!;
+        expect(textRect.width).toBeGreaterThan(width / 2);
+        expect(actionRect.y).toBeGreaterThanOrEqual(textRect.y + textRect.height - 0.5);
+        expect(actionRect.x + actionRect.width).toBeLessThanOrEqual(width);
+        expect(await warning.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(textRect.width + 1);
+        expect(
+          await warning.evaluate((node) => {
+            const tail = node.lastChild!;
+            const start = tail.textContent!.indexOf("sending");
+            if (start < 0 || tail.nodeType !== Node.TEXT_NODE) return 0;
+            const word = new Range();
+            word.setStart(tail, start);
+            word.setEnd(tail, start + "sending".length);
+            return word.getClientRects().length;
+          }),
+        ).toBe(1);
+      });
+    },
+  );
+});

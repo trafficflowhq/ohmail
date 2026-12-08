@@ -336,7 +336,7 @@ export function engineOver(
   replayDeadlineMs?: number,
   server?: DraftServer,
   refuseSave: Set<string> = new Set(),
-  parts = false,
+  parts: boolean | typeof FORWARD_PARTS = false,
   locks: EngineLocks | null = null,
   syncHeld: DraftShell["syncHeld"] = { on: false },
   sentCopy: DraftShell["sentCopy"] = {},
@@ -556,7 +556,7 @@ export function engineOver(
       }),
       // Each message's three files, and a server that announces forward parts.
       ...(parts ? {
-        listAttachments: async (id: string) => FORWARD_PARTS.map((p) => ({ ...p, messageId: id })),
+        listAttachments: async (id: string) => (parts === true ? FORWARD_PARTS : parts).map((p) => ({ ...p, messageId: id })),
         fetchAttachment: async () => new Blob(["x"]),
         forwardPartsAnnounced: async () => true,
       } : {}),
@@ -646,7 +646,7 @@ export async function mountShell(
     /** A send gate set before the engine starts, so a restored send's replay waits on it. */
     sendGate?: DraftShell["sendGate"];
     /** Every message carries three files (`FORWARD_PARTS`), and the server takes a forward's kept list. */
-    parts?: boolean;
+    parts?: boolean | typeof FORWARD_PARTS;
     /** Set this fixture's engine readings before the shell observes them. */
     prepareEngine?: (engine: OhmailEngine) => void;
     /** A mail link the host holds from the first render: the click that started the app. */
@@ -698,7 +698,7 @@ export async function mountShell(
   const sentCopy: DraftShell["sentCopy"] = {};
   const engine = engineOver(
     store, sent, refuseSend, saveGate, remote, offline, sendGate, serverGone, resync, refuseDiscard, spendSentRow, withdrawAnswer,
-    versions, loseSendAnswer, options.outboxReplayDeadlineMs, options.server, refuseSave, options.parts === true,
+    versions, loseSendAnswer, options.outboxReplayDeadlineMs, options.server, refuseSave, options.parts ?? false,
     options.locks ?? null, syncHeld, sentCopy,
   );
   const handOff: DraftShell["handOff"] = { on: options.handOff === true };

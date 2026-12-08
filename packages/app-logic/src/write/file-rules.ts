@@ -74,7 +74,7 @@ export function remainingRoom(
   list: readonly ComposeAttachment[],
   cap: number,
   picked: Picked[],
-  refuse: (cap: number) => void,
+  refuse: (cap: number, filename: string) => void,
 ): number {
   let remaining = cap - totalBytes(list);
   for (let i = 0; i < picked.length;) {
@@ -82,8 +82,8 @@ export function remainingRoom(
       remaining -= picked[i]!.bytes;
       i += 1;
     } else {
-      picked.splice(i, 1);
-      refuse(cap);
+      const [removed] = picked.splice(i, 1);
+      refuse(cap, removed!.attachment.filename);
     }
   }
   return remaining;
@@ -94,6 +94,7 @@ export interface Admitted {
   readonly list: readonly ComposeAttachment[];
   /** The ceiling a file was refused under, or null. */
   readonly refusedAt: number | null;
+  readonly refusedNames: readonly string[];
   /** The names skipped as already on the letter. */
   readonly twice: readonly string[];
   /** What the shrink saved on the files added: the two totals, or null. */
@@ -110,6 +111,7 @@ export function admit(
   const added: ComposeAttachment[] = [];
   const twice: string[] = [];
   let refusedAt: number | null = null;
+  const refusedNames: string[] = [];
   let from = 0;
   let to = 0;
   for (const p of picked) {
@@ -119,6 +121,7 @@ export function admit(
     }
     if (running + p.bytes > cap) {
       refusedAt = cap;
+      refusedNames.push(p.attachment.filename);
       continue;
     }
     added.push(p.attachment);
@@ -131,6 +134,7 @@ export function admit(
   return {
     list: added.length > 0 ? [...latest, ...added] : latest,
     refusedAt,
+    refusedNames,
     twice,
     saved: from > 0 ? { from, to } : null,
   };

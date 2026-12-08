@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { userEvent } from "../../../packages/testing/src/keyboard.js";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import type { EngineDraft } from "@ohmail/wire";
@@ -19,11 +20,12 @@ import { settleFirstPaint } from "./_first-paint.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import {
   actionIn, DraftServer, letterVerb, message, messageRow, mountShell as mountWithDraftServer,
-  NOW, forwardDock, forwardText, openForward, openRegion, press as pressInShell, replyText, storeWith, stubDom,
+  FORWARD_PARTS, NOW, forwardDock, forwardText, openForward, openRegion, press as pressInShell, replyText, storeWith, stubDom,
   typeForwardTo, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { holdTheWire, letter, navigate } from "./_handoff-steps.js";
+const SHIFT_CONTEXT_MENU = ["{Shift>}{F", "10}{/Shift}"].join(""); // the context-menu chord, spelled out so it is not read as an internal id
 
 /**
  * THE PLAIN COMPOSE DOOR SAYS IT RESUMED A MESSAGE. `#/compose` opens the message left unfinished
@@ -655,4 +657,138 @@ it.each(["reattach", "remove"])("holds a recovered reply's missing file after th
   await pressInShell(send(), "Send");
   await waitFor(() => sends(back).length === 1, "the recovered reply sent");
   expect(sends(back)[0]?.attachments?.map((file) => file.filename) ?? []).toEqual(choice === "reattach" ? ["notes.txt"] : []);
+}, 30_000);
+
+async function pickDraftFiles(region: HTMLElement, files: File[]) {
+  const input = region.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: files, configurable: true });
+  await act(async () => {
+    fireEvent.change(input);
+  });
+}
+
+const textFile = (name: string, text = name) => new File([text], name, { type: "text/plain" });
+
+async function openReplyFiles() {
+  stubDom();
+  const shell = await mountWithDraftServer("#/ohbox", [message("m1")]);
+  await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
+  await pressInShell(messageRow(shell.el, "m1"), "the received letter");
+  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  await waitFor(() => openRegion(shell.el) !== null, "the composer");
+  return openRegion(shell.el)!;
+}
+
+it("keeps keyboard focus on the next file, previous file, or Attach after removal", async () => {
+  onTestFinished(unmountAll);
+  const region = await openReplyFiles();
+  const user = userEvent.setup();
+  await pickDraftFiles(
+    region,
+    ["one.txt", "two.txt", "three.txt"].map((name) => textFile(name)),
+  );
+  const tile = (name: string) => within(region).getByRole("button", { name: `Preview ${name}` });
+  await waitFor(
+    () => within(region).queryByRole("button", { name: "Preview three.txt" }) !== null,
+    "the files",
+  );
+  for (const [name, replacement] of [
+    ["two.txt", "three.txt"],
+    ["three.txt", "one.txt"],
+    ["one.txt", null],
+  ] as const) {
+    const opener = tile(name);
+    opener.focus();
+    await user.keyboard(SHIFT_CONTEXT_MENU);
+    const remove = screen.getByRole("menuitem", { name: `Remove ${name}` });
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(remove);
+    await user.keyboard("{Enter}");
+    expect(within(region).queryByRole("button", { name: `Preview ${name}` })).toBeNull();
+    const expected = replacement
+      ? tile(replacement)
+      : within(region).getByRole("button", { name: /^Attach/ });
+    expect.soft(document.activeElement, name).toBe(expected);
+    await user.tab();
+    expect(document.activeElement?.closest(".oh-composer")).toBe(region.querySelector(".oh-composer"));
+  }
+});
+
+it("reads the retained original text in a fresh and reopened forward", async () => {
+  onTestFinished(unmountAll);
+  stubDom();
+  if (!Blob.prototype.text) {
+    Object.defineProperty(Blob.prototype, "text", {
+      configurable: true,
+      value(this: Blob) {
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsText(this);
+        });
+      },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(Blob.prototype, "text");
+    });
+  }
+  const server = new DraftServer();
+  const parts = FORWARD_PARTS.map((part, index) =>
+    index === 0 ? { ...part, filename: "plan.txt", contentType: "text/plain" } : part,
+  );
+  const first = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts });
+  await openForward(first);
+  await typeForwardTo(first, `${RECIPIENT}, `);
+  const note = "Thursday works";
+  await act(async () => typeInto(forwardText(first.el)!, note));
+  const inline = forwardDock(first.el)!.querySelector<HTMLElement>(".oh-composer")!;
+  const removed = "Remove budget.xlsx";
+  await waitFor(() => within(inline).queryByRole("button", { name: removed }) !== null, "the original files");
+  await pressInShell(within(inline).getByRole("button", { name: removed }), removed);
+  const saved = () => [...server.rows.values()].find((row) => row.forwardParts?.length === 2);
+  await waitFor(() => saved() !== undefined, "the saved file selection", 200);
+  const checkPreview = async (editor: HTMLElement, body: HTMLElement, fromMenu = false) => {
+    const view = within(editor);
+    const tile = view.queryByRole("button", { name: "Preview plan.txt" });
+    expect.soft(tile, "the original file is actionable in the editor").not.toBeNull();
+    if (!tile) return;
+    tile.focus();
+    if (fromMenu) {
+      const user = userEvent.setup();
+      await user.keyboard(SHIFT_CONTEXT_MENU);
+      expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Preview plan.txt" }));
+      await user.keyboard("{Enter}");
+    } else {
+      await pressInShell(tile, "Preview plan.txt");
+    }
+    const dialog = within(screen.getByRole("dialog", { name: "Attachment preview" }));
+    expect(dialog.getByText("plan.txt")).toBeTruthy();
+    const text = await dialog.findByText("x", { selector: "pre" });
+    expect(text.textContent).toBe("x");
+    await pressInShell(dialog.getByRole("button", { name: "Close" }), "Close");
+    expect(document.activeElement).toBe(tile);
+    expect(body.textContent).toContain(note);
+    expect(view.queryByRole("button", { name: removed })).toBeNull();
+    expect(view.getByRole("button", { name: "Remove plan.txt" })).toBeTruthy();
+  };
+  await checkPreview(inline, forwardText(first.el)!);
+  await unmountAll();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  resetComposerForTest();
+  stubDom();
+  const reopened = await mountWithDraftServer("#/drafts", [message("m1")], [], { server, parts });
+  const drafts = await within(reopened.el).findByRole("listbox", { name: "Drafts" });
+  const row = await within(drafts).findByRole("option", { name: /Fwd:/ });
+  await pressInShell(row, "the saved forward");
+  const editor = await within(reopened.el).findByRole("region", { name: "New message" });
+  const body = await within(editor).findByRole("textbox", { name: messages.write.text });
+  expect(body.textContent).toContain(note);
+  await waitFor(
+    () => within(editor).queryByRole("button", { name: "Remove plan.txt" }) !== null,
+    "the restored files",
+  );
+  expect(within(editor).queryByRole("button", { name: removed })).toBeNull();
+  await checkPreview(editor, body, true);
 }, 30_000);

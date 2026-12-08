@@ -28,6 +28,7 @@ interface PreviewProps {
   readonly blob: Blob | undefined;
   readonly usePdf: PdfLook | null;
   readonly onClose: () => void;
+  readonly returnFocus?: () => HTMLElement | null;
   readonly download?: Way;
   readonly all?: Way;
   readonly step?: (delta: number) => void;
@@ -72,14 +73,6 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
   const t = useText("attachmentPreview");
   const attachment = useText("attachments");
   const kind = fileLookOf(item.mimeType);
-  if (kind === "other") return <p role="status">{t("noPreviewTitle")}</p>;
-  if (item.state === "too_large" || item.previewTooLarge) {
-    return (
-      <div role="status">
-        <Empty label={t("tooLargeTitle")} line={t("textTooLargeDetail")} />
-      </div>
-    );
-  }
   if (item.state === "failed") {
     return (
       <div>
@@ -89,6 +82,14 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
             {t("retry")}
           </Button>
         ) : null}
+      </div>
+    );
+  }
+  if (kind === "other") return <p role="status">{t("noPreviewTitle")}</p>;
+  if (item.state === "too_large" || item.previewTooLarge) {
+    return (
+      <div role="status">
+        <Empty label={t("tooLargeTitle")} line={t("textTooLargeDetail")} />
       </div>
     );
   }
@@ -109,7 +110,9 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
 
 /** The same modal for the reader's held bytes and the exact bytes on the draft. */
 export function FilePreview(props: PreviewProps) {
-  const { item, blob, usePdf, facts, onClose, download, all, step } = props;
+  const { item, blob, usePdf, facts, onClose, returnFocus, all, step } = props;
+  const fault = item.state === "failed" ? faultOf(item) : undefined;
+  const download = fault?.key === "faultGone" && fault.way === null ? undefined : props.download;
   const t = useText("attachmentPreview");
   useModalGate(true);
   const kind = fileLookOf(item.mimeType);
@@ -120,10 +123,12 @@ export function FilePreview(props: PreviewProps) {
         open
         portal
         onClose={onClose}
+        returnFocus={returnFocus}
         label={t("ariaLabel")}
         name={item.filename}
         kind={kind}
-        facts={page?.total ? `${facts} · ${t("page", { page: page.page, total: page.total })}` : facts}
+        facts={facts}
+        pageCount={page?.total ? t("page", { page: page.page, total: page.total }) : undefined}
         download={download}
         all={all}
         close={{ label: t("close") }}

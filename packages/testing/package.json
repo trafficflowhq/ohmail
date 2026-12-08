@@ -25,7 +25,8 @@
   },
   "dependencies": {
     "@ohmail/client-engine": "*",
-    "@ohmail/wire": "*"
+    "@ohmail/wire": "*",
+    "@testing-library/user-event": "14.6.1"
   },
   "devDependencies": {
     "@ohmail/app-logic": "*"

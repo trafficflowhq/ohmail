@@ -255,7 +255,7 @@ function useLetterFiles(locked: boolean) {
     messageSelection: w.composeForwardSelection,
     letterEpochNow: w.composeEpochNow,
   });
-  const forwarded = useForwarded(w.composeForwardFiles, locked);
+  const forwarded = useForwarded(w.composeForwardFiles, locked, compose.forwardOf ?? null);
   /* A schedule that ended unsent and whose files the door did not keep: said until files are on the letter again. */
   const notKept =
     w.composeFilesNotKept !== null && (compose.attachments?.length ?? 0) === 0
