@@ -129,7 +129,7 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   },
   "sessionAnswers|fetchOne": {
     how: "single_message",
-    why: "fetchOne asks for the last message's Message-ID header under the read deadline, once, before a twice-refused letter is written off",
+    why: "fetchOne asks for the first 512 bytes of one letter the folder already answered for, by UID, under the read deadline, once, before a twice-refused letter is written off",
   },
   "lastUid|fetchOne": {
     how: "single_message",

@@ -329,4 +329,39 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
       .filter((f) => f.resolvedAt === null).map((f) => f.uid);
     expect(open).toEqual([11]);
   }, 90_000);
+
+  /**
+   * A completed mailbox whose newest letter is refused for good, body and headers alike. A pass
+   * that settles nothing must not report a backlog, or the mailbox is re-run at once, every pass.
+   */
+  it("writes off a newest letter refused for good once a letter it already holds still answers, without re-running", async () => {
+    const m = await stalledMailbox(false);
+    await m.cycle();
+    const c = await rawClient(m.real);
+    try { await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 10", messageId: "in-10@x.example" })); }
+    finally { await c.logout(); }
+    m.relay.poison("INBOX", 10, "body");
+    const outcomes = [];
+    for (let i = 0; i < 3; i++) outcomes.push(await m.cycle());
+    expect(outcomes.map((o) => o.hasBacklog)).toEqual([false, false, false]);
+    expect(await m.failures()).toEqual([{ folder: "INBOX", uid: 10, code: "unclassified" }]);
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9));
+  }, 90_000);
+
+  it("waits for the next poll, with nothing written off, while a folder hands over no letter at all", async () => {
+    const m = await stalledMailbox(false);
+    await m.cycle();
+    const c = await rawClient(m.real);
+    try { await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 10", messageId: "in-10@x.example" })); }
+    finally { await c.logout(); }
+    m.relay.poison("INBOX", "all", "body");
+    const outcomes = [];
+    for (let i = 0; i < 3; i++) outcomes.push(await m.cycle());
+    expect(outcomes.map((o) => o.hasBacklog)).toEqual([false, false, false]);
+    expect(await m.failures()).toEqual([]);
+    m.relay.heal();
+    await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
+    expect(await m.failures()).toEqual([]);
+  }, 90_000);
 });
