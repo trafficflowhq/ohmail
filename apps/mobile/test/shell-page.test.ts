@@ -200,7 +200,10 @@ describe("the phone shell's answers, per setting", () => {
         // A paired phone's pictures come through its server's proxy; the phone's own engine fetches none.
         ...(setting === "standalone" ? {} : {
           images: { fetch: expect.any(Function), record: expect.any(Function) },
-          draftReply: expect.objectContaining({ create: expect.any(Function), read: expect.any(Function) }),
+          draftReply: expect.objectContaining({
+            create: expect.any(Function), read: expect.any(Function), discardStoredProposal: expect.any(Function),
+            fromText: setting === "desktopHost" ? "none" : expect.any(Function),
+          }),
         }),
       },
       capabilities: {

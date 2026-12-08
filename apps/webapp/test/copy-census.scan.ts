@@ -594,7 +594,7 @@ function mountedNamespaces(repo: string, mounted: MountedReader): Set<string | n
       "return useMemo(() => catalogueOver(textOf), [textOf]);",
       "const textOf = useTextLookup();",
       "textOf(key.slice(0, dot))(key.slice(dot + 1), values as never)");
-    source(`${logic}/writing/shell-compose.ts`, "useDraftReply({ onDraft, owner: scope, wire: draftReplyWire, t, workingBody })",
+    source(`${logic}/writing/shell-compose.ts`, "useDraftReply({ onDraft, owner: scope, wire: draftReplyWire, t, workingBody, recovery:",
       "useMailSend(engine, scope, toast, useSendText(t, words.scheduleLabel),");
     return new Set([""]);
   }

@@ -1891,6 +1891,7 @@
     "failed": "Der Entwurf ließ sich nicht schreiben.",
     "unavailable": "Zum Entwerfen brauchst du einen verbundenen Account.",
     "letterLeft": "Der Entwurf liegt in den Entwürfen.",
+    "setupServer": "Bitte die Administratorin oder den Administrator dieses Servers, ein KI-Modell einzurichten.",
     "noModelHere": "Auf diesem Computer ist kein KI-Modell eingerichtet. Wähle eines unter Einstellungen → Desktop.",
     "noModelHost": "Auf dem Computer, von dem diese Mails kommen, ist kein KI-Modell eingerichtet. Wähl dort eins unter Einstellungen → Desktop.",
     "replaceTitle": "Du hast schon etwas geschrieben",

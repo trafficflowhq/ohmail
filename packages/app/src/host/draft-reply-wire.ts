@@ -59,6 +59,7 @@ export function draftReplyVia(
   fetchImpl: (path: string, init?: RequestInit) => Promise<Response>,
   configured: () => boolean,
   noModel?: DraftReplyWire["noModel"],
+  options: { recoverStored?: boolean; fromText?: boolean } = {},
 ): DraftReplyWire {
   return {
     configured,
@@ -75,8 +76,28 @@ export function draftReplyVia(
       ),
     read: async (draftId) =>
       answerOf<DraftReplyRead>(await fetchImpl(`/drafts/${encodeURIComponent(draftId)}`)),
-    fromText: "none",
+    fromText: options.fromText
+      ? async (body, idempotencyKey) =>
+          answerOf<Awaited<ReturnType<Exclude<DraftReplyWire["fromText"], "none">>>>(
+            await fetchImpl("/drafts/from-text", {
+              method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey, "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+          )
+      : "none",
     discard: async (draftId) => fetchImpl(`/drafts/${encodeURIComponent(draftId)}`, { method: "DELETE" }),
+    ...(options.recoverStored
+      ? {
+          discardStoredProposal: async (draftId: string, revision: string) => {
+            const query = new URLSearchParams({ ifContentRevision: revision });
+            const response = await fetchImpl(`/drafts/${encodeURIComponent(draftId)}/conditional?${query}`, {
+              method: "DELETE",
+            });
+            if (!response.ok) throw await refusalOf(response);
+          },
+        }
+      : {}),
     ...(noModel !== undefined ? { noModel } : {}),
   };
 }

@@ -613,7 +613,7 @@ describe("the original moves while a draft is open in another tab", () => {
     expect(server.rows.size).toBe(0);
   }, 20_000);
 
-  it("keeps one forward through a pending save, stale tab storage and Send", async () => {
+  it("keeps one recovered forward through a stale save and explains why it cannot be scheduled", async () => {
     const disk = sharedDraftDisk();
     const queues = new Map<string, Promise<unknown>>();
     const locks = {
@@ -674,7 +674,13 @@ describe("the original moves while a draft is open in another tab", () => {
     await waitFor(() => notice(writing) !== null, "Open draft in the writing tab");
     await press(notice(writing), "Open draft");
     await waitFor(() => reopenedBody(writing)?.textContent?.includes(note) === true, "the reopened forward");
-    await press(within(writing.el).getByRole("button", { name: "Send" }), "Send");
+    const forward = within(writing.el);
+    const send = forward.getByRole<HTMLButtonElement>("button", { name: messages.write.send });
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute("aria-disabled")).not.toBe("true");
+    expect(forward.getByRole("button", { name: messages.write.later.verb })).toHaveProperty("disabled", true);
+    expect(writing.el.textContent).toContain(messages.compose.sendLaterNoForwards.replace(/\.$/, ""));
+    await press(send, "Send");
     await waitFor(() => [...server.rows.values()].some((draft) => draft.status === "sent"), "the forward sent");
     expect(writing.sent.filter((mutation) => mutation.kind === "mail_send").map((send) => send.forwardParts)).toEqual([FORWARD_PARTS.slice(0, 2).map((p) => p.id)]);
     expect([...server.rows.values()].filter((draft) => draft.status === "draft")).toEqual([]);
