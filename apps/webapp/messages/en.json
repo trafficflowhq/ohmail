@@ -1891,6 +1891,7 @@
     "failed": "The draft could not be written.",
     "unavailable": "Drafting needs a connected account.",
     "letterLeft": "The draft is in Drafts.",
+    "setupServer": "Ask the administrator of this server to set up an AI model.",
     "noModelHere": "No AI model is set up on this computer. Choose one in Settings → Desktop.",
     "noModelHost": "No AI model is set up on the computer this mail comes from. Choose one there, in Settings → Desktop.",
     "replaceTitle": "You have already written something",

@@ -271,7 +271,7 @@ function useLetterFiles(locked: boolean) {
 function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>) {
   const w = useWriting();
   const { compose } = w;
-  const { mayGo, long, empty } = useLetterGate(attaching);
+  const { mayGo: canSendCopy, long, empty } = useLetterGate(attaching);
   const { tooLong, refused } = long;
   const { told } = empty;
   const nothing = empty.empty;
@@ -281,8 +281,9 @@ function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>)
     w.sendCompose();
   }, [w, sheet]);
   const tc = useText("compose");
-  const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send);
+  const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send, canSendCopy);
   const elsewhere = went.refusal !== null;
+  const mayGo = canSendCopy && !elsewhere;
   const { tell } = went;
   const go = useMemo(
     () => ({
@@ -343,8 +344,7 @@ function useLetterGate(attaching: boolean): {
     },
   );
   const empty = useNeedsContent({ refusal, held }, tc("needContent"));
-  /* A letter whose row went elsewhere is not sent from here: Send rests and its press says why (`elsewhere.ts`). */
-  return { mayGo: !held && refusal === null && w.composeElsewhere === null, long, empty };
+  return { mayGo: !held && refusal === null, long, empty };
 }
 
 /**

@@ -48,6 +48,7 @@ export interface PhoneSupplies {
   readonly frame: FrameSupplies;
   /** The page's existing scoped transport, to the phone's own engine or its paired server. */
   readonly mailFetch?: ReturnType<typeof bridgeFetch>;
+  readonly confirmReplyWords?: (storageKey: string) => Promise<boolean>;
   readonly accountFetch?: ReturnType<typeof accountFetch>;
   readonly mailboxWires?: Pick<HostContract["wires"], "mailboxes" | "connect">;
   readonly search?: HostContract["capabilities"]["searchBy"];
@@ -76,6 +77,16 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
    * desktop's engine. The phone's own engine fetches none in this release: no gate of the server's stands on the phone.
    */
   const pictures = mailFetch !== undefined && !own;
+  // A paired phone drafts through its server's or its desktop's model; its own engine carries none.
+  const draftReply = mailFetch && !own
+    ? {
+        ...draftReplyVia(mailFetch, () => true, setting === "desktopHost" ? "noModelHost" : undefined, {
+          recoverStored: true,
+          fromText: setting !== "desktopHost",
+        }),
+        confirmReplyWords: has.confirmReplyWords,
+      }
+    : NONE;
   return {
     engine,
     session: {
@@ -108,9 +119,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       junk: mailFetch ? junkVia(mailFetch) : NONE,
       trash: mailFetch ? trashVia(mailFetch) : NONE,
       suggest: NONE,
-      // A paired phone drafts through its server's or its desktop's model; the phone's own engine carries none.
-      draftReply: mailFetch && !own
-        ? draftReplyVia(mailFetch, () => true, setting === "desktopHost" ? "noModelHost" : undefined) : NONE,
+      draftReply,
       firstRun: NONE,
       screening: mailFetch ? screeningVia(mailFetch) : NONE,
       autoFiled: mailFetch ? autoFiledVia(mailFetch) : NONE,

@@ -17,8 +17,10 @@ export interface ServerWords {
   readonly searchPeople: boolean;
   /** Null while the handshake can still answer an incoming Calendar link. */
   readonly calendar: boolean | null;
+  /** Null until the server has reported whether it has an AI provider. */
+  readonly ai: boolean | null;
 }
-const SAYS_NOTHING: ServerWords = { pairing: false, remoteImages: false, searchPeople: false, calendar: null };
+const SAYS_NOTHING: ServerWords = { pairing: false, remoteImages: false, searchPeople: false, calendar: null, ai: null };
 
 /** How long a page waits before it asks again after an ask that got no answer. */
 const ASK_AGAIN_AFTER_MS = 30_000;
@@ -44,12 +46,13 @@ export function useServerWords(demo: boolean, firstHello: () => ReturnType<typeo
         const pairing = h?.features?.pairing === true;
         const remoteImages = h?.features?.remoteImages === true;
         const searchPeople = h?.features?.searchPeople === true;
+        const ai = typeof h?.features?.ai === "boolean" ? h.features.ai : null;
         const retrying = h === null && again < ASK_AGAIN_AT_MOST;
         const calendar = retrying ? null : h?.features?.calendar === true;
         setWords((was) =>
-          was.pairing === pairing && was.remoteImages === remoteImages && was.searchPeople === searchPeople && was.calendar === calendar
+          was.pairing === pairing && was.remoteImages === remoteImages && was.searchPeople === searchPeople && was.calendar === calendar && was.ai === ai
             ? was
-            : { pairing, remoteImages, searchPeople, calendar });
+            : { pairing, remoteImages, searchPeople, calendar, ai });
         if (!retrying) return;
         again += 1;
         const askAgain = (): void => {

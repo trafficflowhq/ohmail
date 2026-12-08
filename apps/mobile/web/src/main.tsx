@@ -191,6 +191,10 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     mailboxWires: mountedPlaces.mailboxWires,
     ...(!calendarOnly ? {
       mailFetch: read,
+      confirmReplyWords: async (key) => {
+        const value = localStorage.getItem(key);
+        return value !== null && (await bridge.request("keep", { key, value })).kept;
+      },
       files: phoneFileShell(bridge, config.scope),
       accountFetch: accountFetch(bridge, config.scope),
       search: {

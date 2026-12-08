@@ -2063,10 +2063,12 @@ export function useShellCompose({
     setReplyMode("reply");
     setReplyTo(messageId);
     setReplyBody(next);
-    if (writeReplyDraft(messageId, next, scope, versions)) clearLegacyReplyVersions(messageId);
+    const stored = writeReplyDraft(messageId, next, scope, versions);
+    if (stored) clearLegacyReplyVersions(messageId);
     // Same one-column rule `openReply` states: an editor mounted in a column that is not on
     // screen is one nobody can see.
     showLetter(messageId);
+    return stored;
   });
 
   const workingBody = useStableCallback((messageId: string, of: "reply" | "letter"): RichValue => {
@@ -2111,12 +2113,30 @@ export function useShellCompose({
         if (writeReplyDraft(messageId, body, scope, versions)) clearLegacyReplyVersions(messageId);
         return false;
       }
-      placeDraft(messageId, body, versions);
-      return true;
+      return placeDraft(messageId, body, versions);
     },
   );
 
-  const draftReply = useDraftReply({ onDraft, owner: scope, wire: draftReplyWire, t, workingBody });
+  const draftPurchaseRow = useStableCallback(
+    (id: string) => laneRowOf(id) ?? readReplyMeta(id, scope).row?.id ?? null,
+  );
+  const draftPurchaseActive = useStableCallback(
+    (id: string) =>
+      replyToRef.current === id && replyModeRef.current === "reply" && !engine.messageIsGone(id),
+  );
+  const draftReply = useDraftReply({
+    onDraft,
+    owner: scope,
+    wire: draftReplyWire,
+    t,
+    workingBody,
+    recovery: {
+      store: engine.store,
+      activeReply: replyMode === "reply" ? replyTo : null,
+      rowOf: draftPurchaseRow,
+      isActive: draftPurchaseActive,
+    },
+  });
   const restoreLocalReplyVersions = useStableCallback((lane: string, body: RichValue) => {
     if (draftReply === null || draftReply.own.has(lane)) return;
     const versions = readReplyVersions(lane, scope);

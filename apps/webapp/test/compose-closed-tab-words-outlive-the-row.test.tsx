@@ -22,7 +22,7 @@ import { holdsSig } from "@ohmail/app-logic/writing/compose-autosave";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { act, DraftServer, message, mountShell, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
-import { composerOn, composeSend, key, letter, navigate, toasts } from "./_handoff-steps.js";
+import { composerOn, composeSend, key, letter, navigate, sends, toasts } from "./_handoff-steps.js";
 import { typeInto } from "./fixtures/rich-editor-driver.js";
 
 const OWNER = "account-closed-tab";
@@ -317,6 +317,29 @@ describe("an open draft follows a newer saved row", () => {
     expect(document.body.textContent).toContain("My local note.");
   }, 30_000);
 
+  it("offers to send only the open copy as soon as an offline draft splits", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("offline-copy");
+    const shell = await mountShell("#/drafts", [], [], { server });
+    await press(screen.getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const editor = (await form()).getByRole("textbox", { name: messages.write.text });
+    shell.offline.on = true;
+    await act(async () => { typeInto(editor, CORRECTION); });
+    saveNewer(server);
+    shell.offline.on = false;
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => document.body.textContent?.includes(messages.compose.changedElsewhere.replace(/\.$/, "")) === true,
+      "the conflict notice");
+    const sendNew = (await form()).getByRole<HTMLButtonElement>("button", { name: messages.compose.sendAsNew });
+    expect(sendNew.disabled).toBe(false);
+    expect(sendNew.getAttribute("aria-disabled")).toBeNull();
+    expect(sends(shell)).toHaveLength(0);
+    await press(sendNew, messages.compose.sendAsNew);
+    await waitFor(() => sends(shell).length === 1, "the open copy sends");
+    expect(sends(shell)[0]).toMatchObject({ kind: "mail_send", body: CORRECTION });
+    expect(server.rows.get(D)).toMatchObject({ status: "draft", body: NEWER });
+  }, 30_000);
+
   it("does not call its own save changed elsewhere when more is typed before the next sync", async () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("own-save-browser");
@@ -403,6 +426,70 @@ it("no Restore when a closed tab only holds the current saved words", async () =
   await pause(100);
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
 }, 30_000);
+
+it.each(["identical", "saved alternate", "withheld alternate", "changed alternate", "local alternate", "changed sender", "unfinished recipient", "attachment"] as const)(
+  "reconciles a lost save answer against the confirmed draft with %s",
+  async (detail) => {
+    const alternate = { shown: "yours", text: "A suggested correction.", html: "" } as const;
+    const withheld = detail === "withheld alternate";
+    const matchingAlternate = detail === "saved alternate" || withheld;
+    const server = new DraftServer([{
+      ...letter(D, SUBJECT, WORDS, RECIPIENT),
+      ...(matchingAlternate ? { replyAlternate: alternate }
+        : detail === "changed alternate" ? { replyAlternate: { ...alternate, text: "A different suggestion." } }
+          : {}),
+    }]);
+    tab("lost-save-answer");
+    const saved = { ...EMPTY_COMPOSE, subject: SUBJECT, body: WORDS, to: `"${RECIPIENT.name}" <${RECIPIENT.address}>`, fromMailboxId: "mb1" };
+    const working: typeof EMPTY_COMPOSE = { ...saved };
+    if (detail === "unfinished recipient") working.to += ", some unfinished";
+    if (detail === "attachment") {
+      working.missingAttachmentNames = ["plans.pdf"];
+      working.holdMissingAttachments = true;
+    }
+    if (detail === "changed sender") working.fromMailboxId = "mb2";
+    if (matchingAlternate || detail === "changed alternate" || detail === "local alternate") {
+      working.draftVersions = {
+        shown: "yours", yours: { text: WORDS, html: "" }, draft: alternate,
+      };
+    }
+    composeSessionId(OWNER);
+    writeComposeDraft(working, OWNER);
+    writeComposeRow(D, OWNER);
+    markComposeRowHolds({
+      row: D, sig: holdsSig(saved), pending: holdsSig(saved), fromMailboxId: "mb1", rev: server.rows.get(D)!.contentRevision!,
+    }, OWNER);
+    handOffComposer();
+    tab("reopen-after-lost-answer");
+    if (withheld) {
+      const row = server.rows.get(D)!;
+      const store = new MemoryMirrorStore();
+      await store.load();
+      await store.applyChanges(server.log.map((change) => ({
+        ...change, entity: { ...row, body: null, replyAlternate: undefined },
+      })));
+      await mountShell("#/drafts", [], [], {
+        server, store, syncHeld: { on: true },
+        prepareEngine: (engine) => {
+          engine.readDraftBody = async () => ({
+            body: WORDS, html: null, contentRevision: row.contentRevision, replyAlternate: alternate,
+          });
+        },
+      });
+    } else {
+      await mountShell("#/drafts", [], [], { server });
+    }
+    await screen.findByRole("listbox", { name: messages.drafts.title });
+    await pause(100);
+    const restore = screen.queryByRole("button", { name: messages.compose.restoreDraft });
+    if (detail === "identical" || matchingAlternate) {
+      expect(restore).toBeNull();
+      const handoff = `${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:lost-save-answer`;
+      expect(localStorage.getItem(handoff)).toBeNull();
+    } else expect(restore).not.toBeNull();
+  },
+  30_000,
+);
 
 it("withdraws an adopted closed copy when a newer saved version reaches an initially empty mirror", async () => {
   const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);

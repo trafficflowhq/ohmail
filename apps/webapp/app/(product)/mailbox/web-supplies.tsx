@@ -37,7 +37,7 @@ import { cloudOlderBodyFor } from "../../shell/older-body";
 import { profileImportFor } from "../../profile-import-wire";
 import { suggestWireFor } from "./suggest-wire";
 import { cloudWire as trashWire } from "../../shell/trash-window";
-import { CLOUD_WIRE as DRAFT_REPLY_WIRE } from "./draft-reply-wire";
+import { webDraftReplyWire } from "./draft-reply-wire";
 import { CLOUD_CONSENT, cloudConsent, cloudSeedReview } from "./consent-over-api";
 import { WEB_IMAGES } from "./image-wire";
 import { awayFeedOver, useAwayNotice } from "@ohmail/app/settings/away";
@@ -125,7 +125,7 @@ export function useAccountNotices(): readonly FrameNotice[] {
 
 /** What the page has learned before it builds the record: its hooks' answers, held by `CloudShell`. */
 export interface WebWords {
-  readonly server: { readonly pairing: boolean; readonly remoteImages: boolean; readonly searchPeople: boolean; readonly calendar?: boolean | null };
+  readonly server: { readonly pairing: boolean; readonly remoteImages: boolean; readonly searchPeople: boolean; readonly calendar?: boolean | null; readonly ai?: boolean | null };
   readonly invites: boolean;
   readonly subscriptionPage: boolean;
   readonly withdrawManage: () => void;
@@ -275,6 +275,7 @@ export function useWebHost(
   const searchMailboxTotal = useMemo(() => scope !== null && scope === confirmed
     ? async () => mailboxTotalOf((await mailboxApi.list({ counts: true }, scope)).items)
     : undefined, [scope, confirmed]);
+  const draftReply = webDraftReplyWire(SELF_HOST_BUILD, server.ai);
   const supplies = useMemo((): WebSupplies => ({
     session: { resolve: words.resolve, confirmed: words.confirmed, signOut: signOutHere },
     reads: { mailboxes: words.mailboxFacts, access: accessHere },
@@ -288,7 +289,7 @@ export function useWebHost(
       olderBody: scope !== null ? cloudOlderBodyFor(scope) : NONE,
       junk: junkWire,
       trash: trashWire,
-      draftReply: DRAFT_REPLY_WIRE,
+      draftReply,
       images: apiConfigured() ? WEB_IMAGES : NONE,
       firstRun: firstRun ?? NONE,
       ...screeningWires,
@@ -306,7 +307,7 @@ export function useWebHost(
     language,
     openLink: browserOpenLink,
     frame: calendarPort === NONE ? frame : { ...frame, calendar },
-  }), [words.resolve, words.confirmed, words.mailboxFacts, searchMailboxTotal, firstRun, features, language, frame, notifications, calendarPort, screeningWires, profileImport, scope, confirmed, awayFeed]);
+  }), [words.resolve, words.confirmed, words.mailboxFacts, searchMailboxTotal, firstRun, features, language, frame, notifications, calendarPort, screeningWires, profileImport, scope, confirmed, awayFeed, draftReply]);
   return useMemo(() => webHost(engine, {
     selfHost: SELF_HOST_BUILD,
     server: { pairing: server.pairing, remoteImages: server.remoteImages, searchPeople: server.searchPeople, calendar: server.calendar },

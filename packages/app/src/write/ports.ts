@@ -161,8 +161,9 @@ export interface LetterWords {
 /** The one-press draft (today's `DraftReplyControl`). */
 export interface WriteDraftControl {
   readonly preview?: string;
-  /** The host has a draft wire; false: no draft control is drawn. */
+  /** The host can offer a purchase. */
   readonly offered: boolean;
+  readonly setupNotice?: string;
   readonly phase: "closed" | "offered" | "running";
   readonly messageId: string | null;
   /** What one press costs, in credits: said before the press. */
