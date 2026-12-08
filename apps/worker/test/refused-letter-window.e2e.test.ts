@@ -1,0 +1,236 @@
+import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import net from "node:net";
+import { and, eq, sql } from "drizzle-orm";
+import { mailboxFolders, messageFailures, messageInstances, messages } from "@trafficflow/db";
+import { runMigrations } from "@trafficflow/db/admin";
+import { createLogger } from "@trafficflow/core";
+import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
+import { ImapAdapter } from "@trafficflow/core/adapters/imap";
+import { runSyncCycle } from "@ohmail/organizer/sync";
+import { KnownSetBudget, KnownSetCache, KNOWN_COLD_PROJECTION_ROWS } from "@ohmail/organizer/known-set";
+import { makeHarness, rawClient, emlOf, imapCfg, dbUrlFor } from "../../../packages/organizer/test/_workerenv.js";
+import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
+
+const DB_URL = dbUrlFor(import.meta.url);
+
+/**
+ * ONE LETTER THE SERVER WILL NOT SERVE MUST NOT HOLD ITS FOLDER.
+ *
+ * Shaped like the Exchange mailbox that stopped importing: no CONDSTORE, more known rows than the
+ * cold projection holds (so every folder is read in UID windows), INBOX and Sent with their first
+ * window owed (`scan_next_uid` 1, `uidnext` 0), the first import still pending, and one letter in
+ * each window that the server refuses or that cannot be read. Before the fix every pass failed
+ * the whole folder on that letter, wrote no cursor and imported nothing, for ever.
+ */
+
+type Refusal = "body" | "envelope" | "unavailable";
+
+/** A relay in front of GreenMail that refuses a FETCH naming a poisoned letter of the selected folder. */
+async function poisonRelay(target: { host: string; port: number }) {
+  const poison = new Map<string, number>();
+  let refusal: Refusal = "body";
+  let refused = 0;
+  const live = new Set<net.Socket>();
+  const inSet = (set: string, uid: number): boolean => set.split(",").some((part) => {
+    const [a, b] = part.split(":");
+    const lo = a === "*" ? Infinity : Number(a);
+    const hi = b === undefined ? lo : b === "*" ? Infinity : Number(b);
+    return uid >= Math.min(lo, hi) && uid <= Math.max(lo, hi);
+  });
+  const srv = net.createServer((client) => {
+    live.add(client);
+    const server = net.connect(target.port, target.host);
+    let selected = "";
+    let pending = Buffer.alloc(0);
+    let literal = 0;
+    const onLine = (line: string): boolean => {
+      const select = /^\S+ (?:SELECT|EXAMINE) (?:"((?:[^"\\]|\\.)*)"|(\S+))/i.exec(line);
+      if (select) selected = select[1] ?? select[2] ?? "";
+      const fetch = /^(\S+) UID FETCH (\S+) (.*)$/i.exec(line);
+      const uid = poison.get(selected.toUpperCase() === "INBOX" ? "INBOX" : selected);
+      if (!fetch || uid === undefined || !inSet(fetch[2]!, uid)) return false;
+      const asks = refusal === "envelope"
+        ? /\bENVELOPE\b/i.test(fetch[3]!)
+        : /BODY(?:\.PEEK)?\[|BINARY(?:\.PEEK)?\[|\bRFC822\b(?!\.SIZE)/i.test(fetch[3]!);
+      if (!asks) return false;
+      refused += 1;
+      client.write(refusal === "unavailable"
+        ? `${fetch[1]} NO [UNAVAILABLE] Server is unavailable. Try again later.\r\n`
+        : `${fetch[1]} NO The requested message could not be converted to an RFC-822 compatible format.\r\n`);
+      return true;
+    };
+    client.on("data", (chunk: Buffer) => {
+      pending = Buffer.concat([pending, chunk]);
+      for (;;) {
+        if (literal > 0) {
+          const take = Math.min(literal, pending.length);
+          if (take === 0) return;
+          server.write(pending.subarray(0, take));
+          pending = pending.subarray(take);
+          literal -= take;
+          continue;
+        }
+        const end = pending.indexOf("\r\n");
+        if (end < 0) return;
+        const line = pending.subarray(0, end).toString("latin1");
+        const whole = pending.subarray(0, end + 2);
+        pending = pending.subarray(end + 2);
+        const size = /\{(\d+)\+?\}$/.exec(line);
+        if (size) literal = Number(size[1]);
+        if (!onLine(line)) server.write(whole);
+      }
+    });
+    server.on("data", (d) => client.write(d));
+    const end = (): void => { live.delete(client); client.destroy(); server.destroy(); };
+    for (const s of [client, server]) { s.on("close", end); s.on("error", end); }
+  });
+  const port = await new Promise<number>((r) => srv.listen(0, "127.0.0.1", () => r((srv.address() as net.AddressInfo).port)));
+  return {
+    port,
+    poison: (folder: string, uid: number, how: Refusal) => { poison.set(folder, uid); refusal = how; },
+    refused: () => refused,
+    close: () => { for (const c of live) c.destroy(); srv.close(); },
+  };
+}
+
+describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
+  beforeAll(async () => { await runMigrations(DB_URL); });
+  const closers: Array<() => Promise<void> | void> = [];
+  afterEach(async () => { for (const c of closers.splice(0).reverse()) await c(); });
+
+  /** INBOX letters 1..9 and Sent letters 1..6; the mailbox has read letter 1 of each before the stall. */
+  async function stalledMailbox() {
+    const real = imapCfg();
+    const relay = await poisonRelay({ host: real.host, port: real.port });
+    closers.push(() => relay.close());
+    const cfg = { ...real, host: "127.0.0.1", port: relay.port };
+    const h = await makeHarness(cfg);
+    closers.push(() => h.adapter.close());
+    const c = await rawClient(real);
+    try {
+      await c.mailboxCreate("Sent");
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 1", messageId: "in-1@x.example" }));
+      await c.append("Sent", emlOf({ from: "mila@lichtgrat.example", subject: "out 1", messageId: "out-1@x.example" }));
+    } finally { await c.logout(); }
+    const deps = {
+      repo: h.repo, adapter: h.adapter, accountId: h.accountId, mailboxId: h.mailboxId,
+      role: "reader" as const, storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
+    };
+    await runSyncCycle(deps);
+    const more = await rawClient(real);
+    try {
+      for (let i = 2; i <= 9; i++) {
+        await more.append("INBOX", emlOf({ from: "anna@x.example", subject: `in ${i}`, messageId: `in-${i}@x.example` }));
+      }
+      for (let i = 2; i <= 6; i++) {
+        await more.append("Sent", emlOf({ from: "mila@lichtgrat.example", subject: `out ${i}`, messageId: `out-${i}@x.example` }));
+      }
+    } finally { await more.logout(); }
+    // The stalled rows: the first window owed, no arrival watermark yet.
+    await h.db.execute(sql`
+      update mailbox_folders set uidnext = 0, scan_next_uid = 1
+      where mailbox_id = ${h.mailboxId} and folder in ('INBOX', 'Sent')`);
+    // Stored history past the cold projection, so the known set is read in pages and every
+    // folder in windows. The coordinates sit above anything the server answers.
+    await h.db.execute(sql`
+      insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid)
+      select mi.account_id, mi.mailbox_id, mi.message_id, mi.folder, mi.uidvalidity, g
+      from (select * from message_instances where mailbox_id = ${h.mailboxId} and folder = 'INBOX' limit 1) mi
+      cross join generate_series(100000, ${100_000 + KNOWN_COLD_PROJECTION_ROWS + 10}::int) g`);
+    // A fresh attachment, as after a deploy, with the first import still pending.
+    const adapter = new ImapAdapter(cfg);
+    await adapter.connect();
+    closers.push(() => adapter.close());
+    adapter.setFirstImportPending(true);
+    const events: Array<Record<string, unknown>> = [];
+    const log = createLogger({ service: "worker", level: "info", sink: (line) => { events.push(JSON.parse(line)); } });
+    const cache = new KnownSetCache(h.mailboxId, new KnownSetBudget(128 * 1024 * 1024));
+    closers.push(() => cache.drop("test completed"));
+    const cycle = () => runSyncCycle({ ...deps, adapter, knownSet: cache, log });
+    const row = async (folder: string) => (await h.db.select().from(mailboxFolders)
+      .where(and(eq(mailboxFolders.mailboxId, h.mailboxId), eq(mailboxFolders.folder, folder))))[0]!;
+    const held = async (prefix: string) => (await h.db.select({ mid: messages.messageIdHeader }).from(messages)
+      .where(eq(messages.mailboxId, h.mailboxId))).map((r) => r.mid ?? "").filter((m) => m.startsWith(prefix)).sort();
+    const failures = async () => (await h.db.select().from(messageFailures)
+      .where(eq(messageFailures.mailboxId, h.mailboxId))).map((f) => ({ folder: f.folder, uid: f.uid, code: f.code }));
+    return { h, real, relay, adapter, cycle, row, held, failures, events, cache };
+  }
+
+  const inbox = (...n: number[]) => n.map((i) => `in-${i}@x.example`).sort();
+  const sent = (...n: number[]) => n.map((i) => `out-${i}@x.example`).sort();
+
+  it.each(["body", "envelope"] as const)(
+    "reads the rest of each window and writes the refused letter off when its %s is refused",
+    async (how) => {
+      const m = await stalledMailbox();
+      m.relay.poison("INBOX", 4, how);
+      m.relay.poison("Sent", 3, how);
+      for (let i = 0; i < 3; i++) await m.cycle();
+      expect(m.cache.paged).toBe(true);
+      expect(m.relay.refused()).toBeGreaterThan(0);
+
+      expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 5, 6, 7, 8, 9));
+      expect(await m.held("out-")).toEqual(sent(1, 2, 4, 5, 6));
+      expect((await m.failures()).sort((a, b) => a.folder.localeCompare(b.folder))).toEqual([
+        { folder: "INBOX", uid: 4, code: "unclassified" },
+        { folder: "Sent", uid: 3, code: "unclassified" },
+      ]);
+      // Each letter held once: nothing was imported twice while the window was split.
+      const instances = (await m.h.db.select({ id: messageInstances.messageId, uid: messageInstances.uid })
+        .from(messageInstances).where(eq(messageInstances.mailboxId, m.h.mailboxId))).filter((r) => r.uid < 100_000);
+      expect(new Set(instances.map((r) => r.id)).size).toBe(instances.length);
+      // The windows completed and the arrival watermark is set, so new mail flows again.
+      const inRow = await m.row("INBOX");
+      expect(Number(inRow.scanNextUid)).not.toBe(1);
+      expect(Number(inRow.uidnext)).toBe(10);
+      expect(Number((await m.row("Sent")).scanNextUid)).not.toBe(1);
+      const failed = m.events.filter((e) => e.event === "sync_uid_unanswered");
+      expect(failed.map((e) => e.kind)).toContain("fetch_no");
+
+      const c = await rawClient(m.real);
+      try { await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "in 10", messageId: "in-10@x.example" })); }
+      finally { await c.logout(); }
+      await m.cycle();
+      expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 5, 6, 7, 8, 9, 10));
+      expect(m.events.filter((e) => e.event === "sync_folder_read_incomplete").length).toBe(0);
+    },
+    90_000,
+  );
+
+  it("isolates a letter whose answer cannot be read, with the error's class and no server text", async () => {
+    const m = await stalledMailbox();
+    type Rows = (...args: unknown[]) => AsyncIterable<{ uid: number; source?: unknown }>;
+    const client = (m.adapter as unknown as { client: { fetch: Rows; mailbox: false | { path: string } } }).client;
+    const fetch = client.fetch.bind(client);
+    // Our reading of one letter's answer fails, as a decode error on its structure would.
+    client.fetch = async function* (...args: unknown[]) {
+      for await (const row of fetch(...args)) {
+        if (client.mailbox && client.mailbox.path === "INBOX" && row.uid === 6 && row.source) {
+          throw new TypeError("unreadable structure");
+        }
+        yield row;
+      }
+    };
+    for (let i = 0; i < 3; i++) await m.cycle();
+    expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 7, 8, 9));
+    expect(await m.held("out-")).toEqual(sent(1, 2, 3, 4, 5, 6));
+    expect(await m.failures()).toEqual([{ folder: "INBOX", uid: 6, code: "unclassified" }]);
+    expect(m.events.filter((e) => e.event === "sync_uid_unanswered").map((e) => e.kind))
+      .toContain("error_TypeError");
+    expect(Number((await m.row("INBOX")).uidnext)).toBe(10);
+  }, 90_000);
+
+  it("does not write a letter off for a provider-wide refusal, and says which read failed", async () => {
+    const m = await stalledMailbox();
+    m.relay.poison("INBOX", 4, "unavailable");
+    for (let i = 0; i < 2; i++) await m.cycle().catch(() => undefined);
+    expect(m.relay.refused()).toBeGreaterThan(0);
+    expect(await m.failures()).toEqual([]);
+    expect(await m.held("in-")).not.toContain("in-4@x.example");
+    expect(Number((await m.row("INBOX")).scanNextUid)).toBe(1);
+    const reasons = m.events.filter((e) => e.event === "sync_folder_read_incomplete").map((e) => e.kind);
+    expect(reasons.length).toBeGreaterThan(0);
+    expect(reasons.every((r) => typeof r === "string" && /^[a-z_A-Z]+$/.test(r) && r !== "unstated")).toBe(true);
+    expect(reasons).toContain("stopped_provider_refusal");
+  }, 90_000);
+});

@@ -1447,7 +1447,9 @@ async function syncCycleWithin(
     }
   }
   for (const folder of batch.incompleteFolders ?? []) {
-    log?.warn("sync_folder_read_incomplete", { mailboxId, accountId, folderLabel: folderLabel(folder) });
+    log?.warn("sync_folder_read_incomplete", {
+      mailboxId, accountId, folderLabel: folderLabel(folder), kind: batch.incompleteReasons?.[folder] ?? "unstated",
+    });
   }
   if (deps.census !== undefined) {
     deps.census.observed += batch.creates.length + batch.moves.length
@@ -1928,7 +1930,7 @@ async function syncCycleWithin(
       }));
       log?.warn("sync_uid_unanswered", {
         mailboxId, accountId, folder: site.folder, uidValidity: site.uidValidity, uid: site.uid,
-        attempts,
+        attempts, kind: site.failure ?? "withheld",
         reason: "the server listed this UID and returned nothing for it, twice — once for the " +
           "batch fetch and once for the envelope-free retry. Recorded as owed so the cursor may " +
           "cross it and the targeted retry keeps re-reading it",

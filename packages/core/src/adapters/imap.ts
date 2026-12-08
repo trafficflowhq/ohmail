@@ -1200,6 +1200,8 @@ interface InternalDelete { folder: string; uidValidity: bigint; uid: number; mes
 /** One folder's capped fetch — see {@link ImapAdapter.fetchCapped}. */
 interface CappedFetch {
   fetched: InternalCreate[]; truncated: boolean; unanswered: number[];
+  /** Why a letter in `unanswered` failed alone, when it did (see {@link readFailureKind}). */
+  failures?: ReadonlyMap<number, string>;
   oversize: Array<{ uid: number; size: number }>;
   /** The PASS budget was already spent when this folder was asked; nothing here was fetched. */
   budgetSpent: boolean;
@@ -1258,12 +1260,19 @@ export function isRefusedCommand(err: unknown): boolean {
 /** A provider-wide refusal that calls for backoff, including RFC 5530 responses. */
 export function isProviderRefusal(err: unknown): boolean {
   if (err === null || typeof err !== "object") return false;
-  const { code, throttleReset, serverResponseCode } = err as {
-    code?: unknown; throttleReset?: unknown; serverResponseCode?: unknown;
+  const { code, throttleReset, serverResponseCode, response } = err as {
+    code?: unknown; throttleReset?: unknown; serverResponseCode?: unknown; response?: unknown;
   };
+  // imapflow names the response code only for some commands; a refused FETCH keeps it in the
+  // parsed response, as the first bracketed atom.
+  const parsed = response !== null && typeof response === "object"
+    ? (response as { attributes?: Array<{ section?: Array<{ value?: unknown }> }> }).attributes?.[0]?.section?.[0]?.value
+    : undefined;
+  const responseCode = typeof serverResponseCode === "string" ? serverResponseCode.toUpperCase()
+    : typeof parsed === "string" ? parsed.toUpperCase().trim() : "";
   return code === "ETHROTTLE"
     || (typeof throttleReset === "number" && Number.isFinite(throttleReset) && throttleReset > 0)
-    || serverResponseCode === "UNAVAILABLE" || serverResponseCode === "LIMIT";
+    || responseCode === "UNAVAILABLE" || responseCode === "LIMIT";
 }
 
 /** A tagged refusal to a FETCH that we sent, without any of the server's response text. */
@@ -1280,6 +1289,35 @@ export function imapFetchRefusal(err: unknown): "NO" | "BAD" | null {
   }
   return null;
 }
+
+/**
+ * A short fixed code for why a folder read failed, for the incomplete-folder log line. It is
+ * built from the error's class, status and code only, never from the server's text.
+ */
+export function readFailureKind(err: unknown): string {
+  if (err instanceof ImapBoundExceeded) return `bound_${err.bound}`;
+  if (isProviderRefusal(err)) return "provider_refusal";
+  const refusal = imapFetchRefusal(err);
+  if (refusal) return `fetch_${refusal.toLowerCase()}`;
+  const status = (err as { responseStatus?: unknown } | null)?.responseStatus;
+  if (status === "NO" || status === "BAD") return `command_${status.toLowerCase()}`;
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && /^[A-Za-z_]{1,40}$/.test(code)) return `code_${code}`;
+  const name = err instanceof Error ? err.name : "";
+  return /^[A-Za-z]{1,40}$/.test(name) ? `error_${name}` : "error";
+}
+
+/** Single letters a server may refuse in one capped fetch before the rest waits for the next pass. */
+const IMAP_REFUSED_LETTERS_PER_FETCH = 16;
+
+/**
+ * Refused single letters in a row, with nothing read, after which the refusal is treated as the
+ * folder's and not one letter's. The folder stays incomplete for this pass.
+ */
+const IMAP_REFUSED_LETTERS_WITHOUT_ANSWER = 3;
+
+/** Refused letters remembered per folder, so a later pass does not fetch them again. */
+const IMAP_REFUSED_LETTERS_REMEMBERED = 256;
 
 /**
  * Did a STATUS by name get the server's own statement that the mailbox does not exist? Two
@@ -1869,6 +1907,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * refetch, never mail.
    */
   private readonly dateCache = new Map<string, ImportWindowMetadata>();
+  /** Letters a server refused one by one, per folder and epoch; see {@link isolateRefused}. */
+  private readonly refusedLetters = new Map<string, { uidValidity: string; uids: Map<number, string> }>();
   /**
    * `true` once {@link connect} has fully returned — the guard on the `close` arm of {@link
    * guardAsyncErrors}. The listener is attached BEFORE the dial, so without this flag a
@@ -3729,6 +3769,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return undefined;
   }
 
+  /** The UID of the open folder's last message, asked as `*`. */
+  private async lastUid(folder: string): Promise<number | undefined> {
+    const row = await this.bounded(this.client.fetchOne("*", { uid: true }), folder);
+    return row && Number.isSafeInteger(row.uid) && row.uid > 0 ? row.uid : undefined;
+  }
+
   /** A gap can be skipped only past adjacent sequence rows in the same FETCH response. */
   private async firstUidAfter(uid: number, count: number, folder: string): Promise<number | undefined> {
     const first = await this.sequenceUid(1, folder);
@@ -3835,6 +3881,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     curUidValidity: bigint,
     uids: readonly number[],
     want: number,
+    keepDates = false,
   ): Promise<ImportWindowMetadata> {
     const epoch = String(curUidValidity);
     let entry = this.dateCache.get(folder);
@@ -3890,7 +3937,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
 
     // Prune: a UID that is no longer a candidate has been ingested (or has gone away) and its
-    // date will never be consulted again.
+    // date will never be consulted again. A split read asks part of the candidates and keeps all.
+    if (keepDates) return entry;
     const live = new Set(uids);
     for (const u of entry.dates.keys()) {
       if (live.has(u)) continue;
@@ -4017,14 +4065,133 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
        them, then sets the named message aside (a batch total names one only when its command
        asked for one). Any other refusal is thrown. */
     const fetched: InternalCreate[] = [];
+    // A letter this folder already refused is reported again without asking the server.
+    const epoch = String(curUidValidity);
+    const remembered = this.refusedLetters.get(folder);
+    const refusedBefore = remembered?.uidValidity === epoch ? uids.filter((u) => remembered.uids.has(u)) : [];
+    const candidates = refusedBefore.length === 0 ? uids : uids.filter((u) => !remembered!.uids.has(u));
+    const withRefused = (capped: CappedFetch): CappedFetch => refusedBefore.length === 0 ? capped : {
+      ...capped,
+      unanswered: [...refusedBefore, ...capped.unanswered],
+      failures: new Map([...refusedBefore.map((u) => [u, remembered!.uids.get(u)!] as const), ...(capped.failures ?? [])]),
+    };
     try {
-      return await this.fetchCapped(fetched, uids, folder, curUidValidity, budget, arrivalFrom, getKnownMessageIds);
+      return withRefused(await this.fetchCapped(fetched, candidates, folder, curUidValidity, budget, arrivalFrom, getKnownMessageIds));
     } catch (err) {
-      if (!(err instanceof ImapBoundExceeded) || err.bound !== "body_overrun"
-        || err.folder !== folder) throw err;
-      fetched.sort((a, b) => b.uid - a.uid);
-      return { fetched, truncated: true, unanswered: [], oversize: [], budgetSpent: false, overrun: err };
+      const overrun = this.keptOverrun(err, folder, fetched, [], []);
+      if (overrun) return overrun;
+      if (!this.oneLetterFailure(err)) throw err;
+      return withRefused(await this.isolateRefused(
+        err, fetched, candidates, folder, curUidValidity, budget, arrivalFrom, getKnownMessageIds,
+      ));
     }
+  }
+
+  /** An overrun keeps what arrived (see {@link fetchCappedKeeping}); anything else is not one. */
+  private keptOverrun(
+    err: unknown, folder: string, fetched: InternalCreate[], unanswered: number[],
+    oversize: Array<{ uid: number; size: number }>,
+  ): CappedFetch | undefined {
+    if (!(err instanceof ImapBoundExceeded) || err.bound !== "body_overrun" || err.folder !== folder) return undefined;
+    fetched.sort((a, b) => b.uid - a.uid);
+    return { fetched, truncated: true, unanswered, oversize, budgetSpent: false, overrun: err };
+  }
+
+  /**
+   * Can this failure belong to one letter? A refused command, or our own reading or decoding of
+   * one answer failing, can. A lost connection, a bound and a provider-wide refusal cannot.
+   */
+  private oneLetterFailure(err: unknown): boolean {
+    return !(err instanceof ImapBoundExceeded) && !this.lostConnection(err) && !isProviderRefusal(err);
+  }
+
+  /**
+   * ONE LETTER THE SERVER WILL NOT SERVE MUST NOT HOLD ITS FOLDER. Exchange answers some old items
+   * with a tagged NO to the whole FETCH, and the batch was chosen the same way every pass, so one
+   * such letter failed its folder on every pass and the folder's window never completed. The
+   * candidates are split in halves, newest first, down to the single letter. A refused single
+   * letter is reported `unanswered`: the caller records a `message_failures` row with its retry
+   * schedule before the cursor crosses it, and the rest of the window is read. Letters already
+   * read are kept and never asked again. A refusal that answers nothing at all is the folder's, so
+   * after a few refused letters with nothing read the first error is thrown as before.
+   */
+  private async isolateRefused(
+    first: unknown,
+    fetched: InternalCreate[],
+    uids: number[],
+    folder: string,
+    curUidValidity: bigint,
+    budget: { messages: number; bytes: number; allowLargeFirst?: boolean },
+    arrivalFrom: number | undefined,
+    getKnownMessageIds: (() => ReadonlySet<string>) | undefined,
+  ): Promise<CappedFetch> {
+    const epoch = String(curUidValidity);
+    const dateOf = (uid: number): number => this.dateCache.get(folder)?.dates.get(uid) ?? 0;
+    const newer = (a: number, b: number): number => dateOf(b) - dateOf(a) || b - a;
+    const read = new Set(fetched.map((f) => f.uid));
+    const rest = uids.filter((u) => !read.has(u));
+    const ordered = arrivalFrom === undefined ? rest.sort(newer) : [
+      ...rest.filter((u) => u >= arrivalFrom).sort(newer),
+      ...rest.filter((u) => u < arrivalFrom).sort(newer),
+    ];
+    const unanswered: number[] = [];
+    const failures = new Map<number, string>();
+    const oversize: Array<{ uid: number; size: number }> = [];
+    /** Still to ask, the newer half on top. */
+    const groups: number[][] = [];
+    let truncated = false;
+    let refusals = 0;
+    const refused = (group: number[], err: unknown): void => {
+      const answered = new Set(fetched.map((f) => f.uid));
+      const left = group.filter((u) => !answered.has(u));
+      if (left.length > 1) {
+        const half = Math.ceil(left.length / 2);
+        groups.push(left.slice(half), left.slice(0, half));
+        return;
+      }
+      if (left.length === 0) return;
+      refusals += 1;
+      const uid = left[0]!;
+      const kind = readFailureKind(err);
+      let known = this.refusedLetters.get(folder);
+      if (known?.uidValidity !== epoch) {
+        known = { uidValidity: epoch, uids: new Map() };
+        this.refusedLetters.set(folder, known);
+      }
+      if (known.uids.size < IMAP_REFUSED_LETTERS_REMEMBERED) known.uids.set(uid, kind);
+      // Nothing answered and more letters waiting: the refusal is the folder's, not this letter's.
+      if (fetched.length === 0 && refusals >= IMAP_REFUSED_LETTERS_WITHOUT_ANSWER && groups.length > 0) throw first;
+      unanswered.push(uid);
+      failures.set(uid, kind);
+    };
+    refused(ordered, first);
+    while (groups.length > 0) {
+      if (refusals >= IMAP_REFUSED_LETTERS_PER_FETCH) { truncated = true; break; }
+      const spentBytes = fetched.reduce((n, f) => n + f.raw.length, 0);
+      const left = {
+        messages: budget.messages - fetched.length,
+        bytes: budget.bytes - spentBytes,
+        allowLargeFirst: fetched.length === 0 ? budget.allowLargeFirst : false,
+      };
+      if (left.messages <= 0 || left.bytes <= 0) { truncated = true; break; }
+      const group = groups.pop()!;
+      try {
+        const part = await this.fetchCapped(
+          fetched, group, folder, curUidValidity, left, arrivalFrom, getKnownMessageIds, true,
+        );
+        if (part.truncated || part.budgetSpent) truncated = true;
+        unanswered.push(...part.unanswered);
+        oversize.push(...part.oversize);
+      } catch (err) {
+        const overrun = this.keptOverrun(err, folder, fetched, unanswered, oversize);
+        if (overrun) return overrun;
+        if (!this.oneLetterFailure(err)) throw err;
+        refused(group, err);
+      }
+    }
+    if (groups.length > 0) truncated = true;
+    fetched.sort((a, b) => newer(a.uid, b.uid));
+    return { fetched, truncated, unanswered, failures, oversize, budgetSpent: false };
   }
 
   private async fetchCapped(
@@ -4035,6 +4202,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     budget: { messages: number; bytes: number; allowLargeFirst?: boolean },
     arrivalFrom?: number,
     getKnownMessageIds?: () => ReadonlySet<string>,
+    keepDates = false,
   ): Promise<CappedFetch> {
     if (uids.length === 0) {
       this.dateCache.delete(folder);
@@ -4054,7 +4222,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       return { fetched, truncated: true, unanswered: [], oversize: [], budgetSpent: true };
     }
 
-    const { dates, sizes, messageIds } = await this.arrivalDatesFor(folder, curUidValidity, uids, Math.max(1, budget.messages));
+    const { dates, sizes, messageIds } = await this.arrivalDatesFor(
+      folder, curUidValidity, uids, Math.max(1, budget.messages), keepDates,
+    );
     // Only DATED candidates compete for the page. An undated one waits for a later pass, and the
     // page counts against ALL candidates, so the cursor stays held for it (`truncated`).
     const dated = uids.filter((u) => dates.has(u));
@@ -4798,7 +4968,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const deletes: InternalDelete[] = [];
     const newFolders: Record<string, PersistedFolderCursor> = {};
     /** UIDs this pass asked for and the server did not return — see {@link ChangeBatch.unanswered}. */
-    const unanswered: Array<{ folder: string; uidValidity: string; uid: number }> = [];
+    const unanswered: Array<{ folder: string; uidValidity: string; uid: number; failure?: string }> = [];
     /** UIDs refused pre-fetch on RFC822.SIZE — see {@link ChangeBatch.oversize}. */
     const oversize: Array<{ folder: string; uidValidity: string; uid: number; size: number }> = [];
     // The pass LEADS with the folder the last one's budget stopped at, so a mailbox whose first
@@ -4894,16 +5064,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       ? scanOrder.some((folder) => (stored.get(folder)?.scanNextUid ?? 0) > 0)
       : !asked.startHistorySweep;
     let fetchRefusal: "NO" | "BAD" | null = null;
-    const recordIncomplete = (folder: string): void => {
+    /** Why each incomplete folder was not read: a short fixed code, see {@link readFailureKind}. */
+    const incompleteReasons: Record<string, string> = {};
+    const recordIncomplete = (folder: string, reason: string): void => {
       this.quietReads.delete(folder);
       incompleteFolders.push(folder);
+      incompleteReasons[folder] ??= reason;
     };
     const stopAfterReadFailure = (err: unknown, folder: string, index: number): void => {
       const next = scanOrder.slice(index + 1).find((name) =>
         listedPaths?.has(name) || epochOf(stored.get(name)?.uidValidity).known);
       if (next === undefined && creates.length === 0 && deletes.length === 0
         && flagChanges.length === 0 && Object.keys(newFolders).length === 0) throw err;
-      recordIncomplete(folder);
+      recordIncomplete(folder, `stopped_${readFailureKind(err)}`);
       scanFailure = err instanceof Error ? err : new Error("IMAP connection failed");
       if (next !== undefined) stoppedAt = { folder: next, uidValidity: stored.get(next)?.uidValidity ?? "0", uid: 0 };
     };
@@ -4956,7 +5129,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           break;
         }
         if (folder === "INBOX" || listedPaths?.has(folder) || (prev && epochOf(prev.uidValidity).known)) {
-          recordIncomplete(folder);
+          recordIncomplete(folder, `select_${readFailureKind(err)}`);
           if (initialImport && isRefusedCommand(err)) break;
         } else if (!prev) {
           newFolders[folder] = { uidValidity: "0", uidNext: 0, highestModseq: "0" };
@@ -4999,13 +5172,15 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           || prev?.scanResetAfter !== undefined || (!isSent && selected.exists > IMAP_ENUM_MAX_UIDS);
         let mailboxHigh = selected.uidNext ?? 0;
         if (windowed && liveEpoch.known && (!Number.isSafeInteger(mailboxHigh) || mailboxHigh < 1)) {
-          const last = selected.exists > 0 ? await this.sequenceUid(selected.exists, folder) : undefined;
+          // No UIDNEXT: the last message's UID, by its sequence number and then as `*`.
+          const last = selected.exists > 0
+            ? (await this.sequenceUid(selected.exists, folder)) ?? (await this.lastUid(folder)) : undefined;
           if (last !== undefined || selected.exists === 0) {
             mailboxHigh = Math.max((last ?? 0) + 1, sameWindowEpoch ? prev.uidNext : 0);
           }
         }
         if (windowed && (!liveEpoch.known || !Number.isSafeInteger(mailboxHigh) || mailboxHigh < 1)) {
-          recordIncomplete(folder);
+          recordIncomplete(folder, liveEpoch.known ? "read_no_top_uid" : "read_no_uidvalidity");
           continue;
         }
         const resetReady = sameWindowEpoch && prev.scanResetAfter !== undefined && !prev.scanNextUid;
@@ -5240,7 +5415,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           );
         const {
           fetched, truncated, unanswered: withheldUids, oversize: refusedOnSize, budgetSpent,
-          overrun: breach,
+          overrun: breach, failures: failedAlone,
         } = capped;
         if (!windowed && !isSent && !quiet && !reusedMembership && truncated && freshKeys && liveEpoch.known
           && (!initialImport || folder === "INBOX" || this.importMembership?.folder !== "INBOX")
@@ -5300,7 +5475,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // these UIDs, so the caller owes each one a durable record first — see
         // {@link ChangeBatch.unanswered}, which is where that obligation is stated.
         for (const uid of withheldUids) {
-          unanswered.push({ folder, uidValidity: String(curUidValidity), uid });
+          const failure = failedAlone?.get(uid);
+          unanswered.push({ folder, uidValidity: String(curUidValidity), uid, ...(failure ? { failure } : {}) });
         }
         // Same contract, decided from RFC822.SIZE instead of a withheld answer — see
         // {@link ChangeBatch.oversize}: the caller records `mime_too_large` before the cursor
@@ -5484,11 +5660,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
                   if (err instanceof ImapBoundExceeded || this.lostConnection(err)
                     || (initialImport && isProviderRefusal(err))) {
                     stopAfterReadFailure(err, folder, folderIndex);
-                  } else recordIncomplete(folder);
+                  } else recordIncomplete(folder, `search_${readFailureKind(err)}`);
                   break;
                 }
                 if (found === false) {
-                  recordIncomplete(folder);
+                  recordIncomplete(folder, "search_unanswered");
                   break;
                 }
                 gone = found.length === 0;
@@ -5606,7 +5782,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           break;
         }
         fetchRefusal ??= imapFetchRefusal(err);
-        recordIncomplete(folder);
+        recordIncomplete(folder, `read_${readFailureKind(err)}`);
         if (initialImport && (isRefusedCommand(err) || fetchRefusal)) break;
       } finally {
         releaseKnown?.();
@@ -5705,7 +5881,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       deletes: correlated.deletes.filter((d) => !provedGone.has(d)).map(asDelete),
       newCursor: { folders: newFolders },
       hasBacklog,
-      ...(incompleteFolders.length > 0 ? { incompleteFolders } : {}),
+      ...(incompleteFolders.length > 0 ? { incompleteFolders, incompleteReasons } : {}),
       ...(scanFailure ? { scanFailure } : {}),
       ...(stoppedAt ? { budgetStop: stoppedAt } : {}),
       unanswered,
