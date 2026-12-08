@@ -94,7 +94,7 @@ afterEach(cleanup);
 describe("the household invite", () => {
   it("opening: says the invite is being opened, ending in the waiting dot, with nothing to press or fill", () => {
     const { view } = draw({ at: "opening" });
-    expect(sentences()).toEqual(["Opening your invite"]);
+    expect(sentences()).toEqual(["Your invitation is being opened"]);
     expect(view.container.querySelector("main p .oh-dot")).not.toBeNull();
     expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull();
     expect(screen.queryAllByRole("button")).toEqual([]);

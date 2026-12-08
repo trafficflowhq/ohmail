@@ -342,6 +342,12 @@ describe.skipIf(!pgUp)("sign-in doors under forced row security", () => {
     expect(mailer.ofTemplate("password_reset")).toHaveLength(2);
     const token = resetToken();
     const next = randomBytes(24).toString("base64url");
+    const check = (link: string) =>
+      request("POST", "/auth/password/reset/complete", { token: link, checkOnly: true });
+    expect((await check(first)).status).toBe(400);
+    const checks = await Promise.all([check(token), check(token)]);
+    expect(checks.map((response) => response.status)).toEqual([200, 200]);
+    expect(checks.every((response) => !response.headers.has("set-cookie") && !response.headers.has(ACCOUNT_HEADER))).toBe(true);
     expect((await completeReset(first, next)).status).toBe(400);
     const other = await steppedUpSession();
     expect((await completeReset(token, next, other.token)).status).toBe(409);
@@ -356,6 +362,7 @@ describe.skipIf(!pgUp)("sign-in doors under forced row security", () => {
     expect(results.every((r) => !r.headers.has("set-cookie"))).toBe(true);
     expect(results.every((r) => !r.headers.has(ACCOUNT_HEADER))).toBe(true);
     expect((await completeReset(token, next)).status).toBe(400);
+    expect((await check(token)).status).toBe(400);
     expect((await request("GET", "/auth/session", undefined, undefined, cookies)).status).toBe(401);
     expect((await request("GET", "/auth/session", undefined, tokens.accessToken)).status).toBe(401);
     expect((await request("POST", "/auth/refresh", { refreshToken: tokens.refreshToken })).status).toBe(401);

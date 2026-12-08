@@ -42,8 +42,11 @@ export const passwordRoutes: Route[] = [
     cost: "ceremony",
     options: { public: true, credentialSubject: true, credentialLookup: true },
     handler: async (req, deps) => {
-      const body = await readBody<{ token?: unknown; password?: unknown } | null>(req);
-      await auth(deps).completePasswordReset(serviceContext(deps, req), body ?? {});
+      const body = await readBody<{ token?: unknown; password?: unknown; checkOnly?: unknown } | null>(req);
+      const ctx = serviceContext(deps, req);
+      // This mode shares the completion route’s credential binding without consuming the link.
+      if (body?.checkOnly === true) await auth(deps).checkPasswordReset(ctx, body.token);
+      else await auth(deps).completePasswordReset(ctx, body ?? {});
       return json({ status: "ok" }, 200);
     },
   },

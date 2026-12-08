@@ -450,6 +450,24 @@ describe("the pane over its door", () => {
     expect((screen.getByRole("textbox", { name: dev("whoseDevice") }) as HTMLInputElement).value).toBe("");
   });
 
+  it("keeps the pairing picture open through two rapid presses at the Add position", async () => {
+    const door = fakeDevicesDoor({
+      reads: [ok(lists()), ok(lists([THIS], [CODE]))],
+      adds: [ok(made)],
+    });
+    await over(door);
+    const point = { clientX: 36, clientY: 48, detail: 1 };
+    fireEvent.click(button(dev("addAction"))!, point);
+    await settle();
+    fireEvent.click(button(dev("mintedDone"))!, point);
+    await settle();
+
+    expect(door.calls().filter((call) => call.startsWith("add:"))).toHaveLength(1);
+    expect(seen("the picture to scan")).toBe(true);
+    await pressed(dev("mintedDone"));
+    expect(seen("the picture to scan")).toBe(false);
+  });
+
   it("revoking the code on show takes its picture and its link down with the row", async () => {
     const door = fakeDevicesDoor({
       reads: [ok(lists()), ok(lists([THIS, PHONE], [CODE])), ok(lists())],

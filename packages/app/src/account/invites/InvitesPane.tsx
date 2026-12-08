@@ -49,6 +49,7 @@ export function InvitesPane({ model, factor, qr, sheet }: InvitesPaneProps) {
               kind: "ink",
               disabled: model.working !== null,
               onPress: model.make,
+              guardRepeat: "scrim",
             }
           : { id: "done", icon: "check", label: t("mintedDone"), kind: "ink", onPress: model.done },
       ]}
@@ -134,6 +135,7 @@ function MadeInvite({ model, qr }: { readonly model: InvitesModel; readonly qr: 
   return (
     <FirstSheet model={model} title={made.name || t("rowFallback")} aside={t("onceSevenDays")}>
       {qr(made.link, t("qrAria"))}
+      {made.id ? <SettingNote>{t("reference", { id: made.id })}</SettingNote> : null}
       {made.expires ? <SettingLine label={t("expires")} value={made.expires} /> : null}
       <Button kind="two" size="s" onPress={model.copy}>
         {t("copyLink")}
@@ -169,6 +171,7 @@ function OpenInvites({ model }: { readonly model: InvitesModel }) {
           key={invite.id}
           label={invite.name ?? t("rowFallback")}
           icon="invite"
+          description={t("reference", { id: invite.id })}
           value={t("rowMeta", { created: invite.made, expires: invite.expires })}
         >
           <Button kind="two" size="s" disabled={working !== null} onPress={() => model.revoke(invite.id)}>

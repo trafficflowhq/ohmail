@@ -15,6 +15,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
+import { installInviteLinkDigest } from "./fixtures/invite-link-digest.js";
 import { CONFIRM_ATTEMPTS, CONFIRM_CAP_MS } from "@ohmail/app-logic/session/confirm-schedule";
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -63,6 +64,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const count = (name: string): number => wire.filter((w) => w === name).length;
 /** Anything that reads or acts on the account the jar's session belongs to. */
 const ACCOUNT_READS = ["session", "refresh", "access", "mailboxes", "codes"];
+
+beforeEach(installInviteLinkDigest);
 
 beforeEach(() => {
   vi.resetModules();
@@ -116,6 +119,7 @@ beforeEach(() => {
     }
     if (url.includes("/auth/register")) { wire.push("register"); return json({ status: "ok" }, 202); }
     if (url.includes("/auth/verify-email")) { wire.push("verify"); return json({ status: "verified" }, 200); }
+    if (url.endsWith("/pair/state")) return json({ state: "live" }, 200);
     if (url.includes("/pair/redeem")) {
       wire.push("redeem");
       duringRedeem();

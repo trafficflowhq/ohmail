@@ -15,6 +15,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
+import { installInviteLinkDigest } from "./fixtures/invite-link-digest.js";
 import { resumeOnceKey } from "../app/(product)/resume/use-resume-door.js";
 import { REVOKE_OWED_PREFIX, shareSignedOutNote } from "../app/(product)/resume/signed-out-note.js";
 import { SESSION_MINTED_KEY, SETTLE_DEADLINE_MS } from "../app/session-refresh.js";
@@ -1028,6 +1029,8 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   const named = (w: { emailLabel: string; nameLabel: string; passwordLabel: string }): Array<[string, string]> =>
     [[w.emailLabel, "m@example.test"], [w.nameLabel, "M"], [w.passwordLabel, PASSWORD]];
   const register = (el: HTMLElement): Promise<void> => sent(el, "#join-email", account("join"));
+  beforeEach(installInviteLinkDigest);
+
   /** /join/invite opened from its link (or without its fragment), nothing pressed. */
   async function inviteOpened(hash = "#tok"): Promise<HTMLElement> {
     Object.assign(window.location, { hash, pathname: "/join/invite", search: "" });
@@ -1135,6 +1138,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
         wire.push(`verify-email, copy ${copy}`);
         return json({ status: "verified" }, 200);
       }
+      if (url.endsWith("/api/pair/state")) return json({ state: "live" }, 200);
       if (url.includes("/api/pair/redeem")) {
         wire.push(`redeem, copy ${copy}`);
         return json({ invite: { code: "OHMAIL-TEST", email: "m@example.test" } }, 200);

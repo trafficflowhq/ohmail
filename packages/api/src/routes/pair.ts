@@ -236,8 +236,12 @@ export const pairStateRoutes: Route[] = [
     cost: "ceremony",
     options: { public: true },
     handler: async (req, deps) => {
-      const b = await readObjectBody<{ tokenHash?: unknown }>(req);
-      return json({ state: await pairingLinkState(serviceContext(deps, req), b.tokenHash) }, 200);
+      const b = await readObjectBody<{ tokenHash?: unknown; grant?: unknown }>(req);
+      if (b.grant === "invite" && !deps.services?.inviteRedeem) return json({ state: "unknown" }, 200);
+      if (b.grant !== undefined && b.grant !== "invite" && b.grant !== "device-pair") {
+        throw new ServiceError("validation_failed", 400, "Unsupported link grant.");
+      }
+      return json({ state: await pairingLinkState(serviceContext(deps, req), b.tokenHash, b.grant) }, 200);
     },
   },
 ];
