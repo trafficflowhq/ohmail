@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode } from "react";
+import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { Button, mailContextTrigger, type Point } from "../../base/index.js";
 import "./file-tile.css";
 
@@ -17,6 +17,8 @@ export interface FileTileProps {
    */
   main?: {
     label: string;
+    ref?: Ref<HTMLButtonElement>;
+    busy?: boolean;
     onPress?: MouseEventHandler<HTMLButtonElement>;
     onMouseDown?: MouseEventHandler<HTMLButtonElement>;
   };
@@ -42,10 +44,11 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
     <span className="oh-file" {...mailContextTrigger(onMenu)}>
       {main ? (
         <button
+          ref={main.ref}
           type="button"
           className="oh-control oh-file-main"
           aria-label={main.label}
-          aria-busy={save?.busy || undefined}
+          aria-busy={main.busy || save?.busy || undefined}
           onMouseDown={main.onMouseDown}
           onClick={main.onPress}
         >

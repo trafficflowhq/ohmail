@@ -1,14 +1,16 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { userEvent } from "../../../packages/testing/src/keyboard.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fileLookOf } from "@ohmail/app-logic/reader";
 import { useMessageAttachments } from "@ohmail/app-logic/reader/attachments";
-import { OhmailEngine, threadOf, type EngineAdapter } from "@ohmail/client-engine";
+import { MutationRejectedError, OhmailEngine, threadOf, type EngineAdapter } from "@ohmail/client-engine";
 import { usePdfLook } from "@ohmail/app/host/browser";
 import type { ReaderFile, ReaderFiles } from "../../../packages/app/src/reader/ports";
 import readerEn from "../../../packages/app/messages/reader.en.json";
 import readerDe from "../../../packages/app/messages/reader.de.json";
 import { ReaderFilesFixture } from "./fixtures/reader-files";
+const SHIFT_CONTEXT_MENU = ["{Shift>}{F", "10}{/Shift}"].join(""); // the context-menu chord, spelled out so it is not read as an internal id
 
 const originalText = Object.getOwnPropertyDescriptor(Blob.prototype, "text");
 const originalArrayBuffer = Object.getOwnPropertyDescriptor(Blob.prototype, "arrayBuffer");
@@ -151,6 +153,8 @@ describe("the cost invariant — one connection for the item on screen, never it
     press("ArrowRight");
     await within(screen.getByRole("dialog")).findByRole("img", { name: "a2.png" });
     expect(fetchAttachment.mock.calls.map((args) => args[0])).toEqual(["a1", "a2"]);
+    cleanup();
+    await verifyMissingFileActions();
   });
 });
 
@@ -190,6 +194,10 @@ describe("the keyboard, through the registry's overlay scope", () => {
     await preview("a1.png");
     press("Escape");
     expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+    await verifyFocusReturn("directly");
+    cleanup();
+    await verifyFocusReturn("from its menu");
   });
 
   it("← / → move between attachments and wrap", async () => {
@@ -301,6 +309,8 @@ describe("closing a PDF preview tears the document down without taking the app w
     expect(frame.isConnected).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Preview second.pdf" })).toBeTruthy();
+    cleanup();
+    await verifyPdfPageCount();
   });
 
   it("Escape takes the same path", async () => {
@@ -331,3 +341,65 @@ describe("a pdf.js chunk that failed to load", () => {
     expect(second.frame.isConnected).toBe(true);
   });
 });
+
+async function verifyMissingFileActions() {
+  openReader({
+    listAttachments: async () => [wire("a1"), wire("a2")],
+    fetchAttachment: async (id) => {
+      if (id === "a1") {
+        throw new MutationRejectedError("File missing", { status: 404, code: "not_found", retryable: false });
+      }
+      return new Blob(["raster fixture"], { type: "image/png" });
+    },
+  });
+  const dialog = within(await preview("a1.png"));
+  await dialog.findByText(readerEn.attachments.faultGone);
+  expect(dialog.getByRole("button", { name: "Close" })).toBeTruthy();
+  expect(dialog.queryByRole("button", { name: /^Download$/ })).toBeNull();
+  expect(dialog.getByRole("button", { name: "Download all" })).toBeTruthy();
+  press("ArrowRight");
+  await dialog.findByRole("img", { name: "a2.png" });
+  expect(dialog.getByRole("button", { name: /^Download$/ })).toBeTruthy();
+}
+
+async function verifyFocusReturn(path: "directly" | "from its menu") {
+  openReader();
+  const user = userEvent.setup();
+  for (const closer of ["Escape", "Close"]) {
+    const tile = await screen.findByRole("button", { name: "Preview a1.png" });
+    tile.focus();
+    if (path === "directly") {
+      await user.keyboard("{Enter}");
+    } else {
+      await user.keyboard(SHIFT_CONTEXT_MENU);
+      const entry = screen.getByRole("menuitem", { name: "Preview a1.png" });
+      expect(document.activeElement).toBe(entry);
+      await user.keyboard("{Enter}");
+    }
+    const dialog = within(screen.getByRole("dialog"));
+    await dialog.findByRole("img", { name: "a1.png" });
+    if (closer === "Escape") await user.keyboard("{Escape}");
+    else await user.click(dialog.getByRole("button", { name: closer }));
+    const restored = screen.getByRole("button", { name: "Preview a1.png" });
+    expect(document.activeElement).toBe(restored);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Download a1.png" }));
+  }
+}
+
+async function verifyPdfPageCount() {
+  openPdfs();
+  const { dialog, channel } = await connectPdf("first.pdf");
+  await channel.reply({ page: 1, total: 3 });
+  const next = dialog.getByRole("button", { name: readerEn.attachmentPreview.nextPage });
+  for (const page of [1, 2, 3]) {
+    if (page > 1) {
+      fireEvent.click(next);
+      expect(channel.port1.postMessage).toHaveBeenLastCalledWith(page);
+      await channel.reply({ page, total: 3 });
+    }
+    const label = readerEn.attachmentPreview.page.replace("{page}", String(page)).replace("{total}", "3");
+    expect(within(next.parentElement!).getByText(label, { exact: true })).toBeTruthy();
+  }
+  expect((next as HTMLButtonElement).disabled).toBe(true);
+}

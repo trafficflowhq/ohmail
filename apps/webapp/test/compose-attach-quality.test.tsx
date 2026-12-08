@@ -405,14 +405,14 @@ async function pickFiles(files: File[]): Promise<void> {
 const filesLine = (): HTMLElement | null =>
   [...host!.querySelectorAll<HTMLElement>('[role="status"]')].find((s) => {
     const w = words();
-    return [head(w.refused), w.unreadable, head(w.qualityKept), head(w.twice), "Pictures already attached are re-encoded at this quality too, always from the original. Other files are unchanged."]
+    return [head(w.refused), w.unreadable, head(w.unreadableNamed), head(w.qualityKept), head(w.twice), "Pictures already attached are re-encoded at this quality too, always from the original. Other files are unchanged."]
       .some((part) => s.textContent!.includes(part));
   }) ?? null;
 /** The line, where it says a file was refused, could not be read, or kept its size. */
 const errorLine = (): HTMLElement | null => {
   const line = filesLine();
   const w = words();
-  return line !== null && [head(w.refused), w.unreadable, head(w.qualityKept)].some((p) => line.textContent!.includes(p))
+  return line !== null && [head(w.refused), w.unreadable, head(w.unreadableNamed), head(w.qualityKept)].some((p) => line.textContent!.includes(p))
     ? line
     : null;
 };
@@ -1544,6 +1544,33 @@ describe("the review round — async commits against a live form", () => {
       "the unreadable file was folded into the size refusal",
     ).toContain("read");
     expect(error!.textContent, "the cap refusal went unsaid").toContain("1 MB");
+
+    // A mixed pick keeps its accepted order and names each refused file.
+    await mountLab({ maxTotalBytes: 100 });
+    const file = (name: string, text: string) => new File([text], name, { type: "text/plain" });
+    const note = file("note.txt", "Workshop notes");
+    const unreadable = file("unreadable.txt", "Unreadable fixture.");
+    await pickFiles([note]);
+    FileReader.prototype.readAsDataURL = function (this: FileReader, blob: Blob) {
+      if (blob === unreadable) throw new Error("Unreadable fixture.");
+      return original.call(this, blob);
+    };
+    try {
+      await pickFiles([
+        note,
+        unreadable,
+        file("blueprint.bin", "a".repeat(60)),
+        file("inventory.bin", "b".repeat(50)),
+        file("survey.bin", "c".repeat(40)),
+      ]);
+    } finally {
+      FileReader.prototype.readAsDataURL = original;
+    }
+    expect(lastForm.atts.map(({ filename }) => filename)).toEqual(["note.txt", "blueprint.bin"]);
+    const warning = host!.querySelector(".oh-sendstatus-words")?.textContent;
+    expect.soft(warning).toContain("Adding inventory.bin, survey.bin would have put the total over");
+    expect.soft(warning).toContain("ohmail could not read unreadable.txt.");
+    expect(warning).toContain("Already attached: note.txt");
   });
 
   /**

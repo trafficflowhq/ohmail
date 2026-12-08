@@ -117,7 +117,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
     forward,
     focusEditor: () => handle?.focus({ preventScroll: true }),
   });
-  const forwarded = useForwarded(forward ? w.replyForwardFiles : null, going);
+  const forwarded = useForwarded(forward ? w.replyForwardFiles : null, going, reply.messageId);
   const fromLine = useFromLine(reply.from, going, (id) => w.setReplyFromId(id));
   const gate = useReplyGate(reply, files.model.attaching.length > 0);
   const run = useReplyRunState();

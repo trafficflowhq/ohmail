@@ -573,7 +573,7 @@ describe("the letter's files", () => {
     await drop(new File([bytes(100, 2)], "small.txt", { type: "text/plain" }));
     await drop(new File([bytes(COMPOSE_ATTACH_MAX_TOTAL_BYTES, 3)], "huge.bin", { type: "application/octet-stream" }));
     expect(attached(w).map((a) => a.filename)).toEqual(["small.txt"]);
-    expect(document.body.textContent).toContain(W.files.refused.split("{size}")[0]!);
+    expect(document.body.textContent).toContain(W.files.refused.replace("{filenames}", "huge.bin").split("{size}")[0]!);
   });
 
   it("Send waits while a file is still being read, and says which", async () => {
