@@ -1486,12 +1486,13 @@ describe("the shell is the consumer, not just the harness", () => {
        time it is KEPT (the create arm needs it again for the `unknown`-beside-a-held-row refusal,
        the reload duplicate) and it answers the CLOSE, which is why it returns a flush outcome
        rather than nothing. Both are pinned so neither can be rewritten into the other. */
-    const scheduleAsk = [...autosave.matchAll(
-      /if \(holdOf\(engine, \{\n\s*lane: COMPOSE_SEND_KEY, draftId: readComposeRow\(owner\.current\), session: composeSessionId\(owner\.current\),\n\s*\}, owner\.current\)\.kind === "parked"\) return;/g,
+    const autosaveTokens = autosave.replace(/\s+/g, "");
+    const scheduleAsk = [...autosaveTokens.matchAll(
+      /if\(holdOf\(engine,\{lane:COMPOSE_SEND_KEY,draftId:readComposeRow\(owner\.current\),session:composeSessionId\(owner\.current\),?\},owner\.current,?\)\.kind==="parked"\)return;/g,
     )].map((m) => m.index ?? -1);
     /* The write's session is `sessionNow()`: the stored one, minted only while the composer stands. */
-    const writeAsk = [...autosave.matchAll(
-      /const hold = holdOf\(engine, \{\n\s*lane: COMPOSE_SEND_KEY, draftId: readComposeRow\(owner\.current\), session: sessionNow\(\),\n\s*\}, owner\.current\);\n\s*if \(hold\.kind === "parked"\) return \{ kind: "nothing" \};/g,
+    const writeAsk = [...autosaveTokens.matchAll(
+      /consthold=holdOf\(engine,\{lane:COMPOSE_SEND_KEY,draftId:readComposeRow\(owner\.current\),session:sessionNow\(\),?\},owner\.current,?\);if\(hold\.kind==="parked"\)return\{kind:"nothing"\};/g,
     )].map((m) => m.index ?? -1);
     expect(
       scheduleAsk.length + writeAsk.length,
@@ -1502,7 +1503,7 @@ describe("the shell is the consumer, not just the harness", () => {
        effect when the close gained a flush (`writeNow` is the one implementation both run), so
        the scheduling ask now sits BELOW the write in the file and an ordering pin over the pair
        would read the move as the defect it exists to catch. */
-    const writesAt = autosave.indexOf('kind: "draft_save"');
+    const writesAt = autosaveTokens.indexOf('kind:"draft_save"');
     expect(writesAt, "the write moved above its own guard").toBeGreaterThan(writeAsk[0]!);
 
     /* ── THE ONES THAT DELETE, EACH WITH ITS REASON ──────────────────────────────────────────
@@ -1512,8 +1513,10 @@ describe("the shell is the consumer, not just the harness", () => {
     // 1. The composer's own Discard asks the predicate ITSELF, in the primitive rather than at
     //    each door: `cancelCompose` calls it, `settled`'s phantom branch calls it, and a door
     //    added later would call it too. A held row is released, never deleted.
-    expect(autosave, "Discard deletes a row without asking whether the message is held")
-      .toMatch(/const hold = holdOf\(engine, \{[\s\S]{0,220}\}, owner\.current\);\n\s*if \(hold\.kind !== "free"\) \{/);
+    expect(
+      sliceOfDeclaration(autosave, "discard").replace(/\s+/g, ""),
+      "Discard deletes a row without asking whether the message is held",
+    ).toMatch(/consthold=holdOf\(engine,\{lane:COMPOSE_SEND_KEY,draftId:id\?\?readComposeRow\(owner\.current\),session:composeSessionId\(owner\.current\),?\},owner\.current,?\);if\(hold\.kind!=="free"\)\{/);
     expect(autosave, "the adoption stopped refusing a held row")
       .toMatch(/if \(hold\.kind !== "free"\) return false;/);
 

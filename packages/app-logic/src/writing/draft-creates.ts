@@ -68,11 +68,19 @@ export function twins(a: string | null, b: string | null): boolean {
 }
 
 /** What a door binds for a listed row: the server row, or a create still on its way. */
-export type DraftHandle = { kind: "row"; id: string; revision: string | null } | { kind: "create"; key: string };
+export type DraftHandle =
+  { kind: "row"; id: string; revision: string | null } | { kind: "create"; key: string };
 
-export function handleOf(engine: OhmailEngine, d: EngineDraft): DraftHandle {
-  const key = typeof d.pendingCreate === "string" ? d.pendingCreate
-    : typeof engine.pendingCreateOf === "function" ? engine.pendingCreateOf(d.id) : null;
+export function handleOf(
+  engine: OhmailEngine,
+  d: Pick<EngineDraft, "id" | "pendingCreate" | "contentRevision">,
+): DraftHandle {
+  const key =
+    typeof d.pendingCreate === "string"
+      ? d.pendingCreate
+      : typeof engine.pendingCreateOf === "function"
+        ? engine.pendingCreateOf(d.id)
+        : null;
   if (key === null) return { kind: "row", id: d.id, revision: d.contentRevision ?? null };
   const made = landedOf(engine, key);
   return made !== null ? { kind: "row", id: made.id, revision: made.revision } : { kind: "create", key };
@@ -90,8 +98,12 @@ export function landedOf(engine: OhmailEngine, key: string): { id: string; revis
 export function createLive(engine: OhmailEngine, key: string): boolean {
   if (landedOf(engine, key) !== null) return true;
   if (engine.pendingMutations().some((p) => p.key === key)) return true;
-  if (typeof engine.inFlightMutations === "function" && engine.inFlightMutations().some((p) => p.key === key)) return true;
-  return engine.read().list<EngineDraft>("draft").some((d) => d.pendingCreate === key);
+  if (typeof engine.inFlightMutations === "function" && engine.inFlightMutations().some((p) => p.key === key))
+    return true;
+  return engine
+    .read()
+    .list<EngineDraft>("draft")
+    .some((d) => d.pendingCreate === key);
 }
 
 /**
@@ -100,10 +112,19 @@ export function createLive(engine: OhmailEngine, key: string): boolean {
  * from (S(2)). A refused delete leaves one more draft, never a lost one.
  */
 export function dropCopy(
-  engine: OhmailEngine, lane: string, row: string, sentRow: string | null, scope: StorageScope, ifContentRevision?: string,
+  engine: OhmailEngine,
+  lane: string,
+  row: string,
+  sentRow: string | null,
+  scope: StorageScope,
+  ifContentRevision?: string,
 ) {
   if (row === sentRow || sendRecordNames(lane, row, null, scope)) return;
-  return engine.mutate({ kind: "draft_discard", draftId: row, ...(ifContentRevision ? { ifContentRevision } : {}) });
+  return engine.mutate({
+    kind: "draft_discard",
+    draftId: row,
+    ...(ifContentRevision ? { ifContentRevision } : {}),
+  });
 }
 
 /** At most this many keys are stored per editor: keys only, never words. */

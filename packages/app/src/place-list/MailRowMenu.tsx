@@ -1,6 +1,8 @@
 import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
 import { Fragment, useContext, useState } from "react";
 import type { EngineMessage, TagEntity } from "@ohmail/wire";
+import { cssPoint } from "@ohmail/app-logic/geometry";
+import { useRowHold } from "@ohmail/app-logic/ohbox";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
 import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
 import { awaitsReplyCopy, moveTargetsOf, readIsItsRelease } from "@ohmail/app-logic/reader";
@@ -92,30 +94,38 @@ interface RowMenuActions {
 export function MailRow({
   actions,
   menuItems,
+  touchMenu = false,
   ...props
 }: RowProps & {
   actions?: RowMenuActions;
+  touchMenu?: boolean;
   menuItems?: (target: MenuTarget) => readonly ListMenuItem[];
 }) {
   const [target, setTarget] = useState<MenuTarget | null>(null);
   const hasMenu = Boolean(props.onOpen || menuItems || actions);
   const messageId = actions?.message.id ?? props.messageId;
   const windows = useMessageWindow(messageId);
+  const onMenu: RowProps["onMenu"] =
+    props.onMenu ??
+    (hasMenu
+      ? (at, row) => setTarget({ at, anchor: row.querySelector<HTMLElement>(".oh-row") ?? row })
+      : undefined);
+  const hold = useRowHold((event) => {
+    if (!touchMenu || !onMenu || (event.target as Element).closest("button, a, input, [data-press]")) return;
+    const row = event.currentTarget as HTMLDivElement;
+    const at = cssPoint(event);
+    return () => {
+      if (row.isConnected) onMenu(at, row);
+    };
+  }, true);
   return (
     <>
       <Row
         {...props}
         messageId={messageId}
         onDoubleOpen={windows?.onPress}
-        onMenu={
-          props.onMenu ??
-          (hasMenu
-            ? (at, row) => {
-                const anchor = row.querySelector<HTMLElement>(".oh-row") ?? row;
-                setTarget({ at, anchor });
-              }
-            : undefined)
-        }
+        onMenu={onMenu}
+        hold={touchMenu && onMenu ? hold : undefined}
       />
       {target?.anchor.isConnected ? (
         <LetterRowMenu

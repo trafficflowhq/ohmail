@@ -619,14 +619,12 @@ packages/app-logic/src/write/image-quality.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/compose-autosave.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/compose-autosave.ts	max-lines-per-function	4	ruling:lift-b-write
 packages/app-logic/src/writing/compose-autosave.ts	no-restricted-globals	2	ruling:lift-b-write
-packages/app-logic/src/writing/compose-autosave.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/writing/compose-autosave.ts	react-hooks/exhaustive-deps	5	ruling:lift-b-write
 packages/app-logic/src/writing/compose-from.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/writing/compose-from.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/compose.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/compose.ts	no-restricted-globals	20	ruling:lift-b-write
 packages/app-logic/src/writing/compose.ts	prettier	1	ruling:lift-b-removals
-packages/app-logic/src/writing/draft-creates.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/writing/draft-reply.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/writing/draft-reply.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/forward-files.ts	ohmail/no-inline-config	2	ruling:composition-lift
@@ -651,7 +649,6 @@ packages/app-logic/src/writing/send-line.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/send-lock.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/send-lock.ts	no-restricted-globals	2	ruling:lift-b-write
 packages/app-logic/src/writing/send-lock.ts	prettier	1	ruling:lift-b-removals
-packages/app-logic/src/writing/send-release.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/sent-reveal.ts	eslint:unused-directive	1	ruling:composition-lift
 packages/app-logic/src/writing/sent-reveal.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/writing/sent-reveal.ts	ohmail/no-inline-config	2	ruling:composition-lift
@@ -1379,7 +1376,6 @@ packages/ui/src/primitives/SegmentedControl.tsx	prettier	1	kit
 packages/ui/src/primitives/SplitButton.tsx	prettier	1	kit
 packages/ui/src/primitives/TextField.tsx	prettier	1	kit
 packages/ui/src/primitives/Toast.tsx	max-lines-per-function	1	kit
-packages/ui/src/primitives/Toast.tsx	prettier	1	kit
 packages/ui/src/primitives/Toast.tsx	react-hooks/exhaustive-deps	1	kit
 packages/ui/src/primitives/address-text.css	prettier	1	kit
 packages/ui/src/primitives/address-text.css	stylelint:selector-class-pattern	4	kit
@@ -1493,7 +1489,6 @@ packages/ui/test/theme-ssr.test.tsx	eslint:unused-directive	1	kit
 packages/ui/test/theme-ssr.test.tsx	ohmail/no-inline-config	1	kit
 packages/ui/test/theme-storage-door.test.tsx	prettier	1	kit
 packages/ui/test/toast-notice-yields.test.tsx	prettier	1	kit
-packages/ui/test/toast-two-slots.test.tsx	prettier	1	kit
 packages/ui/test/touch-strips.test.tsx	prettier	1	kit
 packages/ui/test/ui-zoom.test.ts	prettier	1	kit
 packages/ui/tsconfig.json	prettier	1	kit
