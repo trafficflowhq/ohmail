@@ -1,12 +1,7 @@
-/**
- * WHO A LETTER GOES TO, AND ITS SUBJECT: the kit's recipients over the composition's three lines. A person is a
- * chip of the line's wire text; a person is moved within and between the lines by the shell's one move; what does
- * not parse is said in one line under the people before Send, the person marked where it stands.
- */
 import { useRef, useState, type RefObject } from "react";
 import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { addressLabels } from "@ohmail/app-logic/writing/recipient-lines";
+import { addressLabels, recipientAddressKey } from "@ohmail/app-logic/writing/recipient-lines";
 import { parseRecipients } from "@ohmail/app-logic/writing/compose";
 import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import {
@@ -164,7 +159,7 @@ function RecipientMenu({
             if (row === other) return;
             if (event.detail === 0) {
               const index = lines.find((line) => line.id === other)?.people.length ?? 0;
-              focusAfterChange.current = { person: personId(other, index, entry) };
+              focusAfterChange.current = { line: other, index };
             }
             onMove(person.id, other);
           }}
@@ -219,6 +214,73 @@ interface PeopleProps {
   tools?: RecipientsProps["tools"];
 }
 
+function blindCopyNotice(
+  rows: PeopleRows,
+  beside: WriteBeside,
+  t: Text,
+  resolve: (next: PeopleRows) => void,
+): RecipientsProps["notice"] {
+  const visible = new Set(
+    [...parseRecipients(rows.to).addresses, ...parseRecipients(rows.cc).addresses].map(({ address }) =>
+      address.toLowerCase(),
+    ),
+  );
+  const overlap = parseRecipients(rows.bcc).addresses.filter(({ address }) =>
+    visible.has(address.toLowerCase()),
+  );
+  if (overlap.length === 0) return undefined;
+
+  const keys = new Set<string | undefined>(overlap.map(({ address }) => address.toLowerCase()));
+  const withoutBlindCopies = (value: string): string => {
+    const { chips, tail } = beside.lines.split(value);
+    return beside.lines.join(
+      chips.filter((entry) => !keys.has(recipientAddressKey(entry))),
+      keys.has(recipientAddressKey(tail)) ? "" : tail,
+    );
+  };
+  return {
+    message: t("blindCopyConflict", {
+      list: overlap.map(({ address }) => displayAddress(address)).join(", "),
+    }),
+    action: t("moveToBccOnly"),
+    onPress: () =>
+      resolve({ to: withoutBlindCopies(rows.to), cc: withoutBlindCopies(rows.cc), bcc: rows.bcc }),
+  };
+}
+
+function rowEdits(
+  rows: PeopleRows,
+  beside: WriteBeside,
+  focusAfterChange: RefObject<RecipientFocus | null>,
+  onRows: (next: PeopleRows) => void,
+) {
+  const write = (row: RecipientRow, chips: readonly string[], tail: string): void =>
+    onRows({ to: rows.to, cc: rows.cc, bcc: rows.bcc, [row]: beside.lines.join(chips, tail) });
+  const remove = (id: string): void => {
+    const { row, at } = personOf(id);
+    const { chips, tail } = beside.lines.split(rows[row]);
+    write(
+      row,
+      chips.filter((_, i) => i !== at),
+      tail,
+    );
+  };
+  const move = (id: string, to: RecipientRow, before: number | null): void => {
+    const { row, entry } = personOf(id);
+    const moved = beside.lines.move({ rows, move: { entry, from: row, to, before } });
+    if (moved === null) return;
+    if (row !== to && focusAfterChange.current !== null) {
+      const key = recipientAddressKey(entry);
+      const index = beside.lines
+        .split(moved[to])
+        .chips.findIndex((chip) => (key === undefined ? chip === entry : recipientAddressKey(chip) === key));
+      focusAfterChange.current = { line: to, index };
+    }
+    onRows(moved);
+  };
+  return { write, remove, move };
+}
+
 export function People({
   rows,
   invalid,
@@ -243,22 +305,11 @@ export function People({
     beside.lines.refused(rows[row], focused === row, [...invalid[row]]);
   const refused = ROWS.flatMap(refusedOf);
   const lines = linesOf(shown, rows, refusedOf, beside, t);
-  const write = (row: RecipientRow, chips: readonly string[], tail: string): void =>
-    onRows({ to: rows.to, cc: rows.cc, bcc: rows.bcc, [row]: beside.lines.join(chips, tail) });
-  const remove = (id: string): void => {
-    const { row, at } = personOf(id);
-    const { chips, tail } = beside.lines.split(rows[row]);
-    write(
-      row,
-      chips.filter((_, i) => i !== at),
-      tail,
-    );
-  };
-  const move = (id: string, to: RecipientRow, before: number | null): void => {
-    const { row, entry } = personOf(id);
-    const moved = beside.lines.move({ rows, move: { entry, from: row, to, before } });
-    if (moved !== null) onRows(moved);
-  };
+  const notice = blindCopyNotice(rows, beside, t, (next) => {
+    focusAfterChange.current = { line: "bcc" };
+    onRows(next);
+  });
+  const { write, remove, move } = rowEdits(rows, beside, focusAfterChange, onRows);
   const suggest = suggestOf(rows, write, beside, t);
   const selected = menu && personOf(menu.id);
   const person = selected && lines.find((line) => line.id === selected.row)?.people[selected.at];
@@ -272,7 +323,18 @@ export function People({
       lines={lines}
       locked={locked}
       suggest={suggest}
-      more={shown.length === 1 ? { label: t("more"), onPress: () => setOpened(true) } : undefined}
+      more={
+        shown.length === 1
+          ? {
+              label: t("more"),
+              onPress: (event) => {
+                if (event.detail === 0) focusAfterChange.current = { line: "cc" };
+                setOpened(true);
+              },
+            }
+          : undefined
+      }
+      notice={notice}
       refusal={refused.length > 0 ? t("refused", { list: refused.join(", ") }) : undefined}
       reply={reply}
       folded={folded}

@@ -1730,7 +1730,7 @@ export function composePlan(
   const bcc = parseRecipients(fields.bcc ?? "");
   // A typo in ANY of the three fields blocks the whole send — the same rule the To field already
   // enforces, widened to Cc and Bcc. It is expressed by emptying the recipient set the mutation
-  // carries, so `canSend` (which reads `mutation.to`) refuses with no second predicate, and a bad
+  // carries, so `canSend` refuses with no second predicate, and a bad
   // Cc address can no more "send the valid ones" than a bad To address can.
   const anyInvalid = parsed.invalid.length + cc.invalid.length + bcc.invalid.length > 0;
   return {

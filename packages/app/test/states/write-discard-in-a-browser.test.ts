@@ -1,8 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import de from "../../messages/write.de.json" with { type: "json" };
 import en from "../../messages/write.en.json" with { type: "json" };
+import type { ComposeFields, MailSend } from "@ohmail/app-logic/writing/compose";
 import { chromium } from "../support/browser-page.js";
 import { openPlacesPage } from "./places-pages.js";
 import { replyControlsPage } from "./reply-controls-page.js";
@@ -1842,3 +1843,229 @@ describe("editing and scheduling in Write", () => {
     );
   });
 });
+
+const address = "studio@example.invalid";
+const other = "workshop@example.invalid";
+const mailboxName = "Neighbourhood Workshops and Studio Programmes";
+
+async function draft(width: number, test: (page: Page) => Promise<void>, mailbox?: string) {
+  const phone = width === 390;
+  const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch: phone });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    const query = new URLSearchParams({ device: phone ? "phone" : "desktop", "save-draft": "" });
+    if (mailbox) query.set("mailbox-name", mailbox);
+    await page.goto(`${ORIGIN}/?${query}`);
+    await ready(page);
+    await test(page);
+  } finally {
+    await page.close();
+  }
+}
+
+async function ready(page: Page) {
+  await page.locator('html[data-ready="1"]').waitFor();
+}
+
+const field = (page: Page, row: string) => page.getByRole("group", { name: row, exact: true });
+const chip = (page: Page, row: string, name = address) =>
+  field(page, row).getByRole("button", { name, exact: true });
+const input = (page: Page, row: string) => field(page, row).getByRole("combobox");
+const more = (page: Page) => page.getByRole("button", { name: "Cc Bcc", exact: true });
+const focused = (control: Locator) => control.evaluate((el) => el === document.activeElement);
+
+async function commit(page: Page, row: string, value: string) {
+  const entry = input(page, row);
+  await entry.fill(value);
+  await entry.press("Enter");
+}
+
+async function paste(entry: Locator, value: string) {
+  await entry.evaluate((el, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  }, value);
+}
+
+it("fits the named sender and Draft at desktop widths after reopening", async () => {
+  for (const width of [1440, 930, 977, 1003]) {
+    await draft(
+      width,
+      async (page) => {
+        const subject = page.getByRole("textbox", { name: "Subject" });
+        await subject.fill("Workshop plans");
+        await page.locator(".tiptap").fill("Please bring the plans.");
+        for (const reopened of [false, true]) {
+          if (reopened) {
+            await page.reload();
+            await ready(page);
+            expect(await subject.inputValue()).toBe("Workshop plans");
+          }
+          const row = page.locator('[data-line="from"]');
+          const tag = row.getByText(mailboxName, { exact: true });
+          const stamp = row.getByText("Draft", { exact: true });
+          const boxes = await Promise.all([tag.boundingBox(), stamp.boundingBox(), row.boundingBox()]);
+          const [name, status, from] = boxes.map((box) => box!);
+          const context = `${width} px, ${reopened ? "reopened" : "before reopening"}`;
+          expect.soft(await tag.evaluate((el) => el.scrollWidth <= el.clientWidth), context).toBe(true);
+          expect.soft(status.x + status.width, context).toBeLessThanOrEqual(from.x + from.width + 1);
+          if (width === 1440) {
+            expect.soft(status.x, context).toBeGreaterThanOrEqual(name.x + name.width);
+            expect.soft(Math.abs(status.y - name.y), context).toBeLessThan(name.height);
+          } else {
+            expect.soft(status.y, context).toBeGreaterThanOrEqual(name.y + name.height);
+          }
+        }
+      },
+      mailboxName,
+    );
+  }
+}, 45_000);
+
+it.each([1440, 390])(
+  "keeps one chip per recipient after typing, pasting and reopening at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await commit(page, "To", address);
+      expect(await chip(page, "To").count()).toBe(1);
+      const to = input(page, "To");
+      await to.focus();
+      await paste(to, `Studio <${address.toUpperCase()}>; ${address}`);
+      expect(
+        await field(page, "To")
+          .getByRole("button", { name: /remove/i })
+          .count(),
+      ).toBe(1);
+      await commit(page, "Bcc", other);
+      await commit(page, "Bcc", other);
+      const bcc = input(page, "Bcc");
+      await bcc.focus();
+      await paste(bcc, `${other}, ${other.toUpperCase()}, still typing`);
+      expect(await bcc.inputValue()).toBe("still typing");
+      expect(await chip(page, "Bcc", other).count()).toBe(1);
+      expect(
+        await field(page, "Bcc").getByRole("button", { name: other.toUpperCase(), exact: true }).count(),
+      ).toBe(0);
+      // Reopen a draft saved with duplicate chips by an earlier version.
+      await page.evaluate(
+        ({ address, other }) => {
+          const saved = JSON.parse(sessionStorage.getItem("test-draft")!) as ComposeFields;
+          saved.to = `${address.toUpperCase()}, ${saved.to}`;
+          saved.bcc = `${other}, ${saved.bcc}`;
+          sessionStorage.setItem("test-draft", JSON.stringify(saved));
+        },
+        { address, other },
+      );
+      await page.reload();
+      await ready(page);
+      expect(await chip(page, "To", address.toUpperCase()).count()).toBe(1);
+      expect(await chip(page, "To").count()).toBe(0);
+      expect(await chip(page, "Bcc", other).count()).toBe(1);
+      expect(await bcc.inputValue()).toBe("still typing");
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "warns about a visible blind-copy recipient and moves them to Bcc at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", other);
+      await commit(page, "Cc", address);
+      await commit(page, "Bcc", address.toUpperCase());
+      expect(await page.getByRole("status").filter({ hasText: "still visible in To or Cc" }).count()).toBe(1);
+      await page.getByRole("button", { name: "Move to Bcc only." }).press("Enter");
+      expect(await chip(page, "Cc").count()).toBe(0);
+      expect(await input(page, "Bcc").evaluate((el) => el === document.activeElement)).toBe(true);
+      await page.getByRole("textbox", { name: "Subject" }).fill("Workshop plans");
+      await page.locator(".tiptap").fill("Please bring the plans.");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForFunction(() => sessionStorage.getItem("test-send") !== null);
+      const sent = await page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("test-send") ?? "null") as MailSend,
+      );
+      expect(sent.cc?.length ?? 0).toBe(0);
+      expect(sent.to?.some(({ address }) => address === other)).toBe(true);
+      expect(sent.to?.some((p) => p.address.toLowerCase() === address)).toBe(false);
+      expect(sent.bcc?.some((p) => p.address.toLowerCase() === address)).toBe(true);
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "can send after moving the only To recipient to Bcc at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await commit(page, "Bcc", address.toUpperCase());
+      await page.getByRole("textbox", { name: "Subject" }).fill("Workshop plans");
+      await page.locator(".tiptap").fill("Please bring the plans.");
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      expect(await send.isEnabled()).toBe(true);
+
+      await page.getByRole("button", { name: "Move to Bcc only." }).press("Enter");
+      expect(await chip(page, "To").count()).toBe(0);
+      expect(await focused(input(page, "Bcc"))).toBe(true);
+      expect(await send.isEnabled()).toBe(true);
+      await input(page, "To").fill("unfinished");
+      expect(await send.isEnabled()).toBe(false);
+      await input(page, "To").fill("");
+      expect(await send.isEnabled()).toBe(true);
+      await send.click();
+      await page.waitForFunction(() => sessionStorage.getItem("test-send") !== null);
+      const sent = await page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("test-send") ?? "null") as MailSend,
+      );
+      expect(sent.to).toEqual([]);
+      expect(sent.cc).toEqual([]);
+      expect(sent.bcc?.some((p) => p.address.toLowerCase() === address)).toBe(true);
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "keeps the moved chip focused through two Alt+Down presses at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await chip(page, "To").press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Cc"))).toBe(true);
+      await page.keyboard.press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Bcc"))).toBe(true);
+      await page.keyboard.press("Delete");
+      expect(await chip(page, "Bcc").count()).toBe(0);
+      expect(await focused(input(page, "Bcc"))).toBe(true);
+
+      // The same address may already have a visible role in the destination.
+      await commit(page, "To", address.toUpperCase());
+      await commit(page, "Cc", address);
+      await commit(page, "Cc", other);
+      await chip(page, "To", address.toUpperCase()).press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Cc"))).toBe(true);
+      expect(await chip(page, "Cc", address.toUpperCase()).count()).toBe(0);
+      expect(await chip(page, "Cc", other).count()).toBe(1);
+    });
+  },
+  30_000,
+);
+
+it("continues from Cc after opening the copy rows with Enter on a phone", async () => {
+  await draft(390, async (page) => {
+    await commit(page, "To", address);
+    await input(page, "To").press("Tab");
+    expect(await focused(more(page))).toBe(true);
+    await page.keyboard.press("Enter");
+    expect(await focused(input(page, "Cc"))).toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await focused(input(page, "Bcc"))).toBe(true);
+  });
+}, 30_000);
