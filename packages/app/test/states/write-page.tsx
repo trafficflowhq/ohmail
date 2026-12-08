@@ -24,6 +24,7 @@ import { InlineReply } from "../../src/reader/parts.js";
 import "../../src/reader/column.css";
 import { keySheetOver } from "../../src/keys/sheet/index.js";
 import { Frame } from "../../src/frame/Frame.js";
+import { WindowHostProvider } from "../../src/frame/windows.js";
 import { useRailModel } from "../../src/frame/commands.js";
 import type { PaneProps, RailModel } from "../../src/frame/contract.js";
 import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
@@ -294,6 +295,7 @@ function useWritingDouble(): Writing {
   };
   return {
     compose,
+    detachCompose: q.has("detach") ? async () => true : undefined,
     onComposeFields: setCompose,
     plan,
     composeFrom,
@@ -371,7 +373,12 @@ function useWritingDouble(): Writing {
           held: null,
         }
       : null,
-    loadQuotedHistory: async () => ["Can you send the workshop notes?"],
+    loadQuotedHistory: async () =>
+      q.has("long-quote")
+        ? Array.from({ length: 3 }, () =>
+            Array.from({ length: 24 }, () => "Can you send the workshop notes?").join("\n\n"),
+          )
+        : ["Can you send the workshop notes?"],
     composeSend: said.send,
     composeReopenedSending: false,
     composeLocked: said.locked ? { sentence: SHELL[lang].lastSession } : null,
@@ -606,13 +613,17 @@ if (zoom !== 1) {
   document.documentElement.style.setProperty("zoom", String(zoom));
   document.documentElement.style.setProperty("--ui-zoom", String(zoom));
 }
+const windowFacts = fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: true });
+if (q.has("resize")) {
+  window.addEventListener("resize", () => windowFacts.resize(innerWidth, innerHeight));
+}
 const { host: webHost } = fakeHost({
   engine: NO_ENGINE,
   service: "managed",
   scope: "mila",
   places: { write },
   overs: q.has("help") ? { keys: keySheetOver } : undefined,
-  window: fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: true }),
+  window: windowFacts,
   address: fakeAddress("#/compose"),
   appearance: fakeAppearance(look),
 });
@@ -627,6 +638,19 @@ if (q.has("native")) {
 
 createRoot(document.getElementById("root")!).render(
   <TextProvider locale={lang} messages={words} timeZone={ZONE}>
-    <Page />
+    <WindowHostProvider
+      host={
+        q.has("detach")
+          ? {
+              reserve: () => ({ open: () => true, cancel: () => undefined }),
+              current: null,
+              close: () => undefined,
+              title: () => undefined,
+            }
+          : null
+      }
+    >
+      <Page />
+    </WindowHostProvider>
   </TextProvider>,
 );

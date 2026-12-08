@@ -14,6 +14,7 @@ export function fitPanel(wrap: HTMLElement): string[] {
   const verbs = [...bar.querySelectorAll<HTMLElement>("[data-rank]")];
   const notes = [...bar.querySelectorAll<HTMLElement>("[data-note]")];
   const more = bar.querySelector<HTMLElement>("[data-more]");
+  const moreHadFocus = more !== null && bar.ownerDocument.activeElement === more;
   for (const verb of verbs) {
     verb.hidden = false;
     delete verb.dataset.short;
@@ -75,6 +76,11 @@ export function fitPanel(wrap: HTMLElement): string[] {
     const kept = notes.find((n) => !n.hidden && n.dataset.fold === undefined);
     if (!kept) break;
     kept.dataset.fold = "";
+  }
+  // Measuring can temporarily hide More even when it still belongs on the toolbar.
+  if (moreHadFocus && more) {
+    const back = more.hidden ? verbs.find((verb) => !verb.hidden && !verb.matches(":disabled")) : more;
+    back?.focus({ preventScroll: true });
   }
   return folded;
 }

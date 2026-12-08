@@ -485,8 +485,8 @@ const draftsSeat = (): Seat => ({
   start: open ? `#/drafts/m/${open}` : "#/drafts",
   Above: function DraftsSeat({ children }) {
     const model = useDraftsList({
-      drafts: [],
-      scheduled: empty ? [] : [W.scheduledDraft(state === "held")],
+      drafts: state === "held-reader" ? [{ ...W.scheduledDraft(true), sendAt: null }] : [],
+      scheduled: empty || state === "held-reader" ? [] : [W.scheduledDraft(state === "held")],
       settled: true,
       owed: false,
       door,

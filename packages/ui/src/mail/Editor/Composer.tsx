@@ -42,7 +42,13 @@ export interface ComposerProps {
     attach?: ReactNode;
     /** Shows and hides the marks. `word` is what stands for it: "Aa". */
     format?: { label: string; word: string; pressed: boolean; onPress?: () => void };
-    emoji?: { label: string; expanded?: boolean; onPress?: (anchor: HTMLElement) => void };
+    emoji?: {
+      label: string;
+      expanded?: boolean;
+      onPress?: (anchor: HTMLElement) => void;
+      /** Keyboard activation uses this handler when provided. */
+      onKeyboardPress?: (anchor: HTMLElement) => void;
+    };
     /** At the far end: DraftControl. */
     draft?: ReactNode;
     /** After everything, where no panel stands under the sheet (a short window, a phone): its own Send. */
@@ -182,6 +188,7 @@ export function Composer(props: ComposerProps) {
 }
 
 function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
+  const { emoji } = foot;
   return (
     <div
       className="oh-composer-foot"
@@ -190,9 +197,7 @@ function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
       onMouseDown={(e) => e.preventDefault()}
     >
       {foot.attach}
-      {foot.attach && (foot.format || foot.emoji) ? (
-        <i className="oh-composer-hair" aria-hidden="true" />
-      ) : null}
+      {foot.attach && (foot.format || emoji) ? <i className="oh-composer-hair" aria-hidden="true" /> : null}
       {foot.format ? (
         <span className="oh-composer-format">
           <Button
@@ -206,16 +211,19 @@ function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
           </Button>
         </span>
       ) : null}
-      {foot.emoji ? (
+      {emoji ? (
         <span className="oh-composer-emoji">
           <Button
             kind="quiet"
             size="s"
             icon="msmile"
-            label={foot.emoji.label}
+            label={emoji.label}
             opens="menu"
-            expanded={foot.emoji.expanded}
-            onPress={(event) => foot.emoji?.onPress?.(event.currentTarget)}
+            expanded={emoji.expanded}
+            onPress={(event) => {
+              const press = event.detail === 0 ? (emoji.onKeyboardPress ?? emoji.onPress) : emoji.onPress;
+              press?.(event.currentTarget);
+            }}
           />
         </span>
       ) : null}
