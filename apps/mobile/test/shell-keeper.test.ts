@@ -19,16 +19,16 @@ import { DEVICE_UNDER_KEPT, KEPT_FAMILIES, isKept } from "../src/shell/kept-fami
 const DEVICE_KEYS = [
   "ohmail.calendar.display.", "ohmail.ui.calendar.dayAgendaClosed",
   "ohmail.theme", "ohmail.face", "ohmail.face.scope", "ohmail.face.account", "ohmail.face.account.owner",
-  "ohmail.faceOffer", "ohmail.layout",
+  "ohmail.faceOffer", "ohmail.layout", "ohmail.palette", "ohmail.palette.css",
   "ohmail.textSize", "ohmail.locale", "ohmail.ui.columns", "ohmail.ui.rail.tagsOpen", "ohmail.ui.rail.foldersOpen",
   "ohmail.ui.search.sort.", "ohmail.ui.rail.foldersOpened.", "ohmail.ui.mail.original.", "ohmail.ui.rail.foldersOpened",
   "ohmail.ui.mail.original", "ohmail.ui.reader.afterVerb", "ohmail.ui.reader.subject:", "ohmail.ui.readingAlong.", "ohmail.ui.compose",
   "ohmail.screener.impersonationSeen.", "ohmail.screener.unsubscribeSeen.", "ohmail.junkSweepDismissedAt", "ohmail.ui.seed.notNow.", "ohmail.access.",
   // The dismissed News or Receipts prompt stores a count for this account on this device.
-  "ohmail.ui.pileNote.notNow.",
+  "ohmail.ui.pileNote.notNow.", "ohmail.ui.ohbox.organizingNotice.notNow.",
   "ohmail.lifecycle.", "ohmail.boot.", "ohmail.erased", "ohmail.signed-out", "ohmail.signed-out-reason.shared",
   "ohmail.session-changed", "ohmail.session.pendingSignOut", "ohmail.session.scopeCleanup.",
-  "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer",
+  "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
   "ohmail.desktopCtaDismissed", "ohmail.updateAsked", "ohmail.notifications.channels", "ohmail.notices.calendar",
   "ohmail.notices.devices.told.", "ohmail.notifications.subscription",
   "ohmail.mirror.", "ohmail.desktop.cloudScope", "ohmail.desktop.cloudDisclosureOwner", "ohmail.window.sent-folders.", "ohmail.desktopDefaultMailAsked",
@@ -94,6 +94,51 @@ describe("the words door", () => {
       expect(posted).toEqual(["ohmail.ui.reply:p0:m1=half a reply", "ohmail.ui.reply:p0:m1=null"]);
     } finally {
       door.restore();
+    }
+  });
+
+  it("takes an existing calendar draft once, restores it after storage loss, and leaves a discarded draft gone", async () => {
+    const scope = `p${"a".repeat(32)}`;
+    const key = `ohmail.ui.calendar.newEventDraft.${scope}`;
+    const otherKey = `ohmail.ui.calendar.newEventDraft.p${"b".repeat(32)}`;
+    const draft = JSON.stringify({ draft: { title: "Plan the trip", notes: "Bring the map" } });
+    const edited = JSON.stringify({ draft: { title: "Plan the trip", notes: "Check the forecast" } });
+    const words = new Map<string, string>();
+    const open = (storage: FakeStorage) => installKeptStorage(storage, async (name, value) => {
+      if (value === null) words.delete(name);
+      else words.set(name, value);
+      return true;
+    }, () => {});
+
+    const first = new FakeStorage();
+    first.map.set(key, draft);
+    first.map.set(otherKey, "another calendar draft");
+    const writing = open(first);
+    try {
+      await writing.adopt([], [], scope);
+      expect(words.get(key)).toBe(draft);
+      expect(words.has(otherKey)).toBe(false);
+      expect(first.getItem(otherKey)).toBe("another calendar draft");
+      first.setItem(key, edited);
+      expect(words.get(key)).toBe(edited);
+    } finally {
+      writing.restore();
+    }
+
+    const empty = new FakeStorage();
+    const restored = open(empty);
+    try {
+      await restored.adopt([...words], [], scope);
+      expect(empty.getItem(key)).toBe(edited);
+      empty.removeItem(key);
+      expect(words.get(key)).toBe("");
+      // The removal reached native before the page wrote it.
+      empty.map.set(key, edited);
+      await restored.adopt([...words], [], scope);
+      expect(empty.getItem(key)).toBeNull();
+      expect(words.get(key)).toBe("");
+    } finally {
+      restored.restore();
     }
   });
 

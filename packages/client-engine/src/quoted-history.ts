@@ -17,7 +17,7 @@
 export type QuotedAt = "trailing" | "leading";
 
 /** Lines `[start, end)` of the text part are the history. */
-export interface QuotedTextRange { at: QuotedAt; start: number; end: number }
+export interface QuotedTextRange { at: QuotedAt; envelope?: true; start: number; end: number }
 
 /** The read-only tree the html half walks: only what the sanitizer keeps. */
 export interface QuotedTree<N> {
@@ -37,10 +37,10 @@ export interface QuotedTree<N> {
 export type QuotedVerdict = QuotedAt | null | "unread";
 
 /** `start` and everything after it in document order up to `end` (exclusive; null = the body's end). */
-export interface QuotedNodeRange<N> { at: QuotedAt; start: N; end: N | null }
+export interface QuotedNodeRange<N> { at: QuotedAt; envelope?: true; start: N; end: N | null }
 
 /** What the reader knows beside the body: the message's subject (a forward's prefix). */
-export interface QuotedHint { subject?: string | null }
+export interface QuotedHint { subject?: string | null; envelope?: "note" | "letter" }
 
 /** Past any of these the body is not read, and nothing folds. */
 export const QUOTED_HISTORY_LIMITS = { chars: 524_288, lines: 32_768, nodes: 16_384 } as const;
@@ -252,7 +252,7 @@ function greyInk(css: string): boolean {
 // ── the decision ───────────────────────────────────────────────────────────────────────────
 
 interface Marker { kind: "container" | "header" | "border"; line: number; node: number }
-interface Decision { at: QuotedAt; start: number; end: number; node: number }
+interface Decision { at: QuotedAt; envelope?: true; start: number; end: number; node: number }
 
 /** Everything the rules read, precomputed once so no rule rescans the body. */
 interface Facts {
@@ -822,7 +822,7 @@ function hopSubject(L: Line[], f: Facts, h: number): string | null {
  * runs to `end`). A forwarded message that is itself a forward (its header's subject, or the hop's own
  * introducer) delivers the hop below it too. No such hop, or answers in what would fold: nothing folds.
  */
-function belowForward(L: Line[], f: Facts, s: number, end: number, html: boolean): Decision | typeof NO {
+function belowForward(L: Line[], f: Facts, s: number, end: number, html: boolean, firstHopOnly = false): Decision | typeof NO {
   let base = -1;
   // The header block of the message kept open.
   let head = -1;
@@ -830,13 +830,18 @@ function belowForward(L: Line[], f: Facts, s: number, end: number, html: boolean
     const l = L[i]!;
     if (l.blank) continue;
     const rule = UNDERSCORE_RULE.test(l.text);
-    let opens = f.hop[i] || separatorLine(l.text) || strongAttribution(l.text) || l.intro || (rule && f.hop[nextFilled(L, i + 1)] === true);
+    const banner = separatorLine(l.text) || (firstHopOnly && forwardedHeading(L, f, i));
+    const attributed = firstHopOnly && weakQuoteBelow(L, i);
+    let opens = f.hop[i] || banner || strongAttribution(l.text) || attributed || l.intro || (rule && f.hop[nextFilled(L, i + 1)] === true);
+    // An intermediate sender may have forwarded the letter without adding any words.
+    if (base < 0 && firstHopOnly && banner && i > s) base = l.depth;
     if (base < 0) {
       if (f.hop[i]) head = i;
-      if (!opens && !rule && !f.inHeader[i]) base = l.depth;
+      // A forwarded original with no date can have only From and Subject after the banner.
+      if (!opens && !rule && !f.inHeader[i] && !(firstHopOnly && f.labelRun[i])) base = l.depth;
       continue;
     }
-    if (opens && (forwardAt(L, i) || (head >= 0 && isForwardSubject(hopSubject(L, f, head))))) {
+    if (!firstHopOnly && opens && (forwardAt(L, i) || (head >= 0 && isForwardSubject(hopSubject(L, f, head))))) {
       base = -1;
       head = f.hop[i] ? i : -1;
       continue;
@@ -848,7 +853,7 @@ function belowForward(L: Line[], f: Facts, s: number, end: number, html: boolean
       opens = true;
     }
     if (!opens) continue;
-    let h = introAbove(L, f, i, true);
+    let h = firstHopOnly && banner ? i : introAbove(L, f, i, true);
     while (h - 1 > s && L[h - 1]!.hr) h--;
     if (h <= s) return NO;
     let deeper = false;
@@ -866,6 +871,60 @@ function belowForward(L: Line[], f: Facts, s: number, end: number, html: boolean
 /** A guard's no (`decide`): unlike finding nothing, it holds the text part too. */
 const NO = "no" as const;
 
+/** A bare German heading needs the original's headers below it to distinguish it from prose. */
+function forwardedHeading(L: Line[], f: Facts, i: number): boolean {
+  return /^(?:weitergeleitete nachricht|ursprüngliche nachricht):?$/i.test(L[i]!.text)
+    && f.hop[nextFilled(L, i + 1)] === true;
+}
+
+function weakQuoteBelow(L: Line[], i: number): boolean {
+  const line = L[i]!;
+  if (!weakAttribution(line.text)) return false;
+  const next = L[nextFilled(L, i + 1)];
+  return next !== undefined && (next.depth > line.depth || next.nest > line.nest || (next.boxed && !line.boxed));
+}
+
+/** From, Date and Subject also occur together in newsletters and pasted examples. */
+function outlookHeaders(L: Line[], f: Facts, i: number): boolean {
+  for (let j = i; j < L.length && j < i + HEADER_SPAN && f.inHeader[j]; j++) {
+    if (f.label[j] === "to" || (f.label[j] === "date" && /^(?:sent|gesendet)\s?:/i.test(L[j]!.text))) return true;
+  }
+  return false;
+}
+
+/** The outer note and the first enclosed letter are opened independently in the conversation reader. */
+function envelopeHistory(
+  L: Line[], f: Facts, designed: boolean, html: boolean, forward: boolean,
+  envelope: NonNullable<QuotedHint["envelope"]>, ordinary: (forwardSubject?: boolean) => Decision | typeof NO | null,
+): Decision | typeof NO | null {
+  const n = L.length;
+  const banner = L.findIndex((l, i) => l.depth === 0 && !l.cell && !(designed && l.canvas)
+    && (separatorLine(l.text) || forwardedHeading(L, f, i)));
+  // A pasted client quote can occur in the note too. Start at the banner unless it is
+  // inside a reply container whose own attribution or opener must be considered first.
+  const first = banner >= 0 && (forward || !L[banner]!.boxed) ? banner : 0;
+  for (let i = first; i < n; i++) {
+    const line = L[i]!;
+    if (line.blank || line.cell || (designed && line.canvas)) continue;
+    const marked = i === banner;
+    if (!marked && (line.boxed || (line.depth === 0 && (strongAttribution(line.text) || weakQuoteBelow(L, i) || line.intro) && f.quoteFrom[i + 1]))) {
+      // Bottom posts and inline answers keep the ordinary reader's verdict.
+      const reply = ordinary(false);
+      if (!reply || reply === NO || reply.start !== i || reply.end !== n) return reply;
+      const nested = belowForward(L, f, i, n, html, true);
+      if (envelope === "letter") return nested;
+      return nested === NO ? reply : { ...reply, envelope: true };
+    }
+    if (!marked && (banner >= 0 || !f.header[i] || !outlookHeaders(L, f, i))) continue;
+    if (!marked && (pastedBlock(L, f, i, i) || (!forward && !f.wordsBefore[i]))) return ordinary();
+    if (ANNOUNCEMENT.test(leadOf(L, i)) || f.commentFrom[i]) return NO;
+    if (envelope === "letter") return belowForward(L, f, i, n, html, true);
+    if (!forward && answersBelowHeader(L, f, i, n, html)) return NO;
+    return { at: "trailing", envelope: true, start: i, end: n, node: line.at };
+  }
+  return envelope === "letter" ? null : ordinary();
+}
+
 /**
  * `null`: no history found; {@link NO}: a guard says this body must not fold.
  * `quotesOnly`: the html part was not read, so only `>` runs may fold (no depth-0 history).
@@ -873,11 +932,19 @@ const NO = "no" as const;
  * `forward`: the subject says the message is a forward ({@link belowForward}).
  */
 function decide(
-  L: Line[], markers: Marker[], designed: boolean, html: boolean, quotesOnly = false, vouched = false, forward = false,
+  L: Line[], markers: Marker[], designed: boolean, html: boolean, quotesOnly = false, vouched = false, forward = false, envelope?: QuotedHint["envelope"],
 ): Decision | typeof NO | null {
   const n = L.length;
   if (n === 0) return null;
   const f = factsOf(L, !html);
+  const ordinary = (forwardSubject = forward) => ordinaryHistory(L, f, markers, designed, html, quotesOnly, vouched, forwardSubject);
+  return envelope && !quotesOnly ? envelopeHistory(L, f, designed, html, forward, envelope, ordinary) : ordinary();
+}
+
+function ordinaryHistory(
+  L: Line[], f: Facts, markers: Marker[], designed: boolean, html: boolean, quotesOnly: boolean, vouched: boolean, forward: boolean,
+): Decision | typeof NO | null {
+  const n = L.length;
   const cands: Cand[] = [];
   // Quote runs: `>` depth or a container element, merged across blank lines.
   const quoted = (l: Line): boolean => l.depth > 0 || l.boxed;
@@ -925,9 +992,9 @@ function decide(
       if (!f.wordsBefore[s] && !fwd) return NO;
       if (ANNOUNCEMENT.test(leadOf(L, s))) return NO;
       if (f.commentFrom[c.line]) return NO;
-      if (fwd) return belowForward(L, f, s, n, html);
       const bare = c.node < 0 && s === c.line && f.header[c.line] && !separatorLine(L[c.line]!.text);
-      if (bare && !vouched && pastedBlock(L, f, s, c.line)) return NO;
+      if (bare && !vouched && (!outlookHeaders(L, f, c.line) || pastedBlock(L, f, s, c.line))) return NO;
+      if (fwd) return belowForward(L, f, s, n, html);
       if (answersBelowHeader(L, f, c.line, n, html)) return NO;
       return { at: "trailing", start: s, end: n, node: s === c.line && c.node >= 0 ? c.node : L[s]!.at };
     }
@@ -954,7 +1021,14 @@ function decide(
     const head = L[c.line]!;
     const introduced = s < c.line || head.intro || strongAttribution(head.text) || weakAttribution(head.text) || separatorLine(head.text);
     // A laid-out mail's own quote (a pull quote) needs an introducer or a client's container.
-    if ((designed || head.cell) && !introduced && !head.boxed) continue;
+    if (!introduced && !head.boxed) {
+      if (designed || head.cell) continue;
+      // A free-standing quotation can be part of the letter. A lead ending in "what he wrote:"
+      // introduces a quote too, but stays with the writer's words.
+      let prior = s - 1;
+      while (prior >= 0 && L[prior]!.blank) prior--;
+      if (cands.length === 1 && !vouched && !(prior >= 0 && /(?:wrote|schrieb|a écrit|ha scritto|escribió|schreef)\s?:$/i.test(L[prior]!.text))) continue;
+    }
     const k = nextFilled(L, c.end);
     if (k >= n || signatureAt(L, f, k) || (f.wordsBefore[s] && footerAt(L, f, k, html))) {
       const fwd = forward || forwardAt(L, s);
@@ -1001,9 +1075,9 @@ export function quotedHistoryOfText(lines: readonly string[], opts: { html?: Quo
     const depth = m ? (m[1]!.match(/>/g) ?? []).length : 0;
     L.push(newLine(normalize(m ? raw.slice(m[0].length) : raw), depth, raw));
   }
-  const d = decide(L, [], false, false, opts.html === "unread", opts.html === "trailing", isForwardSubject(opts.subject));
+  const d = decide(L, [], false, false, opts.html === "unread", opts.html === "trailing", isForwardSubject(opts.subject), opts.envelope);
   if (d === null || d === NO || (opts.html !== undefined && opts.html !== "unread" && d.at !== opts.html)) return null;
-  return { at: d.at, start: d.start, end: d.end };
+  return { at: d.at, ...(d.envelope && { envelope: d.envelope }), start: d.start, end: d.end };
 }
 
 // ── html ───────────────────────────────────────────────────────────────────────────────────
@@ -1048,7 +1122,7 @@ function textOfTree<N>(n: N, tree: QuotedTree<N>): string {
   return out;
 }
 /** Yahoo prefixes its own ids and classes (`ydp1a2b3c4dyahoo_quoted_1`). */
-const CONTAINER_CLASS = /^(?:x_)*(?:gmail_quote|protonmail_quote|(?:ydp[0-9a-f]*)?yahoo_quoted|moz-forward-container)$/;
+const CONTAINER_CLASS = /^(?:x_)*(?:gmail_quote|tutanota_quote|protonmail_quote|(?:ydp[0-9a-f]*)?yahoo_quoted|moz-forward-container)$/;
 const CONTAINER_ID = /^(?:x_)*(?:(?:ydp[0-9a-f]*)?yahoo_quoted\w*|mail-editor-reference-message-container)$/;
 const INTRO_CLASS = /^(?:x_)*moz-cite-prefix$/;
 const INTRO_ID = /^(?:x_)*reply-intro$/;
@@ -1325,7 +1399,7 @@ export function quotedHistoryReadingOfHtml<N>(root: N, tree: QuotedTree<N>, opts
 } {
   const lin = linearize(root, tree, opts.sheets);
   if (lin === null) return { range: null, verdict: "unread" };
-  const d = decide(lin.lines, lin.markers, lin.designed, true, false, false, isForwardSubject(opts.subject));
+  const d = decide(lin.lines, lin.markers, lin.designed, true, false, false, isForwardSubject(opts.subject), opts.envelope);
   if (d === null) return { range: null, verdict: "unread" };
   if (d === NO) return { range: null, verdict: null };
   return { range: rangeOf(root, tree, lin, d), verdict: d.at };
@@ -1366,7 +1440,7 @@ function rangeOf<N>(root: N, tree: QuotedTree<N>, lin: Linear<N>, d: Decision): 
     if (i > 0 || depth === 1 || holdsEnd.has(parent)) break;
     start = parent;
   }
-  return { at: d.at, start, end };
+  return { at: d.at, ...(d.envelope && { envelope: d.envelope }), start, end };
 }
 
 /**

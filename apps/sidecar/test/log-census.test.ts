@@ -786,6 +786,9 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   cloud_freshen_applied: "info",
   cloud_freshen_deferred: "info",
   cloud_freshen_bodies_deferred: "info",
+  // The stale resume's states-first ask: the class-reduced `err` and the reason, a postponement
+  // (the replay still carries the states), never an error.
+  cloud_states_first_deferred: "info",
   // The mid-bootstrap rules pass a queue answer owes (`askRulesRefresh`): `refreshed` carries one
   // count; `refresh_deferred` the class-reduced `err` and the reason. A failure is a postponement
   // (the replay still carries the rules and the next answer asks again), so neither is an error.

@@ -33,6 +33,7 @@ import { useText } from "../text/index.js";
 import { FrameContext, type EnteredTarget, type FrameInner } from "./commands.js";
 import {
   type EventRef,
+  type EventCloseHow,
   type FrameApi,
   type FrameCommands,
   type FrameHost,
@@ -56,6 +57,7 @@ import type { RoomSeam } from "./room-store.js";
 import type { ReportSlotApi } from "./report-slot.js";
 import { useFrameReportSlot } from "./WindowReports.js";
 import { attributesOf } from "./root-attributes.js";
+import { useArrivalPress } from "./arrival-press.js";
 import {
   CALENDAR_HOME,
   MAIL_HOME,
@@ -96,6 +98,7 @@ function useCommands(
   const readerWindow = useReaderWindowActions(host, report);
   const keptReader = useKeptReader(route, host.features.places);
   const memory = useRouteMemory(route, HOME);
+  const arrival = useArrivalPress();
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
       const next: Route = { sub: null, open: null, stage: null, words: {}, ...to };
@@ -108,6 +111,7 @@ function useCommands(
       if (readerWindow?.go(next, now.current, fragment)) return;
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
+      arrival.moved(now.current, next);
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);
@@ -122,7 +126,7 @@ function useCommands(
       setRailOpen(false);
       setOver(null);
     },
-    [host, keptReader, entered, readerWindow],
+    [host, keptReader, entered, readerWindow, arrival],
   );
   /* One object while the host stands: a feature that keeps a command in an effect's list is not run again for it. */
   const commands: FrameCommands = useMemo(
@@ -165,13 +169,15 @@ function useCommands(
       },
       calendarDraftHome: () => calendarDraftHomeOf(memory.current),
       closeCalendarSettings: () => go(memory.current.beforeCalendarSettings ?? calendarHome(layout.current)),
-      event: (ref: EventRef | null) => {
+      event: (ref: EventRef | null, how?: EventCloseHow) => {
         if (calendarOf(host) === null) {
           if (ref === null && noticePlaceAt(host, host.device.address.read())) go(HOME);
           return;
         }
         const here = now.current;
         if (ref === null) {
+          // Only a repeated click on the calendar under the pointer is the rest of the press that opened the event.
+          if (how?.repeated === true && arrival.pressing()) return;
           if (isCalendarPlace(here.place))
             host.device.address.write(fragmentOf({ ...here, open: null }), "push");
           return;
@@ -186,7 +192,7 @@ function useCommands(
         go({ place: there.place, sub: ref.day, open, words: there.words });
       },
     }),
-    [go, host, draft, entered, memory, readerWindow],
+    [go, host, draft, entered, memory, readerWindow, arrival],
   );
   return { commands, railOpen, setRailOpen, held, over, readerOpen };
 }

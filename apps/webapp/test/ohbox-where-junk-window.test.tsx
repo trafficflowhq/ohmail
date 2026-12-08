@@ -131,6 +131,26 @@ describe("the Screener reads the Junk window before the Spam click", () => {
     expect(pane).toContain("A provider-filed offer");
     expect(within(el).queryByText(messages.screener.junkLoading)).toBeNull();
     expect(calls).toHaveLength(2);
+
+    await act(() => { S.roots.pop()!.unmount(); });
+    window.localStorage.clear();
+    const mirror = await storeWith([
+      msg("j7", {
+        folder: "ohmail/Quarantine",
+        subject: "A provider-filed offer",
+        from: { name: "Provider junk", address: "junk@provider.example.invalid" },
+      }),
+    ]);
+    const listOff = vi.fn(JUNK_WIRE.list);
+    const previewOff = vi.fn(JUNK_WIRE.sweepPreview);
+    const off = await mount(engineOver(mirror), {
+      folders: false, junkWire: { ...JUNK_WIRE, list: listOff, sweepPreview: previewOff },
+    }, "#/screener");
+    await waitFor(() => junkButton(off) !== null, "the Screener's Spam segment");
+    await chooseJunk(off);
+    expect(within(off).getByRole("option", { name: /Provider junk: A provider-filed offer/ })).toBeDefined();
+    expect(listOff).not.toHaveBeenCalled();
+    expect(previewOff).not.toHaveBeenCalled();
   });
 });
 

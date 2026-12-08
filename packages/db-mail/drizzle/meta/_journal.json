@@ -1541,6 +1541,20 @@
       "when": 1796411873003,
       "tag": "0238_search_sparse_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1796411873005,
+      "tag": "0240_cal_last_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1796411873006,
+      "tag": "0241_cal_reader_revision",
+      "breakpoints": true
     }
   ]
 }

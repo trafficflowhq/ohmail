@@ -33,6 +33,8 @@ export function google(
     calendarId?: string;
     losePatch?: (id: string) => boolean;
     inheritSeriesPatches?: boolean;
+    /** The person's access to the calendar, as Google's event list names it. */
+    accessRole?: "owner" | "writer" | "reader" | "freeBusyReader";
   } = {},
 ) {
   const records = new Map<string, Record<string, unknown>>();
@@ -82,7 +84,7 @@ export function google(
     const held = records.get(id) ?? [...generated.values()].find((event) => event.id === id);
     if (s.method === "GET" && path === "" && u.searchParams.get("singleEvents") === "false")
       return reply(200, {
-        accessRole: "owner",
+        accessRole: o.accessRole ?? "owner",
         items: [...records.values()].map(tagged),
         nextSyncToken: "events-read",
       });

@@ -1,4 +1,4 @@
-import { parseRRule } from "@ohmail/app-logic/calendar";
+import { parseRRule, type CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { guestNames } from "./event-words.js";
@@ -109,8 +109,34 @@ export function repeatLine(
   return t("actions.repeat.until", { frequency: description, date });
 }
 
-export function editScopeLine(repeat: string, changed: boolean, first: boolean, t: Text) {
-  return changed ? t(first ? "edit.changedFirstScope" : "edit.changedScope", { repeat }) : repeat;
+export function editScopeLine(
+  repeat: string,
+  changed: boolean,
+  first: boolean,
+  t: Text,
+  movedAcross = false,
+) {
+  if (changed) return t(first ? "edit.changedFirstScope" : "edit.changedScope", { repeat });
+  return movedAcross ? t("edit.movedAcrossScope", { repeat }) : repeat;
+}
+
+/**
+ * A day of the series moved from one side of the pressed day to the other. A day is told by the date it was first on,
+ * so This and following from the pressed day drops its change and its first date comes back plain.
+ */
+export function movedAcross(
+  events: readonly { readonly record: Pick<CalendarEventRecord, "uid" | "recurrenceId" | "startsAt"> }[],
+  uid: string,
+  pressed: string | null,
+): boolean {
+  const at = Number(pressed);
+  if (!pressed || !Number.isFinite(at)) return false;
+  return events.some(({ record }) => {
+    if (record.uid !== uid || record.recurrenceId === "") return false;
+    const first = Number(record.recurrenceId);
+    const now = Date.parse(record.startsAt);
+    return Number.isFinite(first) && Number.isFinite(now) && first >= at !== now >= at;
+  });
 }
 
 export function EventActionQuestion({ actions }: { readonly actions: EventActions }) {
@@ -158,6 +184,7 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
               change.kind !== "delete" && question.changedOccurrence,
               question.firstOccurrence,
               t,
+              change.kind !== "delete" && question.movedAcross,
             ),
             scopes: options
               .filter((option) => question.scopes.includes(option.id))

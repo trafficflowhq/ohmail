@@ -468,3 +468,54 @@ describe("a sent copy in a folder the phone does not know as Sent asks the mailb
     expect(await sendAndLand("Sent")).toBe(0);
   });
 });
+
+/**
+ * A LETTER BOOKED FOR A TIME COMES BACK WITHIN A ROUND OF ITS FLIP. An idle phone rests up to a
+ * minute between rounds, and that rest decided when a letter booked for nine showed again: up to a
+ * minute after the web beside it. The round is armed for the booked time instead, and runs at the
+ * cadence until the flip lands. Watched RED with the booked times ignored in `keepDraining`: the
+ * rounds before and after nine stay on the minute's rest.
+ */
+describe("an idle phone with a letter booked for a time", () => {
+  it("arms the round for the booked time and keeps the cadence until the flip lands", async () => {
+    const hand = handClock();
+    const app = lifecycle("active");
+    const w0 = Date.UTC(2026, 11, 7, 8, 58);
+    // 8 + 8 + 16 + 32 s of idle rounds, then twenty seconds to nine.
+    const nine = w0 + 84_000;
+    let wall = w0;
+    let booked: number[] = [nine];
+    let stamp = 1;
+    let flipAt: number | null = null;
+    cleanups.push(keepDraining({
+      lifecycle: app.source, timers: hand.timers,
+      round: async () => {
+        // The organizer's flip lands with the first round at or after nine.
+        if (flipAt === null && wall >= nine + 1) { flipAt = wall; booked = []; stamp += 1; }
+        return 0;
+      },
+      changes: () => stamp, booked: () => booked, wallClock: () => wall,
+    }));
+    // The clock moves to the armed time, then the round runs.
+    const turn = async (): Promise<void> => { wall += hand.pending()[0]!; hand.fireNext(); await settle(); };
+
+    for (let i = 0; i < 4; i++) await turn();
+    expect(hand.pending(), "the round before nine rested past the booked time").toEqual([20_000]);
+    await turn();
+    // At nine the organizer has not flipped yet: the next round is the cadence, not the rest.
+    expect(hand.pending(), "the round after the booked time rested a minute").toEqual([FOREGROUND_DRAIN_MS]);
+    await turn();
+    expect(flipAt, "the flip did not land within one round of nine").toBe(nine + FOREGROUND_DRAIN_MS);
+  });
+
+  it("a phone with no booking keeps its rest", async () => {
+    const hand = handClock();
+    const app = lifecycle("active");
+    cleanups.push(keepDraining({
+      lifecycle: app.source, timers: hand.timers, round: async () => 0,
+      changes: () => 1, booked: () => [], wallClock: () => Date.UTC(2026, 11, 7, 9, 0),
+    }));
+    for (let i = 0; i < 5; i++) { hand.fireNext(); await settle(); }
+    expect(hand.pending()).toEqual([IDLE_DRAIN_CAP_MS]);
+  });
+});

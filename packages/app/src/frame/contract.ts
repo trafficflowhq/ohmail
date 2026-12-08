@@ -363,13 +363,21 @@ export interface CalendarEntry {
   readonly useSwitchHome?: () => CalendarPlaceId | undefined;
 }
 
+/**
+ * How a close came. `repeated`: from a click that was not the first of its pointer's sequence (a double click's
+ * second), on the calendar under the pointer rather than on a control.
+ */
+export interface EventCloseHow {
+  readonly repeated?: boolean;
+}
+
 /* Declaration merging keeps the calendar's two members in this block of their own. */
 export interface FrameCommands {
   /**
    * Opens an event, or closes the open one (`null`). In a calendar place it writes the open event into the route; in
    * a mail place it goes to the calendar's place with the event's day. It does nothing where the switch is absent.
    */
-  event(ref: EventRef | null): void;
+  event(ref: EventRef | null, how?: EventCloseHow): void;
   switchProduct(to: Product, calendarHome?: CalendarPlaceId): void;
   closeCalendarSettings(): void;
   calendarDraftHome(): RouteTarget;

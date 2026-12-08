@@ -3,8 +3,9 @@
  * the session's scope for what it keeps, and its words in the person's language. Nothing of the letter is built or
  * changed here: the text and the markup are the engine's, the pictures' inputs the shell's.
  */
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
+import { LetterHistory } from "@ohmail/ui/mail";
 import { MessageBody, previewBlockNotice } from "@ohmail/letter-body";
 import { setBodyWords } from "@ohmail/letter-body/words";
 import { useLocale, useText } from "../../text/index.js";
@@ -17,10 +18,23 @@ export function LetterBody(props: LetterProps) {
   /* The body reads its sentences from a register at render: handed here, in render, before it draws. */
   setBodyWords({ locale, translatorOf: (namespace) => (namespace === "mailBody" ? mailBody : bodyText) });
   const { noticeOnly, html, onNotice, onBodyLayout } = props;
-  return noticeOnly ? (
-    <PreviewNotice messageId={props.messageId} html={html} onNotice={onNotice} locale={locale} />
-  ) : (
-    <MessageBody {...props} look={onBodyLayout ? "reader" : "sheet"} fitDesign />
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const open = openedFor === props.messageId;
+  const showLetter = useCallback(() => setOpenedFor(props.messageId), [props.messageId]);
+  if (noticeOnly)
+    return <PreviewNotice messageId={props.messageId} html={html} onNotice={onNotice} locale={locale} />;
+  return (
+    <>
+      <MessageBody
+        key={open ? "letter" : "note"}
+        {...props}
+        look={onBodyLayout ? "reader" : "sheet"}
+        envelope={onBodyLayout ? (open ? "letter" : "note") : undefined}
+        onOpenEnvelope={showLetter}
+        fitDesign
+      />
+      {open && <LetterHistory open label={bodyText("hide")} onPress={() => setOpenedFor(null)} />}
+    </>
   );
 }
 

@@ -120,15 +120,31 @@ describe("the step while a new account is read", () => {
     await act(async () => undefined);
     act(() => {
       world.put("calendar", "cal-1", calendarRecord({ lastSyncedAt: UPDATED }));
-      world.put("calendar", "cal-2", calendarRecord({ id: "cal-2", name: "Home", errorCode: "timeout" }));
+      world.put("calendar", "cal-2", calendarRecord({ id: "cal-2", name: "Home", errorCode: "forbidden" }));
       world.put("calendar_event", "e1", event("e1", "cal-1"));
       world.put("calendar_event", "e2", event("e2", "cal-1"));
     });
     expect(screen.queryByText("Reading events")).toBeNull();
     expect(screen.getByText("2 events")).toBeTruthy();
-    expect(saidOf(screen.getByRole("group", { name: "Home" }))).toMatch(/The server did not answer\./);
-    expect(saidOf(screen.getByRole("group", { name: "Studio" }))).not.toMatch(/did not answer/);
+    const why = saidOf(screen.getByRole("group", { name: "Home" }));
+    expect(why.trim()).not.toBe("");
+    expect(saidOf(screen.getByRole("group", { name: "Studio" })).trim()).toBe("");
   });
+
+  it.each(["timeout", "throttled", "no_service"] as const)(
+    "keeps reading a calendar quietly while its first reading meets a passing %s",
+    async (errorCode) => {
+      const { world } = reading();
+      await act(async () => undefined);
+      act(() => {
+        world.put("calendar", "cal-1", calendarRecord({ lastSyncedAt: UPDATED }));
+        world.put("calendar", "cal-2", calendarRecord({ id: "cal-2", name: "Home", errorCode }));
+      });
+      expect(saidOf(screen.getByRole("group", { name: "Home" })).trim()).toBe("");
+      expect(screen.getByText("Reading events")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Continue/ })).toBeTruthy();
+    },
+  );
 
   it("says an account without calendars has none once its listing is done, and closes", async () => {
     const { world, address } = reading();
@@ -165,6 +181,34 @@ describe("the step while a new account is read", () => {
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await act(async () => undefined);
     expect(address.writes.at(-1)?.next).toMatch(/step=default/);
+  });
+
+  it("goes past the default calendar when nothing read can take a new event", async () => {
+    const world = mirror();
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "ics", lastSyncedAt: null }));
+    const port = setupPort(async () => ["ics"]);
+    const { address } = mountFrame("#/cal/cal-setup?step=calendars&way=ics&connection=conn-1", world, port);
+    await act(async () => undefined);
+    act(() => world.put("calendar", "cal-1", calendarRecord({ access: "reader", lastSyncedAt: UPDATED })));
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    await act(async () => undefined);
+    expect(address.writes.at(-1)?.next).toMatch(/step=wait/);
+    expect(screen.getByRole("button", { name: /Open the calendar/ })).toBeTruthy();
+    expect(port.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("never offers an empty choice of default calendar", async () => {
+    const world = mirror();
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "ics" }));
+    world.put("calendar", "cal-1", calendarRecord({ access: "reader", lastSyncedAt: UPDATED }));
+    mountFrame(
+      "#/cal/cal-setup?step=default&way=ics&connection=conn-1",
+      world,
+      setupPort(async () => ["ics"]),
+    );
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: "New events go to" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Open the calendar/ })).toBeTruthy();
   });
 });
 

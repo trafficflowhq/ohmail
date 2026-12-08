@@ -10,21 +10,73 @@
  * the person is written only where the stored sign-in is still the one this turn opened.
  */
 import { calendarKey, type ProviderWord } from "@ohmail/cal-providers";
-import { and, eq, ne, or, isNull, sql } from "drizzle-orm";
+import { and, eq, ne, or, isNull, notInArray, sql } from "drizzle-orm";
 import { calCalendars, calConnections } from "@trafficflow/db";
-import { oauthIdentityAmbiguous, organizerPrincipalAddress, ownOrganizerAddresses, publishCalendarOrganizerChanges } from "@trafficflow/db/calendar";
-import { applyListing, mergeDuplicateCalendars, pruneUnlistedCalendars, storedCalendars, type DuplicateCalendar, type StoredCalendar } from "./calendars.js";
-import { credentialBound, inConnection, passDb, sweepDisconnectedCalendar, type ConnectionDb, type ConnectionKey } from "./connection.js";
+import {
+  oauthIdentityAmbiguous,
+  organizerPrincipalAddress,
+  ownOrganizerAddresses,
+  publishCalendarOrganizerChanges,
+} from "@trafficflow/db/calendar";
+import {
+  applyListing,
+  mergeDuplicateCalendars,
+  pruneUnlistedCalendars,
+  storedCalendars,
+  type DuplicateCalendar,
+  type StoredCalendar,
+} from "./calendars.js";
+import {
+  credentialBound,
+  inConnection,
+  passDb,
+  sweepDisconnectedCalendar,
+  type ConnectionDb,
+  type ConnectionKey,
+} from "./connection.js";
 import { exchangeInvitationPass } from "./exchange-invitations.js";
 import { releaseReadings, remember } from "./memory.js";
+import { firstReadUpgrades } from "./reading-progress.js";
 import { holdCalendar, readCalendar, type ReadingContext, type TurnBudget } from "./reading.js";
-import { CalendarKeyRingFault, forgetCalendarBearer, openPassSignIn, sealedCredentialOf, type PassSignIn } from "./sign-in.js";
-import { calendarEnabledAt, holdCalendarUntil, holdConnectionUntil, setConnectionState, storeDiscoverySchedule } from "./state.js";
+import {
+  CalendarKeyRingFault,
+  forgetCalendarBearer,
+  openPassSignIn,
+  sealedCredentialOf,
+  type PassSignIn,
+} from "./sign-in.js";
+import {
+  calendarEnabledAt,
+  holdCalendarUntil,
+  holdConnectionUntil,
+  markConnectionRead,
+  setConnectionState,
+  storeProviderSchedule,
+} from "./state.js";
 import type { CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./types.js";
 import { checkOutlookReplies } from "./write-reply-check.js";
 import {
-  CALDAV_DISCOVERY_CEILING_MS, CALDAV_LEGACY_LOOKUP_FAULTS, FAILING_FROM, LIST_EVERY_MS, OFF_RECHECK_MS, PAGE_LINK_RESET_AFTER, READING_PLACE_WAIT_MS, TURN_MS, TURN_PAGES, WAIT_DAY_MS, WORD_PLAN,
-  actsOnConnection, doublingWait, faultWord, turnOverdue, waitFor, type CalendarSyncFault,
+  CALDAV_DISCOVERY_CEILING_MS,
+  CALDAV_LEGACY_LOOKUP_FAULTS,
+  FAILING_FROM,
+  LIST_EVERY_MS,
+  OFF_RECHECK_MS,
+  PAGE_LINK_RESET_AFTER,
+  READING_PLACE_WAIT_MS,
+  READER_REVISION,
+  MS_TOKEN_UPGRADE_INTERVAL_MS,
+  TURN_HARD_MS,
+  TURN_MS,
+  TURN_PAGES,
+  WAIT_DAY_MS,
+  WORD_PLAN,
+  actsOnConnection,
+  doublingWait,
+  faultWord,
+  REREADS_PER_PASS,
+  turnOverdue,
+  waitFor,
+  type CalendarSyncFault,
 } from "./words.js";
 
 const PROVIDER_WORDS: ReadonlySet<string> = new Set<ProviderWord>(["google", "caldav", "microsoft", "ics"]);
@@ -32,13 +84,19 @@ export const isProviderWord = (word: string): word is ProviderWord => PROVIDER_W
 
 /** CalDAV can move a principal between hosts. A path alone is only meaningful on the same origin. */
 function sameCalDavPrincipal(
-  stored: string, found: string, before: readonly string[] | null, discovered: readonly string[],
+  stored: string,
+  found: string,
+  before: readonly string[] | null,
+  discovered: readonly string[],
 ): boolean {
   if (stored === found) return true;
   if (calendarKey("caldav", stored) !== calendarKey("caldav", found)) return false;
   const oldOrigin = URL.parse(stored)?.origin;
   const newOrigin = URL.parse(found)?.origin;
-  return (oldOrigin !== undefined && oldOrigin === newOrigin) || discovered.some((address) => before?.includes(address));
+  return (
+    (oldOrigin !== undefined && oldOrigin === newOrigin) ||
+    discovered.some((address) => before?.includes(address))
+  );
 }
 
 /** One more failure in a row of `id`, and how many that makes. */
@@ -62,11 +120,22 @@ function discoveryToken(lookupAt?: number, eventHoldAt?: number): string {
 }
 
 function discoveryTimes(token: string | null): { lookupAt?: number; eventHoldAt?: number } {
-  const [lookupAt, eventHoldAt] = token?.startsWith("caldav:") ? token.slice("caldav:".length).split(":").map(Number) : [];
+  const [lookupAt, eventHoldAt] = token?.startsWith("caldav:")
+    ? token.slice("caldav:".length).split(":").map(Number)
+    : [];
   return {
     lookupAt: lookupAt !== undefined && Number.isFinite(lookupAt) && lookupAt > 0 ? lookupAt : undefined,
-    eventHoldAt: eventHoldAt !== undefined && Number.isFinite(eventHoldAt) && eventHoldAt > 0 ? eventHoldAt : undefined,
+    eventHoldAt:
+      eventHoldAt !== undefined && Number.isFinite(eventHoldAt) && eventHoldAt > 0 ? eventHoldAt : undefined,
   };
+}
+
+const MS_UPGRADE_PREFIX = "outlook-token-upgrade:";
+
+function upgradeAt(token: string | null): number {
+  if (!token?.startsWith(MS_UPGRADE_PREFIX)) return 0;
+  const at = Number(token.slice(MS_UPGRADE_PREFIX.length));
+  return Number.isSafeInteger(at) && at > 0 ? at : 0;
 }
 
 /**
@@ -77,7 +146,11 @@ function discoveryTimes(token: string | null): { lookupAt?: number; eventHoldAt?
  * A fault of this program or of the store is thrown, as a crash would end the turn; whoever runs
  * turns says it on the row with {@link calendarTurnFailed}.
  */
-export async function calendarSyncPass(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSignal): Promise<CalendarSyncOutcome> {
+export async function calendarSyncPass(
+  deps: CalendarSyncDeps,
+  c: DueConnection,
+  signal: AbortSignal,
+): Promise<CalendarSyncOutcome> {
   let readsOn = false;
   try {
     const outcome = await turnOf(deps, c, signal);
@@ -90,42 +163,75 @@ export async function calendarSyncPass(deps: CalendarSyncDeps, c: DueConnection,
 }
 
 async function openMoveDestination(
-  deps: CalendarSyncDeps, db: ConnectionDb, calendarId: string, source: ConnectionKey, signIn: PassSignIn,
-  checkAccess: boolean, signal: AbortSignal,
+  deps: CalendarSyncDeps,
+  db: ConnectionDb,
+  calendarId: string,
+  source: ConnectionKey,
+  signIn: PassSignIn,
+  checkAccess: boolean,
+  signal: AbortSignal,
 ) {
   const destination = await inConnection(db, source, async ({ tx }) => {
-    const [row] = await tx.select({ connectionId: calCalendars.connectionId }).from(calCalendars)
-      .where(and(eq(calCalendars.accountId, source.accountId), eq(calCalendars.id, calendarId))).limit(1);
+    const [row] = await tx
+      .select({ connectionId: calCalendars.connectionId })
+      .from(calCalendars)
+      .where(and(eq(calCalendars.accountId, source.accountId), eq(calCalendars.id, calendarId)))
+      .limit(1);
     return row ?? null;
   });
   if (destination === "gone" || !destination) return null;
   const key = { accountId: source.accountId, id: destination.connectionId };
   const gate = await inConnection(db, key, async ({ tx, held }) => {
-    if (!isProviderWord(held.provider) || held.provider === "ics" || oauthIdentityAmbiguous(held.provider, held.organizerAddresses) ||
-        await calendarEnabledAt(tx, key.accountId) === null) return null;
-    const [calendar] = await tx.select({ id: calCalendars.providerId, access: calCalendars.access }).from(calCalendars).where(and(
-      eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id), eq(calCalendars.id, calendarId),
-    )).limit(1);
+    if (
+      !isProviderWord(held.provider) ||
+      held.provider === "ics" ||
+      oauthIdentityAmbiguous(held.provider, held.organizerAddresses) ||
+      (await calendarEnabledAt(tx, key.accountId)) === null
+    )
+      return null;
+    const [calendar] = await tx
+      .select({ id: calCalendars.providerId, access: calCalendars.access })
+      .from(calCalendars)
+      .where(
+        and(
+          eq(calCalendars.accountId, key.accountId),
+          eq(calCalendars.connectionId, key.id),
+          eq(calCalendars.id, calendarId),
+        ),
+      )
+      .limit(1);
     const provider = deps.providers.get(held.provider);
-    return calendar && provider?.writer?.readForMove && (provider.reader.readWriteAccess || calendar.access === "owner") ? {
-      held, calendar, word: held.provider, provider,
-      sealed: key.id === source.id ? null : await sealedCredentialOf(tx, key, held.provider),
-    } : null;
+    return calendar &&
+      provider?.writer?.readForMove &&
+      (provider.reader.readWriteAccess || calendar.access === "owner")
+      ? {
+          held,
+          calendar,
+          word: held.provider,
+          provider,
+          sealed: key.id === source.id ? null : await sealedCredentialOf(tx, key, held.provider),
+        }
+      : null;
   });
   if (gate === "gone" || !gate || !gate.provider.writer) return null;
-  const opened = key.id === source.id ? { ok: true as const, signIn }
-    : await openPassSignIn(deps, { db, key }, gate.sealed, gate.held, gate.word, gate.provider);
+  const opened =
+    key.id === source.id
+      ? { ok: true as const, signIn }
+      : await openPassSignIn(deps, { db, key }, gate.sealed, gate.held, gate.word, gate.provider);
   const reader = gate.provider.reader;
-  if (!opened.ok) return checkAccess && reader.readWriteAccess ? "retry" as const : null;
+  if (!opened.ok) return checkAccess && reader.readWriteAccess ? ("retry" as const) : null;
   const connection = opened.signIn.connection;
   if (checkAccess && reader.readWriteAccess) {
     const access = await reader.readWriteAccess(connection, gate.calendar, gate.held.principal, signal);
     if (access === null || signal.aborted) return "retry" as const;
     if (access !== "owner") return null;
     const destinationDb = credentialBound(db, key, opened.signIn.stillStored);
-    if (await inConnection(destinationDb, key, async () => true) === "gone") return "retry" as const;
+    if ((await inConnection(destinationDb, key, async () => true)) === "gone") return "retry" as const;
   }
-  return { writer: gate.provider.writer, cal: gate.calendar, connection,
+  return {
+    writer: gate.provider.writer,
+    cal: gate.calendar,
+    connection,
     markDue: () => markMoveDue(db, key, calendarId, deps.clock.now()),
   };
 }
@@ -139,7 +245,11 @@ async function markMoveDue(db: ConnectionDb, key: ConnectionKey, calendarId: str
   });
 }
 
-async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSignal): Promise<CalendarSyncOutcome> {
+async function turnOf(
+  deps: CalendarSyncDeps,
+  c: DueConnection,
+  signal: AbortSignal,
+): Promise<CalendarSyncOutcome> {
   const account = passDb(deps.db, c.accountId);
   const key: ConnectionKey = { accountId: c.accountId, id: c.id };
   /** The worker is stopping. A call its stop ended answers `timeout` like a late one: that word is never written. */
@@ -149,32 +259,52 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     forgetCalendarBearer(deps.memory, key);
     const swept = await sweepDisconnectedCalendar(account, key);
     if (swept === null) return { kind: "gone" };
-    return { kind: "synced", calendars: 0, pages: 0, changed: 0, dropped: swept.deleted.cal_events ?? 0, more: !swept.done };
+    return {
+      kind: "synced",
+      calendars: 0,
+      pages: 0,
+      changed: 0,
+      dropped: swept.deleted.cal_events ?? 0,
+      more: !swept.done,
+    };
   }
 
   const word = isProviderWord(c.provider) ? c.provider : null;
   const provider = word === null ? null : deps.providers.get(word);
-  const gate = await inConnection(account, key, async ({ tx, held }) => {
-    const on = await calendarEnabledAt(tx, key.accountId);
-    if (on === null || word === null || provider === null) {
-      await holdConnectionUntil(tx, key, new Date(deps.clock.now() + OFF_RECHECK_MS));
-      if (on === null) return { kind: "calendar_off" as const };
-      // Said on the connection, so the person sees why it is not read; no request was made.
-      await setConnectionState(tx, key, held, { status: held.status, errorCode: "provider_off", synced: false });
-      return { kind: "provider_off" as const };
-    }
-    const [replyClock] = word === "microsoft" && deps.drainWrites !== undefined
-      ? await tx.select({ startedAt: sql<string>`clock_timestamp()::text` }).from(calConnections)
-        .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)))
-      : [];
-    return {
-      kind: "open" as const, held,
-      repliesBefore: replyClock?.startedAt,
-      sealed: await sealedCredentialOf(tx, key, word),
-      calendars: await storedCalendars(tx, key),
-      own: await ownOrganizerAddresses(tx, key.accountId, held.principal),
-    };
-  }, { lock: "no key update" });
+  const gate = await inConnection(
+    account,
+    key,
+    async ({ tx, held }) => {
+      const on = await calendarEnabledAt(tx, key.accountId);
+      if (on === null || word === null || provider === null) {
+        await holdConnectionUntil(tx, key, new Date(deps.clock.now() + OFF_RECHECK_MS));
+        if (on === null) return { kind: "calendar_off" as const };
+        // Said on the connection, so the person sees why it is not read; no request was made.
+        await setConnectionState(tx, key, held, {
+          status: held.status,
+          errorCode: "provider_off",
+          synced: false,
+        });
+        return { kind: "provider_off" as const };
+      }
+      const [replyClock] =
+        word === "microsoft" && deps.drainWrites !== undefined
+          ? await tx
+              .select({ startedAt: sql<string>`clock_timestamp()::text` })
+              .from(calConnections)
+              .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)))
+          : [];
+      return {
+        kind: "open" as const,
+        held,
+        repliesBefore: replyClock?.startedAt,
+        sealed: await sealedCredentialOf(tx, key, word),
+        calendars: await storedCalendars(tx, key),
+        own: await ownOrganizerAddresses(tx, key.accountId, held.principal),
+      };
+    },
+    { lock: "no key update" },
+  );
   if (gate === "gone") return { kind: "gone" };
   if (gate.kind !== "open") return { kind: "off", why: gate.kind };
   // Both gates said yes: the word and the provider are known from here on.
@@ -191,34 +321,56 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     ? { ...opened.signIn, connection: { ...opened.signIn.connection, established: true } }
     : opened.signIn;
   const db = credentialBound(account, key, signIn.stillStored);
-  const interrupted = () => ({ kind: signIn.superseded() ? "superseded" as const : "gone" as const });
-  const resourceFault = (reason: string): string => reason === "sign_in_refused" && signIn.tradeRefusal() === null
-    && signIn.dropBearer() ? "unavailable" : reason;
+  const interrupted = () => ({ kind: signIn.superseded() ? ("superseded" as const) : ("gone" as const) });
+  const resourceFault = (reason: string): string =>
+    reason === "sign_in_refused" && signIn.tradeRefusal() === null && signIn.dropBearer()
+      ? "unavailable"
+      : reason;
 
   const { lookupAt, eventHoldAt } = discoveryTimes(knownCalDav ? gate.held.listToken : null);
   let discoveryAt = lookupAt;
-  const eventHold = eventHoldAt !== undefined && eventHoldAt > deps.clock.now() &&
+  const eventHold =
+    eventHoldAt !== undefined &&
+    eventHoldAt > deps.clock.now() &&
     eventHoldAt === gate.held.nextPollAt?.getTime() &&
-    gate.held.errorCode !== null ? eventHoldAt : undefined;
+    gate.held.errorCode !== null
+      ? eventHoldAt
+      : undefined;
   let incomplete: { readonly retryAfterMs: number | null } | undefined;
   const markIncomplete = (retryAfterMs: number | null) => {
     incomplete = { retryAfterMs: Math.max(incomplete?.retryAfterMs ?? 0, retryAfterMs ?? 0) || null };
     deps.memory.unlisted.delete(key.id);
   };
-  const legacyHold = knownCalDav && gate.held.status === "failing" &&
+  const legacyHold =
+    knownCalDav &&
+    gate.held.status === "failing" &&
     CALDAV_LEGACY_LOOKUP_FAULTS.includes(gate.held.errorCode ?? "") &&
-    gate.held.listToken === null && (gate.held.nextPollAt?.getTime() ?? 0) > deps.clock.now();
-  const settle = (reason: string, retryAfterMs: number | null, discovery = false, retryHostFor: string | null = null) => {
+    gate.held.listToken === null &&
+    (gate.held.nextPollAt?.getTime() ?? 0) > deps.clock.now();
+  const settle = (
+    reason: string,
+    retryAfterMs: number | null,
+    discovery = false,
+    retryHostFor: string | null = null,
+  ) => {
     const wait = incomplete?.retryAfterMs ?? 0;
     if (discovery) retryAfterMs = Math.max(wait, retryAfterMs ?? 0) || retryAfterMs;
     else if (incomplete) discoveryAt = discoveryRetry(deps, key.id, wait).untilMs;
-    return settleConnection(deps, db, key, signIn, reason, retryAfterMs, retryHostFor,
-      knownCalDav ? { discovery, discoveryAt, eventHold, legacyHold } : undefined);
+    return settleConnection(
+      deps,
+      db,
+      key,
+      signIn,
+      reason,
+      retryAfterMs,
+      retryHostFor,
+      knownCalDav ? { discovery, discoveryAt, eventHold, legacyHold } : undefined,
+    );
   };
 
   const oauth = w === "google" || w === "microsoft";
   let principal = gate.held.principal;
-  let schedulingAddresses = w === "caldav" ? gate.held.organizerAddresses ?? [] : [];
+  let schedulingAddresses = w === "caldav" ? (gate.held.organizerAddresses ?? []) : [];
   let identityAmbiguous = oauthIdentityAmbiguous(w, gate.held.organizerAddresses);
   let owners = gate.own;
   let changed = 0;
@@ -231,8 +383,10 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   const listedAt = deps.memory.listedAt.get(key.id);
   // A subscription is one calendar whose id never changes, and listing it fetches its whole file: it is
   // listed once, while it has no row, and from then on asked only as often as the file itself wishes.
-  const listsAgain = w !== "ics" && (legacyHold ||
-    deps.clock.now() >= (discoveryAt ?? (listedAt === undefined ? 0 : listedAt + LIST_EVERY_MS)));
+  const listsAgain =
+    w !== "ics" &&
+    (legacyHold ||
+      deps.clock.now() >= (discoveryAt ?? (listedAt === undefined ? 0 : listedAt + LIST_EVERY_MS)));
   if (w === "caldav" && (listsAgain || gate.held.organizerAddresses === null || principal === null)) {
     const identity = await p.reader.checkSignIn(signIn.connection, signal);
     if (stopping()) return { kind: "halted" };
@@ -240,25 +394,55 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     // Withdraw cached aliases if a new discovery is ambiguous or cannot bind the principal.
     if (!identity.ok && identity.reason !== "unreadable" && identity.reason !== "no_service")
       return settle(identity.reason, identity.retryAfterMs, true);
-    const addresses = !identity.ok || identity.value.principal === null ? [] : [...new Set(identity.value.addresses.flatMap((value) => {
-      const address = organizerPrincipalAddress(value);
-      return address && address.length <= 254 && !/[\s<>?,]/.test(address) ? [address] : [];
-    }))].sort().slice(0, 32);
+    const addresses =
+      !identity.ok || identity.value.principal === null
+        ? []
+        : [
+            ...new Set(
+              identity.value.addresses.flatMap((value) => {
+                const address = organizerPrincipalAddress(value);
+                return address && address.length <= 254 && !/[\s<>?,]/.test(address) ? [address] : [];
+              }),
+            ),
+          ]
+            .sort()
+            .slice(0, 32);
     const found = identity.ok ? identity.value.principal : null;
-    const refreshed = await inConnection(db, key, async ({ tx, held }) => {
-      if (found !== null && held.principal !== null && !sameCalDavPrincipal(held.principal, found, held.organizerAddresses, addresses)) {
-        return "different_account";
-      }
-      const bound = found ?? held.principal;
-      if (held.principal !== bound || JSON.stringify(held.organizerAddresses) !== JSON.stringify(addresses)) {
-        await tx.update(calConnections).set({ principal: bound, organizerAddresses: addresses })
-          .where(and(eq(calConnections.accountId, key.accountId), eq(calConnections.id, key.id)));
-        await publishCalendarOrganizerChanges(tx, key.accountId, key.id, held.organizerAddresses ?? [], addresses);
-      }
-      return bound;
-    }, { lock: "no key update" });
+    const refreshed = await inConnection(
+      db,
+      key,
+      async ({ tx, held }) => {
+        if (
+          found !== null &&
+          held.principal !== null &&
+          !sameCalDavPrincipal(held.principal, found, held.organizerAddresses, addresses)
+        ) {
+          return "different_account";
+        }
+        const bound = found ?? held.principal;
+        if (
+          held.principal !== bound ||
+          JSON.stringify(held.organizerAddresses) !== JSON.stringify(addresses)
+        ) {
+          await tx
+            .update(calConnections)
+            .set({ principal: bound, organizerAddresses: addresses })
+            .where(and(eq(calConnections.accountId, key.accountId), eq(calConnections.id, key.id)));
+          await publishCalendarOrganizerChanges(
+            tx,
+            key.accountId,
+            key.id,
+            held.organizerAddresses ?? [],
+            addresses,
+          );
+        }
+        return bound;
+      },
+      { lock: "no key update" },
+    );
     if (refreshed === "gone") return interrupted();
-    if (refreshed === "different_account") return settleConnection(deps, db, key, signIn, "sign_in_refused", null);
+    if (refreshed === "different_account")
+      return settleConnection(deps, db, key, signIn, "sign_in_refused", null);
     if (!identity.ok) return settle(identity.reason, identity.retryAfterMs, true);
     if (found === null && refreshed !== null) return settle("unreadable", null, true);
     if (knownCalDav && identity.incomplete) markIncomplete(identity.incomplete.retryAfterMs);
@@ -282,25 +466,48 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
         return settleConnection(deps, db, key, signIn, "sign_in_refused", null);
       }
       if (identityAmbiguous !== ambiguous || (found !== null && principal !== found)) {
-        const refreshed = await inConnection(db, key, async ({ tx, held }) => {
-          if (found !== null && held.principal !== null && held.principal !== found) return "different_account";
-          const bound = found ?? held.principal;
-          const marked = oauthIdentityAmbiguous(w, held.organizerAddresses);
-          if (bound !== held.principal || marked !== ambiguous) {
-            await tx.update(calConnections).set({ principal: bound, organizerAddresses: ambiguous ? [] : null })
-              .where(and(eq(calConnections.accountId, key.accountId), eq(calConnections.id, key.id)));
-            if (!ambiguous) {
-              // Even unchanged revisions need their attendee projected for the newly verified identity.
-              await tx.update(calCalendars).set({ syncToken: null, nextPollAt: null, readCheckpoint: null, readOwner: null })
-                .where(and(eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id)));
+        const refreshed = await inConnection(
+          db,
+          key,
+          async ({ tx, held }) => {
+            if (found !== null && held.principal !== null && held.principal !== found)
+              return "different_account";
+            const bound = found ?? held.principal;
+            const marked = oauthIdentityAmbiguous(w, held.organizerAddresses);
+            if (bound !== held.principal || marked !== ambiguous) {
+              await tx
+                .update(calConnections)
+                .set({ principal: bound, organizerAddresses: ambiguous ? [] : null })
+                .where(and(eq(calConnections.accountId, key.accountId), eq(calConnections.id, key.id)));
+              if (!ambiguous) {
+                // Even unchanged revisions need their attendee projected for the newly verified identity.
+                await tx
+                  .update(calCalendars)
+                  .set({ syncToken: null, nextPollAt: null, readCheckpoint: null, readOwner: null })
+                  .where(
+                    and(eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id)),
+                  );
+              }
+              await publishCalendarOrganizerChanges(
+                tx,
+                key.accountId,
+                key.id,
+                held.principal === null ? [] : [held.principal],
+                bound === null ? [] : [bound],
+                marked !== ambiguous,
+              );
             }
-            await publishCalendarOrganizerChanges(tx, key.accountId, key.id,
-              held.principal === null ? [] : [held.principal], bound === null ? [] : [bound], marked !== ambiguous);
-          }
-          return { principal: bound, calendars: await storedCalendars(tx, key), owners: await ownOrganizerAddresses(tx, key.accountId, bound) };
-        }, { lock: "no key update" });
+            return {
+              principal: bound,
+              calendars: await storedCalendars(tx, key),
+              owners: await ownOrganizerAddresses(tx, key.accountId, bound),
+            };
+          },
+          { lock: "no key update" },
+        );
         if (refreshed === "gone") return interrupted();
-        if (refreshed === "different_account") return settleConnection(deps, db, key, signIn, "sign_in_refused", null);
+        if (refreshed === "different_account")
+          return settleConnection(deps, db, key, signIn, "sign_in_refused", null);
         principal = refreshed.principal;
         identityAmbiguous = ambiguous;
         calendars = refreshed.calendars;
@@ -309,7 +516,13 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
       }
       if (ambiguous && principal !== null) return settleConnection(deps, db, key, signIn, "unreadable", null);
     }
-    const applied = await applyListing(listingContext, listed.value, calendars, (id) => calendarKey(w, id), incomplete !== undefined);
+    const applied = await applyListing(
+      listingContext,
+      listed.value,
+      calendars,
+      (id) => calendarKey(w, id),
+      incomplete !== undefined,
+    );
     if (!applied.ok) return applied.why === "gone" ? interrupted() : { kind: applied.why };
     freshList = true;
     changed += applied.changed;
@@ -326,16 +539,30 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   if (eventHold !== undefined) {
     if (missing !== null) remember(deps.memory.unlisted, key.id, new Set(missing));
     if (incomplete) discoveryAt = discoveryRetry(deps, key.id, incomplete.retryAfterMs ?? 0).untilMs;
-    const settled = await inConnection(db, key, ({ tx }) =>
-      storeDiscoverySchedule(tx, key, discoveryToken(discoveryAt, eventHold)), { lock: "no key update" });
-    return settled === "gone" ? interrupted() : { kind: "synced", calendars: 0, pages: 0, changed, dropped: 0, more: false };
+    const settled = await inConnection(
+      db,
+      key,
+      ({ tx }) => storeProviderSchedule(tx, key, discoveryToken(discoveryAt, eventHold)),
+      { lock: "no key update" },
+    );
+    return settled === "gone"
+      ? interrupted()
+      : { kind: "synced", calendars: 0, pages: 0, changed, dropped: 0, more: false };
   }
 
   // A due listing refreshes access before the drain checks each queued write.
   let drainNext: Date | null = null;
   let accessChanges = 0;
   if (deps.drainWrites !== undefined && !identityAmbiguous && (w === "ics" || principal !== null)) {
-    const drained = await deps.drainWrites({ db, key, provider: p, connection: signIn.connection, signal, moveDestination: (calendarId, checkAccess) => openMoveDestination(deps, db, calendarId, key, signIn, checkAccess, signal) });
+    const drained = await deps.drainWrites({
+      db,
+      key,
+      provider: p,
+      connection: signIn.connection,
+      signal,
+      moveDestination: (calendarId, checkAccess) =>
+        openMoveDestination(deps, db, calendarId, key, signIn, checkAccess, signal),
+    });
     if (signIn.superseded()) return { kind: "superseded" };
     const asked = drained.nextAttemptAt;
     accessChanges = drained.accessChanges ?? 0;
@@ -345,9 +572,12 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     if (stopping()) return { kind: "halted" };
     if (turnOverdue(signal)) return settle("timeout", null);
     // The provider asked a write to wait: nothing more of the connection is asked before that has passed, its readings neither.
-    if (drained.wait !== undefined) return settle(resourceFault(drained.wait.word), drained.wait.retryAfterMs);
+    if (drained.wait !== undefined)
+      return settle(resourceFault(drained.wait.word), drained.wait.retryAfterMs);
   }
 
+  /** Calendars this turn's listing removed: the channels of a provider's notices that rang for them are ended, though nothing was read. */
+  let removedCalendars = 0;
   if (missing !== null) {
     const merged = await mergeDuplicateCalendars(listingContext, duplicates);
     if (!merged.ok) return merged.why === "gone" ? interrupted() : { kind: merged.why };
@@ -355,6 +585,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
     const pruned = await pruneUnlistedCalendars(listingContext, missing);
     if (!pruned.ok) return pruned.why === "gone" ? interrupted() : { kind: pruned.why };
     changed += pruned.changed;
+    removedCalendars = pruned.removed;
   }
   if (freshList || accessChanges > 0) {
     const again = await inConnection(db, key, ({ tx }) => storedCalendars(tx, key));
@@ -367,9 +598,22 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   const noticeInput = { db, key, provider: p, connection: signIn.connection, calendars, signal };
   const noticeCoverage = await deps.noticeCoverage?.(noticeInput);
   const reading: ReadingContext = {
-    deps, db, key, word: w, provider: p, signIn, signal, budget,
+    deps,
+    db,
+    key,
+    word: w,
+    provider: p,
+    signIn,
+    signal,
+    budget,
+    rereads: { left: REREADS_PER_PASS },
     ...(noticeCoverage === undefined ? {} : { noticeCoverage }),
-    map: { zones: deps.zones, ownAddresses: identityAmbiguous ? new Set<string>() : owners, principal, schedulingAddresses },
+    map: {
+      zones: deps.zones,
+      ownAddresses: identityAmbiguous ? new Set<string>() : owners,
+      principal,
+      schedulingAddresses,
+    },
   };
   let pages = 0;
   let dropped = 0;
@@ -378,22 +622,102 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   const completed: string[] = [];
   /** A calendar's reading found no place to be kept: it stays due, and the connection looks again shortly. */
   let crowded = false;
+  const deferred: string[] = [];
+  let upgradeDue = upgradeAt(gate.held.listToken);
+  const needsUpgrade = p.reader.needsTokenUpgrade;
+  const upgrades =
+    needsUpgrade && calendars.some((cal) => cal.syncToken === null && cal.errorCode !== "ended")
+      ? await firstReadUpgrades(db, key, needsUpgrade)
+      : new Set<string>();
+  if (upgrades === "gone") return interrupted();
   for (const cal of calendars) {
+    if (cal.errorCode === "ended") upgrades.delete(cal.id);
+    else if (cal.syncToken !== null && needsUpgrade?.(cal.syncToken)) upgrades.add(cal.id);
+  }
+  const olderOutlookReader =
+    w === "microsoft" &&
+    calendars.some(
+      (cal) => cal.errorCode !== "ended" && cal.syncToken !== null && cal.readerRevision !== READER_REVISION,
+    );
+  // Both rollout triggers share one slice for the entire Outlook connection, including delta.
+  const paced = upgrades.size > 0 || olderOutlookReader || upgradeDue > deps.clock.now();
+  const ordered = paced
+    ? [...calendars].sort((a, b) => (a.nextPollAt?.getTime() ?? 0) - (b.nextPollAt?.getTime() ?? 0))
+    : calendars;
+  for (const cal of ordered) {
     if (cal.errorCode === "ended") continue;
     const open = deps.memory.readings.has(cal.id);
     if (!open && cal.nextPollAt !== null && cal.nextPollAt.getTime() > deps.clock.now()) continue;
     if (stopping()) return { kind: "halted" };
     if (turnOverdue(signal)) return settle("timeout", null);
+    if (paced && upgradeDue > deps.clock.now()) {
+      deferred.push(cal.id);
+      continue;
+    }
     if (budget.pagesLeft <= 0 || deps.clock.now() >= budget.deadline) {
       more = true;
       break;
     }
-    const r = await readCalendar({ ...reading, map: { ...reading.map, ownCalendar: cal.access === "owner" } }, cal);
+    const upgradingToken = upgrades.has(cal.id);
+    let reservation: string | undefined;
+    if (paced) {
+      const reserved = await inConnection(
+        db,
+        key,
+        async ({ tx, held }) => {
+          const now = deps.clock.now();
+          const until = upgradeAt(held.listToken);
+          if (until > now) return { until };
+          // Keep the allowance spent even if the worker stops during the request.
+          const at = now + TURN_HARD_MS + MS_TOKEN_UPGRADE_INTERVAL_MS;
+          const token = MS_UPGRADE_PREFIX + at;
+          await storeProviderSchedule(tx, key, token);
+          return { until: at, token };
+        },
+        { lock: "no key update" },
+      );
+      if (reserved === "gone") return interrupted();
+      reservation = reserved.token;
+      upgradeDue = reserved.until;
+      if (reservation === undefined) {
+        deferred.push(cal.id);
+        continue;
+      }
+    }
+    const r = await readCalendar(
+      {
+        ...reading,
+        map: { ...reading.map, ownCalendar: cal.access === "owner" },
+        ...(upgradingToken && { upgradingToken: true as const }),
+        ...(paced && { paced: true as const }),
+      },
+      cal,
+    );
     if (r.kind === "gone") return interrupted();
     if (r.kind === "halted" || r.kind === "superseded") return { kind: r.kind };
+    if (reservation !== undefined) {
+      const next = await inConnection(
+        db,
+        key,
+        async ({ tx, held }) => {
+          if (held.listToken !== reservation) return upgradeAt(held.listToken);
+          const at = deps.clock.now() + MS_TOKEN_UPGRADE_INTERVAL_MS;
+          await storeProviderSchedule(tx, key, MS_UPGRADE_PREFIX + at);
+          if (r.kind === "more") await holdCalendarUntil(tx, key, cal.id, new Date(at));
+          return at;
+        },
+        { lock: "no key update" },
+      );
+      if (next === "gone") return interrupted();
+      upgradeDue = next;
+    }
     pages += r.pages;
     changed += r.changed;
     if (r.kind === "more") {
+      if (paced) {
+        deferred.push(cal.id);
+        continue;
+      }
       more = true;
       break;
     }
@@ -401,6 +725,7 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
       crowded = true;
       continue;
     }
+    if (r.kind === "waiting") continue;
     if (r.kind === "done") {
       if (gate.repliesBefore !== undefined) completed.push(cal.id);
       read += 1;
@@ -410,47 +735,96 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
       continue;
     }
     if (actsOnConnection(r.word, w)) {
-      if (w === "ics" && r.word === "ended") await holdCalendar(db, key, cal, "ended", new Date(deps.clock.now() + WAIT_DAY_MS));
+      if (w === "ics" && r.word === "ended")
+        await holdCalendar(db, key, cal, "ended", new Date(deps.clock.now() + WAIT_DAY_MS));
       const retryHost = w === "caldav" && r.word === "host_changed" && r.continuing === true;
-      return settle(resourceFault(r.word), r.retryAfterMs, r.duringDiscovery === true, retryHost ? cal.id : null);
+      return settle(
+        resourceFault(r.word),
+        r.retryAfterMs,
+        r.duringDiscovery === true,
+        retryHost ? cal.id : null,
+      );
     }
-    if (await settleCalendar(deps, db, key, cal, r.word, r.retryAfterMs) === "gone") return interrupted();
+    if ((await settleCalendar(deps, db, key, cal, r.word, r.retryAfterMs, upgradingToken)) === "gone")
+      return interrupted();
     if (knownCalDav && r.duringDiscovery) markIncomplete(r.retryAfterMs);
   }
 
   if (incomplete) discoveryAt = discoveryRetry(deps, key.id, incomplete.retryAfterMs ?? 0).untilMs;
 
-  const settled = await inConnection(db, key, async ({ tx, held }) => {
-    const [next] = await tx.select({ at: sql<number | null>`floor(extract(epoch from min(coalesce(${calCalendars.nextPollAt}, now()))) * 1000)` })
-      .from(calCalendars)
-      .where(and(eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id),
-        or(isNull(calCalendars.errorCode), ne(calCalendars.errorCode, "ended"))));
-    const nowMs = deps.clock.now();
-    let at = next?.at === null || next?.at === undefined ? nowMs + LIST_EVERY_MS : Number(next.at);
-    if (drainNext !== null) at = Math.min(at, drainNext.getTime());
-    // Someone asked for this connection while the turn ran (a press's wake after its drain, a retry): kept, never written over.
-    const asked = held.nextPollAt?.getTime() ?? null;
-    if (asked !== (gate.held.nextPollAt?.getTime() ?? null)) at = Math.min(at, asked ?? nowMs);
-    if (more) at = nowMs;
-    else if (crowded) at = Math.max(at, nowMs + READING_PLACE_WAIT_MS);
-    at = Math.max(at, nowMs);
-    // The listing is asked again within the hour whatever the calendars say; a subscription has no listing to ask for.
-    if (w !== "ics") at = Math.min(at, discoveryAt ?? (deps.memory.listedAt.get(key.id) ?? nowMs) + LIST_EVERY_MS);
-    await holdConnectionUntil(tx, key, new Date(at),
-      knownCalDav ? (discoveryAt === undefined ? null : discoveryToken(discoveryAt)) : undefined);
-    await setConnectionState(tx, key, held, { status: "active", errorCode: null, synced: freshList || read > 0 });
-  }, { lock: "no key update" });
+  const settled = await inConnection(
+    db,
+    key,
+    async ({ tx, held }) => {
+      const [next] = await tx
+        .select({
+          at: sql<
+            number | null
+          >`floor(extract(epoch from min(coalesce(${calCalendars.nextPollAt}, now()))) * 1000)`,
+        })
+        .from(calCalendars)
+        .where(
+          and(
+            eq(calCalendars.accountId, key.accountId),
+            eq(calCalendars.connectionId, key.id),
+            or(isNull(calCalendars.errorCode), ne(calCalendars.errorCode, "ended")),
+            deferred.length ? notInArray(calCalendars.id, deferred) : undefined,
+          ),
+        );
+      const nowMs = deps.clock.now();
+      let at = next?.at === null || next?.at === undefined ? nowMs + LIST_EVERY_MS : Number(next.at);
+      if (deferred.length > 0) at = Math.min(at, upgradeDue);
+      if (drainNext !== null) at = Math.min(at, drainNext.getTime());
+      // Someone asked for this connection while the turn ran (a press's wake after its drain, a retry): kept, never written over.
+      const asked = held.nextPollAt?.getTime() ?? null;
+      if (asked !== (gate.held.nextPollAt?.getTime() ?? null)) at = Math.min(at, asked ?? nowMs);
+      if (more) at = nowMs;
+      else if (crowded) at = Math.max(at, nowMs + READING_PLACE_WAIT_MS);
+      at = Math.max(at, nowMs);
+      // The listing is asked again within the hour whatever the calendars say; a subscription has no listing to ask for.
+      if (w !== "ics")
+        at = Math.min(at, discoveryAt ?? (deps.memory.listedAt.get(key.id) ?? nowMs) + LIST_EVERY_MS);
+      await holdConnectionUntil(
+        tx,
+        key,
+        new Date(at),
+        knownCalDav ? (discoveryAt === undefined ? null : discoveryToken(discoveryAt)) : undefined,
+      );
+      await markConnectionRead(tx, key);
+      await setConnectionState(tx, key, held, {
+        status: "active",
+        errorCode: null,
+        synced: freshList || read > 0,
+      });
+    },
+    { lock: "no key update" },
+  );
   if (settled === "gone") return interrupted();
   deps.memory.failures.delete(key.id);
 
-  const replyWait = gate.repliesBefore !== undefined && completed.length > 0 && !identityAmbiguous && principal !== null && !stopping()
-    ? await checkOutlookReplies({ db, key, provider: p, connection: signIn.connection, signal }, reading.map, gate.repliesBefore, completed)
-    : undefined;
+  const replyWait =
+    gate.repliesBefore !== undefined &&
+    completed.length > 0 &&
+    !identityAmbiguous &&
+    principal !== null &&
+    !stopping()
+      ? await checkOutlookReplies(
+          { db, key, provider: p, connection: signIn.connection, signal },
+          reading.map,
+          gate.repliesBefore,
+          completed,
+        )
+      : undefined;
   if (replyWait !== undefined) {
-    await inConnection(db, key, async ({ tx, held }) => {
-      const until = Math.max(held.nextPollAt?.getTime() ?? 0, deps.clock.now() + replyWait);
-      await holdConnectionUntil(tx, key, new Date(until));
-    }, { lock: "no key update" });
+    await inConnection(
+      db,
+      key,
+      async ({ tx, held }) => {
+        const until = Math.max(held.nextPollAt?.getTime() ?? 0, deps.clock.now() + replyWait);
+        await holdConnectionUntil(tx, key, new Date(until));
+      },
+      { lock: "no key update" },
+    );
   }
 
   // Invitations that came as an Outlook Web App link are looked up in this connection's own calendar.
@@ -458,17 +832,40 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
   if (replyWait === undefined && !more && p.invitations !== undefined && !stopping()) {
     try {
       await exchangeInvitationPass({
-        db, key, provider: p, connection: signIn.connection, memory: deps.memory, zones: deps.zones,
-        now: () => deps.clock.now(), signal, log: deps.log,
+        db,
+        key,
+        provider: p,
+        connection: signIn.connection,
+        memory: deps.memory,
+        zones: deps.zones,
+        now: () => deps.clock.now(),
+        signal,
+        log: deps.log,
       });
     } catch (err) {
       deps.log.warn("calendar_exchange_invitations_failed", { accountId: key.accountId, err });
     }
   }
 
-  if (replyWait === undefined && !more && deps.notices !== undefined && read > 0) {
+  const noticesOwed = deps.memory.noticesOwed.has(key.id);
+  if (
+    replyWait === undefined &&
+    !more &&
+    deps.notices !== undefined &&
+    (read > 0 || removedCalendars > 0 || noticesOwed)
+  ) {
     const live = calendars.filter((cal) => cal.errorCode !== "ended");
-    await deps.notices({ db, key, provider: p, connection: signIn.connection, calendars: live, signal });
+    const told = await deps.notices({
+      db,
+      key,
+      provider: p,
+      connection: signIn.connection,
+      calendars: live,
+      signal,
+    });
+    // Channels it could not end this turn are ended on the next, even where that turn reads nothing.
+    if (told?.owed === true) remember(deps.memory.noticesOwed, key.id, true);
+    else deps.memory.noticesOwed.delete(key.id);
   }
   return { kind: "synced", calendars: read, pages, changed, dropped, more };
 }
@@ -479,8 +876,19 @@ async function turnOf(deps: CalendarSyncDeps, c: DueConnection, signal: AbortSig
  * of this deployment's own registration in a trade waits for time, never for the person.
  */
 async function settleConnection(
-  deps: CalendarSyncDeps, db: ConnectionDb, key: ConnectionKey, signIn: PassSignIn | null, reason: string, retryAfterMs: number | null,
-  retryHostFor: string | null = null, caldav?: { discovery: boolean; discoveryAt: number | undefined; eventHold: number | undefined; legacyHold: boolean },
+  deps: CalendarSyncDeps,
+  db: ConnectionDb,
+  key: ConnectionKey,
+  signIn: PassSignIn | null,
+  reason: string,
+  retryAfterMs: number | null,
+  retryHostFor: string | null = null,
+  caldav?: {
+    discovery: boolean;
+    discoveryAt: number | undefined;
+    eventHold: number | undefined;
+    legacyHold: boolean;
+  },
 ): Promise<CalendarSyncOutcome> {
   const fault = faultWord(reason);
   const registrationRefused = fault === "sign_in_refused" && signIn?.tradeRefusal()?.reason === fault;
@@ -489,38 +897,59 @@ async function settleConnection(
   let act = WORD_PLAN[timing];
   if (act === "calendar_day" || act === "calendar_retry") act = "connection_day";
   const now = deps.clock.now();
-  const outcome = await inConnection(db, key, async ({ tx, held }): Promise<CalendarSyncOutcome> => {
-    if (act === "reconnect" || act === "ended") {
-      await holdConnectionUntil(tx, key, new Date(now + WAIT_DAY_MS));
-      await setConnectionState(tx, key, held, { status: "reconnect", errorCode: fault, synced: false });
-      return { kind: "stopped", word: fault };
-    }
-    if (act === "off") {
-      await holdConnectionUntil(tx, key, new Date(now + OFF_RECHECK_MS));
-      await setConnectionState(tx, key, held, { status: held.status, errorCode: fault, synced: false });
-      return { kind: "off", why: "provider_off" };
-    }
-    // A first page can succeed every time a refused continuation starts over.
-    const retryHost = retryHostFor !== null;
-    const retry = caldav?.discovery ? discoveryRetry(deps, key.id, retryAfterMs ?? 0) : undefined;
-    const failures = retry?.failures ?? (retryHost ? failed(deps, `host:${retryHostFor}`)
-      : act === "retry" ? failed(deps, key.id) : FAILING_FROM);
-    const wait = retryHost && failures < FAILING_FROM ? doublingWait(failures) : waitFor(timing, failures, retryAfterMs);
-    const until = retry?.untilMs ?? now + (caldav?.legacyHold && act === "connection_day"
-      ? Math.min(wait, CALDAV_DISCOVERY_CEILING_MS) : wait);
-    const discoveryAt = retry?.untilMs ?? caldav?.discoveryAt;
-    if (caldav?.eventHold !== undefined) {
-      await storeDiscoverySchedule(tx, key, discoveryToken(discoveryAt, caldav.eventHold));
+  const outcome = await inConnection(
+    db,
+    key,
+    async ({ tx, held }): Promise<CalendarSyncOutcome> => {
+      if (act === "reconnect" || act === "ended") {
+        await holdConnectionUntil(tx, key, new Date(now + WAIT_DAY_MS));
+        await setConnectionState(tx, key, held, { status: "reconnect", errorCode: fault, synced: false });
+        return { kind: "stopped", word: fault };
+      }
+      if (act === "off") {
+        await holdConnectionUntil(tx, key, new Date(now + OFF_RECHECK_MS));
+        await setConnectionState(tx, key, held, { status: held.status, errorCode: fault, synced: false });
+        return { kind: "off", why: "provider_off" };
+      }
+      // A first page can succeed every time a refused continuation starts over.
+      const retryHost = retryHostFor !== null;
+      const retry = caldav?.discovery ? discoveryRetry(deps, key.id, retryAfterMs ?? 0) : undefined;
+      const failures =
+        retry?.failures ??
+        (retryHost
+          ? failed(deps, `host:${retryHostFor}`)
+          : act === "retry"
+            ? failed(deps, key.id)
+            : FAILING_FROM);
+      const wait =
+        retryHost && failures < FAILING_FROM
+          ? doublingWait(failures)
+          : waitFor(timing, failures, retryAfterMs);
+      const until =
+        retry?.untilMs ??
+        now +
+          (caldav?.legacyHold && act === "connection_day"
+            ? Math.min(wait, CALDAV_DISCOVERY_CEILING_MS)
+            : wait);
+      const discoveryAt = retry?.untilMs ?? caldav?.discoveryAt;
+      if (caldav?.eventHold !== undefined) {
+        await storeProviderSchedule(tx, key, discoveryToken(discoveryAt, caldav.eventHold));
+        return { kind: "backed_off", word: fault, untilMs: until };
+      }
+      const eventHold = retry === undefined && discoveryAt !== undefined ? until : undefined;
+      await holdConnectionUntil(tx, key, new Date(until), caldav && discoveryToken(discoveryAt, eventHold));
+      await setConnectionState(tx, key, held, {
+        status:
+          failures >= FAILING_FROM || (retry !== undefined && act === "connection_day")
+            ? "failing"
+            : held.status,
+        errorCode: fault,
+        synced: false,
+      });
       return { kind: "backed_off", word: fault, untilMs: until };
-    }
-    const eventHold = retry === undefined && discoveryAt !== undefined ? until : undefined;
-    await holdConnectionUntil(tx, key, new Date(until), caldav && discoveryToken(discoveryAt, eventHold));
-    await setConnectionState(tx, key, held, {
-      status: failures >= FAILING_FROM || (retry !== undefined && act === "connection_day") ? "failing" : held.status,
-      errorCode: fault, synced: false,
-    });
-    return { kind: "backed_off", word: fault, untilMs: until };
-  }, { lock: "no key update" });
+    },
+    { lock: "no key update" },
+  );
   if (caldav?.discovery && outcome !== "gone" && outcome.kind === "backed_off") {
     deps.memory.listedAt.delete(key.id);
     deps.memory.unlisted.delete(key.id);
@@ -530,7 +959,13 @@ async function settleConnection(
 
 /** A word that acts on one calendar: its copy stays, its word is shown, and it waits. */
 async function settleCalendar(
-  deps: CalendarSyncDeps, db: ConnectionDb, key: ConnectionKey, cal: StoredCalendar, word: CalendarSyncFault, retryAfterMs: number | null,
+  deps: CalendarSyncDeps,
+  db: ConnectionDb,
+  key: ConnectionKey,
+  cal: StoredCalendar,
+  word: CalendarSyncFault,
+  retryAfterMs: number | null,
+  upgradingToken: boolean,
 ): Promise<"gone" | void> {
   const act = WORD_PLAN[word];
   const now = deps.clock.now();
@@ -540,7 +975,9 @@ async function settleCalendar(
     // A provider's page link refused again and again, or a token it no longer knows: read from no token.
     const reset = word === "token_gone" || (word === "page_link_refused" && n >= PAGE_LINK_RESET_AFTER);
     if (reset && word === "page_link_refused") deps.memory.failures.delete(`calendar:${cal.id}`);
-    return holdCalendar(db, key, cal, word, new Date(now + waitFor(word, n, retryAfterMs)), { resetToken: reset });
+    return holdCalendar(db, key, cal, word, new Date(now + waitFor(word, n, retryAfterMs)), {
+      resetToken: reset && !upgradingToken,
+    });
   }
   return holdCalendar(db, key, cal, word, new Date(now + waitFor(word, 1, retryAfterMs)));
 }
@@ -554,12 +991,18 @@ async function settleCalendar(
  * Returns when the connection is asked again, or `null` where it is no longer there. It can throw
  * where the store itself is what failed; the caller then keeps the wait in its own memory.
  */
-export async function calendarTurnFailed(deps: CalendarSyncDeps, c: DueConnection, err: unknown): Promise<number | null> {
+export async function calendarTurnFailed(
+  deps: CalendarSyncDeps,
+  c: DueConnection,
+  err: unknown,
+): Promise<number | null> {
   const db = passDb(deps.db, c.accountId);
   const key: ConnectionKey = { accountId: c.accountId, id: c.id };
   if (err instanceof CalendarKeyRingFault) {
     const until = deps.clock.now() + doublingWait(failed(deps, key.id));
-    const held = await inConnection(db, key, ({ tx }) => holdConnectionUntil(tx, key, new Date(until)), { lock: "no key update" });
+    const held = await inConnection(db, key, ({ tx }) => holdConnectionUntil(tx, key, new Date(until)), {
+      lock: "no key update",
+    });
     return held === "gone" ? null : until;
   }
   const outcome = await settleConnection(deps, db, key, null, "unknown", null);
@@ -567,7 +1010,13 @@ export async function calendarTurnFailed(deps: CalendarSyncDeps, c: DueConnectio
 }
 
 /** A parked account's connection is looked at again at `until`, through its own binding; nothing a person sees moves. */
-export async function parkConnection(pool: CalendarSyncDeps["db"], c: DueConnection, until: Date): Promise<void> {
+export async function parkConnection(
+  pool: CalendarSyncDeps["db"],
+  c: DueConnection,
+  until: Date,
+): Promise<void> {
   const key: ConnectionKey = { accountId: c.accountId, id: c.id };
-  await inConnection(passDb(pool, c.accountId), key, ({ tx }) => holdConnectionUntil(tx, key, until), { lock: "no key update" });
+  await inConnection(passDb(pool, c.accountId), key, ({ tx }) => holdConnectionUntil(tx, key, until), {
+    lock: "no key update",
+  });
 }

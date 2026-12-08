@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_ZONE_NAME_CHARS, intlZones, type CalEvent } from "@ohmail/cal-core";
+import { MAX_ZONE_NAME_CHARS, expandSeries, intlZones, seriesOf, type CalEvent } from "@ohmail/cal-core";
 import { pinnedHttpRequest, type HostResolver } from "@trafficflow/core/net";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeReader } from "../src/caldav/index.js";
@@ -635,6 +635,30 @@ describe("one calendar, read by the server's token", () => {
     expect((await pass(c, cal, null, 1_000_000, null, roomy)).pages.map((p) => p.items.length)).toEqual([MAX_PAGE_LIMIT, 1]);
     expect((await page(c, cal, null, 0, null, roomy)).items.length).toBe(1);
     expect((await page(c, cal, null, Number.NaN, null, roomy)).items.length).toBe(1);
+  });
+});
+
+describe("a clock time in no zone (floating)", () => {
+  const floatingObject = (uid: string, prodid: string, more: readonly string[]): string =>
+    ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${prodid}`, "BEGIN:VEVENT", `UID:${uid}`, "DTSTAMP:20261113T120000Z", "DTSTART:20261119T090000", "DTEND:20261119T100000", ...more, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+
+  it.each([
+    ["a plain CalDAV server", "-//elsewhere//EN", [] as string[]],
+    ["iCloud", "-//Apple Inc.//iCloud 2610B39//EN", ["X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC", "CREATED:20261113T120000Z"]],
+  ])("reads a single floating event and a floating series from %s as clock times, the same in every viewer's zone", async (_server, prodid, more) => {
+    const { s, c, cal } = await studio({}, []);
+    s.put("work", "one.ics", floatingObject("one@studio.example.test", prodid, ["SUMMARY:Throwing", ...more]));
+    s.put("work", "weekly.ics", floatingObject("weekly@studio.example.test", prodid, ["SUMMARY:Trimming", "RRULE:FREQ=WEEKLY;COUNT=3", ...more]));
+    const whole = await pass(c, cal, null);
+    expect(whole.left).toEqual([]);
+    const [one, weekly] = events(whole.items).sort((a, b) => (a.summary ?? "").localeCompare(b.summary ?? "")) as [CalEvent, CalEvent];
+    const nine = { year: 2026, month: 11, day: 19, hour: 9, minute: 0, second: 0 };
+    expect([one.summary, one.start, one.end]).toEqual(["Throwing", { kind: "floating", wall: nine }, { kind: "floating", wall: { ...nine, hour: 10 } }]);
+    const [series] = seriesOf([weekly], ZONES);
+    for (const viewerZone of ["Europe/Zurich", "America/New_York", "Asia/Tokyo"]) {
+      const days = expandSeries(series!, { startMs: Date.UTC(2026, 10, 16), endMs: Date.UTC(2026, 11, 31), viewerZone }, ZONES);
+      expect(days.occurrences.map((o) => o.start), viewerZone).toEqual([19, 26].map((day) => ({ kind: "floating", wall: { ...nine, day } })).concat([{ kind: "floating", wall: { ...nine, month: 12, day: 3 } }]));
+    }
   });
 });
 

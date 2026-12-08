@@ -662,7 +662,7 @@ async function carryOut(
     const after = writeCallOf({
       place: claim.place, act: second.payload.act, event: null, base: null, organizer: claim.organizer, owners: claim.owners, access: claim.write.calendarAccess, to: null, zones: deps.zones,
       now: deps.clock.now(), proven: deps.proven,
-      continuation: { from, source: claim.event },
+      continuation: { from, source: claim.event, newRepeat: act.kind === "calendar_event_update" && act.change.repeat != null },
     });
     if (after.kind === "refuse") return refused(after.reason);
     if (after.kind !== "continue") return refused("content_refused");

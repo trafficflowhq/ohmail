@@ -65,10 +65,16 @@ export async function calendarNoticeCoverage(deps: CalendarNoticeDeps, input: Ca
   return coverage;
 }
 
-/** After a turn that ended well: is a channel alive for every calendar of the connection? */
-export async function calendarNoticesPass(deps: CalendarNoticeDeps, input: CalendarNoticeInput): Promise<{ readonly live: boolean }> {
+/**
+ * After a turn that ended well: is a channel alive for every calendar of the connection? A connection whose listing left it no
+ * calendar has its channels ended all the same: none of them rings for a calendar that is read. `owed` says that a channel to
+ * be ended waits for a request the turn had no more of: the sync asks this pass again on its next turn, whatever it reads.
+ */
+export async function calendarNoticesPass(
+  deps: CalendarNoticeDeps, input: CalendarNoticeInput,
+): Promise<{ readonly live: boolean; readonly owed?: true }> {
   const notices = input.provider.notices ?? null;
-  if (deps.origin === null || notices === null || input.calendars.length === 0 || input.signal.aborted) return { live: false };
+  if (deps.origin === null || notices === null || input.signal.aborted) return { live: false };
   const address = noticeAddress(deps.origin, notices.provider);
   if (address === null) return { live: false };
   const facts = { accountId: input.key.accountId, kind: notices.provider };
@@ -83,6 +89,7 @@ export async function calendarNoticesPass(deps: CalendarNoticeDeps, input: Calen
       : input.calendars;
     const read = new Set(targets.map((c) => c.id));
     let requests = NOTICE_REQUESTS_PER_TURN;
+    let owed = false;
     let applied = 0;
     let closed = 0;
     let refused = 0;
@@ -93,7 +100,10 @@ export async function calendarNoticesPass(deps: CalendarNoticeDeps, input: Calen
      */
     const end = async (channel: StandingChannel): Promise<void> => {
       const tell = notices.names === "provider" || channel.resourceId !== null;
-      if (tell && requests === 0) return;
+      if (tell && requests === 0) {
+        owed = true;
+        return;
+      }
       if (tell) requests -= 1;
       await endChannel(turn, channel, tell);
       closed += 1;
@@ -150,7 +160,7 @@ export async function calendarNoticesPass(deps: CalendarNoticeDeps, input: Calen
     if (applied + closed + refused > 0) {
       deps.log.info("calendar_notices", { ...facts, count: input.calendars.length, applied, closed, refused, state: all ? "live" : "polling" });
     }
-    return { live: all };
+    return owed ? { live: all, owed: true } : { live: all };
   } catch (err) {
     // The sync's turn ended well before this ran, and stays so: the calendars are polled.
     deps.log.warn("calendar_notices_failed", { ...facts, err });

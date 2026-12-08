@@ -327,9 +327,10 @@ export function FrameParts({
 
 function SeedReviewNotice({ store }: { store: NoticeStore }) {
   const offer = useContext(StageNoticeOffer);
+  if (offer !== null) return null;
   return (
     <div className="fr-noticebar">
-      {offer ?? <NoticeHost store={store} place="bar" feed={STAGE_NOTICE_FEED} />}
+      <NoticeHost store={store} place="bar" feed={STAGE_NOTICE_FEED} />
     </div>
   );
 }

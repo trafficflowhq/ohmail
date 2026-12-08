@@ -62,12 +62,17 @@ export const TRANSPORT_CODES: ReadonlySet<string> = new Set([
   // A handshake that is no TLS at all (a plain server on the port) fails as a protocol error of the socket.
   "EPROTO",
   // A certificate that failed its check: the platform's list of what one can fail with has these beside the
-  // families below, and `UNSPECIFIED` for a fault its table does not name.
+  // families below, and `UNSPECIFIED` for a fault its table does not name. Its `OUT_OF_MEM` is not here: the
+  // check could not get its memory, which is this server failing and is thrown on as ours.
   "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "INVALID_CA", "INVALID_PURPOSE", "PATH_LENGTH_EXCEEDED", "HOSTNAME_MISMATCH",
-  "OUT_OF_MEM", "UNSPECIFIED",
+  "UNSPECIFIED",
 ]);
-/** The families of such failures, each matched by the start of its code. */
-export const TRANSPORT_PREFIXES: readonly string[] = ["CERT_", "CRL_", "UNABLE_TO_", "ERROR_IN_", "ERR_TLS_", "ERR_SSL_", "ERR_OSSL_", "HPE_"];
+/**
+ * The families of such failures, each matched by the start of its code. `ERR_OSSL_` is not one: it is a
+ * cryptography call failing on this program's own inputs; a far side's bytes fail with `EPROTO`, `ERR_SSL_`
+ * or a certificate's code instead.
+ */
+export const TRANSPORT_PREFIXES: readonly string[] = ["CERT_", "CRL_", "UNABLE_TO_", "ERROR_IN_", "ERR_TLS_", "ERR_SSL_", "HPE_"];
 const isTransportFailure = (err: unknown): boolean => {
   const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
   return typeof code === "string" && (TRANSPORT_CODES.has(code) || TRANSPORT_PREFIXES.some((prefix) => code.startsWith(prefix)));

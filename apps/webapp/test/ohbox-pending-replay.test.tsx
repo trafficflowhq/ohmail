@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import { LOADING_GRACE_MS } from "@ohmail/app-logic/session/loading-grace";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
@@ -16,6 +16,14 @@ import {
   textOf,
   tick,
 } from "./fixtures/live-walk-shell";
+
+// Load the shell before starting any case's deadline. A timed-out import can leave
+// a mount running past teardown and interfere with the next case.
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+  await import("@ohmail/ui");
+  await import("../app/shell/face-mirror.js");
+}, 90_000);
 
 /**
  * ═══ A DRAIN THAT COMPLETED IS NOT A MAILBOX THAT HAS BEEN READ ════════════════════════════

@@ -62,15 +62,11 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     t,
   });
   const asked = `${trimmed}\u0000${sort}\u0000${pressed.map((f) => `${f.group}:${f.label}`).join("\u0001")}\u0000${JSON.stringify(narrowing)}`;
-  const cursor = useSearchCursor(
-    asked,
-    length,
-    (i) => {
-      const x = hitAt(i);
-      return x === null || x === "gone" ? null : x.message.id;
-    },
-    input.openId,
-  );
+  const idAt = (i: number) => {
+    const x = hitAt(i);
+    return x === null || x === "gone" ? null : x.message.id;
+  };
+  const cursor = useSearchCursor(asked, length, idAt, input.openId, input.resumeId);
   const { win, want } = useStoreWindow(walker, storeReady, storeLength, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
   const { open, afterAction } = useSearchInteraction(input, {

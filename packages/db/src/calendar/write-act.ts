@@ -112,7 +112,7 @@ export interface CalendarWritePayload {
 
 type CalendarAnswerDispatch =
   | { readonly phase: "ready" }
-  | { readonly phase: "sending" | "accepted"; readonly id: string; readonly source: string; readonly removed?: true };
+  | { readonly phase: "sending" | "accepted"; readonly id: string; readonly source: string; readonly seriesAlias?: string; readonly removed?: true };
 
 type Obj = Record<string, unknown>;
 
@@ -182,11 +182,12 @@ function timeOf(v: unknown): CalendarTime | null {
 }
 
 function inviteeOf(v: unknown): CalendarWriteInvitee | null {
-  if (!isObject(v) || !closed(v, ["address", "name", "role"])) return null;
+  if (!isObject(v) || !closed(v, ["address", "name", "role"], ["resource"])) return null;
   if (typeof v.address !== "string" || v.address === "" || !fitsCalendarBytes(v.address, CALENDAR_ADDRESS_MAX_BYTES) || !text(v.address, CALENDAR_ADDRESS_MAX_BYTES)) return null;
   if (!textOrNull(v.name, CALENDAR_WRITE_LIMITS.nameChars)) return null;
   if (v.role !== "required" && v.role !== "optional") return null;
-  return { address: v.address, name: v.name, role: v.role };
+  if (v.resource !== undefined && v.resource !== true) return null;
+  return { address: v.address, name: v.name, role: v.role, ...(v.resource === true && { resource: true as const }) };
 }
 
 const FIELD_KEYS = ["title", "start", "end", "notes", "place", "callLink", "busy", "private", "repeat", "invitees", "alarms"] as const;
@@ -676,13 +677,21 @@ function transferOf(value: unknown, act: CalendarEventAct): CalendarTransfer | n
 function answerDispatchOf(value: unknown, act: CalendarEventAct): CalendarAnswerDispatch | null {
   if (!isObject(value) || act.kind !== "calendar_event_answer") return null;
   if (value.phase === "ready" && closed(value, ["phase"])) return { phase: "ready" };
-  if (!closed(value, ["phase", "id", "source"], ["removed"]) ||
+  if (!closed(value, ["phase", "id", "source"], ["removed", "seriesAlias"]) ||
     (value.phase !== "sending" && value.phase !== "accepted") ||
     typeof value.id !== "string" || !value.id || value.id.length > 1024 ||
     typeof value.source !== "string" || !value.source || value.source.length > 1024) return null;
   if (Object.hasOwn(value, "removed") &&
     (value.removed !== true || value.phase !== "accepted" || act.answer !== "declined" || (act.scope.kind === "record" && value.id !== value.source))) return null;
-  return { phase: value.phase, id: value.id, source: value.source, ...(value.removed === true && { removed: true }) };
+  const alias = value.seriesAlias;
+  if (Object.hasOwn(value, "seriesAlias") &&
+    (act.scope.kind !== "occurrence" || typeof alias !== "string" || !alias || alias.length > 1024 ||
+      alias === value.source || alias === "." || alias === "..")) return null;
+  return {
+    phase: value.phase, id: value.id, source: value.source,
+    ...(typeof alias === "string" && { seriesAlias: alias }),
+    ...(value.removed === true && { removed: true }),
+  };
 }
 
 export function parseWritePayload(v: unknown): CalendarWritePayload | null {

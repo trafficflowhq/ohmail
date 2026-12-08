@@ -60,6 +60,7 @@
     "rowDoneAria": "Done — stops resurfacing and files under Earlier",
     "rowDoneScheduledAria": "Done — cancels the return and files under Earlier",
     "toastResurfaceDone": "Done — filed under Earlier at {when}",
+    "toastResurfaceDoneTop": "Done — at the top of Earlier",
     "refusedOrganized": "Nothing changed — {name} organizes this mailbox, so piles and returns are set where it runs.",
     "refusedOrganizedUnknown": "Nothing changed — piles and returns are set where the install that organizes this mailbox runs.",
     "refusedNobody": "Nothing changed — nothing organizes this mailbox. Settings → Mailboxes → Run setup starts organizing it here.",

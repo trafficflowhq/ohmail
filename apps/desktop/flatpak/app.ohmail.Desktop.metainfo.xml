@@ -78,6 +78,45 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.5" date="2026-12-07">
+      <description>
+        <ul>
+          <li>Answer an invitation without a calendar connected</li>
+          <li>A call link that is not taken says why</li>
+          <li>The calendar's editors keep the focus where it belongs</li>
+          <li>Day and Week keep the evening in view when the window grows shorter</li>
+          <li>A notice no longer covers a new event's Cancel and Add on a phone</li>
+          <li>Every calendar account that needs a sign-in gets its notice</li>
+          <li>Week numbers show whole in the calendar's sidebar month</li>
+          <li>Reject ambiguous end dates for new calendar repeats</li>
+          <li>Check CalDAV repeat capabilities before offering partial deletion</li>
+          <li>Contact review and desktop calendar invitations</li>
+          <li>The event editor explains where to change a room booking</li>
+          <li>Calendar settings menus stay clear of a notice on a phone</li>
+          <li>Calendar setup stays quiet about passing failures and read-only accounts</li>
+          <li>A refused calendar sign-in asks only for the password again</li>
+          <li>Changing a series from one day on says what happens to a day moved across it</li>
+          <li>Calendar changes reach the server sooner, and repeating events are refused less often</li>
+          <li>Google Calendar and Outlook respect sync retry waits</li>
+          <li>Desktop mail sync resumes promptly after a server-requested pause</li>
+          <li>Forwarded letters open with the sender’s note</li>
+          <li>Invitation answers are written in your language</li>
+          <li>No answer letter to your own other mailbox</li>
+          <li>A cancelled day of a repeating Outlook event leaves the calendar</li>
+          <li>One day of a repeating Outlook invitation keeps its answer</li>
+          <li>The Outlook Web App note follows the letter you see</li>
+          <li>The phone confirms when a sender returns to Waiting</li>
+          <li>Cleaner receipts and safer calendar drafts on the phone</li>
+          <li>Google and Outlook reminders ring in ohmail</li>
+          <li>Scrolling in a reply no longer scrolls the conversation</li>
+          <li>Done on a resurfaced letter puts it at the top of Earlier</li>
+          <li>Resurfaced letters show on the desktop and the phone as soon as on the web</li>
+          <li>Rooms and resources are listed apart from guests</li>
+          <li>Search keeps its place and its highlighted result after a visit to Calendar</li>
+          <li>A double click on Show in calendar keeps the event open</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.4" date="2026-12-07">
       <description>
         <ul>
@@ -170,22 +209,6 @@
           <li>Migration retries leave concurrent reads available</li>
           <li>The Cloud keeps the Screener from blocking other requests</li>
           <li>A calmer finish to writing and reading</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.0" date="2026-12-03">
-      <description>
-        <ul>
-          <li>One mailbox action opens every provider</li>
-          <li>Answer one occurrence of a recurring invitation</li>
-          <li>Ask me again for a sender</li>
-          <li>Gmail connects with an App Password first; Sign in with Google is on paid plans</li>
-          <li>Language choice stays out of setup content</li>
-          <li>Mailbox filing recovers after a server renumbers a folder</li>
-          <li>The second look is called mono, with its own colour palettes</li>
-          <li>Existing provider Junk mail keeps its Spam placement</li>
-          <li>Set the name people see on outgoing mail</li>
-          <li>Writing and sending in the conversation, with Undo send</li>
         </ul>
       </description>
     </release>

@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CalEvent } from "@ohmail/cal-core";
 import type { ChangePage } from "@ohmail/cal-providers";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { calCalendars, calEvents, type Tx } from "@trafficflow/db";
 import { inConnection, readingBound, type ConnectionDb, type ConnectionKey } from "./connection.js";
 import { storableKey } from "./storable.js";
 import type { OpenReading } from "./types.js";
+import { WAIT_DAY_MS } from "./words.js";
 
 /** Keep recurrence facts without storing event bodies or invitee lists in the checkpoint. */
 export function recurrenceMaster(event: CalEvent): CalEvent {
@@ -25,6 +26,7 @@ export function recurrenceMaster(event: CalEvent): CalEvent {
 
 type Checkpoint = Omit<OpenReading, "owner" | "startedAt" | "seen" | "masters"> & {
   readonly version: 2;
+  readonly upgradingToken?: true;
   readonly startedAt: string;
   readonly seen: [string, [string, (string | null)[]][]][];
   readonly masters: [string, CalEvent][];
@@ -34,7 +36,10 @@ interface ProgressKey {
   readonly db: ConnectionDb;
   readonly key: ConnectionKey;
   readonly calendarId: string;
+  readonly upgradingToken?: true;
 }
+
+type WholeReadWait = NonNullable<(typeof calCalendars.$inferSelect)["wholeReadWait"]>;
 
 const calendarRow = ({ key, calendarId }: ProgressKey) =>
   and(
@@ -43,20 +48,68 @@ const calendarRow = ({ key, calendarId }: ProgressKey) =>
     eq(calCalendars.id, calendarId),
   );
 
+/** A legacy first reading has no completed token to identify it during the upgrade. */
+export async function firstReadUpgrades(
+  db: ConnectionDb,
+  key: ConnectionKey,
+  needsUpgrade: (token: string) => boolean,
+): Promise<Set<string> | "gone"> {
+  const rows = await inConnection(db, key, ({ tx }) =>
+    tx
+      .select({
+        id: calCalendars.id,
+        cursor: sql<string | null>`coalesce(
+            ${calCalendars.readCheckpoint}::jsonb ->> 'cursor',
+            ${calCalendars.readCheckpoint}::jsonb #>> '{end,token}'
+          )`,
+        upgrading: sql<
+          boolean | null
+        >`${calCalendars.readCheckpoint}::jsonb -> 'upgradingToken' = 'true'::jsonb`,
+      })
+      .from(calCalendars)
+      .where(
+        and(
+          eq(calCalendars.accountId, key.accountId),
+          eq(calCalendars.connectionId, key.id),
+          isNull(calCalendars.syncToken),
+          isNotNull(calCalendars.readCheckpoint),
+        ),
+      ),
+  );
+  if (rows === "gone") return rows;
+  return new Set(
+    rows
+      .filter((row) => row.upgrading || (row.cursor !== null && needsUpgrade(row.cursor)))
+      .map(({ id }) => id),
+  );
+}
+
 /** Only the most recent turn may apply a page or finish its reading, even during a worker overlap. */
 export async function claimProgress(
   scope: ProgressKey,
   token: string | null,
-): Promise<{ scope: ProgressKey; owner: string; previous: string | null } | "gone"> {
+  nowMs: number,
+): Promise<
+  { scope: ProgressKey; owner: string; previous: string | null; wait: WholeReadWait | null } | "gone"
+> {
   const owner = randomUUID();
   return inConnection(scope.db, scope.key, async ({ tx }) => {
     const [row] = await tx
-      .select({ owner: calCalendars.readOwner })
+      .select({ owner: calCalendars.readOwner, wait: calCalendars.wholeReadWait })
       .from(calCalendars)
       .where(and(calendarRow(scope), sql`${calCalendars.syncToken} is not distinct from ${token}`))
       .for("no key update");
     if (row === undefined) return "gone";
-    await tx.update(calCalendars).set({ readOwner: owner }).where(calendarRow(scope));
+    // Shorten an outlying deadline once so later turns cannot extend the wait again.
+    const cap = nowMs + WAIT_DAY_MS;
+    const wait = row.wait !== null && row.wait.untilMs > cap ? { ...row.wait, untilMs: cap } : row.wait;
+    await tx
+      .update(calCalendars)
+      .set({
+        readOwner: owner,
+        ...(wait === row.wait ? {} : { wholeReadWait: wait }),
+      })
+      .where(calendarRow(scope));
     const db = readingBound(scope.db, scope.key, async (held) => {
       const [match] = await held
         .select({ id: calCalendars.id })
@@ -65,7 +118,7 @@ export async function claimProgress(
         .for("no key update");
       return match !== undefined;
     });
-    return { scope: { ...scope, db }, owner, previous: row.owner };
+    return { scope: { ...scope, db }, owner, previous: row.owner, wait };
   });
 }
 
@@ -91,6 +144,7 @@ export async function loadProgress(
       saved?.version === 2 &&
       saved.connectionId === scope.key.id &&
       saved.calendarToken === calendarToken &&
+      (!scope.upgradingToken || calendarToken !== null || saved.upgradingToken === true) &&
       saved.since === since &&
       saved.credentialGeneration === credentialGeneration
     ) {
@@ -136,26 +190,33 @@ export async function loadProgress(
 
 export async function saveProgress(
   scope: ProgressKey,
-  reading: OpenReading | null,
+  reading: OpenReading | null | undefined,
   seen?: ReadonlySet<string>,
+  wait?: WholeReadWait,
 ): Promise<"gone" | void> {
   let checkpoint: Checkpoint | null = null;
-  if (reading !== null) {
+  if (reading != null) {
     const { owner: _owner, startedAt, seen, masters, ...state } = reading;
     checkpoint = {
       ...state,
       version: 2,
+      ...(scope.upgradingToken && { upgradingToken: true }),
       startedAt: startedAt.toISOString(),
       seen: [...seen].map(([uid, keys]) => [uid, [...keys].map(([key, ids]) => [key, [...ids]])]),
       masters: [...masters],
     };
   }
+  // Preserve the upgrade marker when a failed first read must discard its cursor.
+  const saved = checkpoint ?? (scope.upgradingToken ? { upgradingToken: true } : null);
   const done = await inConnection(scope.db, scope.key, async ({ tx }) => {
-    if (reading !== null && seen !== undefined && seen.size > 0)
+    if (reading != null && seen !== undefined && seen.size > 0)
       await markSeen(tx, scope, reading.generation, [...seen]);
     await tx
       .update(calCalendars)
-      .set({ readCheckpoint: checkpoint === null ? null : JSON.stringify(checkpoint) })
+      .set({
+        ...(reading === undefined ? {} : { readCheckpoint: saved === null ? null : JSON.stringify(saved) }),
+        ...(wait === undefined ? {} : { wholeReadWait: wait }),
+      })
       .where(calendarRow(scope));
   });
   return done === "gone" ? "gone" : undefined;

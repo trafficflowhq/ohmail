@@ -139,7 +139,9 @@ describe("an answer to one day of a series", () => {
   it("a refused answer is that day's refusal, not every day's, and lays nothing over", () => {
     const [shown] = eventsWithWrites([{ ...series, writes: [mark(answer, { id: "w-5", state: "refused", reason: "version_stale" })] }], []);
     expect(shown).toMatchObject({ record: { myAnswer: "none" }, waiting: null, refusal: null, refusedWriteId: null });
-    expect(shown!.answers).toEqual([{ at, answer: null, waiting: null, refusal: "version_stale", refusedWriteId: "w-5" }]);
+    expect(shown!.answers).toEqual([
+      { at, answer: null, waiting: null, refusal: "version_stale", refusedWriteId: "w-5", asked: "accepted" },
+    ]);
   });
 
   it("keeps an unconfirmed answer on its day while it waits and after the checks", () => {

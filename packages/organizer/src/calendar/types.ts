@@ -93,7 +93,8 @@ export interface CalendarNoticeInput {
   readonly calendars: readonly { readonly id: string; readonly providerId: string; readonly access: string }[];
   readonly signal: AbortSignal;
 }
-export type CalendarNoticeHook = (input: CalendarNoticeInput) => Promise<{ readonly live: boolean }>;
+/** `owed`: a channel to be ended waits for a request this turn had no more of; the next turn asks the hook again. */
+export type CalendarNoticeHook = (input: CalendarNoticeInput) => Promise<{ readonly live: boolean; readonly owed?: true }>;
 
 /**
  * A reading still open. Its next page and bounded recurrence state are checkpointed at the end
@@ -134,6 +135,12 @@ export interface OpenReading {
   noDrop: boolean;
   /** A page left a record out: what this reading did not show may be there all the same, so no day is called cancelled for its silence. */
   leftOut: boolean;
+  /**
+   * Microsoft: the series (by UID) a left-out record was a day of, where the reader could tell. Only
+   * these series' silence proves nothing; another series' missing day is still cancelled. Absent in a
+   * checkpoint written before it was kept.
+   */
+  leftSeries?: string[];
 }
 
 /** Everything a pass is handed. One object per worker; `memory` is the only thing it keeps. */
@@ -182,4 +189,8 @@ export interface CalendarSyncMemory {
   readonly exchangeLookups: Map<string, number>;
   /** When each connection last looked at its letters for such links, epoch ms. */
   readonly exchangeScannedAt: Map<string, number>;
+  /** Connections whose provider's notices still owe a channel's end: their next turn asks the notices again, whatever it reads. */
+  readonly noticesOwed: Map<string, true>;
+  /** When this worker began its recent whole re-reads under a newer reader revision, epoch ms, oldest first. */
+  readonly rereadStarts: number[];
 }

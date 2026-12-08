@@ -54,6 +54,8 @@ export interface ReaderInvitationProps {
   readonly message?: EngineMessage;
   readonly invitationWithoutEvent: boolean;
   readonly text: string;
+  /** The markup part the letter is drawn from, where it is drawn from one. */
+  readonly html?: string | null;
   readonly full: boolean;
 }
 

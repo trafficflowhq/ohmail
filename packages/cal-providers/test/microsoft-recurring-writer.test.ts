@@ -105,11 +105,13 @@ const ended = {
 
 function graph(respond: (method: string, path: string) => object | number | "timeout") {
   const calls: { method: string; path: string; tag: string | null; body: unknown }[] = [];
+  const asked: { readonly method: string; readonly path: string; readonly query: URLSearchParams }[] = [];
   const http: HttpPort = {
     async request(url, request) {
       await request.beforeDispatch?.();
       const path = new URL(url).pathname.replace(/^\/v1\.0/, "");
       const { method } = request;
+      asked.push({ method, path, query: new URL(url).searchParams });
       calls.push({
         method,
         path,
@@ -145,6 +147,7 @@ function graph(respond: (method: string, path: string) => object | number | "tim
       clock: { now: () => 0 },
     }),
     writes: () => calls.filter(({ method }) => method !== "GET"),
+    reads: (path: string) => asked.filter((call) => call.method === "GET" && call.path === path),
   };
 }
 
@@ -245,6 +248,52 @@ describe("Microsoft recurring event edits", () => {
         occurrence: instant(Date.UTC(2026, 11, 8, 11)),
         version: meeting["@odata.etag"],
       },
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, answerPending: true });
+    expect(fixture.writes()).toMatchObject([{ method: "POST", path: "/me/events/some-day/accept" }]);
+  });
+
+  it.each([
+    ["a cancelled day", { isCancelled: true }],
+    ["a cancelled exception", { type: "exception", isCancelled: true }],
+    ["a changed subject", { type: "exception", subject: "Updated meeting" }],
+    ["a changed body", { type: "exception", body: { contentType: "text", content: "New agenda" } }],
+    ["a changed location", { type: "exception", location: { displayName: "Another room" } }],
+    ["a conflicting series", { seriesMasterId: "unrelated-series" }],
+  ])("holds an occurrence reply when its exact record shows %s", async (_reason, changed) => {
+    const listed = { ...occurrence, isOrganizer: undefined, originalStart: undefined };
+    const exact = { ...occurrence, isOrganizer: false, changeKey: "day-2", ...changed };
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [listed] };
+      if (path.endsWith("/master")) return { ...master, isOrganizer: false };
+      return exact;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, reason: "version_stale" });
+    expect(fixture.writes()).toEqual([]);
+  });
+
+  it("answers from the exact record when the list supplies only the day identity", async () => {
+    const { id, type, seriesMasterId, originalStart } = occurrence;
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [{ id, type, seriesMasterId, originalStart }] };
+      if (path.endsWith("/master")) return { ...master, isOrganizer: false };
+      return { ...occurrence, isOrganizer: false };
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
       { as: audience.guests[0]!, reply: "ACCEPTED" },
       signal,
     );
@@ -481,6 +530,107 @@ describe("Microsoft recurring event edits", () => {
       ]);
     },
   );
+
+  // Graph's list of a series' days may leave fields out of each day, its original start and whether the
+  // account organizes it among them. The day is told from the list and checked on its own record, read
+  // by its own address with those fields asked for by name.
+  type Listed = Record<string, unknown>;
+  it.each([
+    [
+      "leaves out the day's original start and organizer flag",
+      ({ originalStart: _start, isOrganizer: _organizer, ...rest }: Listed) => rest,
+    ],
+    [
+      "names only the day's id, kind, series and times",
+      ({ id, type, seriesMasterId, start, end }: Listed) => ({ id, type, seriesMasterId, start, end }),
+    ],
+  ] as const)(
+    "answers one day of a repeating invitation and confirms it when Graph's list of days %s",
+    async (_, listed) => {
+      const meeting = { ...master, isOrganizer: false, responseStatus: { response: "tentativelyAccepted" } };
+      const day = { ...occurrence, isOrganizer: false, responseStatus: { response: "tentativelyAccepted" } };
+      let answered = false;
+      const fixture = graph((method, path) => {
+        if (method === "POST") {
+          answered = true;
+          return 202;
+        }
+        if (path.endsWith("/instances")) return { value: [listed(day)] };
+        if (path.endsWith("/master")) return meeting;
+        return answered ? { ...day, type: "exception", responseStatus: { response: "accepted" } } : day;
+      });
+      const result = await fixture.writer.answer(
+        connection,
+        cal,
+        target,
+        { as: audience.guests[0]!, reply: "ACCEPTED" },
+        signal,
+      );
+      expect(result).toMatchObject({ ok: true, items: [{ id: "some-day", selfResponse: "ACCEPTED" }] });
+      expect(fixture.writes()).toMatchObject([
+        { method: "POST", path: "/me/events/some-day/accept", body: { sendResponse: true } },
+      ]);
+      const asked = fixture.reads("/me/events/some-day").map((call) => call.query.get("$select")?.split(","));
+      expect(asked.length).toBeGreaterThan(0);
+      for (const fields of asked)
+        expect(fields).toEqual(expect.arrayContaining(["originalStart", "isOrganizer"]));
+    },
+  );
+
+  it("answers a day that Graph lists as changed without its original start, from the day's own record", async () => {
+    const meeting = { ...master, isOrganizer: false, responseStatus: { response: "tentativelyAccepted" } };
+    const day = {
+      ...occurrence,
+      type: "exception",
+      isOrganizer: false,
+      responseStatus: { response: "tentativelyAccepted" },
+    };
+    const { originalStart: _start, ...listed } = day;
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances")) return { value: [listed] };
+      return path.endsWith("/master") ? meeting : day;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, answerPending: true });
+    expect(fixture.writes()).toMatchObject([{ method: "POST", path: "/me/events/some-day/accept" }]);
+  });
+
+  it("still refuses a day whose own record shows it moved, however little Graph's list of days says", async () => {
+    const meeting = { ...master, isOrganizer: false };
+    const moved = {
+      ...occurrence,
+      type: "exception",
+      isOrganizer: false,
+      start: { dateTime: "2026-10-26T09:00:00", timeZone: "UTC" },
+      end: { dateTime: "2026-10-26T10:00:00", timeZone: "UTC" },
+    };
+    const fixture = graph((method, path) => {
+      if (method === "POST") return 202;
+      if (path.endsWith("/instances"))
+        return {
+          value: [
+            { id: moved.id, type: "exception", seriesMasterId: "master", start: moved.start, end: moved.end },
+          ],
+        };
+      return path.endsWith("/master") ? meeting : moved;
+    });
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      target,
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, reason: "version_stale" });
+    expect(fixture.writes()).toEqual([]);
+  });
 
   it("still refuses one day's answer when the day names another organizer than its series", async () => {
     const meeting = { ...master, isOrganizer: false };

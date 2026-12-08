@@ -8,7 +8,7 @@ import type { EventFormProps, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { useText, type Text } from "../text/index.js";
-import type { EventDraft } from "./event-draft.js";
+import { draftCallLink, type EventDraft } from "./event-draft.js";
 
 export interface EditorRows {
   readonly canInvite: boolean;
@@ -48,26 +48,25 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
           const sent = editor.sentGuests?.find(
             ({ address }) => address.toLowerCase() === guest.address.toLowerCase(),
           );
-          const note = [
-            guest.role === "optional" ? t("edit.optional") : null,
-            sent && t("edit.guestAnswer", { answer: sent.answer }),
-          ]
-            .filter(Boolean)
-            .join(" · ");
+          const optional = guest.role === "optional" ? t("edit.optional") : null;
+          const answer = sent && t("edit.guestAnswer", { answer: sent.answer });
+          const note = [optional, answer].filter(Boolean).join(" · ");
           return {
             kind: "person" as const,
             name,
             address: guest.address,
             note,
+            bookingNote: guest.resource === true ? t("edit.roomBooking") : undefined,
             declined: sent?.answer === "declined",
             expanded: picker?.kind === "role" && picker.index === index,
-            onPress: editor.canInvite ? open("role", index) : undefined,
-            remove: editor.canInvite
-              ? {
-                  label: t("edit.removePerson", { name }),
-                  onPress: () => change({ invitees: guests.filter((_, i) => i !== index) }),
-                }
-              : undefined,
+            onPress: editor.canInvite && guest.resource !== true ? open("role", index) : undefined,
+            remove:
+              editor.canInvite && guest.resource !== true
+                ? {
+                    label: t("edit.removePerson", { name }),
+                    onPress: () => change({ invitees: guests.filter((_, i) => i !== index) }),
+                  }
+                : undefined,
           };
         }),
         ...(editor.canInvite
@@ -155,6 +154,7 @@ function callRow(call: string, change: Change, t: Text): EventFormRow {
         value: call,
         onChange: (callLink) => change({ callLink }),
       },
+      ...(draftCallLink(call) === undefined ? [{ kind: "status" as const, text: t("call.httpsOnly") }] : []),
       { kind: "remove", label: t("call.remove"), onPress: () => change({ callLink: null }) },
     ],
   };

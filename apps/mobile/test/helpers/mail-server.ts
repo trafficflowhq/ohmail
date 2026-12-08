@@ -74,6 +74,9 @@ export function mailServer() {
   /** A server from before the piles' note: it reads `?pile=` and `{ pile }` as the Ohbox's offer. */
   let pilesUnknown = false;
   const messages = new Map<string, Dto>();
+  /** Each message's triage state as the routes below last set it; absent: the state its DTO arrived with. */
+  const states = new Map<string, string>();
+  const stateOf = (m: Dto): string => states.get(m.id) ?? (m.triage as { state?: string } | null)?.state ?? "none";
   /**
    * WHAT THE SERVER'S TRASH HOLDS — every DELETEd message, with when and where it came from.
    * `GET /messages?view=trash` pages it newest deletion first and `POST /messages/:id/restore`
@@ -321,20 +324,33 @@ export function mailServer() {
         return;
       }
       if (method === "PATCH" && url.pathname === "/messages") {
-        const parsed = JSON.parse(body) as { ids: string[]; unread: boolean; openRead?: boolean; restoreOpenReadAt?: Record<string, string> };
+        const parsed = JSON.parse(body) as { ids: string[]; unread: boolean; via?: string; openRead?: boolean; restoreOpenReadAt?: Record<string, string> };
         // The server's open-read rule (`MessageService.markSeen`): with `openRead`, the rows that
         // WERE unread take `openReadAt`, only when every id is one conversation; every unread clears it.
         const at = new Date().toISOString();
         const held = parsed.ids.map((id) => messages.get(id)).filter((m): m is Dto => m !== undefined);
         const oneConversation = new Set(held.map((m) => m.threadId ?? `msg:${m.id}`)).size === 1;
         const stamp = new Set(parsed.openRead === true && !parsed.unread && oneConversation
-          ? held.filter((m) => m.unread && ((m.triage as { state?: string } | null)?.state ?? "none") === "none").map((m) => m.id) : []);
+          ? held.filter((m) => m.unread && stateOf(m) === "none").map((m) => m.id) : []);
+        // A DELIBERATE read spends a resurfaced pin and places the letter by the read's instant, above every
+        // place the account holds (`MessageService.spendResurface`); a glance and an Undo's read spend nothing.
+        const deliberate = !parsed.unread && parsed.via !== "glance" && parsed.restoreOpenReadAt === undefined;
+        const spent = new Set(deliberate ? held.filter((m) => stateOf(m) === "resurfaced").map((m) => m.id) : []);
+        const newestPlace = Math.max(Number.NEGATIVE_INFINITY, ...[...messages.values()].map((m) => Date.parse(m.openReadAt ?? "") || Number.NEGATIVE_INFINITY));
+        const placed = new Date(Math.max(Date.parse(at), newestPlace + 1)).toISOString();
         // An Undo's read puts back each named row's open read: a row holding none, in no pile, never after now.
         const restore = parsed.restoreOpenReadAt ?? {};
         const restored = (m: Dto) => !parsed.unread && Object.hasOwn(restore, m.id) && !m.openReadAt
-          && ((m.triage as { state?: string } | null)?.state ?? "none") === "none" ? { openReadAt: restore[m.id]! < at ? restore[m.id]! : at } : {};
+          && stateOf(m) === "none" ? { openReadAt: restore[m.id]! < at ? restore[m.id]! : at } : {};
         for (const id of parsed.ids) {
           const m = messages.get(id);
+          if (spent.has(id)) {
+            const none = { messageId: id, state: "none", bubbleUpAt: null, setAt: at, updatedAt: at };
+            states.set(id, "none");
+            push("message_state", "create", `st-${id}-${seq + 1}`, none);
+            updateMessage(id, { unread: false, lastReadAt: at, openReadAt: placed, triage: none as never });
+            continue;
+          }
           updateMessage(id, {
             unread: parsed.unread, lastReadAt: parsed.unread ? null : at,
             ...(parsed.unread ? { openReadAt: null } : stamp.has(id) ? { openReadAt: at } : m ? restored(m) : {}),
@@ -572,6 +588,7 @@ export function mailServer() {
           const parsed = JSON.parse(body) as { state: string; bubbleUpAt?: string; restoreOpenReadAt?: string };
           const iso = new Date().toISOString();
           const state = { messageId: id, state: parsed.state, bubbleUpAt: parsed.bubbleUpAt ?? null, setAt: iso, updatedAt: iso };
+          states.set(id, parsed.state);
           push("message_state", "create", `st-${id}-${seq + 1}`, state);
           // The server's rule (`TriageService.setState`): a pile or a pin ends the open read. Only a
           // stamped row is re-emitted, carrying its state as the real DTO does.

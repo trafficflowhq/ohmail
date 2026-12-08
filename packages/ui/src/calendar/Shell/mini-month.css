@@ -155,6 +155,10 @@
     position: absolute;
     inset: 0 -3px 0 -4px;
   }
+  /* In the rail the numbers stand in the month's own room: the rail cuts what stands outside it. */
+  .oh-mini[data-week-numbers]:not([data-size]) {
+    --oh-mini-pad: 0 var(--s1) 0 var(--s4);
+  }
 
   /* The phone: rows of 40, the disc 34. */
   .oh-mini[data-size="phone"] {

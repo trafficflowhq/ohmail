@@ -59,10 +59,30 @@ export function draftCalendarIsReadOnly(
   );
 }
 
+/** A link typed without its scheme starts with a host: dotted labels whose last is a name (`meet.example.com`). */
+function startsWithHost(entered: string): boolean {
+  const host = entered.split(/[/?#]/, 1)[0]!.replace(/:\d+$/, "");
+  const labels = host.split(".");
+  const label = (l: string) => /^[a-z\d-]+$/i.test(l) && !l.startsWith("-") && !l.endsWith("-");
+  const last = labels.at(-1)!;
+  return (
+    labels.length >= 2 &&
+    labels.every(label) &&
+    last.length >= 2 &&
+    /^[a-z]/i.test(last) &&
+    !/^\d+$/.test(last)
+  );
+}
+
+/**
+ * The call link a draft carries: none, a verified https:// link, or `undefined` where it cannot be taken. A link typed
+ * without its scheme takes https:// only where it starts with a host (`meet.example.com/room`); a bare word never does.
+ */
 export function draftCallLink(value: EventDraft["callLink"]): string | null | undefined {
   const entered = value?.trim();
   if (!entered) return null;
-  return verifiedCallLink(entered) ?? undefined;
+  if (/^[a-z][a-z\d+.-]*:/i.test(entered)) return verifiedCallLink(entered) ?? undefined;
+  return startsWithHost(entered) ? (verifiedCallLink(`https://${entered}`) ?? undefined) : undefined;
 }
 
 const hour = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;

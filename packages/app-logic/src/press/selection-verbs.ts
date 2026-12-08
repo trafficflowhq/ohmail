@@ -116,7 +116,12 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
       if (stood === 0) return;
     }
     if (await cx.markSeen(ids, false, undefined, ids[0])) {
-      // The conversation's newest member names the slot: the date its row wears.
+      // A spent pin places the row at the top of Earlier (2026-12-07).
+      if (rows.some((m) => (m.triage?.state as string | undefined) === "resurfaced")) {
+        cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDoneTop"), inverses);
+        return;
+      }
+      // A booked row never came back: its newest member names the slot, the date its row wears.
       const newest = rows.reduce<string | null>(
         (best, r) => (r.date && (!best || r.date > best) ? r.date : best),
         null,

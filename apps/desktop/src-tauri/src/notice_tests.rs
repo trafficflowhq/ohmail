@@ -7,6 +7,7 @@ use serde_json::json;
 /// Every notice the window can hand over, one of each shape.
 fn every_notice() -> Vec<serde_json::Value> {
     let mut all = vec![
+        json!({ "kind": "cal_invitation" }),
         json!({ "kind": "ohbox", "count": 1 }),
         json!({ "kind": "ohbox", "count": 12 }),
         json!({ "kind": "screener", "count": 1 }),

@@ -59,7 +59,7 @@ export function CalendarRail({
     <>
       {switcher}
       {newEvent ? (
-        <div className="oh-calrail-new">
+        <div className="oh-calrail-new" data-new-event="">
           <Button kind="two" icon="plus" keyHint={newEvent.keyHint} onPress={newEvent.onPress}>
             {newEvent.label}
           </Button>

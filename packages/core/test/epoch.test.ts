@@ -218,6 +218,16 @@ const CENSUS: ReadonlyArray<readonly [string, string, Kind]> = [
      epoch did not survive the read names a different message. Nothing is COMPARED here — the one
      comparison this fact has is `sync.ts#sameStop`, and that one goes through `epoch.ts`. */
   ["packages/core/src/adapters/drizzle-repo.ts", "r.budgetStopUidvalidity == null", "presence"],
+  /* GENERATIONS THAT ARE NO FOLDER'S. A calendar sign-in's generation names the sealed credential
+     it was read from (`generationOf`: the key version and the sealed text), so a turn can tell that
+     another sealed a newer one; a staff member's enrollment generation names the bootstrap
+     authority that may enroll them. Neither is a UIDVALIDITY, and neither reaches `epoch.ts`. */
+  ["packages/organizer/src/calendar/sign-in.ts", "cached.generation === generation", "not-an-epoch"],
+  ["packages/organizer/src/calendar/sign-in.ts", "generation === generationOf(original)", "not-an-epoch"],
+  ["packages/organizer/src/calendar/sign-in.ts", "generationOf(current) !== generation", "not-an-epoch"],
+  ["packages/organizer/src/calendar/sign-in.ts", "generationOf(row) !== generation", "not-an-epoch"],
+  ["packages/organizer/src/calendar/sign-in.ts", "held?.generation === generation", "not-an-epoch"],
+  ["packages/api/src/routes/admin-staff.ts", "user.enrollmentGeneration === authority.generation", "not-an-epoch"],
 ];
 
 function comparisonsUnder(root: string): string[] {

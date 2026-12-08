@@ -18,6 +18,16 @@
 export * from "./durable.js";
 
 /**
+ * THE BOOKED-RESURFACE POLL — the shared drain policy's rule for arming a spaced-out poll at a
+ * letter's booked time, so a surface with no wake stream shows the flip within a short step of it.
+ * The phone's cadence reads it here; the desktop's mirror from `@trafficflow/core/drain-policy`.
+ */
+export {
+  bookedResurfaceTimes, createResurfaceWatch, RESURFACE_FAST_POLLS_PER_HOUR, RESURFACE_WATCH_MS, resurfaceWatchDelay,
+  type ResurfaceWatch,
+} from "@trafficflow/core/drain-policy";
+
+/**
  * ONE READING OF A MUTATION RESULT, for every completion sentence on every surface. Exported from
  * the barrel rather than as a leaf because both surfaces already compile it, and a reducer a
  * surface cannot import is a reducer a surface writes again.
@@ -130,7 +140,7 @@ export {
 } from "@trafficflow/core/ics";
 
 /** The Outlook Web App invitation stub, read from body text: both readers, the phone and the web, ask core. */
-export { owaInvitationStub, type OwaInvitationStub } from "@trafficflow/core/ics";
+export { owaInvitationStub, owaStubDrawn, type OwaInvitationStub } from "@trafficflow/core/ics";
 
 /**
  * WHICH OF A SENDER'S MAIL A SCREENING PRESS MAY MOVE ITSELF — re-exported from core so the two
@@ -525,6 +535,7 @@ export {
   ohboxRows,
   ohboxUnreadIds,
   ownFaceOfRow,
+  rowDoneIds,
   rowOpenTarget,
   triageSubjectIds,
   type OhboxRow,
@@ -1024,6 +1035,7 @@ export {
   quotedHistoryReadingOfHtml,
   quotedHistoryVerdictOfHtml,
   type QuotedAt,
+  type QuotedHint,
   type QuotedDomNode,
   type QuotedNodeRange,
   type QuotedTextRange,

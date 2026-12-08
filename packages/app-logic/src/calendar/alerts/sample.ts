@@ -109,6 +109,14 @@ export function calendarLookOf(input: CalendarLookInput): CalendarLook {
         allDay: r.start.kind === "date",
       };
     },
+    invitationEndMs(id) {
+      const r = events.get(id);
+      if (r === undefined) return undefined;
+      const written = r.repeat === null && !r.thisAndFuture && r.end ? eventTimeOf(r.end) : null;
+      const end = written === null ? Date.parse(r.endsAt ?? "") : startMsOf(written, input.zone, input.zones);
+      const start = startOf(r, input.zone, input.zones);
+      return end !== null && start !== null && Number.isFinite(end) && end >= start ? end : null;
+    },
     found(id) {
       const s = proposed.get(id);
       const start = s === undefined ? null : eventTimeOf(s.proposed.start);

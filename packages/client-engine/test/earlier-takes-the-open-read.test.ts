@@ -354,18 +354,19 @@ describe("the default branch: no stamp, the same array; the cost is the lifted r
 
 /**
  * A ROW THAT ENTERS A PILE OR A PIN HAS BEEN HANDLED BY ANOTHER ACT, AND THAT ACT PLACES IT (hand-back
- * 1, H1): the open read is cleared by the transition, so Done and un-park file at arrival. And a press
+ * 1, H1): the open read is cleared by the transition, so un-park files at arrival, and Done on the pin
+ * places the row anew, at the top of Earlier by the moment it was done (2026-12-07). And an open read
  * never stamps a member that is parked or pinned at the moment of the read (LOW 6).
  */
 describe("H1 a park or a pin ends the open read", () => {
-  it("open-read, Resurface, Done: the row files at its arrival index", async () => {
+  it("open-read, Resurface, Done: the pin ends the open read, and Done places the row at the top", async () => {
     const { engine } = await liftedFri();
     await engine.mutate({ kind: "triage_set", messageId: "fri", state: "resurfaced" as never });
     expect(ids(box(engine).resurfaced)).toContain("fri");
     expect(openReadOf(engine.read().get<EngineMessage>("message", "fri")!) ?? null, "the pin cleared the open read").toBeNull();
     await engine.mutate({ kind: "mark_seen", messageIds: ["fri"], unread: false });
-    // MUTATION WATCHED: drop the overlay's clear on a non-none state and fri is first again.
-    expect(ids(box(engine).previouslySeen)).toEqual([...ARRIVAL, "fri"]);
+    // The old place is gone; the new one is the moment Done was pressed (2026-12-07).
+    expect(ids(box(engine).previouslySeen)).toEqual(["fri", ...ARRIVAL]);
   });
 
   it("open-read, Reply later, then none: the row files at its arrival index", async () => {

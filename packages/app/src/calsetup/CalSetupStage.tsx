@@ -4,7 +4,7 @@
  * never hold anything a person typed. Our server's list of ways is read once a mount; a way it does not list, or one
  * this build has no step for, is never drawn and no address reaches its step.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, EndDot, Page, Sentence } from "@ohmail/ui/base";
 import {
   offeredWays,
@@ -12,6 +12,7 @@ import {
   isCalendarOAuthProvider,
   stepOf,
   waysSaid,
+  writableOf,
   type CalendarWay,
 } from "@ohmail/app-logic/calendar/setup";
 import { useFrame } from "../frame/commands.js";
@@ -21,7 +22,7 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { CalendarsStep, DefaultStep, useKeepGoing, WaitStep } from "./AfterSteps.js";
 import { useCalendarMirror } from "./mirror.js";
-import { SignInStep } from "./SignInStep.js";
+import { SignInStep, type KeptSignIn } from "./SignInStep.js";
 import { useSetupPort } from "./use-setup-port.js";
 import { WayStep } from "./WayStep.js";
 
@@ -47,6 +48,8 @@ export function CalSetupStage({ route }: PaneProps) {
   const port = useSetupPort();
   const mirror = useCalendarMirror();
   const said = useWays(port);
+  // The server and user name of the last sign-in taken, so a Try again asks only for the password. Never stored.
+  const kept = useRef<KeptSignIn | null>(null);
   const words = route.stage?.words ?? {};
   const fromSettings = words.from === "settings";
   const offered = port === NONE || said === null ? (port === NONE ? [] : null) : offeredWays(said, port);
@@ -100,6 +103,7 @@ export function CalSetupStage({ route }: PaneProps) {
         back={back({ step: "way" })}
         trail={t(`way.${at.way}`)}
         taken={(connection) => go({ step: "calendars", way: at.way, connection })}
+        kept={kept}
       />
     );
   }
@@ -115,6 +119,9 @@ export function CalSetupStage({ route }: PaneProps) {
     );
   }
   const step = { connection: at.connection, ...(at.way ? { way: at.way } : {}) };
+  // A default calendar is asked only where a new event could go: a read-only account goes straight to the wait.
+  const asksDefault =
+    port.saveSettings !== "none" && writableOf(mirror.calendars, mirror.connections).length > 0;
   const done = () => commands.go({ place: home });
   if (at.step === "calendars") {
     return (
@@ -137,11 +144,11 @@ export function CalSetupStage({ route }: PaneProps) {
               : { step: "way" },
           )
         }
-        next={() => go({ ...step, step: port.saveSettings === "none" ? "wait" : "default" })}
+        next={() => go({ ...step, step: asksDefault ? "default" : "wait" })}
       />
     );
   }
-  if (at.step === "default" && port.saveSettings !== "none") {
+  if (at.step === "default" && asksDefault) {
     return (
       <DefaultStep
         mirror={mirror}

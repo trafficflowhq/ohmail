@@ -3,7 +3,7 @@
  * shape, the short sign-in for one call, the body as one object, and the few values both write the
  * same way. A refusal carries a word and a number, never the answer's text.
  */
-import { isValidWall, MS_PER_SECOND, wallSeconds } from "@ohmail/cal-core";
+import { isValidWall, MS_PER_SECOND, wallSeconds, type Component } from "@ohmail/cal-core";
 import { MAX_URL_CHARS } from "./limits.js";
 import type { Connection, LeftReason } from "./port.js";
 import type { ProviderRefusal } from "./refusals.js";
@@ -39,14 +39,14 @@ export function pathSegment(id: string): string | null {
 /** A provider's own ceiling for an id is 1,024 characters at Google and far less at Microsoft; a longer one is no id of theirs. */
 export const MAX_PROVIDER_ID_CHARS = 1024;
 
-export type Left = { readonly id: string; readonly reason: LeftReason };
+export type Left = { readonly id: string; readonly reason: LeftReason; readonly series?: string | null };
 /**
  * A record that is left out, named by its id whole: a reading of the whole calendar spares the
  * stored object of that id, so a part of the id would name nothing (Microsoft's ids share their
  * first hundred characters across a mailbox). Only what is past the ceiling and so no id at all is
  * cut to it, so that a megabyte is never handed on.
  */
-export const leftOut = (id: string, reason: LeftReason): Left => ({ id: id.slice(0, MAX_PROVIDER_ID_CHARS), reason });
+export const leftOut = (id: string, reason: LeftReason, series?: string | null): Left => ({ id: id.slice(0, MAX_PROVIDER_ID_CHARS), reason, ...(series !== undefined && { series }) });
 
 export type Json = Record<string, unknown>;
 export const isRecord = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -96,4 +96,21 @@ export function addressOf(v: unknown): string | undefined {
 export function callLinkOf(v: unknown): string | undefined {
   const link = filled(v);
   return link !== undefined && link.length <= MAX_URL_CHARS && /^https:\/\/[^\s\u0000-\u001f\u007f]+$/.test(link) ? link : undefined;
+}
+
+/** The longest a provider lets a reminder ring ahead: four weeks, Google's and Outlook's ceiling alike. */
+export const MAX_REMINDER_MINUTES = 40_320;
+
+/**
+ * A reminder a provider keeps as a number of minutes before the start, as the calendar's own
+ * reminder: shown, or for `mail` sent. `null` for a number no provider writes.
+ */
+export function reminderOf(minutes: unknown, mail = false): Component | null {
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_REMINDER_MINUTES) return null;
+  const line = (name: string, value: string) => ({ name, params: [], value });
+  return {
+    name: "VALARM",
+    properties: [line("ACTION", mail ? "EMAIL" : "DISPLAY"), line("DESCRIPTION", "Reminder"), line("TRIGGER", minutes === 0 ? "PT0S" : `-PT${minutes}M`)],
+    components: [],
+  };
 }

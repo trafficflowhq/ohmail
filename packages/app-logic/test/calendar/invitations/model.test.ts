@@ -80,6 +80,22 @@ describe("the invitations' groups", () => {
     expect(titles([...g.toAnswer, ...g.changed, ...g.answered])).toEqual(["shown"]);
   });
 
+  it("asks no answer for an event the account organized from another of its addresses", () => {
+    const g = groupsOf([
+      // The server knows the address as the account's own (another mailbox, an iCloud alias): it says so on the record.
+      invitation("from my other mailbox", "20261118", {
+        organizer: { address: "studio@atelier.test", name: null },
+        ownOrganizer: true,
+      }),
+      invitation("from someone else", "20261118", {
+        organizer: { address: "studio@atelier.test", name: null },
+      }),
+    ]);
+    expect(titles(g.toAnswer)).toEqual(["from someone else"]);
+    expect(titles([...g.changed, ...g.answered])).toEqual([]);
+    expect(g.waiting).toBe(1);
+  });
+
   it("omits invitations and their count when a calendar shares only busy times", () => {
     const records = [
       invitation("waiting", "20261118"),

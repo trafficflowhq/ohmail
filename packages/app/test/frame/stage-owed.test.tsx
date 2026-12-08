@@ -6,16 +6,22 @@
  * owed, and a stage the host does not hand is stood by nothing.
  */
 import type { ReactNode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { calendar } from "../../src/calendar/entry.js";
+import { StageNoticeOffer } from "../../src/frame/FeatureNotices.js";
 import { Frame } from "../../src/frame/Frame.js";
 import type { FramePlaces, FrameStages, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import { useSignal, useStageOwed } from "../../src/frame/index.js";
 import { createFeed } from "../../src/host/index.js";
+import { MailboxProfileOffer } from "../../src/profile-import/ground.js";
 import { TextProvider } from "../../src/text/index.js";
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
+import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
+import calsettingsEn from "../../messages/calsettings.en.json" with { type: "json" };
+import eventEn from "../../messages/event.en.json" with { type: "json" };
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 
 function List({ route }: PaneProps) {
@@ -159,3 +165,78 @@ describe("a stage that is owed", () => {
     expect(behind()).toBeNull();
   });
 });
+
+it.each(["desktop", "phone"] as const)(
+  "dismisses the contact review with one press after returning from Calendar in the %s layout",
+  (room) => {
+    const address = fakeAddress("#/cal/week");
+    function Ohbox(props: PaneProps) {
+      return (
+        <>
+          <MailboxProfileOffer />
+          <List {...props} />
+        </>
+      );
+    }
+    function Review() {
+      return (
+        <>
+          <h1>Review contacts</h1>
+          <button type="button" onClick={() => first.set(false)}>
+            Not now
+          </button>
+        </>
+      );
+    }
+    function Above({ children }: { readonly children: ReactNode }) {
+      return (
+        <StageNoticeOffer.Provider value={<button type="button">Not now</button>}>
+          <Owes>{children}</Owes>
+        </StageNoticeOffer.Provider>
+      );
+    }
+    const { host } = fakeHost({
+      engine: NO_ENGINE,
+      service: "self",
+      scope: "acct-1",
+      window: fakeWindow(room),
+      address,
+      places: { ...PLACES, ohbox: { ...columns("ohbox"), panes: { kind: "columns", List: Ohbox, Reading } } },
+      calendar: {
+        ...calendar,
+        places: {
+          ...calendar.places,
+          week: {
+            id: "week",
+            body: "calendar",
+            rail: null,
+            panes: { kind: "wide", Wide: () => <h1>Calendar</h1> },
+          },
+        },
+      },
+      products: "both",
+      stages: { firstRun: { id: "firstRun", Body: Review } },
+      above: Above,
+    });
+    render(
+      <TextProvider
+        locale="en"
+        messages={{ ...FRAME_WORDS.en, ...calendarEn, ...calsettingsEn, ...eventEn }}
+        timeZone="Europe/Zurich"
+      >
+        <Frame host={host} />
+      </TextProvider>,
+    );
+    expect(screen.getByRole("heading", { name: "Calendar" })).toBeTruthy();
+    act(() => address.visit("#/ohbox"));
+    act(() => first.set(true));
+    const review = within(screen.getByRole("dialog", { name: frameEn.frame.landmark.stage }));
+    expect(review.getByRole("heading", { name: "Review contacts" })).toBeTruthy();
+
+    fireEvent.click(review.getByRole("button", { name: "Not now" }));
+
+    expect(stage()).toBeNull();
+    expect(behind()).toBeNull();
+    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
+  },
+);

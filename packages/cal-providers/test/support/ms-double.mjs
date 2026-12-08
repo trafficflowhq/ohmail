@@ -445,7 +445,7 @@ function handler(box, token, hosts, log) {
     if (req.method === "GET" && rest === "/calendars") {
       if (unsupported([], "calendars")) return;
       const owner = { name: box.seed.user.name, address: box.seed.user.address };
-      return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/calendars`, value: box.calendars.map((c) => ({ ...c, changeKey: "double", owner, allowedOnlineMeetingProviders: ["teamsForBusiness"], defaultOnlineMeetingProvider: "teamsForBusiness", isTallyingResponses: c.isDefaultCalendar, isRemovable: !c.isDefaultCalendar, hexColor: "" })) }), "calendars");
+      return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/calendars`, value: box.calendars.map((c) => ({ ...c, changeKey: "double", owner: c.owner ?? owner, allowedOnlineMeetingProviders: ["teamsForBusiness"], defaultOnlineMeetingProvider: "teamsForBusiness", isTallyingResponses: c.isDefaultCalendar, isRemovable: !c.isDefaultCalendar, hexColor: "" })) }), "calendars");
     }
 
     // GET …/calendarView/delta

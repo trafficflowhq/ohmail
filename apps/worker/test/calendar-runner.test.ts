@@ -88,6 +88,24 @@ describe("the calendar's runner", () => {
     }
   });
 
+  it("a ring whose wake commits after the read looks once more a moment later, and turns the connection without waiting for the floor", async () => {
+    const reads: number[] = [];
+    const turned: string[] = [];
+    const t0 = Date.now();
+    const r = start({
+      settleMs: 20,
+      // The press rang; its wake commits only after the first read has looked.
+      roster: async () => { reads.push(Date.now() - t0); return reads.length === 1 ? [] : [due("woken")]; },
+      turn: async (c) => { turned.push(c.id); return synced(false); },
+    });
+    r.ring();
+    await vi.waitFor(() => expect(turned).toEqual(["woken"]), { timeout: 1_000 });
+    expect(reads.length).toBe(2);
+    // Then the ring is answered: no third look until another ring or the floor.
+    await new Promise((res) => setTimeout(res, 100));
+    expect(reads.length).toBe(2);
+  });
+
   it("queues a connection once, and a turn with more to read goes behind the others", async () => {
     const turns: string[] = [];
     let aMore = true;

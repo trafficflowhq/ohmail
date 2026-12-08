@@ -92,6 +92,7 @@ export interface SearchLiveOwn {
   /** The host hands a Junk window: the empty answer may point to it. */
   readonly junkWire: boolean;
   readonly readMailboxTotal?: SearchListInput["readMailboxTotal"];
+  readonly resumeId?: SearchListInput["resumeId"];
 }
 
 /** What the seat stands beside the list: the model and the facts its words are said from. */
@@ -181,6 +182,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     onRefine,
     linkWords: args.route.words,
     openId,
+    resumeId: own.resumeId,
     openResult: openShown,
     holds: own.holds,
     walkPreview: args.plan.columns === 2,

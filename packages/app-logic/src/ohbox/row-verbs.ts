@@ -1,6 +1,6 @@
 /** A row's own verbs and words, and what the list hands the reading column for the open letter. */
 import type { EngineMessage } from "@ohmail/wire";
-import { isOwnSent, presentsUnread } from "@ohmail/client-engine";
+import { isOwnSent, presentsUnread, rowDoneIds } from "@ohmail/client-engine";
 import type { OhboxRow as OhboxRowGroup, ThreadMark } from "@ohmail/client-engine";
 import type { ListVisit } from "../reading/list-meeting.js";
 import type { MessageAction } from "../press/actions.js";
@@ -72,12 +72,10 @@ export function ohboxRowVerbs(
    * Sent copy never waits, and a read letter is never in the set.
    */
   const doneRow = (g: OhboxRowGroup): void => {
-    const pinned = g.resurfaced?.pinned ?? [];
+    // The one answer every device gives (`rowDoneIds`): the pins, never a letter waiting beside them.
+    const pinned = rowDoneIds(g);
     if (pinned.length > 0) {
-      bulk.run(
-        "done",
-        pinned.map((m) => m.id),
-      );
+      bulk.run("done", pinned);
       return;
     }
     if (selected !== null && g.members.some((m) => m.id === selected.id)) {

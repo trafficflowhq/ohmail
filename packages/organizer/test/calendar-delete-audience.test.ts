@@ -1,9 +1,12 @@
+import {
+  BENCH_CALDAV_PLACE,
+  BENCH_PROVEN_REPEATS,
+} from "../../cal-providers/test/support/bench-proven-repeats.js";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { accounts, calCalendars, calConnections, calEvents, calWrites, type Tx } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { eventOf, instant, intlZones, newEventComponent } from "@ohmail/cal-core";
-import { BENCH_CALDAV_PLACE } from "@ohmail/cal-providers";
 import type { CalendarRemoveScope } from "@ohmail/wire";
 import { writeCallOf, type StoredEvent } from "../src/calendar/write-request.js";
 import { calendarPool, passDb } from "../src/calendar/connection.js";
@@ -76,6 +79,7 @@ function remove(
 ) {
   return writeCallOf({
     place,
+    proven: BENCH_PROVEN_REPEATS,
     organizer,
     owners: new Set([organizer]),
     access: "owner",

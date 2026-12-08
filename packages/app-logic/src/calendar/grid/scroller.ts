@@ -100,6 +100,9 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   }, [room, spanHours, fitBehindDock, fixedHourHeight]);
 
   const placedFor = useRef<{ key: string; hourPx: number } | null>(null);
+  /* The minute at the top, as last placed or scrolled to. A shorter grid's offset is clamped by the browser before
+     anything here reads it, so a new hour height is placed from this minute, never from the live offset. */
+  const topMinute = useRef<number | null>(null);
   const heldTop = useRef<number | undefined>(undefined);
   const key = `${input.spanKey} ${hours.from} ${input.openId ?? ""}`;
   const openTop = input.openTop;
@@ -115,7 +118,8 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     if (rememberedTop === undefined && placed?.key === key) {
       // Fitting a different row height keeps the time at the top of the same span.
       if (placed.hourPx !== hourPx) {
-        el.scrollTop = (el.scrollTop * hourPx) / placed.hourPx;
+        const minute = topMinute.current ?? (el.scrollTop / placed.hourPx) * 60;
+        el.scrollTop = (minute * hourPx) / 60;
         placedFor.current = { key, hourPx };
       }
       return;
@@ -132,6 +136,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       revealOpen: input.revealOpen,
       rememberedTop,
     });
+    topMinute.current = (el.scrollTop / hourPx) * 60;
   });
 
   useLayoutEffect(() => {
@@ -145,6 +150,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const el = e.currentTarget;
+    topMinute.current = (el.scrollTop / hourPx) * 60;
     setInView({ from: (el.scrollTop / hourPx) * 60, to: ((el.scrollTop + gridRoom(el).view) / hourPx) * 60 });
   };
   const show = (top: number, side: "above" | "below"): void => {

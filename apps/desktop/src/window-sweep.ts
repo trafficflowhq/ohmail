@@ -26,6 +26,7 @@ import { SCREENER_INTENTS_PREFIX } from "@ohmail/app-logic/screener/screener-int
 import { SEND_LOCKS_PREFIX } from "@ohmail/app-logic/writing/send-lock";
 import { namesOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { ACCESS_VERDICT_PREFIX } from "@ohmail/app-logic/doors/wall-lift";
+import { forgetInvitationReceipts, isInvitationReceiptKey } from "./invitation-receipts.js";
 import { windowSentFoldersKey } from "./window-outbox-store.js";
 
 /**
@@ -86,7 +87,7 @@ export function rememberedCloudDisclosureOwner(): string | null {
  * and a reply buffer the mailbox typed, `<p><scope>:<lane>`.
  */
 function scopedTo(key: string, scope: string): boolean {
-  return WINDOW_SCOPED_PREFIXES.some((p) => {
+  return isInvitationReceiptKey(key, scope) || WINDOW_SCOPED_PREFIXES.some((p) => {
     const at = `${p}${scope}`;
     return key === at || (key.startsWith(`${at}.`) && !key.slice(at.length + 1).includes("."));
   }) || [OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX].some((p) => key.startsWith(`${p}${scope}:`));
@@ -133,6 +134,9 @@ function sweepScopes(
   const keys = dropLocalStorageKeysWhere((k) =>
     k === exactKey || (owed.length > 0 && (k === LEGACY_COMPOSE_DRAFT_KEY || k.startsWith(REPLY_DRAFT_PREFIX) || k.startsWith(REPLY_META_PREFIX)))
     || owed.some((s) => scopedTo(k, s) || k === windowSentFoldersKey(s) || alsoGone(k, s)));
+  for (const scope of owed) {
+    forgetInvitationReceipts(scope, !keys.enumerated || keys.survivors.some((key) => isInvitationReceiptKey(key, scope)));
+  }
   const sweeps = [keys, ...owed.flatMap((s) => [clearBootCaches(s), forgetNewNoticeChoices(s)])];
   // The tab's notes naming the mailbox, an erasure's alone; one left over keeps the marker below for a retry.
   if (notes) sweeps.push(dropLocalStorageKeysWhere((k) => owed.some((s) => namesOwner(k, s, true)), "sessionStorage"));

@@ -13,7 +13,6 @@
     "answerPending": "The answer is still being sent",
     "answerUnverified": "We couldn't confirm whether your reply was sent. Check Sent before answering again.",
     "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",
-    "calendarRequired": "Connect a writable calendar before answering this invitation.",
     "detailsUnavailable": "The event details needed to save this invitation are unavailable. Ask the organizer for an updated invitation.",
     "calendarRefused": "Your reply was sent. The event could not be added to your calendar. {reason}",
     "calendarUpdateRefused": "Your reply was sent. The change could not be saved to your calendar. {reason}",

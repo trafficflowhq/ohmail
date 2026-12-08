@@ -6,7 +6,9 @@
  */
 import {
   DEFAULT_LIMITS,
+  civilFromDays,
   dayNumber,
+  daysFromCivil,
   eventOf,
   expandSeries,
   instant,
@@ -253,22 +255,15 @@ export function untilSkipped(series: StoredSeries, zones: ZoneSource): boolean {
   if (near === null) return false;
   const named = { ...series, rule: { ...rule, until: null, count: null } };
   for (const shift of [-1, 0, 1]) {
-    const d = new Date(Date.UTC(near.year, near.month - 1, near.day + shift));
-    const clock = wall(
-      d.getUTCFullYear(),
-      d.getUTCMonth() + 1,
-      d.getUTCDate(),
-      first.wall.hour,
-      first.wall.minute,
-      first.wall.second,
-    );
+    const d = civilFromDays(daysFromCivil(near.year, near.month, near.day) + shift);
+    const clock = wall(d.year, d.month, d.day, first.wall.hour, first.wall.minute, first.wall.second);
     const core = momentOrUtc(zoned(clock, first.tzid), zones);
     const at = Number.isFinite(core) ? wallIn(core, first.tzid, zones) : null;
     // That night's clock time is on the clock: nothing is skipped there.
     if (at === null || sameWall(at, clock)) continue;
     const after = zones.offsetAt(first.tzid, core);
     if (after === null) continue;
-    const local = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute, clock.second);
+    const local = wallSeconds(clock) * 1000;
     const [lo, hi] = [Math.min(local - after, core), Math.max(local - after, core)];
     if (u >= lo && u < hi && isDayOf(named, [], String(core), zones) === true) return true;
   }

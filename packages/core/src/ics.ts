@@ -288,6 +288,25 @@ export function owaInvitationStub(text: string): OwaInvitationStub | null {
   return { optionsHref: linkable ? `https://${options.host}/owa/?path=/options/popandimap` : null };
 }
 
+/** How much of a drawn markup part is searched for the stub's two links. */
+const OWA_STUB_HTML_HEAD_CHARS = 16384;
+
+/**
+ * Does the markup part a letter is drawn from carry the same stub as its text part: a calendar item
+ * link and the options page link on the item's own host? A letter whose text part is a stub and whose
+ * drawn part is something else gets no stub note. The links are read from the markup's own text, an
+ * ampersand written as `&amp;` read as one. Pure; never throws.
+ */
+export function owaStubDrawn(text: string, html: string): boolean {
+  const stub = owaStubLinks(text);
+  if (stub === null) return false;
+  const head = html.slice(0, OWA_STUB_HTML_HEAD_CHARS).replace(/&amp;/gi, "&");
+  const urls = [...head.matchAll(OWA_URL_TOKEN)].map((m) => owaUrl(m[0].replace(OWA_URL_TRAILING, ""), m.index ?? 0));
+  const onHost = (u: OwaUrl | null): u is OwaUrl => u !== null && u.scheme === stub.item.scheme && u.host === stub.item.host && isOwaPath(u);
+  return urls.some((u) => onHost(u) && owaPathParam(u) === "/calendar/item" && u.params.get("itemid") === stub.item.params.get("itemid")) &&
+    urls.some((u) => onHost(u) && owaPathParam(u) === "/options/popandimap");
+}
+
 /** How much of the body text is searched for a calendar item link outside the stub's own shape. */
 const OWA_ITEM_HEAD_CHARS = 8192;
 /** Exchange's item ids are a few hundred characters; a longer one is no id of theirs. */

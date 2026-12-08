@@ -24,10 +24,11 @@ import { barVerb, cursorRow, menuItem, ohboxRows } from "./ohbox/_finders.js";
  *     transaction; a `via` would make the release a glance, which the engine drops for pins.
  *
  * And the choreography the release buys is asserted on the same mount: the pin is spent
- * first-frame (the control disappears with it), and after the slide the row files back at its
- * ARRIVAL slot in "Earlier" — a resurfaced row is never held open, so Done is no open read and
- * places nothing (owner 2026-09-18, narrowed 2026-10-07). The row pinned is NOT the newest of
- * Earlier, so the top and the arrival slot are different answers.
+ * first-frame (the control disappears with it), and after the slide the row stands FIRST under
+ * "Earlier" (2026-12-07): the letter came back and was dealt with just now, so Earlier places it
+ * by that moment, not by the day it arrived. The toast says so, and its Undo puts the letter back
+ * under Resurfaced. The row pinned is NOT the newest of Earlier, so the top and the arrival slot
+ * are different answers.
  */
 
 // See `sync-liveness-shell.test.ts` for why React is published as a global.
@@ -140,6 +141,12 @@ const doneBeside = (rowEl: Element | null | undefined): HTMLButtonElement | null
 const doneBesideRowOf = (id: string): HTMLButtonElement | null =>
   doneBeside(host!.querySelector(`:is(.row, [role=option])[data-id="${id}"]`));
 
+/** What the toasts say, and the one that says `needle` — the report region, never the page. */
+const toastTexts = (): string[] =>
+  [...document.querySelectorAll('[role="status"]')].map((n) => (n.textContent ?? "").trim()).filter(Boolean);
+const toastSaying = (needle: string): HTMLElement | null =>
+  [...document.querySelectorAll<HTMLElement>('[role="status"]')].find((n) => (n.textContent ?? "").includes(needle)) ?? null;
+
 /** The ids rendered in a labelled listbox, top to bottom. */
 function idsInGroup(label: string): string[] {
   const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
@@ -224,7 +231,7 @@ describe("Done on a PINNED message — the deliberate release, nothing else", ()
     expect(kinds("triage_set"), "a triage_set rode along with the release").toHaveLength(0);
   });
 
-  it("the pin is spent first-frame, and the row files back at its ARRIVAL slot in Earlier", async () => {
+  it("the pin is spent first-frame, and the row stands FIRST under Earlier", async () => {
     await mountShell();
     const before = await cursorOnOlderEarlierRow();
     const id = await pinSelected();
@@ -235,13 +242,31 @@ describe("Done on a PINNED message — the deliberate release, nothing else", ()
     // its slot for the slide — see `MessageRow.actions` — but offers nothing).
     expect(doneBesideRowOf(id), "a spent pin still offers Done").toBeNull();
 
-    // The slide (SETTLE_MS = 280) re-files the row under "Earlier" at its arrival slot: the
-    // release stamps `lastReadAt`, which is state and sorts nothing, and writes no open read.
+    // The slide (SETTLE_MS = 280) re-files the row under "Earlier", at its top: the release
+    // places the letter by the moment it was done (`openReadAt`), not by its arrival.
     await act(async () => { vi.advanceTimersByTime(400); });
     expect(idsInGroup("Resurfaced")).toEqual([]);
     const earlier = idsInGroup("Earlier");
-    expect(earlier.indexOf(id), "Done placed the row somewhere other than its arrival").toBe(1);
-    expect(earlier).toEqual(before);
+    expect(earlier.indexOf(id), "Done filed the row at its arrival, not at the top of Earlier").toBe(0);
+    expect(earlier).toEqual([id, ...before.filter((x) => x !== id)]);
+  });
+
+  it("the toast says it is at the top of Earlier, and its Undo puts it back under Resurfaced", async () => {
+    await mountShell();
+    await cursorOnOlderEarlierRow();
+    const id = await pinSelected();
+    await click(doneBesideRowOf(id));
+    await act(async () => { vi.advanceTimersByTime(400); });
+
+    const report = toastSaying("Done — at the top of Earlier");
+    expect(report, `the toast said: ${toastTexts().join(" | ")}`).toBeTruthy();
+    const undo = [...report!.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim().startsWith("Undo"));
+    expect(undo, "the toast offers no Undo").toBeTruthy();
+    await click(undo);
+    for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); });
+    await act(async () => { vi.advanceTimersByTime(400); });
+    expect(idsInGroup("Resurfaced"), "Undo did not put the letter back under Resurfaced").toEqual([id]);
+    expect(idsInGroup("Earlier")).not.toContain(id);
   });
 });
 
@@ -273,7 +298,7 @@ describe("Done on the Resurfaced ROW — the batched release, at the adapter", (
     expect(kinds("move"), "the release was parsed as a move").toHaveLength(0);
   });
 
-  it("spends the pin first-frame and files the row at its arrival slot, as the bar's Done does", async () => {
+  it("spends the pin first-frame and files the row FIRST under Earlier, as the bar's Done does", async () => {
     await mountShell();
     const before = await cursorOnOlderEarlierRow();
     const id = await pinSelected();
@@ -282,8 +307,9 @@ describe("Done on the Resurfaced ROW — the batched release, at the adapter", (
 
     await act(async () => { vi.advanceTimersByTime(400); });
     expect(idsInGroup("Resurfaced")).toEqual([]);
-    expect(idsInGroup("Earlier").indexOf(id)).toBe(1);
-    expect(idsInGroup("Earlier")).toEqual(before);
+    expect(idsInGroup("Earlier").indexOf(id)).toBe(0);
+    expect(idsInGroup("Earlier")).toEqual([id, ...before.filter((x) => x !== id)]);
+    expect(toastSaying("Done — at the top of Earlier"), `the toast said: ${toastTexts().join(" | ")}`).toBeTruthy();
   });
 });
 

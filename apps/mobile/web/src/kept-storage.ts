@@ -17,7 +17,8 @@
  * not the one native refused gives way to native's, and the word is said lost.
  */
 import type { WordDigest } from "../../src/shell/bridge-kinds";
-import { isKept, scopeNamedBy } from "../../src/shell/kept-families";
+import { CALENDAR_EVENT_DRAFT_PREFIX, isKept, scopeNamedBy } from "../../src/shell/kept-families";
+import { SCOPE_SHAPE } from "../../src/shell/scope";
 import { lost } from "./engine-package";
 
 /** What the keeper's door is to the page: post a word now, not awaited; the answer comes later. */
@@ -41,25 +42,32 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
   const set = proto.setItem;
   const remove = proto.removeItem;
   const clear = proto.clear;
-  const told = (p: Promise<boolean>): void => {
-    void p.catch(() => false).then((kept) => {
-      if (kept) return;
+  let calendarDraft: string | undefined;
+  const canKeep = (key: string): boolean =>
+    key.startsWith(CALENDAR_EVENT_DRAFT_PREFIX) ? key === calendarDraft : isKept(key);
+
+  // An empty native draft records a removal, so an older page copy can only be imported once.
+  const nativeValue = (key: string, value: string | null) => key === calendarDraft ? value ?? "" : value;
+  const keep = async (key: string, value: string | null): Promise<boolean> => {
+    const kept = await post(key, nativeValue(key, value)).catch(() => false);
+    if (!kept) {
       lost("keeper");
       refused();
-    });
+    }
+    return kept;
   };
 
   proto.setItem = function setItem(this: StorageLike, key: string, value: string) {
-    if (this === target && isKept(String(key))) told(post(String(key), String(value)));
+    if (this === target && canKeep(String(key))) void keep(String(key), String(value));
     return set.call(this, key, value);
   };
   proto.removeItem = function removeItem(this: StorageLike, key: string) {
-    if (this === target && isKept(String(key))) told(post(String(key), null));
+    if (this === target && canKeep(String(key))) void keep(String(key), null);
     return remove.call(this, key);
   };
   proto.clear = function clearAll(this: StorageLike) {
     if (this === target) {
-      for (const key of keysOf(this)) if (isKept(key)) told(post(key, null));
+      for (const key of keysOf(this)) if (canKeep(key)) void keep(key, null);
     }
     return clear.call(this);
   };
@@ -77,28 +85,39 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
      * the name go once it keeps it.
      */
     async adopt(words, refusedWords, scope) {
-      const judged = (key: string): boolean => isKept(key) && !namesAnotherScope(key, scope);
+      // The calendar-only app does not use the words keeper and calls adopt without a scope.
+      calendarDraft = scope !== undefined && SCOPE_SHAPE.test(scope) ? `${CALENDAR_EVENT_DRAFT_PREFIX}${scope}` : undefined;
+      const judged = (key: string): boolean => canKeep(key) && !namesAnotherScope(key, scope);
       const native = new Map(words.filter(([key]) => judged(key)));
       const names = new Map<string, WordDigest>();
       for (const pair of Array.isArray(refusedWords) ? refusedWords : []) {
         const [key, digest] = Array.isArray(pair) ? pair : [];
         if (typeof key === "string" && judged(key) && (typeof digest === "string" || digest === null)) names.set(key, digest);
       }
+      if (calendarDraft !== undefined && !native.has(calendarDraft) && !names.has(calendarDraft)) {
+        // This scope may have an unfinished event from before the native keeper held calendar drafts.
+        const legacy = target.getItem(calendarDraft);
+        if (legacy !== null) {
+          await keep(calendarDraft, legacy);
+          native.set(calendarDraft, legacy);
+        }
+      }
+      const absent = (key: string) => !native.has(key) || (key === calendarDraft && native.get(key) === "");
       const held = new Map<string, string | null>();
       for (const [key, digest] of names) {
         const here = target.getItem(key);
-        if (await isTheCopyRefused(here, digest)) held.set(key, here);
+        if (await isTheCopyRefused(nativeValue(key, here), digest)) held.set(key, here);
       }
       let replaced = 0;
       let removed = 0;
       for (const key of keysOf(target)) {
-        if (judged(key) && !native.has(key) && !held.has(key)) {
+        if (judged(key) && absent(key) && !held.has(key)) {
           remove.call(target, key);
           removed += 1;
         }
       }
       for (const [key, value] of native) {
-        if (!held.has(key) && target.getItem(key) !== value) {
+        if (!absent(key) && !held.has(key) && target.getItem(key) !== value) {
           try {
             set.call(target, key, value);
             replaced += 1;
@@ -114,10 +133,10 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
       }
       for (const key of names.keys()) {
         if (held.has(key)) {
-          told(post(key, held.get(key) ?? null));
+          void keep(key, held.get(key) ?? null);
         } else {
           lost("keeper");
-          told(post(key, native.get(key) ?? null));
+          void keep(key, native.get(key) ?? null);
         }
       }
       return { replaced, removed, offered: held.size };

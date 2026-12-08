@@ -67,3 +67,21 @@ it("without its event the same letter keeps the note", () => {
   expect(reader.element.textContent).toContain(en.body.invitationOwaLink);
   expect(reader.element.querySelector(".oh-invcard")).toBeNull();
 });
+
+it("keeps no note where the letter drawn is another than its text part's stub", () => {
+  const reader = mountInvitationLetter(letter(), { text: STUB, html: "<p>Lunch on Friday? The usual place at noon.</p>" });
+  unmount = reader.unmount;
+  expect(reader.element.textContent).not.toContain(en.body.invitationOwaLink);
+  expect(reader.element.querySelector("[data-read-body]")?.textContent).toContain("Lunch on Friday?");
+});
+
+it("keeps the note where the letter drawn carries the same Outlook Web App links", () => {
+  const html = [
+    "<p>Microsoft Outlook Web Access:<br>",
+    `<a href="${BASE}?itemid=AAMkADJh%2FTaHJ8AAV95f1jAAA%3D&amp;exvsurl=1&amp;path=/calendar/item">Open the item</a></p>`,
+    `<p>To receive meeting invitations as .iCalendar attachments, go to <a href="${BASE}?path=/options/popandimap">the options</a>.</p>`,
+  ].join("");
+  const reader = mountInvitationLetter(letter(), { text: STUB, html });
+  unmount = reader.unmount;
+  expect(reader.element.textContent).toContain(en.body.invitationOwaLink);
+});

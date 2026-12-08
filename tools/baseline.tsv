@@ -763,10 +763,7 @@ packages/cal-providers/src/google/sign-in.ts	prettier	1	cal-read
 packages/cal-providers/src/ics/reader.ts	prettier	1	cal-read
 packages/cal-providers/src/ics/validators.ts	prettier	1	cal-read
 packages/cal-providers/src/json-answers.ts	prettier	1	cal-read
-packages/cal-providers/src/microsoft/convert.ts	prettier	1	cal-read
 packages/cal-providers/src/microsoft/graph.ts	prettier	1	cal-read
-packages/cal-providers/src/microsoft/reader.ts	prettier	1	cal-read
-packages/cal-providers/src/port.ts	prettier	1	cal-read
 packages/cal-providers/src/providers.ts	prettier	1	cal-read
 packages/cal-providers/src/refusals.ts	prettier	1	cal-read
 packages/cal-providers/src/request/capped-body.ts	prettier	1	cal-read
@@ -786,8 +783,6 @@ packages/cal-providers/test/google-sign-in.test.ts	prettier	1	cal-read
 packages/cal-providers/test/google.live.ts	prettier	1	cal-read
 packages/cal-providers/test/ics.live.ts	prettier	1	cal-read
 packages/cal-providers/test/ics.test.ts	prettier	1	cal-read
-packages/cal-providers/test/microsoft-answers.test.ts	prettier	1	cal-read
-packages/cal-providers/test/microsoft-reader.test.ts	prettier	1	cal-read
 packages/cal-providers/test/providers.test.ts	prettier	1	cal-read
 packages/cal-providers/test/request.test.ts	prettier	1	cal-read
 packages/cal-providers/test/support/bench-events.ts	prettier	1	cal-read
@@ -976,13 +971,9 @@ packages/organizer/src/calendar/index.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/map.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/memory.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/microsoft.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/reading.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/roster.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/sign-in.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/state.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/sync-pass.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/types.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/words.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/write-drain.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/write-request.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/write-settle.ts	prettier	1	ruling:organizer-cut
@@ -1040,7 +1031,6 @@ packages/organizer/test/blank-repair.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/build-cursor.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/calendar-sign-in.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/calendar-sync.pg.test.ts	prettier	1	ruling:organizer-cut
-packages/organizer/test/calendar-writes.pg.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/correspondent-retro-holds-the-claim.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/crafted-identity-inputs.test.ts	prettier	1	ruling:organizer-cut
 packages/organizer/test/cycle-without-a-permit.pg.test.ts	prettier	1	ruling:organizer-cut
