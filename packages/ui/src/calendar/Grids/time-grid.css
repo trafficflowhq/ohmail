@@ -5,6 +5,7 @@
     --oh-tg-gutter: var(--cgutter);
     --oh-tg-cols: var(--oh-tg-gutter) repeat(var(--oh-tg-days, 7), minmax(0, 1fr));
     --oh-tg-end: var(--s2);
+    --cal-jump-lane: 76px;
     --oh-tg-foot: var(--cal-grid-foot);
     --oh-tg-air: var(--cal-grid-air);
   }
@@ -296,6 +297,15 @@
     grid-row: 1;
     justify-content: flex-end;
     min-width: 0;
+  }
+  /* On a phone, jump targets and timed appointments have separate columns. */
+  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-grid {
+    --oh-tg-jump-end: calc(var(--oh-tg-end) + var(--cal-jump-lane));
+    padding-inline-end: var(--oh-tg-jump-end);
+  }
+  :root[data-device="phone"] .oh-tg[data-single-day] .oh-tg-edge {
+    --oh-oos-touch-inline: 0px;
+    grid-template-columns: minmax(0, 1fr) var(--cal-jump-lane);
   }
 }
 

@@ -15,6 +15,8 @@ export interface HoursScroller {
   readonly onScroll: (e: UIEvent<HTMLDivElement>) => void;
   /** Brings a block that is out of sight into view, from the edge it left by. */
   readonly show: (top: number, side: "above" | "below") => void;
+  /** Keep the hours still when an event the person can already touch opens. */
+  readonly keepOnOpen: (eventId: string) => void;
 }
 
 export interface HoursScrollerInput {
@@ -104,6 +106,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
      anything here reads it, so a new hour height is placed from this minute, never from the live offset. */
   const topMinute = useRef<number | null>(null);
   const heldTop = useRef<number | undefined>(undefined);
+  const pressed = useRef<string | null>(null);
   const key = `${input.spanKey} ${hours.from} ${input.openId ?? ""}`;
   const openTop = input.openTop;
   useLayoutEffect(() => {
@@ -113,7 +116,8 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       heldTop.current ??= el.scrollTop;
       return;
     }
-    const rememberedTop = heldTop.current;
+    const direct = input.openId !== null && input.openId === pressed.current && !input.revealOpen;
+    const rememberedTop = direct ? el.scrollTop : heldTop.current;
     const placed = placedFor.current;
     if (rememberedTop === undefined && placed?.key === key) {
       // Fitting a different row height keeps the time at the top of the same span.
@@ -127,6 +131,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     const top = openTop();
     if (input.revealOpen && input.openId && top === null) return;
     placedFor.current = { key, hourPx };
+    pressed.current = null;
     heldTop.current = undefined;
     el.scrollTop = homeTop({
       from: hours.from,
@@ -159,5 +164,14 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
       el.scrollTop =
         side === "above" ? Math.max(0, top - hourPx / 2) : Math.max(0, top - gridRoom(el).view + hourPx);
   };
-  return { ref, hourPx, inView, onScroll, show };
+  return {
+    ref,
+    hourPx,
+    inView,
+    onScroll,
+    show,
+    keepOnOpen: (id) => {
+      pressed.current = id;
+    },
+  };
 }

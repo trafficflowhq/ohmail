@@ -505,3 +505,26 @@ describe("phone notification choices and letter reading", () => {
     }
   });
 });
+
+it.each(["Answer Later", "Parked"])("closes More on browser Back from %s", async (place) => {
+  const page = await demo("#/ohbox");
+  try {
+    const more = page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: /^More/ });
+    const drawer = page.locator(".fr-railsheet");
+    await more.tap();
+    await drawer.getByRole("button", { name: new RegExp(`^${place}`) }).tap();
+    const visited = page.url();
+    expect(visited).not.toMatch(/#\/ohbox/);
+    await more.tap();
+    await drawer.waitFor();
+    await page.goBack();
+    expect(page.url()).toMatch(/#\/ohbox$/);
+    await expect.poll(() => drawer.isVisible()).toBe(false);
+    await page.goForward();
+    expect(page.url()).toBe(visited);
+    await page.goBack();
+    await page.getByRole("listbox").getByRole("option").first().tap();
+  } finally {
+    await page.context().close();
+  }
+});

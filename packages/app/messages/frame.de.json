@@ -392,7 +392,7 @@
       "dayToday": "heute",
       "dayTomorrow": "morgen",
       "dayDate": "{dow, select, 0 {So.} 1 {Mo.} 2 {Di.} 3 {Mi.} 4 {Do.} 5 {Fr.} other {Sa.}}, {dom}. {month, select, 1 {Jan.} 2 {Feb.} 3 {März} 4 {Apr.} 5 {Mai} 6 {Juni} 7 {Juli} 8 {Aug.} 9 {Sept.} 10 {Okt.} 11 {Nov.} other {Dez.}}",
-      "invitationBody": "Einladung · {when}",
+      "invitationBody": "Du bist zu einem Termin eingeladen ({when}).",
       "movedBody": "Jetzt {when} · vorher {was}",
       "movedBodyNoWas": "Jetzt {when}",
       "cancelledBody": "Abgesagt · {when}",

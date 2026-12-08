@@ -74,7 +74,7 @@ describe("the page's emitter", () => {
     for (const notice of CALENDAR) emitter.post(notice);
     expect(r.shown).toEqual([
       { title: "Design review", body: "Starts in 10 minutes." },
-      { title: "Busy", body: "Invitation · today, 14:00" },
+      { title: "Busy", body: "You are invited to an event today, 14:00." },
       { title: "Design review", body: "Now Fri 20 Nov, 09:05 · was today, 14:00" },
       { title: "Event", body: "Now Fri 20 Nov, 09:05" },
       { title: "Design review", body: "Cancelled · tomorrow" },
@@ -89,7 +89,7 @@ describe("the page's emitter", () => {
     const german = webNoticeEmitter(de.p, () => wordingIn("de"));
     for (const notice of CALENDAR) german.post(notice);
     expect(de.shown.map((s) => s.body)).toEqual([
-      "Beginnt in 10 Minuten.", "Einladung · heute, 14:00", "Jetzt Fr., 20. Nov., 09:05 · vorher heute, 14:00",
+      "Beginnt in 10 Minuten.", "Du bist zu einem Termin eingeladen (heute, 14:00).", "Jetzt Fr., 20. Nov., 09:05 · vorher heute, 14:00",
       "Jetzt Fr., 20. Nov., 09:05", "Abgesagt · morgen", "2 Gäste haben mit Vielleicht geantwortet.", "3 mögliche Termine.",
     ]);
     expect(de.shown.slice(1, 4).map((s) => s.title)).toEqual(["Belegt", "Design review", "Termin"]);

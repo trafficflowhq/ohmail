@@ -9,6 +9,9 @@ packages/*/dist/
 packages/*/test/contract/dist/
 *.tsbuildinfo
 
+# Next.js web build output.
+/apps/webapp/.next/
+
 # KEPT AFTER THE SWIFT CLIENT WAS RETIRED, DELIBERATELY. Nothing in this tree produces these
 # any more — they were SwiftPM's build directory and the old client's screenshot output — but
 # a checkout that ever built it still has them on disk, and un-ignoring a directory is how a

@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { mailContextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { KeyHint } from "../../base/Primitives/KeyHint.js";
+import { cssPoint, uiZoom } from "../../base/ui-zoom.js";
 import "./dock.css";
 
 /** One place of the dock. */
@@ -145,6 +146,53 @@ function useDockFit({
   return { rail, strip, foldedCurrent };
 }
 
+/** A tap can stop a fling and deliver touch events without delivering a click. */
+function useDockPress(onPress: (() => void) | undefined, fixed: boolean) {
+  const start = useRef<{ id: number; x: number; y: number } | null>(null);
+  const clear = () => {
+    start.current = null;
+  };
+  const stayed = (id: number, point: Point) => {
+    const down = start.current;
+    return down !== null && id === down.id && Math.hypot(point.x - down.x, point.y - down.y) < 8;
+  };
+  if (!fixed || !onPress) return { onClick: onPress };
+  return {
+    onClick: onPress,
+    onTouchStart(event: TouchEvent<HTMLButtonElement>) {
+      const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+      start.current = touch
+        ? { id: touch.identifier, ...cssPoint(touch, event.currentTarget.ownerDocument) }
+        : null;
+    },
+    onTouchMove(event: TouchEvent<HTMLButtonElement>) {
+      const touch = event.touches[0];
+      if (
+        event.touches.length !== 1 ||
+        !touch ||
+        !stayed(touch.identifier, cssPoint(touch, event.currentTarget.ownerDocument))
+      )
+        clear();
+    },
+    onTouchCancel: clear,
+    onContextMenu: clear,
+    onTouchEnd(event: TouchEvent<HTMLButtonElement>) {
+      const touch = event.changedTouches[0];
+      const button = event.currentTarget;
+      const doc = button.ownerDocument;
+      const point = touch && cssPoint(touch, doc);
+      const tap = event.touches.length === 0 && touch && point && stayed(touch.identifier, point);
+      clear();
+      if (!tap || !event.cancelable || event.defaultPrevented) return;
+      const zoom = uiZoom(doc);
+      if (!button.contains(doc.elementFromPoint(point.x * zoom, point.y * zoom))) return;
+      // Consume the compatibility click before pressing, so ordinary taps also act once.
+      event.preventDefault();
+      onPress();
+    },
+  };
+}
+
 /** The rail on touch: the app's tabs, More, and Search and Write where the host has them. Upright on an unfolded phone, with every place that fits. */
 export function Dock({
   label,
@@ -161,6 +209,8 @@ export function Dock({
   onFit,
 }: DockProps) {
   const round = more?.drawer === true && !upright;
+  const morePress = useDockPress(more?.onPress, round);
+  const writePress = useDockPress(write?.onPress, !upright);
   const { rail, strip, foldedCurrent } = useDockFit({
     places,
     floor,
@@ -200,7 +250,7 @@ export function Dock({
             aria-expanded={more.drawer ? undefined : more.expanded}
             aria-label={more.count ? `${more.label}, ${more.count}` : more.label}
             title={more.label}
-            onClick={more.onPress}
+            {...morePress}
           >
             <Icon name="more" size={20} />
             <span className="oh-dock-word">{more.label}</span>
@@ -239,7 +289,7 @@ export function Dock({
               className="oh-control oh-dock-write"
               aria-label={write.label}
               title={write.label}
-              onClick={write.onPress}
+              {...writePress}
             >
               <Icon name={write.icon ?? "write"} size={22} />
               <span className="oh-dock-word">{write.label}</span>
