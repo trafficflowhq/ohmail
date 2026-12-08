@@ -26,7 +26,8 @@ export function fitPanel(wrap: HTMLElement): string[] {
 
   const folded: string[] = [];
   const shown = (verb: HTMLElement) => !verb.hidden;
-  const worded = (verb: HTMLElement) => verb.dataset.short === undefined;
+  const worded = (verb: HTMLElement) =>
+    verb.dataset.short === undefined && verb.dataset.keepLabel === undefined;
   const signed = (verb: HTMLElement) => verb.dataset.signed !== undefined;
   /* Over by a whole pixel is over: the two widths are the browser's own rounding of each, so a part of a pixel is not. */
   const over = () => bar.scrollWidth > wrap.clientWidth;

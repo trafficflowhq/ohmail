@@ -55,14 +55,16 @@ export function useOverlayFocus(
   useLayoutEffect(() => {
     if (!open) return;
     /* A control that opened it takes the keys back; without one, whatever had them. */
-    const back = how.current.anchor?.() ?? document.activeElement;
+    const returnTo = how.current.anchor;
+    const back = returnTo?.() ?? document.activeElement;
     const el = box.current;
     const stays = how.current.notOnTouch && el && onTouch(el);
     if (el && !stays) (how.current.first(el) ?? el).focus({ preventScroll: true });
     const release = el && inertBackground ? holdBackground(el) : undefined;
     return () => {
       release?.();
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      const target = back?.isConnected ? back : returnTo?.();
+      if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
     };
   }, [open, box, inertBackground]);
 }

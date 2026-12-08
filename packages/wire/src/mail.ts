@@ -39,6 +39,8 @@ export interface MessageDTO {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** The blind audience from this mailbox’s own completed send, available only on its Sent copy. */
+  sentBcc?: EmailAddress[];
   date: ISODateTime | null;
   /**
    * WHEN THE MAILBOX RECORDED THIS MESSAGE — `messages.created_at`, never null.

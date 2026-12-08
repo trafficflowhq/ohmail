@@ -4,7 +4,7 @@
  * component changes identity and neither mounts again.
  */
 import type { PaneProps } from "../frame/contract.js";
-import { useReplyVerbs, useWriting } from "./above.js";
+import { useForwardOpener, useReplyVerbs, useWriting } from "./above.js";
 import { lazyView } from "../frame/lazy-view.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
@@ -63,9 +63,17 @@ export function writeEntry(parts: WriteParts): WriteEntry {
   /** Reply, Reply all and Forward open the one composition's reply on that letter. */
   function useOpen() {
     const writing = useWriting();
-    return (messageId: string, how: "reply" | "reply_all" | "forward"): void => {
-      if (how === "forward") writing.openForward(messageId);
-      else writing.openReply(messageId, how === "reply_all");
+    const forwardOpener = useForwardOpener();
+    return (
+      messageId: string,
+      how: "reply" | "reply_all" | "forward",
+      _from?: "menu",
+      opener?: HTMLElement,
+    ): void => {
+      if (how === "forward") {
+        forwardOpener.current = opener ?? null;
+        writing.openForward(messageId);
+      } else writing.openReply(messageId, how === "reply_all");
     };
   }
   /**

@@ -32,8 +32,9 @@ import { useOwnAddresses, usePressWhereOn, useResurfaceTime } from "../../frame/
 import type { LinkedDraft } from "../../host/index.js";
 import { useLocale, useText } from "../../text/index.js";
 import { useParts } from "../parts.js";
+import type { ReaderReply } from "../ports.js";
 
-type Answer = (messageId: string, how: "reply" | "reply_all" | "forward", from?: "menu") => void;
+type Answer = ReturnType<ReaderReply["useOpen"]>;
 const noAnswer = (): Answer | null => null;
 type Drafter = (messageId: string) => void;
 const noDrafter = (): Drafter | null => null;
@@ -81,7 +82,7 @@ export function hasReplyAll(message: EngineMessage | null, ownAddresses: readonl
 
 export interface Verbs {
   /** Run `action` on the letter. */
-  readonly act: (action: MessageAction) => void;
+  readonly act: (action: MessageAction, opener?: HTMLElement) => void;
   /** No list's visit and no press seam here: the reader's own verbs cannot run. */
   readonly idle: boolean;
   /** The Ohbox visit can release a resurfaced conversation through its existing Done action. */
@@ -174,14 +175,14 @@ export function useVerbs(
         : "markUnread";
   const replyTo = latest ?? message;
   const pendingReplyCopy = usePendingReplyCopy(message?.id, filingMembers, visit !== null);
-  const act = (asked: MessageAction): void => {
+  const act = (asked: MessageAction, opener?: HTMLElement): void => {
     if (message === null) return;
     if (pendingReplyCopy && (asked === "later" || asked === "aside")) return;
     let action = asked;
     if (action === "reply" || action === "reply_all" || action === "forward") {
       const target = (action === "forward" ? message : replyTo) ?? message;
       if (answer !== null) {
-        answer(target.id, action);
+        answer(target.id, action, undefined, opener);
         return;
       }
       if (visit === null || target.id !== message.id) {

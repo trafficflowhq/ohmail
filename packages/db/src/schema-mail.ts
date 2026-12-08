@@ -2221,6 +2221,8 @@ export const outboundSends = pgTable("outbound_sends", {
   providerMessageId: text("provider_message_id"),            // the delivered Message-ID (null until sent)
   status: text("status").notNull().default("pending"),       // pending|sent|failed|unverified
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  // Sender-private audience, attached to the completed attempt so draft deletion cannot erase it.
+  sentBcc: jsonb("sent_bcc"),
   // ── Mail 0095 — WHO settled an ambiguous attempt, and WHEN. Four values are written:
   // `'person'` (a reader looked in their Sent folder and said what they found), `'sent_folder'`
   // (the reconciler's second look, or a Send again's own look, found the minted id in the mirror or

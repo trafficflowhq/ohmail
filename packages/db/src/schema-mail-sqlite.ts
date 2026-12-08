@@ -1894,6 +1894,8 @@ export const outboundSends = sqliteTable("outbound_sends", {
   providerMessageId: text("provider_message_id"),            // the delivered Message-ID (null until sent)
   status: text("status").notNull().default("pending"),       // pending|sent|failed|unverified
   sentAt: integer("sent_at", { mode: "timestamp_ms" }),
+  // Sender-private audience, attached to the completed attempt so draft deletion cannot erase it.
+  sentBcc: text("sent_bcc", { mode: "json" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
   // Mail 0095: who resolved this send, and when.
   resolvedBy: text("resolved_by"),

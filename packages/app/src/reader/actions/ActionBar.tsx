@@ -41,6 +41,7 @@ interface ActionBarProps {
   showPanel?: boolean;
   canAnswerFromPanel?: boolean;
   conversation?: boolean;
+  replyToNewest?: string;
   /** The conversation draws an outgoing card for its own letters. */
   outgoingLetters?: readonly string[];
   onScreen?: (anchor: HTMLElement) => void;
@@ -71,6 +72,7 @@ export function ActionBar({
   showPanel = true,
   canAnswerFromPanel = showPanel,
   conversation = false,
+  replyToNewest,
   outgoingLetters,
   onScreen,
   onScreenKey,
@@ -80,8 +82,7 @@ export function ActionBar({
   const t = useText("reader");
   const showsOutgoingReply = useHasOutgoingReply(outgoingLetters ?? []);
   /* Where the thread draws a send as a message of its own, that message says it: no second word beside the panel. */
-  const words = actionWords(t, useText("message"));
-  const ohbox = useText("ohbox");
+  const words = actionWords(t, useText("message"), replyToNewest);
   const screening = useText("screening");
   const shortcuts = useText("shortcuts");
   /* What did not fit the panel: offered first behind More, in the panel's order. */
@@ -105,7 +106,7 @@ export function ActionBar({
   const all = panelVerbs(
     t,
     words,
-    ohbox,
+    useText("ohbox"),
     verbs,
     canTag,
     toggle,
@@ -175,7 +176,7 @@ export function ActionBar({
         behind={behind}
         separate={reply !== null}
         calendarAction={calendarAction}
-        confirm={card !== undefined && !trashAcknowledged}
+        confirm={!trashAcknowledged}
       />
     </div>
   );
@@ -337,12 +338,17 @@ function usePanelKeyboard({
   }, [focus, stop]);
 }
 
-function actionWords(t: ReturnType<typeof useText>, tm: ReturnType<typeof useText>): ActionWords {
+function actionWords(
+  t: ReturnType<typeof useText>,
+  tm: ReturnType<typeof useText>,
+  replyToNewest?: string,
+): ActionWords {
   const file = (id: "later" | "aside") => t(`verb.${id}`);
   return {
     get reply() {
       return t("verb.reply");
     },
+    replyToNewest,
     get replyAll() {
       return tm("menuReplyAll");
     },

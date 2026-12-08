@@ -1,5 +1,6 @@
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
+import { ownSentReaderCopy } from "../sent-reader-audience.js";
 import {
   asAuthVerdict, canonicalDestination, capSuggestion, draftBodyOverCeiling, ownedSenderName, resolveOhboxPolicy, senderCheckAll,
   senderDomainOf, reasonDetail, suggestionAdvice, type CheckedSuggestion,
@@ -10,7 +11,7 @@ import {
   accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind, readScreenerAdvice,
   invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql, senderIsDecidedSql,
   messages, folderState, messageStates, threads, routingDecisions, approvals, rules, drafts,
-  tags, messageTags, messageInvitations, invitationFieldOf, changeLog,
+  tags, messageTags, messageInvitations, invitationFieldOf, changeLog, outboundSends,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, SCREENER_LEARNED_SUGGESTION_STATUS, isScreenerActRefusal, rulesTheActWrote, pendingRefileFrom, refileOwed,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -528,8 +529,23 @@ async function materializeRows(
       order by prior.sequence desc, prior.stamped_at desc, prior.message_id
       limit 1
     ) end`;
+  // MIME bytes omit Bcc. Older completed sends can still use the same mailbox's finished draft.
+  const sentBcc = sql`case when ${ownSentReaderCopy()} then (
+    select coalesce(${outboundSends.sentBcc}->'recipients', ${drafts.bcc}) from ${outboundSends}
+    left join ${drafts} on ${drafts.id} = ${outboundSends.draftId}
+      and ${drafts.accountId} = ${messages.accountId}
+      and ${drafts.mailboxId} = ${messages.mailboxId}
+      and ${drafts.status} = 'sent'
+    where ${outboundSends.accountId} = ${messages.accountId}
+      and ${outboundSends.mintedMessageId} = '<' || ${messages.messageIdHeader} || '>'
+      and ${outboundSends.status} = 'sent'
+      and (${outboundSends.sentBcc}->>'mailboxId' = cast(${messages.mailboxId} as text)
+        or (${outboundSends.sentBcc} is null and ${drafts.id} is not null))
+    limit 1
+  ) end`.mapWith(drafts.bcc).as("sent_bcc");
   const fields = {
     m: messages,
+    sentBcc,
     fs: prefixed(folderState, "fs"),
     st: prefixed(messageStates, "st"),
     inv: prefixed(messageInvitations, "inv"),
@@ -562,12 +578,14 @@ async function materializeRows(
     m: typeof messages.$inferSelect; fs: typeof folderState.$inferSelect;
     st: typeof messageStates.$inferSelect; inv: typeof messageInvitations.$inferSelect; tagId: string | null;
     previousInvitation: PreviousInvitation | string | null;
+    sentBcc: EmailAddress[] | null;
     awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
   // Dynamic: the page join is present only for a joined page. Every join is 1:1 but the tags.
   // scoped-by: the `.where` below carries `eq(messages.accountId, accountId)`; every join keys on this row
   const base = (db.select(fields).from(messages) as unknown as { $dynamic: () => DynamicSelect }).$dynamic();
   const q = (source ? base.innerJoin(sql`(${source.rows}) p`, sql`p.id = ${messages.id}`) : base)
+    .leftJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)))
     .leftJoin(folderState, eq(folderState.messageId, messages.id))
     .leftJoin(messageStates, eq(messageStates.messageId, messages.id))
     // The invitation the letter carries (mail 0204): its key is `(account_id, message_id)`, one row at most.
@@ -611,19 +629,20 @@ async function materializeRows(
         startsAt: previous.startsAt === null ? null : new Date(previous.startsAt).toISOString(),
       };
     }
+    const dto = messageRowToDTO(
+      // A side row the left join did not find comes back as columns that are all null.
+      r.m, r.fs?.id == null ? undefined : r.fs, r.st?.id == null ? undefined : r.st, labels, isYes(r.autoReply),
+      // `?? null` and never `undefined`: the batch ASKED, so "no ledger row" is a known answer
+      // and says so on the wire. Absent is reserved for a caller that did not ask.
+      iso(r.awaySentAt),
+      isYes(r.invitation),
+      isYes(r.itipReply),
+      isYes(r.listAddress),
+      invitation,
+      iso(r.filedInAt) ?? undefined,
+    );
     out.push({
-      dto: messageRowToDTO(
-        // A side row the left join did not find comes back as columns that are all null.
-        r.m, r.fs?.id == null ? undefined : r.fs, r.st?.id == null ? undefined : r.st, labels, isYes(r.autoReply),
-        // `?? null` and never `undefined`: the batch ASKED, so "no ledger row" is a known answer
-        // and says so on the wire. Absent is reserved for a caller that did not ask.
-        iso(r.awaySentAt),
-        isYes(r.invitation),
-        isYes(r.itipReply),
-        isYes(r.listAddress),
-        invitation,
-        iso(r.filedInAt) ?? undefined,
-      ),
+      dto: r.sentBcc?.length ? { ...dto, sentBcc: r.sentBcc } : dto,
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),
     });
   }

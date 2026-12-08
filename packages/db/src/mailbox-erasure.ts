@@ -214,6 +214,19 @@ export async function sweepMailboxStep(
     .limit(ERASE_BATCH);
   if (page.length > 0) return out({ ...(await eraseMessages(tx, d, accountId, mailboxId, page, drop)), done: false });
 
+  // Finished drafts can already have been removed. Wipe their retained blind audience by mailbox.
+  const blindAudience = tx.select({ id: outboundSends.id }).from(outboundSends)
+    .where(and(
+      eq(outboundSends.accountId, accountId),
+      sql`${outboundSends.sentBcc}->>'mailboxId' = ${mailboxId}`,
+    )).limit(ERASE_BATCH).as("erased_blind_audience");
+  const clearedBcc = n(await tx.update(outboundSends).set({ sentBcc: null })
+    .where(and(
+      eq(outboundSends.accountId, accountId),
+      exists(tx.select({ one: sql`1` }).from(blindAudience).where(eq(blindAudience.id, outboundSends.id))),
+    )));
+  if (clearedBcc > 0) return out({ done: false });
+
   /* THE CALENDAR THAT RIDES THIS MAILBOX, a step at a time until it answers done, so the finish
      stamp below means the calendar too (`calendar/erasure.ts`). A store of the Postgres dialect
      holds the calendar's tables; a phone's own store holds none, and its build substitutes a twin
