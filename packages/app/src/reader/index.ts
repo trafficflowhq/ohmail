@@ -10,6 +10,7 @@ export type {
   LetterControl,
   LetterNotice,
   LetterProps,
+  HostLook,
   ReaderBody,
   ReaderFile,
   ReaderFileList,

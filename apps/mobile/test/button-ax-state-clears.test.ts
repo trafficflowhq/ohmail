@@ -39,7 +39,6 @@ vi.mock("../src/theme", () => ({ useTheme: () => shims.theme }));
 
 import type { PressableProps } from "react-native";
 import { Button, Tap } from "../src/ui/base";
-import { GlassIconButton } from "../src/ui/glass/GlassIconButton";
 
 type El = { type: unknown; props: Record<string, unknown> };
 
@@ -66,11 +65,4 @@ describe("a control's accessibility state clears when the control enables", () =
     }
   });
 
-  it("GlassIconButton: a tab says selected true and false, a plain button still names its state", () => {
-    const tab = (on: boolean) => pressableOf(GlassIconButton({ glyph: "x", label: "Inbox", role: "tab", on }));
-    expect(tab(true).props.accessibilityState).toStrictEqual({ selected: true, disabled: false });
-    expect(tab(false).props.accessibilityState).toStrictEqual({ selected: false, disabled: false });
-    const plain = pressableOf(GlassIconButton({ glyph: "x", label: "More", on: true }));
-    expect(plain.props.accessibilityState).toStrictEqual({ selected: false, disabled: false });
-  });
 });

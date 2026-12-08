@@ -28,18 +28,10 @@ vi.mock("../src/ui/base", async () => {
 vi.mock("../src/theme", () => ({
   useTheme: () => ({ c: new Proxy({}, { get: () => "#000" }), radius: { card: 8 }, lift: () => ({}) }),
 }));
-vi.mock("../src/ui/MailCalendarSwitch", () => ({ MailCalendarSwitch: () => null }));
-vi.mock("../src/ui/MailPlaceDock", () => ({ MailPlaceDock: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("../src/ui/MessageReader", () => ({ MessageReader: () => null }));
-vi.mock("../src/ui/chrome", () => ({ DetailBar: () => null, PaneTop: () => null }));
-vi.mock("../src/ui/Gated", () => ({ Gated: (p: { children?: ReactNode }) => p.children }));
 vi.mock("../src/ui/ErrorBoundary", () => ({ SurfaceBoundary: (p: { children?: ReactNode }) => p.children }));
 vi.mock("../src/i18n/LocaleProvider", () => ({ useLocale: () => "en" }));
 vi.mock("../src/ui/Skeleton", () => ({ SkeletonList: () => null }));
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null }));
-vi.mock("../src/ui/FoldersGroup", () => ({ FoldersGroup: () => null }));
-vi.mock("../src/ui/DrawerTapRow", async () => ({ DrawerTapRow: (await import("./_rendered-dom")).rnDom.Pressable }));
-vi.mock("../src/state/pull", () => ({ usePullToSync: () => undefined }));
 const route = vi.hoisted(() => ({ params: {} as Record<string, string>, push: vi.fn(), dismissTo: vi.fn() }));
 vi.mock("expo-router", () => ({
   router: { push: (to: unknown) => route.push(to), dismissTo: (to: unknown) => route.dismissTo(to) },
@@ -65,11 +57,8 @@ const world = {
   tags: [], folders: { enabled: false }, drafts: [], scheduled: [], trash: { available: false },
   actions: {},
 };
-vi.mock("../src/state/world", () => ({ useWorld: () => world }));
 
 const { mount } = await import("./_rendered-dom");
-const { MoreNav } = await import("../src/ui/MoreNav");
-const { default: TriageScreen } = await import("../app/triage");
 
 const titles = (el: HTMLElement) => [...el.querySelectorAll('[data-variant="pileTitle"]')].map((n) => n.textContent);
 const heading = (el: HTMLElement) => el.querySelector('[data-variant="h1"]')?.textContent;
@@ -86,78 +75,5 @@ describe("a pile route param", () => {
   });
 });
 
-describe("More's pile entries", () => {
-  it.each([
-    [Copy.replyLater, "replyLater"], [Copy.setAside, "setAside"], [Copy.resurface, "resurface"],
-  ])("%s opens its own pile", (label, kind) => {
-    const s = mount(createElement(MoreNav));
-    const row = [...s.el.querySelectorAll('[data-rn="Pressable"]')].find((n) => n.textContent?.startsWith(label))!;
-    (row as HTMLElement).click();
-    expect(route.push).toHaveBeenCalledWith({ pathname: "/triage", params: { pile: kind } });
-    s.unmount();
-  });
 
-  it("beside More's rows, picks its pile for the pane and is marked while it is open there", () => {
-    const pick = vi.fn();
-    const s = mount(createElement(MoreNav, { onPick: pick, selected: "triage:setAside" }));
-    const rows = [...s.el.querySelectorAll<HTMLElement>('[data-rn="Pressable"]')];
-    const at = (label: string) => rows.find((n) => n.textContent?.startsWith(label))!;
-    at(Copy.resurface).click();
-    expect(pick).toHaveBeenCalledWith("triage:resurface");
-    expect(route.push).not.toHaveBeenCalled();
-    expect(at(Copy.setAside).hasAttribute("data-selected")).toBe(true);
-    expect(at(Copy.replyLater).hasAttribute("data-selected")).toBe(false);
-    s.unmount();
-  });
-});
 
-describe("the Piles screen", () => {
-  it("given a pile shows that pile alone under its title, with no three-pile line", () => {
-    route.params = { pile: "setAside" };
-    const s = mount(createElement(TriageScreen));
-    expect(titles(s.el)).toEqual([Copy.setAside]);
-    expect(heading(s.el)).toBe(Copy.setAside);
-    expect(s.el.textContent).not.toContain("3 waiting");
-    expect(s.el.textContent).toContain("from b");
-    expect(s.el.textContent).not.toContain("from a");
-    s.unmount();
-  });
-
-  it("without a pile, or with an unknown one, shows all three", () => {
-    for (const params of [{}, { pile: "nope" }] as Record<string, string>[]) {
-      route.params = params;
-      const s = mount(createElement(TriageScreen));
-      expect(titles(s.el)).toEqual([Copy.replyLater, Copy.setAside, Copy.resurface]);
-      expect(heading(s.el)).toBe(Copy.triage);
-      expect(s.el.textContent).toContain("3 waiting");
-      s.unmount();
-    }
-  });
-});
-
-describe("the Piles screen and More's pane", () => {
-  it("in the pane shows the pile its row named, whatever the route's params, and stays", () => {
-    Object.assign(win, { width: 897, height: 718, hasFold: true });
-    route.params = { open: "triage:setAside" };
-    const s = mount(createElement(TriageScreen, { inPane: true, pile: "resurface" }));
-    expect(titles(s.el)).toEqual([Copy.resurface]);
-    expect(route.dismissTo).not.toHaveBeenCalled();
-    s.unmount();
-  });
-
-  it("full-screen on two panes moves into More's pane with its pile selected", () => {
-    Object.assign(win, { width: 897, height: 718, hasFold: true });
-    route.params = { pile: "setAside" };
-    const s = mount(createElement(TriageScreen));
-    expect(route.dismissTo).toHaveBeenCalledWith({ pathname: "/more", params: { open: "triage:setAside" } });
-    s.unmount();
-  });
-
-  it("full-screen on one pane stays where it is", () => {
-    route.params = { pile: "setAside" };
-    const s = mount(createElement(TriageScreen));
-    expect(titles(s.el)).toEqual([Copy.setAside]);
-    expect(route.dismissTo).not.toHaveBeenCalled();
-    s.unmount();
-  });
-});

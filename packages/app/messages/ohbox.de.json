@@ -94,6 +94,7 @@
     "deleteReplayFailed": "{count, plural, one {Das Löschen konnte nicht abgeschlossen werden — die Nachricht ist noch an ihrem Platz.} other {# dieser Löschvorgänge konnten nicht abgeschlossen werden — die Nachrichten sind noch an ihrem Platz.}}",
     "bulkDeleteAsk": "{count, plural, one {In den Papierkorb.} other {# in den Papierkorb.}}",
     "toastDownloadAllFailed": "Diese Dateien ließen sich nicht aus deinem Postfach holen. Versuch es einzeln.",
+    "toastSaved": "{count, plural, one {Gespeichert} other {# Dateien gespeichert}}",
     "toastSavedToDownloads": "{count, plural, one {In „Downloads“ gespeichert} other {# Dateien in „Downloads“ gespeichert}}",
     "toastSaveNoDownloads": "Auf diesem Computer ist kein Downloads-Ordner festgelegt, darum wurde nichts gespeichert.",
     "toastSaveRefused": "{count, plural, one {Die Datei ließ sich nicht speichern.} other {# Dateien ließen sich nicht speichern.}}",

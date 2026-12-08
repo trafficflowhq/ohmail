@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { SqlMirrorStore, mirrorDbName } from "@ohmail/client-engine";
 import { mirrorOwnerKey, type MobileEngineDeps } from "../src/engine/boot";
 import { connectProfile, pairWithServer, type PairingEnv } from "../src/net/pairing";
+import { ACCESS_VERDICT_KEY, bindAccessVerdicts, resetAccessVerdictsForTests, storedVerdict } from "../src/state/access-verdict";
 import { ServerProfileStore, type SecureKV } from "../src/state/servers";
 import { listen, pairServer, pairThroughConfirm, sqlWorld } from "./helpers/pair-server";
 
@@ -54,6 +55,34 @@ describe("the profile store over the keystore seam", () => {
     // Forgetting the ACTIVE profile clears the active slot rather than electing a survivor —
     // the user said "not this server", not "that other one instead".
     expect(await store.active()).toBeNull();
+  });
+
+  it("removes saved verdicts for forgotten pairings and keeps the retained pairings' verdicts", async () => {
+    const { kv } = memoryKV();
+    const store = new ServerProfileStore(kv);
+    const keptClosed = await store.add(seed);
+    const keptOpen = await store.add({ ...seed, accountId: "kept-open" });
+    const forgotten: string[] = [];
+    for (let n = 0; n < 40; n += 1) {
+      forgotten.push((await store.add({ ...seed, accountId: `forgotten-${n}` })).id);
+    }
+    const retained = { [keptClosed.id]: "closed", [keptOpen.id]: "open" };
+    const seeded = { ...Object.fromEntries(forgotten.map((id, n) => [id, n === 39 ? "open" : "closed"])), ...retained };
+    await kv.set(ACCESS_VERDICT_KEY, JSON.stringify(seeded));
+    await bindAccessVerdicts(kv);
+    try {
+      for (const id of forgotten) await store.remove(id);
+      expect((await store.list()).map(({ id }) => id)).toEqual([keptClosed.id, keptOpen.id]);
+      expect(JSON.parse((await kv.get(ACCESS_VERDICT_KEY)) ?? "{}")).toEqual(retained);
+
+      resetAccessVerdictsForTests();
+      await bindAccessVerdicts(kv);
+      expect(forgotten.map(storedVerdict)).toEqual(forgotten.map(() => null));
+      expect(storedVerdict(keptClosed.id)).toBe("closed");
+      expect(storedVerdict(keptOpen.id)).toBe("open");
+    } finally {
+      resetAccessVerdictsForTests();
+    }
   });
 
   it("re-pairing the same (origin, account) UPDATES in place — same id, one row, fresh token", async () => {

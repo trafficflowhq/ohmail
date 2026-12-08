@@ -58,17 +58,6 @@ function unfixed(swift: string): string[] {
   return out;
 }
 
-describe("the composer's photo pick asks for images alone", () => {
-  const native = readFileSync(join(APP, "src/compose/attach-native.ts"), "utf8");
-  const call = /launchImageLibraryAsync\(\{([\s\S]*?)\}\)/.exec(native);
-
-  it("passes mediaTypes of exactly [\"images\"] — no live photos, no videos", () => {
-    expect(call).not.toBeNull();
-    const options = call![1];
-    expect(options).toMatch(/mediaTypes:\s*\["images"\]/);
-    expect(options).not.toMatch(/livePhotos|videos/);
-  });
-});
 
 describe("the picker's live-photo probe sits behind the option that asks for it", () => {
   const patch = readFileSync(join(ROOT, PATCH), "utf8");

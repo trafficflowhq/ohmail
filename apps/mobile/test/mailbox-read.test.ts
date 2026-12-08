@@ -3,9 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { Copy } from "../src/copy";
-import { phoneOrganizer, SCREENING_UNSUPPLIED, type WorldActions } from "../src/state/live";
 import { leaveFilings, readFilings, readMailboxes, retryFilings, writeMailboxName, type PhoneMailbox } from "../src/net/mailboxes";
-import { createProjector, type ProjectionInputs } from "../src/state/world-projection";
 
 /**
  * ═══ THE PHONE READS THE MAILBOX IT IS SHOWING ═══════════════════════════════════════════════
@@ -38,106 +36,13 @@ const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const read = (p: string) => readFileSync(at(p), "utf8");
 const en = JSON.parse(read("../../webapp/messages/en.json")) as Record<string, Record<string, string>>;
 
-const box = (o: Partial<Parameters<typeof phoneOrganizer>[0][number]> = {}) => ({
-  organizedBy: null,
-  organizerState: null as "held" | "stopped" | null,
-  ...o,
-});
 
-describe("phoneOrganizer — the banner's one fact, or silence", () => {
-  it("names the holder when the server names exactly one", () => {
-    const o = phoneOrganizer([box({ organizedBy: { kind: "local", name: "Andreas's laptop" } })]);
-    expect(o).toEqual({ name: "Andreas's laptop", kind: "local", stopped: false });
-  });
-
-  it("is SILENT when nobody is named — the answering server organizes it, and has no name here", () => {
-    // `MailboxDTO.organizedBy` is null when the answering install organizes it, and null when
-    // nobody ever has. Neither is a machine name, and the account header above the banner
-    // already says which server this phone is paired with.
-    expect(phoneOrganizer([box(), box()])).toBeNull();
-  });
-
-  it("is SILENT for an object of nulls — the DTO's own guarantee, tested as the webapp tests it", () => {
-    // A server that starts sending `{kind:null,name:null}` must not put a banner over a mailbox
-    // with no holder. `deriveOnboardingStep` tests `kind || name` rather than the object for
-    // this exact reason; the phone does the same, one client further out.
-    expect(phoneOrganizer([box({ organizedBy: { kind: null, name: null } })])).toBeNull();
-  });
-
-  it("is SILENT when two DIFFERENT holders organize the account's mailboxes", () => {
-    // The copy has one `{name}` and naming either is false about the other.
-    expect(phoneOrganizer([
-      box({ organizedBy: { kind: "local", name: "the laptop" } }),
-      box({ organizedBy: { kind: "cloud", name: "ohmail Cloud" } }),
-    ])).toBeNull();
-  });
-
-  it("…but ONE holder across several mailboxes is still one holder", () => {
-    const o = phoneOrganizer([
-      box({ organizedBy: { kind: "cloud", name: "ohmail Cloud" } }),
-      box({ organizedBy: { kind: "cloud", name: "ohmail Cloud" } }),
-    ]);
-    expect(o?.name).toBe("ohmail Cloud");
-  });
-
-  it("reports STOPPED only when every row says so — the alarming sentence needs the whole answer", () => {
-    const all = phoneOrganizer([
-      box({ organizedBy: { kind: "local", name: "the laptop" }, organizerState: "stopped" }),
-      box({ organizedBy: { kind: "local", name: "the laptop" }, organizerState: "stopped" }),
-    ]);
-    expect(all?.stopped).toBe(true);
-    const mixed = phoneOrganizer([
-      box({ organizedBy: { kind: "local", name: "the laptop" }, organizerState: "stopped" }),
-      box({ organizedBy: { kind: "local", name: "the laptop" }, organizerState: "held" }),
-    ]);
-    expect(mixed?.stopped, "a claim still being renewed was reported as stopped").toBe(false);
-  });
-});
 
 /**
  * A REMOVED MAILBOX IS NO CARD AND NO HOLDER. `GET /mailboxes` keeps a `disabled` row per removal,
  * with the role and the holder it last had; the world hands the screens the live rows, and the raw
  * roster only where a message on a removed mailbox is named.
  */
-describe("the world's mailboxes over removed copies", () => {
-  const phoneBox = (id: string, address: string, o: Partial<PhoneMailbox> = {}): PhoneMailbox => ({
-    id, address, status: "connected", organizerRole: "organizer", organizedByThisInstall: false,
-    organizedBy: null, organizerState: null, organizeConsentedAt: null, junkFolder: null, sentFolder: null,
-    smtpMaxSizeBytes: null, firstSyncStopFolder: null, ...o,
-  } as PhoneMailbox);
-  const gone = (id: string, address: string) => phoneBox(id, address, {
-    status: "disabled", organizedBy: { kind: "local", name: "Old laptop" }, organizerState: "held",
-  });
-  const project = async (mailboxes: PhoneMailbox[]) => {
-    const store = new MemoryMirrorStore();
-    await store.load();
-    const engine = new OhmailEngine({ store, storePolicy: { mode: "full" }, adapter: {} as never });
-    return createProjector().project({
-      engine, worldKey: "rig", standalone: false, bearer: null, images: "direct" as never,
-      zone: "UTC", locale: "en", now: new Date(), foldersOn: false, foldersPending: false, foldersStorable: true,
-      signatures: null, resurfaceTime: null, screenerServer: null, relayed: null, mailboxes, mailboxesReadAt: () => null,
-      walker: null, searchWalker: null, openOffMirror: () => undefined,
-      scopes: {}, leavingWaiting: [], heldDeletes: new Set<string>(), heldPlaces: new Map(),
-      ownAddresses: [], posture: SCREENING_UNSUPPLIED,
-      actions: {} as WorldActions, onPresented: () => undefined, account: () => ({ name: "rig", email: "" }),
-      setFoldersEnabled: async () => true, folderSummary: async () => null, rememberResurfaceTime: () => undefined,
-    } as unknown as ProjectionInputs).mailboxes;
-  };
-  const A = phoneBox("mb-a", "a@x.invalid");
-  const B = phoneBox("mb-b", "b@x.invalid");
-
-  it("one live mailbox beside its removed copies is one row, and no removed copy's holder heads the banner", async () => {
-    const w = await project([gone("mb-a-1", A.address), gone("mb-a-2", A.address), A]);
-    expect(w.rows.map((r) => r.id)).toEqual([A.id]);
-    expect(w.organizer, "a removed copy's old holder named the banner").toBeNull();
-    expect(w.all.map((r) => r.id)).toEqual(["mb-a-1", "mb-a-2", A.id]);
-  });
-
-  it("CONTROL — two live mailboxes are two rows", async () => {
-    const w = await project([gone("mb-b-1", B.address), A, B]);
-    expect(w.rows.map((r) => r.id)).toEqual([A.id, B.id]);
-  });
-});
 
 describe("readMailboxes — the wire, and what it refuses to guess", () => {
   const session = (res: Partial<Response> | Error) => ({
@@ -384,71 +289,6 @@ describe("readMailboxes — the wire, and what it refuses to guess", () => {
   });
 });
 
-describe("the banner's copy is the catalogue's, not a near-miss", () => {
-  it("mirrors `onboarding.phoneBanner` and `phoneBannerWhy` — the keys written for this surface", () => {
-    expect(Copy.phoneBanner("NAME")).toBe(en.onboarding!.phoneBanner!.replace("{name}", "NAME"));
-    expect(Copy.phoneBannerWhy).toBe(en.onboarding!.phoneBannerWhy);
-  });
-
-  it("and the stopped sentence is the mailbox pane's own, not a phone rewrite", () => {
-    expect(Copy.phoneBannerStopped("NAME")).toBe(en.mailboxes!.readerStopped!.replace("{name}", "NAME"));
-  });
-
-  it("the keys are REACHED — a deck entry nothing renders is what this whole row was about", () => {
-    // The screen renders the two lines `phoneBannerLines` chooses; the deck calls live there.
-    const more = read("../app/(tabs)/more.tsx");
-    expect(more).toContain("phoneBannerLines(w.mailboxes.organizer).head");
-    expect(more).toContain("phoneBannerLines(w.mailboxes.organizer).why");
-    const live = read("../src/state/live.ts");
-    expect(live).toContain("Copy.phoneBanner(o.name)");
-    expect(live).toContain("Copy.phoneBannerWhy");
-    expect(live).toContain("Copy.phoneBannerStopped(o.name)");
-  });
-});
-
-describe("the world layer's shape — asserted over source, and said to be", () => {
-  const world = read("../src/state/world.tsx");
-  const live = read("../src/state/live.ts");
-
-  it("the banner is drawn behind a SUCCESSFUL read, never behind a non-empty list", () => {
-    const more = read("../app/(tabs)/more.tsx");
-    expect(more).toContain("w.mailboxes.organizer ?");
-    expect(readFileSync(new URL("../src/state/world-projection.ts", import.meta.url), "utf8")).toContain("known: inp.mailboxes !== null,");
-  });
-
-  it("the read rides the folders flag's cadence — boot, and a drain that moved the mirror", () => {
-    // One cadence to reason about. The two questions go stale together: another client claiming
-    // a mailbox writes into the very delta feed that drain just applied.
-    expect(world).toMatch(/const boxRead = freshestRead<readonly PhoneMailbox\[\]>/);
-    expect(world).toMatch(/\(\) => void boxRead\(async \(\) => \{\s*const ans = await readMailboxes\(session\);/);
-    // …and every accepted answer, an unchanged one too, stamps when the facts were read.
-    expect(world).toContain("if (ans !== null && current.current === m) mailboxesReadAt.current = { session, at: Date.now() };");
-    // …as one of the drain read's facts, asked with the consent answer when the mirror moved (`drain-reads.test.ts`).
-    expect(world).toContain("read: factsDueNow.current = drainReads<FoldersConsent>({");
-    expect(world).toContain("stamp: () => session.store.version(),");
-  });
-
-  it("a superseded session's late answer applies NOTHING", () => {
-    // Account A's addresses must not make account B's reader recognisable, and A's holder must
-    // not name a banner over B's mail.
-    expect(world).toContain("if (current.current === m) setMailboxRead({ session, rows: ans });");
-    expect(world).toContain("const mailboxes = mailboxRead && mailboxRead.session === session ? mailboxRead.rows : null;");
-    expect(world).toContain("return read && read.session === session ? read.at : null;");
-  });
-
-  it("the actions facade reads the addresses through a GETTER, keeping one identity", () => {
-    // The facade is identity-stable by design (`World.worldKey`); the read lands after it is
-    // built. A captured value would send every reply-all of the session against an empty set.
-    expect(world).toContain("ownAddresses: () => addressesNow.current,");
-    expect(live).toContain("deps.ownAddresses?.() ?? NO_OWN_ADDRESSES");
-  });
-
-  it("and both `NO_OWN_ADDRESSES` sites are fed, which is what the gap row asked for", () => {
-    expect(live).toContain("replyAllRecipients(m, v.ownAddresses ?? NO_OWN_ADDRESSES)");
-    expect(live, "the constant survives as the pre-read fallback, and should")
-      .toContain("const NO_OWN_ADDRESSES: readonly string[] = [];");
-  });
-});
 
 /* FOLDER-MISSING-FILINGS: the phone read no filing facts and had no way to ask about them. */
 describe("the filings that wait — the facts and the block's three requests", () => {

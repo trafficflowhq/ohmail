@@ -26,11 +26,10 @@ const ROOTS: Array<[string, URL]> = [
 const BINDS: Record<string, number> = {
   "packages/app-logic/src/session/store-timeline.ts": 1,
   "packages/app-logic/src/search/store-pass.ts": 1,
-  "apps/mobile/src/state/store-views.ts": 2,
 };
 
-/** Each platform's one adapter over the engine's rule. */
-const ADAPTERS = ["packages/app-logic/src/session/session-reask.ts", "apps/mobile/src/state/store-views.ts"];
+/** The one adapter over the engine's rule: the phone app reads its stores through the shared views too. */
+const ADAPTERS = ["packages/app-logic/src/session/session-reask.ts"];
 
 const WALKER_SOURCE = /new\s+Store(?:Timeline|Search)Walker\(|store(?:Search)?WalkerFor\(|\.store\.(?:walker|searchWalker)\b/;
 
@@ -110,14 +109,6 @@ describe("every store read goes through the one re-ask", () => {
     const own = files.filter((f) => /function\s+sessionRefused\(|function\s+useSessionReask\(/.test(f.src)).map((f) => f.rel);
     expect(own.sort()).toEqual([...ADAPTERS].sort());
     expect(files.filter((f) => /function\s+sessionRefused\(/.test(f.src))).toEqual([]);
-  });
-
-  it("the phone's live world hands its bearer to the reads as their renewal door", () => {
-    // The provider hands the bearer to the projector, which gives it to the reads (`world-projection.ts`).
-    const world = files.find((f) => f.rel === "apps/mobile/src/state/world.tsx")?.src ?? "";
-    const projection = files.find((f) => f.rel === "apps/mobile/src/state/world-projection.ts")?.src ?? "";
-    expect(world, "the provider no longer hands the projector its bearer").toMatch(/\bbearer:\s*session\.bearer\b/);
-    expect(projection, "the reads would get no door and never wait on a renewal").toMatch(/\brenewal:\s*inp\.bearer\b/);
   });
 
   it("CONTROL — a planted read with no re-ask is refused, and one with it admitted", () => {

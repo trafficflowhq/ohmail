@@ -22,7 +22,6 @@ import { activeLocale } from "../i18n/locale";
 import { appRelease } from "../net/app-release";
 import { useConnection } from "../net/connection";
 import { networkNow, onNetworkChange } from "../net/network-door";
-import { useTheme } from "../theme";
 import { NotifyPermission } from "../ui/NotifyPermission";
 import { AppLockSetting } from "../ui/AppLock";
 import { usePosture } from "../ui/posture";
@@ -34,6 +33,7 @@ import type { FoldReading, SafeInsets } from "./bridge-kinds";
 import { DoorHost } from "./door-host";
 import type { DoorAt, Rect } from "./door-kinds";
 import { wakeShell } from "./doors";
+import { usePageGround } from "./page-ground";
 import { Sentence } from "./Sentence";
 import { shellNative, shellView } from "./shell-native";
 import type { ShellRefusal, ShellViewHandle } from "./shell-port";
@@ -44,7 +44,8 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 export function DoorScreen({ asked }: { asked: DoorAt | null }) {
   const native = shellNative();
   const conn = useConnection();
-  const t = useTheme();
+  /* The page's own ground: what stands until the page has drawn. */
+  const ground = usePageGround();
   const insets = useSafeAreaInsets();
   const posture = usePosture();
   const [permission, requestPermission] = useCameraPermissions();
@@ -203,7 +204,7 @@ export function DoorScreen({ asked }: { asked: DoorAt | null }) {
           />
         </View>
       ) : null}
-      {drawn ? null : <View style={[styles.over, { backgroundColor: t.c.canvas }]} />}
+      {drawn ? null : <View style={[styles.over, { backgroundColor: ground }]} />}
       {drawn && asked === "servers" && camera === null && <AppLockSetting />}
       <NotifyPermission open={notify.open} onAnswer={notify.answer} />
     </View>

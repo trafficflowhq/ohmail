@@ -484,35 +484,50 @@ async function verifyAccountId(
   }
 }
 
-/**
- * {@link verifyAccountId}, bounded: the probe {@link EngineBoot.verifyIdentity} runs, and the one a
- * session without the Hermes engine (the shell's) runs natively before its drain routes open.
- */
+type IdentityFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** Verify which account the paired shell may serve before opening its drain routes. */
 export async function identityProbe(
-  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+  fetchImpl: IdentityFetch,
   origin: string,
   authHeaders: () => Record<string, string>,
   accountId: string,
   deadline: number,
-  accountWithoutSession?: () => Promise<string | null>,
+  accountWithoutSession?: (fetch: IdentityFetch) => Promise<string | null>,
+  lifetime?: AbortSignal,
 ): Promise<{ kind: "verified" | "unverified" } | { kind: "mismatch"; serverSays: string }> {
-  const identity = await identityWithinDeadline(fetchImpl, origin, authHeaders, accountId, deadline, accountWithoutSession);
+  const identity = await identityWithinDeadline(fetchImpl, origin, authHeaders, accountId, deadline, accountWithoutSession, lifetime);
   return identity.kind === "timedOut" ? { kind: "unverified" } : identity;
 }
 
 async function identityWithinDeadline(
-  ...[fetchImpl, origin, authHeaders, accountId, deadline, accountWithoutSession]: Parameters<typeof identityProbe>
+  ...[fetchImpl, origin, authHeaders, accountId, deadline, accountWithoutSession, lifetime]: Parameters<typeof identityProbe>
 ) {
-  // BOUNDED — see {@link IDENTITY_PROBE_DEADLINE_MS}: a probe the server accepts and never
-  // answers times out into `unverified` (the timer is cleared when the probe wins).
+  if (lifetime?.aborted) return { kind: "unverified" } as const;
+  const request = new AbortController();
+  const abort = () => request.abort();
+  lifetime?.addEventListener("abort", abort, { once: true });
+  const probe: IdentityFetch = (url, init) => {
+    if (request.signal.aborted) return Promise.reject(new Error("Identity check ended"));
+    return fetchImpl(url, { ...init, signal: request.signal });
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<{ kind: "timedOut" }>((resolve) => {
-    timer = setTimeout(() => resolve({ kind: "timedOut" }), deadline);
+    timer = setTimeout(() => {
+      resolve({ kind: "timedOut" });
+      abort();
+    }, deadline);
   });
-  return Promise.race([
-    verifyAccountId(fetchImpl, origin, authHeaders, accountId, accountWithoutSession).finally(() => clearTimeout(timer)),
-    timedOut,
-  ]);
+  try {
+    return await Promise.race([
+      verifyAccountId(probe, origin, authHeaders, accountId,
+        accountWithoutSession === undefined ? undefined : () => accountWithoutSession(probe)),
+      timedOut,
+    ]);
+  } finally {
+    clearTimeout(timer);
+    lifetime?.removeEventListener("abort", abort);
+  }
 }
 
 /**

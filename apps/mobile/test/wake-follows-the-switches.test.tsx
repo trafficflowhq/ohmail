@@ -73,7 +73,6 @@ vi.mock("../src/shell/doors", () => ({ wakeShell: () => {} }));
 vi.mock("../src/state/servers-native", () => ({ nativeServerProfiles: () => ({}) }));
 
 const { WakeProvider, useWake } = await import("../src/state/wake");
-const { wakeSentence } = await import("../src/ui/wake-sentence");
 type Wake = ReturnType<typeof useWake>;
 
 const sessionOf = (id: string) => ({ profile: { id } });
@@ -134,25 +133,6 @@ describe("the wake registration on a phone follows the page's two switches", () 
     expect(wake.state).toEqual({ k: "on", id: "row-1" });
   });
 
-  it("either switch off takes it down at the server and at the distributor; both on makes it again", async () => {
-    await mount({ k: "shell", session: A });
-    await say("p-a", true);
-
-    await say("p-a", false);
-    // The row the server holds, by its id, and this pairing's instance: `forgetWake` takes both, the row first.
-    expect(calls.forgotten).toEqual([{ profile: "p-a", id: "row-1" }]);
-    expect(wake.state).toEqual({ k: "off", reason: "switched_off" });
-    expect(wakeSentence(wake.state, "android")).toContain("switched off on this phone");
-    expect(calls.chosen, "the person's choice of a distributor is kept").toEqual([]);
-    expect(wake.chosen).toBe("dist.example");
-
-    await say("p-a", true);
-    expect(calls.registered).toEqual(["p-a", "p-a"]);
-    expect(wake.state).toEqual({ k: "on", id: "row-2" });
-    // Said again as it stands: nothing is done twice.
-    await say("p-a", true);
-    expect(calls.registered).toHaveLength(2);
-  });
 
   it("a phone that starts with a switch off registers nothing, and a distributor chosen then registers nothing either", async () => {
     await mount({ k: "shell", session: A });

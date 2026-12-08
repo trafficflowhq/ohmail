@@ -8,23 +8,7 @@
  * proxy with the session's bearer. The acknowledgement lives on the row, not in a local
  * preference, so a phone, a browser tab and this window agree the change has been seen.
  */
+import { organizerNoticeVia } from "@ohmail/app/host";
 import { bridgeFetch } from "./bridge-fetch.js";
-import type { OrganizerNoticeWire } from "../../webapp/app/shell/browser-mail";
 
-/**
- * MUST REJECT on failure — the shell reads a resolved promise as "acknowledged" and takes the
- * line off screen. A refusal has to come back as one, or a stamp that was never written would
- * look like one that was, and the line would return on the next poll with no explanation.
- */
-export const organizerNoticeOverBridge: OrganizerNoticeWire = async (mailboxId) => {
-  const res = await bridgeFetch(
-    `/mailboxes/${encodeURIComponent(mailboxId)}/organizer-notice/dismiss`,
-    { method: "POST" },
-  );
-  // The status and code travel on the error: the notice says why from them (offline, 402 access).
-  if (!res.ok) {
-    const code = await res.json().then((b: { error?: { code?: unknown } }) => b?.error?.code, () => undefined);
-    throw Object.assign(new Error(`${res.status}`), { status: res.status, code });
-  }
-  return undefined;
-};
+export const organizerNoticeOverBridge = organizerNoticeVia(bridgeFetch);

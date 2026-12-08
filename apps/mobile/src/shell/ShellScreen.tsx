@@ -32,7 +32,7 @@ import { noticeDoor, noticeKindsHere } from "../notices/notice-door";
 import { noticesNative } from "../notices/notices-native";
 import { useWake } from "../state/wake";
 import { answerWakePane, wakePaneState } from "./wake-pane";
-import { Txt } from "../ui/base";
+import { usePageGround } from "./page-ground";
 import { usePosture } from "../ui/posture";
 import { nativePosture } from "../ui/posture/posture-native";
 import { buildCommit } from "../build-info";
@@ -41,6 +41,9 @@ import { BridgeHost } from "./bridge-host";
 import { askDoorAt } from "./door-at";
 import type { FoldReading, NoticePermission, SafeInsets, ShellConfig } from "./bridge-kinds";
 import { HttpDoor } from "./http-door";
+import { saveAttachment } from "./file-save";
+import { nativeFileSave, nativeFileShow } from "./file-save-native";
+import { showAttachment } from "./file-show";
 import { onOrganizerState } from "../engine/organizer-session";
 import { useLocaleControls } from "../i18n/LocaleProvider";
 import { phoneDiagnosticsOf } from "./phone-diagnostics-native";
@@ -74,6 +77,8 @@ const otherOf = (native: SwitchNative | null) => (native === null ? "absent" : n
 
 export function ShellScreen({ session }: { session: ShellSession }) {
   const native = shellNative();
+  /* The page's own ground: what stands until the page has drawn. */
+  const canvas = usePageGround();
   const switcher = useMemo(() => switchNative(), []);
   const notices = useMemo(() => noticesNative(), []);
   const calendar = useMemo(() => calendarNative(), []);
@@ -199,6 +204,10 @@ export function ShellScreen({ session }: { session: ShellSession }) {
       native: calendar, instance: session.profile.id, scope: () => scope,
       live: () => live() && accessLock() === null && calendarAdmits(session.profile.id),
     });
+    /* A letter's file: fetched here through the door, saved where the person picks (`file-save.ts`). */
+    const saving = nativeFileSave(http, native);
+    /* A letter's file to look at: fetched here through the door, opened in the system's viewer (`file-show.ts`). */
+    const looking = nativeFileShow(http, native);
     const bridge: BridgeHost = new BridgeHost({
       post: (epoch, text) => {
         if (!session.lifetime.aborted) void view.current?.post(epoch, text);
@@ -209,6 +218,8 @@ export function ShellScreen({ session }: { session: ShellSession }) {
       diagnostics: APP.app === "ohmail" ? phoneDiagnosticsOf(live, readRoster) : undefined,
       organize: APP.app === "ohmail" ? phoneOrganizerOf(session, live, readRoster) : undefined,
       mailbox: calendarOnly ? undefined : (request, signal) => answerPhoneMailbox(request, session, live, signal),
+      files: calendarOnly || saving === null ? undefined : (request, signal) => saveAttachment(request, signal, saving),
+      look: calendarOnly || looking === null ? undefined : (request, signal) => showAttachment(request, signal, looking),
       switch: {
         read: async () => ({ other: otherOf(switcher) }),
         open: async (to) => {
@@ -437,7 +448,8 @@ export function ShellScreen({ session }: { session: ShellSession }) {
         onMailto={(e) => { if (!calendarOnly) host.send({ type: "mailto", url: e.nativeEvent.url }); }}
         onRefused={(e) => setRefused(e.nativeEvent)}
       />
-      {drawn ? null : <View style={styles.over}><Txt variant="body">{Copy.shellOpening}</Txt></View>}
+      {/* Until the page has drawn, the page's own canvas and no words: the page then stands where it opened. */}
+      {drawn ? null : <View style={[styles.over, { backgroundColor: canvas }]} />}
     </View>
   );
 }

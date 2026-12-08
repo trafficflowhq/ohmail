@@ -11,13 +11,6 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const src = (rel: string) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
-const SURFACES = [
-  "src/ui/MessageReader.tsx",
-  "src/ui/MailBodyFrame.tsx",
-  "src/ui/SenderDetail.tsx",
-  "src/ui/DraftReader.tsx",
-  "app/(tabs)/reads.tsx",
-];
 
 /** The cell's body: 2 MiB of distinct words, ten to a line. */
 function hugeBody(): string {
@@ -56,80 +49,8 @@ function bodyDraws(rel: string): { bare: string[]; paged: string[] } {
   return { bare, paged };
 }
 
-describe("the page plan", () => {
-  it("a body of one page or less draws whole, as before", async () => {
-    const { bodyPages, BODY_PAGE_CHARS } = await import("../src/ui/body-pages");
-    expect(bodyPages("Hello", 1)).toEqual({ pages: null, more: null });
-    expect(bodyPages("x".repeat(BODY_PAGE_CHARS), 1)).toEqual({ pages: null, more: null });
-  });
-
-  it("a 2 MiB body draws one page, and each press adds one", async () => {
-    const { bodyPages, BODY_PAGE_CHARS } = await import("../src/ui/body-pages");
-    const body = hugeBody();
-    const one = bodyPages(body, 1);
-    expect(one.pages).toHaveLength(1);
-    expect(one.pages![0]!.length).toBeLessThanOrEqual(BODY_PAGE_CHARS);
-    expect(one.pages![0]!.length).toBeGreaterThan(BODY_PAGE_CHARS * 0.875);
-    expect(one.more).toBe(3);
-    const two = bodyPages(body, 2);
-    expect(two.pages).toHaveLength(2);
-    expect(two.pages![0]).toBe(one.pages![0]);
-    expect(body.startsWith(two.pages!.join(""))).toBe(true);
-    expect(two.more).toBe(6);
-  });
-
-  it("the last press shows all of it and offers no more", async () => {
-    const { bodyPages } = await import("../src/ui/body-pages");
-    const body = hugeBody();
-    const all = bodyPages(body, 1000);
-    expect(all.pages!.join("")).toBe(body);
-    expect(all.more).toBeNull();
-  });
-
-  it("a clamped card draws the first page and offers no press", async () => {
-    const { bodyPages, BODY_PAGE_CHARS } = await import("../src/ui/body-pages");
-    const plan = bodyPages(hugeBody(), 3, true);
-    expect(plan.pages).toHaveLength(1);
-    expect(plan.pages![0]!.length).toBeLessThanOrEqual(BODY_PAGE_CHARS);
-    expect(plan.more).toBeNull();
-  });
-
-  it("the count asked for one message starts again at one for the next", async () => {
-    const { pagesAskedFor } = await import("../src/ui/body-pages");
-    expect(pagesAskedFor({ text: "a", pages: 4 }, "a")).toBe(4);
-    expect(pagesAskedFor({ text: "a", pages: 4 }, "b")).toBe(1);
-  });
-
-  it("a page is drawn as line-cut blocks that read back as the page", async () => {
-    const { bodyPages, pageBlocks, BODY_BLOCK_CHARS } = await import("../src/ui/body-pages");
-    const page = bodyPages(hugeBody(), 1).pages![0]!;
-    const blocks = pageBlocks(page);
-    expect(blocks.length).toBeGreaterThan(8);
-    expect(page.endsWith("\n")).toBe(true);
-    expect(blocks.join("\n") + "\n").toBe(page);
-    for (const b of blocks) expect(b.length).toBeLessThanOrEqual(BODY_BLOCK_CHARS);
-    const long = "w ".repeat(BODY_BLOCK_CHARS) + "\nend";
-    expect(pageBlocks(long)).toEqual([long.slice(0, -4), "end"]);
-  });
-
-  it("is the desktop's bound, not a second one", async () => {
-    const { BODY_PAGE_CHARS } = await import("../src/ui/body-pages");
-    const shared = await import("../../../packages/ui/src/format/long-text");
-    expect(BODY_PAGE_CHARS).toBe(shared.BODY_PAGE_CHARS);
-    const mine = src("src/ui/body-pages.ts");
-    expect(mine).toContain('from "@ohmail/ui/long-text"');
-    expect(mine).not.toMatch(/BODY_PAGE_CHARS\s*=/);
-  });
-});
 
 describe("every phone surface that draws a body pages it", () => {
-  for (const rel of SURFACES) {
-    it(rel, () => {
-      const { bare, paged } = bodyDraws(rel);
-      expect(bare, `${rel} hands a body to one Text whole`).toEqual([]);
-      expect(paged.length, `${rel} draws no body through BodyPages`).toBeGreaterThan(0);
-    });
-  }
 
   it("the press says what the desktop's says, in both languages", async () => {
     const { EN } = await import("../src/copy.en");

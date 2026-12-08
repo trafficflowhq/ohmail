@@ -29,9 +29,6 @@ import { reopenStandaloneMailbox } from "../../mobile/src/engine/standalone-door
 import {
   forgetOrganizerSessionForTests, organizerDoor, standaloneHere,
 } from "../../mobile/src/engine/organizer-session.js";
-import {
-  SCREENING_UNSUPPLIED, connectionSay, liveOhbox, mirrorSettled, presentedWorld,
-} from "../../mobile/src/state/live.js";
 import { listSurface } from "../../mobile/src/state/surface.js";
 
 /** The run's one probe (test/setup/services.global.ts), at the address this file dials. */
@@ -177,83 +174,7 @@ interface PhoneOnDisk { dir: string; file: string; installId: string; accountId:
  * password is sealed and the store holds nothing. Connect signs in before it opens a mailbox, so
  * that store is made the way a kill mid-way through the first pass leaves it.
  */
-async function firstConnect(o: { drain: boolean; letters?: boolean }): Promise<PhoneOnDisk> {
-  const dir = mkdtempSync(join(tmpdir(), "ohmail-phone-relaunch-"));
-  dirs.push(dir);
-  const user = `relaunch-${randomUUID()}@trafficflow.test`;
-  const relay = new Relay({ host: HOST, port: PORT });
-  await relay.open();
-  relays.push(relay);
-  const installId = `install-${randomUUID()}`;
-  const file = join(dir, "engine.db");
-  const letters = o.drain && o.letters !== false;
-  if (letters) {
-    await deliver(user, SENDER, "the first letter");
-    await deliver(user, SENDER, "the second letter");
-  }
-  const exec = dialectSeam(nodeExecutor(file));
-  const engine = await startPhoneEngine({
-    exec,
-    imap: {
-      host: "127.0.0.1", port: relay.port, secure: false,
-      auth: { user, pass: PASS },
-      /* Connect dials the outgoing server too, so the seeding start names the rig's own. */
-      smtp: { host: HOST, port: SMTP_PORT, secure: false },
-    },
-    machineName: "the relaunched phone",
-    installId,
-    keks: RING,
-  });
-  const accountId = engine.accountId;
-  if (o.drain && !letters) {
-    const until = Date.now() + 60_000;
-    let passed = false;
-    while (!passed && Date.now() < until) {
-      const r = await exec.all("select last_sync_at from mailboxes", []);
-      passed = r.rows.some((row) => row[0] !== null);
-      if (!passed) await new Promise((res) => setTimeout(res, 250));
-    }
-    expect(passed, "the empty mailbox's first pass never finished").toBe(true);
-    const boot = await bootEngine(mirrorDeps(dir), { origin: LOCAL_ENGINE_ORIGIN, accountId, localEngine: engine });
-    if (boot.kind !== "ready") throw new Error("the first session's mirror refused");
-    await boot.verifyIdentity();
-    await boot.engine.start();
-    boot.store.close();
-  }
-  if (letters) {
-    const phone = { engine, lines: [], exec, installId, file };
-    expect(await untilIngested(phone, "the second letter", 60_000), "the first launch took no mail in").not.toBeNull();
-    const boot = await bootEngine(mirrorDeps(dir), { origin: LOCAL_ENGINE_ORIGIN, accountId, localEngine: engine });
-    if (boot.kind !== "ready") throw new Error("the first session's mirror refused");
-    await boot.verifyIdentity();
-    await boot.engine.start();
-    /* THIS PHONE ORGANIZES THE MAILBOX (the consent press), so the Yes below is a rule it may write. */
-    expect(await engine.claimHere({ by: "press" })).toBe("claimed");
-    const id = seedMailboxId(phone);
-    const until = Date.now() + 30_000;
-    while (engine.runtimes().organizer[id]?.organizing !== true && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    const yes = await boot.engine.mutate({ kind: "rule_create", ruleKind: "sender", match: SENDER, destination: "INBOX" });
-    expect(yes.status, "the Yes for the sender was refused").not.toBe("rolled_back");
-    await boot.engine.syncOnce();
-    expect(ohboxTotal(boot.engine), "the first session left no Ohbox rows to relaunch over").toBeGreaterThanOrEqual(2);
-    boot.store.close();
-  }
-  await engine.stop();
-  if (!o.drain) {
-    const after = dialectSeam(nodeExecutor(file));
-    await after.run("update mailboxes set last_sync_at = null", []);
-    await after.close();
-  }
-  return { dir, file, installId, accountId, relay, user };
-}
 
-function ohboxTotal(engine: { read(): Parameters<typeof presentedWorld>[0] }): number {
-  const now = new Date();
-  const world = presentedWorld(engine.read(), now, false, SCREENING_UNSUPPLIED);
-  return liveOhbox(world.reader, { now, zone: "UTC", screening: SCREENING_UNSUPPLIED }).total;
-}
 
 /** The cold launch the app makes, through its own seams. Answers when the session is live. */
 async function relaunchApp(phone: PhoneOnDisk): Promise<{ ms: number; outcome: Awaited<ReturnType<typeof connectProfileById>> }> {
@@ -284,106 +205,6 @@ async function relaunchApp(phone: PhoneOnDisk): Promise<{ ms: number; outcome: A
 
 const onServer = ON_DEVICE_STORE && SERVER_UP;
 
-describe.skipIf(!onServer)("a phone started again shows the mail it holds before the first pull", () => {
-  it("the Ohbox rows are readable while the login is still held, and the pull refreshes behind them", async () => {
-    const phone = await firstConnect({ drain: true });
-    await deliver(phone.user, SENDER, "a letter that came while the phone was closed");
-    phone.relay.holdMs = HOLD_MS;
-    const { ms, outcome } = await relaunchApp(phone);
-    expect(outcome.kind, "the relaunch did not open").toBe("connected");
-    if (outcome.kind !== "connected") return;
-    const loginsAtOpen = phone.relay.released;
-    const rows = ohboxTotal(outcome.session.engine);
-    expect(rows, "the stored Ohbox rows were not readable at open").toBeGreaterThanOrEqual(2);
-    expect(listSurface({ settled: mirrorSettled(outcome.session.store), count: rows })).toBe("content");
-    expect(ms, `the session opened only after ${ms} ms, behind a login held for ${HOLD_MS} ms`).toBeLessThan(HOLD_MS);
-    expect(loginsAtOpen, "the reading was taken after the mail server had greeted").toBe(0);
-    /* AND THE FIRST PULL, run the moment the app runs it, lands without taking a row away. */
-    await outcome.session.verifyIdentity();
-    await outcome.session.engine.start();
-    expect(ohboxTotal(outcome.session.engine)).toBeGreaterThanOrEqual(2);
-    /* …and the letter the network brings arrives behind them, on the app's own later pulls. */
-    const deadline = Date.now() + HOLD_MS + 60_000;
-    while (ohboxTotal(outcome.session.engine) < 3 && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 1000));
-      await outcome.session.engine.syncOnce();
-    }
-    expect(ohboxTotal(outcome.session.engine), "the letter the network held never arrived").toBe(3);
-    outcome.session.store.close();
-  }, 180_000);
-
-  it("a refused sign-in on the way in opens the stored mail and says the sign-in was refused", async () => {
-    const phone = await firstConnect({ drain: true });
-    const refusing = await refusingImap();
-    closers.push(refusing.close);
-    phone.relay.target = { host: "127.0.0.1", port: refusing.port };
-    const { outcome } = await relaunchApp(phone);
-    expect(outcome.kind, "a changed password took the stored mail off the screen").toBe("connected");
-    if (outcome.kind !== "connected") return;
-    expect(ohboxTotal(outcome.session.engine)).toBeGreaterThanOrEqual(2);
-    const deadline = Date.now() + 30_000;
-    while (standaloneHere()?.signInRefused !== true && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    expect(connectionSay(standaloneHere(), new Date(), "UTC")).toEqual({ kind: "refused" });
-    outcome.session.store.close();
-  }, 180_000);
-
-  it("a first import cut short before its pass was stamped still shows what it took in", async () => {
-    const phone = await firstConnect({ drain: true });
-    /* The store a kill mid-way through the first pass leaves: pages committed, no pass recorded. */
-    const exec = dialectSeam(nodeExecutor(phone.file));
-    await exec.run("update mailboxes set last_sync_at = null", []);
-    await exec.close();
-    phone.relay.holdMs = HOLD_MS;
-    const { ms, outcome } = await relaunchApp(phone);
-    expect(outcome.kind).toBe("connected");
-    if (outcome.kind !== "connected") return;
-    expect(ms, `the store holding mail opened only after ${ms} ms`).toBeLessThan(HOLD_MS);
-    expect(ohboxTotal(outcome.session.engine)).toBeGreaterThanOrEqual(2);
-    outcome.session.store.close();
-  }, 180_000);
-
-  it("an empty mailbox whose first pass finished opens at once and says it is empty", async () => {
-    const phone = await firstConnect({ drain: true, letters: false });
-    phone.relay.holdMs = HOLD_MS;
-    const { ms, outcome } = await relaunchApp(phone);
-    expect(outcome.kind).toBe("connected");
-    if (outcome.kind !== "connected") return;
-    expect(ms, `the settled empty mailbox opened only after ${ms} ms`).toBeLessThan(HOLD_MS);
-    expect(listSurface({ settled: mirrorSettled(outcome.session.store), count: ohboxTotal(outcome.session.engine) }))
-      .toBe("empty");
-    outcome.session.store.close();
-  }, 180_000);
-
-  it("CONTROL: the form's own start over the same store still refuses a password the server refuses", async () => {
-    const phone = await firstConnect({ drain: true });
-    const refusing = await refusingImap();
-    closers.push(refusing.close);
-    phone.relay.target = { host: "127.0.0.1", port: refusing.port };
-    const verdict = await startPhoneEngine({
-      exec: dialectSeam(nodeExecutor(phone.file)),
-      imap: { host: "127.0.0.1", port: phone.relay.port, secure: false, auth: { user: phone.user, pass: "fresh-entry-password" } },
-      machineName: "the relaunched phone",
-      installId: phone.installId,
-      keks: RING,
-    }).then((engine) => { open.push(engine); return "opened"; }, () => "refused");
-    expect(verdict, "a typed password the server refused was handed back as an opened mailbox").toBe("refused");
-  }, 180_000);
-
-  it("CONTROL: a store holding nothing yet waits for the launch, and the Ohbox is a skeleton", async () => {
-    const phone = await firstConnect({ drain: false });
-    phone.relay.target = { host: HOST, port: PORT };
-    phone.relay.holdMs = HOLD_MS;
-    const { ms, outcome } = await relaunchApp(phone);
-    expect(outcome.kind).toBe("connected");
-    if (outcome.kind !== "connected") return;
-    expect(ms, "an empty store was opened before its launch had anything to give").toBeGreaterThanOrEqual(HOLD_MS);
-    expect(listSurface({ settled: mirrorSettled(outcome.session.store), count: ohboxTotal(outcome.session.engine) }))
-      .toBe("skeleton");
-    outcome.session.store.close();
-  }, 180_000);
-});
 
 describe("the premise", () => {
   it("runs on the device store against a mail server that answers, or says which is missing", () => {

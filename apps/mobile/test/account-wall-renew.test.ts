@@ -18,9 +18,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
 import {
   ACCESS_REFUSED_CODE, STALE_REFUSAL_MS, accessLock, clearAccessLock, raiseAccessLock,
-  refusalIsStale, resetAccessLockForTests, withAccessLock, type AccessRefusedFacts,
+  accessSessionIsCurrent, enterShellAccess, refusalIsStale, resetAccessLockForTests, withAccessLock, type AccessRefusedFacts,
 } from "../src/net/access-lock";
 import {
   accessOf, mintManageLink, opensTheWall, readAccess, refusedFactsOf,
@@ -29,13 +31,10 @@ import { isAccessRefusal, SyncRunner, type DrainEngine } from "../src/net/drain"
 import type { AppLifecycle, CadenceTimers } from "../src/net/drain-cadence";
 import type { ConnectedSession } from "../src/net/pairing";
 import {
-  ACCESS_VERDICT_KEY, VERDICTS_KEPT, bindAccessVerdicts, recordVerdict, resetAccessVerdictsForTests,
+  ACCESS_VERDICT_KEY, bindAccessVerdicts, recordVerdict, resetAccessVerdictsForTests,
   storedVerdict, verdictsReady, verdictsSettled,
 } from "../src/state/access-verdict";
 import type { SecureKV } from "../src/state/servers";
-import {
-  FIRST_PAINT_VERDICT_MS, awaitFirstPaint, paintsAtOnce, type FirstPaintInputs,
-} from "../src/ui/first-paint";
 import {
   LIFT_POLL_MAX, LIFT_POLL_MS, LIFT_READ_BOUND_MS, RETURN_DEBOUNCE_MS, WALL_READ_MS, wallLift, type WallCheck,
 } from "../src/ui/wall-lift";
@@ -90,6 +89,46 @@ const facts = (over: Partial<AccessRefusedFacts> = {}): AccessRefusedFacts => ({
   lifecycle: lifecycleOf(CLOSED)!,
   ...over,
 });
+
+function hold<T>() {
+  let resolve!: (answer: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function pendingRefusal(format: "text" | "React Native blob", text: string) {
+  const reading = hold<void>();
+  const release = hold<void>();
+  let response: Response;
+  if (format === "text") {
+    response = new Response(text, { status: 402 });
+    const read = response.text.bind(response);
+    response.text = async () => {
+      reading.resolve();
+      await release.promise;
+      return read();
+    };
+  } else {
+    class DeferredFileReader {
+      result = "";
+      onload?: () => void;
+
+      readAsText(blob: Blob) {
+        reading.resolve();
+        void release.promise.then(() => blob.text()).then((value) => {
+          this.result = value;
+          this.onload?.();
+        });
+      }
+    }
+    const platform = { Blob, FileReader: DeferredFileReader, exports: {} as { Response: typeof Response }, module: {} };
+    const require = createRequire(import.meta.url);
+    runInNewContext(fs.readFileSync(require.resolve("whatwg-fetch"), "utf8"), platform);
+    response = new platform.exports.Response(new Blob([text]), { status: 402 });
+    expect("body" in response).toBe(false);
+  }
+  return { response, reading: reading.promise, release: release.resolve };
+}
 
 /** A clock the test turns: nothing fires until {@link advance}. */
 function handClock() {
@@ -198,14 +237,6 @@ describe("the way back mints its link at the press — never a held address", ()
     expect(wall.match(/armPoll\(\)/g) ?? []).toHaveLength(1);
   });
 
-  it("THE STRIP'S PRESS MINTS TOO — it never reads, let alone keeps, an address from an answer", () => {
-    const strip = read("src/ui/LifecycleStrip.tsx");
-    expect(strip).not.toContain("setManageUrl");
-    // Not even as the fact that decides the press: `stripPress` decides it from the notice.
-    expect(strip).not.toContain("manageUrl");
-    expect(strip).toContain("mintManageLink(session, locale)");
-    expect(strip).toMatch(/Linking\.openURL\(link\.url\)/);
-  });
 });
 
 /* ── 2. the 403 by name ──────────────────────────────────────────────────────────────────────── */
@@ -226,7 +257,7 @@ describe("an unconfirmed address is said by name", () => {
   });
 
   it("both screens render the two refusals as two sentences", () => {
-    for (const rel of ["src/ui/AccountWall.tsx", "src/ui/LifecycleStrip.tsx"]) {
+    for (const rel of ["src/ui/AccountWall.tsx", ]) {
       const src = read(rel);
       expect(src).toMatch(/=== "unverified" \? Copy\.wallMintUnverified : Copy\.wallMintFailed/);
     }
@@ -237,84 +268,6 @@ describe("an unconfirmed address is said by name", () => {
 
 /* ── 3. the wall before mail ─────────────────────────────────────────────────────────────────── */
 
-describe("the tabs wait for the verdict when this pairing has none", () => {
-  const inputs = (over: Partial<FirstPaintInputs> = {}): FirstPaintInputs => ({
-    refusable: true, ready: () => true, settled: () => Promise.resolve(),
-    stored: () => null, ask: () => Promise.resolve(), ...over,
-  });
-
-  it("only a stored `open` — or a door that cannot refuse — paints the mirror with nothing asked", () => {
-    expect(paintsAtOnce(inputs())).toBe(false);
-    expect(paintsAtOnce(inputs({ stored: () => "closed" }))).toBe(false);
-    expect(paintsAtOnce(inputs({ stored: () => "open" }))).toBe(true);
-    expect(paintsAtOnce(inputs({ stored: () => "open", ready: () => false }))).toBe(false);
-    expect(paintsAtOnce(inputs({ refusable: false }))).toBe(true);
-  });
-
-  it("A CLOSED ACCOUNT'S FIRST FRAME IS THE WALL: the refusal is up before the mail may paint", async () => {
-    const { s, seen } = session(() => json(REFUSED_BODY));
-    let lockAtOpen: AccessRefusedFacts | null | undefined;
-    await new Promise<void>((done) => {
-      awaitFirstPaint(inputs({ ask: () => readAccess(s) }), () => { lockAtOpen = accessLock(); done(); });
-    });
-    expect(seen.map((r) => r.url)).toEqual(["https://cloud.test/account/access"]);
-    expect(lockAtOpen, "the tabs were released with no wall up").not.toBeNull();
-    expect(lockAtOpen!.lifecycle?.closedReason).toBe("trial_ended");
-    // The held address rides the facts only as the fact that a page exists.
-    expect(lockAtOpen!.manageUrl).toBeDefined();
-    expect(storedVerdict("pairing-1")).toBe("closed");
-  });
-
-  it("an open answer releases the tabs with no wall, and the next launch paints at once", async () => {
-    const { s } = session(() => json(OPEN_BODY));
-    await new Promise<void>((done) => { awaitFirstPaint(inputs({ ask: () => readAccess(s) }), done); });
-    expect(accessLock()).toBeNull();
-    expect(paintsAtOnce(inputs({ stored: () => storedVerdict("pairing-1") }))).toBe(true);
-  });
-
-  it("FAIL-OPEN AT THE BOUND: a read that never answers releases the tabs at 3 s, not before", async () => {
-    const clock = handClock();
-    let opened = 0;
-    awaitFirstPaint(inputs({ ask: () => new Promise(() => undefined), timers: clock.timers }), () => { opened += 1; });
-    await clock.advance(FIRST_PAINT_VERDICT_MS - 1);
-    expect(opened).toBe(0);
-    await clock.advance(1);
-    expect(opened).toBe(1);
-    await clock.advance(60_000);
-    expect(opened, "released once, not twice").toBe(1);
-  });
-
-  it("a row read late that holds `open` releases the tabs with no read", async () => {
-    let asked = 0;
-    let stored: "open" | null = null;
-    let release!: () => void;
-    const settled = new Promise<void>((r) => { release = r; });
-    let opened = false;
-    awaitFirstPaint(inputs({
-      ready: () => false, settled: () => settled, stored: () => stored,
-      ask: () => { asked += 1; return Promise.resolve(); },
-    }), () => { opened = true; });
-    stored = "open";
-    release();
-    await settled;
-    await Promise.resolve();
-    expect(opened).toBe(true);
-    expect(asked).toBe(0);
-  });
-
-  it("THE SHELL WIRES IT: the gate frame stands after the wall and before the mail", () => {
-    const gated = read("src/ui/Gated.tsx");
-    const wall = gated.indexOf('if (verdict.to === "wall")');
-    const gate = gated.indexOf("if (!painted) return <BootShell checkingAccess />;");
-    const mail = gated.indexOf("<LifecycleStrip session={session} />");
-    expect(wall).toBeGreaterThan(0);
-    expect(gate).toBeGreaterThan(wall);
-    expect(mail).toBeGreaterThan(gate);
-    expect(gated).toContain('session.profile.flavor === "managed"');
-    expect(gated).toContain("ask: () => readAccess(session)");
-    expect(gated).toContain('import "../state/access-verdict-native";');
-  });
-});
 
 /* ── 4. the lift ─────────────────────────────────────────────────────────────────────────────── */
 
@@ -324,6 +277,72 @@ describe("the wall lifts on the fresh read's `access: \"open\"` and on nothing e
     const { s } = session(() => json(OPEN_BODY));
     await readAccess(s);
     expect(accessLock()).toBeNull();
+  });
+
+  it("keeps a refusal when a fallback allow only means billing could not be reached", async () => {
+    recordVerdict("pairing-1", "closed");
+    raiseAccessLock(facts());
+    let reply: object = { ...OPEN_BODY, degraded: true };
+    const { s } = session(() => json(reply));
+    const degraded = await readAccess(s);
+    expect(degraded).not.toBeNull();
+    expect(opensTheWall(degraded!)).toBe(false);
+    expect(accessLock()).not.toBeNull();
+    expect(storedVerdict("pairing-1")).toBe("closed");
+    expect(refusalIsStale()).toBe(false);
+
+    reply = OPEN_BODY;
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + RETURN_DEBOUNCE_MS);
+    try { await readAccess(s); } finally { later.mockRestore(); }
+    expect(accessLock()).toBeNull();
+    expect(storedVerdict("pairing-1")).toBe("open");
+  });
+
+  it.each([
+    { old: OPEN_BODY, recent: REFUSED_BODY, verdict: "closed", stale: false },
+    { old: REFUSED_BODY, recent: OPEN_BODY, verdict: "open", stale: true },
+  ] as const)("keeps a newer $verdict verdict when an older read finishes last", async ({ old, recent, verdict, stale }) => {
+    let finishOld!: (answer: Response) => void;
+    const held = new Promise<Response>((resolve) => { finishOld = resolve; });
+    let calls = 0;
+    const { s } = session(() => ++calls === 1 ? held : json(recent));
+    const first = readAccess(s);
+    expect(readAccess(s)).toBe(first);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + RETURN_DEBOUNCE_MS);
+    try {
+      await readAccess(s);
+      expect(storedVerdict("pairing-1")).toBe(verdict);
+      finishOld(json(old));
+      await first;
+      expect(storedVerdict("pairing-1")).toBe(verdict);
+      expect(accessLock() === null).toBe(verdict === "open");
+      expect(refusalIsStale()).toBe(stale);
+    } finally { later.mockRestore(); }
+  });
+
+  it("ignores an older transport refusal when the newest access read has already started", async () => {
+    let finishOld!: (answer: Response) => void;
+    let finishNew!: (answer: Response) => void;
+    const older = new Promise<Response>((resolve) => { finishOld = resolve; });
+    const newer = new Promise<Response>((resolve) => { finishNew = resolve; });
+    let calls = 0;
+    const { s } = session(() => ++calls === 1 ? older : newer);
+    const paired = { ...s, fetch: withAccessLock(s.fetch) };
+    const first = readAccess(paired);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + RETURN_DEBOUNCE_MS);
+    try {
+      const second = readAccess(paired);
+      finishOld(refusal402());
+      await first;
+      expect(accessLock()).toBeNull();
+      finishNew(json(OPEN_BODY));
+      await second;
+      expect(storedVerdict("pairing-1")).toBe("open");
+    } finally { later.mockRestore(); }
   });
 
   it("AN OLDER API — no `access` field — never lifts, whatever else it says", async () => {
@@ -364,6 +383,57 @@ describe("the wall lifts on the fresh read's `access: \"open\"` and on nothing e
     raiseAccessLock(facts());
     clearAccessLock();
     expect(accessLock()).toBeNull();
+  });
+});
+
+describe("a refusal's status claims its place before the body is read", () => {
+  it.each(["text", "React Native blob"] as const)("keeps an older open from publishing while a newer 402 reads %s", async (format) => {
+    await bindAccessVerdicts(memoryKV().kv);
+    const access = hold<Response>();
+    const requested = hold<void>();
+    const text = JSON.stringify({ error: { code: ACCESS_REFUSED_CODE, details: { lifecycle: CLOSED } } });
+    const refused = pendingRefusal(format, text);
+    const { s } = session((url) => {
+      if (url.endsWith("/sync")) return refused.response;
+      requested.resolve();
+      return access.promise;
+    });
+    const lifetime = new AbortController().signal;
+    const paired = { ...s, lifetime, fetch: withAccessLock(s.fetch, () => accessSessionIsCurrent(lifetime)) };
+    enterShellAccess(paired);
+
+    const checking = readAccess(paired);
+    await requested.promise;
+    const sync = paired.fetch(`${s.profile.origin}/sync`);
+    await refused.reading;
+    access.resolve(json(OPEN_BODY));
+    await checking;
+    const whileReading = { stored: storedVerdict("pairing-1"), stale: refusalIsStale(), lock: accessLock() };
+
+    refused.release();
+    const reply = await sync;
+    expect(whileReading).toEqual({ stored: null, stale: false, lock: null });
+    expect(storedVerdict("pairing-1")).toBe("closed");
+    expect(accessLock()?.lifecycle?.closedReason).toBe("trial_ended");
+    expect(refusalIsStale()).toBe(false);
+    expect(await reply.text()).toBe(text);
+  });
+
+  it("keeps the latest refusal details when the older 402 body finishes last", async () => {
+    const text = JSON.stringify({ error: { code: ACCESS_REFUSED_CODE, details: { reason: "suspended" } } });
+    const refused = pendingRefusal("text", text);
+    const { s } = session((url) => url.endsWith("/sync") ? refused.response : json(REFUSED_BODY));
+    const paired = { ...s, fetch: withAccessLock(s.fetch) };
+
+    const sync = paired.fetch(`${s.profile.origin}/sync`);
+    await refused.reading;
+    await readAccess(paired);
+    expect(accessLock()?.lifecycle?.closedReason).toBe("trial_ended");
+
+    refused.release();
+    const reply = await sync;
+    expect(accessLock()?.lifecycle?.closedReason).toBe("trial_ended");
+    expect(await reply.text()).toBe(text);
   });
 });
 
@@ -586,6 +656,24 @@ describe("the verdict this phone keeps per pairing", () => {
     expect(JSON.parse(writes[0]!)).toEqual({ a: "open", b: "open" });
   });
 
+  it.each(["open", "closed"] as const)("restores a retained pairing's refusal after many newer %s verdicts", async (verdict) => {
+    const { kv } = memoryKV();
+    await bindAccessVerdicts(kv);
+    recordVerdict("pairing-1", "closed");
+    for (let n = 0; n < 24; n += 1) recordVerdict(`other-${n}`, verdict);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    resetAccessVerdictsForTests();
+    await bindAccessVerdicts(kv);
+    const { s } = session(() => { throw new TypeError("Offline"); });
+    const paired = { ...s, lifetime: new AbortController().signal };
+    enterShellAccess(paired);
+    expect(await readAccess(paired)).toBeNull();
+    expect(storedVerdict("pairing-1")).toBe("closed");
+    expect(storedVerdict("other-0")).toBe(verdict === "open" ? null : "closed");
+    expect(accessLock()).not.toBeNull();
+  });
+
   it("a locked keystore is no verdicts — every first paint asks, nothing throws", async () => {
     const { kv } = memoryKV({}, { refuse: true });
     await bindAccessVerdicts(kv);
@@ -603,13 +691,6 @@ describe("the verdict this phone keeps per pairing", () => {
     expect(JSON.parse(writes.at(-1)!)).toEqual({ a: "open" });
   });
 
-  it("the row is bounded, and names no server and no account", () => {
-    for (let i = 0; i < VERDICTS_KEPT + 4; i += 1) recordVerdict(`p${i}`, "open");
-    expect(storedVerdict("p0")).toBeNull();
-    expect(storedVerdict(`p${VERDICTS_KEPT + 3}`)).toBe("open");
-    expect(read("src/ui/Gated.tsx")).toContain("recordVerdict(session.profile.id,");
-    expect(read("src/net/account.ts")).not.toMatch(/recordVerdict\(session\.ownerKey/);
-  });
 });
 
 /* ── the copy ────────────────────────────────────────────────────────────────────────────────── */

@@ -47,13 +47,10 @@ import {
   stopOrganizerSession,
 } from "../src/engine/organizer-session";
 import { CLAIM_LAPSES_AFTER_MINUTES, type StandaloneEngine } from "../src/engine/standalone-door";
-import { organizerStripOf } from "../src/ui/organizer-strip";
 import { claimChipLabel, claimHere, settingsLeftLine } from "../src/ui/standalone-form";
 import { EN } from "../src/copy.en";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DOOR = readFileSync(join(APP, "app/standalone.tsx"), "utf8");
-const SETTINGS = readFileSync(join(APP, "app/settings.tsx"), "utf8");
 const SESSION = readFileSync(join(APP, "src/engine/organizer-session.ts"), "utf8");
 const NATIVE = readFileSync(join(APP, "src/engine/organizer-session-native.ts"), "utf8");
 const CONNECTION = readFileSync(join(APP, "src/net/connection.tsx"), "utf8");
@@ -298,45 +295,6 @@ describe("the door's confirm starts the organizer session", () => {
      now." for the length of the resume on every warm start, over the phone taking it back. Both
      phones, one machine; Android after "Not now" hands back the way iOS does. */
   for (const platform of ["ios", "android"] as const) {
-    it(`${platform}: reads Starting, never Handed back, while the returning phone takes the mailbox back`, async () => {
-      const e = engine();
-      let answer: (served: { mailboxId: string; served: number }[]) => void = () => undefined;
-      let fail: (err: Error) => void = () => undefined;
-      const resume = () => new Promise<{ mailboxId: string; served: number }[]>((ok, no) => { answer = ok; fail = no; });
-      const p = phases();
-      holdStandaloneDoor(fakeDoor());
-      startOrganizerSession(standaloneLaunchGeneration(), {
-        platform, engine: { ...e.engine, resume }, service: platform === "ios" ? null : service({ showing: false }).service,
-        notice: () => ({ channelName: EN.stateOrganizing, body: EN.notifBody, stopLabel: EN.notifStop, stopFailedBody: EN.notifStopFailed }),
-        appPhases: p.appPhases,
-      });
-      const flush = async (): Promise<void> => { for (let i = 0; i < 4; i += 1) await new Promise((r) => setTimeout(r, 0)); };
-      const claim = () => claimHere(standaloneHere()!, organizerInstruction(), organizerHandedBack());
-      const strip = () => organizerStripOf(claim(), { stoppedHere: false, late: false, os: platform });
-
-      p.log.push!("background");
-      await flush();
-      expect(strip()?.label, "premise: behind the person the mailbox reads handed back").toBe(EN.phoneStateHandedBack);
-
-      p.log.push!("active");
-      await flush();
-      expect(claimChipLabel(claim()), "Settings during the take-back").toBe(EN.phoneStateStarting);
-      expect(strip(), "the Ohbox drew a hand-back over the phone taking it back").toBeNull();
-
-      answer([{ mailboxId: "mb-1", served: 1 }]);
-      await flush();
-      expect(organizerHandedBack()).toBe(false);
-
-      /* A TAKE-BACK THE GATE REFUSES says the hand-back again: it is then the true state. */
-      p.log.push!("background");
-      await flush();
-      p.log.push!("active");
-      await flush();
-      expect(claimChipLabel(claim())).toBe(EN.phoneStateStarting);
-      fail(new Error("the lease could not be read"));
-      await flush();
-      expect(strip()?.label, "a refused take-back hid the hand-back").toBe(EN.phoneStateHandedBack);
-    });
   }
 
   /**
@@ -491,17 +449,6 @@ describe("the wiring is actually on the presses", () => {
    * so the slice is bounded at the top by the `outcome.ok` branch and at the bottom by the
    * navigation that ends it — the two lines that make it the confirm's own arm.
    */
-  it("starts the session in the door's success arm, before the navigation away", () => {
-    const ok = DOOR.indexOf("if (outcome.ok)");
-    expect(ok, "the door has no success arm").toBeGreaterThan(-1);
-    const nav = DOOR.indexOf('router.replace("/")', ok);
-    expect(nav, "the success arm does not navigate").toBeGreaterThan(ok);
-    const arm = DOOR.slice(ok, nav);
-    expect(arm, "the engine is not wired to the app's lifecycle on a successful open")
-      .toContain("startOrganizerSessionNative(outcome.door");
-    expect(arm, "a failed load of the background half is swallowed")
-      .toContain("sayOrganizerRestricted()");
-  });
 
   /**
    * ══ BOTH WAYS IN HAND THE ENGINE A SINK, AND THE CENSUS IS THE WHOLE POINT ════════════════
@@ -519,75 +466,12 @@ describe("the wiring is actually on the presses", () => {
    * The needle is a call ARGUMENT, never a comment, and each is bounded to its own object literal
    * by brace depth so a `logSink` anywhere else in the file cannot answer for it.
    */
-  it("hands the engine a log sink on BOTH ways in — the press and the cold relaunch", () => {
-    /** The object literal that starts at `from`, by brace depth — never the rest of the file. */
-    const literal = (src: string, from: number): string => {
-      const open = src.indexOf("{", from);
-      expect(open, "the composition passes no object at all").toBeGreaterThan(-1);
-      let depth = 0;
-      for (let i = open; i < src.length; i += 1) {
-        if (src[i] === "{") depth += 1;
-        else if (src[i] === "}") {
-          depth -= 1;
-          if (depth === 0) return src.slice(open, i + 1);
-        }
-      }
-      throw new Error("the composition's object literal never closes");
-    };
-
-    /* THE PRESS — `app/standalone.tsx`, behind the form. */
-    const press = DOOR.indexOf("await openStandaloneMailbox(fields, {");
-    expect(press, "the door screen no longer opens the mailbox here").toBeGreaterThan(-1);
-    expect(literal(DOOR, press), "the door press starts an engine that writes no line anywhere")
-      .toContain("logSink:");
-
-    /* THE COLD RELAUNCH — `src/net/connection.tsx`, with no screen in front of it, which is the
-       one that needs it most: a dial that comes up and then files nothing has no other reader. */
-    const relaunch = CONNECTION.indexOf("reopen: () => reopenWithBackground({");
-    expect(relaunch, "the connection layer no longer reopens the mailbox here").toBeGreaterThan(-1);
-    expect(literal(CONNECTION, relaunch), "a relaunch starts an engine that writes no line anywhere")
-      .toContain("logSink:");
-
-    /* AND EXACTLY TWO, so a third way in cannot be added past this census. */
-    const starts = (src: string, needle: string): number => src.split(needle).length - 1;
-    expect(starts(DOOR, "openStandaloneMailbox(") + starts(CONNECTION, "reopenStandaloneMailbox("),
-      "a third composition can start the engine without a sink").toBe(2);
-  });
 
   /**
    * THE STOP IS ON THE SHEET'S CONFIRM — the deliberate press — and not on the panel's verb, which
    * only opens the sheet. A stop wired to the verb would end somebody's organizing on the press
    * that asks the question.
    */
-  it("stops the session on the Settings confirm, through the one door", () => {
-    const confirm = SETTINGS.indexOf("label={Copy.settingsStopHereConfirm}");
-    expect(confirm, "the confirm is not rendered").toBeGreaterThan(-1);
-    const row = SETTINGS.slice(confirm, SETTINGS.indexOf("Copy.settingsStopHereCancel", confirm));
-    /* ── ONE ACT, AND ONE CARD IT CAN BE ABOUT ────────────────────────────────────────────
-     *
-     * The release and the teardown used to be two unawaited calls in this handler, beside a
-     * `setAsked` the panel held for the screen's life — three writers of one instruction with
-     * nothing ordering them. They are ONE act now, so the confirm reaches the one door and the
-     * door's stop is what takes the notification down.
-     *
-     * The PAIRED half of this handler is gone with the name test that was the only thing that
-     * reached it: `mayStopHere` answers true for `ours` alone, and on a paired roster nothing
-     * produces one — a paired phone writes no claim, so no holder a roster names is ever this
-     * install's. The route it called answers "not organizing" for every claim that is not the
-     * answering server's own, which is what a press in that state actually did. */
-    expect(row, "a paired row can ask the server it is paired to to give up a claim again")
-      .not.toContain("releaseMailbox(");
-    expect(row, "the standalone stop does not go through the one door")
-      .toContain('pressOrganizeHere("stop")');
-    const stop = SESSION.slice(SESSION.indexOf("async function stopHere("));
-    expect(stop.slice(0, stop.indexOf("\n}")), "the notification is left standing after the stop")
-      .toContain("stopOrganizerSession()");
-    /* AND NOT ON THE VERB. `onPress={() => setConfirming(row.key)}` is the panel's press. */
-    const verb = SETTINGS.indexOf("label={Copy.settingsStopHere}");
-    const element = SETTINGS.slice(SETTINGS.lastIndexOf("<Button", verb), verb + 200);
-    expect(element, "the panel's verb stops the organizing without a confirm")
-      .not.toContain("pressOrganizeHere");
-  });
 
   /**
    * The battery-saver sentence has a place to be read, which is what `announceRestricted` needs.
@@ -597,14 +481,6 @@ describe("the wiring is actually on the presses", () => {
    * sentence for the two it is not — and the restricted line still sits directly under it, because
    * the deck's note contradicts the rule line above it.
    */
-  it("renders the restricted sentence in Settings, under the state's own note", () => {
-    expect(SETTINGS).toContain("organizerRestrictedSaid()");
-    expect(SETTINGS).toContain("Copy.organizerRestricted");
-    const rule = SETTINGS.indexOf("claimNoteLine(claim, Platform.OS, { declined: declinedHere(row.key) })");
-    expect(rule, "the panel renders no note under the chip").toBeGreaterThan(-1);
-    expect(SETTINGS.indexOf("Copy.organizerRestricted"), "the sentence is not beside the rule")
-      .toBeGreaterThan(rule);
-  });
 
   /**
    * THE PLATFORM HALF SUPPLIES FACTS AND HAS NO DECISION OF ITS OWN.
@@ -691,9 +567,6 @@ describe("a stop that could not leave this phone's settings in the mailbox says 
     expect(organizerSettingsLeft()).toBeNull();
   });
 
-  it("Settings renders the sentence under the card", () => {
-    expect(SETTINGS).toContain("settingsLeftLine(organizerSettingsLeft(), claim)");
-  });
 });
 
 /* ── what a Stop and remove would drop ───────────────────────────────────────────────────────── */

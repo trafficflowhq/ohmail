@@ -36,9 +36,6 @@ import {
 import { accessOf, exportFilename } from "../src/net/account";
 import { distributionOf, linksOutToBilling } from "../src/distribution";
 import { WALL_LINE_KEYS, wallSays } from "../src/ui/wall-says";
-import {
-  TRIAL_NOTICE_DAYS, dismissKey, dismissed, noticeOf, remember, resetDismissalsForTests, stoodDown,
-} from "../src/ui/lifecycle-strip";
 import { dayStamp, NO_DATE } from "../src/ui/day-stamp";
 import { gateFor } from "../src/state/gate";
 import type { PhoneMailbox } from "../src/net/mailboxes";
@@ -63,7 +60,6 @@ const CLOSED = {
 
 beforeEach(() => {
   resetAccessLockForTests();
-  resetDismissalsForTests();
 });
 
 /* ── 1. the sink ───────────────────────────────────────────────────────────────────────────── */
@@ -399,95 +395,10 @@ describe("the store face is the DEFAULT on this platform", () => {
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-08-20T12:00:00.000Z");
 
-describe("which strip, from the server's facts and one clock reading", () => {
-  it("a grace and a dunning both state their deadline", () => {
-    expect(noticeOf(lifecycleOf({ state: "grace", graceUntil: "2026-08-21T00:00:00.000Z" }), undefined, NOW))
-      .toEqual({ kind: "grace", deadline: "2026-08-21T00:00:00.000Z" });
-    expect(noticeOf(lifecycleOf({ state: "past_due", graceUntil: "2026-08-27T00:00:00.000Z" }), undefined, NOW))
-      .toEqual({ kind: "pastDue", deadline: "2026-08-27T00:00:00.000Z" });
-  });
 
-  it("a grace with NO deadline draws nothing — a strip needs a date to be about", () => {
-    expect(noticeOf(lifecycleOf({ state: "grace" }), undefined, NOW)).toBeNull();
-    expect(noticeOf(lifecycleOf({ state: "past_due" }), undefined, NOW)).toBeNull();
-  });
 
-  it("a trial speaks only inside its last two days, and never after its end", () => {
-    const at = (offset: number): string => new Date(NOW + offset).toISOString();
-    expect(noticeOf(lifecycleOf({ state: "trialing", trialEndsAt: at(TRIAL_NOTICE_DAYS * DAY - 1) }), undefined, NOW))
-      .toMatchObject({ kind: "trialEnding" });
-    expect(noticeOf(lifecycleOf({ state: "trialing", trialEndsAt: at(TRIAL_NOTICE_DAYS * DAY + DAY) }), undefined, NOW))
-      .toBeNull();
-    // Past its end is a `grace`, and the server says so — this client never promotes by arithmetic.
-    expect(noticeOf(lifecycleOf({ state: "trialing", trialEndsAt: at(-DAY) }), undefined, NOW)).toBeNull();
-    expect(noticeOf(lifecycleOf({ state: "trialing", trialEndsAt: "not a date" }), undefined, NOW)).toBeNull();
-  });
-
-  it("an open, unremarkable account draws nothing at all", () => {
-    expect(noticeOf(lifecycleOf({ state: "active" }), undefined, NOW)).toBeNull();
-    expect(noticeOf(undefined, undefined, NOW)).toBeNull();
-  });
-
-  it("the catch-up outranks the rest, and is its date alone — no count (mail 0135)", () => {
-    const l = lifecycleOf({ state: "grace", graceUntil: "2026-08-21T00:00:00.000Z" });
-    expect(noticeOf(l, { since: "2026-08-01T00:00:00.000Z" }, NOW))
-      .toEqual({ kind: "caughtUp", since: "2026-08-01T00:00:00.000Z" });
-    expect(noticeOf(undefined, { since: "2026-08-01T00:00:00.000Z" }, NOW))
-      .toEqual({ kind: "caughtUp", since: "2026-08-01T00:00:00.000Z" });
-  });
-});
-
-describe("the dismissal is per run and keyed by the date it is about", () => {
-  it("a NEW deadline is a new notice, even for the same state and account", () => {
-    const a = dismissKey({ kind: "grace", deadline: "2026-08-21T00:00:00.000Z" }, "acct");
-    const b = dismissKey({ kind: "grace", deadline: "2026-08-28T00:00:00.000Z" }, "acct");
-    expect(a).not.toBe(b);
-    remember(a);
-    expect(dismissed(a)).toBe(true);
-    expect(dismissed(b)).toBe(false);
-  });
-
-  it("two accounts on one phone do not share a dismissal", () => {
-    const n = { kind: "caughtUp", since: "2026-08-01T00:00:00.000Z" } as const;
-    remember(dismissKey(n, "A"));
-    expect(dismissed(dismissKey(n, "B"))).toBe(false);
-  });
-
-  it("it does NOT survive a launch — module state is this platform's session", () => {
-    const k = dismissKey({ kind: "pastDue", deadline: "2026-08-27T00:00:00.000Z" }, null);
-    remember(k);
-    expect(dismissed(k)).toBe(true);
-    resetDismissalsForTests();
-    expect(dismissed(k)).toBe(false);
-  });
-});
-
-describe("a stopped mailbox, and one nobody ever agreed to", () => {
-  const box = (over: Partial<PhoneMailbox>): PhoneMailbox => ({
-    id: "m1", address: "one@fake.test", organizerRole: null, organizeConsentedAt: null,
-    organizedBy: null, organizedByThisInstall: false, organizerState: null, status: null,
-    junkFolder: null, sentFolder: null, smtpMaxSizeBytes: null, firstSyncStopFolder: null, ...over,
-  });
-
-  it("a consented reader was stopped; a reader who never consented was not", () => {
-    const rows = [
-      box({ id: "stood", organizerRole: "reader", organizeConsentedAt: "2026-07-01T00:00:00.000Z" }),
-      box({ id: "never", organizerRole: "reader", organizeConsentedAt: null }),
-      box({ id: "holds", organizerRole: "organizer", organizeConsentedAt: "2026-07-01T00:00:00.000Z" }),
-      box({ id: "older", organizerRole: null, organizeConsentedAt: null }),
-    ];
-    expect(stoodDown(rows).map((m) => m.id)).toEqual(["stood"]);
-  });
-});
 
 describe("the catch-up names no mailbox — organizing resumes on its own (mail 0135)", () => {
-  it("the strip reads no roster, lists nothing and links nowhere", () => {
-    const strip = read("src/ui/LifecycleStrip.tsx");
-    expect(strip).not.toContain("readMailboxes");
-    expect(strip).not.toContain("router.push");
-    // Still no claim from here: a paused mailbox is resumed by the server, not by this strip.
-    expect(strip).not.toContain("organizeHere");
-  });
 
   it("both decks say since when, with no count, and neither says it will not take them again", () => {
     for (const [name, deck] of [["en", EN], ["de", DE]] as const) {
@@ -565,6 +476,13 @@ describe("the gate hands the screen to the wall, and only from a live session", 
   it("EVERY EXISTING CALLER IS UNCHANGED — the third argument defaults to no wall", () => {
     expect(gateFor(live, 1)).toEqual({ to: "mail" });
     expect(gateFor({ k: "starting" }, 0)).toEqual({ to: "boot" });
+  });
+
+  it("THE SHELL'S SESSION TOO: a refused account's wall, and an app too old for its server's answer, stand over the shared views", () => {
+    const shell = { k: "shell", session: {} as never } as ConnectionState;
+    expect(gateFor(shell, 1, lock)).toEqual({ to: "wall", facts: lock });
+    expect(gateFor(shell, 1, null, { answer: "tooOld", origin: "https://x" })).toEqual({ to: "update", answer: "tooOld", origin: "https://x" });
+    expect(gateFor(shell, 1)).toEqual({ to: "shell" });
   });
 
   it("no session, no wall — a screen about an account this phone is not on", () => {
@@ -670,7 +588,7 @@ describe("the census over the two screens", () => {
   });
 
   it("neither screen opens a page anywhere but the SYSTEM browser", () => {
-    for (const rel of ["src/ui/AccountWall.tsx", "src/ui/LifecycleStrip.tsx"]) {
+    for (const rel of ["src/ui/AccountWall.tsx", ]) {
       const src = read(rel);
       // No in-app browser, no WebView, no purchase module: every outbound press is `Linking`.
       expect(src).toContain("Linking.openURL");
@@ -689,5 +607,21 @@ describe("the census over the two screens", () => {
       expect(typeof word, `the ${name} deck's busy word`).toBe("string");
       expect(String(word).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("the shell's route stands the session's answers over the page", () => {
+  const route = read("app/shell.tsx");
+  const root = read("app/index.tsx");
+
+  it("hands the gate the wall's lock and this server's update answer, and draws each one's surface", () => {
+    expect(route).toMatch(/gateFor\(conn\.state, conn\.profiles\.length, lock, update\)/);
+    expect(route).toMatch(/if \(verdict\.to === "update"\) return <UpdateCard /);
+    expect(route).toMatch(/if \(verdict\.to === "wall"\) return <AccountWall facts=\{verdict\.facts\} session=\{session\} \/>/);
+    expect(route.indexOf('verdict.to === "update"'), "the app's own sentence comes first").toBeLessThan(route.indexOf('verdict.to === "wall"'));
+  });
+
+  it("sends a walled or too-old session to the shell's route, never to the door", () => {
+    expect(root).toMatch(/verdict\.to === "shell" \|\| verdict\.to === "update" \|\| verdict\.to === "wall"\) return <Redirect href="\/shell" \/>/);
   });
 });

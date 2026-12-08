@@ -52,10 +52,6 @@ const NO_FILES: Record<string, string> = {
   "packages/letter-body/src/MessageBody.tsx#MessageBody": "the viewer itself; every host that mounts it is held here",
   "packages/app/src/reader/entry.tsx#PreviewBody": "the collapsed stream preview only; an expanded card goes through OpenCard to Letter and its strip",
   "packages/app/src/reader/body/LetterBody.tsx#LetterBody": "the body the hosts hand the reader; the letter that draws it draws the strip",
-  "apps/mobile/src/ui/MailBodyFrame.tsx#MailBodyFrame": "the reader's frame; its host, MessageReader, draws the tiles",
-  "apps/mobile/src/ui/StreamCardBody.tsx#StreamCardBody": "the six-line News and Receipts preview opens the full letter through MessageReader, which draws the tiles",
-  "apps/mobile/src/ui/MessageActions.tsx#ComposeSheet": "a bounded reply-history excerpt for composing; original files stay with the original message",
-  "apps/mobile/src/ui/DraftReader.tsx#DraftReader": "the person's own unsent draft; its files are the composer's",
   "apps/mobile/src/ui/AccountWall.tsx#AccountWall": "not a message: `plan.body` is the account wall's own sentence",
 };
 
@@ -179,17 +175,10 @@ describe("the phone: every body mount draws AttachmentTiles, or is named", () =>
   const { files, mounts } = census(PHONE);
 
   it("the walk read both roots and found the known hosts (the positive control)", () => {
-    expect(files, "the walk read nothing").toBeGreaterThan(30);
-    expect(hosts(mounts)).toEqual([
-      "apps/mobile/app/(tabs)/reads.tsx#ExpandableStreamCard",
-      "apps/mobile/src/ui/AccountWall.tsx#AccountWall",
-      "apps/mobile/src/ui/DraftReader.tsx#DraftReader",
-      "apps/mobile/src/ui/MailBodyFrame.tsx#MailBodyFrame",
-      "apps/mobile/src/ui/MessageActions.tsx#ComposeSheet",
-      "apps/mobile/src/ui/MessageReader.tsx#MessageReader",
-      "apps/mobile/src/ui/SenderDetail.tsx#SenderDetail",
-      "apps/mobile/src/ui/StreamCardBody.tsx#StreamCardBody",
-    ]);
+    /* The phone draws a letter's body in the shared views now (the web's census above holds them): its native
+       roots keep the edges, and the one mount the walk finds is the account wall's own sentence, which is named. */
+    expect(files, "the walk read nothing").toBeGreaterThan(10);
+    expect(hosts(mounts)).toEqual(["apps/mobile/src/ui/AccountWall.tsx#AccountWall"]);
   });
 
   it("no body mount stands without the strip", () => {

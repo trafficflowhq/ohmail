@@ -24,7 +24,6 @@ import { bootEngine, LOCAL_ENGINE_ORIGIN, localEngineTransport, type MobileEngin
 import { confirmSeed, readFoldersEnabled, readSeedReview } from "../../mobile/src/net/consent.js";
 import { readMailboxes } from "../../mobile/src/net/mailboxes.js";
 import { seedStage, worldSeedOf, type SeedFacts } from "../../mobile/src/state/seed-offer.js";
-import { SCREENING_UNSUPPLIED, liveOhbox, presentedWorld } from "../../mobile/src/state/live.js";
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
@@ -258,9 +257,9 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone connected to a mailbox wit
       for (let i = 0; i < 5; i++) await phone.engine.resume();
       expect(await folderOnServer(user, next), "her next letter was held as a first-time sender's").toBe("INBOX");
       await boot.engine.syncOnce();
-      const now = new Date();
-      const box = liveOhbox(presentedWorld(boot.engine.read(), now, false, SCREENING_UNSUPPLIED).reader, { now, zone: "UTC", screening: SCREENING_UNSUPPLIED });
-      expect([...box.resurfaced, ...box.fresh, ...box.seen].map((m) => m.subject)).toEqual(expect.arrayContaining([again, next]));
+      /* Both letters reach the app's own copy, which the shared views draw from. */
+      const subjects = boot.engine.read().list<{ subject: string }>("message").map((m) => m.subject);
+      expect(subjects).toEqual(expect.arrayContaining([again, next]));
       expect(addresses((await ask(phone, "/screener/unscreened")).body, "groups"), "the offer still names her").toEqual([stranger]);
 
       const later = `Somebody new ${n}`;

@@ -30,14 +30,6 @@ describe("every door that ends a pairing says the same thing", () => {
     }
   });
 
-  it("the credential-less profile refuses with the same key", () => {
-    // `connectProfile`'s own arm, read from its source: driving it needs a keystore and a
-    // server, and `standalone-adopt.test.ts` does exactly that — what is owed HERE is that the
-    // two doors cannot drift apart, which is a question about the key they name.
-    const src = fs.readFileSync(path.join(APP, "src", "net", "pairing.ts"), "utf8");
-    const keys = [...src.matchAll(/refuse\("(pair[A-Za-z]*End[A-Za-z]*)"\)/g)].map((m) => m[1]);
-    expect(keys).toEqual(["pairEnded"]);
-  });
 
   it("the sentence ends in the remedy, in both languages", () => {
     expect(EN.pairEnded).toContain("Pair this phone again.");
@@ -104,25 +96,3 @@ describe("no second way of saying it", () => {
  * THE VERB IS IN REACH WHEREVER THE SENTENCE IS. A remedy in a sentence is not a control: a
  * screen reader needs something named to press, and the row's press was the only way back.
  */
-describe("the Servers pane offers the verb", () => {
-  const file = path.join(APP, "app", "servers.tsx");
-  const src = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-
-  it("two buttons labelled with the one verb, each pushing the scanner", () => {
-    const found: string[] = [];
-    const visit = (n: ts.Node): void => {
-      const open = ts.isJsxSelfClosingElement(n) ? n : ts.isJsxElement(n) ? n.openingElement : null;
-      if (open && open.tagName.getText() === "Button") {
-        const attrs = open.attributes.properties
-          .filter(ts.isJsxAttribute)
-          .map((a) => `${a.name.getText()}=${a.initializer?.getText() ?? ""}`)
-          .join(" ");
-        if (attrs.includes("Copy.pairAgain")) found.push(attrs);
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(src);
-    expect(found).toHaveLength(2);
-    for (const attrs of found) expect(attrs).toContain('router.push("/scan")');
-  });
-});

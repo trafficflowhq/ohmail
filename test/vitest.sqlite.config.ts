@@ -407,14 +407,8 @@ export default defineConfig({
       // MAIL THAT ARRIVED WHILE THE PHONE WAS OFFLINE, filed on the server after the return — the
       // same rig and reasons as the three lines above, with a cable the file cuts and mends.
       "apps/sidecar/test/phone-offline-arrivals-filed.imap.test.ts",
-      // …and a send pressed during the outage, through the app's own client over that engine.
-      "apps/sidecar/test/phone-offline-send-waits.imap.test.ts",
-      // …and a send's late or accepted answer and a relaunch mid-send, one row per letter.
-      "apps/sidecar/test/phone-send-is-one-row.imap.test.ts",
       // …and an outgoing server's "not now" once: the press waits under its key and goes once.
       "apps/sidecar/test/phone-send-rearm.imap.test.ts",
-      // …and a forward kept as a draft, closed, reopened and sent as a forward.
-      "apps/sidecar/test/phone-forward-draft-is-a-forward.imap.test.ts",
       // …and a relaunch whose login is slow, through the app's own connect over that engine.
       "apps/sidecar/test/phone-relaunch-shows-its-mail.imap.test.ts",
       // A MAILBOX CARRYING ANOTHER INSTALL'S SETTINGS DOCUMENT, organized by the phone: the gate, the

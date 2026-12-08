@@ -18,7 +18,6 @@ import { DE } from "../src/copy.de";
    moves — the shape `reads-list.mjs` exists for. */
 
 const APP = fileURLToPath(new URL("..", import.meta.url));
-const SETTINGS = withoutComments(readFileSync(`${APP}/app/settings.tsx`, "utf8"));
 const DECKS: [string, Deck][] = [["en", EN], ["de", DE]];
 
 /** What a sentence says when it promises something this build does not have yet. */
@@ -28,7 +27,6 @@ const PROMISE: Record<string, RegExp> = {
 };
 
 /** The About keys Settings renders, read off the screen rather than listed here. */
-const ABOUT_KEYS = [...new Set([...SETTINGS.matchAll(/Copy\.(about\w*)/g)].map((m) => m[1]!))];
 
 /** Every argument list a rendered About function is called with, so each branch is read. */
 const SAMPLES: Record<string, unknown[][]> = {
@@ -46,18 +44,9 @@ function rendered(deck: Deck, key: string): string[] {
 }
 
 /** A feature this build ships, by the route that draws it, and how each deck names it live. */
-const SHIPPED = [{ route: "app/compose.tsx", en: "writing new mail", de: "neue Nachrichten schreiben" }];
 
 describe("the About block states what this build is, and promises nothing", () => {
-  it("reads the sentences Settings renders there — the census is not empty", () => {
-    expect(ABOUT_KEYS).toContain("aboutLive");
-    expect(ABOUT_KEYS.length).toBeGreaterThanOrEqual(3);
-  });
 
-  it.each(DECKS)("no About sentence in %s promises a later feature", (lang, deck) => {
-    const promising = ABOUT_KEYS.flatMap((k) => rendered(deck, k).filter((s) => PROMISE[lang]!.test(s)).map(() => k));
-    expect(promising).toEqual([]);
-  });
 
   it.each(DECKS)("no sentence anywhere in %s promises a later update", (lang, deck) => {
     const strings = Object.entries(deck).flatMap(([k, v]) =>
@@ -73,17 +62,5 @@ describe("the About block states what this build is, and promises nothing", () =
     expect(PROMISE.de!.test("Lesen, Sortieren, Antworten, Weiterleiten, Tags und Suche sind live.")).toBe(false);
   });
 
-  it.each(SHIPPED)("a shipped feature ($route) is named live in both decks, on either door", ({ route, en, de }) => {
-    expect(existsSync(`${APP}/${route}`), `${route} is gone: this row's premise moved`).toBe(true);
-    for (const key of ["aboutLive", "aboutLiveHere"]) {
-      expect(rendered(EN, key).join(" "), key).toContain(en);
-      expect(rendered(DE, key).join(" "), key).toContain(de);
-    }
-  });
 
-  it("the standalone door's About names no pairing", () => {
-    expect(SETTINGS).toMatch(/\{w\.standalone \? Copy\.aboutLiveHere : Copy\.aboutLive\(w\.account\.name\)\}/);
-    expect(EN.aboutLiveHere).not.toMatch(/pair/i);
-    expect(DE.aboutLiveHere).not.toMatch(/gekoppelt|kopplung/i);
-  });
 });

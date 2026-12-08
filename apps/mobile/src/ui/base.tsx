@@ -25,9 +25,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { listInsets, type ListInsets } from "./list-insets";
 import { useBottomChromeExtent } from "./bottom-chrome";
 import { KeyboardRoom } from "./keyboard-room";
-import { PullScroll } from "./PullScroll";
-import type { PullToSync as PullRefresh } from "../state/pull";
-export type { PullToSync as PullRefresh } from "../state/pull";
 import { useAppWindow, usePosture } from "./posture";
 import { listNavClearance, scaffoldPlan, screenFillsWindow, screenHingeClearance, screenRailClearance, screenSideInsets } from "./scaffold/plan";
 import { useInPane, useListFoot } from "./pane-chrome";
@@ -220,7 +217,6 @@ export function Scroller({
   children,
   contentStyle,
   head,
-  refresh,
   bounded,
   avoidKeyboard = false,
   scrollRef,
@@ -230,7 +226,6 @@ export function Scroller({
   scrollRef?: React.Ref<ScrollView>;
   contentStyle?: StyleProp<ViewStyle>;
   head?: ReactNode;
-  refresh?: PullRefresh;
   /**
    * The flow screens' wide-window bound (settings, onboarding, connect): the content column
    * caps at a form width and centers, so an iPad or an unfolded phone reads a form instead
@@ -245,12 +240,10 @@ export function Scroller({
   avoidKeyboard?: boolean;
 }) {
   const insets = useListInsets();
-  const Scroll = refresh ? PullScroll : ScrollView;
   const scroller = (
-    <Scroll
+    <ScrollView
       {...rest}
       ref={scrollRef}
-      {...(refresh ? { refresh } : null)}
       style={{ flex: 1 }}
       contentContainerStyle={[
         insets,
@@ -262,7 +255,7 @@ export function Scroller({
       automaticallyAdjustKeyboardInsets={avoidKeyboard || rest.automaticallyAdjustKeyboardInsets}
     >
       {children}
-    </Scroll>
+    </ScrollView>
   );
   const scroll = avoidKeyboard && Platform.OS === "android" ? <KeyboardRoom>{scroller}</KeyboardRoom> : scroller;
   return head == null ? scroll : <ListWithHeading head={head} insets={insets} bounded={bounded}>{scroll}</ListWithHeading>;

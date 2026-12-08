@@ -1,5 +1,3 @@
-import { createResurfaceWatch } from "@ohmail/client-engine";
-
 /**
  * THE OPEN PHONE KEEPS DRAINING — the cadence the web and the desktop already had. The engine has
  * no loop of its own (`start()`/`syncOnce()` are one round each), so before this a live session
@@ -63,15 +61,8 @@ export interface KeepDraining {
   idleCapMs?: number;
   /** Milliseconds now, on the same clock as `timers`. */
   clock?: () => number;
-  /**
-   * The times the mirror holds a letter booked for (epoch milliseconds, `bookedResurfaceTimes`). An
-   * idle spacing is then armed for the booked time and runs at `everyMs` until the flip lands
-   * (`createResurfaceWatch`, within its hourly budget), so a letter coming back at nine shows within a round of the organizer's
-   * flip rather than on the minute-long rest. Absent, the spacing is as it always was.
-   */
-  booked?: () => readonly number[];
-  /** The wall clock the booked times are read against; `Date.now` in the app. */
-  wallClock?: () => number;
+  /** Bring an idle round forward for a scheduled return. */
+  idleDelay?: (spaced: number, every: number) => number;
 }
 
 /**
@@ -81,9 +72,9 @@ export interface KeepDraining {
 export function idleSpacing(
   session: { standalone: boolean; store: { version(): number } },
   activity: CadenceActivity,
-  booked?: () => readonly number[],
-): Pick<KeepDraining, "changes" | "activity" | "booked"> {
-  return session.standalone ? {} : { changes: () => session.store.version(), activity, ...(booked ? { booked } : {}) };
+  idleDelay?: KeepDraining["idleDelay"],
+): Pick<KeepDraining, "changes" | "activity" | "idleDelay"> {
+  return session.standalone ? {} : { changes: () => session.store.version(), activity, ...(idleDelay ? { idleDelay } : {}) };
 }
 
 const realTimers: CadenceTimers = {
@@ -129,8 +120,6 @@ export function keepDraining(opts: KeepDraining): () => void {
   let seen: number | null = null;
   let woke = false;
   let failing = false;
-  /* The booked-resurface poll and its hourly budget, one per cadence (`createResurfaceWatch`). */
-  const resurfaceWatch = createResurfaceWatch();
 
   const disarm = (): void => {
     if (handle !== null) timers.clear(handle);
@@ -161,7 +150,7 @@ export function keepDraining(opts: KeepDraining): () => void {
         }
         woke = false;
         const spaced = nextIdleDelay(idle, every, idleCap);
-        arm(opts.booked ? resurfaceWatch.delay(spaced, opts.booked(), (opts.wallClock ?? Date.now)(), every) : spaced);
+        arm(opts.idleDelay?.(spaced, every) ?? spaced);
       });
   }
 

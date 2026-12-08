@@ -29,8 +29,6 @@ export interface VariantRow {
   /** The authority of this app's switch provider on Android. */
   readonly authority: string;
   readonly carries: {
-    /** Today's phone screens ship in this app (the ohmail app's default surface). */
-    readonly screens: boolean;
     /** This phone may organize a mailbox on its own: the engine is registered and the standalone door offered. */
     readonly organizes: boolean;
     /** The mail's wake by push is registered. */

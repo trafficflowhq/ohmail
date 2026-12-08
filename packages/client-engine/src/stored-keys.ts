@@ -1189,18 +1189,6 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
-    key: "ohmail.compose.pictureQuality", store: "secureStore", owner: "phone",
-    at: ["apps/mobile/src/state/picture-quality-store.ts"],
-    holds: "the picture quality chosen for attachments",
-    words: false, erased: "never", mark: "kept",
-  },
-  {
-    key: "ohmail.screener.impersonationSeen", store: "secureStore", owner: "phone",
-    at: ["apps/mobile/src/state/impersonation-seen-store.ts"],
-    holds: "the newest filing this phone acknowledged, an instant",
-    words: false, erased: "never", mark: "kept",
-  },
-  {
     key: "ohmail.seed.notNow.", family: true, store: "secureStore", owner: "phone",
     at: ["apps/mobile/src/state/seed-offer.ts"],
     holds: "that the seed offer was put off, per account",
@@ -1211,12 +1199,6 @@ export const STORED_KEYS = [
     at: ["apps/mobile/src/state/account-rows.ts"],
     holds: "the News or Receipts screening count put off, per pile and account",
     words: false, erased: "account-erase", mark: "kept",
-  },
-  {
-    key: "ohmail.delete.intents.local", store: "sqliteFile", owner: "phone",
-    at: ["apps/mobile/src/state/held-delete.ts"],
-    holds: "deletes pressed and not yet confirmed, a row of the account's own copy",
-    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "ohmail.diagnostics.install", store: "secureStore", owner: "phone",
@@ -1450,12 +1432,6 @@ export const STORED_KEYS = [
     at: ["apps/mobile/modules/ohmail-shell/ios/SchemeDoor.swift", "apps/mobile/src/shell/admit.ts"],
     holds: "the scheme the iPhone's shell page is served under: its origin, by which the system keeps the page's storage",
     words: false, erased: "never", mark: "kept",
-  },
-  {
-    key: "ohmail.face.account", store: "secureStore", owner: "phone",
-    at: ["apps/mobile/src/state/face-scope.ts"],
-    holds: "the account's look as this phone last adopted it, with the account it belongs to",
-    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "io.ohmail.desktop", store: "identifier", owner: "desktop-shell",

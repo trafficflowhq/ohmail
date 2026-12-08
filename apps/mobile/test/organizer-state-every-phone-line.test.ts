@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest";
 
 import { DECKS } from "../src/copy";
 import { EN } from "../src/copy.en";
-import { knockSlotOf, noneOrganizedWhy, notOrganizingSay } from "../src/ui/not-organizing";
 import { claimHere, readingAtConnectLine, readingAtConnectNow } from "../src/ui/standalone-form";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,55 +53,4 @@ describe("the connect notice follows the claim the strip reads", () => {
   });
 });
 
-describe("the Ohbox's knock where nothing organizes any live mailbox", () => {
-  it("gives way to the strip that already says it, and says the state itself where none does", () => {
-    expect(knockSlotOf("stopped", true)).toEqual({ k: "none" });
-    expect(knockSlotOf("stopped", false)).toEqual({ k: "state", why: "stopped" });
-    expect(knockSlotOf("never_agreed", false)).toEqual({ k: "state", why: "never_agreed" });
-  });
 
-  it("CONTROL: where something organizes one, the knock stands whatever the strip says", () => {
-    expect(knockSlotOf(null, true)).toEqual({ k: "knock" });
-    expect(knockSlotOf(null, false)).toEqual({ k: "knock" });
-  });
-
-  it("the roster reading it asks: a hand-back on this wire reads as nothing organizing it", () => {
-    const row = { status: "connected", organizerRole: "reader" as const, organizeConsentedAt: "2026-10-12T00:00:00Z", organizedBy: null, organizerState: null };
-    expect(noneOrganizedWhy([row])).toBe("stopped");
-    expect(noneOrganizedWhy([{ ...row, organizerRole: "organizer" as const }])).toBeNull();
-  });
-
-  it("says the waiting shelf's own sentence, never a filing promise, in both decks", () => {
-    expect(notOrganizingSay("stopped")).toEqual({ title: EN.waitingNotOrganizedTitle, hint: EN.waitingNotYetHint, press: EN.waitingNotYetPress });
-    expect(notOrganizingSay("never_agreed").title).toBe(EN.waitingNotYetTitle);
-    for (const deck of Object.values(DECKS)) {
-      expect(typeof deck.screeningNoteNobody).toBe("string");
-      expect(deck.screeningNoteNobody.length).toBeGreaterThan(40);
-    }
-    expect(EN.screeningNoteNobody).not.toMatch(/files there|automatically/);
-  });
-});
-
-describe("the screens read these decisions", () => {
-  it("the Ohbox draws the notice and the knock slot from them, and the knock only in its own arm", () => {
-    const ohbox = src("app/(tabs)/index.tsx");
-    expect(ohbox).toMatch(/readingAtConnectNow\(w\.standalone \? readingAtConnectSaid\(\) : null, claim\)/);
-    expect(ohbox).toMatch(/knockSlotOf\(w\.mailboxes\.known \? noneOrganizedWhy\(w\.mailboxes\.rows\) : null, strip !== null\)/);
-    expect(ohbox).toMatch(/knock\.k === "knock" \? <Doorbell /);
-    expect(ohbox.match(/<Doorbell /g), "a second, unconditional knock").toHaveLength(1);
-    expect(ohbox).toContain("bell={t.mail ? bell : undefined}");
-    expect(ohbox).toMatch(/knock\.k === "state" \? <StateKnock [^\n]+\s*: t\.mail \? null : bell/);
-  });
-
-  it("a paired session draws the gap offer its server counted", () => {
-    expect(src("src/ui/OrganizerStrip.tsx")).toMatch(/useWorld\(\)\.standalone \? <OnThisPhone \/> : <GapLetters \/>/);
-  });
-
-  it("both screening sheets say the state in place of the rule's promise", () => {
-    expect(src("src/ui/MessageActions.tsx")).toMatch(/nobody \? Copy\.screeningNoteNobody : applyRetro \? Copy\.screeningNoteRetro/);
-    const sheet = src("src/ui/SenderDetail.tsx");
-    expect(sheet).toMatch(/nobody && relay === null \? Copy\.screeningNoteNobody : senderSheetLine\(relay, organizer\)/);
-    expect(sheet).toMatch(/hint=\{nobody \? Copy\.screeningNoteNobody : ruleLine\}/);
-    expect(sheet).toMatch(/shape\.explainer && !nobody \?/);
-  });
-});

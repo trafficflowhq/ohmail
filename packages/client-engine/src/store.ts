@@ -718,14 +718,11 @@ export abstract class BaseMirrorStore implements MirrorStore {
    */
 
   /**
-   * "Nothing reads meta" is what this said, and it is NOT true: `apps/mobile/src/state/live.ts`'s
-   * `mirrorSettled` reads `getMeta(LAST_DRAIN_AT_META)` directly, and the phone's world memo
-   * (`apps/mobile/src/state/world.tsx`) calls it per derivation. What matters is that it does
-   * not derive that value THROUGH `version()`: it re-reads the store on each pass, triggered by
-   * `conn.syncing`, which flips at the same settle — one trigger rather than two, noted beside
-   * that dependency array. The freshness label is likewise unaffected: the drain announces its
-   * settle with its own `notify()`, and `useFreshness` subscribes to notifies rather than to
-   * this number, so "as of 14:32 · catching up" still clears at the settle.
+   * "Nothing reads meta" was never the reason: a reader may read `getMeta(LAST_DRAIN_AT_META)`
+   * directly. What matters is that it does not derive that value THROUGH `version()`. The
+   * freshness label is likewise unaffected: the drain announces its settle with its own
+   * `notify()`, and `useFreshness` subscribes to notifies rather than to this number, so "as of
+   * 14:32 · catching up" still clears at the settle.
    */
   async setMeta(key: string, value: unknown): Promise<void> {
     this.meta.set(key, value);

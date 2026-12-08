@@ -380,18 +380,6 @@ describe("the two scopes: device pin beats account, account beats nothing", () =
     expect(accountWideOffered(true, "mono", null, "mono")).toBe(false);
   });
 
-  it("the world layer's `known` is set by ADOPTION alone — the pane's gate has one source", () => {
-    /* The adopted value and the session that heard it are one record. Issuing a read or going
-       live cannot make the pane's account preference known. */
-    const world = readFileSync(here("../src/state/world.tsx"), "utf8");
-    expect(world).toContain("const accountFaceKnown = session !== null && accountLook?.session === session");
-    const setters = [...world.matchAll(/setAccountLook\(([^;]+)\);/g)].map((match) => match[1]);
-    expect(setters, "one adoption and one session reset").toEqual([
-      "{ session, face }",
-      "(look) => look?.session === session ? look : null",
-    ]);
-    expect(world).toMatch(/adopt: \(face\) => \{\s*if \(faceCurrent\.current !== faces\) return;\s*setAccountLook/);
-  });
 
   it("teach is the face's own switch — 1 loud, 0 calm", () => {
     expect(teachOf("mono")).toBe(1);
@@ -451,17 +439,4 @@ describe("a phone has no Linux-detection arm (a judgment, and it stays made)", (
     expect(s.faceHint).toContain("mono");
   });
 
-  it("the Settings screen renders the face control from the copy deck, not from a literal", () => {
-    // The theme audit (`theme.test.ts`) keeps colour literals out of the screens; this keeps
-    // the face's own prose in the one auditable place, which is what the copy deck is for.
-    const screen = readFileSync(here("../app/settings.tsx"), "utf8");
-    for (const key of ["Copy.face", "Copy.facePaper", "Copy.faceMono", "Copy.faceApplyAll"]) {
-      expect(screen).toContain(key);
-    }
-    // …and the pane asks the pure rules rather than re-deriving them beside them.
-    expect(screen).toContain("accountWideOffered(accountKnown, face, pin, account)");
-    expect(screen, "the face labels are catalogue keys, never inline prose").not.toMatch(
-      /label:\s*"(paper|mono)"/,
-    );
-  });
 });

@@ -61,7 +61,11 @@ export function useDoorInputs(): DoorInputs {
       options: {
         conversationOf: NO_SIBLINGS,
         onDownloadAllFailed: () => report(t("toastDownloadAllFailed")),
-        onSavedToDownloads: (count) => report(t("toastSavedToDownloads", { count })),
+        /* A phone saves where the person chose in the system's own picker, never into a Downloads folder. */
+        onSavedToDownloads: (count) =>
+          report(
+            t(host.device.build.surface === "phone" ? "toastSaved" : "toastSavedToDownloads", { count }),
+          ),
         onSaveRefused: (why, count) =>
           report(
             why === "no-downloads-folder" ? t("toastSaveNoDownloads") : t("toastSaveRefused", { count }),

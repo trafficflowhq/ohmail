@@ -148,12 +148,23 @@ export interface ReaderReply {
   readonly useDraft?: () => ((messageId: string) => void) | null;
 }
 
+/** A host's own viewer for a letter's file, and the types it opens (left out: every type the reader looks at). A false result offers Save. */
+export type HostLook = (
+  | ((messageId: string, attachmentId: string) => void)
+  | ((messageId: string, attachmentId: string) => Promise<boolean>)
+) & {
+  readonly shows?: (mimeType: string) => boolean;
+};
+
 export interface ReaderParts {
   readonly body: ReaderBody;
   readonly files: ReaderFiles | "none";
   readonly pictures: PictureSeam | "none";
-  /** The shell's one look at a file's bytes; `none`: a press saves. */
-  readonly look: ((messageId: string, attachmentId: string) => void) | { readonly usePdf: PdfLook } | "none";
+  /**
+   * The shell's one look at a file's bytes; `none`: a press saves. A function is the host's own viewer (the phone
+   * app's: the system's); where it says which types it `shows`, a file of another type is saved.
+   */
+  readonly look: HostLook | { readonly usePdf: PdfLook } | "none";
   /**
    * What the shell says of the copy in Sent of a letter the account sent, where that copy is missing or still owed:
    * its sentence in `write`'s words, drawn as a note under the letter's recipients; null where there is nothing to

@@ -25,7 +25,6 @@ import {
 } from "../src/ui/standalone-form";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ROUTE = readFileSync(join(APP, "app/standalone.tsx"), "utf8");
 
 describe("a port a socket can be opened on", () => {
   it("admits the whole numbers 1..65535, and the ordinary four", () => {
@@ -105,12 +104,6 @@ describe("the field wears the sentence that is about it", () => {
     }
   });
 
-  it("the form selects a prefilled port on focus, so typing replaces it", () => {
-    const selecting = ROUTE.match(/selectTextOnFocus: true/g) ?? [];
-    expect(selecting.length, "both port fields").toBe(2);
-    expect(ROUTE).toContain('{...wears("imapPort")}');
-    expect(ROUTE).toContain('{...wears("smtpPort")}');
-  });
 });
 
 describe("the outgoing server's refusal is worded about the outgoing server", () => {

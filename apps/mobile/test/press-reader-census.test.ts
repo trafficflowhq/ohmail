@@ -11,22 +11,9 @@ import { pressReaderSites } from "../../../scripts/lib/press-readers.mjs";
  * the one reading, `refusal-only` sites speak only for a refusal. A new site is classified here.
  */
 const ROOT = resolve(__dirname, "..");
-const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pressVerdict">> = {
-  "src/state/live.ts": [
-    "says-done",        // dispatchHeldRouting — "nothing" when every answer was replaced
-    "says-done",        // dispatchDecideCommit — the decision's own answers, "nothing" when replaced
-    "via-pressVerdict", // the press dispatcher's one reading
-    "says-done",        // moveMessage — toastMoved
-    "says-done",        // deleteMessage — toastDeleted
-    "says-done",        // cancelSchedule — scheduleCancelled / liveSaveFailed
-    "says-done",        // draftResolve — draftsResolveFailed
-    "refusal-only",     // keepChangedWords — the words a changed row refused, kept as a new row; `null` on a refusal
-    "says-done",        // compose keep — composeKept
-  ],
-  "src/state/sender-stayed.ts": [
-    "says-done",        // moveStayedInBatches — the moved count
-  ],
-};
+/* The mail views left the phone with their presses (the shared views press through the page's engine), so no
+   native file reads a press's answer today: a site that appears here is new and is classified before it lands. */
+const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pressVerdict">> = {};
 
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
   const p = join(d, n);

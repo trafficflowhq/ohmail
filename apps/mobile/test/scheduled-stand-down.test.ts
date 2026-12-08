@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { EntityReader } from "@ohmail/client-engine";
-import { liveScheduled } from "../src/state/live";
 import { Copy } from "../src/copy";
 
 /**
@@ -63,26 +62,6 @@ const SENTENCE =
   + "made here. Schedule it again where the mailbox is organized now.";
 
 describe("a scheduled send a handover ended, on the phone", () => {
-  it("stays on the Scheduled screen, says it was not sent, and offers nothing to cancel", () => {
-    const rows = liveScheduled(readerOf([
-      // Exactly what `closeStoodDownAppointments` leaves behind.
-      draftRow({ id: "closed", status: "draft", sendAt: null, sendError: SENTENCE }),
-      draftRow({ id: "standing", sendAt: "2026-09-02T09:00:00.000Z" }),
-    ]), v);
-
-    // Both are listed, and the closed one sorts LAST — no appointment stands, so there is no
-    // time to order it by, and the reader's next action is about the one that still will send.
-    expect(rows.map((r) => r.id)).toEqual(["standing", "closed"]);
-
-    const closed = rows[1]!;
-    expect(closed.subject, "the message itself must still be reachable — failing rather than "
-      + "dropping it is the whole point").toBe("Invoice 12");
-    expect(closed.failure).toBe(SENTENCE);
-    expect(closed.when, "a closed appointment must not still name a time").toBeNull();
-    expect(closed.cancellable, "Cancel on a closed appointment is a control for an act with "
-      + "nothing to act on").toBe(false);
-    expect(rows[0]!.cancellable).toBe(true);
-  });
 
   it("the sentence the reader sees is the webapp's frame, word for word", () => {
     expect(Copy.scheduleFailedNote(SENTENCE)).toBe(

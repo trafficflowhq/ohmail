@@ -13,7 +13,6 @@
     "permission": "app.ohmail.permission.SWITCH",
     "authority": "app.ohmail.switch",
     "carries": {
-      "screens": true,
       "organizes": true,
       "mailPush": true
     },
@@ -47,7 +46,6 @@
     "permission": "app.ohmail.permission.SWITCH",
     "authority": "app.ohcal.switch",
     "carries": {
-      "screens": false,
       "organizes": false,
       "mailPush": false
     },
@@ -77,7 +75,6 @@
     "permission": "app.ohmail.preview.permission.SWITCH",
     "authority": "app.ohmail.preview.switch",
     "carries": {
-      "screens": true,
       "organizes": true,
       "mailPush": true
     },
@@ -101,7 +98,6 @@
     "permission": "app.ohmail.preview.permission.SWITCH",
     "authority": "app.ohcal.preview.switch",
     "carries": {
-      "screens": false,
       "organizes": false,
       "mailPush": false
     },

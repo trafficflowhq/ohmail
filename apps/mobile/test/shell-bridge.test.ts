@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { PIECE_BYTES, readRequest } from "../src/shell/bridge-kinds";
-import { framesOf, Joiner } from "../src/shell/framing";
+import { framesOf, GATHERED_TOTAL_MAX, GATHERING_MAX, JOINED_MAX, Joiner } from "../src/shell/framing";
 import { BridgeRefused, createBridge } from "../web/src/bridge";
 import type { PagePort } from "../web/src/port";
 
@@ -115,5 +115,113 @@ describe("the bridge between the page and the native side", () => {
     const bridge = createBridge(native.port, "e4");
     await expect(bridge.request("http", { scope: "p0", method: "POST", path: "/auth/logout", headers: [], body: null }))
       .rejects.toEqual(new BridgeRefused("notRelayed"));
+  });
+});
+
+describe("the joiner's bounds over every message at once", () => {
+  it("holds at most GATHERING_MAX messages open, and drops a new one past it", () => {
+    let dropped = 0;
+    const joiner = new Joiner("e1", () => { dropped += 1; });
+    for (let id = 1; id <= GATHERING_MAX; id += 1) joiner.take({ kind: "piece", id, epoch: "e1", seq: 0, chunk: "a" });
+    expect(dropped).toBe(0);
+    joiner.take({ kind: "piece", id: GATHERING_MAX + 1, epoch: "e1", seq: 0, chunk: "a" });
+    expect(dropped).toBe(1);
+    expect(joiner.take({ kind: "joined", id: GATHERING_MAX + 1, epoch: "e1", count: 1 })).toBeNull();
+    expect(joiner.take({ kind: "joined", id: 1, epoch: "e1", count: 1 })).toBe("a");
+  });
+
+  it("drops the piece that would take every open message together past GATHERED_TOTAL_MAX", () => {
+    let dropped = 0;
+    const joiner = new Joiner("e1", () => { dropped += 1; });
+    const piece = "x".repeat(PIECE_BYTES);
+    const half = GATHERED_TOTAL_MAX / 2 / PIECE_BYTES;
+    for (const id of [1, 2]) {
+      for (let seq = 0; seq < half; seq += 1) joiner.take({ kind: "piece", id, epoch: "e1", seq, chunk: piece });
+    }
+    expect(dropped).toBe(0);
+    joiner.take({ kind: "piece", id: 3, epoch: "e1", seq: 0, chunk: "y" });
+    expect(dropped).toBe(1);
+    expect(joiner.take({ kind: "joined", id: 1, epoch: "e1", count: half })?.length).toBe(GATHERED_TOTAL_MAX / 2);
+  });
+});
+
+/**
+ * Feeds `count` copies of `chunk` as message `id`'s pieces, then its head; the joined text's length, or null.
+ * A length, not the text: a failure prints what it compared, and a text of this size cannot be printed.
+ */
+function feed(joiner: Joiner, id: number, chunk: string, count: number): number | null {
+  for (let seq = 0; seq < count; seq += 1) joiner.take({ kind: "piece", id, epoch: "e1", seq, chunk });
+  return joiner.take({ kind: "joined", id, epoch: "e1", count })?.length ?? null;
+}
+
+const utf8 = (s: string): number => new TextEncoder().encode(s).byteLength;
+const LONE_HALF = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+describe("the joiner's bounds in bytes and in pieces", () => {
+  it("drops a message of three-byte characters within the code-unit bound but past JOINED_MAX bytes", () => {
+    let dropped = 0;
+    const joiner = new Joiner("e1", () => { dropped += 1; });
+    const piece = "\u20ac".repeat(PIECE_BYTES);
+    const count = Math.ceil(JOINED_MAX / utf8(piece)) + 4;
+    expect(count * piece.length, "the message is within the old bound of code units").toBeLessThan(JOINED_MAX);
+    expect(feed(joiner, 1, piece, count)).toBeNull();
+    expect(dropped).toBeGreaterThan(0);
+  });
+
+  it("drops a piece whose own UTF-8 size is past the bound of one piece", () => {
+    let dropped = 0;
+    const joiner = new Joiner("e1", () => { dropped += 1; });
+    expect(feed(joiner, 1, "\u20ac".repeat(PIECE_BYTES + 1), 1)).toBeNull();
+    expect(dropped).toBeGreaterThan(0);
+  });
+
+  it("drops a message cut into more pieces than any message within JOINED_MAX needs", () => {
+    let dropped = 0;
+    const joiner = new Joiner("e1", () => { dropped += 1; });
+    const most = JOINED_MAX / PIECE_BYTES + 1;
+    expect(feed(joiner, 1, "a", most)).toBe(most);
+    expect(dropped).toBe(0);
+    expect(feed(joiner, 2, "a", most + 1)).toBeNull();
+    expect(dropped).toBeGreaterThan(0);
+  });
+
+  it("still joins an ordinary message of every width of character, never cutting a pair in two", () => {
+    const joiner = new Joiner("e1");
+    // The first cut falls between the two halves of the first pair.
+    const text = "a".repeat(PIECE_BYTES - 1) + "\u{1F600}" + "\u00e9\u20ac\u{1F600}".repeat(PIECE_BYTES);
+    const frames = framesOf(text, 7, "e1");
+    expect(frames.length).toBeGreaterThan(2);
+    let joined: string | null = null;
+    for (const f of frames) {
+      const m = JSON.parse(f) as { chunk?: string };
+      if (typeof m.chunk === "string") expect(LONE_HALF.test(m.chunk), "a piece holds half a pair").toBe(false);
+      joined = joiner.take(m) ?? joined;
+    }
+    expect(joined === text, "the joined text is the text sent").toBe(true);
+  });
+
+  it("the page drops an answer cut into too many pieces, or past the byte bound, and still takes an ordinary one", async () => {
+    const native = nativeDouble("e5", () => null);
+    const bridge = createBridge(native.port, "e5", { setTimeout: () => 0, clearTimeout: () => {} });
+    const many = bridge.request("config", {});
+    const wide = bridge.request("config", {});
+    let settled = 0;
+    for (const p of [many, wide]) void p.then(() => { settled += 1; }, () => {});
+    /** Answer `id` as one message cut into `count` middle pieces of `chunk`, framed as the native side would cut it. */
+    const answerIn = (id: number, chunk: string, count: number) => {
+      const parts = [`{"id":${id},"epoch":"e5","ok":true,"scope":"`, ...Array<string>(count).fill(chunk), '"}'];
+      parts.forEach((c, seq) => native.send(JSON.stringify({ id, epoch: "e5", kind: "piece", seq, chunk: c })));
+      native.send(JSON.stringify({ id, epoch: "e5", kind: "joined", count: parts.length }));
+    };
+    answerIn(1, "a", JOINED_MAX / PIECE_BYTES + 1);
+    const threeBytes = "\u20ac".repeat(PIECE_BYTES);
+    answerIn(2, threeBytes, Math.ceil(JOINED_MAX / utf8(threeBytes)) + 4);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled, "an answer past a bound reached the page").toBe(0);
+    expect(bridge.dropped()).toBeGreaterThan(0);
+
+    const scope = "p\u20ac\u{1F600}".repeat(PIECE_BYTES);
+    for (const id of [1, 2]) for (const f of framesOf(JSON.stringify({ id, epoch: "e5", ok: true, scope }), id, "e5")) native.send(f);
+    for (const p of [many, wide]) expect(((await p) as { scope?: unknown }).scope === scope, "the ordinary answer").toBe(true);
   });
 });

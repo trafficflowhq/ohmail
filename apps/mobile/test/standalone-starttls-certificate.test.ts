@@ -34,7 +34,6 @@ import { DE } from "../src/copy.de";
 import { EN } from "../src/copy.en";
 import { resetLocaleRegisterForTests, setActiveLocale } from "../src/i18n/locale";
 import { sayRefusal } from "../src/refusal";
-import { connectionSay, topLineSaid } from "../src/state/live";
 import { EMPTY_STANDALONE, type StandaloneFields } from "../src/ui/standalone-form";
 import { platformDouble, type DoubleOptions } from "./_platform-socket-double";
 
@@ -331,50 +330,6 @@ describe("Connect, against a STARTTLS server whose certificate this phone refuse
   }
 });
 
-describe("a mailbox already open, when its server's certificate changes", () => {
-  it("names the certificate in the Ohbox's line, in both languages, and stops re-dialling", async () => {
-    const server = await starttlsImap(trusted);
-    closers.push(server.close);
-    const s = store();
-    const lines: string[] = [];
-    onThePhonesScheduler();
-    const outcome = await press("127.0.0.1", server.port, s, lines);
-    expect(outcome.ok, outcome.ok ? "" : sayRefusal(outcome.reason)).toBe(true);
-    if (!outcome.ok) return;
-    const door = outcome.door as StandaloneEngine & { wake(): Promise<void> };
-    live = door;
-    expect(holdStandaloneDoor(door)).toBe(true);
-    const id = Object.keys(door.runtimes().connection)[0]!;
-
-    /* The server now presents a certificate under a private authority, and the connection drops. */
-    const signedIn = server.logins();
-    expect(signedIn).toBeGreaterThan(0);
-    server.identity = untrusted;
-    server.drop();
-    await until("the engine saw its connection end", 15_000, () => door.runtimes().connection[id]?.reachable === false);
-    await door.wake();
-    await until("the re-dial settled", 15_000, () => lines.some((l) => /mailbox_(certificate_check|reconnect)_failed/.test(l)));
-
-    expect(server.logins(), "a password crossed the refused handshake").toBe(signedIn);
-    expect(door.runtimes().connection[id]?.certificateRefused, "the refusal was read as an outage").toBe(true);
-    expect(lines.some((l) => l.includes("mailbox_certificate_check_failed"))).toBe(true);
-
-    /* Nothing re-dials it by itself: the wake the poll and the heartbeat take dials nothing now. */
-    const dialled = server.connections();
-    await door.wake();
-    await new Promise((r) => setTimeout(r, 300));
-    expect(server.connections(), "a refused certificate was dialled again").toBe(dialled);
-
-    const said = () => topLineSaid({
-      network: "online", connection: connectionSay(standaloneHere(), new Date(), "Europe/Zurich"),
-      stale: null, draining: false, continuing: null,
-    })?.text;
-    setActiveLocale("en");
-    expect(said()).toBe(EN.connectionCertificateRefused);
-    setActiveLocale("de");
-    expect(said()).toBe(DE.connectionCertificateRefused);
-  }, 120_000);
-});
 
 describe("Connect on implicit TLS (993), when the platform refuses the server's certificate", () => {
   const cases: Array<[string, () => Identity, string, string]> = [
@@ -422,49 +377,3 @@ describe("Connect on implicit TLS (993), when the platform refuses the server's 
   }, 90_000);
 });
 
-describe("a mailbox already open on implicit TLS, when its server's certificate expires", () => {
-  for (const [how, words] of [["in the module's words alone", CHAIN], ["with the patched transport's causes", DIAL_EXPIRED]] as const) {
-    it(`names the certificate in the Ohbox's line, in both languages, and stops re-dialling: ${how}`, async () => {
-      const server = await starttlsImap(trusted, true);
-      closers.push(server.close);
-      implicitPort = server.port;
-      platform.refusedDial = () => words;
-      const s = store();
-      const lines: string[] = [];
-      onThePhonesScheduler();
-      const outcome = await press("127.0.0.1", 993, s, lines);
-      expect(outcome.ok, outcome.ok ? "" : sayRefusal(outcome.reason)).toBe(true);
-      if (!outcome.ok) return;
-      const door = outcome.door as StandaloneEngine & { wake(): Promise<void> };
-      live = door;
-      expect(holdStandaloneDoor(door)).toBe(true);
-      const id = Object.keys(door.runtimes().connection)[0]!;
-
-      const signedIn = server.logins();
-      expect(signedIn).toBeGreaterThan(0);
-      server.identity = expired;
-      server.drop();
-      await until("the engine saw its connection end", 15_000, () => door.runtimes().connection[id]?.reachable === false);
-      await door.wake();
-      await until("the re-dial settled", 15_000, () => lines.some((l) => /mailbox_(certificate_check|reconnect)_failed/.test(l)));
-
-      expect(server.logins(), "a password crossed the refused handshake").toBe(signedIn);
-      expect(door.runtimes().connection[id]?.certificateRefused, "the refusal was read as an outage").toBe(true);
-      expect(lines.some((l) => l.includes("mailbox_certificate_check_failed"))).toBe(true);
-
-      const dialled = server.connections();
-      await door.wake();
-      await new Promise((r) => setTimeout(r, 300));
-      expect(server.connections(), "a refused certificate was dialled again").toBe(dialled);
-
-      const said = () => topLineSaid({
-        network: "online", connection: connectionSay(standaloneHere(), new Date(), "Europe/Zurich"),
-        stale: null, draining: false, continuing: null,
-      })?.text;
-      setActiveLocale("en");
-      expect(said()).toBe(EN.connectionCertificateRefused);
-      setActiveLocale("de");
-      expect(said()).toBe(DE.connectionCertificateRefused);
-    }, 120_000);
-  }
-});

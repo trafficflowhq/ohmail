@@ -48,21 +48,48 @@ function sizeOf(bytes: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: n < 10 && u > 0 ? 1 : 0 }).format(n)} ${units[u]}`;
 }
 
+type Preview = (id: string) => void | Promise<boolean>;
+
+function useFilePreview(look: Preview | null, id: string) {
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const start = () => {
+    if (look === null || busy) return;
+    const result = look(id);
+    if (!(result instanceof Promise)) return;
+    setBusy(true);
+    void result
+      .then(
+        (shown) => {
+          if (shown === false) setFailed(true);
+        },
+        () => setFailed(true),
+      )
+      .finally(() => setBusy(false));
+  };
+  return { failed, busy, start };
+}
+
 function Tile({
   messageId,
   item,
   files,
   preview,
+  shows,
 }: {
   messageId: string;
   item: ReaderFile;
   files: ReaderFiles;
-  preview: ((id: string) => void) | null;
+  preview: Preview | null;
+  /** The host viewer's types, where it names them. */
+  shows?: ((mimeType: string) => boolean) | undefined;
 }) {
   const t = useText("attachments");
   const tb = useText("body");
   const { host } = useFrame();
   const locale = useLocale();
+  const look = fileLookOf(item.mimeType) !== "other" && (shows?.(item.mimeType) ?? true) ? preview : null;
+  const previewFile = useFilePreview(look, item.id);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const openMenu = (at: MenuTarget["at"], anchor: HTMLElement) => setMenu({ at, anchor });
   const kind = kindOf(item);
@@ -108,16 +135,32 @@ function Tile({
     );
   }
   const thumb = thumbnailOf(item);
-  const look = fileLookOf(item.mimeType) !== "other" ? preview : null;
   const download = {
     label: t("download", { name: item.filename }),
     busy: item.saving,
     onPress: () => files.open(messageId, item.id),
   };
+  if (previewFile.failed) {
+    return (
+      <FileNotArrived
+        state="failed"
+        kind={kind}
+        name={item.filename}
+        line={t("previewFailed")}
+        way={{
+          label: t("previewSave"),
+          full: t("previewSaveFile", { name: item.filename }),
+          busy: download.busy,
+          onPress: download.onPress,
+        }}
+      />
+    );
+  }
   const inspect = look
     ? {
         label: t("preview", { name: item.filename }),
-        onPress: () => look(item.id),
+        busy: previewFile.busy,
+        onPress: previewFile.start,
       }
     : null;
   return (
@@ -186,6 +229,8 @@ export function LetterFiles({
   const select = (id: string) => setPicked({ id, selection });
   const preview =
     look === NONE ? null : typeof look === "function" ? (id: string) => look(messageId, id) : select;
+  /* A host's own viewer may open fewer types than the reader looks at: a file of another type is saved. */
+  const shows = typeof look === "function" ? look.shows : undefined;
   /* Keyed on the hold alone: the door changes identity while it fetches (Download all), a hold must not. */
   const hold = files === NONE ? undefined : files.hold;
   useEffect(() => hold?.(messageId), [hold, messageId]);
@@ -223,7 +268,14 @@ export function LetterFiles({
       }
     >
       {items.map((item) => (
-        <Tile key={item.id} messageId={messageId} item={item} files={files} preview={preview} />
+        <Tile
+          key={JSON.stringify([messageId, item.id])}
+          messageId={messageId}
+          item={item}
+          files={files}
+          preview={preview}
+          shows={shows}
+        />
       ))}
       {activeId && typeof look === "object" && items.some((item) => item.id === activeId) ? (
         <LetterPreview

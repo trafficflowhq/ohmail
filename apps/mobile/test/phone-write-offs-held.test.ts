@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { forgetOrganizerSessionForTests, holdStandaloneDoor, standaloneHere } from "../src/engine/organizer-session";
 import type { StandaloneEngine } from "../src/engine/standalone-door";
-import { connectionSaid, connectionSay } from "../src/state/live";
 import { Copy } from "../src/copy";
 import { EN } from "../src/copy.en";
 import { DE } from "../src/copy.de";
@@ -33,19 +32,8 @@ function door(writeOffsHeldSince: Date | null | undefined, storeFaultSince?: Dat
 
 describe("held write-offs, from the engine to the top line", () => {
   afterEach(() => { forgetOrganizerSessionForTests(); });
-  const say = () => connectionSaid(connectionSay(standaloneHere(), new Date(), "Europe/Zurich"));
 
-  it("an engine holding its write-offs says so over a link that is up", () => {
-    expect(holdStandaloneDoor(door(new Date("2026-10-03T08:00:00Z")))).toBe(true);
-    expect(standaloneHere()!.writeOffsHeld).toBe(true);
-    expect(say()).toBe(Copy.connectionMailHeld);
-  });
 
-  it("a store that refuses the mail says the same, with nothing written off", () => {
-    expect(holdStandaloneDoor(door(null, new Date("2026-10-04T05:00:00Z")))).toBe(true);
-    expect(standaloneHere()!.writeOffsHeld).toBe(true);
-    expect(say()).toBe(Copy.connectionMailHeld);
-  });
 
   it("the held sentence claims no paused sync: an old write-off can re-fail while mail is saved", () => {
     for (const deck of [EN, DE]) {
@@ -54,12 +42,4 @@ describe("held write-offs, from the engine to the top line", () => {
     }
   });
 
-  it("CONTROL: not held, or an engine older than the field, says nothing", () => {
-    expect(holdStandaloneDoor(door(null, null))).toBe(true);
-    expect(say()).toBeNull();
-    forgetOrganizerSessionForTests();
-    expect(holdStandaloneDoor(door(undefined))).toBe(true);
-    expect(standaloneHere()!.writeOffsHeld).toBe(false);
-    expect(say()).toBeNull();
-  });
 });

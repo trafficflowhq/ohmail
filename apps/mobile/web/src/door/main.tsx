@@ -18,6 +18,7 @@ import { pagePort } from "../port";
 import { createDoorBridge, type DoorBridge } from "./bridge";
 import catalogue from "./catalogue";
 import { doorHandle, type DoorHandle } from "./handle";
+import { keyboardRoom } from "./keyboard-room";
 import { pages } from "./pages";
 
 /** The document's own element: the stage stamps the look's attributes there and takes them back. */
@@ -44,6 +45,8 @@ function Door({ door, made }: { door: DoorHandle; made: () => DoorDevice }) {
     const frame = requestAnimationFrame(() => void door.ask("ready", ready).catch(() => {}));
     return () => cancelAnimationFrame(frame);
   }, [door]);
+  // The stage stands above the keyboard, so a step's press is never under it (the iPhone lays the page out under it).
+  useEffect(() => keyboardRoom(window, door.facts.keyboard, document.documentElement), [door]);
   const Page = pages[route];
   const messages = door.config.language === "de" ? fillOver(catalogue.en, catalogue.de) : catalogue.en;
   return (

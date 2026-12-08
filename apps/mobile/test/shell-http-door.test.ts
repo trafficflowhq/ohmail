@@ -166,6 +166,19 @@ describe("the shell's HTTP door", () => {
     expect(t.calls).toHaveLength(0);
   });
 
+  it("refuses a parameter that a URL parser would read as a step or a separator, called directly too", async () => {
+    const t = transport();
+    const door = doorOver(sessionOver(t.fetch));
+    const signal = new AbortController().signal;
+    for (const id of ["..", ".", "%2e%2e", "%2E%2e", "a%2fb", "a%2Fb", "a%5cb", "a\\b", "%2e"]) {
+      const path = `/messages/${id}/body`;
+      expect(await door.request(get(path), signal), path).toMatchObject({ status: 403 });
+    }
+    expect(t.calls).toHaveLength(0);
+    expect(await door.request(get("/messages/m-1.eml/body"), signal)).toMatchObject({ status: 200 });
+    expect(t.calls).toHaveLength(1);
+  });
+
   it("never dials for a path that names another place, from the page's own message", async () => {
     const t = transport();
     const door = doorOver(sessionOver(t.fetch));
@@ -176,6 +189,16 @@ describe("the shell's HTTP door", () => {
     await settled();
     expect(t.calls).toHaveLength(0);
     expect(posted.map((p) => p.refused)).toEqual(["malformed", "malformed", "malformed", "malformed", "malformed"]);
+  });
+
+  it("keeps the billing sign-in mints off the page relay", async () => {
+    const t = transport();
+    const door = doorOver(sessionOver(t.fetch));
+    const signal = new AbortController().signal;
+    for (const path of ["/account/manage-link", "/account/manage-link/change"]) {
+      expect(await door.request(get(path, { method: "POST" }), signal)).toMatchObject({ status: 403 });
+    }
+    expect(t.calls).toHaveLength(0);
   });
 
   it("refuses every route only native calls, and anything the relay does not forward", async () => {
@@ -260,6 +283,13 @@ describe("the shell's HTTP door", () => {
     expect(sent.headers).toEqual({ "idempotency-key": "k1", "x-ohmail-account": "acct-1", "content-type": "application/json" });
     expect(sent.credentials).toBe("omit");
     expect(answer).toMatchObject({ status: 200, headers: [["content-type", "application/json"], ["x-sync-seq", "7"]] });
+  });
+
+  it("passes the junk sweep's confirmation, which rides If-Match", async () => {
+    const t = transport();
+    const door = doorOver(sessionOver(t.fetch));
+    await door.request({ ...get("/screener/junk/sweep"), method: "POST", headers: [["if-match", '"c-1"']] }, new AbortController().signal);
+    expect(t.calls[0]!.init.headers).toEqual({ "if-match": '"c-1"' });
   });
 
   it("holds the drain routes shut until the identity verdict, then forwards them", async () => {
