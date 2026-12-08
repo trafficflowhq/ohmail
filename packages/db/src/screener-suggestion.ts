@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
 import { accountSettings, folderState, messages, routingDecisions, rules } from "./schema-mail.js";
 import { recordChanges, type Tx } from "./change-log.js";
@@ -416,11 +416,11 @@ async function readScreenerSuggestions(
       ) : eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
       senders === undefined ? undefined : inArray(sender, senders),
       admitted?.after === undefined ? undefined : gt(messages.id, admitted.after),
-      admitted === undefined ? undefined : sql`exists (${db.select({ id: rules.id }).from(rules).where(and(
+      admitted === undefined ? undefined : exists(db.select({ id: rules.id }).from(rules).where(and(
         automaticThreadAdmissionRule(accountId), eq(sender, ruleMatchKeySql(rules.match)),
         // Claims cannot qualify for thread consent. Keep their individual filing advice visible.
         or(isNull(messages.threadId), ne(messages.threadId, rules.admittedThreadId), eq(messages.senderCheck, "impersonation")),
-      ))})`,
+      ))),
       includeFailures ? undefined : ne(routingDecisions.status, SCREENER_SUGGESTION_FAILED),
     ))
     .as("ranked");
