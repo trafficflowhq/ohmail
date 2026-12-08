@@ -47,6 +47,16 @@ async function search(page: Page) {
   await row(page, 1).waitFor();
 }
 
+it.each([1_440, 390])("shows offline dotted typo suggestions at %i pixels", (width) => inBrowser(async (page) => {
+  await page.context().setOffline(true);
+  await field(page).fill("/usr/bi");
+  await row(page, 1).waitFor();
+  await field(page).fill("billing.example");
+  await row(page, 1).waitFor();
+  await field(page).fill("billiing.example");
+  await page.locator('[data-hit="sample-1"][data-similar="hit"]').waitFor();
+}, "?punctuation=1#/search", width));
+
 async function open(page: Page, n: number) {
   await row(page, n).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`/m/sample-${n}(?:\\?|$)`));

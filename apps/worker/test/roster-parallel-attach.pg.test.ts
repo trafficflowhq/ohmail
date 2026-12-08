@@ -108,13 +108,6 @@ async function rowOf(db: Db, id: string) {
   return row!;
 }
 
-/** `[connect_start, watch]` index pairs of one mailbox's attaches, in order. */
-function attachIntervals(fleet: FakeAdapterFleet, mailboxId: string): Array<[number, number]> {
-  const starts = fleet.indicesOf(mailboxId, "connect_start");
-  const watches = fleet.indicesOf(mailboxId, "watch");
-  return starts.map((s) => [s, watches.find((w) => w > s) ?? Infinity]);
-}
-
 describe("roster re-attach is bounded-parallel", () => {
   beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_roster_parallel_attach"); }, 120_000);
   beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
@@ -191,31 +184,32 @@ describe("roster re-attach is bounded-parallel", () => {
     console.info(`storm → landed: ${JSON.stringify(at)} ms; S parked ${parkedMs} ms; pass delays ${JSON.stringify(delays)}`);
   }, 60_000);
 
-  // ── one attach per host ──────────────────────────────────────────────────────────────────────
-  it("never attaches two mailboxes of one host at once, and lets another host's through", async () => {
+  it("admits two dials per provider and makes progress on other providers", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
     const worker = await boot(fleet);
     const H1 = await seedMailbox(db, "shared.fake.invalid");
     releases.push(parkConnect(fleet, H1.mailboxId));
     const H2 = await seedMailbox(db, "SHARED.fake.invalid.");
+    const releaseSecond = parkConnect(fleet, H2.mailboxId);
+    releases.push(releaseSecond);
     const H3 = await seedMailbox(db, "shared.fake.invalid");
     const O = await seedMailbox(db, "other.fake.invalid");
 
     await waitFor(() => fleet.indicesOf(O.mailboxId, "watch").length === 1, 10_000,
-      () => `O attached while H1 is parked — trace: ${fleet.describeTrace()}`);
+      "the independent provider attached while both shared dials are parked");
+    await waitFor(() => fleet.indicesOf(H2.mailboxId, "connect_start").length === 1, 5_000,
+      "the second mailbox dialled while the first dial is parked");
+    expect(fleet.indicesOf(H1.mailboxId, "connect")).toEqual([]);
     await sleep(ROSTER_MS * 3);
-    expect(fleet.indicesOf(H2.mailboxId, "connect_start"), "H2 dialled beside H1 on one host").toEqual([]);
-    expect(fleet.indicesOf(H3.mailboxId, "connect_start"), "H3 dialled beside H1 on one host").toEqual([]);
+    expect(fleet.indicesOf(H3.mailboxId, "connect_start"), "a third dial must queue").toEqual([]);
 
+    releaseSecond();
+    await waitFor(() => fleet.indicesOf(H2.mailboxId, "watch").length === 1, 10_000, "the second mailbox attached");
+    await waitFor(() => fleet.indicesOf(H3.mailboxId, "watch").length === 1, 10_000, "the third mailbox took the free slot");
+    expect(fleet.indicesOf(H1.mailboxId, "connect")).toEqual([]);
     releases.splice(0).forEach((r) => r());
     await waitFor(() => worker.stats().mailboxes === 4, 10_000, "every mailbox attached");
-    const spans = [H1, H2, H3].flatMap((m) => attachIntervals(fleet, m.mailboxId));
-    spans.sort((a, b) => a[0] - b[0]);
-    for (let i = 1; i < spans.length; i++) {
-      expect(spans[i]![0], `two attaches of one host overlapped — trace: ${fleet.describeTrace()}`)
-        .toBeGreaterThan(spans[i - 1]![1]);
-    }
   }, 60_000);
 
   it("the control: a second mailbox on ANOTHER host attaches beside a parked one", async () => {
@@ -253,9 +247,14 @@ describe("roster re-attach is bounded-parallel", () => {
   it("gives up on a hung dial at its deadline, backs it off as a timeout, and frees its host", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
-    const worker = await boot(fleet, { attachDeadlineMs: 1_500 });
+    const worker = await boot(fleet, { attachDeadlineMs: 3_000 });
     const S = await seedMailbox(db, "hung.fake.invalid");
     fleet.behave(S.mailboxId, { hangConnect: true });
+    await waitFor(() => fleet.indicesOf(S.mailboxId, "connect_start").length === 1, 10_000, "the hung dial started");
+    await sleep(1_000);
+    const H1 = await seedMailbox(db, "hung.fake.invalid");
+    const releaseNeighbor = parkConnect(fleet, H1.mailboxId);
+    releases.push(releaseNeighbor);
     const H2 = await seedMailbox(db, "hung.fake.invalid");
     const F = await seedMailbox(db, "fine.fake.invalid");
 
@@ -266,10 +265,13 @@ describe("roster re-attach is bounded-parallel", () => {
     await waitFor(() => fleet.indicesOf(H2.mailboxId, "watch").length === 1, 10_000, "H2 attached once its host was free");
     expect(fleet.nth(H2.mailboxId, "connect_start", 1), "H2 dialled before S's attach let go of the host")
       .toBeGreaterThan(fleet.nth(S.mailboxId, "force_close", 1));
+    expect(fleet.indicesOf(H1.mailboxId, "connect")).toEqual([]);
+    releaseNeighbor();
+    await waitFor(() => fleet.indicesOf(H1.mailboxId, "watch").length === 1, 10_000, "the parked neighbor attached");
     await sleep(ROSTER_MS * 4);
     expect(fleet.indicesOf(S.mailboxId, "connect_start").length, "S re-dialled inside its backoff").toBe(1);
     expect(fleet.openFor(S.mailboxId)).toBe(0);
-    expect(worker.stats().mailboxes).toBe(2);
+    expect(worker.stats().mailboxes).toBe(3);
     expect(worker.stats().quarantined).toBe(1);
   }, 60_000);
 
@@ -358,14 +360,16 @@ describe("roster re-attach is bounded-parallel", () => {
     const S = await seedMailbox(db, "shared.fake.invalid");
     const release = parkConnect(fleet, S.mailboxId);
     releases.push(release);
+    const H = await seedMailbox(db, "shared.fake.invalid");
+    releases.push(parkConnect(fleet, H.mailboxId));
     const Q = await seedMailbox(db, "shared.fake.invalid");
     await waitFor(() => fleet.indicesOf(S.mailboxId, "connect_start").length === 1, 10_000, "S's dial to park");
-    await waitFor(() => worker.stats().expected === 2, 10_000, "a pass that queued Q");
+    await waitFor(() => worker.stats().expected === 3, 10_000, "a pass that queued Q");
     expect(fleet.indicesOf(Q.mailboxId, "connect_start")).toEqual([]);
 
     await db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, Q.mailboxId));
     // A pass that read the disable, if passes run beside the parked dial. A serial pass cannot.
-    await waitFor(() => worker.stats().expected === 1, 5_000, "a pass that read the disable").catch(() => undefined);
+    await waitFor(() => worker.stats().expected === 2, 5_000, "a pass that read the disable").catch(() => undefined);
     release();
     await waitFor(() => fleet.indicesOf(S.mailboxId, "watch").length === 1, 10_000, "S attached");
     await sleep(ROSTER_MS * 4);
@@ -569,10 +573,11 @@ describe("roster re-attach is bounded-parallel", () => {
     closers.push(() => worker.stop());
     const S = await seedSilent(db, l.port);
     await waitFor(() => l.connections() === 1, 10_000, "S's dial to reach the listener");
-    // A second mailbox on the same host waits behind S's host key.
+    await seedSilent(db, l.port);
+    await waitFor(() => l.connections() === 2, 10_000, "the second dial reached the listener");
     await seedSilent(db, l.port);
     await waitFor(async () => (await rowOf(db, S.mailboxId)).errorCode === "timeout", 15_000,
       "S quarantined as a timeout");
-    await waitFor(() => l.connections() === 2, 15_000, "the second mailbox dialled once S let go of the host");
+    await waitFor(() => l.connections() === 3, 15_000, "the queued mailbox dialled once a host slot was free");
   }, 60_000);
 });

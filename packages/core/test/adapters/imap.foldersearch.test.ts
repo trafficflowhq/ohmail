@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FOLDER_PAGE_MAX, ImapAdapter } from "../../src/adapters/imap.js";
+import { epochOf, FOLDER_PAGE_MAX, ImapAdapter } from "../../src/adapters/imap.js";
 
 /**
  * THE JUNK WINDOW'S SEARCH-APPEND READ — `searchFolderPage` (FOLDERS-SPEC.md §16.2's table:
@@ -109,6 +109,18 @@ describe("searchFolderPage — the bounded, read-only search-append", () => {
     expect(page!.items[0]!.uid).toBe(300);
     expect(page!.items.at(-1)!.uid).toBe(251);
     expect(fake.created).toEqual([]);
+  });
+
+  it("continues below the previous UID and restarts after a changed epoch", async () => {
+    const { adapter, fake } = await adapterOver({ Junk: junkOf(55, () => ({ subject: "Lottery winner" })) });
+    const first = await adapter.searchFolderPage("Junk", "lottery");
+    expect(first!.next).toEqual({ epoch: epochOf("7"), uid: 6 });
+    const next = await adapter.searchFolderPage("Junk", "lottery", { before: first!.next });
+    expect(fake.searches.at(-1)).toMatchObject({ uid: "1:5" });
+    expect(next!.items.map((item) => item.uid)).toEqual([5, 4, 3, 2, 1]);
+    expect(next!.truncated).toBe(false);
+    const reset = await adapter.searchFolderPage("Junk", "lottery", { before: { epoch: epochOf("8"), uid: 6 } });
+    expect(reset!.items).toEqual(first!.items);
   });
 
   it("a FROM hit and a SUBJECT hit both come back, newest first, and a partial match is not truncated", async () => {

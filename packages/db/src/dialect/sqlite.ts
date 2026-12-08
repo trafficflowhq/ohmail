@@ -9,7 +9,7 @@
  * explicitly because this dialect's `like` folds ASCII only.
  */
 import { sql, type SQL } from "drizzle-orm";
-import { anyPartArms, assertComparable, containsPattern, assertJsonKey, eszettForms, PART_PREFIX_MIN_CHARS, partOperandsOf, partSidesOf, partWordKept, partWordsOf, ENGLISH_STOPWORDS, operandRuns, queryOperandsOf, straddlesParts, type QueryOperands } from "./index.js";
+import { anyPartArms, assertComparable, containsPattern, assertJsonKey, eszettForms, PART_PREFIX_MIN_CHARS, partOperandsOf, partSidesOf, partWordKept, partWordsOf, ENGLISH_STOPWORDS, operandRuns, queryOperandsOf, compoundOperandsOf, compoundPrefixOf, straddlesParts, type QueryOperand, type QueryOperands } from "./index.js";
 import type { Dialect, LockOptions, MailWordArms, SearchArm, SearchCorpus } from "./index.js";
 
 /**
@@ -271,6 +271,8 @@ function inLetter(r: Reading): SQL {
 
 /** One query's part-word arms ({@link Dialect.search.partWords}); it has {@link partWordsOf}'s words. */
 function partArmsOf(q: string): MailWordArms {
+  const compound = compoundSqliteLetter(q, "parts");
+  if (compound !== null) return compound;
   const words = partWordsOf(q)!;
   const recency = sql`coalesce(m.date, 0)`;
   const ops = partOperandsOf(q);
@@ -376,6 +378,72 @@ function headRank(q: string): SQL {
 /** The text arm's rows: the body, or the file names' words, which rank as a body word does. */
 function textRows(q: string): SQL {
   return armRows(ftsRows(sql`b.rowid`, "message_bodies_fts", q), "message_files_fts", q);
+}
+
+/** GLOB does not case-fold. Spell the lower and upper letters of this bounded literal. */
+function compoundGlob(text: string): string {
+  return [...text].map((c) => {
+    const upper = c.toUpperCase();
+    return upper !== c && [...upper].length === 1 ? `[${c}${upper}]` : c;
+  }).join("");
+}
+
+function sqliteCompound(text: string) {
+  // The server's lexer gives one exact lexeme to a decimal. FTS5 splits it at the dot.
+  const decimal = /^([0-9]+)\.[0-9]+$/.exec(text);
+  return decimal ? { text, first: decimal[1]!, decimal: true } : compoundPrefixOf(text);
+}
+
+/** FTS selects candidates; inspect the same field for the typed separators. */
+function compoundSqliteWord(operand: QueryOperand): SQL | null {
+  const prefix = operand.quoted ? null : sqliteCompound(operand.text);
+  if (prefix === null || !ONE_TOKEN.test(prefix.first)) return null;
+  const decimal = "decimal" in prefix;
+  const starts = decimal
+    ? prefix.text.split(".").map((run) => `"${run}"`).join(" AND ")
+    : eszettForms(prefix.first).map((first) => `"${first}"*`).join(" OR ");
+  const reading = { match: starts, stops: null };
+  // The same word character ranges the unstemmed tables use. GLOB needs literal codepoints.
+  const edge = ONE_TOKEN.source.slice(2, -3).replace(/\\u([0-9A-F]{4})/g, (_, code: string) =>
+    String.fromCharCode(Number.parseInt(code, 16)));
+  const matches = (source: SQL): SQL => sql`(${sql.join(eszettForms(prefix.text).map((term) => {
+    const glob = compoundGlob(term);
+    const endings = decimal ? ["", `[^${edge}.]*`, ".", `.[^${edge}]*`] : ["*"];
+    return sql.join(endings.flatMap((end) => [
+      sql`${source} glob ${glob + end}`,
+      sql`${source} glob ${`*[^${edge}]${glob}${end}`}`,
+    ]), sql` or `);
+  }), sql` or `)})`;
+  const headers = partRows(null, starts, "head");
+  const headSource = sql`m.subject || ' ' || coalesce(m.from_name, '') || ' ' || m.from_address
+    || ' ' || coalesce(s.terms, '') || ' ' || m.to_addresses || ' ' || m.cc_addresses`;
+  const body = sql`b.rowid in (${matchRows("message_bodies_part_fts", reading)})`;
+  const files = sql`m.rowid in (${matchRows("message_files_part_fts", reading)})`;
+  return sql`((case when ${headers} then ${matches(headSource)} else 0 end)
+    or (case when ${body} then ${matches(sql`substr(b.text, 1, 65536)`)} else 0 end)
+    or (case when ${files} then exists (select 1 from attachments a
+      where a.message_id = m.id and ${matches(sql`a.filename`)}) else 0 end))`;
+}
+
+function compoundSqliteLetter(q: string, mode: "words" | "parts"): MailWordArms | null {
+  const ops = queryOperandsOf(q);
+  if (!compoundOperandsOf(ops, sqliteCompound)) return null;
+  const groups = ops.any.map((group) => sql`(${sql.join(group.map((operand) => {
+    const compound = compoundSqliteWord(operand);
+    if (compound !== null) return compound;
+    if (mode === "parts" && !operand.quoted && partWordsOf(operand.text) !== null) {
+      const words = ftsFoldedQueryOf(operand.text, "stems");
+      const stems = words.match === null ? null : { match: words.match, stops: words.stops };
+      return partRows(stems, ftsFoldedQueryOf(operand.text, "starts").match, "letter");
+    }
+    return inLetter(operandMatch(operand.text, true));
+  }), sql` and `)})`);
+  const letter = sql`(${sql.join(groups, sql` or `)})`;
+  const rank = sql`coalesce(m.date, 0)`;
+  const excluded = noneOf(ops);
+  return { head: { pred: letter, rank }, text: { pred: letter, rank }, across: true,
+    ...(excluded === undefined ? {} : { excluded }),
+  };
 }
 
 /** No excluded operand anywhere in the letter, each table read once for all of them; undefined when nothing is excluded. */
@@ -713,6 +781,8 @@ export function sqliteDialect(): Dialect {
       // people's words) and the text (the body or the file names' words) by recency, as the server's
       // arms rank. FTS5 reads a quoted span as a phrase.
       words: (q: string): MailWordArms => {
+        const compound = compoundSqliteLetter(q, "words");
+        if (compound !== null) return compound;
         const head = { pred: headRows(q), rank: headRank(q) };
         const recency = sql`coalesce(m.date, 0)`;
         const across = acrossOf(q, head, recency);

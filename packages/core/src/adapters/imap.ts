@@ -125,7 +125,7 @@ import type { MetaIdentity } from "./meta-memo.js";
 // THE EPOCH REPRESENTATION. A UIDVALIDITY is a named epoch or nothing; `0`, an absent field and
 // `String(undefined)` are all the same state, and this module is the only place that says so.
 import {
-  epochOf, epochOfRef, epochVerdict, sameEpoch, uidRefsAtEpoch, UNKNOWN_EPOCH,
+  epochOf, epochOfRef, epochVerdict, sameEpoch, uidRefsAtEpoch, UNKNOWN_EPOCH, type UidRef,
 } from "../epoch.js";
 
 // Re-export the adapter types + folder constants so consumers can import them from this entrypoint.
@@ -193,6 +193,8 @@ export interface FolderSearchPage {
   items: FolderPageItem[];
   /** The server matched MORE than the page carried — the answer is the newest slice of the hits. */
   truncated: boolean;
+  /** Resume below this message while the folder is still at the same epoch. */
+  next?: UidRef;
 }
 
 /**
@@ -2144,6 +2146,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const dial = this.client.connect();
         dial.catch(() => { /* abandoned once aborted: its socket is already destroyed */ });
         await Promise.race([dial, aborted]);
+        // STARTTLS may replace the original socket. Use the transport the session ended on.
+        const socket = (this.client as unknown as { socket?: { setNoDelay?: (enabled: boolean) => unknown } }).socket;
+        if (typeof socket?.setNoDelay === "function") socket.setNoDelay(true);
       }
     } finally {
       if (this.abortDial === abort) this.abortDial = null;
@@ -2956,7 +2961,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   async searchFolderPage(
     folder: string,
     query: string,
-    opts: { limit?: number } = {},
+    opts: { limit?: number; before?: UidRef } = {},
   ): Promise<FolderSearchPage | null> {
     const limit = Math.max(1, Math.min(opts.limit ?? FOLDER_PAGE_MAX, FOLDER_PAGE_MAX));
     const term = query.trim();
@@ -2978,6 +2983,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       const mb = this.client.mailbox as MailboxObject | false;
       const uidValidity = mb && mb.uidValidity != null ? String(mb.uidValidity) : "0";
       if (!mb || mb.exists === 0 || term.length === 0) return { uidValidity, items: [], truncated: false };
+      const epoch = epochOf(uidValidity);
+      const before = opts.before !== undefined && sameEpoch(opts.before.epoch, epoch)
+        ? Math.min(opts.before.uid, 2 ** 32) : undefined;
+      if (before === 1) return { uidValidity, items: [], truncated: false };
 
       // BOUNDED BEFORE THE SORT, and the sort one line below is why this matters. The docblock
       // above this method promised "never a fetch proportional to the match count" — true of the
@@ -2985,13 +2994,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // match set to take 50 of it. A common word over a decade of junk is a six-figure array
       // that a caller asking for one page has no idea it paid for. See {@link IMAP_SEARCH_MAX_UIDS}.
       const found = await this.searchBounded(
-        { or: [{ from: term }, { subject: term }] }, { uid: true }, folder,
+        { or: [{ from: term }, { subject: term }], ...(before === undefined ? {} : { uid: `1:${before - 1}` }) },
+        { uid: true }, folder,
       );
       // imapflow does NOT reject a refused SEARCH — it answers `false` (its declared return is
       // `number[] | false`). Reading that as "no matches" would make a failed provider search
       // an honest-looking empty answer; it is a failure, and the caller states it as one.
       if (!Array.isArray(found)) throw new Error("the server refused the SEARCH");
-      const uids = [...found].sort((a, b) => b - a);
+      const uids = found.filter((uid) => before === undefined || uid < before).sort((a, b) => b - a);
       if (uids.length === 0) return { uidValidity, items: [], truncated: false };
       const wanted = uids.slice(0, limit);
 
@@ -3029,7 +3039,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         });
       }
       rows.sort((a, b) => b.seq - a.seq);
-      return { uidValidity, items: rows, truncated: uids.length > wanted.length };
+      const truncated = uids.length > wanted.length;
+      return {
+        uidValidity, items: rows, truncated,
+        ...(truncated ? { next: { epoch, uid: wanted.at(-1)! } } : {}),
+      };
     } finally {
       lock.release();
     }

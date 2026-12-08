@@ -930,7 +930,7 @@ export const screener: {
     junkRescue: (mailboxId: string, uid: number, uidValidity: string, opts?: {
         allow?: { sender: string };
     }) => Promise<JunkRescueWire>;
-    junkSearch: (q: string) => Promise<JunkSearchWire>;
+    junkSearch: (q: string, cursor?: string) => Promise<JunkSearchWire>;
     junkSweepPreview: () => Promise<JunkSweepWire>;
     junkSweepRequest: (confirmation: string) => Promise<JunkSweepWire>;
 } = absent;
@@ -942,6 +942,7 @@ export interface JunkRescueWire {
 }
 
 export interface JunkSearchWire {
+    nextCursor?: string | null;
     mailboxes: JunkMailboxWire[];
     items: JunkItemWire[];
     truncated: boolean;
@@ -987,7 +988,7 @@ export interface JunkItemWire {
 export interface JunkMailboxWire {
     id: string;
     address: string;
-    window: "ok" | "no_junk_folder" | "unreachable";
+    window: "ok" | "no_junk_folder" | "unreachable" | "pending";
     reset?: boolean;
 }
 

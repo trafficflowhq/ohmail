@@ -3862,8 +3862,11 @@ export const screener = {
    * read budget as the list, the newest hits merged. A mailbox that did not answer in time is
    * stated `unreachable` — "Junk could not be searched" — never an empty answer pretending.
    */
-  junkSearch: (q: string) =>
-    api<JunkSearchWire>(`/screener/junk/search?q=${encodeURIComponent(q)}`, { asked: true }),
+  junkSearch: (q: string, cursor?: string) => {
+    const query = new URLSearchParams({ q });
+    if (cursor !== undefined) query.set("cursor", cursor);
+    return api<JunkSearchWire>(`/screener/junk/search?${query}`, { asked: true });
+  },
 
   /** The one-time sweep offer's DRY RUN (§16.1): what still sits in ohmail/Quarantine. */
   junkSweepPreview: () => api<JunkSweepWire>("/screener/junk/sweep"),
@@ -3882,6 +3885,7 @@ export interface JunkRescueWire {
 }
 
 export interface JunkSearchWire {
+  nextCursor?: string | null;
   mailboxes: JunkMailboxWire[];
   items: JunkItemWire[];
   /** Some mailbox matched more than the page carried — the rows are the newest hits only. */
@@ -3932,7 +3936,7 @@ export interface JunkItemWire {
 export interface JunkMailboxWire {
   id: string;
   address: string;
-  window: "ok" | "no_junk_folder" | "unreachable";
+  window: "ok" | "no_junk_folder" | "unreachable" | "pending";
   /** This mailbox's cursor was discarded (UIDVALIDITY changed) — its rows are a fresh TOP page. */
   reset?: boolean;
 }

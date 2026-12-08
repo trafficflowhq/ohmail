@@ -7,7 +7,7 @@ import { decryptMailboxCredential, isMessageGone } from "@trafficflow/core/mail"
 import type { ApiDeps } from "./deps.js";
 import { dialFieldsFor, dialPort, portForDial } from "./dial-host-guard.js";
 import { imapAdmission } from "./routes/shared.js";
-import { IMAP_OPERATION_DEADLINE_MS, raced } from "./imap-budget.js";
+import { IMAP_OPERATION_DEADLINE_MS, imapDoorTimedOut, raced } from "./imap-budget.js";
 
 /**
  * Build the API's `openAdapter` for on-demand attachment fetch. Mirrors the sync worker's creds
@@ -76,8 +76,10 @@ export const KEPT_IMAP_PROVE_AFTER_MS = 2_000;
 /** How long that NOOP may take; no answer, and the connection is dropped and a fresh one signs in. */
 export const KEPT_IMAP_PROVE_MS = 2_000;
 
-/** What a caller may override, for tests. Production passes nothing but `keep`. */
+/** Attachment and folder-window options for an admitted connection. */
 export interface OpenAdapterOptions {
+  /** An interactive window can abandon its dial when its page budget expires. */
+  signal?: AbortSignal;
   maxPerMailbox?: number;
   waitMs?: number;
   /**
@@ -318,7 +320,7 @@ export async function openMailboxImap(
 ): Promise<OpenedMailboxImap> {
   const max = opts.maxPerMailbox ?? MAX_IMAP_PER_MAILBOX;
   const waitMs = opts.waitMs ?? IMAP_SLOT_WAIT_MS;
-  return openImapUnderCap(deps, mailboxId, max, waitMs);
+  return openImapUnderCap(deps, mailboxId, max, waitMs, null, opts.signal);
 }
 
 export function makeOpenAdapter(deps: ApiDeps, opts: OpenAdapterOptions = {}): OpenAdapter {
@@ -498,7 +500,11 @@ function admittedHandle(
 
 async function openImapUnderCap(
   deps: ApiDeps, mailboxId: string, max: number, waitMs: number, keep: { idleMs: number } | null = null,
+  signal?: AbortSignal,
 ): Promise<OpenedMailboxImap> {
+  const checkSignal = () => {
+    if (signal?.aborted) throw imapDoorTimedOut();
+  };
   {
     const { imap: imapRow } = await requireImapCredential(deps, mailboxId);
     // AFTER the credential read: a mailbox signed out here refuses above and reuses nothing. A
@@ -528,6 +534,7 @@ async function openImapUnderCap(
     // ADMISSION, before the credential is decrypted and long before a socket exists. Local first:
     // it is free, and reversing the order would spend a database slot on a request that then times
     // out waiting locally and gives it straight back.
+    checkSignal();
     const gate = gateFor(mailboxId);
     // Every slot held by a kept connection waiting for a part: one of them steps aside, so a kept
     // connection never makes another opener of this instance wait or be refused.
@@ -562,7 +569,9 @@ async function openImapUnderCap(
 
     let adapter: ImapAdapter;
     try {
+      checkSignal();
       const secret = await decryptMailboxCredential(deps.keyProvider, { ...imapRow, transport: "imap" });
+      checkSignal();
       adapter = new ImapAdapter({
         host: meta.host ?? "",
         port: imapPort,
@@ -585,14 +594,20 @@ async function openImapUnderCap(
     // socket already open, and the caller never receives a handle it could close. Without this
     // catch that socket leaks for the rest of the invocation, and a retry loop turns leaked
     // sockets into the provider's rate limiter. Close, then rethrow the ORIGINAL error.
+    const abort = () => adapter.forceClose();
+    signal?.addEventListener("abort", abort, { once: true });
     try {
+      checkSignal();
       await adapter.connect();
+      checkSignal();
     } catch (err) {
       await adapter.close().catch(() => { /* the connection is already broken */ });
       // And the slots go back with it. A connection that never came up holding its slot until the
       // window rolls would turn one bad login into a mailbox nobody can read.
       await release();
       throw err;
+    } finally {
+      signal?.removeEventListener("abort", abort);
     }
     return admittedHandle(deps, mailboxId, gate, adapter, key !== null ? { key, bornAt: Date.now(), idleMs: keep!.idleMs } : null);
   }

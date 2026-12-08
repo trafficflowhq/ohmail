@@ -4,7 +4,7 @@
  * store's page is on its way.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import type { SearchHit } from "@ohmail/client-engine";
+import { shownDateOf, type SearchHit } from "@ohmail/client-engine";
 import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question.js";
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -31,15 +31,18 @@ export function narrowingMatch(
 ): (message: EngineMessage) => boolean {
   const first = n.date?.from ? (dayBounds(n.date.from)?.first ?? null) : null;
   const last = upperDate(n);
+  const from = first === null ? null : Date.parse(first);
+  const to = last === null ? null : Date.parse(last);
   return (m) => {
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
-    if (first !== null || last !== null) {
-      if (!m.date) return false;
-      const at = Date.parse(m.date);
+    if (from !== null || to !== null) {
+      const date = shownDateOf(m);
+      if (date === null) return false;
+      const at = Date.parse(date);
       if (!Number.isFinite(at)) return false;
-      if (first !== null && at < new Date(first).getTime()) return false;
-      if (last !== null && at > new Date(last).getTime()) return false;
+      if (from !== null && at < from) return false;
+      if (to !== null && at > to) return false;
     }
     return true;
   };

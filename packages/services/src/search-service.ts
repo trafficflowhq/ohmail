@@ -641,6 +641,7 @@ interface FilterPerson { readonly own: SQL; readonly rest: SQL | null; readonly 
  */
 interface FilterParts {
   readonly base: SQL;
+  readonly datePage: { scope: SQL; ranges: readonly [SQL, SQL] } | null;
   readonly persons: readonly FilterPerson[];
   readonly asked: SQL | null;
   /** The device's store: a person's branch is gated by its limit as well ({@link SearchService.filterRows}). */
@@ -783,14 +784,41 @@ export class SearchService {
   /** The folder filter uses paths across all of the account's mailboxes. Count that same corpus. */
   async places(ctx: ServiceContext): Promise<SearchPlacesResult> {
     const d = dialect(ctx.db);
+    const live = this.whereSql(d, ctx.accountId, {});
+    // The two sparse indexes find non-Inbox rows on the server. Inbox is what remains of the
+    // live account total after those rows are counted, including messages without folder state.
+    const folders = d.name === "pg" ? sql`
+      with non_inbox as materialized (
+        select folder, count(*) as n
+        from (
+          select fs.desired_folder as folder
+          from folder_state fs
+          join ${this.letters} m on m.id = fs.message_id and m.account_id = fs.account_id
+          where ${live} and fs.account_id = ${ctx.accountId} and fs.desired_folder <> 'INBOX'
+          union all
+          select m.native_locator->>'folder' as folder
+          from ${this.letters} m
+          where ${live} and m.native_locator->>'folder' <> 'INBOX'
+            and not exists (select 1 from folder_state fs where fs.message_id = m.id)
+        ) filed group by folder
+      ), inbox as (
+        select (select count(*) from ${this.letters} m where ${live})
+          - coalesce((select sum(n) from non_inbox), 0) as n
+      )
+      select folder, n from non_inbox
+      union all
+      select 'INBOX' as folder, n from inbox where n > 0
+      ` : sql`
+      select ${this.folderExpr} as folder, count(*) as n
+      from ${this.letters} m
+      left join folder_state fs on fs.message_id = m.id
+      where ${live}
+      group by ${this.folderExpr}
+    `;
     const statement = sql`
       select folder, sum(n) as total
       from (
-        select ${this.folderExpr} as folder, count(*) as n
-        from ${this.letters} m
-        left join folder_state fs on fs.message_id = m.id
-        where ${this.whereSql(d, ctx.accountId, {})}
-        group by ${this.folderExpr}
+        select folder, n from (${folders}) counted
         union all
         select mf.folder, 0 as n
         from mailbox_folders mf
@@ -2219,7 +2247,7 @@ export class SearchService {
       over,
       named: sql`${sql.join(named, sql`, `)},
         ud as materialized (select id from (${sql.join(ids, sql` union `)}) u limit ${cap + 1}),
-        ur as (select m.id as id, m.date as date${opts.facets === true ? sql`, m.unread as unread, m.has_attachments as att, m.from_address as addr, ${folder} as folder` : sql``}
+        ur as (select m.id as id, ${opts.facets === true ? SearchService.displayedDate : sql`m.date`} as date${opts.facets === true ? sql`, m.unread as unread, m.has_attachments as att, m.from_address as addr, ${folder} as folder` : sql``}
           from ud join messages m on m.id = ud.id${foldered ? sql` left join folder_state fs on fs.message_id = m.id` : sql``} where ${where}
           order by m.date desc nulls last, m.id desc limit ${cap})`,
     };
@@ -2390,8 +2418,11 @@ export class SearchService {
    */
   private filterParts(d: Dialect, accountId: string, f: SearchFilters): FilterParts {
     const { dateFrom, dateTo, ...rest } = f;
-    const dates = { ...(dateFrom !== undefined ? { dateFrom } : {}), ...(dateTo !== undefined ? { dateTo } : {}) };
-    const base = this.whereSql(d, accountId, dates);
+    const scope = this.whereSql(d, accountId, {});
+    const ranges = SearchService.dateRanges(d, { dateFrom, dateTo });
+    const base = ranges === null ? scope : sql`${scope} and (${ranges[0]} or ${ranges[1]})`;
+    const datePage = d.name === "pg" && ranges !== null && dateFrom !== undefined && dateTo !== undefined
+      ? { scope, ranges } : null;
     const any = (x: SearchFilters): boolean => Object.values(x).some((v) => v !== undefined);
     const present = PERSON_FILTERS.filter((k) => rest[k] !== undefined);
     const read = (pred: SQL): SQL => sql`select m.id as id from ${this.letters} m where ${pred} limit ${PERSON_FEW + 1}`;
@@ -2415,7 +2446,7 @@ export class SearchService {
       };
     });
     const asked = any(rest) ? this.whereSql(d, accountId, rest) : null;
-    return { base, persons, asked, limitGates: d.name !== "pg", seeks: d.name === "pg" };
+    return { base, datePage, persons, asked, limitGates: d.name !== "pg", seeks: d.name === "pg" };
   }
 
   /**
@@ -2449,10 +2480,17 @@ export class SearchService {
     // Past the walk's bound: is there a letter it did not ask? Counts are exact only where there is none.
     const beyond = p.asked === null ? sql`0` : sql`(case when exists (${nth(p.base, FILTERED_SCAN, true)}) then 1 else 0 end)`;
     if (p.asked === null) {
-      return {
-        with: null, pick, tail: null, last: () => null, beyond,
-        rows: sql`select m.id as id, m.date as date, 0 as pick from ${this.letters} m where ${at} order by ${order} limit ${n}`,
-      };
+      const page = (where: SQL, sort: SQL) => sql`select m.id as id, m.date as date, 0 as pick
+        from ${this.letters} m where ${where} order by ${sort} limit ${n}`;
+      const date = p.datePage;
+      // A finite window can seek each of its disjoint ranges. Read the arrival arm under a sort
+      // the sender-date index cannot serve, then merge the two pages in the existing cursor order.
+      const rows = date === null ? page(at, order) : sql`
+        select m.id, m.date, m.pick from (${sql.join(date.ranges.map((range, i) => {
+          const where = sql`${date.scope} and ${range}${after === null ? sql`` : sql` and ${after.keyset}`}`;
+          return sql`(${page(where, i === 0 ? order : own)})`;
+        }), sql` union all `)}) m order by ${order} limit ${n}`;
+      return { with: null, pick, tail: null, last: () => null, beyond, rows };
     }
     const tail = nth(at, FILTERED_SCAN - 1, true);
     const last = (v: number): SQL | null => (v > 0 ? null : nth(at, FILTERED_SCAN - 1, false));
@@ -2770,7 +2808,7 @@ export class SearchService {
     ].map((e, i) => sql`${n(e)} as ${sql.raw("c" + String(i))}`);
     const statement = sql`
       with ${arms ? sql`${arms.named}, ` : sql``}${arms?.shaped ? sql`h as (${ids})` : sql`u as (${ids}),
-      h as (select m.unread as unread, m.has_attachments as att, m.date as date, m.from_address as addr, ${this.folderExpr} as folder
+      h as (select m.unread as unread, m.has_attachments as att, ${SearchService.displayedDate} as date, m.from_address as addr, ${this.folderExpr} as folder
             from u join messages m on m.id = u.id left join folder_state fs on fs.message_id = m.id)`}
       select 0 as k, null as key, ${n(sql`count(*)`)} as n, 0 as o, ${sql.join([...scalars, ...extras], sql`, `)} from h
       union all
@@ -2817,12 +2855,27 @@ export class SearchService {
     return read.at;
   }
 
+  /** The date Search displays: sender date, capped at arrival, or arrival alone. */
+  private static readonly displayedDate = sql`case
+    when m.date is null or m.date > m.arrived_at then m.arrived_at else m.date end`;
+
   /** The filters' dates, as {@link whereSql} writes them. */
-  private static datesOf(d: Dialect, f: SearchFilters): SQL[] {
-    const out: SQL[] = [];
-    if (f.dateFrom !== undefined) out.push(sql`m.date >= ${d.ts(SearchService.instantOr400(f.dateFrom, "dateFrom"))}`);
-    if (f.dateTo !== undefined) out.push(sql`m.date <= ${d.ts(SearchService.instantOr400(f.dateTo, "dateTo"))}`);
-    return out;
+  private static dateRanges(d: Dialect, f: SearchFilters): readonly [SQL, SQL] | null {
+    if (f.dateFrom === undefined && f.dateTo === undefined) return null;
+    const lo = f.dateFrom === undefined ? null : d.ts(SearchService.instantOr400(f.dateFrom, "dateFrom"));
+    const hi = f.dateTo === undefined ? null : d.ts(SearchService.instantOr400(f.dateTo, "dateTo"));
+    const range = (stamp: SQL): SQL => sql.join([
+      ...(lo === null ? [] : [sql`${stamp} >= ${lo}`]),
+      ...(hi === null ? [] : [sql`${stamp} <= ${hi}`]),
+    ], sql` and `);
+    const header = sql`m.date`;
+    const arrival = d.arrivalKey(header, sql`m.arrived_at`);
+    // Both arms can seek an existing index. For a missing or future header the arrival index
+    // keys the actual arrival, exactly the value in the stamp.
+    return [
+      sql`(${range(header)} and (m.arrived_at is null or m.date <= m.arrived_at))`,
+      sql`(${range(arrival)} and m.arrived_at is not null and (m.date is null or m.date > m.arrived_at))`,
+    ];
   }
 
   private whereSql(d: Dialect, accountId: string, f: SearchFilters): SQL {
@@ -2840,7 +2893,8 @@ export class SearchService {
     // Literals, not bound booleans — see `boolLiteral`.
     if (f.unread !== undefined) preds.push(sql`m.unread = ${boolLiteral(f.unread)}`);
     if (f.hasAttachments !== undefined) preds.push(sql`m.has_attachments = ${boolLiteral(f.hasAttachments)}`);
-    preds.push(...SearchService.datesOf(d, f));
+    const ranges = SearchService.dateRanges(d, f);
+    if (ranges !== null) preds.push(sql`(${ranges[0]} or ${ranges[1]})`);
     // LAST: the folder is the one filter that reads another row (the letter's folder state, by its key). A walk asks
     // its filters in this order, in the row it reads, so a letter another filter refuses is never asked its folder.
     if (folder !== undefined) preds.push(folder);

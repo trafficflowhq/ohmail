@@ -183,3 +183,24 @@ describe("search over punctuation — the D-U-N-S miss", () => {
     expect(ids(corpus().search("D-U-N-S").items)).not.toContain("joined");
   });
 });
+
+it("keeps the typed path and filename separators while retaining domain lookup", () => {
+  const index = new SearchIndex();
+  index.add(msg({ id: "compound", subject: "Memo", snippet: "Read Docs/Setup and extract archive.tar.gz." }));
+  index.add(msg({ id: "spaced", subject: "Memo", snippet: "Read docs setup and extract archive tar." }));
+  index.add(msg({ id: "wrong", subject: "Memo", snippet: "Read docs.setup and extract archive.tar first." }));
+  index.add(msg({ id: "domain", subject: "Memo", from: "desk@site.example" }));
+  for (const [query, id] of [["docs/set", "compound"], ["archive.tar.", "compound"], ["site.exa", "domain"]]) {
+    expect(index.search(query!).items.map(({ message }) => message.id)).toEqual([id]);
+  }
+});
+
+it("offers the dotted word with a duplicated letter under Similar", () => {
+  const index = new SearchIndex();
+  index.add(msg({ id: "dotted", subject: "Contact billing.example" }));
+  index.add(msg({ id: "spaced", subject: "Contact billing example" }));
+  expect(ids(index.search("billing.example").items)).toEqual(["dotted"]);
+  const typo = index.search("billiing.example");
+  expect(typo.tier).toBe("similar");
+  expect(ids(typo.similar)).toEqual(["dotted"]);
+});
