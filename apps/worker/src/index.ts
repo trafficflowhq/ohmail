@@ -588,6 +588,10 @@ export interface MailboxRuntime {
    * of the reserved lane — at boot every mailbox is fresh, so it would make the first rotation the narrowest.
    */
   owesBacklog: boolean;
+  /** First IMAP import, seeded from the durable mailbox completion stamp. */
+  initialImportPending: boolean;
+  /** A productive import has earned another turn at this time. */
+  nextImportAt: number | null;
   /**
    * The portable organizer profile's write-behind state for this attachment
    * (`packages/organizer/src/profile.ts`). Per attachment for the known-set memo's reason: a mailbox
@@ -1368,6 +1372,20 @@ export async function startWorkerWithLock(
     let schedulerReady = false;
     let pollOwed = false;
     const visitsOwed = new Set<string>();
+    let importTimer: ReturnType<typeof setTimeout> | undefined;
+    function armImportTimer(): void {
+      clearTimeout(importTimer);
+      if (scope.stopped) return;
+      let earliest: number | null = null;
+      for (const rt of runtimes.values()) {
+        const at = rt.nextImportAt;
+        if (at !== null && (earliest === null || at < earliest)) earliest = at;
+      }
+      if (earliest === null) return;
+      // An idle rotation needs a wake. A running rotation admits due imports
+      // directly under its lane limits.
+      importTimer = setTimeout(() => kickCycle(), Math.max(0, earliest - Date.now()));
+    }
     function kickCycle(options?: { poll?: boolean; visit?: Iterable<string> }): void {
       pollOwed ||= options?.poll === true;
       for (const id of options?.visit ?? []) visitsOwed.add(id);
@@ -1381,6 +1399,7 @@ export async function startWorkerWithLock(
         pollOwed = false;
         visitsOwed.clear();
         await scope.cycle(poll, visits);
+        armImportTimer();
       }).catch((err: unknown) => {
         // A DATABASE FAULT THAT ESCAPED THE ROTATION LOOP IS STILL THE SHARD-WIDE CONDITION.
         //
@@ -1436,6 +1455,7 @@ export async function startWorkerWithLock(
     /** The calendar's passes: stopped with the rest, their turns awaited by the stop below. */
     scope.calendar = null as CalendarRunner | null;
     function clearTimers(): void {
+      clearTimeout(importTimer);
       if (scope.pollTimer) clearInterval(scope.pollTimer);
       if (scope.rosterTimer) clearInterval(scope.rosterTimer);
       if (scope.alertTimer) clearInterval(scope.alertTimer);

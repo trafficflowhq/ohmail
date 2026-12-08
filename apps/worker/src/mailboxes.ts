@@ -64,6 +64,7 @@ export interface EnabledMailbox {
   mailboxId: string;
   provider: string;
   address: string;
+  initialImportPending: boolean;
   /** Lifecycle status as stored: 'connected' | 'error' (quarantined) | anything but 'disabled'. */
   status: string;
   /**
@@ -346,6 +347,7 @@ export async function loadRosterMailboxes(
     .select({
       id: mailboxes.id, accountId: mailboxes.accountId,
       provider: mailboxes.provider, address: mailboxes.address, status: mailboxes.status,
+      initialImportCompletedAt: mailboxes.initialImportCompletedAt,
       takeoverAuthorizedAt: mailboxes.takeoverAuthorizedAt,
       // Mail 0104 — the VERB behind the stamp, in the same statement as the stamp.
       takeoverIntent: mailboxes.takeoverIntent,
@@ -381,6 +383,7 @@ export async function loadRosterMailboxes(
   })), now, parkedAccounts);
   const shape = (r: (typeof rows)[number]): EnabledMailbox => ({
     accountId: r.accountId, mailboxId: r.id, provider: r.provider, address: r.address, status: r.status,
+    initialImportPending: r.initialImportCompletedAt === null,
     takeoverAuthorizedAt: r.takeoverAuthorizedAt ?? null,
     // COERCED, never trusted — `join` is the safe direction, as `reader` is below.
     takeoverIntent: r.takeoverIntent === "takeover" ? "takeover" : "join",
@@ -1838,11 +1841,10 @@ export async function stampInitialImportComplete(
 }
 
 /**
- * A cycle completed WITH a backlog while the first import is open: move `sync_progress_at`, the
- * import's own clock. Search reads it to keep saying "synced so far" past the first day while
- * cycles still owe mail (`search-coverage.ts`). The else arm of {@link stampInitialImportComplete}'s
- * `!hasBacklog`, so the two stamps cannot disagree; guarded on the same `IS NULL` and best-effort
- * like it. The `sync_lag` rule reads this column only while `last_sync_at` is null.
+ * Durable work during the first import moves `sync_progress_at`, including on
+ * the final batch before the completion stamp. Search uses it to report partial
+ * coverage while cycles still owe mail. The sync-lag rule reads it while
+ * `last_sync_at` is null.
  */
 export async function stampImportProgress(
   db: WorkerDb, mailboxId: string, now: Date, fence?: LeaderFence,

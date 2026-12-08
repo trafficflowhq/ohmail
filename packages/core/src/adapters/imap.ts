@@ -1835,6 +1835,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * one wins.
    */
   private budgetStop: BudgetStop | undefined;
+  private firstImportPending = false;
   /**
    * How many `changesSince` passes this adapter has run — the ROTATION COUNTER of the flag
    * schedule. See the scheduling block in {@link ImapAdapter.changesSince}.
@@ -2097,6 +2098,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   constructor(private readonly config: ImapConfig, private readonly opts: ImapAdapterOpts = {}) {}
+
+  setFirstImportPending(pending: boolean): void {
+    this.firstImportPending = pending;
+  }
 
   async connect(): Promise<void> {
     // Deadlines on both transports (see `ImapConfig.timeouts`), and the TLS floor on both
@@ -3992,7 +3997,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     uids: number[],
     folder: string,
     curUidValidity: bigint,
-    budget: { messages: number; bytes: number },
+    budget: { messages: number; bytes: number; allowLargeFirst?: boolean },
     arrivalFrom?: number,
     getKnownMessageIds?: () => ReadonlySet<string>,
   ): Promise<CappedFetch> {
@@ -4016,7 +4021,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     uids: number[],
     folder: string,
     curUidValidity: bigint,
-    budget: { messages: number; bytes: number },
+    budget: { messages: number; bytes: number; allowLargeFirst?: boolean },
     arrivalFrom?: number,
     getKnownMessageIds?: () => ReadonlySet<string>,
   ): Promise<CappedFetch> {
@@ -4066,6 +4071,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     /** Refused from RFC822.SIZE alone — see {@link ChangeBatch.oversize}. Never fetched. */
     const oversize: Array<{ uid: number; size: number }> = [];
     let bytes = 0;
+    let deferredBySize = false;
     for (const uid of slice) {
       const size = sizes.get(uid) ?? 0;
       // The hard ceiling is enforced before the body moves, not after. The anti-stall rule admits
@@ -4090,7 +4096,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // fits: the pass stays truncated, the unknown set strictly shrinks, and the skipped message
       // is admitted the moment it reaches the front.
       if (size <= 0) { unsized.push(uid); continue; }
-      if (take.length > 0 && bytes + size > budget.bytes) { truncated = true; continue; }
+      if ((take.length > 0 || budget.allowLargeFirst === false) && bytes + size > budget.bytes) {
+        truncated = true;
+        deferredBySize = true;
+        continue;
+      }
       take.push(uid);
       bytes += size;
     }
@@ -4102,7 +4112,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const unheaded = oversize.filter((o) => !headed.has(o.uid));
     if (take.length === 0 && unsized.length === 0) {
       fetched.sort((a, b) => (dates.get(b.uid) ?? 0) - (dates.get(a.uid) ?? 0) || b.uid - a.uid);
-      return { fetched, truncated, unanswered: [], oversize: unheaded, budgetSpent: false };
+      return { fetched, truncated, unanswered: [], oversize: unheaded,
+        budgetSpent: deferredBySize && fetched.length === 0 && unheaded.length === 0 };
     }
     const bodyDeadline = this.readDeadline();
     const unanswered = take.length === 0
@@ -4767,7 +4778,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       folders: scanFolders, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
       listed: listedPaths,
     } = await this.foldersToScan();
-    const sentHistory = this.opts.sentHistoryMessages ?? DEFAULT_SENT_HISTORY_MESSAGES;
+    const uidWindowSize = 4096;
+    const initialImport = this.firstImportPending;
+    // The hosted first import can read one full window of Sent history. Later
+    // scans use the saved watermark and the usual depth for a reset.
+    const sentHistory = this.opts.sentHistoryMessages
+      ?? (initialImport ? uidWindowSize : DEFAULT_SENT_HISTORY_MESSAGES);
     const creates: InternalCreate[] = [];
     const flagChanges: Change[] = [];
     const deletes: InternalDelete[] = [];
@@ -4781,7 +4797,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // leave the tail waiting for days. Nothing else about the order moves: it is the CREATES
     // order, a mail-latency guarantee, and with no stop to resume from it is exactly what it was.
     const resumeAt = cursor.budgetStop ?? this.budgetStop;
-    const resumeIndex = resumeAt?.uid === 0 ? scanFolders.indexOf(resumeAt.folder) : -1;
+    const resumeIndex = resumeAt && (initialImport || resumeAt.uid === 0)
+      ? scanFolders.indexOf(resumeAt.folder) : -1;
     const scanOrder = resumeIndex > 0
       ? [...scanFolders.slice(resumeIndex), ...scanFolders.slice(0, resumeIndex)]
       : leadWith(scanFolders, resumeAt?.folder);
@@ -4799,14 +4816,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     let overrun: ChangeBatch["overrun"];
     const incompleteFolders: string[] = [];
     let scanFailure: Error | undefined;
-    // ONE budget for the whole call, spent in WATCHED_FOLDERS order (INBOX first, Sent LAST),
-    // so the bound is per-cycle rather than per-folder — six folders each fetching a full batch
-    // would be six times the memory this is supposed to cap.
-    //
-    // That ordering is also the entire cost answer for watching Sent: adding the Sent folder does
-    // NOT add a batch. Sent can only spend what INBOX and the ohmail folders left, so a Sent
-    // backlog of tens of thousands of messages cannot delay this cycle's inbound mail by one
-    // message — it drains through `hasBacklog` re-kicks behind it.
+    // The pass still holds one shared budget across all folders.
     const messageCap = this.opts.maxBatchMessages ?? DEFAULT_SYNC_BATCH_MAX_MESSAGES;
     const budget = {
       // The caller's limit only lowers the cap, and never below one message (the drain must progress).
@@ -4817,7 +4827,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // `DEFAULT_SYNC_BATCH_MAX_FLAGS`: this one bounds the worker's serial queue, not memory.
       flags: this.opts.maxBatchFlags ?? DEFAULT_SYNC_BATCH_MAX_FLAGS,
     };
-    const uidWindowSize = 4096;
+    const passMessages = budget.messages;
+    const passBytes = budget.bytes;
+    const inboxIndex = scanOrder.indexOf("INBOX");
+    const peerAfterInbox = initialImport && scanOrder.slice(inboxIndex + 1).some((folder) =>
+      (listedPaths === null || listedPaths.has(folder)) && listStatus.get(folder)?.messages !== 0);
+    const inboxMessages = Math.ceil(passMessages / 2);
+    const inboxBytes = Math.ceil(passBytes / 2);
     let hasBacklog: boolean = false;
     /** A folder's creates were truncated this pass — see the remembered-folder question below. */
     let createsOwed: boolean = false;
@@ -4883,6 +4899,16 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (next !== undefined) stoppedAt = { folder: next, uidValidity: stored.get(next)?.uidValidity ?? "0", uid: 0 };
     };
     for (const [folderIndex, folder] of scanOrder.entries()) {
+      let folderMessages = budget.messages;
+      let folderBytes = budget.bytes;
+      if (folder === "INBOX" && peerAfterInbox) {
+        // Earlier peers may already have spent some of their share.
+        folderMessages = Math.min(folderMessages, inboxMessages);
+        folderBytes = Math.min(folderBytes, inboxBytes);
+      } else if (initialImport && folderIndex < inboxIndex) {
+        folderMessages = Math.max(0, folderMessages - inboxMessages);
+        folderBytes = Math.max(0, folderBytes - inboxBytes);
+      }
       const isSent = folder === sentFolder;
       const isPassive = passiveFolders.has(folder);
       const serverPath = this.toServerPath(folder);
@@ -5097,7 +5123,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             reusedMembership = true;
           } else {
             const initial = freshKeys && !uidValidityChanged && effectiveKnown.size === 0
-              ? await this.firstImportUids(folder, mb, budget.messages) : undefined;
+              ? await this.firstImportUids(folder, mb, folderMessages) : undefined;
             currentUids = initial ?? await this.enumerateUids(folder);
           }
         } else {
@@ -5173,16 +5199,20 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // spent by an earlier folder. Only a window below that watermark consumes the allowance.
         const historicalBacklog = windowed && !historyDone && moreWindows && arrivalFrom === undefined;
         const importRemaining = historicalBacklog ? this.historicalImportRemaining() : Infinity;
-        const fetchBudget = historicalBacklog
-          ? { messages: Math.min(messageCap, budget.messages), bytes: Math.min(budget.bytes, importRemaining) }
-          : budget;
+        const fetchBudget = {
+          messages: folderMessages,
+          bytes: Math.min(folderBytes, importRemaining),
+          // One large message can borrow beyond its share. Later folders hold
+          // that message for a turn of their own instead of borrowing again.
+          allowLargeFirst: !initialImport || budget.bytes === passBytes,
+        };
         const capped = historicalBacklog && importRemaining <= 0
           ? { fetched: [], truncated: unknownUids.length > 0, unanswered: [], oversize: [], budgetSpent: false }
           : await this.fetchCappedKeeping(
             unknownUids, folder, curUidValidity,
-            // A newest arrival window is always admitted when the shared historical allowance is
-            // exhausted. The ordinary batch budget still applies whenever it has room.
-            arrivalFrom !== undefined
+            // A newest arrival window is exempt from the historical allowance.
+            // The first import still keeps its shares within the pass budget.
+            arrivalFrom !== undefined && !initialImport
               ? { messages: Math.max(1, fetchBudget.messages), bytes: Math.max(1, fetchBudget.bytes) }
               : fetchBudget,
             arrivalFrom, uidValidityChanged ? undefined : accountKnownMessageIds,
@@ -5229,12 +5259,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           break;
         }
         if (truncated) { hasBacklog = true; createsOwed = true; }
-        // Spent before this folder was asked: nothing was fetched here and nothing further can
-        // be, so the pass ends with what it has. Every folder from here keeps its STORED cursor —
-        // absent from `newFolders` is "leave the row alone" (`sync.ts` iterates what is present) —
-        // so the next pass re-derives exactly this work against a fresh budget, leading here.
-        if (budgetSpent && arrivalFrom === undefined) {
-          stoppedAt = {
+        // Give the first deferred folder the lead next time. During first import
+        // rotate the whole order so other deferred folders get their turns too.
+        if (budgetSpent && (initialImport || arrivalFrom === undefined)) {
+          stoppedAt ??= {
             folder,
             uidValidity: String(curUidValidity),
             // The lowest UID this folder still owes. Not the newest-first front: learning that
@@ -5242,7 +5270,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             // of it was taken" is the true statement either way.
             uid: minOf(unknownUids, 0),
           };
-          break;
+          // A first import still reports folder counts and gives the other
+          // group its share. A held create keeps its watermark below.
+          if (!initialImport) break;
         }
         // Reported, never swallowed. The cursor written at the bottom of this loop ADVANCES over
         // these UIDs, so the caller owes each one a durable record first — see

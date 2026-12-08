@@ -128,6 +128,10 @@ export function resolveTailTurn(
 export const HEAVY_TURN_MS = 120_000;
 /** The limit a newly attached mailbox asks for, the floor the controller shrinks to, and its ceiling. */
 export const TURN_START_MESSAGES = 50;
+/** Wait after each productive first-import turn before asking the provider again. */
+export const FIRST_IMPORT_PAUSE_MS = 4_000;
+/** Keep individual import visits short as their message limits adapt. */
+export const FIRST_IMPORT_TURN_MS = 15_000;
 export const TURN_MIN_MESSAGES = 10;
 export const TURN_MAX_MESSAGES = DEFAULT_SYNC_BATCH_MAX_MESSAGES;
 

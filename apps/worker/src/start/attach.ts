@@ -4,7 +4,7 @@ import {
 } from "@trafficflow/db";
 import { providerAuthservIds } from "@trafficflow/core";
 import { storedFoldersOf, recordSpecialFolders, type DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { type MailboxAdapter, learnSmtpMaxSize, WORKER_NET_TIMEOUTS } from "@trafficflow/core/adapters/imap";
+import { ImapAdapter, type MailboxAdapter, learnSmtpMaxSize, WORKER_NET_TIMEOUTS } from "@trafficflow/core/adapters/imap";
 import { TURN_START_MESSAGES } from "../config.js";
 import { type AttachTicket, AttachAbortedError, AttachDeadlineError } from "../attach-pool.js";
 import { profileProducerVersion } from "../build-version.js";
@@ -483,6 +483,7 @@ export function attachSection(scope: WorkerScope): void {
         // beside the queue now (the pool), so a cycle may be running while this one works: a mailbox in
         // the rotation is one whose attach has finished, and nothing reads it before that. `unwatch`
         // is patched onto this object when IDLE is established.
+        if (adapter instanceof ImapAdapter) adapter.setFirstImportPending(mb.initialImportPending);
         const rt: MailboxRuntime = {
           accountId: mb.accountId, mailboxId: mb.mailboxId, adapter, deps, unwatch: null,
           requestKey: deriveRequestKey({ auth: creds.imap.auth, address: mb.address }),
@@ -505,6 +506,8 @@ export function attachSection(scope: WorkerScope): void {
           // it owes a backlog and its IDLE has not fired. See the fields for why "unknown" resolves
           // to LIGHT here and not to heavy.
           owesBacklog: false,
+          initialImportPending: mb.initialImportPending && adapter instanceof ImapAdapter,
+          nextImportAt: null,
           // The profile's write-behind, beside the lease it rides: same identity, same store,
           // ticked only from a cycle the gate admitted. The release, then `config.buildVersion`
           // (the label the health endpoint reports): which release wrote a copy is what tells a
