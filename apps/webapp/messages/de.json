@@ -779,6 +779,7 @@
       "top": "Nach oben"
     },
     "row": {
+      "delivery": "Die Zustellung erfolgte an {mailboxes}.",
       "unread": "Ungelesen",
       "read": "Gelesen",
       "file": "Mit Anhang",

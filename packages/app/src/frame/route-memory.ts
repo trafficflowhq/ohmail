@@ -1,10 +1,40 @@
 import { useCallback, useRef } from "react";
+import type { ListEntryPosition } from "../host/device.js";
 import { NONE } from "../host/contract.js";
-import type { FrameHost, Route, RouteTarget } from "./contract.js";
+import type { FrameHost, LayoutPlan, Route, RouteTarget } from "./contract.js";
+import { HOME } from "./frame-address.js";
 import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
 import { fragmentOf, routeOf } from "./route.js";
 
 const LAST_MAIL_ROUTE = "ohmail:last-mail-route";
+type MailListReturn = { fragment: string; position: ListEntryPosition };
+type StoredMailRoute = { fragment: string; scope?: string; position?: ListEntryPosition };
+
+function rememberMailView(scope: string | null, view: MailListReturn | null): void {
+  if (!scope || !view) return;
+  try {
+    sessionStore()?.setItem(LAST_MAIL_ROUTE, JSON.stringify({ scope, ...view }));
+  } catch {
+    // The browser entry still carries its own position when session storage is unavailable.
+  }
+}
+
+function readMailRoute(): StoredMailRoute | null {
+  try {
+    const raw = sessionStore()?.getItem(LAST_MAIL_ROUTE);
+    if (!raw) return null;
+    if (!raw.startsWith("{")) return { fragment: raw };
+    const saved = JSON.parse(raw) as StoredMailRoute | null;
+    return typeof saved?.fragment === "string" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberedMailView(scope: string | null, fragment: string): ListEntryPosition | undefined {
+  const saved = readMailRoute();
+  return scope && saved?.scope === scope && saved.fragment === fragment ? saved.position : undefined;
+}
 
 function sessionStore(): Storage | null {
   try {
@@ -15,14 +45,38 @@ function sessionStore(): Storage | null {
 }
 
 function rememberedMail(home: Route): Route {
-  const storage = sessionStore();
-  if (storage === null) return home;
-  try {
-    const raw = storage.getItem(LAST_MAIL_ROUTE);
-    return raw === null ? home : routeOf(raw);
-  } catch {
-    return home;
-  }
+  const saved = readMailRoute();
+  return saved ? routeOf(saved.fragment) : home;
+}
+
+export const calendarHome = (plan: LayoutPlan): Route => ({
+  ...HOME,
+  place: plan.device === "phone" ? "agenda" : CALENDAR_HOME,
+});
+
+/** Capture the departing entry and carry its viewport on an explicit return to Mail or from Search. */
+export function useListReturn(host: FrameHost) {
+  const { address } = host.device;
+  const { scope } = host.session;
+  const beforeSearch = useRef<MailListReturn | null>(null);
+  return useCallback(
+    (here: Route, next: Route, to: string): ListEntryPosition | undefined => {
+      if (!address.listPosition || routeSpot(here) === routeSpot(next)) return;
+      const position = address.listPosition.capture();
+      if (position) address.listPosition.save(position);
+      const departingOhbox =
+        here.place === "ohbox" && position ? { fragment: address.read(), position } : null;
+      if (isCalendarPlace(next.place) && !isCalendarPlace(here.place))
+        rememberMailView(scope, departingOhbox);
+      if (here.place === "ohbox" && next.place === "search") beforeSearch.current = departingOhbox;
+      if (next.place !== "ohbox") return;
+      if (isCalendarPlace(here.place)) return rememberedMailView(scope, to);
+      const search = beforeSearch.current;
+      beforeSearch.current = null;
+      if (here.place === "search" && search?.fragment === to) return search.position;
+    },
+    [address, scope],
+  );
 }
 
 /** Where each product and each transient place returns while the frame lives. */

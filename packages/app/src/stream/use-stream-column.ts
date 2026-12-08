@@ -8,6 +8,7 @@ import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import { StreamVisits, type StreamModel } from "@ohmail/app-logic/streams";
 import { onReplyPress } from "@ohmail/app-logic/writing/sent-reveal";
+import { useListPosition } from "../frame/list-position.js";
 import type { ReaderEntry } from "../host/index.js";
 
 export interface Clip {
@@ -41,7 +42,7 @@ export function useHoldForReply(
   }, [replyHost, model.scroll, reply]);
 }
 
-export function useStreamViewport(model: StreamModel) {
+export function useStreamViewport(model: StreamModel, phone: boolean) {
   const root = useRef<HTMLDivElement | null>(null);
   const positions = useContext(StreamVisits)?.positions;
   const [restores] = useState(() => model.addressedId !== null || positions?.has(model.place) === true);
@@ -79,6 +80,20 @@ export function useStreamViewport(model: StreamModel) {
     getRoot: () => root.current,
     cardAttribute: "data-stream-window-item",
     endFlight: () => (model.read.edgeFlight() ? model.read.hands() : null),
+  });
+  const browserRestore = useListPosition({
+    name: "receipts-cards",
+    scroller: root,
+    rowSelector: "[data-stream-item]",
+    footerSelector: ".st-search-tail",
+    ready: armed && ids.length > 0,
+    enabled: phone && model.place === "receipts",
+    seek(id) {
+      const index = ids.indexOf(id);
+      if (index < 0) return false;
+      ensure(index);
+      return true;
+    },
   });
   const mounted = useMemo(() => ids.slice(start, end), [ids, start, end]);
   const openingIds = useMemo(() => ids.slice(0, opening), [ids, opening]);
@@ -124,20 +139,27 @@ export function useStreamViewport(model: StreamModel) {
     ensure,
     near,
     armed,
-    restores,
+    restores: restores || browserRestore,
+    browserRestore,
   };
 }
 
-type Viewport = Pick<ReturnType<typeof useStreamViewport>, "ids" | "start" | "end" | "ensure" | "armed">;
+type Viewport = Pick<
+  ReturnType<typeof useStreamViewport>,
+  "ids" | "start" | "end" | "ensure" | "armed" | "browserRestore"
+>;
 
-function useStreamPosition(model: StreamModel, { ids, start, end, ensure, armed }: Viewport): void {
+function useStreamPosition(
+  model: StreamModel,
+  { ids, start, end, ensure, armed, browserRestore }: Viewport,
+): void {
   const { scroller, place } = model;
   const positions = useContext(StreamVisits)?.positions;
   const [saved] = useState(() => (model.addressedId === null ? positions?.get(place) : undefined));
   const restoredPosition = useRef(false);
   useLayoutEffect(() => {
     if (!armed || !scroller || ids.length === 0 || restoredPosition.current) return;
-    if (saved && model.addressedId === null) {
+    if (saved && !browserRestore && model.addressedId === null) {
       const index = saved.id === null ? -1 : ids.indexOf(saved.id);
       if (index >= 0 && (index < start || index >= end)) {
         ensure(index);
@@ -156,7 +178,7 @@ function useStreamPosition(model: StreamModel, { ids, start, end, ensure, armed 
       scrollProgrammatically(scroller, top);
     }
     restoredPosition.current = true;
-  }, [scroller, ids, saved, model.addressedId, ensure, start, end, armed]);
+  }, [scroller, ids, saved, model.addressedId, ensure, start, end, armed, browserRestore]);
   useLayoutEffect(() => {
     if (!scroller || !positions) return;
     return () => {
