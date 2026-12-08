@@ -263,6 +263,50 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
   const shardRow = async (): Promise<typeof workerHeartbeats.$inferSelect | undefined> =>
     (await db.select().from(workerHeartbeats).where(eq(workerHeartbeats.shardIndex, SHARD)))[0];
 
+  it("keeps the original degradation open while graceful replacement is still pending", async () => {
+    const key = `worker_degraded:${SHARD}`;
+    const first = { ...pulseOf("wkr-first"), mailboxes: 1, quarantined: 1, degraded: true };
+    const since = ago(11 * MIN);
+    const pass = (now: Date, shards: readonly number[] = [SHARD]) =>
+      runAlertPass(db, { now, shards, sinks: [spy("pager")] });
+
+    await db.delete(workerHeartbeats).where(eq(workerHeartbeats.shardIndex, SHARD));
+    await writeHeartbeat(db, first, since);
+    await refreshHeartbeat(db, first, NOW);
+    expect((await pass(NOW)).notified.map((alert) => alert.key)).toContain(key);
+    const openedAt = (await rowFor(key))?.openedAt;
+    expect(openedAt).toEqual(NOW);
+
+    const stoppedAt = plus(1_000);
+    await markHeartbeatStopping(db, first, stoppedAt);
+    await clearHeartbeat(db, first, stoppedAt);
+
+    for (const seconds of [119, 121]) {
+      const pending = await pass(plus(1_000 + seconds * 1_000));
+      expect(pending.resolved).not.toContain(key);
+      expect(pending.firing.map((alert) => alert.key)).toContain(key);
+      expect(await rowFor(key)).toMatchObject({ openedAt, resolvedAt: null });
+      expect(pending.firing.map((alert) => alert.key)).toContain(KEY);
+    }
+
+    // A pass which does not watch this shard must also leave the incident open past its expiry.
+    const unwatched = await pass(plus(35 * MIN), []);
+    expect(unwatched.closedUnconfirmed).not.toContain(key);
+    expect(await rowFor(key)).toMatchObject({ openedAt, resolvedAt: null });
+
+    const back = plus(36 * MIN);
+    const successor = { ...first, instanceId: "wkr-next", startedAt: back };
+    await writeHeartbeat(db, successor, back);
+    expect(await shardRow()).toMatchObject({ degraded: true, degradedSince: since, stoppingAt: null });
+    expect((await pass(back)).firing.map((alert) => alert.key)).toContain(key);
+    expect(await rowFor(key)).toMatchObject({ openedAt, resolvedAt: null });
+
+    const recoveredAt = plus(37 * MIN);
+    await refreshHeartbeat(db, { ...successor, degraded: false, mailboxes: 2, quarantined: 0 }, recoveredAt);
+    expect((await pass(recoveredAt)).resolved).toContain(key);
+    expect(await rowFor(key)).toMatchObject({ openedAt, resolvedAt: recoveredAt });
+  });
+
   it("a renewal moves only the row that names its own instance, and says whether it did", async () => {
     await db.delete(workerHeartbeats).where(eq(workerHeartbeats.shardIndex, SHARD));
     await writeHeartbeat(db, pulseOf("wkr-first"), NOW);

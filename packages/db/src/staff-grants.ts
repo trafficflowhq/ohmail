@@ -162,7 +162,7 @@ export const STAFF_SELECT_GRANTS: Readonly<Record<string, readonly string[]>> = 
     // current unbroken run, NULL while healthy. A timestamp about the PROCESS, on its
     // neighbour's exact terms — no mailbox, no account, nothing a message carried — and the
     // console renders its age beside the flag so an operator can tell a boot from a fault.
-    "quarantined", "degraded", "ai_circuit_open_since", "degraded_since",
+    "quarantined", "degraded", "ai_circuit_open_since", "degraded_since", "stopping_at",
     "last_cycle_at", "started_at", "beat_at",
   ],
   // NOT `idempotency_key` (the client's header, verbatim), NOT the two Message-IDs, NOT

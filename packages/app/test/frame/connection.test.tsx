@@ -143,8 +143,8 @@ describe("the connection states: one closed set", () => {
     [
       "mailboxPassword",
       input(ladder("mailboxError", { errorCode: "auth" })),
-      "Mailbox sign-in neededOpen Mailboxes",
-      "Das Passwort wurde abgelehntPostfächer öffnen",
+      "Sign in again to resume syncing this mailboxOpen Mailboxes",
+      "Melde dich erneut an, damit dieses Postfach wieder synchronisiert wirdPostfächer öffnen",
     ],
     [
       "mailboxSync",
@@ -490,7 +490,7 @@ describe("a filing's arm, and the shell's own why", () => {
     expect(status()).toEqual([]);
 
     made.refresh(ladder("mailboxError", { errorCode: "auth", mailboxId: "mb2" }));
-    expect(status()[0]).toContain("Mailbox sign-in needed");
+    expect(status()[0]).toContain("Sign in again to resume syncing this mailbox");
     expect(screen.getByRole("button", { name: "Open Mailboxes" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hide" })).toBeTruthy();
 
@@ -551,6 +551,15 @@ describe("quiet connection notices", () => {
     view.again(failed(31));
     fireEvent.click(screen.getByRole("button", { name: "Open Mailboxes" }));
     expect(view.acts.mailboxes).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["en", "Sign in again to resume syncing {address}"],
+    ["de", "Melde dich erneut an, damit {address} wieder synchronisiert wird"],
+  ] as const)("tells the person how to resume mailbox sync in %s", (locale, sentence) => {
+    const address = "test mailbox";
+    said(input(ladder("mailboxError", { address, errorCode: "auth", minutes: 24 * 60 })), locale);
+    expect(screen.getByRole("status").textContent).toContain(sentence.replace("{address}", address));
   });
 
   it("offers a mailbox sign-in immediately with an action", () => {

@@ -25,6 +25,8 @@ import { registerSchemaCensus } from "./health-census.js";
  */
 export const CLOUD_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["platform_signals", "traffic"],
+  ["worker_heartbeats", "awaiting_sign_in"],
+  ["worker_heartbeats", "stopping_at"],
   ["worker_heartbeats", "beat_at"], // cloud 0003_observability (legacy 0019)
   // cloud 0004_waitlist_invites (legacy 0020) — TWO markers, not one, because the migration
   // created two independent tables and the funnel breaks differently depending on which is
@@ -410,7 +412,7 @@ export const CLOUD_TIER_MARKERS = SCHEMA_MARKERS;
  * A VALIDATE-only one carries none: cloud 0045_attachment_staging_digest_validate flips only
  * `convalidated`, which no class sees. The tag names the newest PROVABLE entry.
  */
-export const CLOUD_SCHEMA_MARKER_JOURNAL_TAG = "0110_platform_signal_traffic";
+export const CLOUD_SCHEMA_MARKER_JOURNAL_TAG = "0112_heartbeat_stopping";
 
 /** The journal entries {@link SCHEMA_MARKERS} was last reconciled against (asserted by a test). */
 export const SCHEMA_MARKER_JOURNAL_TAG =

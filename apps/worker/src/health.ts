@@ -41,6 +41,8 @@ export interface HealthSnapshot {
   expected: number;
   /** Selected mailboxes currently detached with a retry backoff (status='error'). */
   quarantined: number;
+  /** Authentication retry window has ended and a fresh sign-in is required. */
+  awaitingSignIn: number;
   /** Selected mailboxes with no `imap` credential row yet — enabled but unsyncable. */
   awaitingCredentials: number;
   /** Enabled mailboxes dropped by `maxMailboxes`; nothing in this process serves them. */
@@ -255,6 +257,7 @@ export type UnhealthyReason =
 export type DegradedReason =
   | "database_fault"
   | "duty_gap"
+  | "many_mailboxes_need_sign_in"
   | "roster_shortfall"
   | "at_capacity"
   | "stale_cycle"
@@ -271,10 +274,12 @@ export interface UnservedBreakdown {
   total: number;
   /** Detached behind a retry backoff (`status='error'`, a provider that keeps refusing). */
   quarantined: number;
+  /** Authentication retry window has ended and a fresh sign-in is required. */
+  awaitingSignIn: number;
   /** Enabled but with no `imap` credential row — nothing to dial with. */
   awaitingCredentials: number;
   /**
-   * ANOTHER ORGANIZER HOLDS THE LEASE, AND THIS IS NOT A FAULT — the one bucket excluded from the
+   * ANOTHER ORGANIZER HOLDS THE LEASE, AND THIS IS NOT A FAULT — a bucket excluded from the
    * degraded calculus. Dual mode's invariant is EXACTLY ONE active organizer per mailbox, by a lease
    * in `ohmail/_meta`; a Cloud worker meeting a fresh `local` claim stands down (`status='disabled'`,
    * `disabled_reason='organized_elsewhere:local'`, zero passes) — the product working. Counting it
@@ -313,10 +318,11 @@ export interface DegradedCauses {
   /** The end-of-roster-pass invariant found mailboxes in no accounted-for bucket. */
   dutyGap: boolean;
   /**
-   * Owed mailboxes not being served, EXCLUDING stand-downs —
-   * `unserved.total - unserved.standDown`. See {@link UnservedBreakdown.standDown}.
+   * Owed mailboxes not being served, excluding stand-downs and mailboxes waiting for a fresh sign-in.
    */
   unserved: number;
+  /** Sign-in failures are widespread or leave the shard with nothing attached. */
+  manyMailboxesNeedSignIn?: boolean;
   /**
    * Owed mailboxes another organizer holds. Published, and deliberately inert in the calculus;
    * it is here rather than only in the snapshot because {@link evaluateHealth} needs it to keep
@@ -329,7 +335,7 @@ export interface DegradedCauses {
 
 /** Whether any WORKER-side cause is present. The verdict's own clocks are not in scope here. */
 export function anyDegradedCause(c: DegradedCauses): boolean {
-  return c.databaseFault || c.dutyGap || c.unserved > 0 || c.capacityDropped > 0;
+  return c.databaseFault || c.dutyGap || c.manyMailboxesNeedSignIn === true || c.unserved > 0 || c.capacityDropped > 0;
 }
 
 /** Everything {@link evaluateHealth} is allowed to know. No clock, no database, no I/O. */
@@ -372,6 +378,7 @@ export interface HealthInput extends DegradedCauses {
   watchIdleCycle?: boolean;
   hasAttachedMailbox?: boolean;
   quarantined?: number;
+  awaitingSignIn?: number;
   staleCycleMaxMs: number;
   /** The floor of {@link stuckCycleBoundMs} (`WorkerConfig.stuckCycleMaxMs`). */
   stuckCycleMaxMs: number;
@@ -429,10 +436,11 @@ export function evaluateHealth(input: HealthInput): HealthVerdict {
   const causeOf = (unhealthyReason: UnhealthyReason | null): DegradedReason | null =>
     input.databaseFault ? "database_fault"
       : input.dutyGap ? "duty_gap"
-        : input.unserved > 0 ? "roster_shortfall"
-          : input.capacityDropped > 0 ? "at_capacity"
-            : staleCycle ? "stale_cycle"
-              : unhealthyReason;
+        : input.manyMailboxesNeedSignIn ? "many_mailboxes_need_sign_in"
+          : input.unserved > 0 ? "roster_shortfall"
+            : input.capacityDropped > 0 ? "at_capacity"
+              : staleCycle ? "stale_cycle"
+                : unhealthyReason;
 
   const verdict = (unhealthyReason: UnhealthyReason | null): HealthVerdict => {
     const degradedReason = causeOf(unhealthyReason);
@@ -469,13 +477,7 @@ export function evaluateHealth(input: HealthInput): HealthVerdict {
     if (stuck) return verdict("stuck_cycle");
   }
 
-  // WHAT THIS SHARD IS ACTUALLY OWED — `expected` minus the mailboxes another organizer legitimately
-  // holds. The stand-down ruling (`UnservedBreakdown.standDown`) must reach this rule and not only the
-  // degraded one, or it is a preference: a Cloud shard whose whole duty is organized by desktop
-  // installs serves zero for a correct reason, and 503 there would refuse deployments over the product
-  // working. Not a new policy — `expected: 0` has never been a fault — this only says a mailbox someone
-  // else organizes is not what this worker owes. The window is short (a stand-down writes
-  // `status='disabled'`, so the next roster pass drops it from `expected`).
+  // A shard with no attachments still owes service even if all its mailboxes need new sign-ins.
   const owed = Math.max(0, input.expected - input.standDown);
   if (input.leader && owed > 0 && input.connected === 0) {
     const since = input.lastCycleAt ?? input.leaderSince;

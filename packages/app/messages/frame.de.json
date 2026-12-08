@@ -440,8 +440,8 @@
         "named": "{address} nicht erreicht"
       },
       "mailboxPassword": {
-        "title": "Das Passwort wurde abgelehnt",
-        "named": "{address} lehnt das Passwort ab"
+        "title": "Melde dich erneut an, damit dieses Postfach wieder synchronisiert wird",
+        "named": "Melde dich erneut an, damit {address} wieder synchronisiert wird"
       },
       "mailboxSync": {
         "title": "Ein Postfach synchronisiert nicht",

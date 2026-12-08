@@ -440,8 +440,8 @@
         "named": "{address}: Mail server unreachable"
       },
       "mailboxPassword": {
-        "title": "Mailbox sign-in needed",
-        "named": "{address}: Sign in again"
+        "title": "Sign in again to resume syncing this mailbox",
+        "named": "Sign in again to resume syncing {address}"
       },
       "mailboxSync": {
         "title": "A mailbox is not syncing",

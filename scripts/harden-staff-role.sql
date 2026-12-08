@@ -698,7 +698,7 @@ GRANT SELECT (created_at, invited_at) ON public.waitlist TO ohmail_admin;
 REVOKE ALL ON public.worker_heartbeats FROM ohmail_admin;
 GRANT SELECT (
   shard_index, instance_id, leader, shards, mailboxes, expected, accounts,
-  quarantined, degraded, ai_circuit_open_since, degraded_since,
+  quarantined, degraded, ai_circuit_open_since, degraded_since, stopping_at,
   last_cycle_at, started_at, beat_at
 ) ON public.worker_heartbeats TO ohmail_admin;
 
