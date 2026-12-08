@@ -328,6 +328,33 @@ describe("Calendar accounts", () => {
     expect(screen.queryByText("The server did not answer. It is tried again by itself.")).toBeNull();
   });
 
+  it("shows Outlook in step during a short outage, behind after repeated failures, and in step after retry", async () => {
+    const w = world();
+    mountPane("accounts", NONE, w);
+    await act(async () => undefined);
+    openAll();
+    const now = Date.now();
+    const outlook = connectionRecord({
+      provider: "microsoft",
+      label: "Outlook",
+      serverHost: null,
+      lastSyncedAt: new Date(now - 60_000).toISOString(),
+    });
+    const publish = (fields: Partial<typeof outlook>) =>
+      act(() => w.put("calendar_connection", outlook.id, { ...outlook, ...fields }));
+    publish({ errorCode: "throttled", nextPollAt: new Date(now + 600_000).toISOString() });
+    expect(screen.getByText("In step")).toBeTruthy();
+    expect(screen.queryByText(/Calendars are behind/)).toBeNull();
+
+    publish({ status: "failing", errorCode: "throttled" });
+    expect(screen.getByText(/Calendars are behind since .+\. ohmail will try again\./)).toBeTruthy();
+    expect(screen.queryByText("In step")).toBeNull();
+
+    publish({ lastSyncedAt: new Date(now).toISOString() });
+    expect(screen.getByText("In step")).toBeTruthy();
+    expect(screen.queryByText(/Calendars are behind/)).toBeNull();
+  });
+
   it("says a failing account's fault, and follows the mirror with no press", async () => {
     const w = world();
     mountPane("accounts", NONE, w);
