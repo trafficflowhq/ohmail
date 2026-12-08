@@ -8,6 +8,7 @@ import type { Text } from "../text/index.js";
 import { EventInvitees } from "./EventInvitees.js";
 import { movePending } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
+import type { useMaps } from "./use-place-suggestions.js";
 import { repeatLine } from "./EventActionQuestion.js";
 
 function peopleRows(
@@ -60,6 +61,39 @@ export function eventDetails(
     rows.push({ label: t("edit.alert"), text: alert });
   }
   return rows;
+}
+
+export function readCardDetails(
+  event: CalendarEventFace,
+  {
+    when,
+    rows,
+    maps,
+    invited,
+    canEdit,
+  }: {
+    when: string;
+    rows: EventCardRow[];
+    maps: ReturnType<typeof useMaps>;
+    invited: boolean;
+    canEdit: boolean;
+  },
+  t: Text,
+): Pick<EventCardProps, "title" | "when" | "tone" | "why" | "rows" | "status" | "where" | "notes"> {
+  return {
+    title: event.title,
+    when,
+    tone: event.tone,
+    rows,
+    why: event.viewOnly
+      ? { text: t("edit.readOnlyCalendar"), locked: true }
+      : invited && !canEdit
+        ? { text: t("edit.invited") }
+        : undefined,
+    where: event.second ? [{ text: event.second, maps }] : undefined,
+    notes: event.notes ?? undefined,
+    status: event.conflict ? undefined : (event.status ?? undefined),
+  };
 }
 
 export function eventTimeRestriction(

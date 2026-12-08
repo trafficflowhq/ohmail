@@ -71,6 +71,32 @@ describe("drafts CRUD + X-Sync-Seq", () => {
       id: first.id, createdRevision: first.contentRevision, contentRevision: later.contentRevision,
     });
     expect(later.contentRevision).not.toBe(first.contentRevision);
+    const adapter = testHttpAdapter({
+      baseUrl: "http://localhost",
+      fetch: (url, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${owner.token}`);
+        return H(new Request(url, { ...init, headers }), deps);
+      },
+    });
+    await expect(adapter.draftUndoCreateFor(first.id, [key])).resolves.toEqual({
+      key, revision: first.contentRevision,
+    });
+    await expect(adapter.draftUndoCreateFor(first.id, [...Array(8).fill("unmatched"), key])).resolves.toEqual({
+      key, revision: first.contentRevision,
+    });
+    for (const keys of [Array(9).fill(key).join(","), "x".repeat(65)]) {
+      const rejected = await H(req("GET", `${path}?undoCreate=${keys}`, { bearer: owner.token }), deps);
+      expect(rejected.status).toBe(400);
+    }
+    const unrelated = await H(req("POST", "/drafts", {
+      bearer: owner.token,
+      body: JSON.stringify({ mailboxId, subject: "First words", body: "An unfinished letter." }),
+    }), deps);
+    const { id: unrelatedId } = await unrelated.json();
+    await expect(adapter.draftUndoCreateFor(unrelatedId, [key])).resolves.toBeNull();
+    const receiptPath = `/drafts/${first.id}?undoCreate=${key}`;
+    expect((await H(req("GET", receiptPath, { bearer: other.token }), deps)).status).toBe(404);
     expect((await H(req("GET", byCreate, { bearer: other.token }), deps)).status).toBe(404);
     expect((await H(req("DELETE", path, { bearer: owner.token }), deps)).status).toBe(204);
     const deleted = await H(req("GET", byCreate, { bearer: owner.token }), deps);

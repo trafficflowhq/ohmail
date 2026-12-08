@@ -3,7 +3,7 @@ import {
   HISTORY_PAGE_ROWS, type StorePage, storePageKey, type StorePageOpts, type StorePageOutcome, type StoreSearchKey,
   storeSearchList, storeSearchPageKey, type StoreTimelineOutcome,
 } from "../store-pages.js";
-import type { SyncChange } from "../types.js";
+import { DRAFT_CREATE_RECEIPT_TYPE, type SyncChange } from "../types.js";
 import { EngineArchive } from "./archive.js";
 import {
   errorClassOf, type ServerSearchOpts, type ServerSearchOutcome, type ServerSearchSort,
@@ -172,7 +172,14 @@ export abstract class EngineTimeline extends EngineArchive {
    * whose create waited offline takes its row from here. Bounded, oldest dropped.
    */
   createdDraftOf(key: string): { id: string; revision: string | null } | null {
-    return this.createdDrafts.get(key) ?? null;
+    const receipt = this.store.get<{ id: string; revision: string | null }>(DRAFT_CREATE_RECEIPT_TYPE, key);
+    const known = receipt && (this.store.get("draft", receipt.id) || this.store.isTombstoned?.("draft", receipt.id));
+    return this.createdDrafts.get(key) ?? (known ? receipt : null);
+  }
+
+  async forgetDraftCreateReceipt(key: string): Promise<void> {
+    if (this.store.get(DRAFT_CREATE_RECEIPT_TYPE, key))
+      await this.store.pruneSerialized([{ type: DRAFT_CREATE_RECEIPT_TYPE, id: key }]);
   }
 
   /**
@@ -184,12 +191,16 @@ export abstract class EngineTimeline extends EngineArchive {
     return typeof painted === "string" ? painted : null;
   }
 
-  protected noteCreatedDraft(key: string, id: string, said: string | undefined, changes: readonly SyncChange[]): void {
+  protected draftCreateReceipt(id: string, said: string | undefined, changes: readonly SyncChange[]) {
     const echo = changes.find((c) => c.type === "draft" && c.id === id)?.entity as { contentRevision?: unknown } | null | undefined;
     const revision = said ? said
       : typeof echo?.contentRevision === "string" && echo.contentRevision !== "" ? echo.contentRevision : null;
+    return { id, revision };
+  }
+
+  protected noteCreatedDraft(key: string, receipt: { id: string; revision: string | null }): void {
     this.createdDrafts.delete(key);
-    this.createdDrafts.set(key, { id, revision });
+    this.createdDrafts.set(key, receipt);
     while (this.createdDrafts.size > 64) this.createdDrafts.delete(this.createdDrafts.keys().next().value!);
   }
 

@@ -227,6 +227,7 @@ export interface EngineAdapter {
   fetchDraftBody?(draftId: string): Promise<DraftBodyRead | string | null>;
   /** The first autosave's receipt, null for a vacant key, or undefined when the server cannot attest either. */
   draftFromCreate?(key: string): Promise<CreatedDraftRow | null | undefined>;
+  draftUndoCreateFor?(draftId: string, keys: readonly string[]): Promise<{ key: string; revision: string } | null>;
 
   /**
    * Fetch one message's body text, or `null` when this adapter serves no

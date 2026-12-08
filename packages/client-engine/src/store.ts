@@ -3,7 +3,7 @@ import type { Cursor, EngineMessage } from "@ohmail/wire";
 import { applyToRecords, flattenResponse, maxSeqOf, recordKey, type MirrorRecord } from "./apply.js";
 import { cascadeCalendarRemoval, forgetBusyCalendarDetails } from "./calendar-cascade.js";
 import { beginDerive, noteMirrorMessages } from "./client-vitals.js";
-import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, INLINE_DRAFT_WRITE_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
+import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, DRAFT_CREATE_RECEIPT_TYPE, INLINE_DRAFT_WRITE_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
 import type { SyncChange, SyncResponse } from "./types.js";
 
 /**
@@ -139,6 +139,10 @@ export function keyMayCarry(key: string): boolean {
   return sep > 0 && isCarriedLocalType(key.slice(0, sep));
 }
 
+function isSharedDraftReceipt(type: string): boolean {
+  return type === INLINE_DRAFT_WRITE_TYPE || type === DRAFT_CREATE_RECEIPT_TYPE;
+}
+
 /**
  * THE KEEP SET A WIPE RE-PUTS — the carried rows already ON DISK, unioned with the caller's
  * in-memory set. The mirror is per ACCOUNT, so a send another tab queued after this store loaded
@@ -152,7 +156,7 @@ export function wipeKeepUnion(
   const union = new Map<string, MirrorRecord>();
   for (const rec of onDisk) if (isCarried(rec)) union.set(recordKey(rec.type, rec.id), rec);
   for (const rec of keep) {
-    if (rec.type !== INLINE_DRAFT_WRITE_TYPE) union.set(recordKey(rec.type, rec.id), rec);
+    if (!isSharedDraftReceipt(rec.type)) union.set(recordKey(rec.type, rec.id), rec);
   }
   return [...union.values()];
 }
@@ -557,7 +561,7 @@ export abstract class BaseMirrorStore implements MirrorStore {
     const kept: MirrorRecord[] = [];
     for (const [key, rec] of [...this.records]) {
       // These writes commit before publication. The shared disk already has the current state.
-      if (isCalendarQueueType(rec.type) || rec.type === INLINE_DRAFT_WRITE_TYPE) continue;
+      if (isCalendarQueueType(rec.type) || isSharedDraftReceipt(rec.type)) continue;
       if (rec.seq === 0) kept.push(rec);
       else this.records.delete(key);
     }

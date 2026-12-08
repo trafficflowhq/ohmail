@@ -1265,6 +1265,23 @@ export class HttpAdapter implements EngineAdapter {
       : undefined;
   }
 
+  async draftUndoCreateFor(draftId: string, keys: readonly string[]): Promise<{ key: string; revision: string } | null> {
+    return this.withDeadline(BODY_FETCH_TIMEOUT_MS, async (signal) => {
+      for (let offset = 0; offset < keys.length; offset += 8) {
+        const batch = keys.slice(offset, offset + 8);
+        const query = new URLSearchParams({ undoCreate: batch.join(",") });
+        const res = await this.call("GET /drafts/:id", { params: { id: draftId }, query, signal });
+        if (!res.ok) throw await this.rejectionOf(res, "read");
+        const dto = await this.readUntrusted<"GET /drafts/:id">(res);
+        if (dto.undoCreate === undefined) return null;
+        const receipt = dto.undoCreate;
+        if (typeof receipt?.key === "string" && typeof receipt.revision === "string" && batch.includes(receipt.key))
+          return { key: receipt.key, revision: receipt.revision };
+      }
+      return null;
+    });
+  }
+
   async fetchDraftBody(draftId: string): Promise<DraftBodyRead | null> {
     return this.withDeadline(BODY_FETCH_TIMEOUT_MS, async (signal) => {
       const res = await this.call("GET /drafts/:id", { params: { id: draftId }, signal });
