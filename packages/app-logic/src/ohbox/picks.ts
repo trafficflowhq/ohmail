@@ -16,7 +16,7 @@ import {
   messageIdKey,
   type OhboxRow as OhboxRowGroup,
 } from "@ohmail/client-engine";
-import type { BulkAction } from "../press/actions.js";
+import type { BulkAction, BulkActionOptions } from "../press/actions.js";
 import type { OhboxListInput, OhboxListModel, PickPanel } from "./types.js";
 
 /** The pick set, its range's anchor, and the bar's open sub-row. */
@@ -186,7 +186,7 @@ export function usePickVerbs(
    * even in this list any more.
    */
   const runBulk = useCallback(
-    (action: BulkAction) => {
+    (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => {
       if (pickedReplyCopyPending && (action === "later" || action === "aside")) return;
       // The selection's `unread` direction is the same explicit act `u` is, over more rows, so it
       // returns them to New the same way — see `returnToNew`. Only the direction, never the toggle:
@@ -212,7 +212,7 @@ export function usePickVerbs(
             ),
           )
         : undefined;
-      if (bulk.run(action, pickedIds, { conversationIds })) clearPicked();
+      if (bulk.run(action, pickedIds, { ...options, conversationIds })) clearPicked();
       else setPickPanel(null);
     },
     [

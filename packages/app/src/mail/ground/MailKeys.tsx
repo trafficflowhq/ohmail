@@ -33,6 +33,27 @@ import { letterKeys } from "../../reader/keys.js";
 import { useText } from "../../text/index.js";
 import { useWriting } from "../../write/index.js";
 
+function useFallbackResurfaceOffer() {
+  const { route } = useFrame();
+  const palette = useText("palette");
+  const lists = useText("ohbox");
+  const pressKey = useKeyPress();
+  const resurfaceBinding = useEnabledBinding("b");
+  // The Ohbox supplies a dated offer when this binding belongs to its picked rows.
+  const ohboxSelection = route.place === "ohbox" && resurfaceBinding?.label === lists("keySelResurface");
+  if (ohboxSelection) return [];
+  return [
+    {
+      id: "mail.resurface",
+      label: palette("resurfaceSel"),
+      icon: "resurface",
+      chord: "b",
+      disabled: resurfaceBinding === null,
+      run: () => pressKey("b"),
+    },
+  ] as const;
+}
+
 export function MailKeys(): null {
   const { host, commands, route } = useFrame();
   const t = useText("shortcuts");
@@ -61,14 +82,7 @@ export function MailKeys(): null {
     run: () => commands.write(),
   } as const;
   const pressKey = useKeyPress();
-  const resurface = {
-    id: "mail.resurface",
-    label: palette("resurfaceSel"),
-    icon: "resurface",
-    chord: "b",
-    disabled: useEnabledBinding("b") === null || productOf(route.place) !== "mail",
-    run: () => pressKey("b"),
-  } as const;
+  const resurface = useFallbackResurfaceOffer();
   const move = {
     id: "mail.move",
     label: t("move"),
@@ -81,7 +95,7 @@ export function MailKeys(): null {
     "mail",
     !inMail || route.stage !== null
       ? []
-      : [...(write === NONE ? [] : [compose]), resurface, move, ...(canCycle ? [cycleLayout] : [])],
+      : [...(write === NONE ? [] : [compose]), ...resurface, move, ...(canCycle ? [cycleLayout] : [])],
     productOf(route.place) === "mail",
   );
   const writing = useWriting();

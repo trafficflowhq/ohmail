@@ -155,7 +155,7 @@ describe("what the reader says about its count", () => {
   });
   it("unstated before unread, naming the holder", () => {
     expect(screeningDegrade({ a: WHOLE("unread"), b: { ...WHOLE("unstated"), holderName: "Old Mac" } }))
-      .toEqual({ state: "unstated", holderName: "Old Mac" });
-    expect(screeningDegrade({ a: WHOLE("unread"), b: WINDOW_30 })).toEqual({ state: "unread", holderName: "Studio Mac" });
+      .toEqual({ state: "unstated", mailboxId: "b", holderName: "Old Mac" });
+    expect(screeningDegrade({ a: WHOLE("unread"), b: WINDOW_30 })).toEqual({ state: "unread", mailboxId: "a", holderName: "Studio Mac" });
   });
 });

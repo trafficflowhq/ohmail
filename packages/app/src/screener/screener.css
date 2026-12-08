@@ -82,6 +82,10 @@
   align-items: center;
   gap: var(--s1);
 }
+.sc-suggest-menu {
+  display: contents;
+  --oh-menu-sheet-offset: var(--oh-dock-room, 0px);
+}
 .sc-suggest-content {
   min-inline-size: min(calc(288px - 2 * var(--s2)), calc(100vw - 4 * var(--s2)));
 }

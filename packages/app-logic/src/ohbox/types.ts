@@ -217,7 +217,7 @@ export interface OhboxListModel {
   togglePick: (id: string) => void;
   pickRangeTo: (id: string) => void;
   pickState: (on: boolean) => boolean | undefined;
-  runBulk: (action: BulkAction) => void;
+  runBulk: (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => void;
   markPicked: () => void;
   deletePicked: () => void;
   requestDeletePicked: () => void;

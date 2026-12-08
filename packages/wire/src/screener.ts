@@ -385,6 +385,8 @@ export type ScreenerLearningEdit =
 export interface ScreenerLearningView {
   enabled: boolean;
   aiEnabled: boolean;
+  /** Absent on servers that return only the account's AI preference. */
+  aiUnavailable?: "no_model" | "disabled" | null;
   notice: boolean;
   text: string;
   updatedAt: number | null;
