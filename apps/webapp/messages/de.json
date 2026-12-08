@@ -2363,6 +2363,8 @@
     },
     "verb": {
       "reply": "Antworten",
+      "replyLatest": "Neueste von {name} beantworten",
+      "replyTo": "Neueste Nachricht von {name} beantworten",
       "replyAll": "Allen antworten",
       "markUnread": "Als ungelesen markieren",
       "markRead": "Als gelesen markieren",
@@ -2405,6 +2407,7 @@
     "detail": {
       "to": "An",
       "cc": "Cc",
+      "bcc": "Bcc",
       "in": "In",
       "where": "{place} · {mailbox}"
     },
@@ -2412,12 +2415,19 @@
     "head": {
       "to": "an",
       "cc": "cc",
+      "bcc": "bcc",
       "you": "dich",
       "youAt": "dich ({address})",
       "youSender": "Du",
       "yesterday": "gestern {time}",
       "menu": "Nachricht",
-      "sensitive": "Bestätigungscode"
+      "sensitivity": {
+        "otp": "Bestätigungscode",
+        "verification": "Account-Bestätigung",
+        "password_reset": "Passwortzurücksetzung",
+        "security_alert": "Sicherheitswarnung",
+        "unknown": "Geschützte Nachricht"
+      }
     }
   },
   "body": {
@@ -2484,6 +2494,7 @@
     "moreRecipientsAriaFolder": "Alle Empfänger und den Ablageort dieser Nachricht anzeigen",
     "contactAria": "Optionen für {who}",
     "copyAddress": "Adresse kopieren",
+    "copyAddressFailed": "Die Adresse konnte nicht kopiert werden. Versuche es erneut.",
     "addressOpen": "Alles von und an diese Adresse",
     "write": "Schreiben",
     "screenerSettings": "Screener-Einstellungen",

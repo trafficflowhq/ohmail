@@ -561,6 +561,7 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   // 0095", which is the question `/health` is asked. Named rather than waved off, since the FK is
   // the half that turns a discard into a 23503.
   ["outbound_sends", "resolved_by"],
+  ["outbound_sends", "sent_bcc"],
   // mail 0096_away_piles — two columns, both read by name. `away_responders.piles` is which piles
   // the responder answers: the pass's probe selects it per live responder (42703 on every away
   // cycle ahead of the migration), and the settings `PUT` writes it — the save that turns a
@@ -1376,7 +1377,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0241_cal_reader_revision";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0242_outbound_sent_bcc";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

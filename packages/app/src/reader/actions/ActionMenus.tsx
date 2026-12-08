@@ -222,6 +222,7 @@ export function ActionMenus({
         <Dialog
           open={menu === "confirmDelete"}
           onClose={close}
+          returnFocus={() => anchor.current}
           title={t("trashAsk")}
           hot
           kind="delete"

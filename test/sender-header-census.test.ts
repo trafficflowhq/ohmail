@@ -200,6 +200,10 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],
     why: "a reply's outgoing chain is written from the parent WE hold, and the minted id is recorded",
   },
+  "packages/services/src/sent-reader-audience.ts": {
+    terms: ["messageIdHeader"], classes: ["display"],
+    why: "refreshes a reader only for the completed ledger's minted id in the same mailbox's own Sent copy",
+  },
   "packages/services/src/invitation-answer-draft.ts": {
     terms: ["inReplyTo", "references"], classes: ["display"],
     why: "an invitation's answer carries the outgoing chain `send-service.ts` wrote from the parent WE hold, or none when an id is no plain token; it groups nothing",

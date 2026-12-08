@@ -133,8 +133,13 @@ export interface ReaderReply {
    * The conversation's own copies of the messages `Sent` still draws: not drawn beside them. Absent: none.
    */
   readonly useSentCopies?: (messages: readonly EngineMessage[]) => ReadonlySet<string>;
-  /** `from`: the press came from a letter's own menu: "answer THIS letter", which opens and never closes an editor. */
-  readonly useOpen: () => (messageId: string, how: "reply" | "reply_all" | "forward", from?: "menu") => void;
+  /** A letter menu answers its own letter. The opener can take focus again when a warning closes. */
+  readonly useOpen: () => (
+    messageId: string,
+    how: "reply" | "reply_all" | "forward",
+    from?: "menu",
+    opener?: HTMLElement,
+  ) => void;
   /** The letter the open reply answers, including while the person reads on to another letter. */
   readonly useTarget?: () => string | null;
   /** Read the send still finishing after its inline editor has closed. */

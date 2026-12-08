@@ -20,13 +20,13 @@ const card = (who: string): HTMLElement | null =>
   screen.queryByRole("dialog", { name: `Options for ${who}` });
 
 describe("the letter's head", () => {
-  it("labels a verification message without an AI exclusion", () => {
+  it("labels a verification code without an AI exclusion", () => {
     mountReader({
       letters: [
         letter("m1", {
           sensitivity: {
             sensitive: true,
-            category: null,
+            category: "otp",
             no_ai: true,
             no_forward: false,
             no_kb: false,

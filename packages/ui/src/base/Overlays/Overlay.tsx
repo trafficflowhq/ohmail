@@ -87,7 +87,12 @@ export function Overlay({
         data-scrim=""
         data-scrim-motion={scrimMotion}
         data-place={place}
-        onPointerDown={(e) => (dismissOnScrim && e.target === e.currentTarget ? onClose() : undefined)}
+        onPointerDown={(e) => {
+          if (!dismissOnScrim || e.target !== e.currentTarget) return;
+          // The backdrop's default focus change would run after close restores focus.
+          e.preventDefault();
+          onClose();
+        }}
       >
         <div
           ref={box}

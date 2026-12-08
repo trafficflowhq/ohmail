@@ -256,6 +256,11 @@
     line-height: var(--oh-messagehead-lh);
   }
 
+  .oh-messagehead-audience {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* A mark that tells of something that went wrong: the sign, what it is, heavy, and its sentence, in the ink. */
   .oh-messagehead-mark[data-warn] {
     --oh-messagehead-warn-lh: 1.45;

@@ -27,6 +27,8 @@ export interface PanelVerb {
   rank?: number;
   /** A verb of the floor: the order in which it gives up its word once nothing is left to fold. */
   wordOrder?: number;
+  /** The label identifies this action’s target and stays visible in a compact panel. */
+  keepLabel?: boolean;
   /** It gives up its word before anything folds. */
   wordFirst?: boolean;
   /** Verbs of one segment stand together; a new segment stands a little apart. */
@@ -194,6 +196,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       data-kind={verb.kind}
       data-rank={verb.rank ?? 9}
       data-word-order={verb.wordOrder}
+      data-keep-label={verb.keepLabel ? "" : undefined}
       data-word-first={verb.wordFirst ? "" : undefined}
       data-segment={verb.segment}
       data-apart={apart ? "" : undefined}

@@ -47,7 +47,11 @@ export function LetterMenu({
     run();
   };
   const answers = (how: "reply" | "reply_all" | "forward") =>
-    then(() => (answer !== null ? answer(message.id, how, "menu") : commands.write(draftFor(how, message))));
+    then(() => {
+      if (answer === null) commands.write(draftFor(how, message));
+      else
+        answer(message.id, how, "menu", returnFocus ?? (anchor instanceof HTMLElement ? anchor : undefined));
+    });
   return (
     <Menu
       open={anchor !== null}

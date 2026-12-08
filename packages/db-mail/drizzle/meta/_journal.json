@@ -1555,6 +1555,13 @@
       "when": 1796411873006,
       "tag": "0241_cal_reader_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1796718776878,
+      "tag": "0242_outbound_sent_bcc",
+      "breakpoints": true
     }
   ]
 }

@@ -56,6 +56,8 @@ export interface EngineMessage extends EngineMessageExtras {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** The blind audience from this mailbox’s own completed send, available only on its Sent copy. */
+  sentBcc?: EmailAddress[];
   date: ISODateTime | null;
   /**
    * THE INSTANT THE ROW SORTS BY — the server's clamp of {@link date} against the mailbox's own

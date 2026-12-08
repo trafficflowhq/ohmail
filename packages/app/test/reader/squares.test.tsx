@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createThreadWalkChannel, type ListMeeting } from "@ohmail/app-logic/reading";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
@@ -500,3 +500,41 @@ describe("reading a thread from the squares", () => {
     }
   });
 });
+
+it.each(["desktop", "phone"] as const)(
+  "identifies the newest reply target from an earlier letter on %s",
+  (size) => {
+    const opened: string[] = [];
+    const letters = ["Ari", "Robin", "Sage"].map((name, index) =>
+      letter(`m${index}`, {
+        from: { name, address: `person-${index}@sample.invalid` },
+        threadId: "thread",
+        date: new Date(Date.UTC(2026, 10, 10, 9, index)).toISOString(),
+      }),
+    );
+    mountReader({
+      letters,
+      size,
+      open: "m2",
+      parts: {
+        reply: {
+          Sheet: () => null,
+          useOpen: () => (id, mode) => void opened.push(`${mode} ${id}`),
+          useVerbs: () => null,
+        },
+      },
+    });
+    layOut(letters);
+    const square = screen.getByRole("button", { name: /^Message 2 of 3 / });
+    fireEvent.click(square);
+    expect(square.getAttribute("aria-current")).toBe("true");
+    const panel = within(screen.getByRole("toolbar", { name: "Actions" }));
+    const reply = panel.getByRole("button", { name: "Reply to the latest message from Sage" });
+    expect(reply.textContent).toContain("Reply to latest from Sage");
+    fireEvent.click(reply);
+    const middle = within(screen.getByRole("button", { name: /^Robin / }).closest("article")!);
+    fireEvent.click(middle.getByRole("button", { name: "Message" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reply" }));
+    expect(opened).toEqual(["reply m2", "reply m1"]);
+  },
+);
