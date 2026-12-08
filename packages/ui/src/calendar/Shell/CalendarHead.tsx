@@ -20,6 +20,8 @@ export interface CalendarHeadProps {
   title: string;
   /** The same in fewer letters, for a head short of room. */
   shortTitle?: string;
+  /** Representative date labels whose widest rendered form sizes the date slot. */
+  titleSamples?: readonly { full: string; short?: string }[];
   /** The date in a single-day title can stand as today’s badge. */
   todayNumber?: string;
   /** The span holds today, or something in the place waits: the title ends in the hot dot. */
@@ -79,12 +81,54 @@ function tool(
   );
 }
 
+function weekWords(week: NonNullable<CalendarHeadProps["week"]>, number: number) {
+  return (
+    <>
+      <span className="oh-calhead-wword">{week.word}</span>
+      <span className="oh-calhead-wshort">{week.short}</span>
+      {number}
+    </>
+  );
+}
+
+function DateMeasure({
+  samples,
+  week,
+  dot,
+}: {
+  samples: CalendarHeadProps["titleSamples"];
+  week: CalendarHeadProps["week"];
+  dot: ReactNode;
+}) {
+  return (
+    <div className="oh-calhead-date-measure" aria-hidden="true">
+      <div className="oh-display oh-calhead-title oh-calhead-samples">
+        {samples?.map(({ full, short }) => (
+          <span className="oh-calhead-sample" key={full}>
+            {short ? (
+              <>
+                <span className="oh-calhead-full">{full}</span>
+                <span className="oh-calhead-short">{short}</span>
+              </>
+            ) : (
+              full
+            )}
+            {dot}
+          </span>
+        ))}
+      </div>
+      {week ? <span className="oh-calhead-week">{weekWords(week, 53)}</span> : null}
+    </div>
+  );
+}
+
 /**
  * One head for every view: the title, the two arrows, Today, the views, Search, the Agenda's
  * control, the bell, More. It sheds by its own width, in a fixed order, and the app decides nothing
  * about that. A key is a hint the app's own registry answers; the head only draws it.
  */
 export function CalendarHead(p: CalendarHeadProps) {
+  const measured = Boolean(p.goTo && p.titleSamples?.length);
   const dateWords = (written: string) => {
     const title = wordsBeforeDot(written);
     if (!p.todayNumber) return title;
@@ -112,55 +156,58 @@ export function CalendarHead(p: CalendarHeadProps) {
       dateWords(p.title)
     );
   const dot = <Dot kind={p.hot ? "hot" : "ink"} />;
-  const week = p.week ? (
-    <>
-      <span className="oh-calhead-wword">{p.week.word}</span>
-      <span className="oh-calhead-wshort">{p.week.short}</span>
-      {p.week.number}
-    </>
-  ) : null;
   return (
-    <header className="oh-calhead" data-away={p.away ? "" : undefined} data-week={p.week ? "" : undefined}>
+    <header
+      className="oh-calhead"
+      data-away={p.away ? "" : undefined}
+      data-week={p.week ? "" : undefined}
+      data-phone-navigation={p.today?.alwaysOnPhone ? "" : undefined}
+    >
       {p.switcher}
-      <h1 className="oh-text oh-display oh-calhead-title">
-        {p.goTo ? (
-          <button
-            ref={p.goTo.ref}
-            type="button"
-            className="oh-control oh-calhead-goto"
-            aria-label={p.goTo.label}
-            data-shortcut-hint={p.goTo.shortcutHint}
-            aria-current={p.todayNumber ? "date" : undefined}
-            title={p.goTo.label}
-            onClick={p.goTo.onPress}
-          >
-            {words}
-            {dot}
-          </button>
-        ) : (
-          <>
-            {words}
-            {dot}
-          </>
-        )}
-        {p.sub ? <small className="oh-calhead-sub">{p.sub}</small> : null}
-      </h1>
-      {p.week && p.week.onPress ? (
-        <button
-          type="button"
-          className="oh-control oh-calhead-week"
-          data-way=""
-          aria-label={p.week.label}
-          title={p.week.label}
-          onClick={p.week.onPress}
-        >
-          {week}
-        </button>
-      ) : p.week ? (
-        <span className="oh-calhead-week" aria-label={p.week.label}>
-          {week}
-        </span>
-      ) : null}
+      <div className="oh-calhead-date" data-measured={measured ? "" : undefined}>
+        {measured ? <DateMeasure samples={p.titleSamples} week={p.week} dot={dot} /> : null}
+        <div className="oh-calhead-date-content">
+          <h1 className="oh-text oh-display oh-calhead-title">
+            {p.goTo ? (
+              <button
+                ref={p.goTo.ref}
+                type="button"
+                className="oh-control oh-calhead-goto"
+                aria-label={p.goTo.label}
+                data-shortcut-hint={p.goTo.shortcutHint}
+                aria-current={p.todayNumber ? "date" : undefined}
+                title={p.goTo.label}
+                onClick={p.goTo.onPress}
+              >
+                {words}
+                {dot}
+              </button>
+            ) : (
+              <>
+                {words}
+                {dot}
+              </>
+            )}
+            {p.sub ? <small className="oh-calhead-sub">{p.sub}</small> : null}
+          </h1>
+          {p.week && p.week.onPress ? (
+            <button
+              type="button"
+              className="oh-control oh-calhead-week"
+              data-way=""
+              aria-label={p.week.label}
+              title={p.week.label}
+              onClick={p.week.onPress}
+            >
+              {weekWords(p.week, p.week.number)}
+            </button>
+          ) : p.week ? (
+            <span className="oh-calhead-week" aria-label={p.week.label}>
+              {weekWords(p.week, p.week.number)}
+            </span>
+          ) : null}
+        </div>
+      </div>
       {tool("before", "back", p.before)}
       {tool("after", "fwd", p.after)}
       {p.today ? (
