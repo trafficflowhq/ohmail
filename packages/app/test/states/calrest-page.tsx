@@ -12,7 +12,7 @@ import { calendar } from "../../src/calendar/entry.js";
 import { calendarAccountsPane, calendarViewPane } from "../../src/calsettings/index.js";
 import { SetupPortProvider } from "../../src/calsetup/index.js";
 import { Frame } from "../../src/frame/Frame.js";
-import { useFrame, useReport } from "../../src/frame/commands.js";
+import { useFrame, useNotice, useReport } from "../../src/frame/commands.js";
 import type { CalendarEntry, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import {
   PANE_IDS,
@@ -190,17 +190,27 @@ function PreviousEventReport() {
   return null;
 }
 
+function CrowdedDayNotices() {
+  useNotice([
+    { kind: "calendarSignIn", title: "Sign in to your calendar again." },
+    { kind: "calendarConnection", title: "Your other calendar could not sync." },
+  ]);
+  return null;
+}
+
 const entry: CalendarEntry = {
   ...calendar,
   places: { ...calendar.places, calsettings: paneAlone() },
-  Above: q.has("undo")
-    ? ({ children }) => (
-        <calendar.Above>
-          <PreviousEventReport />
-          {children}
-        </calendar.Above>
-      )
-    : calendar.Above,
+  Above:
+    q.has("undo") || state === "crowded-day"
+      ? ({ children }) => (
+          <calendar.Above>
+            {q.has("undo") && <PreviousEventReport />}
+            {state === "crowded-day" && <CrowdedDayNotices />}
+            {children}
+          </calendar.Above>
+        )
+      : calendar.Above,
 };
 const look = {
   face: q.get("face") === "mono" ? "mono" : "paper",

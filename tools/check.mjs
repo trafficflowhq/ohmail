@@ -617,6 +617,14 @@ async function main() {
     say(`baseline: ${rows.length} rows written`);
     return [];
   }
+  const ignoredTracked = git(root, "ls-files", "-z", "-ci", "--exclude-per-directory=.gitignore")
+    .split("\0")
+    .filter(Boolean);
+  if (ignoredTracked.length) return ignoredTracked.map((rel) => `ignored path is tracked: ${rel}`);
+  const generated = git(root, "ls-files", "-z", "--cached", "--", "apps/webapp/.next/")
+    .split("\0")
+    .filter(Boolean);
+  if (generated.length) return generated.map((rel) => `generated build output is tracked: ${rel}`);
   return everything(root, flags);
 }
 

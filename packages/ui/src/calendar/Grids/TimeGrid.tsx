@@ -255,6 +255,7 @@ export function TimeGrid(props: TimeGridProps) {
       className={cx("oh-cal-sheet", "oh-tg")}
       data-second-zone={secondAxis ? "" : undefined}
       data-dense={dense ? "" : undefined}
+      data-single-day={days.length === 1 ? "" : undefined}
       data-crease={crease || undefined}
       style={style}
     >

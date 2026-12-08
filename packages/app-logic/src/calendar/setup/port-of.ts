@@ -18,11 +18,43 @@ async function connect(call: () => Promise<unknown>, refresh: () => void): Promi
   return { kind: "taken" };
 }
 
+interface BrowserCheck {
+  hidden(): boolean;
+  current(): boolean;
+}
+
+const CHECK_READ_MS = 8_000;
+const CHECK_READS = 7;
+
+/** Follow an explicitly queued check through its first minute. A connection update can describe only one page. */
+function followBrowserChecks(browser: BrowserCheck, sync: () => Promise<void>) {
+  let readsLeft = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    if (timer === undefined && readsLeft > 0) timer = setTimeout(read, CHECK_READ_MS);
+  };
+  async function read() {
+    if (!browser.current()) {
+      readsLeft = 0;
+    } else {
+      readsLeft--;
+      if (browser.hidden()) await sync().catch(() => undefined);
+    }
+    timer = undefined;
+    arm();
+  }
+  return () => {
+    readsLeft = CHECK_READS;
+    arm();
+  };
+}
+
 /** The setup issues direct requests through the same account-bound transport as the calendar's reads. */
 export function calendarSetupPortOf(
   transport: CalendarSetupTransport,
   sync: () => Promise<void>,
   uuid: () => string,
+  browser?: BrowserCheck,
 ): CalendarSetupPort {
   const {
     calendarConnections,
@@ -33,6 +65,7 @@ export function calendarSetupPortOf(
   const refresh = () => {
     void sync().catch(() => undefined);
   };
+  const followCheck = browser && followBrowserChecks(browser, sync);
   return {
     ways: () => transport.calendarWays(),
     ...(calendarConnections ? { hasConnections: async () => (await calendarConnections()).length > 0 } : {}),
@@ -74,6 +107,7 @@ export function calendarSetupPortOf(
     check: async (id, calendarId) => {
       await transport.checkCalendarConnection(id, calendarId);
       refresh();
+      followCheck?.();
     },
     setCalendar: async (id, change) => {
       await transport.setCalendar(id, change);

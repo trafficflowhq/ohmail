@@ -232,7 +232,10 @@ export function useWebHost(
       settings: transport.calendarSettings,
       setSuggestionDismissed: transport.setSuggestionDismissed,
       setup: setup ? {
-        ...calendarSetupPortOf(setup, () => engine.syncOnce(), () => crypto.randomUUID()),
+        ...calendarSetupPortOf(setup, () => engine.syncOnce(), () => crypto.randomUUID(), {
+          hidden: () => document.visibilityState === "hidden",
+          current: () => readOwner() === scope && sessionMayAsk(),
+        }),
         factor: (ask) => <StepUp {...ask} expectedOwner={scope} />,
         microsoftApproval: () => readMicrosoftApproval(scope),
         startOAuth: (provider) => startCalendarOAuth(provider, scope, () => readOwner() === scope && sessionMayAsk()),
