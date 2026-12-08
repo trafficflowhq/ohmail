@@ -242,7 +242,7 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail.ui.calendar.newEventDraft.", family: true, store: "localStorage", owner: "web",
-    at: ["packages/app-logic/src/storage/persisted-ui.ts"],
+    at: ["packages/app-logic/src/storage/calendar-draft-keys.ts"],
     holds: "the calendar selection and unsaved event fields for the current account or device",
     words: true, erased: "sign-out", mark: "kept",
   },

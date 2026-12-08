@@ -1135,6 +1135,7 @@ apps/worker/test/imap-bounds-isolation.test.ts	source-text	reads source as text 
 apps/worker/test/isolated-db-hook-budget.test.ts	source-text	reads source as text (ts)	layer 1	worker	
 apps/worker/test/isolated-db-naming.test.ts	source-text	reads source as text (mjs, ts)	layer 1	worker	
 apps/worker/test/isolated-db-run-slot.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
+apps/worker/test/junk-mirror.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/kek-retirement-gate.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/known-set-budget.test.ts	source-text	reads source as text (mjs, ts)	layer 1	worker	
 apps/worker/test/known-set-cache.test.ts	source-text	reads source as text (ts)	layer 1	worker	

@@ -611,7 +611,6 @@ packages/app-logic/src/storage/persisted-ui.ts	no-restricted-globals	4	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/storage/storage-owner.ts	no-restricted-globals	1	lift-a
-packages/app-logic/src/storage/storage-owner.ts	prettier	1	lift-a
 packages/app-logic/src/text/format.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/text/format.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/text/idn.ts	prettier	1	ruling:lift-b-removals

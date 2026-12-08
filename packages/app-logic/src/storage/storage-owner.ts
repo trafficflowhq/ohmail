@@ -25,6 +25,7 @@
  */
 
 import { browserStorageMayHold } from "@ohmail/client-engine/durable";
+import { calendarEventDraftOwner } from "./calendar-draft-keys.js";
 import { isOwnerShaped, readOwnerMarker, type OwnerMarker } from "./owner-cookie.js";
 
 export const SIGN_OUT_STORAGE_PREFIX = "ohmail.session.scopeCleanup.";
@@ -164,10 +165,15 @@ export function storageOwnerState(): StorageOwnerState {
  */
 export function namesOwner(key: string, owner: string, within = false): boolean {
   if (owner === "local" || !isOwnerShaped(owner)) return false;
+  const draftOwner = calendarEventDraftOwner(key);
+  if (draftOwner !== undefined) return draftOwner === owner;
   for (let at = key.indexOf(owner); at !== -1; at = key.indexOf(owner, at + 1)) {
     const before = key[at - 1];
     const after = key[at + owner.length];
-    if ((before === "." || before === ":") && (after === undefined || after === ":" || (within && after === "."))) {
+    if (
+      (before === "." || before === ":") &&
+      (after === undefined || after === ":" || (within && after === "."))
+    ) {
       return true;
     }
   }

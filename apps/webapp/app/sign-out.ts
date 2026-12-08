@@ -22,7 +22,7 @@ import { DEVICE_SIGN_IN_KEY, retireDeviceSignIn } from "./(product)/mailbox/devi
 import { forgetOwner, markSignedOutPending, readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { durableRemove, durableSet } from "@ohmail/app-logic/storage/durable";
 import { namesOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { CALENDAR_EVENT_DRAFT_PREFIX, ORGANIZING_NOTICE_PREFIX, RETIRED_ID_SETS, SUBJECT_DISPLAY_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
+import { CALENDAR_EVENT_DRAFT_PREFIX, calendarEventDraftOwner, ORGANIZING_NOTICE_PREFIX, RETIRED_ID_SETS, SUBJECT_DISPLAY_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
 import { SCREENER_INTENTS_PREFIX } from "@ohmail/app-logic/screener/screener-intents";
 import { DELETE_INTENTS_PREFIX } from "@ohmail/app-logic/press/delete-intents";
 import { ROUTING_INTENTS_PREFIX } from "@ohmail/client-engine";
@@ -431,6 +431,7 @@ function sweepFor(owner: string | null, list: readonly string[], may: (scope: "j
   if (owner === null) return dropLocalStorageKeys(list);
   const ownsKey = (key: string) => list.some((p) => {
     if (p === REVOKE_OWED_PREFIX) return false;
+    if (p === CALENDAR_EVENT_DRAFT_PREFIX) return calendarEventDraftOwner(key) === owner && may("account");
     if (OWNER_KEYED.includes(p)) {
       const owned = `${p}${owner}`;
       return (key === owned || key.startsWith(`${owned}:`) || key.startsWith(`${owned}.`)) && may("account");

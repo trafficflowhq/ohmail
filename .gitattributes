@@ -23,3 +23,6 @@
 # only correct setting for a file whose exact bytes are the thing under test.
 apps/desktop/test/fixtures/updater/* -text
 packages/client-engine/test/fixtures/quoted-history/* -text
+
+# An empty verdict still needs its tab as the sixth column of this ledger.
+tools/retirement.tsv whitespace=-blank-at-eol

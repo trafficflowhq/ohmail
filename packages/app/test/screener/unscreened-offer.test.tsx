@@ -37,7 +37,7 @@ it("offers undecided mail only when the model names it and waits for the press",
         new RegExp(`${total.toLocaleString("en")} messages from senders you have not decided about`),
       ),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: `Screen ${perPress}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Screen ${perPress.toLocaleString("en")}` }));
     cleanup();
   }
   expect(move).toHaveBeenCalledTimes(3);

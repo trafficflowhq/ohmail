@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import { EVERY_WEB, WEB, journey, journeysOf, signedIn, type Guard } from "../bench/web.js";
 import type { Account, Bench, Person } from "../bench/seam.js";
 
+import { say } from "../vocabulary/catalogue.js";
 import { PEOPLE } from "../vocabulary/world.js";
 
 const OFFLINE: Guard[] = ["new letter", "reply"].map<Guard>((surface) => ({
@@ -131,6 +132,13 @@ async function sentWithoutDraft(b: Bench, account: Account, person: Person, subj
   await expect.poll(() => person.shows(SUBJECT)).toBe(false);
 }
 
+/** A pressed send spends five seconds in the reader before it goes to the server. */
+async function finishUndoWindow(person: Person): Promise<void> {
+  await person.see("compose-undo-send");
+  await person.later(5_000);
+  await person.gone("compose-undo-send");
+}
+
 const addressLetter = (p: Person): Promise<void> => p.act("type", "compose-to", { value: "ben@lichtgrat.example" });
 
 function holdDraftAnswer(b: Bench, path: "/drafts" | "/drafts/:id/send"): () => boolean {
@@ -230,6 +238,7 @@ journeysOf("compose", () => {
     const from = b.heard.length;
     const next = await sender.tab();
     await sender.act("press", "compose-send");
+    await finishUndoWindow(sender);
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["sent"]);
     await sender.closeTab();
     await next.arrive("compose");
@@ -288,6 +297,7 @@ journeysOf("compose", () => {
     await other.here("compose");
     await addressLetter(other);
     await other.act("press", "compose-send");
+    await finishUndoWindow(other);
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual(["sent"]);
     if (index === 0) await expect.poll(() => scratchWords(other), { timeout: 20_000 }).toEqual([]);
     const next = await other.tab();
@@ -553,7 +563,12 @@ journeysOf("compose", () => {
     await addressLetter(person);
     expect((await person.spoken("compose-subject")).editable).toBe(true);
     await person.act("press", "compose-send");
-    expect((await person.spoken("compose-subject")).editable).toBe(false);
+    await person.gone("compose-subject");
+    await person.see("reader-subject", { named: SUBJECT });
+    expect((await person.spoken("compose-outgoing")).editable).toBe(false);
+    await person.act("keyIn", "compose-outgoing", { value: "x" });
+    expect(await person.text("compose-outgoing")).toBe(WORDS);
+    expect(await draftStates(b, account, SUBJECT)).toEqual([]);
     b.release();
     await sentWithoutDraft(b, account, person, SUBJECT);
   });
@@ -581,26 +596,34 @@ journeysOf("compose", () => {
     await person.until(async () => !(await person.spoken("compose-send")).disabled, "Send to be offered");
   });
   journey(GUARDS[1]!, async (b) => {
-    const { person } = await signedIn(b);
+    const person = await b.person({ clock: "driven" });
     await person.arrive("compose");
     await person.act("type", "compose-to", { value: "ben@lichtgrat.example" });
     await person.act("type", "compose-subject", { value: "Friday" });
     await person.act("write", "compose-body", { value: "See you at the kiln." });
     await person.act("press", "compose-send");
-    await person.reads("compose.toastSent");
+    await person.see("reader-subject", { named: "Friday" });
+    expect(await person.text("compose-outgoing")).toBe("See you at the kiln.");
+    await finishUndoWindow(person);
+    const sent = `${say("write.status.shortSent", {}, person.lang)} ·`;
+    await person.until(() => person.shows(sent), "the letter to say it was sent");
   });
   journey(GUARDS[2]!, async (b) => {
-    const { person } = await signedIn(b);
+    const person = await b.person({ clock: "driven" });
     await person.arrive("compose");
     await person.act("type", "compose-to", { value: "ben@lichtgrat.example" });
     await person.act("type", "compose-subject", { value: "Friday" });
     await person.act("press", "compose-bold");
     await person.act("write", "compose-body", { value: "Loud words." });
-    await person.act("keyIn", "compose-body", { value: "Control+A" });
+    await person.act("keyIn", "compose-body", { value: "ControlOrMeta+A" });
     await person.act("keyIn", "compose-body", { value: "Delete" });
     await person.act("write", "compose-body", { value: "Plain words." });
     await person.act("press", "compose-send");
-    await person.reads("compose.toastSent");
+    await person.see("reader-subject", { named: "Friday" });
+    expect(await person.text("compose-outgoing")).toBe("Plain words.");
+    await finishUndoWindow(person);
+    const sent = `${say("write.status.shortSent", {}, person.lang)} ·`;
+    await person.until(() => person.shows(sent), "the letter to say it was sent");
   });
 
   [...OFFLINE, ...WHILE_LOADING].forEach((guard, index) => journey(guard, async (b) => {

@@ -9,7 +9,7 @@ import {
 
 export {
   HttpAdapter, IndexedDbMirrorStore, isCalendarQueueType, prepareCalendarCopies, MIRROR_ENTITY_TYPES, NOTICE_COUNT_MAX, OUTBOX_TYPE, OhmailEngine, ROUTING_JOURNAL_TYPE, SYNC_ENTITY_TYPES,
-  calendarChoicesOf, flattenResponse, lost, mailChoicesOf, noticeChoicesOf, olderBodyVia, readCalendarSnapshot, parseMailto, recordKey, unsentDraftsOf,
+  bookedResurfaceTimes, calendarChoicesOf, createResurfaceWatch, flattenResponse, lost, mailChoicesOf, noticeChoicesOf, olderBodyVia, readCalendarSnapshot, parseMailto, recordKey, unsentDraftsOf, winningStates,
 } from "@ohmail/client-engine";
 
 /**

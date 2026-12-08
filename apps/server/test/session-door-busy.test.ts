@@ -38,12 +38,13 @@ const ANSWER_WITHIN_MS = SESSION_ACQUIRE_TIMEOUT_MS + API_FAULT_RECORD_BUDGET_MS
  */
 async function heldPostgres() {
   const sockets = new Set<Socket>();
-  const seen = { connections: 0, statements: 0 };
+  const seen = { connections: 0, statements: 0, faultConnections: 0 };
   const server = createServer((socket) => {
     sockets.add(socket);
     seen.connections++;
     let buf = Buffer.alloc(0);
     let started = false;
+    let sawFault = false;
     socket.on("data", (chunk: Buffer) => {
       buf = Buffer.concat([buf, chunk]);
       for (;;) {
@@ -53,6 +54,10 @@ async function heldPostgres() {
         if (buf.length < len) return;
         // One statement is a simple Query, or an extended batch ending in Sync.
         if (started && (buf[0] === 0x51 || buf[0] === 0x53)) seen.statements++;
+        if (started && !sawFault && buf.subarray(5, len).includes(Buffer.from('"api_faults"'))) {
+          sawFault = true;
+          seen.faultConnections++;
+        }
         buf = buf.subarray(len);
         if (!started) {
           started = true;
@@ -169,7 +174,9 @@ describe("the session door under a held pool", () => {
 
     const a = await answerOf(() => handleApiRequest(sessionRequest("https://api.ohmail.app")));
     expectBusyInFive(a);
-    expect(pg.seen.connections).toBe(POOLED_MAX_CONNECTIONS);
+    expect(pg.seen.faultConnections, "the busy response records its fault on a reserved connection").toBe(1);
+    expect(pg.seen.connections - pg.seen.faultConnections, "the session handle shares the saturated request pool")
+      .toBe(POOLED_MAX_CONNECTIONS);
   }, 20_000);
 
   it("the ceiling handle refuses a handle with no postgres.js pool behind it", () => {

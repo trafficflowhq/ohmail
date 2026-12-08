@@ -45,6 +45,10 @@ import { mountWriting, rounds, unmountWritings, type WritingWorld } from "./_wri
  */
 
 const PARENT = message("m1", { subject: "Werkstatt-Besuch?" });
+const scheduleDaytime = () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 4, 12), toFake: ["Date"] });
+};
+
 
 /** Write's reply to PARENT in the reader's slot, the send machine's state for it `send`. */
 async function replyWith(
@@ -168,6 +172,7 @@ async function typeLetter(to: string, subject: string, body: string): Promise<vo
 
 describe("the button's word and its state attribute come from one derivation", () => {
   it("a send-later confirm says Scheduled on the compose form and Sent on a reply", async () => {
+    scheduleDaytime();
     // Nothing was sent; an appointment was made. "Sent" over it is the false claim the phase
     // machine exists to prevent — and the reply scope has no `scheduled` key to render at all,
     // so asking for one there would put a key's own name in front of a reader.
@@ -226,6 +231,7 @@ describe("the button's word and its state attribute come from one derivation", (
  * inside that horizon. Elsewhere the panel says why in visible words, in place of the times, before any pick.
  */
 describe("Send later on a letter with files says what it can do before the pick", () => {
+  beforeEach(scheduleDaytime);
   const FILE = { filename: "photo.png", contentType: "image/png", contentBase64: "aGk=" };
 
   const DESKTOP = { kept: true, days: null };
@@ -366,7 +372,7 @@ describe("Send later on a letter with files says what it can do before the pick"
     // The picker shows local dates and times. Tomorrow at 09:00 is inside the server's 24-hour limit.
     const openedAt = new Date(2026, 10, 4, 10);
     const cutoff = new Date(openedAt.getTime() + 24 * 60 * 60 * 1000);
-    beforeEach(() => { vi.useFakeTimers({ now: openedAt, toFake: ["Date"] }); });
+    beforeEach(() => { vi.setSystemTime(openedAt); });
     afterEach(() => { vi.useRealTimers(); });
 
     it("offers no time past the horizon, caps the field there, and says how far", async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -167,9 +168,12 @@ async function open(status: EngineStatus, hash = "#/settings"): Promise<void> {
         locale: "en",
         messages: messages as never,
         timeZone: "UTC",
-        children: h(ThemeProvider, {
-          storageKey: "ohmail.theme",
-          children: h(ToastHost, null, h(DesktopGate, null)),
+        children: h(TextProvider, {
+          locale: "en", messages, timeZone: "UTC",
+          children: h(ThemeProvider, {
+            storageKey: "ohmail.theme",
+            children: h(ToastHost, null, h(DesktopGate, null)),
+          }),
         }),
       }),
     );

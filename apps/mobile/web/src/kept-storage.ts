@@ -16,6 +16,7 @@
  * page of the origin can write this storage, so nothing in it decides what is kept: a copy that is
  * not the one native refused gives way to native's, and the word is said lost.
  */
+import { calendarEventDraftOwner } from "@ohmail/app-logic/storage/persisted-ui";
 import type { WordDigest } from "../../src/shell/bridge-kinds";
 import { CALENDAR_EVENT_DRAFT_PREFIX, isKept, scopeNamedBy } from "../../src/shell/kept-families";
 import { SCOPE_SHAPE } from "../../src/shell/scope";
@@ -42,12 +43,14 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
   const set = proto.setItem;
   const remove = proto.removeItem;
   const clear = proto.clear;
-  let calendarDraft: string | undefined;
+  let calendarScope: string | undefined;
+  const isCalendarDraft = (key: string): boolean =>
+    calendarScope !== undefined && calendarEventDraftOwner(key) === calendarScope;
   const canKeep = (key: string): boolean =>
-    key.startsWith(CALENDAR_EVENT_DRAFT_PREFIX) ? key === calendarDraft : isKept(key);
+    key.startsWith(CALENDAR_EVENT_DRAFT_PREFIX) ? isCalendarDraft(key) : isKept(key);
 
   // An empty native draft records a removal, so an older page copy can only be imported once.
-  const nativeValue = (key: string, value: string | null) => key === calendarDraft ? value ?? "" : value;
+  const nativeValue = (key: string, value: string | null) => isCalendarDraft(key) ? value ?? "" : value;
   const keep = async (key: string, value: string | null): Promise<boolean> => {
     const kept = await post(key, nativeValue(key, value)).catch(() => false);
     if (!kept) {
@@ -86,7 +89,7 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
      */
     async adopt(words, refusedWords, scope) {
       // The calendar-only app does not use the words keeper and calls adopt without a scope.
-      calendarDraft = scope !== undefined && SCOPE_SHAPE.test(scope) ? `${CALENDAR_EVENT_DRAFT_PREFIX}${scope}` : undefined;
+      calendarScope = scope !== undefined && SCOPE_SHAPE.test(scope) ? scope : undefined;
       const judged = (key: string): boolean => canKeep(key) && !namesAnotherScope(key, scope);
       const native = new Map(words.filter(([key]) => judged(key)));
       const names = new Map<string, WordDigest>();
@@ -94,15 +97,17 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
         const [key, digest] = Array.isArray(pair) ? pair : [];
         if (typeof key === "string" && judged(key) && (typeof digest === "string" || digest === null)) names.set(key, digest);
       }
-      if (calendarDraft !== undefined && !native.has(calendarDraft) && !names.has(calendarDraft)) {
-        // This scope may have an unfinished event from before the native keeper held calendar drafts.
-        const legacy = target.getItem(calendarDraft);
-        if (legacy !== null) {
-          await keep(calendarDraft, legacy);
-          native.set(calendarDraft, legacy);
+      const localKeys = keysOf(target);
+      // Import unfinished events written before the native keeper held these draft keys.
+      for (const key of localKeys) {
+        if (!isCalendarDraft(key) || native.has(key) || names.has(key)) continue;
+        const draft = target.getItem(key);
+        if (draft !== null) {
+          await keep(key, draft);
+          native.set(key, draft);
         }
       }
-      const absent = (key: string) => !native.has(key) || (key === calendarDraft && native.get(key) === "");
+      const absent = (key: string) => !native.has(key) || (isCalendarDraft(key) && native.get(key) === "");
       const held = new Map<string, string | null>();
       for (const [key, digest] of names) {
         const here = target.getItem(key);
@@ -110,7 +115,7 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
       }
       let replaced = 0;
       let removed = 0;
-      for (const key of keysOf(target)) {
+      for (const key of localKeys) {
         if (judged(key) && absent(key) && !held.has(key)) {
           remove.call(target, key);
           removed += 1;

@@ -5,7 +5,7 @@
  * its four settings as the plan's table does, held whole, so a flipped answer is red by its key.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HttpAdapter } from "@ohmail/client-engine";
+import { HttpAdapter, MemoryMirrorStore, OhmailEngine, winningStates, type SyncResponse } from "@ohmail/client-engine";
 import { setStorageOwner, storageOwnerState } from "@ohmail/app-logic/storage/storage-owner";
 import { CANNOT, NONE, type DeviceNotifications, type HostContract } from "@ohmail/app/host";
 import { MailGround, mailPlaces } from "@ohmail/app/mail";
@@ -20,6 +20,7 @@ import ohmailMounted from "../web/src/mounted.ohmail";
 import { phoneHost, type PhoneSupplies } from "../web/src/host";
 import { ownStorage, StorageNotOwned } from "../web/src/owner";
 import type { PagePort } from "../web/src/port";
+import { startPhoneSync } from "../web/src/sync";
 import { onlineEvents } from "../web/src/signals";
 
 /** A native double that answers every `http` request with `reply` and records what it was asked. */
@@ -371,5 +372,54 @@ describe("the bench's door", () => {
     }]);
     expect(door.counts()).toEqual({ outbox: 2, words: 1 });
     expect(door.marker).toBe(BENCH_MARKER);
+  });
+});
+
+describe("a letter booked to return on the phone", () => {
+  it.each([true, false])("follows the shared page’s poll cadence with booking %s", async (booked) => {
+    vi.useFakeTimers();
+    const start = Date.UTC(2026, 11, 7, 8, 58);
+    const due = start + 84_000;
+    vi.setSystemTime(start);
+    const rounds: number[] = [];
+    const engine = new OhmailEngine({
+      store: new MemoryMirrorStore(),
+      adapter: {
+        async sync({ peek }): Promise<SyncResponse> {
+          const now = Date.now();
+          const round = peek ? 0 : rounds.push(now - start);
+          const changed = booked && (round === 1 || (round > 1 && now > due));
+          const state = now > due ? "resurfaced" : "bubbled_up";
+          return {
+            changes: {
+              creates: changed ? [{
+                type: "message_state", op: "create", id: "claim", seq: round,
+                updatedAt: new Date(now).toISOString(),
+                entity: { messageId: "booked-letter", state, updatedAt: new Date(now).toISOString(), bubbleUpAt: new Date(due).toISOString() },
+              }] : [],
+              updates: [], moves: [], deletes: [],
+            },
+            cursor: String(round), hasMore: false, serverTime: new Date(now).toISOString(),
+          };
+        },
+        async mutate() { throw new Error("This test reads the mirror"); },
+        async fetchBody() { throw new Error("This test reads message state"); },
+        async withdrawSend() { return { outcome: "unsupported" as const }; },
+      },
+    });
+    const stop = startPhoneSync(engine, true, {});
+    try {
+      await vi.advanceTimersByTimeAsync(83_999);
+      expect(rounds.at(-1)).toBe(80_000);
+      expect(winningStates(engine.read()).get("booked-letter")?.state).toBe(booked ? "bubbled_up" : undefined);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(rounds.at(-1)).toBe(booked ? 84_000 : 80_000);
+      await vi.advanceTimersByTimeAsync(booked ? 8_000 : 4_000);
+      expect(rounds.at(-1)).toBe(booked ? 92_000 : 88_000);
+      expect(winningStates(engine.read()).get("booked-letter")?.state).toBe(booked ? "resurfaced" : undefined);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 });

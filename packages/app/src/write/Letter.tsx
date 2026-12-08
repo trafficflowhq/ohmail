@@ -91,8 +91,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const { saving, reassurance } = useLetterSaveLines(long.line !== null, fromLine !== undefined);
   const emoji = useEmoji(handle, locked || drafting);
   const from = withStamp(fromLine, composeStamp(going, drafting, w, t, tc), reassurance);
-
-  const compact = useWritingViewport(sheet, plan.pointer === "coarse");
+  const { compact, writingAboveKeyboard } = useWritingViewport(sheet, plan.pointer === "coarse");
   return (
     <>
       <Sheet
@@ -124,6 +123,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
         {/* The sheet names the letter: the composer inside it is no second landmark of the same name. */}
         <Composer
           fill
+          scrollMeta={writingAboveKeyboard}
           going={going}
           drafting={drafting}
           draftPreview={draft?.preview}

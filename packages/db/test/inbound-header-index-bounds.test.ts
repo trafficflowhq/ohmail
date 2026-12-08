@@ -183,6 +183,8 @@ function productSources(): Map<string, string> {
  * table no product source inserts into yet, with who bounds it when one does; the rest say why not.
  */
 const CLASSES: Record<string, { inbound: Bound } | { server: ServerBound } | { not: string } | { unwritten: string }> = {
+  // The sparse-folder index stores only native_locator's folder, named by the mailbox server.
+  "messages.native_locator": { server: "folderPath" },
   "messages.from_address": { inbound: "address" },
   "contacts.address": { inbound: "contactAddress" },     // learned from From and recipients
   "list_addresses.address": { inbound: "listAddress" },   // a List-Post mailto (mail 0150), its primary key
