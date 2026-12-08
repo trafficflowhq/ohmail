@@ -48,6 +48,10 @@ export const PASS_NAMES = [
   "invitation_backfill",
   /** Per account: one page of hosted change-log compaction. */
   "retention_prune",
+  /** Per account: the last conversation visited by the periodic admission Undo. */
+  "screener_correspondent_retro",
+  /** Per account: the last provisional placement visited by the same pass's promotion walk. */
+  "screener_thread_promotion",
 ] as const;
 
 export type PassName = (typeof PASS_NAMES)[number];

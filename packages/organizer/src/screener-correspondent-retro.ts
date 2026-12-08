@@ -13,6 +13,7 @@ import { isDeliveryReportShape, silentLogger, type Logger } from "@trafficflow/c
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { upsertDesired } from "./rule-pass.js";
 import { writeSenderChecks } from "./sender-check-backfill.js";
+import { screenerThreadAdmissionPass } from "./screener-thread-admission.js";
 
 /* THE SCREENER'S CORRESPONDENT RETRO — what the gate knows at ingest, applied once to what it held
  * before it knew, for somebody this account wrote to after its consent point (`correspondent.ts`):
@@ -50,6 +51,12 @@ interface CorrespondentRetroResult {
   released: number;
   /** Auto-act rules switched off. */
   retired: number;
+  /** Senders who replied into a conversation the person accepted and got their own rule (`screener-thread-admission.ts`). */
+  threadRuled: number;
+  /** Held letters released to the Ohbox for replying into an accepted conversation. */
+  threadReleased: number;
+  /** Senders re-held because the conversation they came through is no longer accepted. */
+  threadUndone: number;
 }
 
 const ledger = (tx: Tx): LedgerTx => tx as unknown as LedgerTx;
@@ -62,7 +69,9 @@ export async function screenerCorrespondentRetroPass(
   const now = deps.now?.() ?? new Date();
   const limit = deps.senders ?? CORRESPONDENT_RETRO_SENDERS;
   const { accountId } = deps;
-  const result: CorrespondentRetroResult = { learned: 0, examined: 0, released: 0, retired: 0 };
+  const result: CorrespondentRetroResult = {
+    learned: 0, examined: 0, released: 0, retired: 0, threadRuled: 0, threadReleased: 0, threadUndone: 0,
+  };
 
   // Every write below goes through the erasure fence: a contact is a correspondent's ADDRESS in a
   // table the account's sweep empties, and this pass may be past its reads when the sweep lands.
@@ -99,6 +108,13 @@ export async function screenerCorrespondentRetroPass(
   }
 
   result.retired = await retireAutoActRules(db, accountId, limit, now);
+
+  /* The same hour's other half: replies into a conversation the person accepted (owner, 7 Dec 2026),
+     after the correspondents, whose evidence is the stronger. */
+  const thread = await screenerThreadAdmissionPass(db, { accountId, log, now: () => now });
+  result.threadRuled = thread.ruled;
+  result.threadReleased = thread.released;
+  result.threadUndone = thread.undone;
 
   if (result.learned + result.released + result.retired > 0) {
     log.info("screener_correspondent_retro", {

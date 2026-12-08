@@ -49,7 +49,9 @@ import {
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
-import { checkUncheckedById, correspondentsAmong, makeDrizzleRepo, readScreeningHeaderFacts } from "@trafficflow/core/adapters/drizzle-repo";
+import {
+  checkUncheckedById, correspondentsAmong, heldLettersReplyingIntoAccepted, makeDrizzleRepo, readScreeningHeaderFacts, type ThreadAdmissionEvidence,
+} from "@trafficflow/core/adapters/drizzle-repo";
 /* `capabilityForKind` — the ONE map from a request kind to the capability its holder must
    advertise (mail 0094). Imported rather than spelled as a constant here so that this door and
    the record it writes cannot disagree about what `screener.decide` requires. */
@@ -944,7 +946,7 @@ export class ScreenerReadService {
       return letter ? [{ ...letter, markedBrand: row.markedBrand }] : [];
     });
     const evidenceRows = [...pageRows, ...advisedRows];
-    const checked = senderSignalsByMessage(evidenceRows);
+    const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows));
     const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked);
     const alone = await claimsAloneAmong(ctx, pageRows, checked, lists);
     const items = pageRows.map((r) => {
@@ -1921,7 +1923,7 @@ export class ScreenerReadService {
         ...(r.snapshot || r.messageId === representative.get(sender) ? {} : {
           letter: {
             messageId: r.messageId, fromAddress: sender, fromName: r.fromName,
-            subject: r.subject, snippet: r.snippet, authVerdict: r.authVerdict,
+            subject: r.subject, snippet: r.snippet, authVerdict: r.authVerdict, threadId: r.threadId,
           },
         }),
         ...(r.rationale === SCREENER_WEBINAR_REASON ? { learnedReason: "webinar" as const } : {}),
@@ -2248,7 +2250,7 @@ export class ScreenerService extends ScreenerReadService {
     // The same check the always-on pass runs, over the senders THIS press named — the pressed
     // path asks the same question about the same mail, so withholding the facts here would leave
     // the defect standing on the path a person pays for.
-    const checked = senderSignalsByMessage([...rep.values()]);
+    const checked = senderSignalsByMessage([...rep.values()], await conversationsOf(asTx(ctx), ctx.accountId, [...rep.values()]));
     await markCorrespondents(asTx(ctx), ctx.accountId, [...rep.values()], checked);
     const headerFacts = await readScreeningHeaderFacts(asTx(ctx), ctx.accountId,
       [...rep.values()].filter((row) => !stored.has(row.messageId)).map((row) => row.messageId));
@@ -2881,7 +2883,7 @@ export class ScreenerService extends ScreenerReadService {
 }
 
 /** Keep the recorded reason while checking old advice, without returning it on the wire. */
-type SenderSignalRow = Pick<ScreenerRow, "messageId" | "fromAddress" | "fromName" | "subject" | "snippet" | "authVerdict">;
+type SenderSignalRow = Pick<ScreenerRow, "messageId" | "fromAddress" | "fromName" | "subject" | "snippet" | "authVerdict" | "threadId">;
 
 type StoredAdvice = NonNullable<ScreenerItem["aiSuggestion"]> & {
   senderReason: string | null;
@@ -2905,15 +2907,35 @@ interface ClassifierResultLike {
  * about the SET and invisible to a check that sees one message at a time. The set is therefore
  * what the caller is looking at: the page a person is reading, or the senders a press named.
  */
-function senderSignalsByMessage(rows: readonly SenderSignalRow[]): Map<string, SenderSignals> {
-  const signals = senderCheckAll(rows.map((r) => ({
-    fromAddress: r.fromAddress,
-    fromName: r.fromName,
-    subject: r.subject,
-    snippet: r.snippet,
-    authVerdict: r.authVerdict,
-  })));
+export function senderSignalsByMessage(
+  rows: readonly SenderSignalRow[], conversations: ReadonlyMap<string, ThreadAdmissionEvidence> = new Map(),
+): Map<string, SenderSignals> {
+  const signals = senderCheckAll(rows.map((r) => {
+    const evidence = conversations.get(r.messageId);
+    return {
+      fromAddress: r.fromAddress,
+      fromName: r.fromName,
+      subject: r.subject,
+      snippet: r.snippet,
+      authVerdict: r.authVerdict,
+      // THIS letter as the gate's thread arm would admit it (owner, 7 Dec 2026); thread membership alone is none.
+      acceptedConversation: evidence ? { via: evidence.via } : null,
+      conversation: r.threadId,
+    };
+  }));
   return new Map(rows.map((r, i) => [r.messageId, signals[i] as SenderSignals]));
+}
+
+/**
+ * WHICH OF THESE LETTERS REPLY INTO A CONVERSATION THE PERSON ACCEPTED, as the gate's thread arm would
+ * admit each of them (`correspondent.ts#heldLettersReplyingIntoAccepted`), read once for the set and
+ * keyed by letter: the advice admits exactly those, and a sender's other mail inherits nothing.
+ */
+export async function conversationsOf(db: Tx, accountId: string, rows: readonly Pick<ScreenerRow, "messageId" | "threadId">[]): Promise<Map<string, ThreadAdmissionEvidence>> {
+  const ids = rows.filter((r) => r.threadId != null).map((r) => r.messageId);
+  if (ids.length === 0) return new Map();
+  const rules = await makeDrizzleRepo(db).listRules(accountId);
+  return heldLettersReplyingIntoAccepted(db, accountId, ids, rules);
 }
 
 /** Representatives that have not exhausted their automatic retries. */

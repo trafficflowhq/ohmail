@@ -4277,7 +4277,7 @@ export class SendService {
           .onConflictDoUpdate({
             target: [contacts.accountId, contacts.address],
             set: { source: "person" },
-            setWhere: eq(contacts.source, "inferred"),
+            setWhere: or(eq(contacts.source, "inferred"), eq(contacts.source, "thread_admission")),
           });
       }
       // See the note above: the doorbell is skipped rather than waited on, because waiting

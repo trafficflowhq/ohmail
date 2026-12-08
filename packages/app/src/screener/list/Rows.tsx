@@ -1,10 +1,6 @@
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
-/**
- * THE SECTION'S ROWS: first the letters their provider failed that no sender's decision covers, each opened and
- * decided alone with its own two answers; then one row per sender, an option of one listbox, the open one selected; under the
- * queue, the senders decided here that the organizer has not carried out yet. Opening a row reads nothing and marks nothing read.
- */
+/* Sender rows and letters decided individually share a list. Opening a row leaves its read state alone. */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import {
   acceptDestOf,
@@ -23,6 +19,7 @@ import { useMovingRows } from "../../place-list/use-moving-rows.js";
 import { useText, type Text } from "../../text/index.js";
 import { useScreener, useScreenerBeside } from "../contract.js";
 import { PlaceMenu } from "../sender/PlaceMenu.js";
+import { participantsOf, peopleOf } from "../sender/Sentence.js";
 
 type SenderSlot = { index: number; at: number; of: number };
 
@@ -38,6 +35,8 @@ function rowFacts(sender: ScreenerSenderDTO, t: Text, model: ReturnType<typeof u
       : null;
   const count = sender.held.length;
   const labels = note === null ? [] : [note];
+  if (sender.conversation?.members.length)
+    labels.push(t("conversationPeople", { count: sender.conversation.members.length }));
   if (count > 1) {
     const inbox = model.reachOf(sender, "sender").inboxIds.length > 0;
     labels.push(t(inbox ? "place.messageCount" : "place.heldLabel", { count }));
@@ -116,7 +115,7 @@ export function SenderRow({
   const deliveredTo = mailbox ? t("place.deliveredTo", { label: mailbox }) : undefined;
   const newest = sender.held[sender.held.length - 1];
   const name = sender.from.name?.trim();
-  const who = name || sender.from.address;
+  const who = participantsOf(sender) ?? (name || sender.from.address);
   const subject = newest?.subject ?? "";
   const unread = !decided && sender.held.some((h) => h.unread === true);
   const pick = selection?.rowProps(sender.id);
@@ -126,9 +125,9 @@ export function SenderRow({
       {...pick}
       {...contact?.rowProps(sender.from, newest?.id ?? sender.id)}
       who={who}
-      address={name ? sender.from.address : undefined}
+      address={name && !sender.conversation ? sender.from.address : undefined}
       keepAddressDomain={plan.device !== "phone" || sender.segment !== "screened_out"}
-      people={[{ name: who, address: sender.from.address }]}
+      people={peopleOf(sender, who)}
       subject={subject}
       preview={newest?.snippet}
       when={sender.time}
@@ -340,7 +339,7 @@ export function Rows({
     const id = viewRowId(row);
     return (
       <SenderRow
-        key={id}
+        key={sender.conversation?.key ?? id}
         sender={sender}
         selection={selection}
         contact={contact}

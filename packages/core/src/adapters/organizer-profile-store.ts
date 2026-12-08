@@ -164,7 +164,7 @@ export async function serializeOrganizerProfileCounted(
     // A person's contact says so (NULL is a person's, mail 0148); an inferred one travels unstated.
     screener: contactRows.map((c) => ({
       address: c.address, ...(c.name === null ? {} : { name: c.name }),
-      ...(c.source === "inferred" ? {} : { source: "person" as const }),
+      ...(c.source === "person" || c.source === null ? { source: "person" as const } : {}),
     })),
     rules: ruleRows.map((r) => ({
       kind: r.kind, match: r.match, destination: r.destination,

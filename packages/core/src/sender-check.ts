@@ -30,7 +30,7 @@ export function denyMayRuleTheAddress(reason: string | null | undefined): boolea
   const r = reason as SenderReasonCode | "none";
   switch (r) {
     case "none": case "impersonation": case "brand_mismatch": return true;
-    case "campaign": case "auth_fail": case "correspondent": return false;
+    case "campaign": case "auth_fail": case "correspondent": case "conversation": return false;
     default: {
       const exhaustive: never = r;
       void exhaustive;
@@ -59,6 +59,18 @@ export interface SenderCheckInput {
   snippet: string;
   /** `messages.auth_verdict`. NULL/absent ⇒ permissive — see the column's own docblock. */
   authVerdict?: string | null;
+  /**
+   * THIS letter replies into a conversation the person accepted into the Ohbox AS THE GATE'S THREAD ARM
+   * WOULD ADMIT IT (`correspondent.ts#heldLettersReplyingIntoAccepted`): the provider's aligned pass, an
+   * accepted letter of that conversation cited, and the sender named by an accepted letter somebody else
+   * wrote. A fact the caller reads from the mailbox per letter; thread membership alone is none.
+   */
+  acceptedConversation?: { via: "wrote" | "screened_in" | "kept" } | null;
+  /**
+   * The conversation the letter is filed in (its stored thread), display data only: letters of one
+   * conversation count once towards a campaign, never as many strangers, and never exempt from one.
+   */
+  conversation?: string | null;
 }
 
 /** What the check found. Every field is a FACT about this message, never a decision. */
@@ -95,6 +107,11 @@ export interface SenderSignals {
    * says this message is not from them, outranks it.
    */
   correspondent?: { sentAt: string };
+  /**
+   * The letter replies into a conversation the person accepted ({@link SenderCheckInput.acceptedConversation}).
+   * Corroborated, {@link capSuggestion} refuses a denying answer over it as over a correspondent.
+   */
+  conversation?: { via: "wrote" | "screened_in" | "kept" };
   /**
  * Set ⇒ {@link capSuggestion} will bound the answer, and this is the sentence the row renders.
  * Only these four values ever leave this module towards a surface or a model — with the brand
@@ -902,9 +919,16 @@ function authOf(raw: string | null | undefined): SenderAuthVerdict | undefined {
 export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSignals[] {
   const domainsBySubject = new Map<string, Set<string>>();
   const domains = inputs.map((i) => senderDomainOf(i.fromAddress));
+  /* A REPLY THE GATE'S THREAD ARM WOULD ADMIT IS NO STRANGER: it neither counts towards a campaign nor
+     is counted as one. Shared references alone are the senders' own words: they neither raise a
+     campaign nor exempt from one, the conversation counting once. */
+  const conversing = (i: SenderCheckInput): boolean => i.acceptedConversation != null;
   inputs.forEach((i, n) => {
+    if (conversing(i)) return;
     const key = normalizeSubject(i.subject);
-    const d = domains[n] ?? "";
+    // One conversation is ONE voice however many write in it: it neither makes a campaign alone nor is
+    // exempt from one, counted once beside the strangers writing on their own.
+    const d = i.conversation ? `conversation:${i.conversation}` : domains[n] ?? "";
     if (!key || !d) return;
     const set = domainsBySubject.get(key) ?? new Set<string>();
     set.add(d);
@@ -922,8 +946,9 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     out.urgency = URGENCY.some((w) => text.includes(w));
 
     const key = normalizeSubject(input.subject);
-    const count = key ? domainsBySubject.get(key)?.size ?? 0 : 0;
+    const count = key && !conversing(input) ? domainsBySubject.get(key)?.size ?? 0 : 0;
     if (count >= 2) out.campaign = { count };
+    if (input.acceptedConversation) out.conversation = { via: input.acceptedConversation.via };
 
     // THE CLAIM AGAINST THE ADDRESS: the identity fact, and nothing else, decides `impersonation`.
     const fact = claimedIdentity({
@@ -973,6 +998,7 @@ function decideReason(s: SenderSignals): SenderReasonCode | undefined {
   if (s.billingImpersonation) return s.billingImpersonation === "spoofing" ? "impersonation" : undefined;
   if (s.auth === "fail") return "auth_fail";
   if (s.impersonation) return "brand_mismatch";
+  if (s.conversation) return "conversation";
   if (s.campaign && s.campaign.count >= 2) return "campaign";
   if (s.brandMention || (s.brandMismatch && s.urgency)) return "brand_mismatch";
   return undefined;
@@ -1015,11 +1041,16 @@ export function capSuggestion(
   // The signal is read, not the stored code: a caller that attaches the fact after the check ran
   // is still bounded, and a correspondent is re-decided whatever code the check computed.
   const reason = s.correspondent && s.auth !== "fail" ? "correspondent"
-    : s.reasonCode === "impersonation" && !s.urgentBrandImpersonation ? "brand_mismatch" : s.reasonCode;
+    : s.conversation && !s.impersonation && !s.billingImpersonation && storedReason !== BILLING_ADVISORY_REASON
+      && s.auth !== "fail" ? "conversation"
+      : s.reasonCode === "conversation" ? undefined
+        : s.reasonCode === "impersonation" && !s.urgentBrandImpersonation ? "brand_mismatch" : s.reasonCode;
   /* SOMEBODY THIS ACCOUNT WROTE TO IS NOT SPAM, however sure the model sounded. An admitting
      answer stands with the reason beside it; anything else becomes the Ohbox, and the model's
      sentence goes with it — a rationale arguing spam must not print under an Ohbox verdict. */
-  if (reason === "correspondent") {
+  /* …NOR IS SOMEBODY TAKING PART IN A CONVERSATION THE PERSON ACCEPTED (owner, 7 Dec 2026): the
+     gate's thread arm admits them, and the advice says the same. */
+  if (reason === "correspondent" || reason === "conversation") {
     if (ADMITTING.includes(model.destination) && !model.spam) return { ...model, reasonCode: reason };
     // The fact's confidence, never the model's: its 1.0 was about spam, not about the Ohbox.
     return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false, reasonCode: reason };
@@ -1069,12 +1100,18 @@ export function senderFacts(s: SenderSignals): string | undefined {
   // a block on every mail that says "renew" would change the question for a large share of
   // ordinary mail for no added fact. The block appears only where ohmail checked something the
   // model cannot see; urgency then rides along inside it.
-  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent) {
+  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation) {
     return undefined;
   }
   const lines: string[] = [];
   if (s.senderDomain) lines.push(`- the sender's address is at ${s.senderDomain}`);
   if (s.correspondent) lines.push("- this account wrote to this sender, or their mail answers a message it sent");
+  if (s.conversation) {
+    lines.push(s.conversation.via === "kept"
+      ? "- this mail replies to a conversation this account kept in its Ohbox"
+      : "- this mail replies to a conversation this account accepted into its Ohbox");
+    lines.push("- the sender takes part in that conversation: an accepted letter of it, written by somebody else, names them");
+  }
   const named = s.impersonation ?? s.brandMention;
   if (s.billingImpersonation === "spoofing") {
     lines.push("- the billing or account claim does not match the sending domain and has a spoofing signal");

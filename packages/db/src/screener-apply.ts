@@ -13,7 +13,7 @@ import { recordScreenerChoice } from "./screener-learning-choice.js";
 import { recordLearningSignal } from "./learning-signal.js";
 import { ruleMatchKey, ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
 import { endOwedWalk, findRulesByKey, keptProvenance, lockAccountRuleKeys, writeRuleUnderKey, type RuleRowWrite } from "./rule-key.js";
-import { hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
+import { automaticThreadAdmissionRule, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
 import { authScreensSql, storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
 import { auditAction } from "./staff-channels.js";
 
@@ -435,8 +435,11 @@ export interface UnconfirmedRerouteResult {
  * locks. Files only to a deny destination; anything else throws before a statement.
  */
 export async function rerouteUnconfirmedHeld(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
+  if (input.admissionRuleId !== undefined && input.only === undefined) {
+    throw new Error("Advice after a thread admission must name one letter");
+  }
   const unconfirmed = unconfirmedSql(sql`${messages.authVerdict}`);
   return actFiling(tx, input, "rerouteUnconfirmedHeld",
     input.only === undefined ? unconfirmed : and(unconfirmed, eq(messages.id, input.only))!,
@@ -451,7 +454,7 @@ export async function rerouteUnconfirmedHeld(
  * its undo, as {@link rerouteUnconfirmedHeld}. Leaves deleted letters, put-back letters, and sensitive mail in place.
  */
 export async function rerouteAdvisedLetter(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
   return actFiling(tx, input, "rerouteAdvisedLetter",
     eq(messages.id, input.messageId), true);
@@ -459,16 +462,31 @@ export async function rerouteAdvisedLetter(
 
 /** The act's two doors: a standing sender rule decides the address, and sensitive mail stays in place. */
 async function actFiling(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
   name: string, within: SQL, allowUrgentBilling: boolean,
 ): Promise<UnconfirmedRerouteResult> {
   const filed = await fileWithoutRule(tx, input, {
-    name, within, admits: automaticFilingAdmits(input.appliedFolder, allowUrgentBilling || !input.billingPolicy),
+    name,
+    within: input.admissionRuleId === undefined ? within : and(within, or(
+      eq(messages.senderCheck, "impersonation"),
+      sql`not exists (
+        select 1 from ${rulesTbl} where ${rulesTbl.id} = ${input.admissionRuleId}
+          and ${rulesTbl.admittedThreadId} = ${messages.threadId}
+      )`,
+    ))!,
+    admits: automaticFilingAdmits(input.appliedFolder, allowUrgentBilling || !input.billingPolicy),
     billingPolicy: input.billingPolicy,
     allowUrgentBilling,
-    decided: async (address) => (await findRulesByKey(tx, input.accountId, {
-      kind: "sender", match: ruleMatchKey(address), subjectContains: null, bodyContains: null,
-    })).length > 0,
+    decided: async (address) => {
+      const existing = await findRulesByKey(tx, input.accountId, {
+        kind: "sender", match: ruleMatchKey(address), subjectContains: null, bodyContains: null,
+      });
+      if (input.admissionRuleId === undefined) return existing.length > 0;
+      if (existing.length !== 1 || existing[0]!.id !== input.admissionRuleId) return true;
+      const [admission] = await tx.select({ id: rulesTbl.id }).from(rulesTbl)
+        .where(and(eq(rulesTbl.id, input.admissionRuleId), automaticThreadAdmissionRule(input.accountId)));
+      return admission === undefined;
+    },
   });
   return filed === "decided" ? { skipped: "ruled", rerouted: [], heldElsewhere: [], lastSeq: null } : filed;
 }

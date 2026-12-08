@@ -934,6 +934,9 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   // A Google or Outlook calendar read whole under an older reader is read whole once more.
   ["cal_calendars", "reader_revision"],
   ["cal_calendars", "whole_read_wait"],
+  // Rule reads select the conversation a sender was let in through, and the thread admission's undo reads it.
+  ["rules", "admitted_thread_id"],
+  ["folder_state", "admission_thread_id"],
 ] as const;
 
 /**
@@ -1377,7 +1380,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0242_outbound_sent_bcc";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0243_rule_admitted_thread";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

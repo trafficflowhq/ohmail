@@ -1,3 +1,4 @@
+import { undoWithdrawnThreadAdmissions } from "@trafficflow/core/adapters/drizzle-repo";
 import { accountOfMessage } from "@trafficflow/db";
 import { BODY_PRELOAD_IDS_MAX } from "@trafficflow/core/drain-policy";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, max, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -1174,6 +1175,7 @@ export class MessageService {
        a request whose every half is stale answers `409 stale_press`. Read before any write. */
     const floor = ctx.pressFloor ?? null;
     const aged = floor !== null && ctx.pressAged === true;
+    let withdrewConsent = false;
     const seq = await withAccountTx(ctx, async (tx) => {
       const [msg] = await tx.select({
         id: messages.id, unread: messages.unread, nativeLocator: messages.nativeLocator,
@@ -1254,6 +1256,7 @@ export class MessageService {
         }
         if (route.route !== "request" && !staleFolder) {
           const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
+          withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
           // The mailbox that now owes a move, rung AFTER this transaction commits.
           filed = msg.mailboxId;
           // `null` — a filing is not a delete, and this write CLEARS any origin the row carried
@@ -1304,6 +1307,7 @@ export class MessageService {
     /* THE DOORBELL, AFTER THE COMMIT. See {@link MessageService.ringFiledMailbox}: inside the
        transaction this deadlocked against every other writer of the mailbox row — measured on
        real Postgres as `40P01`, with a 500 to one of two concurrent decisions. */
+    if (withdrewConsent) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
     const owed = filed ?? seenOwed;
     if (owed !== null) await this.ringFiledMailbox(ctx, owed);
 
@@ -1495,6 +1499,7 @@ export class MessageService {
     let filed: string | null = null;
     /** The route this move's override demoted: switched off after the commit, never inside it. */
     let owedDemotion: string | null = null;
+    let withdrewConsent = false;
     const floor = ctx.pressFloor ?? null;
     const aged = floor !== null && ctx.pressAged === true;
     // Fenced at the top, as every writer under a sender's key opens.
@@ -1560,6 +1565,7 @@ export class MessageService {
       // physical IMAP move lands. NO adapter, NO IMAP here.
       const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
       if (from !== null && (desired ?? observed) !== from) return this.stalePress(tx, ctx, id);
+      withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
       filed = msg.mailboxId;
       // `null` — see the `patch` arm above and `upsertDesired`'s parameter block: a move CLEARS
       // the delete origin, which is what makes a second delete from a new folder honest.
@@ -1629,6 +1635,7 @@ export class MessageService {
       return { dto, seq };
     });
 
+    if (withdrewConsent) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
     // The owed switch-off, after the commit: a person's pause meeting it queues, never deadlocks.
     if (owedDemotion !== null) await this.switchOffOwedRoute(ctx, owedDemotion);
 
@@ -1761,6 +1768,8 @@ export class MessageService {
 
       return { dto, seq };
     });
+
+    if (filed !== null) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
 
     /* THE DOORBELL, AFTER THE COMMIT. See {@link MessageService.ringFiledMailbox}: inside the
        transaction this deadlocked against every other writer of the mailbox row — measured on

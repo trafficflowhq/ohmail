@@ -221,8 +221,14 @@ describe.skipIf(!AVAILABLE)("writers under a sender's key keep one lock order", 
       });
       return m!.id;
     };
-    const genuine = await letter(400, "pass", new Date("2020-01-01T00:00:00.000Z"));
+    const genuine = await letter(400, "pass", new Date(Date.UTC(2020, 0, 1)));
     const forged = await letter(401, "unavailable", NOW);
+    await base.db.update(messages).set({
+      fromName: "PostFinance Billing",
+      subject: "Final reminder: Your payment method expired",
+      senderCheck: "impersonation",
+      senderCheckBrand: "PostFinance",
+    }).where(eq(messages.id, forged));
     await base.db.insert(routingDecisions).values({
       accountId, messageId: forged, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
       destination: SPAM, confidence: 0.95, rationale: "", spam: true, status: SCREENER_SUGGESTION_STATUS, senderReason: "impersonation",

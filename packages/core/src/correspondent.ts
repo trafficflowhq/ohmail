@@ -1,9 +1,16 @@
-import { and, desc, eq, inArray, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
-  accountSettings, autoReplyByUsWhere, folderState, heldSortKey, mailboxFolders, mailboxes, messageBodies,
-  messageInstances, messages, notFailedAuthSql, type Tx,
+  accountSettings, autoReplyByUsWhere, folderState, hasScreenerReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
+  messageInstances, messages, notFailedAuthSql, readListAddresses, readOwnAddresses, ruleMatchKeySql,
+  rules as rulesTbl, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
+import {
+  autoReplySuppression, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, isListOrBulkMail, type Rule,
+} from "./rules.js";
+import { ruleMatchKey } from "./rule-order.js";
+import { BILLING_ADVISORY_REASON, billingFilingPolicy } from "./sender-check.js";
+import type { NormalizedMessage } from "./types.js";
 import { boundedReferenceIds, MAX_THREAD_CANDIDATES, parseMessageIds } from "./threading.js";
 import { SENT_SHAPED_PATHS } from "./types.js";
 
@@ -68,7 +75,6 @@ export async function correspondentsAmong(db: Tx, args: {
   const out = new Map<string, CorrespondentEvidence>();
   const senders = [...new Set(args.senders.map((s) => s.trim().toLowerCase()).filter(Boolean))];
   if (senders.length === 0) return out;
-  const d = dialect(db);
   const references = args.references === "held"
     ? await heldReferences(db, args.accountId, senders)
     : args.references;
@@ -84,7 +90,6 @@ export async function correspondentsAmong(db: Tx, args: {
 
   const scope = await ownWritingScope(db, args.accountId);
   if (scope === null) return out;
-  const { ownWriting, arrival } = scope;
   const keep = (sender: string, ev: CorrespondentEvidence): void => {
     if (outranks(ev, out.get(sender))) out.set(sender, ev);
   };
@@ -101,10 +106,30 @@ export async function correspondentsAmong(db: Tx, args: {
   }
   if (replyOnly) return out;
 
+  const asked = new Set(senders);
+  for (const r of await sentCopiesAddressedTo(db, scope, senders)) {
+    const at = sentAtOf(r);
+    for (const a of [...addressesOf(r.to), ...addressesOf(r.cc)]) {
+      if (asked.has(a)) keep(a, { sentAt: at, via: "wrote", named: true });
+    }
+  }
+  return out;
+}
+
+/** Whether a post-consent Sent copy is addressed to this sender. */
+export async function hasWrittenTo(db: Tx, accountId: string, address: string): Promise<boolean> {
+  const scope = await ownWritingScope(db, accountId);
+  return scope !== null && (await sentCopiesAddressedTo(db, scope, [address], 1)).length > 0;
+}
+
+function sentCopiesAddressedTo(
+  db: Tx, { ownWriting, arrival }: OwnWritingScope, senders: readonly string[], limit = CORRESPONDENT_SCAN_ROWS,
+) {
+  const d = dialect(db);
   const to = d.jsonArrayElements(messages.toAddresses, "co_to");
   const cc = d.jsonArrayElements(messages.ccAddresses, "co_cc");
   const wanted = sql`(${sql.join(senders.map((s) => sql`${s}`), sql`, `)})`;
-  const wrote = await db.select({
+  return db.select({
     to: messages.toAddresses, cc: messages.ccAddresses, arrivedAt: messages.arrivedAt,
     date: messages.date, createdAt: messages.createdAt,
   }).from(messages)
@@ -116,15 +141,7 @@ export async function correspondentsAmong(db: Tx, args: {
       or exists (select 1 from ${cc.from} where lower(${cc.value}->>'address') in ${wanted})
     )`))
     .orderBy(desc(arrival))
-    .limit(CORRESPONDENT_SCAN_ROWS);
-  const asked = new Set(senders);
-  for (const r of wrote) {
-    const at = sentAtOf(r);
-    for (const a of [...addressesOf(r.to), ...addressesOf(r.cc)]) {
-      if (asked.has(a)) keep(a, { sentAt: at, via: "wrote", named: true });
-    }
-  }
-  return out;
+    .limit(limit);
 }
 
 /**
@@ -290,6 +307,29 @@ export async function recipientsOfOwnWriting(db: Tx, accountId: string): Promise
 }
 
 /**
+ * WHICH OF THESE STORED LETTERS ARE THE ACCOUNT'S OWN WRITING — each an instance in a Sent folder,
+ * after the consent point, not an automatic reply ({@link ownWritingScope}): the person wrote in the
+ * conversation those letters belong to. By the rows' own ids, never by a Message-ID a stranger can
+ * repeat. Account-scoped; the ids are rows the caller read.
+ */
+export async function ownWritingAmong(db: Tx, accountId: string, messageIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ids = [...new Set(messageIds)];
+  if (ids.length === 0) return out;
+  const scope = await ownWritingScope(db, accountId);
+  if (scope === null) return out;
+  for (let at = 0; at < ids.length; at += REPLY_ARM_IDS_PER_STATEMENT) {
+    const rows = await db.selectDistinct({ id: messages.id }).from(messages)
+      .innerJoin(messageInstances, eq(messageInstances.messageId, messages.id))
+      .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+      .leftJoin(accountSettings, eq(accountSettings.accountId, messages.accountId))
+      .where(and(inArray(messages.id, ids.slice(at, at + REPLY_ARM_IDS_PER_STATEMENT)), ...scope.ownWriting));
+    for (const r of rows) out.add(r.id);
+  }
+  return out;
+}
+
+/**
  * IS `folder` THE MAILBOX'S SENT FOLDER — a Sent-shaped path, or the one the attach wrote down
  * (`mailboxes.sent_folder`, mail 0132): a server's own name for Sent. One spelling for the
  * own-writing scope below and the own-sent twin's lookup (`DrizzleRepo.findByMessageIdHeader`).
@@ -379,7 +419,7 @@ async function heldReferences(
 }
 
 /** A stored header's values — a JSON array on the server, JSON text on the device store. */
-function headerLines(value: unknown): string[] {
+export function headerLines(value: unknown): string[] {
   const v = typeof value === "string" ? safeJson(value) : value;
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
@@ -388,7 +428,7 @@ function headerLines(value: unknown): string[] {
  * The lower-cased addresses of one stored `EmailAddress[]` column, whatever store decoded it. A
  * group's empty address (`undisclosed-recipients:;`) names nobody, so it is dropped.
  */
-function addressesOf(value: unknown): string[] {
+export function addressesOf(value: unknown): string[] {
   const list = typeof value === "string" ? safeJson(value) : value;
   if (!Array.isArray(list)) return [];
   return list
@@ -400,4 +440,431 @@ function addressesOf(value: unknown): string[] {
 
 function safeJson(s: string): unknown {
   try { return JSON.parse(s); } catch { return null; }
+}
+
+/**
+ * A REPLY IN A CONVERSATION THE PERSON ACCEPTED (owner, 7 Dec 2026): "if someone replies to a message
+ * that I accepted into my ohbox, they are allowed to enter my ohbox automatically". The one predicate
+ * the gate's thread arm, the thread-admission pass, the auto-act guard and the Screener's advice all
+ * read, so the gate, the retro and the Screener never disagree about who it admits.
+ *
+ * A Message-ID is chosen by its sender and travels with every forward and archive, and To and Cc are
+ * the sender's own words, so neither is enough. All of these hold, or nothing is admitted:
+ *  - the conversation is the one filing gives the reply: the nearest letter of THIS ACCOUNT its
+ *    references name, as `findThreadParent` resolves it, and that letter's thread;
+ *  - one of the reply's references names an ACCEPTED letter of that conversation: the person's own
+ *    writing (a Sent copy after the consent point), or a letter in the Ohbox, authenticated by its
+ *    provider (`auth_verdict = 'pass'`), that the person kept there (`decided_at`) or whose sender they
+ *    screened in themselves (never a rule this arm wrote that nobody changed). A letter merely sitting
+ *    in INBOX, held, in Junk or quarantined is none;
+ *  - the newcomer is NAMED in To or Cc of an accepted letter of that conversation that somebody else
+ *    wrote: the person, or a participant the person accepted, and never the newcomer's own claims;
+ *  - the WHOLE conversation is read, to a bound past which it is refused rather than sampled: no letter
+ *    of it is list or bulk mail, and no address on it is a list's.
+ * The caller's own refusals (an authentication short of a provider's aligned pass, an identity claim, an
+ * unconfirmed hold, a delivery report, list, bulk or automatic mail on the reply itself, a rule of any
+ * kind about the sender, Junk) stand in front of this read.
+ */
+export interface ThreadAdmissionEvidence {
+  /** The accepted conversation the reply joins: the thread filing gives it. */
+  threadId: string;
+  /** The accepted letter of that conversation the reply's references name. */
+  citedMessageId: string;
+  /** How the conversation came to be accepted, the strongest reading first. */
+  via: "wrote" | "screened_in" | "kept";
+  /** What ties the newcomer to it: an accepted letter somebody else wrote names them. */
+  corroboration: "named";
+  /** That letter. */
+  namedBy: string;
+}
+
+/** One letter asking: its author and the ids it references. */
+export interface ThreadReplyQuestion {
+  /** The newcomer, lower-cased. */
+  author: string;
+  /** Bracket-free message ids, nearest first, as `threadKeyOf` parses them. */
+  references: readonly string[];
+  /** A stored letter asking about itself: never its own evidence. */
+  messageId?: string;
+}
+
+/** Letters one conversation may hold and still be read whole; past it the conversation admits nobody. */
+export const THREAD_ADMISSION_LETTERS = 500;
+/** Conversations one call reads; questions past it are answered with nothing. */
+export const THREAD_ADMISSION_THREADS = 50;
+/** Ids per statement: under every store's bind limit. */
+const IDS_PER_STATEMENT = 500;
+/** Stored copies one statement of cited ids may name; past it the question is refused, never sampled. */
+const PARENT_COPIES = 2 * THREAD_ADMISSION_LETTERS;
+
+const OHBOX = "INBOX";
+
+interface ThreadLetter {
+  id: string;
+  header: string | null;
+  from: string;
+  named: Set<string>;
+  via: ThreadAdmissionEvidence["via"] | null;
+}
+
+/**
+ * The evidence for each question, by its index; absent where the conversation is not accepted, is read
+ * past its bound, or the newcomer is not named by an accepted letter. Reads only; account-scoped.
+ */
+export async function acceptedConversations(
+  db: Tx, accountId: string, questions: readonly ThreadReplyQuestion[],
+): Promise<Map<number, ThreadAdmissionEvidence>> {
+  const out = new Map<number, ThreadAdmissionEvidence>();
+  const asked = questions.map((q) => ({
+    ...q, author: q.author.trim().toLowerCase(), references: q.references.slice(0, MAX_THREAD_CANDIDATES),
+  }));
+  const allRefs = [...new Set(asked.flatMap((q) => q.references))];
+  if (allRefs.length === 0) return out;
+
+  // THE PARENT, as `findThreadParent` resolves it for filing: every row of this account under a named
+  // id, a threaded copy over an unthreaded one, the first id in reference order that names any.
+  const byHeader = new Map<string, { id: string; threadId: string | null }>();
+  for (let at = 0; at < allRefs.length; at += IDS_PER_STATEMENT) {
+    // Bounded: past the bound the ids name more copies than any conversation holds, and nobody is admitted.
+    const rows = await db.select({ id: messages.id, header: messages.messageIdHeader, threadId: messages.threadId })
+      .from(messages)
+      .where(and(eq(messages.accountId, accountId), inArray(messages.messageIdHeader, allRefs.slice(at, at + IDS_PER_STATEMENT))))
+      .limit(PARENT_COPIES + 1);
+    if (rows.length > PARENT_COPIES) {
+      // The bound belongs to each question. One crowded reference cannot hide another reply.
+      if (questions.length === 1 || questions.length > THREAD_ADMISSION_THREADS) return out;
+      const middle = Math.floor(questions.length / 2);
+      const first = await acceptedConversations(db, accountId, questions.slice(0, middle));
+      const rest = await acceptedConversations(db, accountId, questions.slice(middle));
+      return new Map([...first, ...[...rest].map(([i, evidence]) => [i + middle, evidence] as const)]);
+    }
+    for (const r of rows) {
+      if (!r.header) continue;
+      const prev = byHeader.get(r.header);
+      if (!prev || (prev.threadId === null && r.threadId !== null)) byHeader.set(r.header, { id: r.id, threadId: r.threadId ?? null });
+    }
+  }
+  const threadOf = asked.map((q) => {
+    for (const ref of q.references) {
+      const hit = byHeader.get(ref);
+      if (hit && hit.id !== q.messageId) return hit.threadId;
+    }
+    return null;
+  });
+  const threadIds = [...new Set(threadOf.filter((t): t is string => t !== null))].slice(0, THREAD_ADMISSION_THREADS);
+  if (threadIds.length === 0) return out;
+
+  const letters = new Map<string, ThreadLetter[]>();
+  for (const threadId of threadIds) {
+    const read = await acceptedLettersOf(db, accountId, threadId);
+    if (read !== null) letters.set(threadId, read);
+  }
+  const lists = await readListAddresses(db, accountId, asked.map((q) => q.author));
+  const ownAddresses = await readOwnAddresses(db, accountId);
+  const RANK = { wrote: 0, screened_in: 1, kept: 2 } as const;
+
+  asked.forEach((q, i) => {
+    const threadId = threadOf[i];
+    if (threadId == null || !q.author.includes("@") || ownAddresses.has(q.author) || lists.has(q.author)) return;
+    const all = letters.get(threadId);
+    if (all === undefined) return;
+    // Somebody else's accepted letters only: the newcomer's own are never their evidence.
+    const accepted = all.filter((l) => l.via !== null && l.from !== q.author && l.id !== q.messageId);
+    const cited = q.references.map((ref) => accepted.find((l) => l.header === ref)).find((l) => l !== undefined);
+    const namer = accepted.find((l) => l.named.has(q.author));
+    if (cited === undefined || namer === undefined) return;
+    const via = accepted.map((l) => l.via!).sort((a, b) => RANK[a] - RANK[b])[0]!;
+    out.set(i, { threadId, citedMessageId: cited.id, via, corroboration: "named", namedBy: namer.id });
+  });
+  return out;
+}
+
+/**
+ * ONE CONVERSATION, READ WHOLE: every letter of it to {@link THREAD_ADMISSION_LETTERS}, each marked with
+ * how it is accepted (or `null`). `null` for the conversation itself when it is longer than the bound,
+ * when any letter is list or bulk mail, or when any address on it is a list's: such a conversation
+ * admits nobody.
+ */
+async function acceptedLettersOf(db: Tx, accountId: string, threadId: string): Promise<ThreadLetter[] | null> {
+  /* THE BOUND IS THE READ'S, NOT THE RESULT'S: the letters alone, by the account-and-thread index, stop
+     at one past the bound (no order, no join for the planner to hash the whole thread into), and only
+     then are their placements and headers read, by id. */
+  const letters = await db.select({
+    id: messages.id, header: messages.messageIdHeader, from: messages.fromAddress,
+    to: messages.toAddresses, cc: messages.ccAddresses, auth: messages.authVerdict, deletedAt: messages.deletedAt,
+  }).from(messages)
+    .where(and(eq(messages.accountId, accountId), eq(messages.threadId, threadId)))
+    .limit(THREAD_ADMISSION_LETTERS + 1);
+  if (letters.length > THREAD_ADMISSION_LETTERS) return null;
+  const ids = letters.map((l) => l.id);
+  const placed = new Map<string, { desired: string; decidedAt: Date | null }>();
+  const headersOf = new Map<string, unknown>();
+  if (ids.length > 0) {
+    for (const f of await db.select({ id: folderState.messageId, desired: folderState.desiredFolder, decidedAt: folderState.decidedAt })
+      .from(folderState).where(inArray(folderState.messageId, ids))) {
+      placed.set(f.id, { desired: f.desired, decidedAt: f.decidedAt ?? null });
+    }
+    for (const b of await db.select({ id: messageBodies.messageId, headers: messageBodies.headers })
+      .from(messageBodies).where(inArray(messageBodies.messageId, ids))) {
+      headersOf.set(b.id, b.headers);
+    }
+  }
+  const rows = letters.map((l) => ({
+    ...l, desired: placed.get(l.id)?.desired ?? null, decidedAt: placed.get(l.id)?.decidedAt ?? null,
+    headers: headersOf.get(l.id) ?? null,
+  }));
+  if (rows.some((r) => isListOrBulkMail(headerMapOf(r.headers)))) return null;
+  const addresses = new Set<string>();
+  for (const r of rows) {
+    addresses.add(r.from.trim().toLowerCase());
+    for (const a of [...addressesOf(r.to), ...addressesOf(r.cc)]) addresses.add(a);
+  }
+  if ((await readListAddresses(db, accountId, [...addresses])).size > 0) return null;
+  const own = await ownWritingAmong(db, accountId, rows.map((r) => r.id));
+  const froms = [...new Set(rows.map((r) => r.from.trim().toLowerCase()).filter((a) => a.includes("@")))];
+  const screenedIn = await personOhboxRules(db, accountId, froms);
+  return rows.map((r) => {
+    const from = r.from.trim().toLowerCase();
+    // Another's letter counts only in the Ohbox, live, and authenticated by its provider.
+    const theirs = r.deletedAt === null && r.desired === OHBOX && r.auth === "pass";
+    const via: ThreadAdmissionEvidence["via"] | null = own.has(r.id) && r.deletedAt === null ? "wrote"
+      : theirs && screenedIn(from) ? "screened_in"
+        : theirs && r.decidedAt != null ? "kept"
+          : null;
+    return { id: r.id, header: r.header, from, named: new Set([...addressesOf(r.to), ...addressesOf(r.cc)]), via };
+  });
+}
+
+/**
+ * Whom the person screened into the Ohbox: an enabled rule to INBOX on the address or its domain that
+ * a person made (`person_decided_at`, or a manual or migrated rule). A rule this arm wrote counts only
+ * once a person changed it: the conversation it came through is not the person's acceptance of it.
+ */
+async function personOhboxRules(db: Tx, accountId: string, froms: readonly string[]): Promise<(address: string) => boolean> {
+  if (froms.length === 0) return () => false;
+  const domains = [...new Set(froms.map((a) => a.slice(a.lastIndexOf("@") + 1)).filter((x) => x !== ""))];
+  const keys = [...new Set([...froms, ...domains])];
+  const senders = new Set<string>();
+  const domainSet = new Set<string>();
+  for (let at = 0; at < keys.length; at += IDS_PER_STATEMENT) {
+    const rows = await db.select({ kind: rulesTbl.kind, key: sql<string>`${ruleMatchKeySql(rulesTbl.match)}`.as("ta_key") })
+      .from(rulesTbl)
+      .where(and(
+        eq(rulesTbl.accountId, accountId),
+        eq(rulesTbl.enabled, true),
+        eq(rulesTbl.destination, OHBOX),
+        isNull(rulesTbl.subjectContains),
+        isNull(rulesTbl.bodyContains),
+        inArray(ruleMatchKeySql(rulesTbl.match), keys.slice(at, at + IDS_PER_STATEMENT)),
+        or(
+          isNotNull(rulesTbl.personDecidedAt),
+          and(inArray(rulesTbl.provenance, ["manual", "migrated"]), isNull(rulesTbl.admittedThreadId)),
+        ),
+      ));
+    for (const r of rows) {
+      if (r.kind === "sender") senders.add(r.key);
+      else if (r.kind === "domain") domainSet.add(r.key);
+    }
+  }
+  return (address) => senders.has(address) || domainSet.has(address.slice(address.lastIndexOf("@") + 1));
+}
+
+/**
+ * DOES THIS CONVERSATION STILL ACCEPT SOMEBODY LET IN THROUGH IT — read whole, as admission read it: the
+ * letter the admission cited is still accepted (any accepted letter of somebody else's where no citation
+ * is on record), and an accepted letter somebody else wrote still names them. However many newer letters
+ * the conversation holds; past its bound it accepts nobody.
+ */
+export async function conversationStillAccepts(
+  db: Tx, accountId: string, threadId: string, author: string, citedMessageId?: string | null,
+): Promise<boolean> {
+  const address = author.trim().toLowerCase();
+  const all = await acceptedLettersOf(db, accountId, threadId);
+  if (all === null) return false;
+  const accepted = all.filter((l) => l.via !== null && l.from !== address);
+  const cited = citedMessageId ? accepted.some((l) => l.id === citedMessageId) : accepted.length > 0;
+  return cited && accepted.some((l) => l.named.has(address));
+}
+
+/** {@link acceptedConversations} for one letter. */
+export async function acceptedConversationOf(
+  db: Tx, accountId: string, question: ThreadReplyQuestion,
+): Promise<ThreadAdmissionEvidence | null> {
+  return (await acceptedConversations(db, accountId, [question])).get(0) ?? null;
+}
+
+/**
+ * A STORED HELD LETTER AS THE GATE'S THREAD ARM WOULD JUDGE IT ARRIVING NOW: held at the gate, live,
+ * authenticated by its provider's aligned pass, no identity claim, no hold for want of confirmation, no
+ * delivery report, no list, bulk or automatic mail, and naming a message id. Read by every pass that
+ * must agree with the gate about held mail.
+ */
+export interface HeldReply {
+  id: string;
+  author: string;
+  threadId: string | null;
+  question: ThreadReplyQuestion;
+}
+
+/** The held replies among the rows `where` selects (the caller bounds them), as {@link HeldReply}. */
+export async function heldRepliesWhere(db: Tx, accountId: string, where: SQL, limit: number): Promise<HeldReply[]> {
+  const rows = await db.select({
+    id: messages.id, from: messages.fromAddress, fromName: messages.fromName, subject: messages.subject,
+    header: messages.messageIdHeader, threadId: messages.threadId, headers: messageBodies.headers,
+  }).from(messages)
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .innerJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+    .where(and(
+      eq(messages.accountId, accountId),
+      eq(folderState.desiredFolder, "ohmail/Screener"),
+      isNull(messages.deletedAt),
+      eq(messages.authVerdict, "pass"),
+      notAClaimSql(messages),
+      sql`not ${hasScreenerReason(BILLING_ADVISORY_REASON)}`,
+      where,
+    ))
+    .orderBy(desc(messages.createdAt))
+    .limit(limit);
+  const out: HeldReply[] = [];
+  for (const r of rows) {
+    const headers = headerMapOf(r.headers);
+    const author = r.from.trim().toLowerCase();
+    if (!author.includes("@")) continue;
+    if (billingFilingPolicy({ fromAddress: author, fromName: r.fromName, subject: r.subject })) continue;
+    if (isDeliveryReportShape(r.from, (headers["content-type"] ?? []).join(" "))) continue;
+    if (isListOrBulkMail(headers) || autoReplySuppression(headers, r.from) !== null) continue;
+    const references = boundedReferenceIds(r.header, parseMessageIds(headers["in-reply-to"]), parseMessageIds(headers["references"]));
+    if (references.length === 0) continue;
+    out.push({ id: r.id, author, threadId: r.threadId ?? null, question: { author, references, messageId: r.id } });
+  }
+  return out;
+}
+
+/**
+ * EACH HELD LETTER'S EVIDENCE, by its id: the letters among `ids` that reply into an accepted
+ * conversation as the gate would admit them, filed into that same conversation. The Screener's advice
+ * reads it per letter, never a sender's other mail.
+ */
+export async function heldLettersReplyingIntoAccepted(
+  db: Tx, accountId: string, ids: readonly string[],
+  /** The account's rules, as `RepoPort.listRules` reads them: a letter a person's rule claims is none. */
+  rules: readonly Rule[],
+): Promise<Map<string, ThreadAdmissionEvidence>> {
+  const out = new Map<string, ThreadAdmissionEvidence>();
+  const wanted = [...new Set(ids)];
+  for (let at = 0; at < wanted.length; at += THREAD_ADMISSION_THREADS) {
+    const part = wanted.slice(at, at + THREAD_ADMISSION_THREADS);
+    const held = await heldRepliesWhere(db, accountId, inArray(messages.id, part), part.length);
+    const found = await acceptedConversations(db, accountId, held.map((h) => h.question));
+    const claimed = await lettersRulesClaim(db, accountId, held.filter((_, i) => found.has(i)).map((h) => h.id), rules);
+    held.forEach((h, i) => {
+      const ev = found.get(i);
+      // Filed into the conversation the evidence is about, and claimed by no rule, or it is none.
+      if (ev && h.threadId === ev.threadId && !claimed.has(h.id)) out.set(h.id, ev);
+    });
+  }
+  return out;
+}
+
+/**
+ * THE STORED LETTERS A RULE CLAIMS, read as the gate's evaluator reads a letter at ingest — its own
+ * sender, recipients, subject, headers and text (`message_bodies.text`, the haystack a body term is
+ * matched in) — with its author known, so only a rule can place it. A sender rule under the author's
+ * key, paused or not, claims all of their letters: a pause is a decision. The thread arm's evidence and
+ * the retro's move read this one answer.
+ */
+export async function lettersRulesClaim(
+  db: Tx, accountId: string, ids: readonly string[], rules: readonly Rule[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (ids.length === 0 || rules.length === 0) return out;
+  const own = await readOwnAddresses(db, accountId);
+  for (let at = 0; at < ids.length; at += IDS_PER_STATEMENT) {
+    const rows = await db.select({
+      id: messages.id, from: messages.fromAddress, threadId: messages.threadId,
+      subject: messages.subject, to: messages.toAddresses,
+      cc: messages.ccAddresses, header: messages.messageIdHeader, headers: messageBodies.headers, text: messageBodies.text,
+    }).from(messages)
+      .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+      .where(and(eq(messages.accountId, accountId), inArray(messages.id, ids.slice(at, at + IDS_PER_STATEMENT))));
+    for (const r of rows) {
+      const author = r.from.trim().toLowerCase();
+      // A rule generated from this conversation still needs each held letter's own evidence.
+      const applicable = rules.filter((rule) => !rule.admittedThreadId || rule.admittedThreadId !== r.threadId
+        || ruleMatchKey(rule.match) !== author);
+      if (applicable.some((x) => x.kind === "sender" && ruleMatchKey(x.match) === author)) {
+        out.add(r.id);
+        continue;
+      }
+      const msg: NormalizedMessage = {
+        canonical: { messageIdHeader: r.header, bodyHash: "" }, subject: r.subject,
+        from: { name: null, address: author },
+        to: addressesOf(r.to).map((address) => ({ name: null, address })),
+        cc: addressesOf(r.cc).map((address) => ({ name: null, address })),
+        date: null, headers: headerMapOf(r.headers), textBody: r.text ?? "", htmlBody: null,
+        hasAttachments: false, attachments: [],
+      };
+      const decision = evaluateRules({
+        msg, rules: applicable, knownSenders: { addresses: new Set([author]), inferred: new Set(), lists: new Map() },
+        auth: "pass", ohboxPolicy: DEFAULT_OHBOX_POLICY, ownAddresses: own, identity: null,
+      });
+      if (decision.source === "rule") out.add(r.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Does this sender have any held letter the conversation would admit? The sender and thread indexes
+ * narrow the candidates before reading their evidence. A page bounds the work per query, and an
+ * empty result or the first qualifying letter ends the walk.
+ */
+export async function hasHeldReplyIntoAccepted(
+  db: Tx, accountId: string, sender: string, readRules: () => Promise<readonly Rule[]>,
+): Promise<boolean> {
+  const d = dialect(db);
+  const pageSize = THREAD_ADMISSION_THREADS;
+  let rules: readonly Rule[] | undefined;
+  let after: string | undefined;
+  for (;;) {
+    const rows: { id: string }[] = await db.select({ id: messages.id }).from(messages)
+      .innerJoin(folderState, eq(folderState.messageId, messages.id))
+      .innerJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+      .where(and(
+        eq(messages.accountId, accountId),
+        sql`lower(${messages.fromAddress}) = ${sender}`,
+        eq(folderState.desiredFolder, "ohmail/Screener"),
+        isNull(messages.deletedAt),
+        eq(messages.authVerdict, "pass"),
+        notAClaimSql(messages),
+        after === undefined ? undefined : gt(messages.id, after),
+        or(
+          sql`${d.jsonGet(messageBodies.headers, "in-reply-to")} is not null`,
+          sql`${d.jsonGet(messageBodies.headers, "references")} is not null`,
+        ),
+        sql`exists (
+          select 1 from ${messages} cited
+           where cited.account_id = ${messages.accountId} and cited.thread_id = ${messages.threadId}
+             and cited.message_id_header is not null and cited.deleted_at is null
+             and lower(trim(cited.from_address)) <> ${sender}
+           limit 1
+        )`,
+      ))
+      .orderBy(asc(messages.id))
+      .limit(pageSize);
+    if (rows.length === 0) return false;
+    rules ??= await readRules();
+    if ((await heldLettersReplyingIntoAccepted(db, accountId, rows.map((r) => r.id), rules)).size > 0) return true;
+    if (rows.length < pageSize) return false;
+    after = rows.at(-1)!.id;
+  }
+}
+
+/** A stored header map — JSON on the server, JSON text on the device store. */
+function headerMapOf(value: unknown): Record<string, string[]> {
+  let v = value;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return {}; }
+  }
+  return v !== null && typeof v === "object" ? v as Record<string, string[]> : {};
 }

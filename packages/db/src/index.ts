@@ -285,7 +285,8 @@ export {
   readPreferences, statePreference, adoptPreferences, type HeldPreferences, type StoredPreferences,
 } from "./preferences.js";
 export {
-  convergeRuleKey, writeRuleUnderKey, lockAccountRuleKeys, deleteRulesById, keptProvenance, endOwedWalk,
+  convergeRuleKey, writeRuleUnderKey, lockAccountRuleKeys, deleteRulesById, deleteUntouchedThreadAdmissionRule,
+  keptProvenance, endOwedWalk,
   isRefileRun, owesWholeWalk, pendingRefileFrom, refileOwed, isParkedFence, PARKED_FENCE_PREFIX,
   type ConvergedKey, type FoundRule, type KeyWriteResult, type RefileState, type RuleRowWrite,
 } from "./rule-key.js";
@@ -476,7 +477,8 @@ export {
   // The SENDER identity of a suggestion — the automatic path's entitlement, and the read that
   // shows a sender's advice whichever of their messages it was bought about. Same barrel and the
   // same closure rule: these name `messages` and `routing_decisions` and nothing else.
-  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender,
+  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender, pendingFilingSuggestionsForSender,
+  automaticThreadAdmissionRule, pendingAdviceAfterThreadAdmission,
   screenerSuggestionExhausted, screenerSuggestionRetryDue,
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,

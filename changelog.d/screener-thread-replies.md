@@ -1,0 +1,5 @@
+### Replies in a conversation you accepted reach your Ohbox
+
+When someone replies in a conversation you accepted into your Ohbox, their reply now arrives in that conversation, unread, instead of waiting in the Screener. They become an accepted sender with a rule of their own, so you can still screen out one person without changing the others, and taking back your acceptance holds the people who came in through it again. This happens only when their provider confirmed the reply and a letter you accepted in that conversation names them. Replies that are not confirmed, claim to be a company, are automatic, come from a mailing list or bulk mailing, or belong to a conversation with list mail in it still wait for you, and replies already waiting move on their own.
+
+The Screener no longer marks people answering one conversation as spam from strangers, and every suggestion now says why in a plain sentence. Several waiting people in one conversation are shown as one row: one decision files each of them, for that conversation's messages only, and you can split the row to decide one person alone.

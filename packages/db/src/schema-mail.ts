@@ -921,7 +921,16 @@ export const folderState = pgTable("folder_state", {
    * the row was pending.
    */
   accountId: uuid("account_id").notNull(),
+  /** Consent source for a placement made through a thread or its generated sender rule. */
+  admissionThreadId: uuid("admission_thread_id"),
+  admissionRuleId: uuid("admission_rule_id"),
 }, (t) => ({
+  ixOpenAdmissionThread: index("folder_state_open_admission_thread_idx")
+    .on(t.accountId, t.admissionThreadId, t.messageId)
+    .where(sql`${t.admissionThreadId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
+  ixOpenAdmissionRule: index("folder_state_open_admission_rule_idx")
+    .on(t.accountId, t.admissionRuleId, t.messageId)
+    .where(sql`${t.admissionRuleId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
   uqMessage: unique().on(t.messageId),
   // THE DRAIN'S WINDOW, INDEXED (UD-R4-02 / DB-R10-01). Its walk asks `desired_folder IN (…)` and
   // `updated_at >= since` and orders by `(updated_at, message_id)` — the cursor pair. With no
@@ -1073,6 +1082,14 @@ export const rules = pgTable("rules", {
   refileAt: timestamp("refile_at", { withTimezone: true }),
   // NULL leaves provenance to older Screener records.
   byOhmail: boolean("by_ohmail"),
+  /**
+   * THE CONVERSATION THIS SENDER WAS LET IN THROUGH (mail 0243): written only by the thread-admission
+   * pass (`@trafficflow/organizer#screenerThreadAdmissionPass`) for a sender who replied in a
+   * conversation the person had accepted into the Ohbox. NULL for every other rule, and cleared by
+   * nothing: a person's later press on the sender stamps `person_decided_at`, which ends the link (an
+   * undo of the conversation's acceptance leaves that sender as the person set them). LAST, as above.
+   */
+  admittedThreadId: uuid("admitted_thread_id"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("rules_id_account_uq").on(t.id, t.accountId),
   /**
@@ -1085,6 +1102,8 @@ export const rules = pgTable("rules", {
   // Mail 0144 — the same key over EVERY row, paused included: the one read of a graduation asks
   // whether a person decided under a sender's key (`routeIsLearned`), and a pause is a decision.
   ixAccountKey: index("rules_account_key_idx").on(t.accountId, ruleMatchKeySql(t.match)),
+  ixAdmittedThread: index("rules_account_admitted_thread_idx").on(t.accountId, t.admittedThreadId)
+    .where(sql`${t.admittedThreadId} is not null`),
 }));
 
 export const contacts = pgTable("contacts", {
@@ -1129,7 +1148,12 @@ export const auditLog = pgTable("audit_log", {
   payload: jsonb("payload"),
   inverse: jsonb("inverse"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => ({
+  ixAdmissionThread: index("audit_log_account_action_thread_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'threadId')`),
+  ixAdmissionLetter: index("audit_log_account_action_letter_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'messageId')`),
+}));
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Delta change-log. The single mechanism every client-visible

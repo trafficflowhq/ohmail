@@ -16,6 +16,7 @@ import { nextAfterDecision } from "./next-sender.js";
 import type { ConfirmedBulkDecision, ConfirmedSenders, ScreenerState } from "./screener-state.js";
 import { acceptDestOf } from "./filter.js";
 import type { ScreenerAsk, ScreenerShown } from "./view.js";
+import { decideOne } from "./view-conversation.js";
 
 export { refused };
 
@@ -268,7 +269,7 @@ export function useDecide(input: DecideInput) {
     // The derived card's existing branch applies no retro pass and still moves the Inbox mail it shows.
     // An explicit false would select the separate sheet branch and leave those messages behind.
     const retro = applyRetro === false && sender.derived === true ? undefined : applyRetro;
-    state.decide(sender, dest, { read, scope, applyRetro: retro, unsubscribeIds });
+    decideOne(state, sender, dest, { read, scope, applyRetro: retro, unsubscribeIds });
     if (refused(state.role) || stay) return;
     input.left(next);
     if (next !== null) setDecisionMotion((n) => n + 1);
@@ -285,7 +286,7 @@ export function useDecide(input: DecideInput) {
       leave(sender, dest, read, scope, stay, applyRetro);
       return;
     }
-    const claim = state.unsubClaimOf(sender, scope);
+    const claim = sender.conversation ? "none" : state.unsubClaimOf(sender, scope); // a conversation sends none
     if (claim === "none") {
       leave(sender, dest, read, scope, stay, applyRetro);
       return;

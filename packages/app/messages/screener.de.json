@@ -258,13 +258,24 @@
     "aiSuggests": "KI schlägt vor",
     "aiActRefused": "ohmail wollte diesen Absender für dich ablegen und konnte es nicht. {accept} legt ihn jetzt ab.",
     "aiHoldChip": "Braucht dich",
+    "conversationPeople": "{count} Personen warten in diesem Gespräch.",
+    "conversationLine": "{names} warten in einem Gespräch. Eine Entscheidung hier gilt für jede dieser Personen, nur für die Nachrichten dieses Gesprächs.",
+    "conversationSplit": "Entscheide für jede Person einzeln.",
     "aiNoAnswerChip": "Keine Antwort",
     "aiReasonChip": {
       "impersonation": "Dieser Absender ist nicht {brand}.",
       "campaign": "Dieselbe Nachricht kam von {count} unabhängigen Absendern.",
       "auth_fail": "Die Authentifizierung des Absenders ist fehlgeschlagen.",
       "brand_mismatch": "Der Name passt nicht zur Absenderdomain.",
-      "correspondent": "Du hast zuerst geschrieben."
+      "correspondent": "Du hast zuerst geschrieben.",
+      "conversation": "Diese Person hat in einem Gespräch geantwortet."
+    },
+    "aiReasonLine": {
+      "campaign": "Derselbe Betreff kam von {count} Absendern, die du nicht kennst. Das sieht nach einem Massenversand aus.",
+      "auth_fail": "Der Anbieter des Absenders konnte nicht bestätigen, dass diese Nachricht von ihm kommt.",
+      "brand_mismatch": "Der Name, mit dem diese Nachricht beginnt, passt nicht zur Adresse, von der sie kommt.",
+      "correspondent": "Du hast diesem Absender geschrieben, oder er hat auf eine Nachricht von dir geantwortet.",
+      "conversation": "Diese Person hat in einem Gespräch geantwortet, das du in deine Ohbox aufgenommen hast."
     },
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 Nachricht — gezeigt} other {# Nachrichten — alle gezeigt}} · erster Kontakt {time}",
@@ -525,6 +536,7 @@
     "placeScreener": "den Screener",
     "placeHistory": "Historie",
     "nowIn": "Jetzt in {place}",
+    "admittedThroughConversation": "Diese Person wurde zugelassen, weil sie in einem Gespräch geantwortet hat, das du in deine Ohbox aufgenommen hast.",
     "nowInWithCount": "{count, plural, one {1 Nachricht} other {# Nachrichten}} — jetzt in {place}",
     "nowSpread": "Jetzt an {count} Orten",
     "footRule": "Wartet im Screener, deshalb wird das eine Regel: Künftige Mails von {sender} landen auch dort. Mails dieses Absenders, die schon anderswo einsortiert sind, bleiben, wo sie sind.",

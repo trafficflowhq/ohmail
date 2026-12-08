@@ -524,10 +524,9 @@ export async function ruleRetroPass(
             knownSenders: known,
             ownAddresses: ownSet,
             authorizedQuarantineRuleId: automatic ? rule.id : undefined,
-            // The fact from the row's column, or computed when it was never checked — never the
-            // rebuilt message, whose name is null (`rule-pass.ts`). A held claim stays held.
+            // Reuse the stored identity check. Only unchecked rows need the claim computed again.
             identity: identityOfRow(c),
-            auth: authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId)),
+            auth: authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId, tx)),
             // LENIENT here, and deliberately: this pass acts ONLY on `source === "rule"` (below),
             // so the `people_only` demotion — which answers `source: "policy"` — could never change
             // an outcome it does not read. The automated-mail axis is the ohbox-tidy pass's job,

@@ -911,5 +911,18 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"outbound_sends\" ADD COLUMN \"sent_bcc\" text;"
     ]
+  },
+  {
+    "name": "0243_rule_admitted_thread.sql",
+    "statements": [
+      "ALTER TABLE \"rules\" ADD COLUMN \"admitted_thread_id\" text;",
+      "CREATE INDEX IF NOT EXISTS \"audit_log_account_action_thread_idx\" ON \"audit_log\" (\"account_id\", \"action\", (\"payload\" ->> 'threadId'));",
+      "CREATE INDEX IF NOT EXISTS \"rules_account_admitted_thread_idx\" ON \"rules\" (\"account_id\", \"admitted_thread_id\") WHERE \"admitted_thread_id\" IS NOT NULL;",
+      "ALTER TABLE \"folder_state\" ADD COLUMN \"admission_thread_id\" text;",
+      "ALTER TABLE \"folder_state\" ADD COLUMN \"admission_rule_id\" text;",
+      "CREATE INDEX IF NOT EXISTS \"folder_state_open_admission_thread_idx\" ON \"folder_state\" (\"account_id\", \"admission_thread_id\", \"message_id\") WHERE \"admission_thread_id\" IS NOT NULL AND \"desired_folder\" = 'INBOX' AND \"last_set_by\" = 'us' AND \"decided_at\" IS NULL;",
+      "CREATE INDEX IF NOT EXISTS \"folder_state_open_admission_rule_idx\" ON \"folder_state\" (\"account_id\", \"admission_rule_id\", \"message_id\") WHERE \"admission_rule_id\" IS NOT NULL AND \"desired_folder\" = 'INBOX' AND \"last_set_by\" = 'us' AND \"decided_at\" IS NULL;",
+      "CREATE INDEX IF NOT EXISTS \"audit_log_account_action_letter_idx\" ON \"audit_log\" (\"account_id\", \"action\", (\"payload\" ->> 'messageId'));"
+    ]
   }
 ] as const;
