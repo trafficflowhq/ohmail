@@ -68,6 +68,7 @@ async function mount(
   extra: Change[] = [],
   advised = true,
   claimsOnly: readonly string[] = [],
+  adviceFor: (address: string) => Record<string, unknown> | undefined = () => undefined,
 ): Promise<void> {
   installConfirmEnv();
   mounted = true;
@@ -102,12 +103,12 @@ async function mount(
         id: item.id, messageId: item.id, mailboxId: item.mailboxId, sender: item.from,
         subject: item.subject, snippet: item.snippet, receivedAt: item.date, updatedAt: ISO,
         ...(item.senderCheck && { checked: { ...item.senderCheck, claimsOnly: claimsOnly.includes(item.from.address) } }),
-        aiSuggestion: !advised ? null : item.from.address === FORGED ? {
+        aiSuggestion: !advised ? null : adviceFor(item.from.address) ?? (item.from.address === FORGED ? {
           decision: "no", destination: "ohmail/Quarantine", confidence: 0.95,
           rationale: "", reasonCode: "impersonation", reasonBrand: "Metanet",
         } : {
           decision: "yes", destination: "INBOX", confidence: 0.92, rationale: "a real person writing",
-        },
+        }),
       }));
       return Response.json({ items, nextCursor: null, total: items.length, suggestable: { senders: [], maxPerRequest: 50 } },
         { headers: { "X-Ohmail-Account": ACCOUNT } });
@@ -181,6 +182,39 @@ describe("the reason on the row", () => {
   });
 });
 
+/* A CHECK'S CHIP NEVER STANDS ALONE (owner, 7 Dec 2026): the header keeps the chip and says why in a
+   plain line beside it — the model's own reason where it gave one, else the check's whole sentence. */
+describe("the plain line beside a check's chip", () => {
+  const CROWD = "diana@achermann.example";
+  const crowd = (rationale: string) => (address: string) => address === CROWD ? {
+    decision: "no", destination: "ohmail/Quarantine", confidence: 0.9, rationale,
+    reasonCode: "campaign", reasonCount: 2,
+  } : undefined;
+
+  it("keeps the chip and the model's own reason", async () => {
+    await mount("en", [held("c0", CROWD, 9)], [], true, [], crowd("looks like a mass mailing"));
+    await open(CROWD);
+    expect(reading().getByText("The same message came from 2 unrelated senders.", { exact: true })).toBeTruthy();
+    expect(reading().getByText("looks like a mass mailing", { exact: true })).toBeTruthy();
+  });
+
+  it("says the check's whole sentence where the model gave no reason, in German too", async () => {
+    await mount("de", [held("c1", CROWD, 9)], [], true, [], crowd(""));
+    await open(CROWD);
+    expect(reading().getByText("Dieselbe Nachricht kam von 2 unabhängigen Absendern.", { exact: true })).toBeTruthy();
+    expect(reading().getByText(de.screener.aiReasonLine.campaign.replace("{count}", "2"), { exact: true })).toBeTruthy();
+  });
+
+  it("names a reply in a conversation the person accepted", async () => {
+    await mount("en", [held("c2", CROWD, 9)], [], true, [], (address) => address === CROWD ? {
+      decision: "yes", destination: "INBOX", confidence: 0.9, rationale: "", reasonCode: "conversation",
+    } : undefined);
+    await open(CROWD);
+    expect(reading().getByText("This person replied in your conversation.", { exact: true })).toBeTruthy();
+    expect(reading().getByText("This person replied in a conversation you accepted into your Ohbox.", { exact: true })).toBeTruthy();
+  });
+});
+
 describe("the closed set and its words", () => {
   it("every code has a sentence and a chip in both catalogues, and nothing else does", async () => {
     for (const [name, cat] of [["en", en], ["de", de]] as const) {
@@ -189,6 +223,8 @@ describe("the closed set and its words", () => {
       expect(Object.keys(ns.aiReasonChip ?? {}).sort(), name).toEqual([...REASON_CODES].sort());
       expect(cat.screener.senderCheck.chip, name).toMatch(/^[A-ZÄÖÜ].+\.$/u);
       for (const chip of Object.values(ns.aiReasonChip)) expect(chip, name).toMatch(/^[A-ZÄÖÜ].+\.$/u);
+      // Every code but the identity fact, which has its own sentence, has a plain line too.
+      expect(Object.keys(ns.aiReasonLine ?? {}).sort(), name).toEqual(REASON_CODES.filter((c) => c !== "impersonation").sort());
     }
   });
 
@@ -385,6 +421,9 @@ describe("the new keys are du-form German, and only du-form", () => {
     ["screener", "senderCheck", "impersonation"], ["screener", "senderCheck", "impersonationShared"],
     ["screener", "senderCheck", "chip"], ["screening", "scopeShared"], ["rules", "sharedProviderInert"],
     ["screener", "place", "notConfirmed"], ["screener", "senderCheck", "unverified"],
+    ["screener", "aiReasonChip", "conversation"], ["screener", "aiReasonLine", "campaign"],
+    ["screener", "aiReasonLine", "auth_fail"], ["screener", "aiReasonLine", "brand_mismatch"],
+    ["screener", "aiReasonLine", "correspondent"], ["screener", "aiReasonLine", "conversation"],
   ] as const;
   const SIE = /\b(Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres)\b/;
   const at = (cat: unknown, path: readonly string[]): string =>

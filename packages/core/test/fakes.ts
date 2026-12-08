@@ -502,7 +502,7 @@ export class FakeRepo implements RepoPort {
       // The adapter's rule: a person's write upgrades an inferred row, nothing downgrades one.
       if (this.senders.has(key)) { if (source === "person") this.inferredSenders.delete(key); continue; }
       this.senders.add(key);
-      if (source === "inferred") this.inferredSenders.add(key);
+      if (source !== "person") this.inferredSenders.add(key);
       added += 1;
     }
     return added;

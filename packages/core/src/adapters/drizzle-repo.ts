@@ -1,8 +1,8 @@
 import type { EmailAddress } from "@ohmail/wire";
 import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
-import { and, asc, desc, eq, exists, getTableColumns, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -28,10 +28,10 @@ import {
   type JunkHuskIdentity, type JunkUnhuskOutcome, type StorageCapRefill,
 } from "../husk-restore.js";
 import type { BlankMessageRow } from "../blank-repair.js";
-import type { NewPlan, StorageCap } from "../pipeline.js";
+import type { NewPlan, RuleAdmission, StorageCap } from "../pipeline.js";
 import { listBlankMessageRows } from "./blank-rows.js";
 import { foldMessageIdDomain } from "../identity.js";
-import { MAX_THREAD_PARTICIPANTS } from "../threading.js";
+import { MAX_THREAD_PARTICIPANTS, THREAD_ADMITTED_AUDIT } from "../threading.js";
 import { MAX_STORED_ADDRESS_CHARS, storedAddress, storedMessageId, storedSubject } from "../stored-values.js";
 import { ADDRESS_SHAPE } from "../list-address.js";
 // THE ONE DOOR for a UIDVALIDITY comparison — `epoch.ts`. A bare `===` between two generations
@@ -56,10 +56,22 @@ import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapte
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
 import { correspondentsAmong, inSentFolderSql, ownSentCopies, type CorrespondentEvidence } from "../correspondent.js";
+import {
+  acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
+  type ThreadAdmissionEvidence, type ThreadReplyQuestion,
+} from "../correspondent.js";
+import { ruleMatchKey } from "../rule-order.js";
 // The one correspondent predicate, on the leaf the worker passes and the services already import.
 export {
   correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
   CORRESPONDENT_SCAN_ROWS, type CorrespondentEvidence,
+} from "../correspondent.js";
+// The thread arm's one predicate, on the same leaf: the gate, the thread-admission pass, the Screener.
+export {
+  acceptedConversations, acceptedConversationOf, conversationStillAccepts, heldLettersReplyingIntoAccepted, heldRepliesWhere,
+  lettersRulesClaim,
+  hasHeldReplyIntoAccepted, THREAD_ADMISSION_LETTERS, type HeldReply, type ThreadAdmissionEvidence,
+  type ThreadReplyQuestion,
 } from "../correspondent.js";
 // The identity fact's one write for unchecked rows, on the same leaf: the worker's passes and a press.
 export { checkUncheckedById, writeSenderChecks, type UncheckedRow } from "../sender-check-write.js";
@@ -444,6 +456,9 @@ export interface InvitationBackfillSettled {
 
 /** Worker-facing repo: everything the pipeline needs (RepoPort + RoutingPort) plus enumeration for sync/reconcile. */
 export interface WorkerRepo extends RepoPort, RoutingPort {
+  /** Run a post-commit placement recheck on the repository's database handle. */
+  undoThreadAdmissions?(accountId: string, messageId: string, rule?: RuleAdmission): Promise<number>;
+
   /**
    * Store a run of NEW letters in the caller's transaction, as `commitChange` would one by one
    * (`apps/worker/src/ingest-run.ts`). Only the hosted worker's repositories carry it; absent,
@@ -1345,6 +1360,9 @@ export function folderStateRowOf(messageId: string, s: FolderStateRow): PgInsert
   return {
     messageId, accountId: accountOfMessage(messageId), desiredFolder: s.desiredFolder, observedFolder: s.observedFolder,
     lastSetBy: s.lastSetBy, reconcileStatus: reconcileStatusFor(s), conflict: false,
+    ...(s.admissionThreadId === undefined ? {} : {
+      admissionThreadId: s.admissionThreadId, admissionRuleId: s.admissionRuleId ?? null,
+    }),
     ...(s.decidedAt !== undefined ? { decidedAt: s.decidedAt } : {}),
   };
 }
@@ -2542,6 +2560,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         desiredFolder: s.desiredFolder, observedFolder: s.observedFolder, lastSetBy: s.lastSetBy,
         reconcileStatus, conflict: false, updatedAt: new Date(),
         attempts: 0, nextAttemptAt: null, ...decided,
+        ...(s.admissionThreadId === undefined ? {} : {
+          admissionThreadId: s.admissionThreadId, admissionRuleId: s.admissionRuleId ?? null,
+        }),
       },
     });
   }
@@ -2818,6 +2839,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         priority: r.priority,
         provenance: r.provenance as Rule["provenance"], enabled: r.enabled,
         ...(r.personDecidedAt != null ? { personDecided: true } : {}),
+        ...(r.kind === "sender" && r.admittedThreadId && r.enabled && destination === "INBOX"
+          && r.provenance === "promoted" && r.personDecidedAt === null && sameRuleTimestamp(r.createdAt, r.updatedAt)
+          ? { admittedThreadId: r.admittedThreadId } : {}),
         ...(byOhmail.has(r.id) ? { byOhmail: true } : {}),
         // The second term (mail 0050). Carried VERBATIM — the folding and the empty/whitespace
         // reading are `rules.ts#subjectTermOf`'s job and belong in one place, next to the matcher
@@ -2852,10 +2876,10 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       const address = r.address.toLowerCase();
       addresses.add(address);
       // Only the written word counts: NULL (a row older than the column) reads as a person's.
-      if (r.source === "inferred") inferred.add(address);
+      if (r.source === "inferred" || r.source === "thread_admission") inferred.add(address);
     }
     // Two rows folding to one address: a person's row wins, so `inferred` never outvotes it.
-    for (const r of rows) if (r.source !== "inferred") inferred.delete(r.address.toLowerCase());
+    for (const r of rows) if (r.source === "person" || r.source === null) inferred.delete(r.address.toLowerCase());
     const lists = new Map<string, Set<string>>();
     for (const r of all) if (r.kind === "list") lists.set(r.address, new Set(listBrandsOf(r.brands)));
     return { addresses, inferred, lists };
@@ -2880,6 +2904,15 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       accountId, senders: [key], references: new Map([[key, references]]), arms: "reply",
     });
     return found.get(key) ?? null;
+  }
+
+  async acceptedConversation(accountId: string, question: ThreadReplyQuestion): Promise<ThreadAdmissionEvidence | null> {
+    return acceptedConversationOf(this.db as unknown as Tx, accountId, question);
+  }
+
+  async undoThreadAdmissions(accountId: string, messageId: string, rule?: RuleAdmission): Promise<number> {
+    if (rule) return recheckRuleAdmissions(this.db, accountId, rule, new Date(), messageId);
+    return undoWithdrawnThreadAdmissions(this.db, accountId, { messageId });
   }
 
   /**
@@ -4606,4 +4639,612 @@ export async function readScreeningHeaderFacts(
       ),
     ]),
   );
+}
+
+/** What the intent write needs off a row: which message, and where it sits right now. */
+export interface PlacementRow { messageId: string; observedFolder: string }
+
+/**
+ * Write the INTENT and nothing else: the new desired folder, observed untouched. `reconcile_status`
+ * is DERIVED (desired ≠ observed ⇒ `pending`), so a row can never claim a convergence it does not
+ * have, and `pending` is what makes the worker's reconciler perform the physical move. An UPSERT,
+ * never a delete — the placement is durable and the user can drag it back.
+ */
+export async function writePlacementIntent(
+  t: Tx, row: PlacementRow, destination: string, now: Date, admissionThreadId?: string,
+): Promise<void> {
+  const admission = admissionThreadId === undefined ? {} : { admissionThreadId, admissionRuleId: null };
+  const reconcileStatus = destination === row.observedFolder ? "reconciled" : "pending";
+  await t.insert(folderState).values({
+    messageId: row.messageId, accountId: accountOfMessage(row.messageId), desiredFolder: destination, observedFolder: row.observedFolder,
+    lastSetBy: "us", reconcileStatus, conflict: false, ...admission,
+  }).onConflictDoUpdate({
+    target: folderState.messageId,
+    set: {
+      desiredFolder: destination, observedFolder: row.observedFolder, lastSetBy: "us",
+      reconcileStatus, conflict: false, updatedAt: now, ...admission,
+    },
+  });
+}
+
+const OHBOX = "INBOX";
+const UNDONE_AUDIT = "screener.thread_admission_undone";
+
+/** One sender's admissions on record since their last undo. */
+export interface Admitted {
+  address: string;
+  threadId: string;
+  /** The accepted letter the first admission cited; null where none is on record. */
+  citedMessageId: string | null;
+  messageIds: string[];
+  contactCreated: boolean;
+}
+
+/** The rule key as it stood before consent was withdrawn. */
+export interface ThreadAdmissionRuleScope {
+  kind: string;
+  match: string;
+  admittedThreadId?: string | null;
+}
+
+// Keep the literal JSON key aligned with the audit index on both stores.
+const AUDIT_THREAD_KEY = sql<string>`(${auditLog.payload} ->> 'threadId')`;
+const AUDIT_MESSAGE_KEY = sql<string>`(${auditLog.payload} ->> 'messageId')`;
+// Keep these literals aligned with the partial placement indexes on both stores.
+const OPEN_ADMISSION_PLACEMENT = sql`${folderState.desiredFolder} = 'INBOX'
+  and ${folderState.lastSetBy} = 'us' and ${folderState.decidedAt} is null`;
+
+/** The threads an accepting sender or domain rule could have supported. */
+async function threadsAffectedByRule(
+  db: Tx, accountId: string, rule: ThreadAdmissionRuleScope, after: string | undefined, limit: number,
+): Promise<string[]> {
+  const d = dialect(db);
+  const match = ruleMatchKey(rule.match);
+  const sender = rule.kind === "sender" ? sql`lower(${messages.fromAddress})`
+    : rule.kind === "domain" ? d.domainOf(messages.fromAddress) : undefined;
+  if (sender === undefined) return [];
+  const thread = AUDIT_THREAD_KEY;
+  const admitted = db.select({ id: auditLog.id }).from(auditLog).where(and(
+    eq(auditLog.accountId, accountId),
+    eq(auditLog.action, auditAction(THREAD_ADMITTED_AUDIT)),
+    eq(thread, d.castText(messages.threadId)),
+  ));
+  const automatic = db.select({ id: rulesTbl.id }).from(rulesTbl).where(and(
+    eq(rulesTbl.accountId, accountId), eq(rulesTbl.admittedThreadId, messages.threadId),
+  ));
+  const rows = await db.selectDistinct({ threadId: messages.threadId }).from(messages).where(and(
+    eq(messages.accountId, accountId),
+    eq(sender, match),
+    eq(messages.authVerdict, "pass"),
+    isNull(messages.deletedAt),
+    isNotNull(messages.threadId),
+    after === undefined ? undefined : gt(messages.threadId, after),
+    or(exists(admitted), exists(automatic)),
+  )).orderBy(asc(messages.threadId)).limit(limit);
+  return rows.map((r) => r.threadId!);
+}
+
+/** The periodic pass also finds admissions made before a worker stopped, and retained rules. */
+async function threadsWithAdmissions(
+  db: Tx, accountId: string, after: string | undefined, limit: number,
+): Promise<string[]> {
+  const thread = folderState.admissionThreadId;
+  const placements = await db.selectDistinct({ threadId: thread }).from(folderState).where(and(
+    eq(folderState.accountId, accountId), OPEN_ADMISSION_PLACEMENT, isNotNull(thread),
+    after === undefined ? undefined : gt(thread, after),
+  )).orderBy(asc(thread)).limit(limit);
+  const ruled = await db.selectDistinct({ threadId: rulesTbl.admittedThreadId }).from(rulesTbl).where(and(
+    eq(rulesTbl.accountId, accountId),
+    isNotNull(rulesTbl.admittedThreadId),
+    isNull(rulesTbl.personDecidedAt),
+    after === undefined ? undefined : gt(rulesTbl.admittedThreadId, after),
+  )).orderBy(asc(rulesTbl.admittedThreadId)).limit(limit);
+  return [...new Set([...placements, ...ruled].map((r) => r.threadId!))].sort().slice(0, limit);
+}
+
+/** Recheck committed admissions after an admission or a withdrawal has committed. */
+export async function undoWithdrawnThreadAdmissions(
+  db: Tx,
+  accountId: string,
+  opts: {
+    messageId?: string;
+    threadId?: string;
+    rule?: ThreadAdmissionRuleScope;
+    now?: Date;
+    page?: number;
+    apply?: typeof undoThreadAdmission;
+  } = {},
+): Promise<number> {
+  let { threadId } = opts;
+  if (opts.messageId !== undefined) {
+    const [letter] = await db
+      .select({ threadId: messages.threadId })
+      .from(messages)
+      .where(and(eq(messages.accountId, accountId), eq(messages.id, opts.messageId)))
+      .limit(1);
+    if (!letter?.threadId) return 0;
+    threadId = letter.threadId;
+  }
+
+  const now = opts.now ?? new Date();
+  const apply = opts.apply ?? undoThreadAdmission;
+  if (threadId !== undefined) return undoAdmissionsInThread(db, accountId, threadId, now, apply);
+
+  const rule = opts.rule;
+  const page = opts.page ?? THREAD_ADMISSION_LETTERS;
+  if (page <= 0) return 0;
+  if (rule === undefined) return undoAdmissionPage(db, accountId, now, apply, page);
+
+  const original = rule.admittedThreadId;
+  let undone = original ? await undoAdmissionsInThread(db, accountId, original, now, apply) : 0;
+  let after: string | undefined;
+  for (;;) {
+    const threads = await threadsAffectedByRule(db, accountId, rule, after, page);
+    for (const id of threads) {
+      if (id !== original) undone += await undoAdmissionsInThread(db, accountId, id, now, apply);
+    }
+    if (threads.length < page) return undone;
+    after = threads.at(-1);
+  }
+}
+
+async function undoAdmissionPage(
+  db: Tx, accountId: string, now: Date, apply: typeof undoThreadAdmission, page: number,
+): Promise<number> {
+  const pass = accountPass("screener_correspondent_retro", accountId);
+  const { cursor } = await readPassProgress(db, pass);
+  const threads = await threadsWithAdmissions(db, accountId, cursor ?? undefined, page);
+  let undone = 0;
+  for (const id of threads) undone += await undoAdmissionsInThread(db, accountId, id, now, apply);
+  const next = threads.length === page ? threads.at(-1)! : null;
+  if (next !== cursor) {
+    await fencedAccountWrite(db, { accountId }, (tx) => writePassProgress(tx, pass, { cursor: next }, {
+      now, when: cursor === null ? isNull(passProgress.cursor) : eq(passProgress.cursor, cursor),
+    }));
+  }
+  return undone;
+}
+
+async function undoAdmissionsInThread(
+  db: Tx, accountId: string, threadId: string, now: Date, apply: typeof undoThreadAdmission,
+): Promise<number> {
+  const admitted = await admissionsOnRecord(db, accountId, threadId);
+  let undone = 0;
+  for (const candidate of await undoCandidates(db, accountId, admitted, threadId)) {
+    if (await apply(db, accountId, candidate, now)) undone++;
+  }
+  // Also recover arrivals whose rule was removed before an earlier sweep could see them.
+  const late = await db.selectDistinct({ ruleId: folderState.admissionRuleId }).from(folderState).where(and(
+    eq(folderState.accountId, accountId), eq(folderState.admissionThreadId, threadId),
+    OPEN_ADMISSION_PLACEMENT, isNotNull(folderState.admissionRuleId),
+  ));
+  for (const { ruleId } of late) {
+    if (await recheckRuleAdmissions(db, accountId, { threadId, ruleId: ruleId! }, now)) undone++;
+  }
+  return undone;
+}
+
+function threadAdmissionPayload(value: unknown): Record<string, unknown> | null {
+  let v = value;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  return v !== null && typeof v === "object" ? (v as Record<string, unknown>) : null;
+}
+
+async function admissionsOnRecord(db: Tx, accountId: string, threadId: string): Promise<Map<string, Admitted>> {
+  const rows = await db.select({ action: auditLog.action, payload: auditLog.payload }).from(auditLog).where(and(
+    eq(auditLog.accountId, accountId),
+    inArray(auditLog.action, [auditAction(THREAD_ADMITTED_AUDIT), auditAction(UNDONE_AUDIT)]),
+    eq(AUDIT_THREAD_KEY, threadId),
+  )).orderBy(desc(auditLog.createdAt), desc(auditLog.id));
+  return openAdmissions(db, accountId, rows);
+}
+
+/** Read a page of provisional placements and advance by placement, even if none is promotable. */
+export async function admissionPromotionPage(
+  db: Tx, accountId: string, limit: number, cursor: string | null,
+): Promise<{ admitted: Map<string, Admitted>; next: string | null }> {
+  const [afterThread, afterMessage] = cursor?.split(":") ?? [];
+  const thread = folderState.admissionThreadId;
+  const message = folderState.messageId;
+  const ruled = db.select({ id: rulesTbl.id }).from(rulesTbl).where(and(
+    eq(rulesTbl.accountId, accountId), eq(rulesTbl.kind, "sender"),
+    eq(ruleMatchKeySql(rulesTbl.match), sql`lower(${messages.fromAddress})`),
+  ));
+  const placements = await db.select({ threadId: thread, id: message }).from(folderState)
+    .innerJoin(messages, eq(messages.id, folderState.messageId)).where(and(
+    eq(folderState.accountId, accountId), OPEN_ADMISSION_PLACEMENT,
+    isNotNull(thread), isNull(folderState.admissionRuleId),
+    afterThread && afterMessage ? sql`(${thread}, ${message}) > (${afterThread}, ${afterMessage})` : undefined,
+    isNull(messages.deletedAt), notExists(ruled),
+  )).orderBy(asc(thread), asc(message)).limit(limit);
+  const last = placements.at(-1);
+  if (last === undefined) return { admitted: new Map(), next: null };
+  const rows = await db.select({ action: auditLog.action, payload: auditLog.payload }).from(auditLog).where(and(
+    eq(auditLog.accountId, accountId), eq(auditLog.action, auditAction(THREAD_ADMITTED_AUDIT)),
+    inArray(AUDIT_MESSAGE_KEY, placements.map((p) => p.id)),
+  )).orderBy(desc(auditLog.createdAt), desc(auditLog.id));
+  return {
+    admitted: await openAdmissions(db, accountId, rows),
+    next: placements.length === limit ? `${last.threadId}:${last.id}` : null,
+  };
+}
+
+/** Resolve the sender of each recorded admission and discard those already undone. */
+async function openAdmissions(
+  db: Tx, accountId: string, rows: ReadonlyArray<{ action: string; payload: unknown }>,
+): Promise<Map<string, Admitted>> {
+  const closed = new Set<string>();
+  const records: Array<{
+    messageId: string;
+    threadId: string;
+    cited: string | null;
+    contactCreated: boolean;
+  }> = [];
+  for (const r of rows) {
+    const p = threadAdmissionPayload(r.payload);
+    if (r.action === UNDONE_AUDIT) {
+      for (const id of Array.isArray(p?.messageIds) ? p.messageIds : [])
+        if (typeof id === "string") closed.add(id);
+      continue;
+    }
+    if (typeof p?.threadId !== "string" || typeof p.messageId !== "string" || closed.has(p.messageId))
+      continue;
+    records.push({
+      messageId: p.messageId,
+      threadId: p.threadId,
+      cited: typeof p.citedMessageId === "string" ? p.citedMessageId : null,
+      contactCreated: p.contactCreated === true,
+    });
+  }
+  const authors = new Map<string, string>();
+  const ids = [...new Set(records.map((r) => r.messageId))];
+  for (let at = 0; at < ids.length; at += 500) {
+    const letters = await db
+      .select({ id: messages.id, from: messages.fromAddress })
+      .from(messages)
+      .where(and(eq(messages.accountId, accountId), inArray(messages.id, ids.slice(at, at + 500))));
+    for (const l of letters) authors.set(l.id, l.from.trim().toLowerCase());
+  }
+  const out = new Map<string, Admitted>();
+  for (const r of records) {
+    const address = authors.get(r.messageId);
+    if (address === undefined) continue;
+    const a = out.get(address) ?? {
+      address,
+      threadId: r.threadId,
+      citedMessageId: r.cited,
+      messageIds: [],
+      contactCreated: false,
+    };
+    if (a.threadId === r.threadId) {
+      a.messageIds.push(r.messageId);
+      a.citedMessageId = r.cited ?? a.citedMessageId;
+    }
+    if (r.contactCreated) a.contactCreated = true;
+    out.set(address, a);
+  }
+  return out;
+}
+
+export async function sendersWithRules(
+  db: Tx,
+  accountId: string,
+  addresses: readonly string[],
+): Promise<Set<string>> {
+  if (addresses.length === 0) return new Set();
+  const rows = await db
+    .select({ key: sql<string>`${ruleMatchKeySql(rulesTbl.match)}`.as("ta_key") })
+    .from(rulesTbl)
+    .where(
+      and(
+        eq(rulesTbl.accountId, accountId),
+        eq(rulesTbl.kind, "sender"),
+        inArray(ruleMatchKeySql(rulesTbl.match), [...addresses]),
+      ),
+    );
+  return new Set(rows.map((r) => r.key));
+}
+
+/**
+ * IS THIS CONVERSATION STILL ACCEPTED, for somebody admitted through it: read whole
+ * (`correspondent.ts#conversationStillAccepts`), the letter the admission cited still accepted and an
+ * accepted letter somebody else wrote still naming them, however many newer letters it holds.
+ */
+export function stillAccepted(
+  db: Tx,
+  accountId: string,
+  a: Pick<Admitted, "threadId" | "address" | "citedMessageId">,
+): Promise<boolean> {
+  return conversationStillAccepts(db, accountId, a.threadId, a.address, a.citedMessageId);
+}
+
+/**
+ * THE SENDERS TO RE-HOLD: an admitted rule nobody changed, or an admission on record with no rule at all,
+ * whose conversation is no longer accepted. The Undo transaction checks the evidence again.
+ */
+async function undoCandidates(
+  db: Tx,
+  accountId: string,
+  admitted: ReadonlyMap<string, Admitted>,
+  threadId: string,
+): Promise<Array<Admitted & { ruleId: string | null }>> {
+  const rows = await db
+    .select({ id: rulesTbl.id, match: rulesTbl.match, threadId: rulesTbl.admittedThreadId })
+    .from(rulesTbl)
+    .where(
+      and(
+        eq(rulesTbl.accountId, accountId),
+        eq(rulesTbl.kind, "sender"),
+        isNotNull(rulesTbl.admittedThreadId),
+        eq(rulesTbl.admittedThreadId, threadId),
+        isNull(rulesTbl.personDecidedAt),
+      ),
+    );
+  const ruled = await sendersWithRules(db, accountId, [...admitted.keys()]);
+  const out: Array<Admitted & { ruleId: string | null }> = [];
+  for (const r of rows) {
+    const address = ruleMatchKey(r.match);
+    const a = admitted.get(address);
+    out.push({
+      address,
+      threadId: r.threadId!,
+      citedMessageId: a?.threadId === r.threadId ? a.citedMessageId : null,
+      messageIds: a?.messageIds ?? [],
+      contactCreated: a?.contactCreated ?? false,
+      ruleId: r.id,
+    });
+  }
+  for (const a of admitted.values()) {
+    if (!ruled.has(a.address)) out.push({ ...a, ruleId: null });
+  }
+  const keep: Array<Admitted & { ruleId: string | null }> = [];
+  for (const c of out) if (!(await stillAccepted(db, accountId, c))) keep.push(c);
+  return keep;
+}
+
+function sameRuleTimestamp(a: Date | null, b: Date | null): boolean {
+  return a !== null && b !== null && Math.abs(a.getTime() - b.getTime()) < 1;
+}
+
+/**
+ * ONE SENDER RE-HELD, under the locks: the rule this arm wrote (unchanged since), the contact it created
+ * (unless it now carries the person's name or note, or this account wrote to them), and their letters it
+ * let in back to the Screener —
+ * the letters on record and, with a rule, what that rule placed since. An Undo already applied
+ * or superseded by a person's decision leaves no audit entry.
+ */
+export async function undoThreadAdmission(
+  db: Tx,
+  accountId: string,
+  a: Admitted & { ruleId: string | null },
+  now: Date,
+  opts?: {
+    wroteTo: boolean;
+    writePlacement: (tx: Tx, row: PlacementRow) => Promise<void>;
+  },
+): Promise<boolean> {
+  const wroteTo = opts?.wroteTo ?? (await hasWrittenTo(db, accountId, a.address));
+  const writer = opts?.writePlacement ?? ((tx: Tx, row: PlacementRow) =>
+    writePlacementIntent(tx, row, SCREENER_FOLDER, now));
+  let batch;
+  try {
+    batch = await writeThreadUndoBatch(db, accountId, a, now, wroteTo, writer, true);
+  } catch (err) {
+    if (err !== UNDO_GREW) throw err;
+    batch = await writeThreadUndoBatch(db, accountId, a, now, wroteTo, writer, false);
+  }
+  if (batch === "retired" && a.ruleId) {
+    await recheckRuleAdmissions(db, accountId, { ruleId: a.ruleId, threadId: a.threadId }, now);
+  }
+  return batch !== false;
+}
+
+const UNDO_BATCH = THREAD_ADMISSION_LETTERS + 1;
+const UNDO_GREW = Symbol("the remaining Undo placements grew");
+
+async function writeThreadUndoBatch(
+  db: Tx, accountId: string, a: Admitted & { ruleId: string | null }, now: Date, wroteTo: boolean,
+  writePlacement: (tx: Tx, row: PlacementRow) => Promise<void>, mayFinish: boolean,
+): Promise<false | "batch" | "retired"> {
+  return fencedAccountWrite(db, { accountId }, async (tx) => {
+    const roles = await tx
+      .selectDistinct({ role: mailboxes.organizerRole })
+      .from(mailboxes)
+      .where(and(eq(mailboxes.accountId, accountId), ne(mailboxes.status, "disabled")));
+    if (roles.length > 0 && roles.every((r) => r.role !== "organizer")) return false;
+    if (await stillAccepted(tx, accountId, a)) return false;
+    if (a.ruleId !== null) await lockAccountRuleKeys(tx, accountId);
+    const rulesNow = await tx
+      .select({
+        id: rulesTbl.id,
+        createdAt: rulesTbl.createdAt,
+        updatedAt: rulesTbl.updatedAt,
+        personDecidedAt: rulesTbl.personDecidedAt,
+        admittedThreadId: rulesTbl.admittedThreadId,
+      })
+      .from(rulesTbl)
+      .where(
+        and(
+          eq(rulesTbl.accountId, accountId),
+          eq(rulesTbl.kind, "sender"),
+          sql`${ruleMatchKeySql(rulesTbl.match)} = ${a.address}`,
+        ),
+      );
+    const mine = rulesNow.find((r) => r.id === a.ruleId);
+    if (
+      a.ruleId === null
+        ? rulesNow.length > 0
+        : mine === undefined ||
+          rulesNow.length > 1 ||
+          mine.personDecidedAt !== null ||
+          mine.admittedThreadId !== a.threadId ||
+          !sameRuleTimestamp(mine.createdAt, mine.updatedAt)
+    )
+      return false;
+    const placedSince = mine ? gte(messages.createdAt, mine.createdAt) : undefined;
+    const onRecord = a.messageIds.length > 0 ? inArray(messages.id, a.messageIds) : undefined;
+    const which = placedSince && onRecord ? or(onRecord, placedSince) : (placedSince ?? onRecord);
+    const placements = () => tx.select({ messageId: messages.id, observedFolder: folderState.observedFolder })
+      .from(folderState)
+      .innerJoin(messages, eq(messages.id, folderState.messageId))
+      .where(and(
+        eq(messages.accountId, accountId),
+        eq(sql`lower(${messages.fromAddress})`, a.address),
+        isNull(messages.deletedAt),
+        sql`not exists (select 1 from ${mailboxes} mb where mb.id = ${messages.mailboxId}
+          and (mb.status = 'disabled' or mb.organizer_role <> 'organizer'))`,
+        which ?? sql`false`,
+        eq(folderState.desiredFolder, OHBOX),
+        eq(folderState.lastSetBy, "us"),
+        isNull(folderState.decidedAt),
+      ))
+      .orderBy(asc(messages.id));
+
+    // Keep the rule and admission record available while another batch is owed. On the last
+    // batch, the rule and contact writes precede the placement locks in the usual writer order.
+    const hasMore = async () => (await placements().limit(1).offset(UNDO_BATCH)).length > 0;
+    const finish = mayFinish && (which === undefined || !(await hasMore()));
+    const ruleRemoval = finish && mine !== undefined
+      ? await deleteUntouchedThreadAdmissionRule(tx, accountId, mine.id, a.address) : undefined;
+    if (finish && mine !== undefined && ruleRemoval === undefined) return false;
+    const removeContact = finish && a.contactCreated && !wroteTo
+      && await removeTaughtContact(tx, accountId, a.address);
+    const rows = which === undefined ? [] : await dialect(tx).forUpdate(placements().limit(UNDO_BATCH), {
+      of: folderState,
+    });
+    // An arrival can fill a batch between the two reads. Roll back tentative cleanup and
+    // retry it as an ordinary batch that preserves its source.
+    if (finish && rows.length === UNDO_BATCH && await hasMore()) throw UNDO_GREW;
+    if (rows.length === 0 && !removeContact && ruleRemoval === undefined) return false;
+    for (const m of rows) await writePlacement(tx, m);
+    await recordChangesTx(tx as unknown as LedgerTx, [
+      ...(ruleRemoval === undefined ? [] : [ruleRemoval]),
+      ...rows.map((m) => ({
+        accountId,
+        entityType: "message" as const,
+        entityId: m.messageId,
+        op: "move" as const,
+        meta: { from: OHBOX, to: SCREENER_FOLDER },
+      })),
+    ]);
+    if (!finish) return "batch";
+    await tx.insert(auditLog).values({
+      accountId,
+      action: auditAction(UNDONE_AUDIT),
+      payload: {
+        // Letters, never an address: the admissions these close, and the letters it returned.
+        messageIds: [...new Set([...a.messageIds, ...rows.map((m) => m.messageId)])],
+        ruleId: mine?.id ?? null,
+        threadId: a.threadId,
+        messages: rows.length,
+        contactRemoved: removeContact,
+      },
+      inverse: null,
+    });
+    return ruleRemoval === undefined ? "batch" : "retired";
+  });
+}
+
+/** Either side's committed read can settle an arrival that used the withdrawing rule. */
+async function recheckRuleAdmissions(
+  db: Tx, accountId: string, admission: RuleAdmission, now: Date, messageId?: string,
+): Promise<number> {
+  const [rule] = await db.select({
+    match: rulesTbl.match, admittedThreadId: rulesTbl.admittedThreadId, personDecidedAt: rulesTbl.personDecidedAt,
+    createdAt: rulesTbl.createdAt, updatedAt: rulesTbl.updatedAt, enabled: rulesTbl.enabled,
+    destination: rulesTbl.destination, provenance: rulesTbl.provenance,
+  }).from(rulesTbl).where(and(eq(rulesTbl.accountId, accountId), eq(rulesTbl.id, admission.ruleId))).limit(1);
+
+  const changed = rule !== undefined && (rule.admittedThreadId !== admission.threadId
+    || rule.personDecidedAt !== null || rule.provenance !== "promoted"
+    || !sameRuleTimestamp(rule.createdAt, rule.updatedAt));
+  if (rule && !changed && rule.enabled && rule.destination === OHBOX) {
+    const address = ruleMatchKey(rule.match);
+    const onRecord = await admissionsOnRecord(db, accountId, admission.threadId);
+    if (await stillAccepted(db, accountId, {
+      threadId: admission.threadId, address, citedMessageId: onRecord.get(address)?.citedMessageId ?? null,
+    })) return 0;
+  }
+
+  if (changed) return 0;
+  let moved = 0;
+  for (;;) {
+    const batch = await settleRuleAdmissionBatch(db, accountId, admission, now, messageId);
+    moved += batch;
+    if (batch < UNDO_BATCH || messageId !== undefined) return moved;
+  }
+}
+
+async function settleRuleAdmissionBatch(
+  db: Tx, accountId: string, admission: RuleAdmission, now: Date, messageId?: string,
+): Promise<number> {
+  return fencedAccountWrite(db, { accountId }, async (tx) => {
+    const rows = await dialect(tx).forUpdate(
+      tx.select({ messageId: folderState.messageId, observedFolder: folderState.observedFolder }).from(folderState)
+        .innerJoin(messages, eq(messages.id, folderState.messageId))
+        .innerJoin(mailboxes, eq(messages.mailboxId, mailboxes.id))
+        .where(and(
+          eq(folderState.accountId, accountId),
+          eq(folderState.admissionRuleId, admission.ruleId),
+          eq(folderState.admissionThreadId, admission.threadId),
+          messageId === undefined ? undefined : eq(folderState.messageId, messageId),
+          OPEN_ADMISSION_PLACEMENT,
+          isNull(messages.deletedAt), ne(mailboxes.status, "disabled"), eq(mailboxes.organizerRole, "organizer"),
+        )).orderBy(asc(folderState.messageId)).limit(UNDO_BATCH), { of: folderState },
+    );
+    if (rows.length === 0) return 0;
+    for (const row of rows) await writePlacementIntent(tx, row, SCREENER_FOLDER, now);
+    await recordChangesTx(tx as unknown as LedgerTx, rows.map((r) => ({
+      accountId, entityType: "message", entityId: r.messageId, op: "move",
+      meta: { from: OHBOX, to: SCREENER_FOLDER },
+    })));
+    await tx.insert(auditLog).values({
+      accountId, action: auditAction(UNDONE_AUDIT),
+      payload: { ...admission, messageIds: rows.map((r) => r.messageId), messages: rows.length, contactRemoved: false },
+      inverse: null,
+    });
+    return rows.length;
+  });
+}
+
+async function removeTaughtContact(tx: Tx, accountId: string, address: string): Promise<boolean> {
+  const [contact] = await tx
+    .select({ id: contactsTbl.id, name: contactsTbl.name })
+    .from(contactsTbl)
+    .where(and(eq(contactsTbl.accountId, accountId), eq(sql`lower(${contactsTbl.address})`, address)));
+  const noted =
+    contact === undefined
+      ? 0
+      : (
+          await tx
+            .select({ id: contactNotes.id })
+            .from(contactNotes)
+            .where(and(eq(contactNotes.accountId, accountId), eq(contactNotes.contactId, contact.id)))
+            .limit(1)
+        ).length;
+  /* A name or a note is the person's hand on the CONTACT, never a decision about the rule: the contact
+     stays, while the rule this arm wrote goes and the letters wait again as for everyone else. */
+  const handOnContact = contact !== undefined && ((contact.name ?? "").trim() !== "" || noted > 0);
+  const removed =
+    contact !== undefined && !handOnContact
+      ? await tx
+          .delete(contactsTbl)
+          .where(
+            and(
+              eq(contactsTbl.accountId, accountId),
+              eq(contactsTbl.id, contact.id),
+              eq(contactsTbl.source, "thread_admission"),
+              sql`trim(coalesce(${contactsTbl.name}, '')) = ''`,
+              sql`not exists (select 1 from ${contactNotes} where ${contactNotes.contactId} = ${contact.id})`,
+            ),
+          )
+          .returning({ id: contactsTbl.id })
+      : [];
+  return removed.length > 0;
 }

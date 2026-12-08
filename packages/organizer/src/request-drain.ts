@@ -20,7 +20,7 @@ import {
   type RequestRefusalReason, isRequestRefusalReason, LeaseUnavailableError,
 } from "@trafficflow/core/adapters/organizer-lease";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
-import { checkUncheckedById } from "@trafficflow/core/adapters/drizzle-repo";
+import { checkUncheckedById, undoWithdrawnThreadAdmissions, type ThreadAdmissionRuleScope } from "@trafficflow/core/adapters/drizzle-repo";
 import { userFolderExclusion } from "@trafficflow/core/adapters/imap-types";
 
 /**
@@ -43,7 +43,8 @@ interface HandlerContext {
 }
 
 /** Applied, or not applied for a named reason the reader is told. */
-type ApplyOutcome = { applied: true } | { applied: false; reason: RequestRefusalReason };
+type ApplyOutcome = { applied: true; withdrawal?: { rule: ThreadAdmissionRuleScope } | { messageId: string } }
+  | { applied: false; reason: RequestRefusalReason };
 
 /** Runs inside the drain's own transaction, after the fence and the idempotency claim. */
 type BoundApplier = (tx: Tx) => Promise<ApplyOutcome>;
@@ -116,7 +117,8 @@ const ruleHandler = (kind: string): KindHandler => (payload, ctx) => {
   if (!req) return null;
   return async (tx) => {
     const r = await applyRuleRequest(tx, { accountId: ctx.accountId, payload: req, now: ctx.now, ownAddresses: ctx.ownAddresses, learnFromPress: true });
-    if (r.applied) return { applied: true };
+    if (r.applied) return req.op === "create" || r.op === "unchanged"
+      ? { applied: true } : { applied: true, withdrawal: { rule: req.key } };
     return { applied: false, reason: RULE_REFUSAL_REASON[r.refusal] };
   };
 };
@@ -183,7 +185,8 @@ const KIND_HANDLERS: ReadonlyMap<string, KindHandler> = new Map(Object.entries<K
         accountId: ctx.accountId, mailboxId: ctx.mailboxId, payload: move, now: ctx.now, learnFromPress: true,
         decidedAt: ctx.decidedAt,
       });
-      if (r.applied) return { applied: true };
+      if (r.applied) return r.from === "INBOX" && r.to !== "INBOX"
+        ? { applied: true, withdrawal: { messageId: r.messageId } } : { applied: true };
       /* The applier's two outcomes are not refusals OF THE RECORD — the record was valid and
          verified — they are facts about this organizer's own store that the reader could not have
          known when it decided. They are still `refused` to the reader, because the alternative is
@@ -208,7 +211,8 @@ const KIND_HANDLERS: ReadonlyMap<string, KindHandler> = new Map(Object.entries<K
         accountId: ctx.accountId, mailboxId: ctx.mailboxId, payload: file, folder: found.folder, now: ctx.now,
         decidedAt: ctx.decidedAt,
       });
-      if (r.applied) return { applied: true };
+      if (r.applied) return r.from === "INBOX" && r.to !== "INBOX"
+        ? { applied: true, withdrawal: { messageId: r.messageId } } : { applied: true };
       return { applied: false, reason: MOVE_REFUSAL_REASON[r.refusal] };
     };
   },
@@ -919,7 +923,7 @@ export async function applyMetaRequests(
     const hash = requestContentHash(e);
     const idemKey = `meta-request:${e.requestId}`;
     try {
-      await db.transaction(async (txRaw) => {
+      const withdrawal = await db.transaction(async (txRaw) => {
         /* CARRIED. A transaction object has no dialect brand of its own, and
            `applyScreenerDecision` below reaches the learning-signal write, which resolves
            one. Handed the parent's — a transaction cannot be on a different store from the
@@ -980,7 +984,13 @@ export async function applyMetaRequests(
            the reader `applied` for a move that never happened. Thrown rather than returned for
            exactly that reason — the throw is what undoes the claim. */
         if (!outcome.applied) throw new ApplierRefusedError(outcome.reason);
+        return outcome.withdrawal;
       });
+      if (withdrawal) {
+        await undoWithdrawnThreadAdmissions(db, rt.accountId, { now, ...withdrawal }).catch((err: unknown) => {
+          log("screener_thread_recheck_failed", { accountId: rt.accountId, mailboxId: rt.mailboxId, err });
+        });
+      }
       settle(e, "applied");
       applied++;
     } catch (err) {

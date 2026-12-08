@@ -2,7 +2,7 @@ import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQ
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import { ownSentReaderCopy } from "../sent-reader-audience.js";
 import {
-  asAuthVerdict, canonicalDestination, capSuggestion, draftBodyOverCeiling, ownedSenderName, resolveOhboxPolicy, senderCheckAll,
+  asAuthVerdict, canonicalDestination, capSuggestion, draftBodyOverCeiling, ownedSenderName, resolveOhboxPolicy,
   senderDomainOf, reasonDetail, suggestionAdvice, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
@@ -116,6 +116,7 @@ export function ruleRowToDTO(r: typeof rules.$inferSelect, byOhmail = false): Ru
     },
     byOhmail,
     ...(r.personDecidedAt != null ? { personDecided: true as const } : {}),
+    ...(r.admittedThreadId != null ? { admittedThreadId: r.admittedThreadId } : {}),
   };
 }
 
@@ -978,6 +979,7 @@ export async function materializeScreenerSuggestion(
     fromName: messages.fromName,
     subject: messages.subject,
     snippet: messages.snippet,
+    threadId: messages.threadId,
     authVerdict: messages.authVerdict,
   }).from(routingDecisions)
     .innerJoin(messages, and(
@@ -1020,18 +1022,18 @@ export async function materializeScreenerSuggestion(
 /** Older suggestions predate purchase snapshots. Preserve their evidence checks without rebuying. */
 async function readLegacyScreenerAdvice(db: Db, accountId: string, r: {
   messageId: string; fromAddress: string; fromName: string | null; subject: string;
-  snippet: string; authVerdict: string | null; destination: string; confidence: number | null;
+  snippet: string; threadId: string | null; authVerdict: string | null; destination: string; confidence: number | null;
   rationale: string | null; spam: boolean;
 }, senderReason: string | null) {
   const [pref] = await db.select({ ohboxPolicy: accountSettings.ohboxPolicy })
     .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
   const policy = resolveOhboxPolicy(pref?.ohboxPolicy ?? null);
-  const [signals] = senderCheckAll([r]);
-  if (signals) {
-    // The Screener service also uses this module to project rules.
-    const { markCorrespondents } = await import("../screener-service.js");
-    await markCorrespondents(bridgeTx(db), accountId, [r], new Map([[r.messageId, signals]]));
-  }
+  // The Screener service also uses this module to project rules.
+  const { conversationsOf, markCorrespondents, senderSignalsByMessage } = await import("../screener-service.js");
+  const tx = bridgeTx(db);
+  const signalsByMessage = senderSignalsByMessage([r], await conversationsOf(tx, accountId, [r]));
+  await markCorrespondents(tx, accountId, [r], signalsByMessage);
+  const signals = signalsByMessage.get(r.messageId);
   const first = suggestionAdvice(r.destination, r.spam, r.rationale ?? "", policy);
   const proposal: CheckedSuggestion = {
     destination: first.destination, confidence: r.confidence ?? 0, rationale: r.rationale ?? "", spam: first.spam,

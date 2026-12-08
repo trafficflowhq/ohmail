@@ -48,6 +48,15 @@ export function parseMessageIds(values: readonly string[] | undefined): string[]
   return out;
 }
 
+/**
+ * The audit action a reply admitted into a conversation the person accepted records — at the gate
+ * (`pipeline.ts#threadReplyAtGate`) and in the thread-admission pass alike (`correspondent.ts#acceptedConversations`).
+ */
+export const THREAD_ADMITTED_AUDIT = "screener.thread_admitted";
+
+/** A later letter filed by the automatic rule created from a conversation's admission. */
+export const THREAD_RULE_ROUTED_AUDIT = "screener.thread_rule_routed";
+
 /** The two facts the resolver derives from one message's headers. */
 export interface ThreadKey {
   /**

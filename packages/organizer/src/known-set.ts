@@ -302,6 +302,10 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
      and the consent point they are read from: reads of Sent copies, `mailboxes.created_at` and the
      seed stamp — nothing this projection remembers. */
   "isCorrespondent", "citesOwnWriting", "correspondenceSince",
+  // The thread arm's read: letters of one conversation, rules, list and own addresses — nothing projected.
+  "acceptedConversation",
+  // Thread Undo changes desired placement, rules and contacts. It preserves instance locators and read state.
+  "undoThreadAdmissions",
   /* `away_sender_state.undeliverable_at` — a write, and a table this projection does not join
      either. It is the away responder's own state about a PERSON; no locator, no flag, no
      `messages` column the memo reads. */

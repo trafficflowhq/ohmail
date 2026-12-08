@@ -57,6 +57,7 @@ export function ContactDetails({
   screening,
   subjectRule,
   organizerNote,
+  admittedNote,
   card,
   showAddress = true,
 }: ContactProps & {
@@ -64,6 +65,8 @@ export function ContactDetails({
   screening?: Pick<ContactCardProps, "scope" | "now" | "goes" | "rules" | "switches">;
   subjectRule?: ReactNode;
   organizerNote?: string;
+  /** The sender was let in through a conversation the person accepted: said in a whole sentence. */
+  admittedNote?: string;
   card?: ContactCardProps;
   showAddress?: boolean;
 }) {
@@ -156,6 +159,7 @@ export function ContactDetails({
         </MenuItem>
       ) : null}
       {subjectRule}
+      {admittedNote ? <p>{admittedNote}</p> : null}
       {organizerNote ? <p>{organizerNote}</p> : null}
     </ContactCard>
   );

@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { ACCOUNT_RULE_KEY_LOCK_CLASS, rules as rulesTbl } from "./schema-mail.js";
-import { recordRuleDelta, type LedgerTx, type Tx } from "./change-log.js";
+import { recordRuleDelta, ruleDelta, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
 import { ruleMatchKeySql, sharedProviderAllowRefusal } from "./rule-match-sql.js";
 import { clearRuleRemovals } from "./rule-removals.js";
@@ -111,6 +111,41 @@ export async function deleteRulesById(tx: Tx, accountId: string, ids: readonly s
     .returning({ id: rulesTbl.id });
   if (gone.length > 0) await recordRuleDelta(ledger(tx), accountId, gone.map((r) => r.id), "delete");
   return gone.map((r) => r.id);
+}
+
+/** Retire a sole, unchanged thread-admission rule. The caller appends its delta with the Undo moves. */
+export async function deleteUntouchedThreadAdmissionRule(
+  tx: Tx,
+  accountId: string,
+  id: string,
+  address: string,
+): Promise<ChangeInput | undefined> {
+  await lockAccountRuleKeys(tx, accountId);
+  const existing = await tx
+    .select({ id: rulesTbl.id })
+    .from(rulesTbl)
+    .where(
+      and(
+        eq(rulesTbl.accountId, accountId),
+        eq(rulesTbl.kind, "sender"),
+        eq(ruleMatchKeySql(rulesTbl.match), address),
+      ),
+    )
+    .limit(2);
+  if (existing.length !== 1 || existing[0]!.id !== id) return undefined;
+  const [removed] = await tx
+    .delete(rulesTbl)
+    .where(
+      and(
+        eq(rulesTbl.accountId, accountId),
+        eq(rulesTbl.id, id),
+        isNotNull(rulesTbl.admittedThreadId),
+        isNull(rulesTbl.personDecidedAt),
+        eq(rulesTbl.createdAt, rulesTbl.updatedAt),
+      ),
+    )
+    .returning({ id: rulesTbl.id });
+  return removed === undefined ? undefined : ruleDelta(accountId, removed.id, "delete");
 }
 
 /** What {@link convergeRuleKey} left under a key: the one row, the rows it deleted, their deltas. */

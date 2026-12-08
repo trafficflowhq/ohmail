@@ -9,6 +9,8 @@
  * `cycle-tail`, `interval`, `post-cycle` (queued onto the serialized queue, never beside its cycle),
  * `wake-driven`, `cron-backstop` (a separate CLI, lock-refused while healthy), `cli`, `sidecar-drain` (the desktop engine runs the SAME module — one implementation per invariant). The WAKE PATH is not a pass and is not in the table. */
 
+import type { PassName } from "@trafficflow/db";
+
 export type PassTrigger =
   | "visit"
   | "attach"
@@ -23,6 +25,8 @@ export type PassTrigger =
 export interface WorkerPass {
   /** The stable name, spelled the way the pass's log events spell it. */
   name: string;
+  /** Extra progress keys for independent walks within this pass. */
+  progress?: readonly PassName[];
   /** Repo-rooted module path holding the entry (the census reads this file). */
   module: string;
   /** The exported entry the trigger calls (the census greps the module for it). */
@@ -440,11 +444,14 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
   },
   {
     name: "screener_correspondent_retro",
+    progress: ["screener_thread_promotion"],
     module: `${O}/screener-correspondent-retro.ts`, entry: "screenerCorrespondentRetroPass",
     triggers: ["cycle-tail", "sidecar-drain"],
     cadence: "CORRESPONDENT_RETRO_EVERY_MS (hourly) per served account, due at a new leader's first cycle; on a standalone install at a drain tail behind the organizer gate, the first drain of a launch included",
-    budget: "CORRESPONDENT_RETRO_SENDERS held senders and auto-act rules per run; CORRESPONDENT_SCAN_ROWS Sent copies; one transaction per sender",
-    owns: "nobody this account wrote to after its consent point waits at the gate or stays under a spam rule the auto-act promoted",
+    budget: "CORRESPONDENT_RETRO_SENDERS held senders and auto-act rules per run; CORRESPONDENT_SCAN_ROWS Sent copies; "
+      + "one THREAD_ADMISSION_PAGE each for promotion, Undo and held replies; one transaction per sender",
+    owns: "nobody this account wrote to after its consent point waits at the gate or stays under a spam rule the auto-act promoted; "
+      + "a reply into a conversation the person accepted is let in with a rule of its author's own, and taken back with the acceptance",
     fence: "leader lock; folder_state + change_log + an audit inverse per message, one rule delta per retired rule, never IMAP",
   },
   {

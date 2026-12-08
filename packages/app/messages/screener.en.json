@@ -258,13 +258,24 @@
     "aiSuggests": "AI suggests",
     "aiActRefused": "ohmail tried to file this sender for you and could not. {accept} files it now.",
     "aiHoldChip": "Needs you",
+    "conversationPeople": "There are {count} people waiting in this conversation.",
+    "conversationLine": "{names} are waiting in one conversation. A decision here is made for each of them, for this conversation's messages only.",
+    "conversationSplit": "Decide for each person.",
     "aiNoAnswerChip": "No answer",
     "aiReasonChip": {
       "impersonation": "This sender is not {brand}.",
       "campaign": "The same message came from {count} unrelated senders.",
       "auth_fail": "The sender failed authentication.",
       "brand_mismatch": "The sender’s name does not match their domain.",
-      "correspondent": "You wrote first."
+      "correspondent": "You wrote first.",
+      "conversation": "This person replied in your conversation."
+    },
+    "aiReasonLine": {
+      "campaign": "The same subject came from {count} senders you have not met, which looks like a mass mailing.",
+      "auth_fail": "The sender's provider could not confirm that this message comes from them.",
+      "brand_mismatch": "The name this message leads with does not match the address it comes from.",
+      "correspondent": "You wrote to this sender, or they answered a message of yours.",
+      "conversation": "This person replied in a conversation you accepted into your Ohbox."
     },
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 message — shown} other {# messages — all shown}} · first contact {time}",
@@ -525,6 +536,7 @@
     "placeScreener": "the Screener",
     "placeHistory": "History",
     "nowIn": "Now in {place}",
+    "admittedThroughConversation": "This person was let in because they replied in a conversation you accepted into your Ohbox.",
     "nowInWithCount": "{count, plural, one {1 message} other {# messages}} — now in {place}",
     "nowSpread": "Now in {count} places",
     "footRule": "Waiting in the Screener, so this becomes a rule: future mail from {sender} files there too. Mail of theirs already filed elsewhere stays where it is.",

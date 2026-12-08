@@ -1,4 +1,4 @@
-import { accountOfMessage, folderState, type Tx } from "@trafficflow/db";
+import type { Tx } from "@trafficflow/db";
 import type { NormalizedMessage } from "@trafficflow/core/mail";
 
 /**
@@ -25,8 +25,8 @@ export interface RuleInputRow {
   bodyText: string;
   /**
    * The identity fact's inputs and its column (mail 0148): `messages.from_name`, `sender_check`
-   * and `sender_check_brand`. REQUIRED: `ruleInputOf` hands the gate `name: null`, so a pass reads
-   * the fact through `identityOfRow` from these, the column when checked and the function when not.
+   * and `sender_check_brand`. A pass reads the identity fact through `identityOfRow`. The gate
+   * uses the display name to check advisory billing claims.
    */
   fromName: string | null;
   senderCheck: string | null;
@@ -42,7 +42,7 @@ export function ruleInputOf(row: RuleInputRow): NormalizedMessage {
   return {
     canonical: { messageIdHeader: null, bodyHash: "" },
     subject: row.subject,
-    from: { name: null, address: row.fromAddress.toLowerCase() },
+    from: { name: row.fromName, address: row.fromAddress.toLowerCase() },
     to: [],
     cc: [],
     date: null,
@@ -54,45 +54,21 @@ export function ruleInputOf(row: RuleInputRow): NormalizedMessage {
   };
 }
 
-/** What the intent write needs off a row: which message, and where it sits right now. */
-export interface PlacementRow { messageId: string; observedFolder: string }
-
-/**
- * Write the INTENT and nothing else: the new desired folder, observed untouched. `reconcile_status`
- * is DERIVED (desired ≠ observed ⇒ `pending`), so a row can never claim a convergence it does not
- * have, and `pending` is what makes the worker's reconciler perform the physical move. An UPSERT,
- * never a delete — the placement is durable and the user can drag it back.
- */
-export async function upsertDesired(
-  t: Tx, row: PlacementRow, destination: string, now: Date,
-): Promise<void> {
-  const reconcileStatus = destination === row.observedFolder ? "reconciled" : "pending";
-  await t.insert(folderState).values({
-    messageId: row.messageId, accountId: accountOfMessage(row.messageId), desiredFolder: destination, observedFolder: row.observedFolder,
-    lastSetBy: "us", reconcileStatus, conflict: false,
-  }).onConflictDoUpdate({
-    target: folderState.messageId,
-    set: {
-      desiredFolder: destination, observedFolder: row.observedFolder, lastSetBy: "us",
-      reconcileStatus, conflict: false, updatedAt: now,
-    },
-  });
-}
+export { writePlacementIntent as upsertDesired, type PlacementRow } from "@trafficflow/core/adapters/drizzle-repo";
 
 /**
  * Per-mailbox authserv trust, resolved at most once per mailbox per run. The value is
- * CONFIGURATION (which provider serves the mailbox), not row state, so caching across pages cannot
- * go stale within a pass. The read is issued on the OUTER handle — it joins no page transaction and
- * locks nothing a page holds; only its RESULT is used inside one.
+ * CONFIGURATION (which provider serves the mailbox), so it is cached across pages. A caller already
+ * in a transaction can read on that connection without borrowing a second slot from the pool.
  */
 export function perMailboxAuthservTrust(
   db: Tx, read: (db: Tx, mailboxId: string) => Promise<ReadonlySet<string>>,
-): (mailboxId: string) => Promise<ReadonlySet<string>> {
+): (mailboxId: string, connection?: Tx) => Promise<ReadonlySet<string>> {
   const cache = new Map<string, ReadonlySet<string>>();
-  return async (mailboxId: string): Promise<ReadonlySet<string>> => {
+  return async (mailboxId: string, connection = db): Promise<ReadonlySet<string>> => {
     const hit = cache.get(mailboxId);
     if (hit) return hit;
-    const ids = await read(db, mailboxId);
+    const ids = await read(connection, mailboxId);
     cache.set(mailboxId, ids);
     return ids;
   };

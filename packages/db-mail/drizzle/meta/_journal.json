@@ -1562,6 +1562,13 @@
       "when": 1796718776878,
       "tag": "0242_outbound_sent_bcc",
       "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1796718776879,
+      "tag": "0243_rule_admitted_thread",
+      "breakpoints": true
     }
   ]
 }

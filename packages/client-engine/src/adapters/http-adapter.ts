@@ -1809,6 +1809,7 @@ export class HttpAdapter implements EngineAdapter {
         ? { marked: true as const } : {}),
       ...(typeof r.checked === "object" && r.checked !== null && (r.checked as { reason?: unknown }).reason === "impersonation"
         && (r.checked as { claimsOnly?: unknown }).claimsOnly === true ? { claimsOnly: true as const } : {}),
+      ...(typeof r.threadId === "string" && r.threadId !== "" ? { threadId: r.threadId } : {}),
     };
   }
 

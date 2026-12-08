@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
-import { accountSettings, messages, routingDecisions } from "./schema-mail.js";
+import { accountSettings, folderState, messages, routingDecisions, rules } from "./schema-mail.js";
 import { recordChanges, type Tx } from "./change-log.js";
+import { ruleMatchKeySql } from "./rule-match-sql.js";
 import { dialect, type Dialect } from "./dialect/index.js";
 
 /**
@@ -294,6 +295,7 @@ export interface StoredSenderSuggestion {
   fromName: string | null;
   subject: string;
   snippet: string;
+  threadId: string | null;
   /** The fact that capped the verdict, or `none`; NULL on a row stored before mail 0156. */
   senderReason: string | null;
   snapshot?: ScreenerAdviceSnapshot;
@@ -313,8 +315,35 @@ export interface StoredSenderSuggestion {
 export async function screenerSuggestionsBySender(
   db: Tx, accountId: string, senders: string[], includeFailures = false, forFiling = false,
 ): Promise<Map<string, StoredSenderSuggestion>> {
-  const out = new Map<string, StoredSenderSuggestion>();
-  if (senders.length === 0) return out;
+  return new Map(await readScreenerSuggestions(db, accountId, senders, includeFailures, forFiling, false));
+}
+
+/** The latest filing advice for each independently advised, still-pending letter of a sender. */
+export async function pendingFilingSuggestionsForSender(
+  db: Tx, accountId: string, sender: string,
+): Promise<StoredSenderSuggestion[]> {
+  const rows = await readScreenerSuggestions(db, accountId, [sender], false, true, true);
+  return rows.map(([, advice]) => advice);
+}
+
+/** An untouched admission rule is the only kind that leaves earlier advice independently fileable. */
+export function automaticThreadAdmissionRule(accountId: string): SQL {
+  return and(eq(rules.accountId, accountId), eq(rules.kind, "sender"), eq(rules.enabled, true),
+    eq(rules.destination, "INBOX"), eq(rules.provenance, "promoted"), isNull(rules.personDecidedAt),
+    isNotNull(rules.admittedThreadId), eq(rules.createdAt, rules.updatedAt))!;
+}
+
+export async function pendingAdviceAfterThreadAdmission(
+  db: Tx, accountId: string, after: string | undefined, limit: number,
+) {
+  return readScreenerSuggestions(db, accountId, undefined, false, true, true, { after, limit });
+}
+
+async function readScreenerSuggestions(
+  db: Tx, accountId: string, senders: string[] | undefined, includeFailures: boolean, forFiling: boolean, pendingLetters: boolean,
+  admitted?: { after: string | undefined; limit: number },
+): Promise<Array<[string, StoredSenderSuggestion]>> {
+  if (senders?.length === 0) return [];
 
   const sender = sql<string>`lower(${messages.fromAddress})`;
   // One row per sender, as a WINDOW rather than `DISTINCT ON`: `distinct on (k) … order by k, o`
@@ -350,13 +379,14 @@ export async function screenerSuggestionsBySender(
     fromName: messages.fromName,
     subject: messages.subject,
     snippet: forFiling ? sql<null>`null`.as("advice_snippet") : messages.snippet,
+    threadId: forFiling ? sql<null>`null`.as("advice_thread_id") : messages.threadId,
     senderReason: routingDecisions.senderReason,
     // The filing row is ordinary advice even when it agrees with the visible learned verdict.
     status: forFiling ? sql<string>`case when ${shown.destination} = ${routingDecisions.destination}
       then ${SCREENER_LEARNED_SUGGESTION_STATUS} else ${routingDecisions.status} end`.as("advice_status")
       : routingDecisions.status,
     rank: sql<number>`row_number() over (
-      partition by ${sender}
+      partition by ${pendingLetters ? routingDecisions.messageId : sender}
       order by case when ${routingDecisions.status} = ${SCREENER_SUGGESTION_FAILED} then 1 else 0 end,
         ${routingDecisions.createdAt} desc, ${routingDecisions.id} desc
     )`.as("rank"),
@@ -367,22 +397,35 @@ export async function screenerSuggestionsBySender(
       // account even if a `routing_decisions` row ever named a message that is not its own.
       eq(messages.accountId, accountId),
     ));
-  const ranked = (forFiling ? offered.leftJoin(shown, and(
+  const withAdvice = forFiling ? offered.leftJoin(shown, and(
     eq(shown.messageId, routingDecisions.messageId),
     eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
-  )) : offered).where(and(
+  )) : offered;
+  const ranked = (pendingLetters ? withAdvice.innerJoin(folderState, and(
+    eq(folderState.messageId, messages.id),
+    eq(folderState.accountId, accountId),
+    eq(folderState.desiredFolder, "ohmail/Screener"),
+    isNull(folderState.autoFilingUndoneAt),
+  )) : withAdvice).where(and(
+      pendingLetters ? isNull(messages.deletedAt) : undefined,
       eq(routingDecisions.accountId, accountId),
       forFiling ? or(
         eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
         and(eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
           eq(routingDecisions.status, SCREENER_SUGGESTION_STATUS)),
       ) : eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
-      inArray(sender, senders),
+      senders === undefined ? undefined : inArray(sender, senders),
+      admitted?.after === undefined ? undefined : gt(messages.id, admitted.after),
+      admitted === undefined ? undefined : sql`exists (${db.select({ id: rules.id }).from(rules).where(and(
+        automaticThreadAdmissionRule(accountId), eq(sender, ruleMatchKeySql(rules.match)),
+        // Claims cannot qualify for thread consent. Keep their individual filing advice visible.
+        or(isNull(messages.threadId), ne(messages.threadId, rules.admittedThreadId), eq(messages.senderCheck, "impersonation")),
+      ))})`,
       includeFailures ? undefined : ne(routingDecisions.status, SCREENER_SUGGESTION_FAILED),
     ))
     .as("ranked");
 
-  const rows = await db.select({
+  const latest = db.select({
     sender: ranked.sender,
     id: ranked.id,
     messageId: ranked.messageId,
@@ -395,12 +438,13 @@ export async function screenerSuggestionsBySender(
     fromName: ranked.fromName,
     subject: ranked.subject,
     snippet: ranked.snippet,
+    threadId: ranked.threadId,
     senderReason: ranked.senderReason,
     status: ranked.status,
   }).from(ranked).where(eq(ranked.rank, 1));
+  const rows = await (admitted === undefined ? latest : latest.orderBy(asc(ranked.messageId)).limit(admitted.limit));
 
-  for (const r of rows) {
-    out.set(r.sender, {
+  return rows.map((r) => [r.sender, {
       id: r.id,
       messageId: r.messageId,
       destination: r.destination,
@@ -412,12 +456,11 @@ export async function screenerSuggestionsBySender(
       fromName: r.fromName,
       subject: r.subject,
       snippet: r.snippet ?? "",
+      threadId: r.threadId,
       ...readScreenerAdvice(r.senderReason ?? null),
       personalized: r.status === SCREENER_LEARNED_SUGGESTION_STATUS,
       ...(r.status === SCREENER_SUGGESTION_FAILED ? { failed: true } : {}),
-    });
-  }
-  return out;
+  }]);
 }
 
 /**

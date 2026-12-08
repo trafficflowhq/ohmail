@@ -13,7 +13,7 @@ import { classifySensitivity, type SensitivityResult } from "./sensitive.js";
 import { MESSAGE_PREVIEW_LIMIT, redactAiMail } from "./ai-credential-redaction.js";
 import {
   NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, autoReplySuppression, automaticQuarantineAdmits,
-  dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, screenerAdmits,
+  dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, isListOrBulkMail, screenerAdmits,
   unsubscribeHeaderState, type KnownSenders, type OhboxPolicy, type Rule,
 } from "./rules.js";
 import {
@@ -24,7 +24,7 @@ import {
 import type { LookupBudget, SignatureCheck } from "./adapters/dkim.js";
 import { authScreens } from "./sender-headers.js";
 import { isProviderBrand, providerBrand } from "./authserv-ids.js";
-import { isSharedProviderDomain } from "./rule-order.js";
+import { isSharedProviderDomain, ruleMatchKey } from "./rule-order.js";
 import { ADDRESS_SHAPE, listPostAddresses } from "./list-address.js";
 import { classifyDedup, type DedupOutcome } from "./dedup.js";
 // The leaf predicate, not `adapters/imap.js`: this module is the model layer and naming the
@@ -44,8 +44,9 @@ import { reconcile, type ReconcileAction } from "./reconciler.js";
 // conditional completion is declared on `WorkerRepo` and the apply path REQUIRES it — see
 // {@link ReconcileApplyDeps}.
 import type { WorkerRepo } from "./adapters/drizzle-repo.js";
-import { resolveThread, threadKeyOf, type ThreadResolutionInput } from "./threading.js";
+import { resolveThread, THREAD_ADMITTED_AUDIT, THREAD_RULE_ROUTED_AUDIT, threadKeyOf, type ThreadResolutionInput } from "./threading.js";
 import type { CorrespondentEvidence } from "./correspondent.js";
+import type { ThreadAdmissionEvidence } from "./correspondent.js";
 // The LEAF, not `/cloud` and not the root barrel: this module runs inside the desktop engine, and
 // `/cloud` is billing, the credit ledger, the staff handle and the whole hosted schema.
 // `classifyAttemptKey` is a pure template over its two arguments and lives on a leaf both halves
@@ -342,6 +343,11 @@ export interface AiPlan {
   autoApplied: boolean;        // trained routing met the confidence and filing checks
 }
 
+export interface RuleAdmission {
+  ruleId: string;
+  threadId: string;
+}
+
 export interface NewPlan {
   normalized: NormalizedMessage;
   dedupKey: string;
@@ -447,6 +453,15 @@ export interface NewPlan {
    * reads `knownSenders` agrees with this routing and the Screener can say why.
    */
   correspondentAdmission?: CorrespondentEvidence;
+  /**
+   * The sender replied into a conversation the person accepted into the Ohbox, and the gate admitted
+   * them for it ({@link threadReplyAtGate}). The commit records the taught contact and the admission
+   * audit. The thread-admission pass can then write a sender rule. The letter's decision stays unset
+   * so withdrawing consent can return it to the Screener.
+   */
+  threadAdmission?: ThreadAdmissionEvidence;
+  /** An automatic sender rule took this letter into the Ohbox. */
+  ruleAdmission?: RuleAdmission;
   /**
    * A delivery report the gate would hold, lifted to the Ohbox because it cites `header`, one of
    * the account's own Sent copies. The commit writes the admission's audit row: an admission
@@ -801,6 +816,9 @@ function documentKeeps(
   return !(verdict.destination !== null && effectForDestination(verdict.destination) === "deny");
 }
 
+/** Where the gate holds a stranger's letter. */
+const SCREENER_HOLD = "ohmail/Screener";
+
 /** An organized folder that new mail reaches only by somebody's filing: all but INBOX and the Screener. */
 function isFiledPile(folder: string): boolean {
   const pile = canonicalDestination(folder);
@@ -1041,6 +1059,41 @@ export async function correspondentAtGate(
   const refs = threadKeyOf(msg.canonical.messageIdHeader, msg.headers).candidates;
   if (refs.length === 0) return null;
   const evidence = await repo.isCorrespondent(accountId, author, refs);
+  return evidence ? { author, evidence } : null;
+}
+
+/**
+ * THE GATE'S THREAD ARM (owner, 7 Dec 2026): a reply into a conversation the person accepted into the
+ * Ohbox is no first contact. Asked where the reply arm found nothing, or found an answer whose cited
+ * copy does not name the author: every refusal of {@link correspondentAtGate} stands (a rule, an
+ * identity claim, a hold for want of confirmation, a delivery report), authentication must be the
+ * provider's own aligned pass rather than merely no failure, and these refuse too: list or bulk mail,
+ * an automatic reply, a list address, and an author the person already has
+ * a rule about (a paused one included: a pause is a decision). The conversation is resolved through
+ * the cited letters of this account, before this letter's own thread exists; the predicate
+ * (`correspondent.ts#acceptedConversations`) asks that it is accepted and that the author is tied to it. What is taught
+ * (a contact now, the sender's own rule by the thread-admission pass) is `commitChange`'s.
+ */
+export async function threadReplyAtGate(
+  repo: Pick<RepoPort, "acceptedConversation">, accountId: string, msg: NormalizedMessage,
+  decision: { source: string; matchedRuleId: string | null; identity?: IdentityFact; unconfirmed?: true }, auth: AuthVerdict,
+  known: KnownSenders, rules: readonly Pick<Rule, "kind" | "match">[],
+): Promise<{ author: string; evidence: ThreadAdmissionEvidence } | null> {
+  if (repo.acceptedConversation === undefined) return null;
+  // A standing admission needs the provider's own aligned pass on the author (DMARC, or a DKIM signature
+  // aligned with the From domain): no failure is not enough, and absent evidence leaves the letter held.
+  if (decision.source !== "screener" || decision.matchedRuleId !== null || auth !== "pass"
+    || decision.identity !== undefined || decision.unconfirmed === true) return null;
+  if (billingFilingPolicy({ fromAddress: msg.from.address, fromName: msg.from.name, subject: msg.subject }))
+    return null;
+  if (isDeliveryReportShape(msg.from.address, (msg.headers["content-type"] ?? []).join(" "))) return null;
+  if (isListOrBulkMail(msg.headers) || autoReplySuppression(msg.headers, msg.from.address) !== null) return null;
+  const author = gateAuthor(msg)?.toLowerCase() ?? null;
+  if (author === null || known.addresses.has(author) || known.lists.has(author)) return null;
+  if (rules.some((r) => r.kind === "sender" && ruleMatchKey(r.match) === author)) return null;
+  const references = threadKeyOf(msg.canonical.messageIdHeader, msg.headers).candidates;
+  if (references.length === 0) return null;
+  const evidence = await repo.acceptedConversation(accountId, { author, references });
   return evidence ? { author, evidence } : null;
 }
 
@@ -1383,18 +1436,30 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       msg: normalized, rules, knownSenders: known, auth: authVerdict, ohboxPolicy, ownAddresses,
       identity: senderCheck, ownedUnconfirmed,
     });
+    const billingFiling = billingFilingPolicy({
+      fromAddress: normalized.from.address, fromName: normalized.from.name, subject: normalized.subject,
+    });
+    const billingReview = billingFiling !== undefined;
     /* A CORRESPONDENT IS NEVER FIRST CONTACT. Asked only where the gate would hold for want of a
        known author — a rule, a standing denial and a failed authentication all stand — and
        before any AI question, which a correspondent's mail never reaches: the gate re-runs with
        the author known, so rules and the header heuristic still place it. */
-    const correspondent = await correspondentAtGate(repo, accountId, normalized, decision, authVerdict, known);
-    if (correspondent !== null) {
+    const answered = await correspondentAtGate(repo, accountId, normalized, decision, authVerdict, known);
+    /* A REPLY INTO A CONVERSATION THE PERSON ACCEPTED is no first contact either (owner, 7 Dec 2026),
+       asked where the reply arm found nothing or would admit this letter alone: the thread arm admits
+       the author for good, as the person's own screen-in would. */
+    const threadReply = answered === null || !answered.evidence.named
+      ? await threadReplyAtGate(repo, accountId, normalized, decision, authVerdict, known, rules)
+      : null;
+    const correspondent = threadReply === null && (!billingReview || answered?.evidence.named) ? answered : null;
+    const admittedAuthor = correspondent?.author ?? threadReply?.author ?? null;
+    if (admittedAuthor !== null) {
       // Known for this message. `inferred` cannot change this re-run: a claim never reaches it (refused
       // above), and only `addressLevelConsent` reads it. What is taught is `commitChange`'s, by `named`.
       decision = evaluateRules({
         msg: normalized, rules,
         knownSenders: {
-          addresses: new Set([...known.addresses, correspondent.author]),
+          addresses: new Set([...known.addresses, admittedAuthor]),
           inferred: known.inferred,
           lists: known.lists,
         },
@@ -1540,7 +1605,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     if (
       classifier &&
       routing &&
-      correspondent === null &&
+      admittedAuthor === null &&
       !filedOnArrival &&
       // The unclear residue BY NAME: `own` also carries no destination and is never a question.
       decision.source === "unclear" &&
@@ -1618,9 +1683,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
         const graduated = await routing.isGraduated(accountId, patternKey, "route");
         const canFile = (canonicalDestination(result.destination) !== "ohmail/Quarantine"
           || automaticQuarantineAdmits(authVerdict, senderCheck, normalized.subject))
-          && billingFilingPolicy({
-            fromAddress: normalized.from.address, fromName: normalized.from.name, subject: normalized.subject,
-          }) !== "advisory";
+          && billingFiling !== "advisory";
         const autoApplied = canFile && !sensitivity.flags.no_ai && graduated && result.confidence >= AUTO_APPLY_CONFIDENCE_BAR;
         if (autoApplied) desired = result.destination;
         ai = { result, patternKey, graduated, autoApplied };
@@ -1670,6 +1733,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
         ...(admitBounce && citedOwnCopy !== null && decision.source === "screener" && desired === "INBOX"
           ? { bounceAdmission: { header: citedOwnCopy } } : {}),
         ...(correspondent !== null ? { correspondentAdmission: correspondent.evidence } : {}),
+        ...(threadReply !== null ? { threadAdmission: threadReply.evidence } : {}),
+        ...(threadReply === null && authoredRule?.admittedThreadId && desired === "INBOX" && !filedOnArrival
+          ? { ruleAdmission: { ruleId: authoredRule.id, threadId: authoredRule.admittedThreadId } } : {}),
         ai,
       },
     };
@@ -1952,7 +2018,9 @@ export function newThreadInputOf(p: NewPlan, accountId: string, messageId: strin
 
 /** The `folder_state` row a NEW plan's message starts with. */
 export async function newFolderStateOf(p: NewPlan, deps: Pick<CommitDeps, "repo" | "mailboxId" | "observedSince">): Promise<FolderStateRow> {
+  const admissionThreadId = p.ruleAdmission?.threadId ?? p.threadAdmission?.threadId;
   return {
+    ...(admissionThreadId === undefined ? {} : { admissionThreadId, admissionRuleId: p.ruleAdmission?.ruleId ?? null }),
     desiredFolder: p.desired,
     observedFolder: p.arrivalLocator.folder,
     // NOT a label — a structural gate. See {@link NewPlan.passive} and {@link readerAdoption}:
@@ -2078,7 +2146,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
   }
 
   if (plan.outcome === "new") {
-    const p = plan.new!;
+    let p = plan.new!;
     // This message's client-visible deltas, collected as the rows are written and appended ONCE
     // at the end of the branch — see the block at the bottom. Order is seq order.
     const deltas: RepoChangeInput[] = [];
@@ -2143,8 +2211,10 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     // about. `stored.threadId` is the re-entry guard: `insertMessage` is an upsert, and resolving
     // again would mint a second `threads` row for a message with no Message-ID, whose NULL anchor
     // nothing can dedup.
+    let filedThread: string | null = stored.threadId ?? null;
     if (!stored.threadId) {
       const resolution = await resolveThread(repo, newThreadInputOf(p, accountId, stored.id));
+      filedThread = resolution.threadId;
       // Collected HERE and not inside the resolver: the resolver takes the `threads` locks, and
       // the counter lock this list is eventually allocated from must be taken after every one of
       // them or a concurrent backfill batch deadlocks against us. See `ThreadResolution.changes`.
@@ -2154,6 +2224,25 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     }
 
     deltas.push({ accountId, entityType: "message", entityId: stored.id, op: "create", meta: null });
+
+    /* THE THREAD ARM'S EVIDENCE, ASKED AGAIN IN THIS TRANSACTION against the conversation the letter was
+       just filed in: a filing or a consent that changed since the plan read it admits nobody, and the
+       letter waits in the Screener as the gate holds any stranger's. */
+    if (p.threadAdmission) {
+      const author = gateAuthor(p.normalized)?.toLowerCase() ?? null;
+      const references = threadKeyOf(p.normalized.canonical.messageIdHeader, p.normalized.headers).candidates;
+      const again = author === null || repo.acceptedConversation === undefined ? null
+        : await repo.acceptedConversation(accountId, { author, references, messageId: stored.id });
+      if (again === null || again.threadId !== filedThread || filedThread !== p.threadAdmission.threadId) {
+        const { threadAdmission: _dropped, ...rest } = p;
+        void _dropped;
+        p = { ...rest, desired: SCREENER_HOLD };
+      } else {
+        p = { ...p, threadAdmission: again };
+      }
+      // The plan as committed is the caller's to read after the commit (a hold made here notifies as any).
+      plan.new = p;
+    }
 
     await repo.upsertFolderState(stored.id, await newFolderStateOf(p, deps));
 
@@ -2188,6 +2277,23 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
         messageId: stored.id, via: p.correspondentAdmission.via,
         sentAt: p.correspondentAdmission.sentAt.toISOString(), named: p.correspondentAdmission.named,
       }, null);
+    }
+    // Record thread consent with the placement. The sender rule can follow after commit.
+    const threadAuthor = p.threadAdmission ? gateAuthor(p.normalized)?.toLowerCase() ?? null : null;
+    if (p.threadAdmission && threadAuthor) {
+      // Whether this admission made the contact is on record: an undo removes only what it made.
+      const created = await repo.upsertContacts(accountId, [threadAuthor], "thread_admission");
+      await repo.recordAudit(accountId, THREAD_ADMITTED_AUDIT, {
+        messageId: stored.id, threadId: p.threadAdmission.threadId,
+        citedMessageId: p.threadAdmission.citedMessageId, via: p.threadAdmission.via,
+        corroboration: p.threadAdmission.corroboration, namedBy: p.threadAdmission.namedBy,
+        contactCreated: created > 0,
+      }, { messageId: stored.id, from: "INBOX", to: "ohmail/Screener" });
+    }
+    if (p.ruleAdmission) {
+      await repo.recordAudit(accountId, THREAD_RULE_ROUTED_AUDIT, {
+        messageId: stored.id, ...p.ruleAdmission, via: "admission_rule",
+      }, { messageId: stored.id, from: "INBOX", to: "ohmail/Screener" });
     }
     if (p.bounceAdmission) {
       await repo.recordAudit(accountId, "screener.bounce_admitted", {

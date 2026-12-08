@@ -1502,6 +1502,7 @@ function heldOf(
     unsubscribe: body.unsubscribe,
     unsubscribeUrl: body.unsubscribeUrl,
     ...(m.trackerNote ? { trackerNote: m.trackerNote } : {}),
+    ...(m.threadId ? { threadId: m.threadId } : {}),
   };
   heldCache.set(m, { day, zone, locale, body: rec, row });
   return row;
@@ -1579,7 +1580,7 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     : named ?? (s.decision === "yes" ? ("ohbox" as const) : ("screened" as const));
   const code = s.reasonCode === "impersonation" || s.reasonCode === "campaign"
     || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch"
-    || s.reasonCode === "correspondent" ? s.reasonCode : undefined;
+    || s.reasonCode === "correspondent" || s.reasonCode === "conversation" ? s.reasonCode : undefined;
   return {
     dest,
     confidence: s.confidence,
@@ -1786,7 +1787,11 @@ function storeRow(
     id: s.messageId, segment: "waiting", from: { name: s.name, address: s.address },
     ...(s.mailboxId ? { mailboxId: s.mailboxId } : {}),
     initial: (name.trim()[0] ?? "?").toUpperCase(), time, scope: "sender", ai,
-    held: [{ id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet" }],
+    held: [{
+      id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet",
+      // Its conversation, so the row joins that conversation's row like a mirrored one.
+      ...(s.threadId ? { threadId: s.threadId } : {}),
+    }],
     derived: true, gatePhysical: true, stored: true,
     updatedAt: s.receivedAt === "" ? now.toISOString() : s.receivedAt,
   };
