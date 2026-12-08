@@ -92,6 +92,8 @@ export interface OhboxReplyDone {
  * scroller.
  */
 export interface OhboxListInput {
+  /** Account scope for keeping selected IDs in this browser tab. */
+  pickScope?: string | null;
   replyStore?: EntityReader;
   replyDone?: OhboxReplyDone | null;
   trashConfirmation?: {

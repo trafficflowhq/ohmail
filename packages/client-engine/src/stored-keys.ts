@@ -253,6 +253,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.ohbox.picks.", family: true, store: "sessionStorage", owner: "web",
+    at: ["packages/app-logic/src/ohbox/picks.ts"],
+    holds: "the selected Ohbox message IDs for one account in this tab",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail.compose.composer", store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/writing/compose.ts"],
     holds: "which composer this tab is, an id",

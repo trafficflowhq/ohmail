@@ -92,6 +92,7 @@ export function Report(props: ReportProps) {
       role="status"
       aria-live="polite"
       aria-label={held ? undefined : props.kind === undefined && detail ? `${children}. ${detail}` : children}
+      data-report-action={press ? "" : undefined}
       data-kind={props.kind ?? (detail ? "detail" : undefined)}
       data-leaving={leaving ? "" : undefined}
     >

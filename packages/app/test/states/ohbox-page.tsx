@@ -17,11 +17,12 @@ import { createPortal } from "react-dom";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { createRoot } from "react-dom/client";
 import type { ResurfacedThreadRow, ThreadMark } from "@ohmail/client-engine";
-import { useOhboxList, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { useOhboxList, useOhboxModel, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { useDeleteUndo } from "@ohmail/app-logic/press/delete-undo";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import { PresentedMirrorContext } from "@ohmail/app-logic/reading";
 import { Frame } from "../../src/frame/Frame.js";
-import { useRailModel, useSelectionBar } from "../../src/frame/commands.js";
+import { useRailModel, useReport, useSelectionBar } from "../../src/frame/commands.js";
 import type { PaneProps, PlaceEntry, RailModel } from "../../src/frame/contract.js";
 import { OhboxAbove, OhboxList, ohboxPlace, type OhboxBeside } from "../../src/ohbox/index.js";
 import { readerEntry, type ReaderFile, type ReaderFiles } from "../../src/reader/index.js";
@@ -59,6 +60,12 @@ globalThis.Date = class extends Real {
 } as DateConstructor;
 
 const q = new URLSearchParams(location.search);
+const showRefusal = q.has("trash-refusal");
+let reportTrash: ReturnType<typeof useReport>;
+function TrashReports() {
+  reportTrash = useReport();
+  return null;
+}
 const lang = q.get("lang") === "de" ? "de" : "en";
 const device = (q.get("device") ?? "desktop") as "desktop" | "phone" | "fold" | "foldl";
 /* A posture of a folding phone is no window the page stands: it draws the computer's (its states are declared). */
@@ -66,6 +73,7 @@ const room = device === "foldl" ? ROOMS.land : (ROOMS[device as keyof typeof ROO
 const show = q.get("show");
 const clear = q.get("state") === "clear";
 const open = q.get("open") === "none" ? null : q.get("open");
+const address = fakeAddress(open ? `#/ohbox/m/${open}` : "#/ohbox");
 /* The read rule held: the open letter stays unread as the world has it. */
 const hold = q.get("hold") === "1";
 /* The product's own states (no reference draws them): an empty Ohbox, one still loading, no mailbox, and a mailbox
@@ -382,7 +390,11 @@ const RAIL: RailModel = {
 /** The list as the frame mounts it, feeding the rail the way today's views do. */
 function List(props: PaneProps) {
   useRailModel(RAIL);
-  useSelectionBar(!open && show === "pick" && (q.has("undo") || q.has("recovery")));
+  const { pickedRowCount } = useOhboxModel();
+  useSelectionBar(
+    ((showRefusal || q.has("pick-selection")) && pickedRowCount > 0) ||
+      (!open && show === "pick" && (q.has("undo") || q.has("recovery"))),
+  );
   return <OhboxList {...props} />;
 }
 /* The Ohbox's registration without its seat and its rail count, which read the mail ground: this page stands the
@@ -439,17 +451,37 @@ const beside: OhboxBeside = {
   keysShown: false,
   go: {
     screener: () => undefined,
-    history: () => undefined,
+    history: () => address.write("#/history", "push"),
     mailboxes: () => undefined,
     organize: () => undefined,
   },
 };
 
 function Page() {
+  const copy = lang === "de" ? ohboxDe.ohbox : ohboxEn.ohbox;
+  const trash = useDeleteUndo({
+    scope: "mila",
+    mutate: async () => ({ status: "rolled_back", error: { code: "no_trash_folder" } }),
+    toast: (...args) => reportTrash(...args),
+    refusal: () => null,
+    copy: {
+      deleted: "Moved to Trash",
+      undo: "Undo",
+      undone: "The letter is back.",
+      failed: copy.deleteFailed,
+      noTrash: copy.deleteNoTrash,
+      noUndo: "Undo could not be saved.",
+    },
+  });
+  const shown = (letters: EngineMessage[]) =>
+    showRefusal || q.has("omit-picked")
+      ? letters.filter(({ id }) => !trash.held.has(id) && (!q.has("omit-picked") || id !== "petra-talk"))
+      : letters;
   const input: OhboxListInput = {
     demo: false,
+    pickScope: q.has("pick-selection") ? "mila" : null,
     resurfacedRows: clear || none ? [] : RESURFACED,
-    newForYou: clear || none ? [] : NEW,
+    newForYou: clear || none ? [] : shown(NEW),
     previouslySeen: none ? [] : EARLIER,
     threadMarksOf: (t) => MARKS[t],
     conversationOf,
@@ -476,7 +508,9 @@ function Page() {
     onAddTag: () => undefined,
     onMarkAllRead: () => undefined,
     bulk: {
-      run: (act) => {
+      run: (act, ids) => {
+        if (showRefusal && act === "delete")
+          return trash.remove(ids.map((id) => ({ id, mailboxId: MAILBOX })));
         if (q.has("undo")) document.body.dataset.bulkAction = act;
         return true;
       },
@@ -484,6 +518,7 @@ function Page() {
       screenPreview: () => ({ senders: 0, messages: 0, rules: 0 }),
       screen: () => true,
     },
+    trashConfirmation: showRefusal ? { acknowledged: true, remember: () => {} } : undefined,
     t: (k) => k,
     columnHidden: () => device === "phone",
     /* A registered state keeps no choice: the after-verb choice is the default, as for a list drawn in no shell. */
@@ -586,15 +621,49 @@ const { host } = fakeHost({
   engine: mail.engine,
   service: "managed",
   scope: "mila",
-  places: { ohbox },
+  places: {
+    ohbox,
+    history: {
+      id: "history",
+      body: "history",
+      rail: null,
+      panes: { kind: "wide", Wide: () => <h1>History</h1> },
+    },
+  },
+  features: q.has("stacked-notices")
+    ? {
+        accountStrip: {
+          name: "accountStrip",
+          render: () => null,
+          notice: () => [
+            { kind: "notOrganizing", title: "Set up the mailbox organizer." },
+            {
+              kind: "signInCopies",
+              title: "An older copy of your sign-in ended.",
+              acts: [{ label: "OK", onPress: () => {} }],
+              more: { label: "Details", rows: ["An older browser session ended."] },
+            },
+          ],
+        },
+      }
+    : undefined,
   reader,
   above:
-    q.has("recovery") || q.has("undo")
+    q.has("recovery") || q.has("undo") || showRefusal
       ? ({ children }) => (
           <>
-            <FixtureReport
-              undoTitle={q.has("undo") ? (open ? "Reminder set" : "Moved to News") : undefined}
-            />
+            {showRefusal ? (
+              <TrashReports />
+            ) : (
+              <FixtureReport
+                undoTitle={q.has("undo") ? (open ? "Reminder set" : "Moved to News") : undefined}
+                recoveryDetail={
+                  q.has("recovery-detail")
+                    ? "You can reopen it and carry on writing from where you left off."
+                    : undefined
+                }
+              />
+            )}
             {children}
           </>
         )
@@ -618,7 +687,7 @@ const { host } = fakeHost({
     },
   ],
   window: fakeWindow({ ...room, posture: "flat", reducedMotion: q.get("motion") !== "full" }),
-  address: fakeAddress(open ? `#/ohbox/m/${open}` : "#/ohbox"),
+  address,
   appearance: fakeAppearance(look),
 });
 
