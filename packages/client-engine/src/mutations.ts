@@ -30,6 +30,19 @@ import {
   waterlineIdOf,
 } from "./types.js";
 
+/** Explicit recipients across the three envelope fields. */
+export function hasSendRecipients({
+  to,
+  cc,
+  bcc,
+}: {
+  to?: readonly EmailAddress[] | null;
+  cc?: readonly EmailAddress[] | null;
+  bcc?: readonly EmailAddress[] | null;
+}): boolean {
+  return (to?.length ?? 0) + (cc?.length ?? 0) + (bcc?.length ?? 0) > 0;
+}
+
 /**
  * The reply subject for a parent subject — `Re: ` exactly once. Defined in
  * `@trafficflow/core/reply-subject`, re-exported here because this module's
@@ -919,15 +932,16 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
 
       // ── A COMPOSE: the two things it cannot be sent without ───────────────────────────
       //
-      // `to` empty is refused HERE and not left to the server, which answers 400 "draft has
-      // no recipients" only AFTER `POST /drafts` has already written a row — an orphan draft
-      // per press. `mailboxId` empty means the mirror could not name a mailbox to send from
+      // An empty envelope is refused here before `POST /drafts` can leave an orphan row.
+      // `mailboxId` empty means the mirror could not name a mailbox to send from
       // (`sendingMailboxId`), and the server would 400 that too. Both yield [] ⇒ the engine
       // rejects locally with nothing on the wire.
       const mailboxId = m.mailboxId ?? parent?.mailboxId;
       if (!mailboxId) return [];
       const to = m.to ?? (parent ? [parent.from] : []);
-      if (to.length === 0) return [];
+      const cc = m.cc ?? [];
+      const bcc = m.bcc ?? [];
+      if (!hasSendRecipients({ to, cc, bcc })) return [];
 
       // ONE `draft` row at `sending`, complete in every field of `EngineDraft` so any future consumer that lists
       // drafts gets a whole entity rather than a half one. It carries a CLIENT uuid; the server's row arrives under
@@ -958,10 +972,9 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
         subject: m.subject ?? (parent ? replySubject(parent.subject) : ""),
         body: m.body,
         to,
-        // Compose fills these; a reply leaves them unset. The overlay carries what the wire
-        // carries, so a listed draft shows the same recipients the server will deliver to.
-        cc: m.cc ?? [],
-        bcc: m.bcc ?? [],
+        // The overlay carries the same recipients as the envelope.
+        cc,
+        bcc,
         rationale: null,
         ...(m.sendAt
           ? {

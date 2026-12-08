@@ -356,6 +356,8 @@
     "removeRecipient": "Entfernen",
     "refused": "Keine Adresse: {list}",
     "suggestions": "Adressvorschläge",
+    "blindCopyConflict": "Diese Personen im Bcc sind weiterhin in An oder Cc sichtbar: {list}.",
+    "moveToBccOnly": "Verschiebe sie nur ins Bcc.",
     "wroteToYou": "hat dir geschrieben",
     "verbs": "Senden oder verwerfen",
     "send": "Senden",

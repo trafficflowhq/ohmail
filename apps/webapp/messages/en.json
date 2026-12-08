@@ -7599,6 +7599,8 @@
     "removeRecipient": "Remove",
     "refused": "Not an address: {list}",
     "suggestions": "Address suggestions",
+    "blindCopyConflict": "These Bcc recipients are still visible in To or Cc: {list}.",
+    "moveToBccOnly": "Move to Bcc only.",
     "wroteToYou": "wrote to you",
     "verbs": "Send or discard",
     "send": "Send",

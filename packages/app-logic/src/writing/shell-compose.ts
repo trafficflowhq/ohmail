@@ -29,6 +29,7 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  hasSendRecipients,
   addressBook,
   draftBodyKnown,
   forwardPress,
@@ -3351,9 +3352,9 @@ export function useShellCompose({
         replyEnvelope,
         fromOptions.map((o) => o.address),
       );
-      // Nobody in To and nothing mistyped: the chord says why Send is waiting.
+      // With every field empty, the chord says why Send is waiting. Typos have their own message.
       const typo = fwdPlan.invalid.to.length + fwdPlan.invalid.cc.length + fwdPlan.invalid.bcc.length > 0;
-      if ((fwdPlan.to ?? []).length === 0 && !typo) {
+      if (!hasSendRecipients(fwdPlan) && !typo) {
         toast(t("compose.needRecipient"));
         return;
       }
