@@ -271,6 +271,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail:list-visits", store: "sessionStorage", owner: "web",
+    at: ["packages/app/src/host/browser/list-history.ts"],
+    holds: "the row and viewport of browser history entries awaiting return in this tab",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail.compose.composer", store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/writing/compose.ts"],
     holds: "which composer this tab is, an id",

@@ -15,6 +15,7 @@ import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
+import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useRowPeople } from "../place-list/people.js";
@@ -179,6 +180,20 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection }: Strea
   const seenCount = model.items.length - fresh;
   const line = model.lineShown && seenCount > 0 ? 1 : 0;
   const win = useRowsWindow(model, rowsRef, line);
+  useListPosition({
+    name: "receipts-rows",
+    scroller: rowsRef,
+    rowSelector: ".oh-row[data-id]",
+    footerSelector: ".st-search-tail",
+    ready: scroller !== null && model.items.length > 0,
+    enabled: model.place === "receipts",
+    seek(id) {
+      const index = model.items.findIndex((item) => item.id === id);
+      if (index < 0) return false;
+      win.scrollTo(index >= fresh ? index + line : index);
+      return true;
+    },
+  });
   const lineStamp = model.lineAt ? lineStampOf(model.lineAt, new Date(), locale) || undefined : undefined;
   const above: ReactNode[] = [];
   const below: ReactNode[] = [];

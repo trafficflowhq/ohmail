@@ -103,11 +103,11 @@ export interface RowProps {
   tag?: ReactNode;
   /** The place the letter is in, as a word. */
   where?: string;
-  /**
-   * What there is to say about the sender, as labels before the time ("Needs you", "2 held"). Each is whole or
-   * not there: where the name needs the room a label goes, the last first.
-   */
+  /** Whole sender labels before the time, such as "Needs you" or "2 held".
+   * When the name needs room, labels drop from the end. */
   labels?: readonly string[];
+  /** The receiving mailbox badge keeps space when the sender line is long. */
+  mailbox?: string;
   /**
    * A sender that is not who the name says: the warning sign, named by `label`, and its word, where the address
    * would stand. Never by colour alone.

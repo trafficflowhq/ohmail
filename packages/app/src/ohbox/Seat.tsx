@@ -23,7 +23,6 @@ import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { useWriting } from "../write/above.js";
 import { avatarHue, rowAddress, rowStamp, senderName, tagsOfMessage } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { fragmentOf, routeOf } from "../frame/route.js";
 import { useFrame, useOhboxSearchPosition, useResumingReader, useSelectionBar } from "../frame/commands.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { useRailDrag } from "../frame/rail-drag.js";
@@ -32,6 +31,8 @@ import { useOwnAddresses, usePress } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
 import { scrollerOf } from "../reader/read-dom.js";
+import { fragmentOf, routeOf } from "../frame/route.js";
+import { useLetterTagOffers } from "../reader/use-letter-tag-offers.js";
 import { useScreener } from "../screener/contract.js";
 import { TagPicker } from "../tags/TagPicker.js";
 import { tagHue } from "../tags/colours.js";
@@ -40,7 +41,7 @@ import { type OhboxBeside } from "./beside.js";
 import { rowOf, SEATED, useListKeepsKeyboard, useRowFocusFollow, type Page } from "./keyboard.js";
 import { OhboxAbove } from "./OhboxAbove.js";
 import { OhboxRowAsk } from "./OhboxRowAsk.js";
-import { useOhboxOffers } from "./selection-verbs.js";
+import { useOhboxReminderOffer } from "./selection-verbs.js";
 
 /**
  * THE PAGE THE OHBOX IS DRAWN IN, read through the list's own scroller once the list stands: the seat draws no
@@ -179,7 +180,7 @@ function useOhboxSearchScroll(scroller: ReturnType<typeof useOhboxLive>["model"]
   here.current = fragmentOf(route);
   useLayoutEffect(() => {
     const list = scroller.current;
-    if (!list) return;
+    if (address.listPosition || !list) return;
     const saved = memory.current;
     memory.current = null;
     if (saved?.address === here.current) list.scrollTop = saved.top;
@@ -225,7 +226,8 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   const { model, replacing, now, absoluteTime, flipTime, tags, mail, notOrganizing, sentLabelOf } = live;
   if (replacing && rowAsk !== null) setRowAsk(null);
   if (replacing && tagAsk !== null) setTagAsk(null);
-  useOhboxOffers(live);
+  useOhboxReminderOffer(live);
+  useLetterTagOffers(tags, model.selected, live.toggleTag);
   useSwitchEnded(route, live.onScreen);
   useOhboxListFocus(model, page);
   const { doorbell, setupHref } = own;

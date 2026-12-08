@@ -443,6 +443,17 @@
     color: var(--ink2);
   }
 
+  .oh-row-mailbox {
+    display: flex;
+    flex: 0 0 auto;
+    max-inline-size: 50%;
+  }
+
+  .oh-row-mailbox > .oh-tag {
+    flex-shrink: 1;
+    min-inline-size: 0;
+  }
+
   /* Labels before the time: each is whole or not there. One that does not fit beside the name wraps out of the
      line and is not seen, the last first. The address gives way before a label does, and a label before the
      name: each gives way a million times sooner than the next, so none is cut while the one before it has room. */
