@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import {
   readerZones,
   type CalendarConnectionRecord,
@@ -15,16 +15,8 @@ import type { CardPlacement } from "./use-event-placement.js";
 import { useEditLeave } from "./use-edit-leave.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { DraftFields } from "./DraftFields.js";
-import { useDiscardReport, useOpenNewDraft } from "./draft-undo.js";
-import {
-  draftDiffers,
-  draftForDuplicate,
-  draftOfRecord,
-  draftTimeChanged,
-  editCopy,
-  eventChanges,
-  sentInvitees,
-} from "./edit-draft.js";
+import { useOpenNewDraft } from "./draft-undo.js";
+import { draftForDuplicate, draftTimeChanged, sentInvitees } from "./edit-draft.js";
 import { draftTimes, type EventDraft } from "./event-draft.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { draftWhen, eventWhen } from "./event-words.js";
@@ -32,6 +24,7 @@ import { EditQuestions } from "./EditQuestions.js";
 import type { EditableEvent } from "./editable-event.js";
 import { moveChooser, type CalendarChooser, type EventCalendarMove } from "./DraftCalendarMenu.js";
 import type { CalendarEventFace } from "./faces.js";
+import { useEditDraft, type EditRecovery } from "./kept-event-edit.js";
 
 interface Props {
   readonly port: CalendarPort;
@@ -46,7 +39,8 @@ interface Props {
   readonly face: CalendarEventFace;
   readonly when: string;
   readonly today: string;
-  readonly recovered?: EventDraft;
+  readonly recovered?: EditRecovery;
+  readonly storageKey: string;
   readonly card: RefObject<HTMLDivElement | null>;
   readonly placement?: CardPlacement;
   readonly beforeRestore: RefObject<(() => void) | null>;
@@ -66,38 +60,39 @@ export function EditEvent({
   when,
   today,
   recovered,
+  storageKey,
   beforeRestore,
   card,
   placement,
   scopeAnchor,
   finish,
 }: Props) {
-  const provider = connection?.provider;
   const ordinaryOnly = allowed()?.sharedCopy === true;
   const { commands, plan } = useFrame();
   const t = useText("calendar");
   const zone = useTimeZone();
-  const [shown] = useState(() => ({ ...editCopy(exception ?? original, face), repeat: original.repeat }));
-  const [initial] = useState(() => draftOfRecord(shown, zone));
-  const [draft, setDraft] = useState(recovered ?? initial.draft);
-  const discardReport = useDiscardReport(port);
-  const duplicate = useOpenNewDraft(port);
-  const dirty = draftDiffers(draft, initial.draft);
-  const reportDraft = () => discardReport({ kind: "edit", draft, original: exception ?? original });
-  const onLeave = dirty ? reportDraft : () => undefined;
-  usePreserveEdit(beforeRestore, draftDiffers(draft, recovered ?? initial.draft), reportDraft);
-  const patch = eventChanges(shown, draft, calendar, zone, provider === "caldav");
-  const saving = useEditLeave(port, original, shown, draft, allowed, patch, face.ref.occurrence, {
-    dirty,
+  const edit = useEditDraft({
+    original,
+    exception,
+    calendar,
+    canWriteCall: connection?.provider === "caldav",
+    recovered,
+    storageKey,
+    face,
+    zone,
+    port,
+    beforeRestore,
     finish,
-    onLeave,
   });
+  const { snapshot, initial, draft, setDraft, dirty, patch } = edit;
+  const duplicate = useOpenNewDraft(port);
+  const saving = useEditLeave(port, snapshot, allowed, patch, face.ref.occurrence, edit);
   const { busy, conflict, clear, discard, question, scopeAsked, submit } = saving;
   const blocked = busy || scopeAsked || question !== null || move.blocked;
   const ready = !blocked && !conflict && patch !== null && Object.keys(patch).length > 0;
   const cancelEdit = () => {
     if (blocked) return;
-    onLeave();
+    edit.onLeave();
     discard();
   };
   const change = (edit: Partial<EventDraft>) => {
@@ -110,7 +105,7 @@ export function EditEvent({
     <EditorActionBar
       items={actionItems}
       close={() => commands.event(null)}
-      duplicate={() => duplicate(draftForDuplicate(shown, face, zone), calendar.id)}
+      duplicate={() => duplicate(draftForDuplicate(snapshot.shown, face, zone), calendar.id)}
       blocked={blocked}
       ordinaryOnly={ordinaryOnly}
       timeZone={initial.timeEditable && !original.repeat && !draft.allDay ? draftZone : undefined}
@@ -145,7 +140,7 @@ export function EditEvent({
               calendar,
               tone: face.tone,
               original,
-              shown,
+              shown: snapshot.shown,
               connection,
               change,
               cancelEdit,
@@ -250,18 +245,19 @@ function EditorContents({
       {failure && (
         <div className="cal-edit-failure">
           <RefusalLine start>{failure}</RefusalLine>
-          {latest && latest.updatedAt !== original.updatedAt && (
-            <dl className="cal-edit-conflict">
-              <dt>{t("edit.mine")}</dt>
-              <dd className="cal-edit-conflict-copy">
-                {draft.title} · {draftWhen(draft, locale)}
-              </dd>
-              <dt>{t("edit.theirs")}</dt>
-              <dd className="cal-edit-conflict-copy">
-                {latest.title} · {eventWhen(latest, zone, readerZones(), locale) ?? when}
-              </dd>
-            </dl>
-          )}
+          {latest &&
+            (latest.updatedAt !== shown.updatedAt || current?.record.updatedAt !== original.updatedAt) && (
+              <dl className="cal-edit-conflict">
+                <dt>{t("edit.mine")}</dt>
+                <dd className="cal-edit-conflict-copy">
+                  {draft.title} · {draftWhen(draft, locale)}
+                </dd>
+                <dt>{t("edit.theirs")}</dt>
+                <dd className="cal-edit-conflict-copy">
+                  {latest.title} · {eventWhen(latest, zone, readerZones(), locale) ?? when}
+                </dd>
+              </dl>
+            )}
           {conflict && (
             <Button kind="two" size="s" onPress={mine} disabled={busy}>
               {t("edit.keepMine")}
@@ -301,17 +297,4 @@ function editorKeys(
     event.stopPropagation();
     submit();
   }
-}
-
-function usePreserveEdit(
-  beforeRestore: RefObject<(() => void) | null>,
-  changed: boolean,
-  report: () => void,
-) {
-  useLayoutEffect(() => {
-    beforeRestore.current = changed ? report : null;
-    return () => {
-      beforeRestore.current = null;
-    };
-  }, [beforeRestore, changed, report]);
 }

@@ -275,6 +275,7 @@ interface PendingMutation {
   mutation: EngineMutation;
   /** Receipt for this press and the mutation as dispatched, including a narrowed read on retry. */
   onSettled?: (result: MutationResult, mutation: EngineMutation) => void;
+  keepCreateReceipt?: true;
   /** This first save's running transport attempt, shared with a Discard that needs its confirmed id. */
   createAttempt?: Promise<MutationResult>;
   /** This engine's claim on the row for the attempt in flight — see {@link OhmailEngine.claimForSend}. */

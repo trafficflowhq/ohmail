@@ -115,6 +115,15 @@ import { NEW_LETTER, useDraftReply, type DraftedReply, type DraftReplyWire } fro
 import type { DraftVersions, OwnText } from "./draft-reply-control.js";
 import { dropCopy, handleOf, landedOf, twins } from "./draft-creates.js";
 import {
+  bindLandedUndoCopies,
+  finishUndoCopy,
+  forgetUndoCopy,
+  keepUndoCopy,
+  readDraftEditorMeta,
+  recoverUndoCopies,
+  recoverUndoCopyFor,
+} from "./undo-draft-copy.js";
+import {
   accountSigOf,
   replyContentMarker,
   replyContentMatches,
@@ -543,6 +552,11 @@ export function useShellCompose({
     if (receipt) offerFilingUndo(t("reply.toastSentAndDone"), { receipt, stored: true }, () => []);
   });
   useEffect(restoreFilingUndo, [engine, scope, restoreFilingUndo]);
+  useEffect(() => {
+    const frame = draftFrame.current;
+    recoverUndoCopies(engine, scope, () => draftFrame.current === frame);
+  }, [engine, scope]);
+  useEffect(() => bindLandedUndoCopies(engine, scope), [drafts, engine, scope]);
   /** The route as it is now, for an ending that arrives after the person moved on. */
   const routeViewRef = useRef(route.view);
   routeViewRef.current = route.view;
@@ -3920,12 +3934,22 @@ export function useShellCompose({
     (d: EngineDraft, files?: ComposeAttachment[], stillCurrent?: () => boolean) => {
       const openedBy = draftFrame.current;
       if (openedBy?.engine !== engine || openedBy.scope !== scope) return;
-      const canOpen = guardDraftOpen(d.id, !draftBodyKnown(d));
+      const canOpen = guardDraftOpen(d.id, true);
       const current = () => canOpen() && (stillCurrent?.() ?? true);
       void openDraftDecision(d, {
         readDraftBody: (id) => engine.readDraftBody(id),
         openWithBody: (row, body) => {
-          if (current()) openDraftWithBody(row, body, files, current);
+          if (!current()) return;
+          bindLandedUndoCopies(engine, scope);
+          const recovery = recoverUndoCopyFor(engine, row, scope, current);
+          const open = () => {
+            if (current()) openDraftWithBody(row, body, files, current);
+          };
+          if (recovery)
+            void recovery.then(open, () => {
+              if (current()) toast(t("drafts.bodyUnavailable"));
+            });
+          else open();
         },
         unavailable: () => {
           if (current()) toast(t("drafts.bodyUnavailable"));
@@ -3989,7 +4013,7 @@ export function useShellCompose({
            rides a walk there, is the host's to know. */
         // The lane takes the row: the reply's pauses write it and its Send sends it.
         setReplyBody(adoptReplyRow(parent.id, d, body, null, false));
-        const { recovery: recovered, recipientText } = readReplyMeta(`draft:${d.id}`, scope);
+        const { recovery: recovered, recipientText } = readDraftEditorMeta(d, scope);
         const adopted = adoptedEdits.current;
         if (adopted?.lane === parent.id) {
           adoptedEdits.current = {
@@ -4049,7 +4073,8 @@ export function useShellCompose({
       // to the address — while the others are chips.
       // Use the live signature on this editor's own row and device metadata on any other row.
       const meta = d.status === "draft" && !live ? readReplyMeta(`draft:${d.id}`, scope) : {};
-      const sig = live?.sig ?? meta.sig;
+      const editorMeta = !live && d.pendingCreate ? readDraftEditorMeta(d, scope) : meta;
+      const sig = live?.sig ?? editorMeta.sig;
       const recovery = live
         ? {
             draftVersions: live.draftVersions,
@@ -4057,7 +4082,7 @@ export function useShellCompose({
             holdMissingAttachments: live.holdMissingAttachments,
             aiDraft: live.aiDraft,
           }
-        : meta.recovery;
+        : editorMeta.recovery;
       const pickedNames = !live && d.status === "draft" ? d.attachmentNames : undefined;
       const missingPickedNames =
         pickedNames === undefined
@@ -4066,7 +4091,7 @@ export function useShellCompose({
               pickedNames,
               files.filter((file) => forwardSourceOf(file) === undefined),
             );
-      const forwardSources = d.forwardSources ?? (live ?? meta).forwardSources;
+      const forwardSources = d.forwardSources ?? (live ?? editorMeta).forwardSources;
       const seeded: ComposeFields = {
         ...(forwardSources !== undefined
           ? withForwardFiles(forwardSources, files)
@@ -4089,7 +4114,7 @@ export function useShellCompose({
           live?.draftVersions ??
           versionsOf(d.replyAlternate, { text: body, html: d.html ?? "" }) ??
           recovery?.draftVersions,
-        ...draftRecipientLines(d, meta.recipientText),
+        ...draftRecipientLines(d, editorMeta.recipientText),
         subject: d.subject,
         body,
         // The row's own markup. Opened as plain text, a formatted draft could be neither saved nor
@@ -5154,31 +5179,33 @@ export function useShellCompose({
         retry();
         return;
       }
+      const key = crypto.randomUUID();
+      const names = [...snapshot.missing, ...snapshot.files.map((file) => file.filename)];
+      const draftVersions = kept === undefined ? undefined : { ...kept, [kept.shown]: snapshot.body };
+      const meta: ReplyEditorMeta = {
+        sig: snapshot.sig.kind === "following" ? undefined : snapshot.sig,
+        recipientText: unfinishedRecipients(snapshot.envelope),
+        recovery:
+          draftVersions || names.length
+            ? {
+                draftVersions,
+                ...(names.length ? { missingAttachmentNames: names, holdMissingAttachments: true } : {}),
+              }
+            : undefined,
+      };
+      const keepCreateReceipt = keepUndoCopy(key, meta, scope);
       void engine.mutate(saveReplyDraft(form, null), {
+        key,
+        keepCreateReceipt,
         onSettled: (result) => {
-          if (draftFrame.current !== frame || result.status === "superseded") return;
+          if (draftFrame.current !== frame) return;
           if (result.status !== "confirmed" || !result.entityId) {
-            retry();
+            forgetUndoCopy(key, scope);
+            if (result.status !== "superseded") retry();
             return;
           }
-          const names = [...snapshot.missing, ...snapshot.files.map((file) => file.filename)];
-          const draftVersions = kept === undefined ? undefined : { ...kept, [kept.shown]: snapshot.body };
-          const recovery = {
-            draftVersions,
-            ...(names.length > 0
-              ? { missingAttachmentNames: names, holdMissingAttachments: true as const }
-              : {}),
-          };
           if (snapshot.files.length) frame?.undoFiles.set(result.entityId, snapshot.files);
-          writeReplyMeta(
-            `draft:${result.entityId}`,
-            {
-              sig: snapshot.sig.kind === "following" ? undefined : snapshot.sig,
-              recipientText: unfinishedRecipients(snapshot.envelope),
-              recovery: draftVersions || names.length > 0 ? recovery : undefined,
-            },
-            scope,
-          );
+          finishUndoCopy(engine, key, result.entityId, scope, meta);
           toast(t("compose.discardUndoKept"));
         },
       });

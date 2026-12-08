@@ -31,7 +31,7 @@ import { verbTargetsOf } from "../shadow.js";
 import type { OutboxRowAct, OutboxRowVerdict } from "../store.js";
 import {
   FOLDER_OF_VIEW,
-  MutationRejectedError, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
+  DRAFT_CREATE_RECEIPT_TYPE, MutationRejectedError, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
 } from "../types.js";
 import { type AttachmentItem, base64ToBytes } from "./attachment-items.js";
 import { EngineAttachments } from "./attachments.js";
@@ -59,6 +59,8 @@ interface MutateOptions {
   restored?: true;
   /** Called once, after the outbox write committed and before the dispatch; never on a refused write. */
   onDurable?: () => void;
+  /** Keep a first save's receipt until its editor has transferred local recovery details. */
+  keepCreateReceipt?: true;
   /**
    * A send's undo window, in ms from the press: the send is written to the outbox and answered `queued` with
    * {@link MutationResult.undoUntil}, and no road sends it before then. Read for a `mail_send` alone.
@@ -358,6 +360,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const pending: PendingMutation = {
       id, key, mutation: filingMutation(enriched), at: this.now().getTime(), n: this.outboxSeq++,
       ...(opts.onSettled ? { onSettled: opts.onSettled } : {}),
+      ...(opts.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(opts.restored ? { restored: true } : {}),
       ...(superseded.retired.length > 0 ? { retire: superseded.retired } : {}),
       ...(superseded.createAttempted ? { createAttempted: true } : {}),
@@ -946,6 +949,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // session or the next, must not repeat a create the route cannot deduplicate.
       ...(p.createAttempted === true ? { createAttempted: true } : {}),
       ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
+      ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       // Its Send + Done release, for the Try again that confirms it (`retryAbandonedOnce`).
       ...andDoneOf(p),
     };
@@ -1133,6 +1137,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       restored: true, attempts: 0,
       // Try again on a record whose create went out unread is still not a second create.
       ...(e.createAttempted === true ? { createAttempted: true } : {}),
+      ...(e.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(e.mutation.kind === "mail_send" && isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
       // A Send + Done given up on and tried again still files its source once it is confirmed.
       ...andDoneOf(e),
@@ -1996,6 +2001,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         this.overlayRev++;
         this.notify();
       }
+      const createId = p.mutation.kind === "draft_save" && p.mutation.draftId === null ? outcome.entityId : undefined;
+      const createReceipt = createId && this.draftCreateReceipt(createId, outcome.revision, outcome.changes);
+      if (createReceipt && p.keepCreateReceipt) {
+        // Write the receipt before publishing the draft. A restart before this write still has the outbox.
+        await this.store.commitLocal([{ type: DRAFT_CREATE_RECEIPT_TYPE, id: p.key, entity: createReceipt }], [])
+          .catch(() => undefined);
+      }
       if (outcome.changes.length > 0) {
         // Read-your-writes echo (§3.4): idempotent apply — converges with the
         // delta that will arrive at the same seq.
@@ -2110,9 +2122,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // Sweep the confirm's own drain-side reconcile (a real Sent row for an EARLIER send may have
       // just landed) and any expired copies, so the map cannot accumulate across a long session.
       this.reconcileOptimisticSent();
-      if (p.mutation.kind === "draft_save" && p.mutation.draftId === null && outcome.entityId) {
-        this.noteCreatedDraft(p.key, outcome.entityId, outcome.revision, outcome.changes);
-      }
+      if (createReceipt) this.noteCreatedDraft(p.key, createReceipt);
       this.overlayRev++;
       this.notify();
       // `entityId` rides the CONFIRMED result here. The queued arm below carries its own, taken
@@ -2315,6 +2325,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
           lastError: { message: rejection.message, code, status: rejection.status },
           ...(p.createAttempted === true ? { createAttempted: true } : {}),
           ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
+          ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
           ...andDoneOf(p),
           ...(code === "send_unverified" ? {} : { retryRefused: code ?? "refused" }),
         };
@@ -2666,6 +2677,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       return result.status === "confirmed" ? result.entityId ?? null : null;
     }
     return this.createdDraftOf(key)?.id ?? null;
+  }
+
+  draftUndoCreateFor(draftId: string, keys: readonly string[]) {
+    return this.adapter.draftUndoCreateFor?.(draftId, keys);
   }
 
   /** A missing server receipt is still unresolved while the first save can reach the server. */

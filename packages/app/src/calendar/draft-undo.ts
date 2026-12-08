@@ -5,7 +5,6 @@ import {
   pressAndHear,
   sentenceOf,
   type CalendarAct,
-  type CalendarEventRecord,
   type CalendarPort,
   type CalendarVerdict,
 } from "@ohmail/app-logic/calendar";
@@ -16,6 +15,7 @@ import type { HostAddress, None } from "../host/index.js";
 import { fragmentOf } from "../frame/route.js";
 import { useText } from "../text/index.js";
 import type { EventDraft } from "./event-draft.js";
+import type { EventEditSnapshot } from "./kept-event-edit.js";
 
 export type DraftWriteFailure = {
   reason: string;
@@ -24,10 +24,9 @@ export type DraftWriteFailure = {
   writeId?: string;
 };
 
-type Recovery = { draft: EventDraft } & (
-  | { kind: "new"; calendar: string | null; failure?: DraftWriteFailure }
-  | { kind: "edit"; original: CalendarEventRecord }
-);
+type Recovery =
+  | { kind: "new"; draft: EventDraft; calendar: string | null; failure?: DraftWriteFailure }
+  | { kind: "edit"; snapshot: EventEditSnapshot };
 type Pending = { data: Recovery; port: CalendarPort; fragment: string; engine: object };
 
 const pending = new WeakMap<HostAddress, Pending>();

@@ -1,3 +1,4 @@
+import { CALENDAR_EVENT_DRAFT_PREFIX } from "./calendar-draft-keys.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { durableSet } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
@@ -212,13 +213,18 @@ export function foldersOpenedKey(owner: StorageScope): string {
   return `ohmail.ui.rail.foldersOpened.${scopeSuffix(owner)}`;
 }
 
-/** Reader preferences under this prefix are stored per account on this device. */
 export {
   CALENDAR_EVENT_DRAFT_PREFIX,
   calendarEventDraftKey,
   calendarEventDraftOwner,
   legacyLetterEventDraftKey,
 } from "./calendar-draft-keys.js";
+
+export function calendarEditDraftPrefix(scope: StorageScope): string {
+  return `${CALENDAR_EVENT_DRAFT_PREFIX}${scopeSuffix(scope)}:edit:`;
+}
+
+/** Reader preferences under this prefix are stored per account on this device. */
 export const SUBJECT_DISPLAY_PREFIX = "ohmail.ui.reader.subject:";
 
 export function subjectDisplayKey(owner: StorageScope): string {

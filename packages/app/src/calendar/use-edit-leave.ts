@@ -8,7 +8,7 @@ import { reportCalendarUpdate, useSentUpdateLabel } from "./update-report.js";
 import { useText } from "../text/index.js";
 import { patchOnScope } from "./edit-draft.js";
 import { useRefusedDraft } from "./draft-undo.js";
-import type { EventDraft } from "./event-draft.js";
+import type { EventEditSnapshot } from "./kept-event-edit.js";
 import { repeatRefusal } from "./repeat.js";
 import { editBase, editSchedule, editVersions, type EditableEvent } from "./editable-event.js";
 
@@ -102,12 +102,11 @@ function refusedWriteId(details: unknown): string | null {
 
 function useEventSave(
   port: CalendarPort,
-  original: CalendarEventRecord,
-  shown: CalendarEventRecord,
-  draft: EventDraft,
+  snapshot: EventEditSnapshot,
   current: () => EditableEvent | null,
   patch: Partial<CalendarEventFields> | null,
   occurrence: string | null,
+  recovered: boolean,
   finish: () => void,
 ) {
   const e = useText("event");
@@ -115,13 +114,13 @@ function useEventSave(
   const sentLabel = useSentUpdateLabel();
   const recover = useRefusedDraft(port);
   const [failure, fail] = useState<string | null>(null);
-  const initial = { record: original, exception: shown.recurrenceId ? shown : null };
+  const { original, exception, shown } = snapshot;
+  const initial = { record: original, exception };
   const questions = useEditQuestions(occurrence, fail, original.repeat ? editSchedule(initial) : null, shown);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const ticket = useRef<symbol | null>(null);
   const refusedId = useRef<string | null>(null);
-  const base = useRef(original.updatedAt);
   const shownException = initial.exception?.id;
   const save = async (
     choice: Choice,
@@ -172,10 +171,9 @@ function useEventSave(
       }
       if (!questions.review(latest, change, choice, approved, scope, scopeVersion)) return;
       const update = editGuestUpdate(latest, change, scope);
-      if (choice === "mine") base.current = latest.record.updatedAt;
       const act = eventUpdate(
         latest.exception ?? latest.record,
-        scopeVersion ? editBase(latest, scope) : base.current,
+        editBase(choice === "mine" || (scopeVersion && !recovered) ? latest : initial, scope),
         change,
         scope ?? { kind: "record" },
         update,
@@ -206,7 +204,7 @@ function useEventSave(
       finish();
       if (!heard.verdict || heard.verdict.write?.state === "pending") {
         watch?.(latest.record.id, heard.key, (verdict, id) =>
-          recover({ kind: "edit", draft, original: shownException ? shown : original }, act, verdict, id),
+          recover({ kind: "edit", snapshot }, act, verdict, id),
         );
       }
     } catch {
@@ -223,23 +221,30 @@ function useEventSave(
 
 export function useEditLeave(
   port: CalendarPort,
-  original: CalendarEventRecord,
-  shown: CalendarEventRecord,
-  draft: EventDraft,
+  snapshot: EventEditSnapshot,
   current: () => EditableEvent | null,
   patch: Partial<CalendarEventFields> | null,
   occurrence: string | null,
-  { dirty, finish, onLeave }: { dirty: boolean; finish: () => void; onLeave: () => void },
+  {
+    dirty,
+    finish,
+    onLeave,
+    recovered,
+  }: {
+    dirty: boolean;
+    finish: () => void;
+    onLeave: () => void;
+    recovered: boolean;
+  },
 ) {
   const { host, route } = useFrame();
   const { busy, failure, conflict, scopeChoice, question, clear, fail, ticket, save } = useEventSave(
     port,
-    original,
-    shown,
-    draft,
+    snapshot,
     current,
     patch,
     occurrence,
+    recovered,
     finish,
   );
   const held = dirty || conflict || busy;
