@@ -386,6 +386,20 @@
       "when": 1795659601799,
       "tag": "0110_platform_signal_traffic",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796718270840,
+      "tag": "0111_worker_awaiting_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796730019963,
+      "tag": "0112_heartbeat_stopping",
+      "breakpoints": true
     }
   ]
 }

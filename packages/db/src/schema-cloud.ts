@@ -285,6 +285,7 @@ export const workerHeartbeats = pgTable("worker_heartbeats", {
   expected: integer("expected").notNull().default(0),
   accounts: integer("accounts").notNull().default(0),
   quarantined: integer("quarantined").notNull().default(0),
+  awaitingSignIn: integer("awaiting_sign_in").notNull().default(0),
   degraded: boolean("degraded").notNull().default(false),
   /**
    * When this worker's classifier circuit FIRST opened in its current unbroken run of trips
@@ -301,11 +302,10 @@ export const workerHeartbeats = pgTable("worker_heartbeats", {
    * When this worker FIRST reported itself degraded in the current unbroken run, NULL while
    * healthy. The duration `worker_degraded` measures — a boolean can only answer "right now",
    * and the rule's question is how long. On the ROW rather than in the process so a leader
-   * change does not reset the clock on a fault that outlived the worker that first saw it. While
-   * `degraded` is false, a non-null value is the clean-stop marker: the worker is draining while
-   * it still holds the leadership epoch, and the next healthy claim clears it.
+   * change does not reset the clock on a fault that outlived the worker that first saw it.
    */
   degradedSince: timestamp("degraded_since", { withTimezone: true }),
+  stoppingAt: timestamp("stopping_at", { withTimezone: true }),
   lastCycleAt: timestamp("last_cycle_at", { withTimezone: true }),
   startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
   beatAt: timestamp("beat_at", { withTimezone: true }).defaultNow().notNull(),

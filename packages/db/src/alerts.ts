@@ -589,6 +589,8 @@ export const SCOPED_ALERT_KINDS: ReadonlySet<string> = new Set<AlertKind>([
 export interface EvaluationScope {
   driver: AlertDriver | undefined;
   shards: readonly number[];
+  /** Degradation incidents awaiting a new worker report after a graceful stop. */
+  stoppingWorkerDegradations?: ReadonlySet<string>;
   /** `<provider>:<project>` of every 5xx window this evaluation judged whole. */
   measuredWindows: ReadonlySet<string>;
   /** Kinds this evaluation did not read: a refused read (42501), or an input nobody stated. */
@@ -1006,9 +1008,13 @@ export async function evaluateAlertsWithScope(
       startedAt: workerHeartbeats.startedAt,
       aiCircuitOpenSince: workerHeartbeats.aiCircuitOpenSince,
       degradedSince: workerHeartbeats.degradedSince,
+      stoppingAt: workerHeartbeats.stoppingAt,
     })
     .from(workerHeartbeats);
   const bySh = new Map(beats.map((b) => [Number(b.shardIndex), b]));
+  const stoppingWorkerDegradations = new Set(beats
+    .filter((beat) => beat.stoppingAt !== null)
+    .map((beat) => `worker_degraded:${beat.shardIndex}`));
   for (const shard of shards) {
     const beat = bySh.get(shard);
     const staleSeconds = beat ? secondsBetween(now, beat.beatAt) : null;
@@ -1045,14 +1051,14 @@ export async function evaluateAlertsWithScope(
   // true age. NULL is both "healthy" and "no beat under a stamping build"; neither may page.
   for (const shard of shards) {
     const beat = bySh.get(shard);
-    if (!beat || !beat.leader || !beat.degraded) continue;
+    if (!beat?.degraded || !beat.degradedSince) continue;
     const beatAgeSeconds = secondsBetween(now, beat.beatAt);
-    // A stale beat is rule 1's subject, not this one's — reporting both about one shard would
-    // page twice for one worker.
-    if ((beatAgeSeconds ?? Infinity) * 1000 > t.leaderStaleMs) continue;
-    if (!beat.degradedSince) continue;
-    const degradedSeconds = secondsBetween(now, new Date(beat.degradedSince as unknown as string));
-    if ((degradedSeconds ?? 0) * 1000 <= t.workerDegradedMs) continue;
+    // A graceful stop keeps the last degradation in effect until the successor reports.
+    const stoppingAt = beat.stoppingAt;
+    if (stoppingAt === null && (!beat.leader || (beatAgeSeconds ?? Infinity) * 1000 > t.leaderStaleMs)) continue;
+    const degradedSeconds = secondsBetween(now, beat.degradedSince);
+    const ageAtObservation = secondsBetween(stoppingAt ?? now, beat.degradedSince);
+    if ((ageAtObservation ?? 0) * 1000 <= t.workerDegradedMs) continue;
     const upSeconds = secondsBetween(now, beat.startedAt);
     alerts.push({
       key: `worker_degraded:${shard}`,
@@ -1060,8 +1066,10 @@ export async function evaluateAlertsWithScope(
       severity: "critical",
       title: `Sync worker (shard ${shard}) is running but degraded`,
       detail:
-        `The leader for shard ${shard} (${beat.instanceId}) is beating normally ` +
-        `(${humanAge(beatAgeSeconds)} ago) and has been reporting itself DEGRADED for ` +
+        (stoppingAt !== null
+          ? `The worker for shard ${shard} (${beat.instanceId}) is stopping after reporting itself DEGRADED for `
+          : `The leader for shard ${shard} (${beat.instanceId}) is beating normally ` +
+            `(${humanAge(beatAgeSeconds)} ago) and has been reporting itself DEGRADED for `) +
         `${humanAge(degradedSeconds)} — past the ` +
         `${humanAge(Math.round(t.workerDegradedMs / 1000))} allowance that lets a boot and a ` +
         `roster churn settle. It has been up for ${humanAge(upSeconds)}, and holds ` +
@@ -2387,7 +2395,7 @@ export async function evaluateAlertsWithScope(
   return {
     alerts,
     scope: {
-      driver: opts.driver, shards, measuredWindows, unread, unreadReasons, withheld, selfPagerRefusing,
+      driver: opts.driver, shards, stoppingWorkerDegradations, measuredWindows, unread, unreadReasons, withheld, selfPagerRefusing,
       planeOps, planeOpsFault,
     },
   };
@@ -2402,7 +2410,7 @@ export async function evaluateAlertsWithScope(
  * nothing. `journal-split.test.ts` asserts this equals the journal's true maximum, so a migration
  * added without moving this line is a red test.
  */
-export const CLOUD_JOURNAL_HEAD_WHEN = 1795659601799;
+export const CLOUD_JOURNAL_HEAD_WHEN = 1796730019963;
 
 /** One project's summed traffic over the rule's window. */
 export interface PlatformSignalWindow {
@@ -4026,7 +4034,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   // owes no resolution notice (`notify_count` 0): nobody saw the condition clear.
   const closes: Array<{ key: string; how: "cleared" | "unconfirmed"; before: Date }> = [];
   for (const r of existing) {
-    if (firingKeys.has(r.alertKey)) continue;
+    if (firingKeys.has(r.alertKey) || scope.stoppingWorkerDegradations?.has(r.alertKey)) continue;
     const arms = alertKindArms(r.kind);
     const before = new Date(now.getTime() - arms.unconfirmedAfterMs(t));
     if (arms.evaluated(r.alertKey, scope)) closes.push({ key: r.alertKey, how: "cleared", before });
@@ -4458,6 +4466,7 @@ export interface HeartbeatInput {
   expected: number;
   accounts: number;
   quarantined: number;
+  awaitingSignIn?: number;
   degraded: boolean;
   /**
    * When this process's classifier circuit FIRST opened in its current unbroken run of trips, or
@@ -4502,6 +4511,7 @@ export async function writeHeartbeat(db: Tx, input: HeartbeatInput, now: Date = 
       expected: input.expected,
       accounts: input.accounts,
       quarantined: input.quarantined,
+      awaitingSignIn: input.awaitingSignIn ?? 0,
       degraded: input.degraded,
       // A row that did not exist has no earlier stamp to preserve, so the INSERT branch is the
       // simple half. The `onConflictDoUpdate` below carries the case that matters.
@@ -4521,15 +4531,11 @@ export async function writeHeartbeat(db: Tx, input: HeartbeatInput, now: Date = 
         expected: input.expected,
         accounts: input.accounts,
         quarantined: input.quarantined,
+        awaitingSignIn: input.awaitingSignIn ?? 0,
         degraded: input.degraded,
-        // ── THE DEGRADED CLOCK, COMPUTED IN SQL AGAINST THE ROW THAT IS ALREADY THERE ──────
-        //
-        // Four cases in one expression, and the middle ones are why this cannot be done in the
-        // worker: healthy clears the stamp; a new degraded run starts it at this beat; a stopping
-        // marker is replaced by the new degraded run's beat; an existing degraded stamp stays
-        // put across a leader change, so a fault that outlives the process which first saw it keeps
-        // its true age. An in-memory clock would restart on every deploy, and a rule that fires
-        // after ten minutes would then never fire on a worker that restarts more often than that.
+        stoppingAt: null,
+        // A degraded successor inherits the fault's original age. A healthy claim starts clean.
+        // Older workers can still leave a stop marker in degraded_since while degraded is false.
         degradedSince: sql`case
           when ${input.degraded} is not true then null
           when ${workerHeartbeats.degraded} is not true and ${workerHeartbeats.degradedSince} is not null then ${now.toISOString()}::timestamptz
@@ -4632,15 +4638,14 @@ export async function refreshHeartbeat(
       expected: input.expected,
       accounts: input.accounts,
       quarantined: input.quarantined,
-      degraded: input.degraded,
-      // The same four-case expression as the claiming write, and it has to be here too: a
-      // leader draining one long first sync refreshes for minutes without ever reaching the
-      // serial-queue write, so a fault that begins inside that window would otherwise go
-      // unstamped for as long as it lasts — which is exactly the window the rule cares about.
+      awaitingSignIn: input.awaitingSignIn ?? 0,
+      // An in-flight pulse may finish after the stop marker. Keep the last observed fault state.
+      degraded: sql`case when ${workerHeartbeats.stoppingAt} is not null
+        then ${workerHeartbeats.degraded} else ${input.degraded} end`,
       degradedSince: sql`case
+        when ${workerHeartbeats.stoppingAt} is not null then ${workerHeartbeats.degradedSince}
         when ${input.degraded} is not true then null
-        when ${workerHeartbeats.degraded} is not true and ${workerHeartbeats.degradedSince} is not null then ${now.toISOString()}::timestamptz
-        when ${workerHeartbeats.degradedSince} is null then ${now.toISOString()}::timestamptz
+        when ${workerHeartbeats.degraded} is not true or ${workerHeartbeats.degradedSince} is null then ${now.toISOString()}::timestamptz
         else ${workerHeartbeats.degradedSince} end`,
       // The same four cases as the claiming write, and it has to be here too: a leader draining
       // one long first sync refreshes for minutes without reaching that path. Being pinned to one
@@ -4700,16 +4705,14 @@ export async function clearHeartbeat(
 /**
  * Announce a clean stop without ending this takeover's leadership epoch. The worker writes this
  * before draining its current cycle, so the status reader can say "updating" while the write fence
- * still sees `leader = true`. `degraded_since` is reserved for this second state only while
- * `degraded = false`; every alert and capacity reader gates the column on the degraded flag. A
- * successor's healthy claim clears the marker with the normal heartbeat upsert.
+ * still sees `leader = true`. The degradation episode remains on the row for the successor.
  */
 export async function markHeartbeatStopping(
   db: Tx, who: HeartbeatSurrender, now: Date = new Date(),
 ): Promise<boolean> {
   const rows = await db
     .update(workerHeartbeats)
-    .set({ degraded: false, degradedSince: now, beatAt: now })
+    .set({ stoppingAt: sql`coalesce(${workerHeartbeats.stoppingAt}, ${now.toISOString()}::timestamptz)`, beatAt: now })
     .where(and(
       eq(workerHeartbeats.shardIndex, who.shardIndex),
       eq(workerHeartbeats.instanceId, who.instanceId),

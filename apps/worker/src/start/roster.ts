@@ -108,9 +108,12 @@ export function rosterSection(scope: WorkerScope): void {
       scope.servedIds = served.map((m) => m.mailboxId);
       const desired = new Map(served.map((m) => [m.mailboxId, m]));
       const selectionAt = Date.now();
+      scope.awaitingSignIn = new Set(served
+        .filter((mb) => selectionAt >= authRetryDeadline(mb))
+        .map((mb) => mb.mailboxId));
       scope.attachPool.cancelUnassigned((id, accountId) => {
         const mb = desired.get(id);
-        return mb?.accountId !== accountId || selectionAt >= authRetryDeadline(mb);
+        return mb?.accountId !== accountId || scope.awaitingSignIn.has(id);
       });
 
       // …and the first beat says what the duty is, not `0/0`. The boot beat used to fire above this
@@ -309,15 +312,7 @@ export function rosterSection(scope: WorkerScope): void {
           if (mb.status !== "connected" && attached.lastSuccessAt !== null) await scope.markRecovered(mb);
           continue;
         }
-        const authDeadline = authRetryDeadline(mb);
-        if (now >= authDeadline) {
-          if (!scope.quarantine.has(mb.mailboxId)) {
-            scope.quarantine.set(mb.mailboxId, {
-              attempts: mb.retryCount, retryAt: authDeadline, reason: "waiting for a new sign-in", persisted: true,
-            });
-          }
-          continue;
-        }
+        if (scope.awaitingSignIn.has(mb.mailboxId)) continue;
         // Already in the pool: a queued attach takes this pass's row, a running one keeps its own.
         const inPool = scope.attachPool.state(mb.mailboxId);
         if (inPool === "queued") { scope.attachPool.replaceQueued(mb.mailboxId, (t) => scope.attach(mb, t)); continue; }
@@ -379,7 +374,8 @@ export function rosterSection(scope: WorkerScope): void {
       // No await since the enqueue above, so a scheduled attach is still in the pool here.
       const unexplained = served.filter(
         (m) => !scope.runtimes.has(m.mailboxId) && !scope.awaitingCreds.has(m.mailboxId)
-          && !scope.quarantine.has(m.mailboxId) && !scope.leaseBlocked.has(m.mailboxId)
+          && !scope.awaitingSignIn.has(m.mailboxId) && !scope.quarantine.has(m.mailboxId)
+          && !scope.leaseBlocked.has(m.mailboxId)
           && scope.attachPool.state(m.mailboxId) === null,
       );
       scope.dutyGap = unexplained.length > 0;

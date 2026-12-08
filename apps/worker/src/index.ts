@@ -277,6 +277,8 @@ export interface WorkerStats {
   attaches: { queued: number; running: number };
   /** Selected mailboxes detached behind a retry backoff (status='error'). */
   quarantined: number;
+  /** Selected mailboxes waiting for a fresh sign-in after the authentication retry window ended. */
+  awaitingSignIn: number;
   /** Selected mailboxes with no `imap` credential row yet — enabled but unsyncable. */
   awaitingCredentials: number;
   /** Enabled mailboxes dropped by `maxMailboxes` — nothing in this process serves them. */
@@ -1108,6 +1110,7 @@ export async function startWorkerWithLock(
      * `/health` is most likely to be probed by a deploy.
      */
     scope.servedIds = [] as readonly string[];
+    scope.awaitingSignIn = new Set<string>();
     /**
      * The shared-dependency condition — when our own database is the thing that is broken. `null` ⇒
      * the database is answering; otherwise the ms instant the current run of database faults began,
