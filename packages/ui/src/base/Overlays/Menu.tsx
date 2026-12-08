@@ -41,6 +41,8 @@ export interface MenuProps {
   anchor?: RefObject<Element | null> | Point | Element;
   /** The control that opened a menu positioned at a point. */
   returnFocus?: RefObject<Element | null> | Element;
+  /** Resolve the return control at close when the opener can move. */
+  resolveReturnFocus?: () => HTMLElement | null;
   /** Its name, said to a screen reader. */
   label: string;
   /**
@@ -140,6 +142,35 @@ function claimKey(e: KeyboardEvent<HTMLDivElement>): void {
   e.nativeEvent.stopImmediatePropagation();
 }
 
+function menuKeys(
+  e: KeyboardEvent<HTMLDivElement>,
+  dialog: boolean,
+  onClose: MenuProps["onClose"],
+  onKey: MenuProps["onKey"],
+): void {
+  const el = e.currentTarget;
+  if (dialog || onKey) e.stopPropagation();
+  if (onKey?.(e)) return;
+  if (e.key === "Escape") {
+    claimKey(e);
+    closeTopmost();
+  } else if (e.key === "Tab") {
+    if (dialog) cycleTab(e, el);
+    else onClose();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+    if (e.target instanceof HTMLInputElement && (e.target.type === "date" || e.target.type === "time")) {
+      e.stopPropagation();
+      return;
+    }
+    moveMenuFocus(el, e.key);
+    claimKey(e);
+  } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    // Keep typing local without blocking the default action of an input inside the menu.
+    e.stopPropagation();
+    e.nativeEvent.stopImmediatePropagation();
+  }
+}
+
 function MenuVeil({ dim, onClose }: { dim: boolean; onClose: () => void }) {
   return (
     <div
@@ -171,6 +202,7 @@ export function Menu(props: MenuProps) {
     onClose,
     anchor,
     returnFocus,
+    resolveReturnFocus,
     label,
     kind,
     title,
@@ -198,6 +230,8 @@ export function Menu(props: MenuProps) {
     (el) => initialFocus?.current ?? firstStop(el),
     () => (from && "current" in from ? from.current : from),
     !initialFocusOnTouch,
+    false,
+    resolveReturnFocus,
   );
   useOverlayEscape(open, box, onClose);
   useMenuPosition({ ...props, portal }, box, closeBar, setFull);
@@ -208,26 +242,6 @@ export function Menu(props: MenuProps) {
       repairMenuFocus(box.current, lastItem.current, onClose);
   });
   if (!open) return null;
-
-  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (dialog || onKey) e.stopPropagation();
-    if (onKey?.(e)) return;
-    if (e.key === "Escape") {
-      claimKey(e);
-      closeTopmost();
-    } else if (e.key === "Tab") {
-      if (dialog) cycleTab(e, el);
-      else onClose();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-      moveMenuFocus(el, e.key);
-      claimKey(e);
-    } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      // Keep typing local without blocking the default action of an input inside the menu.
-      e.stopPropagation();
-      e.nativeEvent.stopImmediatePropagation();
-    }
-  };
 
   const rememberItem = (e: FocusEvent<HTMLDivElement>) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>(ITEM);
@@ -259,7 +273,7 @@ export function Menu(props: MenuProps) {
         data-sheet={anchor ? undefined : ""}
         onFocusCapture={rememberItem}
         onBlurCapture={releaseItem}
-        onKeyDown={keys}
+        onKeyDown={(e) => menuKeys(e, dialog, onClose, onKey)}
       >
         {full && closeWhenFull ? (
           <div className="oh-menu-close" ref={closeBar}>

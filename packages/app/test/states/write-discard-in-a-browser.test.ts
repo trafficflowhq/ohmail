@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import de from "../../messages/write.de.json" with { type: "json" };
 import en from "../../messages/write.en.json" with { type: "json" };
 import { chromium } from "../support/browser-page.js";
+import { openPlacesPage } from "./places-pages.js";
 import { replyControlsPage } from "./reply-controls-page.js";
 import { writeStatesPage } from "./write-states.mjs";
 
@@ -1487,3 +1488,312 @@ it("leaves the conversation where the person scrolled it when the open reply's w
     await page.close();
   }
 }, 30_000);
+
+describe("editing and scheduling in Write", () => {
+  const words = en.write;
+  async function inWrite(
+    run: (page: Page) => Promise<void>,
+    { width = 1440, reply = false, draft = false, query = "" } = {},
+  ) {
+    const phone = width === 390;
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(
+        `${ORIGIN}/?state=${draft ? "draft" : "blank"}&device=${phone ? "phone" : "desktop"}${reply ? "&inline=reply&long-quote" : ""}${query}`,
+      );
+      await page.locator('html[data-ready="1"]').waitFor();
+      await run(page);
+    } finally {
+      await page.close();
+    }
+  }
+
+  const editorOf = (page: Page) => page.locator(".oh-lettertext[contenteditable=true]");
+  const focused = (page: Page) => page.locator(":focus");
+  const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+  async function writeLinkLabel(page: Page) {
+    await editorOf(page).click();
+    await page.keyboard.insertText("Read the workshop");
+    for (const _ of "workshop") await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+k");
+    return page.getByRole("textbox", { name: words.link.field });
+  }
+
+  it("updates the whole existing link with Enter after an inline refusal", async () => {
+    await inWrite(async (page) => {
+      const address = await writeLinkLabel(page);
+      const apply = button(page, words.link.apply);
+      const editor = editorOf(page);
+      const link = editor.getByRole("link", { name: "workshop", exact: true });
+      const first = "https://example.org/first";
+      const corrected = "https://example.org/corrected";
+      await address.fill(first);
+      await apply.click();
+      expect(await link.getAttribute("href")).toBe(first);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ControlOrMeta+k");
+      expect(await address.inputValue({ timeout: 2000 })).toBe(first);
+      await address.fill("file:///notes");
+      await apply.click();
+      expect(await page.getByText(words.link.refused, { exact: true }).isVisible()).toBe(true);
+      expect(await link.getAttribute("href")).toBe(first);
+      await address.fill(corrected);
+      await page.keyboard.press("Enter");
+      expect(await address.count()).toBe(0);
+      expect(await link.getAttribute("href")).toBe(corrected);
+      expect(await editor.textContent()).toBe("Read the workshop");
+    });
+  });
+
+  it.each(["Enter", "Apply"])(
+    "normalizes a bare link destination and refuses an unsupported scheme through %s",
+    async (action) => {
+      await inWrite(async (page) => {
+        const address = await writeLinkLabel(page);
+        const submit =
+          action === "Enter"
+            ? () => page.keyboard.press("Enter")
+            : () => button(page, words.link.apply).click();
+        await address.fill("file:///notes");
+        await submit();
+        expect(await page.getByText(words.link.refused, { exact: true }).isVisible()).toBe(true);
+        await address.fill("example.org/workshop");
+        await submit();
+        expect(await address.count()).toBe(0);
+        expect(await editorOf(page).getByRole("link", { name: "workshop" }).getAttribute("href")).toBe(
+          "https://example.org/workshop",
+        );
+      });
+    },
+  );
+
+  it.each([
+    [1440, "Edit"],
+    [1440, "Reset"],
+    [390, "Edit"],
+    [390, "Reset"],
+  ] as const)("reveals the quote caret at %ipx after %s", async (width, action) => {
+    await inWrite(
+      async (page) => {
+        const editor = editorOf(page);
+        await editor.click();
+        await page.keyboard.insertText("The reply stays here.");
+        await button(page, words.history.show).click();
+        const quote = editor.locator(".write-history-block");
+        await quote.waitFor();
+        const port = page.locator(".rd-reply .oh-composer-scroll");
+        const toEnd = () =>
+          port.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+        const press = async (name: string) => {
+          const control = button(page, name);
+          if (width === 390) await control.tap();
+          else await control.click();
+        };
+        if (action === "Reset") {
+          await press(words.history.edit);
+          await page.keyboard.insertText("Temporary words. ");
+          expect(await quote.textContent()).toContain("Temporary words.");
+        }
+        await toEnd();
+        expect(await port.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+        await press(action);
+        await expect
+          .poll(() =>
+            quote.evaluate((el) => {
+              const selection = document.getSelection();
+              if (!selection?.isCollapsed || !el.contains(selection.focusNode)) return false;
+              const caret = selection.getRangeAt(0).getBoundingClientRect();
+              const scrollport = el.closest(".oh-composer-scroll")!.getBoundingClientRect();
+              return caret.height > 0 && caret.top >= scrollport.top && caret.bottom <= scrollport.bottom;
+            }),
+          )
+          .toBe(true);
+        expect(await editor.textContent()).toContain("The reply stays here.");
+        if (action === "Reset") expect(await quote.textContent()).not.toContain("Temporary words.");
+      },
+      { width, reply: true },
+    );
+  });
+
+  async function writeAtEmojiCaret(page: Page) {
+    const editor = editorOf(page);
+    await editor.click();
+    await page.keyboard.insertText("Hello world");
+    const caret = await editor
+      .locator("p")
+      .first()
+      .evaluate((line) => {
+        const range = document.createRange();
+        range.setStart(line.firstChild!, "Hello ".length);
+        range.collapse(true);
+        const rect = range.getBoundingClientRect();
+        return { x: rect.left, y: rect.top + rect.height / 2 };
+      });
+    await page.mouse.click(caret.x, caret.y);
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.anchorOffset)).toBe("Hello ".length);
+    return editor;
+  }
+
+  async function openEmojiByKeyboard(page: Page) {
+    const trigger = button(page, words.marks.emoji);
+    for (let step = 0; step < 12 && !(await trigger.and(focused(page)).count()); step++) {
+      await page.keyboard.press("Tab");
+    }
+    expect(await trigger.and(focused(page)).count()).toBe(1);
+    await page.keyboard.press("Enter");
+    return trigger;
+  }
+
+  it("chooses an emoji from another row by keyboard and restores focus on insert and Escape", async () => {
+    await inWrite(async (page) => {
+      const editor = await writeAtEmojiCaret(page);
+      const trigger = await openEmojiByKeyboard(page);
+      expect(await focused(page).getAttribute("aria-label")).toBe("smile");
+      await page.keyboard.press("ArrowRight");
+      expect(await focused(page).getAttribute("aria-label")).toBe("grin");
+      await page.keyboard.press("ArrowDown");
+      expect(await focused(page).getAttribute("aria-label")).toBe("party");
+      await page.keyboard.press("End");
+      expect(await focused(page).getAttribute("aria-label")).toBe("seedling");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+      expect(await editor.textContent()).toBe("Hello 🌱world");
+      await trigger.press("Enter");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Escape");
+      expect(await trigger.and(focused(page)).count()).toBe(1);
+    });
+  });
+
+  it("takes keyboard focus for Emoji on a phone and leaves it in the editor on a tap", async () => {
+    await inWrite(
+      async (page) => {
+        const editor = editorOf(page);
+        await editor.click();
+        await page.keyboard.insertText("Hello");
+        const trigger = button(page, words.marks.emoji);
+        const menu = page.getByRole("menu", { name: words.marks.emoji });
+        const smile = menu.getByRole("menuitem", { name: "smile", exact: true });
+
+        await trigger.tap();
+        expect(await menu.isVisible()).toBe(true);
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(0);
+        await smile.tap();
+        await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+        expect(await editor.textContent()).toBe("Hello🙂");
+
+        await openEmojiByKeyboard(page);
+        expect(await smile.and(focused(page)).count()).toBe(1);
+        await page.keyboard.press("Escape");
+        expect(await trigger.and(focused(page)).count()).toBe(1);
+      },
+      { width: 390 },
+    );
+  });
+
+  it("undoes and redoes two quick emoji choices independently of the rest of the letter", async () => {
+    await inWrite(async (page) => {
+      const editor = await writeAtEmojiCaret(page);
+      const trigger = await openEmojiByKeyboard(page);
+      await page.getByLabel("heart", { exact: true }).press("Enter");
+      await trigger.press("Enter");
+      await page.getByLabel("seedling", { exact: true }).press("Enter");
+      await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+      expect(await editor.textContent()).toBe("Hello ❤️🌱world");
+      for (const [key, value] of [
+        ["ControlOrMeta+z", "Hello ❤️world"],
+        ["ControlOrMeta+z", "Hello world"],
+        ["ControlOrMeta+Shift+z", "Hello ❤️world"],
+        ["ControlOrMeta+Shift+z", "Hello ❤️🌱world"],
+      ]) {
+        await page.keyboard.press(key!);
+        expect(await editor.textContent()).toBe(value);
+      }
+    });
+  });
+
+  it("reopens narrow composer More immediately after escaping by keyboard", async () => {
+    await inWrite(
+      async (page) => {
+        const toolbar = page.getByRole("toolbar", { name: words.verbs });
+        const more = toolbar.getByRole("button", { name: "More", exact: true });
+        await more.press("Enter", { timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        expect(await menu.getByRole("menuitem", { name: words.later.verb }).and(focused(page)).count()).toBe(
+          1,
+        );
+        await page.keyboard.press("ArrowDown");
+        expect(
+          await menu
+            .getByRole("menuitem", { name: /Keyboard shortcuts/ })
+            .and(focused(page))
+            .count(),
+        ).toBe(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Enter");
+        expect(await menu.isVisible()).toBe(true);
+        await page.setViewportSize({ width: 1440, height: 844 });
+        await expect.poll(() => menu.count()).toBe(0);
+        expect(
+          await toolbar.getByRole("button", { name: words.send, exact: true }).and(focused(page)).count(),
+        ).toBe(1);
+      },
+      { width: 930, draft: true, query: "&help&resize" },
+    );
+  });
+
+  it.each([false, true])(
+    "reopens held Drafts More by keyboard on a narrow screen (touch %s)",
+    async (hasTouch) => {
+      const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch });
+      try {
+        await openPlacesPage(
+          page,
+          `screen=drafts&state=held-reader&open=draft-nadja&device=${hasTouch ? "phone" : "desktop"}`,
+        );
+        const more = page
+          .getByRole("toolbar", { name: "A send not confirmed" })
+          .getByRole("button", { name: "More", exact: true });
+        await more.press("Enter", { timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        expect(await menu.getByRole("menuitem", { name: /It was sent/ }).count()).toBe(1);
+        await page.keyboard.press("ArrowDown");
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Enter");
+        expect(await menu.isVisible()).toBe(true);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
+  it("moves Send later into and out of an already open More menu as Write resizes", async () => {
+    await inWrite(
+      async (page) => {
+        const toolbar = page.getByRole("toolbar", { name: words.verbs });
+        const later = toolbar.getByRole("button", { name: words.later.verb });
+        expect(await later.isVisible()).toBe(true);
+        await toolbar.getByRole("button", { name: "More", exact: true }).click({ timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        const overflowLater = menu.getByRole("menuitem", { name: words.later.verb });
+        expect(await overflowLater.count()).toBe(0);
+        await page.setViewportSize({ width: 930, height: 620 });
+        await expect.poll(() => later.isVisible()).toBe(false);
+        await expect.poll(() => overflowLater.isVisible()).toBe(true);
+        await overflowLater.click({ trial: true });
+        await overflowLater.focus();
+        await page.setViewportSize({ width: 1440, height: 844 });
+        await expect.poll(() => later.isVisible()).toBe(true);
+        await expect.poll(() => overflowLater.count()).toBe(0);
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(1);
+      },
+      { draft: true, query: "&detach&resize&help" },
+    );
+  });
+});

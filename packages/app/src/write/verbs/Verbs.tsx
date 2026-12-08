@@ -6,7 +6,7 @@
  * Discard asks nothing and goes, with its Undo; while a send only waits (queued, not on the wire) Discard stays
  * pressable and takes the send back first: its press is the composition's own, which asks the send machine's withdraw.
  */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { ActionPanel, type PanelVerb } from "@ohmail/ui/mail";
 import { useModGlyph } from "@ohmail/app-logic/keys";
@@ -18,21 +18,7 @@ import "./verb-style.css";
 
 type DetachAction = { label: string; shortcut?: string; keyHint: string; onPress: () => void };
 
-export function Verbs({
-  canSend,
-  compact = false,
-  forward = false,
-  going,
-  keysHere,
-  discardHeld,
-  resting = false,
-  said = NOTHING_SAID,
-  onSend,
-  later,
-  discardReason,
-  onDiscard,
-  detach,
-}: {
+interface VerbsProps {
   canSend: boolean;
   compact?: boolean;
   forward?: boolean;
@@ -49,11 +35,28 @@ export function Verbs({
   discardReason?: string | null;
   onDiscard: () => void;
   detach?: DetachAction;
-}) {
+}
+
+export function Verbs({
+  canSend,
+  compact = false,
+  forward = false,
+  going,
+  keysHere,
+  discardHeld,
+  resting = false,
+  said = NOTHING_SAID,
+  onSend,
+  later,
+  discardReason,
+  onDiscard,
+  detach,
+}: VerbsProps) {
   const t = useText("write");
   const mod = useModGlyph();
   const more = useText("frame")("dock.more");
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; ids: readonly string[] } | null>(null);
+  const verbs = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; keyboard: boolean; compact: boolean } | null>(null);
   const [folded, setFolded] = useState<readonly string[]>([]);
   const close = () => setMenu(null);
   const shortcuts = useShortcutsMenu(close);
@@ -72,38 +75,52 @@ export function Verbs({
     },
     { ...discardVerb(t("discard"), discardHeld, onDiscard, discardReason), rank: 0 },
   ];
-  const overflow = compact ? items.slice(1).map(({ id }) => id) : folded;
-  const menuAt = (anchor: HTMLElement) => setMenu({ anchor, ids: overflow });
+  // Moving focus to More can dismiss the system keyboard while the person chooses an action.
+  const compactPanel = compact || menu?.compact === true;
+  const overflow = compactPanel ? items.slice(1).map(({ id }) => id) : folded;
+  const hasMore = compactPanel || detach !== undefined || overflow.length > 0;
+  useLayoutEffect(() => {
+    if (!hasMore) setMenu(null);
+  }, [hasMore]);
+  const returnToToolbar = () =>
+    verbs.current?.querySelector<HTMLElement>("button[data-more]:not([hidden], :disabled)") ??
+    verbs.current?.querySelector<HTMLElement>("button[data-id]:not([hidden], :disabled)") ??
+    null;
   return (
     <div
       className="write-verbs"
+      ref={verbs}
       onContextMenu={
         detach
           ? (event) => {
               event.preventDefault();
-              menuAt(event.currentTarget);
+              setMenu({ anchor: event.currentTarget, keyboard: false, compact });
             }
           : undefined
       }
     >
-      {discardReason && !compact ? <p className="oh-text write-discard-reason">{discardReason}</p> : null}
+      {discardReason && !compactPanel ? (
+        <p className="oh-text write-discard-reason">{discardReason}</p>
+      ) : null}
       <ActionPanel
         label={t("verbs")}
-        items={compact ? items.slice(0, 1) : items}
+        items={compactPanel ? items.slice(0, 1) : items}
         folded={folded}
         onFold={setFolded}
         more={{
           label: more,
-          behind: compact || detach !== undefined,
-          expanded: menu !== null,
-          onPress: menuAt,
+          behind: compactPanel || detach !== undefined,
+          expanded: menu !== null && hasMore,
+          onPress: (anchor, event) => setMenu({ anchor, keyboard: event.detail === 0, compact }),
         }}
       />
-      {menu ? (
+      {menu && hasMore ? (
         <Menu
           open
           portal
           anchor={menu.anchor}
+          resolveReturnFocus={returnToToolbar}
+          initialFocusOnTouch={menu.keyboard}
           label={more}
           onClose={close}
           onKey={shortcuts.onKey}
@@ -112,7 +129,7 @@ export function Verbs({
           right
         >
           {items
-            .filter(({ id }) => menu.ids.includes(id))
+            .filter(({ id }) => overflow.includes(id))
             .map((item) => (
               <MenuItem
                 key={item.id}

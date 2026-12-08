@@ -1,6 +1,5 @@
 .write-emoji-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 0;
   padding: 0 var(--s1) var(--s1);
 }

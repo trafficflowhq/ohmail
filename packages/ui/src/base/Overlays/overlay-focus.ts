@@ -37,7 +37,8 @@ function holdBackground(panel: HTMLElement): () => void {
 /**
  * Moves the keys to `first(box)` when `open` turns true, and back to `anchor()`, or to what had
  * them, when it turns false or the overlay goes. `notOnTouch`: where a finger is used the keys stay
- * where they are (a menu, a phone sheet); a modal part never passes it.
+ * where they are (a menu, a phone sheet); a modal part never passes it. A live resolver can
+ * pick the current return control after the toolbar changes.
  */
 export function useOverlayFocus(
   open: boolean,
@@ -46,11 +47,12 @@ export function useOverlayFocus(
   anchor?: Anchor,
   notOnTouch = false,
   inertBackground = false,
+  resolveReturn?: Anchor,
 ): void {
   /* What is read as it opens: the newest of each, without opening again when one is handed in anew. */
-  const how = useRef({ first, anchor, notOnTouch });
+  const how = useRef({ first, anchor, notOnTouch, resolveReturn });
   useLayoutEffect(() => {
-    how.current = { first, anchor, notOnTouch };
+    how.current = { first, anchor, notOnTouch, resolveReturn };
   });
   useLayoutEffect(() => {
     if (!open) return;
@@ -63,7 +65,7 @@ export function useOverlayFocus(
     const release = el && inertBackground ? holdBackground(el) : undefined;
     return () => {
       release?.();
-      const target = back?.isConnected ? back : returnTo?.();
+      const target = how.current.resolveReturn?.() ?? (back?.isConnected ? back : returnTo?.());
       if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
     };
   }, [open, box, inertBackground]);

@@ -33,7 +33,11 @@ export type { OutgoingSend, ReaderReply };
 export interface EditorHandle {
   /** `none`: a plain editor; no strip and no "Aa" is drawn. */
   readonly marks: EditorMarks | "none";
-  insert(text: RichValue, how: "replace" | "atCaret", preserveNativeSelection?: boolean): void;
+  insert(
+    text: RichValue,
+    how: "replace" | "atCaret",
+    options?: { preserveNativeSelection?: boolean; separateHistory?: boolean },
+  ): void;
   /**
    * The keys to the text. It never scrolls what the editor stands in (the reading column counts a scroll under a
    * resting pointer as the person's reading), and every call says so.

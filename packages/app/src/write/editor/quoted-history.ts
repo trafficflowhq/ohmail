@@ -1,7 +1,7 @@
 import { Mark, Node, getHTMLFromFragment, getTextBetween, type Editor } from "@tiptap/react";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import { Fragment, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
-import { Plugin, Selection } from "@tiptap/pm/state";
+import { Plugin, Selection, type Transaction } from "@tiptap/pm/state";
 import { Mapping } from "@tiptap/pm/transform";
 import {
   escapeAsParagraphs,
@@ -78,7 +78,7 @@ export function appendHistory(editor: Editor, node: ProseMirrorNode): void {
 }
 
 export function resetHistory(editor: Editor, node: ProseMirrorNode): void {
-  const { state, view } = editor;
+  const { state } = editor;
   const history = historyIn(state.doc);
   if (history?.node.eq(node)) return;
   const pos = history?.pos ?? state.doc.content.size;
@@ -86,8 +86,20 @@ export function resetHistory(editor: Editor, node: ProseMirrorNode): void {
     RESTORE_QUOTED_SOURCE,
     true,
   );
-  view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))));
+  focusHistory(editor, tr, pos);
+}
+
+export function focusHistory(editor: Editor, tr: Transaction, pos: number): void {
+  const { view } = editor;
+  const selection = Selection.near(tr.doc.resolve(pos + 1));
+  view.dispatch(tr.setSelection(selection));
   editor.commands.focus(null, { scrollIntoView: false });
+  // The quote and the focus must both be in place before measuring the caret.
+  view.dom.ownerDocument.defaultView?.requestAnimationFrame(() => {
+    if (!editor.isDestroyed && view.hasFocus() && view.state.selection.eq(selection)) {
+      editor.commands.scrollIntoView();
+    }
+  });
 }
 
 export function originalHistory(

@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from "react-dom";
 import { EditorContent, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Selection } from "@tiptap/pm/state";
 import { useAfterComposerTextTarget } from "@ohmail/ui/mail";
 import type { QuotedHistoryControl } from "../text/history-ports.js";
-import { appendHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
+import { appendHistory, focusHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
 import "./history-style.css";
 
 function AfterComposerText({ children }: { children: ReactNode }) {
@@ -79,12 +78,9 @@ export function HistoryEditorContent({
     historyVisible.current = edit;
     setMode(edit ? "edit" : "preview");
     if (!edit) return;
-    const { state, view } = editor;
+    const { state } = editor;
     const history = historyIn(state.doc);
-    if (history) {
-      view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(history.pos + 1))));
-      editor.commands.focus(null, { scrollIntoView: false });
-    }
+    if (history) focusHistory(editor, state.tr, history.pos);
   }
 
   async function restoreHistory() {
