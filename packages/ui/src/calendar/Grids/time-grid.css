@@ -199,8 +199,9 @@
     inset-block: 0;
     inset-inline-start: 0;
     width: var(--cal-rule-width);
-    background: var(--cal-rule-color);
-    mask-image: var(--oh-cal-rule-down);
+    /* Tile the dash directly so the scrolling hairline does not need an alpha mask. */
+    background: linear-gradient(to bottom, var(--cal-rule-color) var(--cal-rule-dot), transparent 0) 0 0 /
+      100% var(--cal-rule-step) repeat-y;
   }
   .oh-tg-in {
     position: absolute;

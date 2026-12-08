@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   addDays,
   dayLong,
@@ -24,6 +24,7 @@ import { weekLayout } from "../week/index.js";
 import { CalendarHeadMenu, type HeadMenu } from "./CalendarHeadMenu.js";
 import { CALENDAR_KEYS, invitationsRoute, useCalendarNavigationKeys } from "./CalendarKeys.js";
 import { CalendarMiniMonth } from "./CalendarMiniMonth.js";
+import { titleSamples } from "./head-title-samples.js";
 import { shifted, type Where, VIEWS, isView } from "./where.js";
 import { useCalendarSwipe } from "./use-calendar-swipe.js";
 import type { CalendarViewSettings } from "./view.js";
@@ -177,6 +178,10 @@ function useCalendarHead({
   const panelOn = agendaPanel.visible;
   const heading = headingOf(where, plan, panelOn, settings, monthRun, locale, t);
   const { one, phone, dated, single, visibleMonth } = heading;
+  const samples = useMemo(
+    () => (dated ? titleSamples(place, single, phone, locale) : undefined),
+    [dated, place, single, phone, locale],
+  );
   const [menu, setMenu] = useState<HeadMenu | null>(null);
   const openDate = () => setMenu("date");
   const dateAnchor = useRef<HTMLButtonElement>(null);
@@ -235,6 +240,7 @@ function useCalendarHead({
 
   return {
     ...heading,
+    samples,
     t,
     place,
     anchor,
@@ -272,6 +278,7 @@ function calendarHeadBar(
     hot,
     title,
     shortTitle,
+    samples,
     todayNumber,
     weekNumber,
     menu,
@@ -292,6 +299,7 @@ function calendarHeadBar(
     <CalendarHead
       title={title}
       shortTitle={shortTitle}
+      titleSamples={samples}
       todayNumber={todayNumber}
       hot={dated && hot}
       away={!hot}
