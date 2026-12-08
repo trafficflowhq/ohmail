@@ -10,6 +10,7 @@ import {
   mailboxes,
   messageBodies,
   heldUnconfirmedOnlySql,
+  hasScreenerReason,
   messageStates,
   messages,
   OwnAddressesPerPass,
@@ -30,6 +31,7 @@ import {
   REFILE_HOLD_MS,
   SCREENING_AUTH_VERDICTS,
   authVerdictFromHeaders,
+  billingFilingPolicy,
   canonicalDestination,
   evaluateRules,
   identityOfRow,
@@ -199,6 +201,7 @@ interface RetroRow {
   fromName: string | null;
   senderCheck: string | null;
   senderCheckBrand: string | null;
+  legacyImpersonation: boolean;
 }
 
 /** The owed rule, as read under its own row lock. */
@@ -508,6 +511,13 @@ export async function ruleRetroPass(
             break;
           }
 
+          lastId = c.messageId;
+          await checked();
+          if (automatic && !releaseRun && billingFilingPolicy(c)) {
+            kept++;
+            continue;
+          }
+
           const decision = evaluateRules({
             msg: ruleInputOf(c),
             rules,
@@ -526,8 +536,6 @@ export async function ruleRetroPass(
             // guard below.
             ohboxPolicy: DEFAULT_OHBOX_POLICY,
           });
-          lastId = c.messageId;
-          await checked();
 
           // ONLY a rule answer moves already-filed mail. `screener` means the gate has not been
           // passed and re-screening old mail is not this pass's business; `header` and `unclear`
@@ -1022,6 +1030,7 @@ async function selectCandidates(
         fromAddress: messages.fromAddress,
         subject: messages.subject,
         fromName: messages.fromName,
+        legacyImpersonation: opts.automatic ? hasScreenerReason("impersonation") : sql<boolean>`false`,
         senderCheck: messages.senderCheck,
         senderCheckBrand: messages.senderCheckBrand,
         observedFolder: folderState.observedFolder,
@@ -1046,6 +1055,7 @@ async function selectCandidates(
     fromAddress: r.fromAddress,
     subject: r.subject,
     fromName: r.fromName,
+    legacyImpersonation: Boolean(r.legacyImpersonation),
     senderCheck: r.senderCheck,
     senderCheckBrand: r.senderCheckBrand,
     bodyText: r.bodyText ?? "",

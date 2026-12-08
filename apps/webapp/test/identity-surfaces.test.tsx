@@ -61,8 +61,8 @@ describe("the identity fact on the web", () => {
       from: { name: "PostFinance", address: LET_IN }, subject: "Bitte bestätigen",
       senderCheck: { reason: "impersonation", brand: "PostFinance", domainShared: false },
     } as Partial<EngineMessage>);
-    const chip = chipOf(row, "Not PostFinance");
-    expect(chip?.textContent).toBe("Not PostFinance");
+    const chip = chipOf(row, "This sender is not PostFinance.");
+    expect(chip?.textContent).toBe("This sender is not PostFinance.");
     expect(chip?.getAttribute("title")).toContain("This message claims to be from PostFinance");
     expect(row.getAttribute("aria-description")).toContain("This message claims to be from PostFinance");
   });
@@ -72,7 +72,7 @@ describe("the identity fact on the web", () => {
       from: { name: "PostFinance", address: LET_IN }, subject: "Bitte bestätigen",
       senderCheck: { reason: "impersonation", brand: "PostFinance", domainShared: false },
     } as Partial<EngineMessage>);
-    const chip = chipOf(row, "Not PostFinance");
+    const chip = chipOf(row, "This sender is not PostFinance.");
     expect(chip, "the row draws no chip").not.toBeNull();
     /* The sender's line: the name, then the chip, then the address; the subject's line holds no chip. */
     const name = within(row).getByText("PostFinance");

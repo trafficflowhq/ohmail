@@ -2,14 +2,13 @@ import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQ
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import {
   asAuthVerdict, canonicalDestination, capSuggestion, draftBodyOverCeiling, ownedSenderName, resolveOhboxPolicy, senderCheckAll,
-  senderDomainOf, type CheckedSuggestion,
+  senderDomainOf, reasonDetail, suggestionAdvice, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { profileRuleByOhmail, readProfileApplied, subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
-import { reasonDetail, suggestionAdvice } from "../screener-advice.js";
 import {
-  accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind,
-  invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql,
+  accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind, readScreenerAdvice,
+  invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql, senderIsDecidedSql,
   messages, folderState, messageStates, threads, routingDecisions, approvals, rules, drafts,
   tags, messageTags, messageInvitations, invitationFieldOf, changeLog,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, SCREENER_LEARNED_SUGGESTION_STATUS, isScreenerActRefusal, rulesTheActWrote, pendingRefileFrom, refileOwed,
@@ -358,6 +357,10 @@ export function messageRowToDTO(
     no_ai: m.noAi, no_forward: m.noForward, no_kb: m.noKb, priority: m.priority,
   };
 
+  const identity = senderCheckOf(
+    m.senderCheck, m.senderCheckBrand, m.fromAddress, m.senderCheckBy, listAddress === true, m.authVerdict,
+    m.unconfirmedHold === true,
+  );
   return {
     id: m.id,
     accountId: m.accountId,
@@ -407,10 +410,8 @@ export function messageRowToDTO(
     // On the row, so every projection carries it; a word from the other vocabulary reads `null`.
     authVerdict: asAuthVerdict(m.authVerdict),
     // The identity fact, spread-in: a NULL column (never checked) leaves the key ABSENT.
-    ...senderCheckOf(
-      m.senderCheck, m.senderCheckBrand, m.fromAddress, m.senderCheckBy, listAddress === true, m.authVerdict,
-      m.unconfirmedHold === true,
-    ),
+    ...identity,
+    ...(m.unconfirmedHold === true && identity.senderCheck?.held !== true ? { unconfirmedHold: true as const } : {}),
     // A placement somebody decided — a person, or the gate's admission of an answer — keeps the key.
     ...(fs?.decidedAt != null ? { placeDecided: true as const } : {}),
     // Spread-in rather than a plain `autoReplyByUs:` so an un-asked caller yields a DTO with the
@@ -949,6 +950,7 @@ export async function materializeScreenerSuggestion(
     confidence: routingDecisions.confidence,
     rationale: routingDecisions.rationale,
     spam: routingDecisions.spam,
+    senderReason: routingDecisions.senderReason,
     createdAt: routingDecisions.createdAt,
     updatedAt: routingDecisions.updatedAt,
     actRefusedAt: routingDecisions.actRefusedAt,
@@ -967,6 +969,7 @@ export async function materializeScreenerSuggestion(
       eq(routingDecisions.id, id),
       eq(routingDecisions.accountId, accountId),
       eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+      sql`not ${senderIsDecidedSql(dialect(db), accountId, sql`lower(${messages.fromAddress})`)}`,
     )).limit(1);
   if (!r) return null;
   if (r.status === SCREENER_SUGGESTION_FAILED) return {
@@ -975,39 +978,50 @@ export async function materializeScreenerSuggestion(
     boughtAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
     actRefusedAt: null, actRefusal: null,
   };
-  const [pref] = await db.select({ ohboxPolicy: accountSettings.ohboxPolicy })
-    .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
-  const policy = resolveOhboxPolicy(pref?.ohboxPolicy ?? null);
-  const [signals] = senderCheckAll([{
-    fromAddress: r.fromAddress, fromName: r.fromName, subject: r.subject,
-    snippet: r.snippet, authVerdict: r.authVerdict,
-  }]);
-  // Normalise, cap, re-derive — the same order the page read runs (`withSenderCheck`).
-  const first = suggestionAdvice(r.destination, r.spam, r.rationale ?? "", policy);
-  const checked: CheckedSuggestion = {
-    destination: first.destination, confidence: r.confidence ?? 0,
-    rationale: r.rationale ?? "", spam: first.spam,
-  };
-  const capped = signals?.reasonCode ? capSuggestion(checked, signals) : checked;
+  const { senderReason, snapshot } = readScreenerAdvice(r.senderReason);
+  const display = snapshot ?? await readLegacyScreenerAdvice(db, accountId, r, senderReason);
   return {
     id: r.id,
     messageId: r.messageId,
     ...(r.topic ? { topic: r.topic } : {}),
     senderKey: r.fromAddress.toLowerCase(),
-    ...suggestionAdvice(capped.destination, capped.spam, capped.rationale, policy),
-    confidence: capped.confidence,
+    ...display,
     ...(r.status === SCREENER_LEARNED_SUGGESTION_STATUS ? { personalized: true as const } : {}),
-    ...(r.status === SCREENER_LEARNED_SUGGESTION_STATUS && capped.destination === "ohmail/Screened"
-      && capped.rationale === "You usually screen out webinar invitations" && !capped.reasonCode
+    ...(r.status === SCREENER_LEARNED_SUGGESTION_STATUS && display.destination === "ohmail/Screened"
+      && r.rationale === "You usually screen out webinar invitations" && !display.reasonCode
       ? { learnedReason: "webinar" as const } : {}),
-    ...(signals && capped.reasonCode
-      ? { reasonCode: capped.reasonCode, ...reasonDetail(signals) }
-      : {}),
     boughtAt: r.createdAt.toISOString(),
     updatedAt: (r.updatedAt ?? r.createdAt).toISOString(),
     // The act on suggestions tried to file this sender and was refused. Both or neither.
     actRefusedAt: r.actRefusedAt && isScreenerActRefusal(r.actRefusal) ? r.actRefusedAt.toISOString() : null,
     actRefusal: r.actRefusedAt && isScreenerActRefusal(r.actRefusal) ? r.actRefusal : null,
+  };
+}
+
+/** Older suggestions predate purchase snapshots. Preserve their evidence checks without rebuying. */
+async function readLegacyScreenerAdvice(db: Db, accountId: string, r: {
+  messageId: string; fromAddress: string; fromName: string | null; subject: string;
+  snippet: string; authVerdict: string | null; destination: string; confidence: number | null;
+  rationale: string | null; spam: boolean;
+}, senderReason: string | null) {
+  const [pref] = await db.select({ ohboxPolicy: accountSettings.ohboxPolicy })
+    .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
+  const policy = resolveOhboxPolicy(pref?.ohboxPolicy ?? null);
+  const [signals] = senderCheckAll([r]);
+  if (signals) {
+    // The Screener service also uses this module to project rules.
+    const { markCorrespondents } = await import("../screener-service.js");
+    await markCorrespondents(bridgeTx(db), accountId, [r], new Map([[r.messageId, signals]]));
+  }
+  const first = suggestionAdvice(r.destination, r.spam, r.rationale ?? "", policy);
+  const proposal: CheckedSuggestion = {
+    destination: first.destination, confidence: r.confidence ?? 0, rationale: r.rationale ?? "", spam: first.spam,
+  };
+  const capped = signals ? capSuggestion(proposal, signals, senderReason) : proposal;
+  return {
+    ...suggestionAdvice(capped.destination, capped.spam, capped.rationale, policy),
+    confidence: capped.confidence,
+    ...(signals && capped.reasonCode ? { reasonCode: capped.reasonCode, ...reasonDetail(signals, capped.reasonCode) } : {}),
   };
 }
 

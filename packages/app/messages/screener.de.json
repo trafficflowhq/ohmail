@@ -10,7 +10,8 @@
     "senderCheck": {
       "impersonation": "Diese Nachricht gibt sich als {brand} aus, aber {domain} ist keine Adresse von {brand}.",
       "impersonationShared": "Diese Nachricht gibt sich als {brand} aus, aber eine {domain}-Adresse kann sich jeder anlegen.",
-      "chip": "Nicht {brand}",
+      "chip": "Dieser Absender ist nicht {brand}.",
+      "billingClaim": "Die Angaben zur Abrechnung passen nicht zur Absenderdomain.",
       "unverified": "Diese Nachricht gibt an, von {brand} zu kommen. Dein Mailanbieter hat das nicht bestätigt.",
       "failed": "Dein Mailanbieter hat geprüft, ob diese Nachricht von {address} kommt, und die Prüfung ist fehlgeschlagen."
     },
@@ -255,11 +256,11 @@
     "aiHoldChip": "Braucht dich",
     "aiNoAnswerChip": "Keine Antwort",
     "aiReasonChip": {
-      "impersonation": "Nicht {brand}",
-      "campaign": "{count} Fremde",
-      "auth_fail": "Authentifizierung fehlgeschlagen",
-      "brand_mismatch": "Name passt nicht",
-      "correspondent": "Du hast zuerst geschrieben"
+      "impersonation": "Dieser Absender ist nicht {brand}.",
+      "campaign": "Dieselbe Nachricht kam von {count} unabhängigen Absendern.",
+      "auth_fail": "Die Authentifizierung des Absenders ist fehlgeschlagen.",
+      "brand_mismatch": "Der Name passt nicht zur Absenderdomain.",
+      "correspondent": "Du hast zuerst geschrieben."
     },
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 Nachricht — gezeigt} other {# Nachrichten — alle gezeigt}} · erster Kontakt {time}",

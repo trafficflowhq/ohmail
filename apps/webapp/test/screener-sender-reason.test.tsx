@@ -152,24 +152,24 @@ describe("the reason on the row", () => {
   it("names the company the address does not belong to, and the pill reads Spam", async () => {
     await mount();
     const row = rowOf(FORGED);
-    expect(row.textContent).toContain("Not Metanet");
+    expect(row.textContent).toContain("This sender is not Metanet.");
     expect(within(row.parentElement!).getByRole("button", { name: en.screener.place.unsub.spamMaybe })).toBeTruthy();
     // …and the row a fact said nothing about is untouched.
     const clean = rowOf(CLEAN);
-    expect(clean.textContent).not.toContain("Not Metanet");
+    expect(clean.textContent).not.toContain("This sender is not Metanet.");
   });
 
   it("says the whole sentence beside the sender, above the model's own", async () => {
     await mount();
     await open(FORGED);
-    expect(reading().getByText("Not Metanet", { exact: true })).toBeTruthy();
+    expect(reading().getByText("This sender is not Metanet.", { exact: true })).toBeTruthy();
     expect(reading().queryByText("The sender's address is not Metanet's")).toBeNull();
   });
 
   it("says it in German on a German surface — the wire carries no sentence", async () => {
     await mount("de");
     await open(FORGED);
-    expect(reading().getByText("Nicht Metanet", { exact: true })).toBeTruthy();
+    expect(reading().getByText("Dieser Absender ist nicht Metanet.", { exact: true })).toBeTruthy();
     expect(reading().queryByText("Die Absenderadresse gehört nicht zu Metanet")).toBeNull();
   });
 
@@ -187,6 +187,8 @@ describe("the closed set and its words", () => {
       const ns = cat.screener as unknown as Record<string, Record<string, string>>;
       expect(ns.aiReason, name).toBeUndefined();
       expect(Object.keys(ns.aiReasonChip ?? {}).sort(), name).toEqual([...REASON_CODES].sort());
+      expect(cat.screener.senderCheck.chip, name).toMatch(/^[A-ZÄÖÜ].+\.$/u);
+      for (const chip of Object.values(ns.aiReasonChip)) expect(chip, name).toMatch(/^[A-ZÄÖÜ].+\.$/u);
     }
   });
 
@@ -219,11 +221,11 @@ describe("the identity fact, outside the AI advice", () => {
     await mount("en", [marked("p0", PHISH, true), held("m1", CLEAN, 10)], [], false);
     await open(PHISH);
     const sentence = "This message claims to be from PostFinance, but anyone can register a gmail.com address.";
-    expect(reading().getByText("Not PostFinance", { exact: true })).toBeTruthy();
+    expect(reading().getByText("This sender is not PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(sentence)).toBeNull();
     expect(reading().queryByText(/AI suggests/)).toBeNull();
     const row = within(rowOf(PHISH));
-    expect(row.getByText("Not PostFinance")).toBeTruthy();
+    expect(row.getByText("This sender is not PostFinance.")).toBeTruthy();
     expect(row.getByRole("img", { name: en.screener.place.lookalike })).toBeTruthy();
     expect(rowOf(PHISH).getAttribute("aria-description")).toContain(sentence);
   });
@@ -232,7 +234,7 @@ describe("the identity fact, outside the AI advice", () => {
     await mount("de", [marked("p1", "kunden@postfinance-sicherheit.example", false)], [], false);
     await open("kunden@postfinance-sicherheit.example");
     const sentence = "Diese Nachricht gibt sich als PostFinance aus, aber postfinance-sicherheit.example ist keine Adresse von PostFinance.";
-    expect(reading().getByText("Nicht PostFinance", { exact: true })).toBeTruthy();
+    expect(reading().getByText("Dieser Absender ist nicht PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(sentence)).toBeNull();
     expect(rowOf("kunden@postfinance-sicherheit.example").getAttribute("aria-description")).toContain(sentence);
   });
@@ -247,7 +249,7 @@ describe("the identity fact, outside the AI advice", () => {
   it("a claim under a list address carries the list sentence beneath the identity line", async () => {
     await mount("en", [listed("l0", "list@lists.example")], [], false);
     await open("list@lists.example");
-    expect(reading().getByText("Not PostFinance", { exact: true })).toBeTruthy();
+    expect(reading().getByText("This sender is not PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(/This message claims to be from PostFinance/)).toBeNull();
     expect(reading().queryByText(/Sent through a mailing list/)).toBeNull();
   });
@@ -255,7 +257,7 @@ describe("the identity fact, outside the AI advice", () => {
   it("says it in German too", async () => {
     await mount("de", [listed("l1", "list@lists.example")], [], false, ["list@lists.example"]);
     await open("list@lists.example");
-    expect(reading().getByText("Nicht PostFinance", { exact: true })).toBeTruthy();
+    expect(reading().getByText("Dieser Absender ist nicht PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(/Über eine Mailingliste verschickt/)).toBeNull();
     expect(reading().queryByText(
       "Beim Aussortieren oder Markieren als Spam werden nur die Nachrichten beiseitegelegt, die vorgeben, von PostFinance zu sein. Es wird keine Regel erstellt.",
@@ -281,7 +283,7 @@ describe("the identity fact, outside the AI advice", () => {
   it("CONTROL: a marked sender that is no list address has no list line", async () => {
     await mount("en", [marked("p2", "kunden@postfinance-sicherheit.example", false)], [], false);
     await open("kunden@postfinance-sicherheit.example");
-    expect(reading().getByText("Not PostFinance", { exact: true })).toBeTruthy();
+    expect(reading().getByText("This sender is not PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(/This message claims to be from PostFinance/)).toBeNull();
     expect(reading().queryByText(/Sent through a mailing list/)).toBeNull();
     expect(reading().queryByText(/Screen out files only/)).toBeNull();

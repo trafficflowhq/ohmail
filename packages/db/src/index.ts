@@ -481,6 +481,7 @@ export {
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,
   SCREENER_LEARNED_SUGGESTION_STATUS,
+  hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
   type ScreenerSuggestionRow, type StoredSenderSuggestion,
 } from "./screener-suggestion.js";
 

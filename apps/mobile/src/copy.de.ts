@@ -2251,7 +2251,8 @@ export const DE: Deck = {
     `Diese Nachricht gibt sich als ${brand} aus, aber ${domain} ist keine Adresse von ${brand}.`,
   senderCheckImpersonationShared: (brand: string, domain: string): string =>
     `Diese Nachricht gibt sich als ${brand} aus, aber eine ${domain}-Adresse kann sich jeder anlegen.`,
-  senderCheckChip: (brand: string): string => `Nicht ${brand}`,
+  senderCheckChip: (brand: string): string => `Dieser Absender ist nicht ${brand}.`,
+  senderCheckBillingClaim: "Die Angaben zur Abrechnung passen nicht zur Absenderdomain.",
   senderCheckList: "Über eine Mailingliste verschickt — alle auf der Liste können unter dieser Adresse schreiben.",
   senderCheckUnverified: (brand: string): string =>
     `Diese Nachricht gibt an, von ${brand} zu kommen. Dein Mailanbieter hat das nicht bestätigt.`,

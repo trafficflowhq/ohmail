@@ -3125,7 +3125,8 @@ const TABLE = {
     `This message claims to be from ${brand}, but ${domain} isn't one of ${brand}'s addresses.`,
   senderCheckImpersonationShared: (brand: string, domain: string): string =>
     `This message claims to be from ${brand}, but anyone can register a ${domain} address.`,
-  senderCheckChip: (brand: string): string => `Not ${brand}`,
+  senderCheckChip: (brand: string): string => `This sender is not ${brand}.`,
+  senderCheckBillingClaim: "The billing claim does not match the sending domain.",
   /** The address is one a mailing list posts as (mail 0150): why one press opens it to one name. */
   senderCheckList: "Sent through a mailing list — anyone on it can write as this address.",
   /** The company's own address, and the mail provider did not confirm the sender: the web's words. */

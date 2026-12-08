@@ -159,9 +159,16 @@ export interface EngineMessage extends EngineMessageExtras {
    * and the press alike, dated by its record time; beside `impersonation` it changes only the dating.
    */
   senderCheck?: {
-    reason: "impersonation" | "unverified"; brand: string; domainShared: boolean; by?: "ingest" | "backfill";
-    list?: boolean; unchecked?: true; held?: true;
+    reason: "impersonation" | "unverified";
+    brand: string;
+    domainShared: boolean;
+    by?: "ingest" | "backfill";
+    list?: boolean;
+    unchecked?: true;
+    held?: true;
   } | null;
+  /** A letter held for individual review without a sender identity flag. */
+  unconfirmedHold?: true;
   /**
    * THIS LETTER'S PLACE IS DECIDED (`MessageDTO.placeDecided`): a person placed it, or the gate
    * admitted it as an answer to the person's own writing. The partition keeps such a letter in

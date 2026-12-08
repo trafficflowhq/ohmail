@@ -42,7 +42,9 @@ const reasonValues = (ai: Ai): Record<string, string | number> => ({
 });
 
 function reasonOf(ai: Ai): WordsLine | null {
-  if (ai.reasonCode === "impersonation") return null;
+  if (ai.reasonCode === "impersonation") {
+    return ai.reasonBrand ? null : { key: "senderCheck.billingClaim" };
+  }
   if (ai.reasonCode) return { key: `aiReasonChip.${ai.reasonCode}`, values: reasonValues(ai) };
   return ai.rationale.trim() ? { key: "aiWhy", values: { why: ai.rationale } } : null;
 }

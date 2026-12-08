@@ -890,7 +890,8 @@
     "senderCheck": {
       "impersonation": "This message claims to be from {brand}, but {domain} isn't one of {brand}'s addresses.",
       "impersonationShared": "This message claims to be from {brand}, but anyone can register a {domain} address.",
-      "chip": "Not {brand}",
+      "chip": "This sender is not {brand}.",
+      "billingClaim": "The billing claim does not match the sending domain.",
       "unverified": "This message says it is from {brand}. Your mail provider did not confirm that.",
       "failed": "Your mail provider checked whether this message is from {address}, and the check failed."
     },
@@ -1135,11 +1136,11 @@
     "aiHoldChip": "Needs you",
     "aiNoAnswerChip": "No answer",
     "aiReasonChip": {
-      "impersonation": "Not {brand}",
-      "campaign": "{count} strangers",
-      "auth_fail": "Failed authentication",
-      "brand_mismatch": "Name does not match",
-      "correspondent": "You wrote first"
+      "impersonation": "This sender is not {brand}.",
+      "campaign": "The same message came from {count} unrelated senders.",
+      "auth_fail": "The sender failed authentication.",
+      "brand_mismatch": "The sender’s name does not match their domain.",
+      "correspondent": "You wrote first."
     },
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 message — shown} other {# messages — all shown}} · first contact {time}",

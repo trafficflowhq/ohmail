@@ -1,3 +1,4 @@
+import { classifierHeaderDigest, classifierHeaderFacts } from "./classify-prompt.js";
 import type { AuthVerdict } from "@ohmail/wire";
 import { countRealFiles, itipReplyByHeaders, normalizeMime } from "./mime.js";
 import type { PlannedInvitation } from "./invitation-mail.js";
@@ -16,6 +17,7 @@ import {
   unsubscribeHeaderState, type KnownSenders, type OhboxPolicy, type Rule,
 } from "./rules.js";
 import {
+  billingFilingPolicy,
   claimedIdentity, companyDomainsOf, ownedBrand, registrableDomain, senderDomainOf, type IdentityFact,
 } from "./sender-check.js";
 // TYPE-ONLY: the check is injected by the Node compositions, so no bundle carries it through here.
@@ -1145,23 +1147,6 @@ function assignServerSections(change: Change, normalized: NormalizedMessage, log
   });
 }
 
-/** A tiny, sensitivity-safe digest of routing-relevant headers (never the body). */
-function headersDigest(normalized: NormalizedMessage): string {
-  const h = normalized.headers;
-  const bits: string[] = [];
-  if (h["list-unsubscribe"]) bits.push("list-unsubscribe");
-  if (h["precedence"]?.some((v) => /bulk/i.test(v))) bits.push("precedence:bulk");
-  if (h["auto-submitted"]) bits.push("auto-submitted");
-  // This bit reaches the AI router: `headersDigest` is a field of `ai/classify.ts#ClassifyInput`
-  // and is forwarded into the model params. `hasAttachments` now counts only DOWNLOADABLE parts,
-  // so an inline-only newsletter no longer contributes `"attachments"` here. That is the intended
-  // consequence and it is an improvement — "this message carries a file" is a routing signal,
-  // "this newsletter has a logo in it" is noise that was claiming to be one. Nothing is persisted:
-  // the digest is recomputed from the parse on every ingest, so no stored verdict changes meaning.
-  if (normalized.hasAttachments) bits.push("attachments");
-  return bits.join(",");
-}
-
 /**
  * PHASE 1 — reads + (optional) classifier network call, NO writes and NO transaction.
  * Runs BEFORE the worker opens the persist transaction so the
@@ -1588,7 +1573,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           from: normalized.from,
           snippet: question.snippet.trim().slice(0, MESSAGE_PREVIEW_LIMIT),
           foldSnippet: true,
-          headersDigest: headersDigest(normalized),
+          headersDigest: classifierHeaderDigest(classifierHeaderFacts(normalized.headers, normalized.hasAttachments)),
           fewShot: [],
           // The account's own words, into the USER turn only. Absent ⇒ omitted. It sharpens what
           // the model proposes on this unclear residue; it never itself moves the message.
@@ -1631,8 +1616,11 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       if (result) {
         const patternKey = `sender:${normalized.from.address}→${result.destination}`;
         const graduated = await routing.isGraduated(accountId, patternKey, "route");
-        const canFile = canonicalDestination(result.destination) !== "ohmail/Quarantine"
-          || automaticQuarantineAdmits(authVerdict, senderCheck);
+        const canFile = (canonicalDestination(result.destination) !== "ohmail/Quarantine"
+          || automaticQuarantineAdmits(authVerdict, senderCheck, normalized.subject))
+          && billingFilingPolicy({
+            fromAddress: normalized.from.address, fromName: normalized.from.name, subject: normalized.subject,
+          }) !== "advisory";
         const autoApplied = canFile && !sensitivity.flags.no_ai && graduated && result.confidence >= AUTO_APPLY_CONFIDENCE_BAR;
         if (autoApplied) desired = result.destination;
         ai = { result, patternKey, graduated, autoApplied };

@@ -59,6 +59,26 @@ const decide = (
 ) => evaluateRules({ msg: m, rules, ownAddresses: new Set<string>(), knownSenders: { addresses: known, inferred: new Set<string>(), lists: new Map() }, auth: UNAUTHENTICATED, ohboxPolicy, identity: null });
 
 describe("evaluateRules", () => {
+  it.each(["ohmail/Quarantine", "ohmail/Screened"] as const)(
+    "leaves a later billing claim out of an automatic sender rule for %s",
+    (destination) => {
+      const from = "office@unrelated.example";
+      const message = {
+        ...msg(from, { subject: "Final reminder: Your payment method expired" }),
+        from: { address: from, name: "Velunora Billing" },
+      };
+      const automatic = rule({ match: from, destination, provenance: "promoted", byOhmail: true });
+      const input = {
+        msg: message, rules: [automatic], ownAddresses: new Set<string>(),
+        knownSenders: { addresses: new Set<string>(), inferred: new Set<string>(), lists: new Map() },
+        auth: "pass" as const, ohboxPolicy: "people_and_replied" as const, identity: null,
+      };
+      expect(evaluateRules(input).destination).toBe("ohmail/Screener");
+      expect(evaluateRules({ ...input, rules: [{ ...automatic, byOhmail: false }] }).destination).toBe(destination);
+      expect(evaluateRules({ ...input, msg: msg(from) }).destination).toBe(destination);
+    },
+  );
+
   it("routes a matched sender rule (highest priority wins)", () => {
     const rules = [
       rule({ id: "lo", kind: "domain", match: "example.com", destination: "ohmail/News", priority: 1 }),

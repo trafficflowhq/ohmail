@@ -1,4 +1,5 @@
 import type { EmailAddress } from "@ohmail/wire";
+import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
 import { and, asc, desc, eq, exists, getTableColumns, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
 import { accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
@@ -4555,4 +4556,54 @@ export async function mailboxProviderAuthservIds(
     .limit(1);
   const meta = row?.meta as { host?: unknown } | null | undefined;
   return providerAuthservIds(typeof meta?.host === "string" ? meta.host : null);
+}
+
+function headerArray(value: unknown): unknown {
+  // SQLite's JSON projection returns serialized arrays, while Postgres decodes them.
+  if (typeof value !== "string" || !value.startsWith("[")) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Read only the header fields that can produce a fixed classifier label, for this account's batch. */
+export async function readScreeningHeaderFacts(
+  db: Tx,
+  accountId: string,
+  messageIds: readonly string[],
+): Promise<Map<string, ClassifierHeaderFacts>> {
+  if (messageIds.length === 0) return new Map();
+  const d = dialect(db);
+  const rows = await db
+    .select({
+      id: messages.id,
+      unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
+      precedence: d.jsonGet(messageBodies.headers, "precedence").as("classifier_precedence"),
+      submitted: d.jsonGet(messageBodies.headers, "auto-submitted").as("classifier_submitted"),
+      attachments: messages.hasAttachments,
+    })
+    .from(messages)
+    .leftJoin(
+      messageBodies,
+      and(
+        eq(messageBodies.messageId, messages.id),
+        d.name === "pg" ? eq(messageBodies.accountId, messages.accountId) : undefined,
+      ),
+    )
+    .where(and(eq(messages.accountId, accountId), inArray(messages.id, [...messageIds])));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      classifierHeaderFacts(
+        {
+          "list-unsubscribe": headerArray(row.unsubscribe),
+          precedence: headerArray(row.precedence),
+          "auto-submitted": headerArray(row.submitted),
+        },
+        row.attachments,
+      ),
+    ]),
+  );
 }

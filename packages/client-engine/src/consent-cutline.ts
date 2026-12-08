@@ -18,7 +18,8 @@ import { ownAddressKeys } from "./own-address.js";
 import { domainOfAddress } from "./providers.js";
 import { storeInstantOf } from "./store-pages.js";
 import {
-  isOwnSent, isResurfaced, messagesByDateDesc, newestHeldBySender, queueCoverage, rulesList, screenerWaitingOf, senderKey,
+  isOwnSent, isResurfaced, isUnconfirmedHold, messagesByDateDesc, newestHeldBySender, queueCoverage, rulesList,
+  screenerWaitingOf, senderKey,
 } from "./selectors.js";
 import {
   MAILBOX_PROFILE_TYPE, RETIRED_DECIDED_TYPE, SENT_IN_HISTORY_TYPE,
@@ -475,7 +476,7 @@ function goneMailboxes(reader: EntityReader): ReadonlySet<string> {
  * (`held`, mail 0176) — the server's `heldForIdentitySql`, read off the wire's mark, never derived.
  */
 function isHeldClaim(m: EngineMessage): boolean {
-  return m.senderCheck?.reason === "impersonation" || m.senderCheck?.held === true;
+  return m.senderCheck?.reason === "impersonation" || isUnconfirmedHold(m);
 }
 
 /** The senders a claim at the gate is held for inside the cutline ({@link claimInside}) — the server's
@@ -510,7 +511,7 @@ function personConsented(index: ConsentIndex, m: EngineMessage, key: string): bo
   const own = scoped(index, m.mailboxId);
   const named = own.allBySender.get(key) ?? [];
   if (named.some((r) => personConsentRule({ ...r, effect: effectForDestination(r.destination) }, key))) return true;
-  if (m.senderCheck?.reason !== "unverified" || m.senderCheck.held !== true) return false;
+  if (m.senderCheck?.reason === "impersonation" || !isUnconfirmedHold(m)) return false;
   const domain = domainOfAddress(key);
   const wide = domain === null ? [] : own.allByDomain.get(domain) ?? [];
   return wide.some((r) => personDomainConsentRule({ ...r, effect: effectForDestination(r.destination) }, key));
@@ -532,7 +533,7 @@ function personSkip(index: ConsentIndex, m: EngineMessage, key: string): boolean
  */
 function claimInside(m: EngineMessage, cutoff: number, imports: ConsentOptions["firstImportDoneAt"]): boolean {
   const recorded = m.arrivedAt == null ? Number.NaN : Date.parse(m.arrivedAt);
-  if (m.senderCheck?.held === true) return Number.isFinite(recorded) && recorded >= cutoff;
+  if (isUnconfirmedHold(m)) return Number.isFinite(recorded) && recorded >= cutoff;
   const by = m.senderCheck?.by;
   if (by === "backfill") return false;
   if (by !== "ingest") return storeInstantOf(m) >= cutoff;
@@ -941,6 +942,11 @@ export function consentPartition(reader: EntityReader, opts: ConsentOptions = {}
         historyIds.add(m.id);
         if (m.folder === "ohmail/Screener") goneHeld.add(m.id);
       }
+    } else if (m.folder === "ohmail/Screener" && isUnconfirmedHold(m)
+        && claimInside(m, cutOf(m.mailboxId).cutoff, opts.firstImportDoneAt) && !personSkip(index, m, key)) {
+      // The gate kept this letter for individual review despite the sender's standing.
+      placeOf.set(m.id, "ohmail/Screener");
+      if (!rulesOnly) activeUndecided.add(key);
     } else if (placed !== null || decided !== null) {
       placeOf.set(m.id, placed !== null && effectForDestination(placed) === "deny" ? placed : m.folder);
       if (m.folder === "ohmail/Screener" && !active) retiredDecided.add(key);

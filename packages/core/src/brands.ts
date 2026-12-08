@@ -20,7 +20,7 @@ export interface Brand {
   domains: string[];
   /**
    * The needles that count for the identity fact (`sender-check.ts#claimedIdentity`), 5+ letters
-   * each. A row without `gate` or `gateShort` is advice only: it caps a suggestion, it holds nothing.
+   * each. Names without a gate needle need a billing or account claim to hold mail.
    */
   gate?: readonly string[];
   /** Needles under 5 letters: they claim the brand only beside a service word ("UBS Sicherheit"). */
@@ -30,6 +30,8 @@ export interface Brand {
    * skeleton or inside a word: "Post CH" and "PostCH", never "Post Christian" or "Postcheck".
    */
   gateToken?: readonly string[];
+  /** The names are distinctive enough to claim the brand alone in an urgent billing notice. */
+  gateBilling?: boolean;
 }
 
 /**
@@ -107,6 +109,8 @@ export const BRANDS: readonly Brand[] = [
   { name: "Helsana", aliases: ["helsana"], domains: ["helsana.ch"], gate: ["helsana"] },
 
   // ── Platforms and shops ──
+  // https://help.openai.com/en/articles/11725090-verifying-communications-from-openai
+  { name: "OpenAI", aliases: ["chatgpt"], domains: ["openai.com", "c-openai.com"], gateBilling: true },
   { name: "Microsoft", aliases: ["microsoft", "office 365", "microsoft 365"], domains: ["microsoft.com", "office.com", "microsoftonline.com", "outlook.com"], gate: ["microsoft", "office 365", "microsoft 365"] },
   { name: "Apple", aliases: ["apple", "icloud", "apple support", "apple id"], domains: ["apple.com", "icloud.com"], gate: ["icloud", "apple support", "apple id"] },
   { name: "Google", aliases: ["google"], domains: ["google.com", "youtube.com"], gate: ["google"] },

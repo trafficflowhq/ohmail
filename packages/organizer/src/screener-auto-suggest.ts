@@ -44,7 +44,7 @@ import {
 } from "@trafficflow/db";
 import { screenerUsageHook, type UsageHook } from "./ai-usage-line.js";
 import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
-import { correspondentsAmong } from "@trafficflow/core/adapters/drizzle-repo";
+import { correspondentsAmong, readScreeningHeaderFacts } from "@trafficflow/core/adapters/drizzle-repo";
 import {
   askScreeningQuestion,
   prepareScreeningQuestion,
@@ -55,6 +55,9 @@ import {
   senderCheckAll,
   senderFacts,
   silentLogger,
+  storedSuggestionReason,
+  screenerAdviceSnapshot,
+  resolveOhboxPolicy,
   type ClassifierPort,
   type Logger,
   type SenderSignals,
@@ -389,6 +392,12 @@ export async function screenerAutoSuggestPass(
     })),
   );
 
+  const headerFacts = await readScreeningHeaderFacts(
+    db,
+    accountId,
+    candidates.map((c) => c.messageId),
+  );
+
   const exhaustIfNeeded = async (c: Candidate): Promise<boolean> => {
     if (
       (await recordScreenerSuggestionRetry(db, accountId, c.messageId, {
@@ -470,6 +479,7 @@ export async function screenerAutoSuggestPass(
       fromName: c.fromName,
       subject: c.subject,
       snippet: c.snippet,
+      headerFacts: headerFacts.get(c.messageId),
       ...(deps.ohboxBar ? { ohboxBar: deps.ohboxBar } : {}),
       ...(facts ? { senderFacts: facts } : {}),
     };
@@ -668,22 +678,28 @@ export async function screenerAutoSuggestPass(
               capped.destination,
             )
           : undefined;
+      const rationale = reason
+        ? SCREENER_WEBINAR_REASON
+        : capped.rationale === SCREENER_WEBINAR_REASON
+          ? ""
+          : capped.rationale;
       await storeScreenerSuggestion(db, {
         accountId,
         messageId: c.messageId,
         destination: capped.destination,
         confidence: capped.confidence,
-        rationale: reason
-          ? SCREENER_WEBINAR_REASON
-          : capped.rationale === SCREENER_WEBINAR_REASON
-            ? ""
-            : capped.rationale,
+        rationale,
         spam: capped.spam,
         // Which fact capped it: the act writes no rule on the address from the crowd's cap.
-        senderReason: capped.reasonCode ?? "none",
+        senderReason: storedSuggestionReason(capped),
+        snapshot: screenerAdviceSnapshot(
+          { ...capped, rationale },
+          checked,
+          resolveOhboxPolicy(settings?.ohboxPolicy ?? null),
+        ),
         personalized,
         ...(verdict.topic ? { topic: verdict.topic } : {}),
-        ...(filing ? { filing: { ...filing, senderReason: filing.reasonCode ?? "none" } } : {}),
+        ...(filing ? { filing: { ...filing, senderReason: storedSuggestionReason(filing) } } : {}),
       });
       refundOnRelease = null;
       result.bought++;

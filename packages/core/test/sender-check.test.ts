@@ -34,14 +34,14 @@ const READS_095: CheckedSuggestion = {
 const A: SenderCheckInput = {
   fromAddress: "info@domain-renewals-ch.example",
   fromName: "Kundensupport",
-  subject: "Metanet-Hosting: Ihre Domain läuft in den nächsten 2 Tagen ab",
+  subject: "Metanet-Hosting: Ihre Rechnung ist seit 2 Tagen überfällig",
   snippet: "Ihre bei metanet registrierte Domain läuft ab. Jetzt verlängern.",
 };
 
 const B: SenderCheckInput = {
   fromAddress: "billing@hosting-alert.example",
   fromName: "Support",
-  subject: "Metanet-Hosting: Ihre Domain läuft in den nächsten 3 Tagen ab",
+  subject: "Metanet-Hosting: Ihre Rechnung ist seit 3 Tagen überfällig",
   snippet: "Bitte bestätigen Sie Ihre Zahlung.",
 };
 
@@ -461,11 +461,39 @@ describe("the identity fact — claimedIdentity, the one definition the gate rea
   it("the advice keeps the base's cap on a relay shape: the first brand wins and the answer is capped", () => {
     const s = senderCheck({
       fromName: "PostFinance Sicherheit (via Google Drive)", fromAddress: "drive-shares-dm-noreply@google.com",
-      subject: "Dokument freigegeben: Kontoverifizierung", snippet: "",
+      subject: "Dokument freigegeben: Ihr Konto ist gesperrt", snippet: "",
     });
     expect(s.impersonation?.brand).toBe("PostFinance");
     expect(s.reasonCode).toBe("impersonation");
     expect(capSuggestion(READS_095, s).destination).toBe("ohmail/Quarantine");
+  });
+
+  it("reads the original account verification relay without promoting its nonurgent identity claim", () => {
+    const letter = {
+      fromName: "PostFinance Sicherheit (via Google Drive)", fromAddress: "drive-shares-dm-noreply@google.com",
+      subject: "Dokument freigegeben: Kontoverifizierung", snippet: "",
+    };
+    const soft = senderCheck(letter);
+    expect(soft.impersonation?.brand).toBe("PostFinance");
+    expect(capSuggestion(READS_095, soft)).toMatchObject({
+      destination: READS_095.destination, confidence: 0.5, reasonCode: "brand_mismatch",
+    });
+    const failed = senderCheck({ ...letter, authVerdict: "fail" });
+    expect(failed.reasonCode).toBe("auth_fail");
+    expect(capSuggestion(READS_095, failed)).toMatchObject({
+      destination: "ohmail/Quarantine", spam: true, reasonCode: "auth_fail",
+    });
+  });
+
+  it.each([
+    "Metanet-Hosting: Ihre Domain läuft in den nächsten 2 Tagen ab",
+    "Metanet-Hosting: Ihre Domain läuft in den nächsten 3 Tagen ab",
+  ])("keeps the original domain renewal as a soft mismatch (%s)", (subject) => {
+    const signals = senderCheck({ ...A, subject });
+    expect(signals.impersonation?.brand).toBe("Metanet");
+    expect(capSuggestion(READS_095, signals)).toMatchObject({
+      destination: READS_095.destination, confidence: 0.5, reasonCode: "brand_mismatch",
+    });
   });
 
   it("the local part claims beside any name, an invisible or punctuation-only name included", () => {
@@ -680,7 +708,7 @@ describe("the identity fact — claimedIdentity, the one definition the gate rea
 describe("impersonationFiling — the held claim ohmail files to Spam on its own", () => {
   const NO_TIES = { own: false, consented: false, correspondent: false, listed: false, putBack: false };
   /** A held letter as the store keeps it: the fact the ingest wrote, its brand, no code. */
-  const letter = (fromName: string | null, fromAddress: string, subject = "Ihre Rechnung") => {
+  const letter = (fromName: string | null, fromAddress: string, subject = "Ihre Rechnung ist überfällig") => {
     const fact = claimedIdentity({ fromName, fromAddress, subject });
     return {
       fromName, fromAddress, subject, sensitivityCategory: null as string | null,
@@ -692,7 +720,7 @@ describe("impersonationFiling — the held claim ohmail files to Spam on its own
 
   it("a lure files: a brand's name alone, at a domain that carries none of its names", () => {
     const lure = letter("Metanet", "billing@hosting-renewals.example",
-      "Erinnerung: Bitte aktualisieren Sie Ihre Zahlungsinformationen");
+      "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen");
     expect(verdict(lure)).toEqual({ file: true, brand: "Metanet" });
     // A legal form beside the name is still the company alone.
     expect(verdict(letter("Hostpoint AG", "billing@some-shop.example"))).toEqual({ file: true, brand: "Hostpoint" });

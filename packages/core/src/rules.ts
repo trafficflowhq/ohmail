@@ -1,6 +1,6 @@
 import { parseMessageIds } from "./threading.js";
 import { authScreens } from "./sender-headers.js";
-import type { IdentityFact } from "./sender-check.js";
+import { billingFilingPolicy, hasBillingPressure, type IdentityFact } from "./sender-check.js";
 import type { NormalizedMessage, Destination } from "./types.js";
 import type { AuthVerdict, UnsubscribeHeaderState } from "@ohmail/wire";
 import {
@@ -36,8 +36,8 @@ export function asAuthVerdict(raw: string | null | undefined): AuthVerdict | nul
 }
 
 /** Authentication or an impersonation finding about this individual arrival. */
-export function automaticQuarantineAdmits(auth: AuthVerdict | null, identity: IdentityFact | null): boolean {
-  return auth === "pass" || authScreens(auth) || identity !== null;
+export function automaticQuarantineAdmits(auth: AuthVerdict | null, identity: IdentityFact | null, subject: string): boolean {
+  return auth === "pass" || authScreens(auth) || (identity !== null && hasBillingPressure(subject));
 }
 
 export interface Rule {
@@ -293,7 +293,7 @@ export interface RuleDecision {
    * by a person's address-level consent it rides along. Absent when the input had none.
    */
   identity?: IdentityFact;
-  /** A hold for missing confirmation. The Waiting list uses it even when this sender has a rule. */
+  /** A hold for individual review. The Waiting list uses it even when this sender has a rule. */
   unconfirmed?: true;
 }
 
@@ -1212,8 +1212,13 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
     : unconfirmed ? { ...screened, ...rides, unconfirmed: true } : null;
 
   const deny = (rule: Rule): RuleDecision => {
+    if (rule.byOhmail && author && billingFilingPolicy({
+      fromAddress: author, fromName: msg.from.name, subject: msg.subject,
+    })) {
+      return { ...screened, ...rides, unconfirmed: true };
+    }
     if (rule.byOhmail && rule.destination === "ohmail/Quarantine" && rule.id !== input.authorizedQuarantineRuleId
-      && !automaticQuarantineAdmits(auth, identity)) {
+      && !automaticQuarantineAdmits(auth, identity, msg.subject)) {
       return { ...screened, unconfirmed: true };
     }
     return { destination: rule.destination, matchedRuleId: rule.id, source: "rule" };
