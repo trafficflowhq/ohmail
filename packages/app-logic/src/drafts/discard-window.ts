@@ -1,19 +1,26 @@
-/**
- * DISCARD IN ONE PRESS, WITH UNDO. The press hides the row and offers Undo for `UNDO_MS`; the delete is sent when the
- * window closes or the place is left, never before, so Undo sends nothing and a tab that dies inside the window keeps
- * the draft. A send waiting on the row is taken back at the press, before the window opens: a letter never goes out
- * after Discard. A refusal hides nothing and is said in the row.
- */
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+/** A revision-bound discard stays undoable for its original window, including across a page reload. */
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PressVerdict } from "@ohmail/client-engine";
+import { durableSessionGet, durableSessionRemove, durableSessionSet } from "@ohmail/client-engine/durable";
 import { UNDO_MS } from "../press/undo-window.js";
 import type { UndoToastFn } from "../press/undo-door.js";
 import type { EngineDraft } from "@ohmail/wire";
-import { draftChanged, type DiscardRefusal, type DraftsDoor } from "./door.js";
+import {
+  draftChanged,
+  isHeld,
+  type DiscardRefusal,
+  type DraftDiscardTarget,
+  type DraftsDoor,
+} from "./door.js";
+import { useStableCallback } from "../press/stable-callback.js";
+import { browserOnlineNow } from "../session/browser-online.js";
+import { scopeMayMount, usePinnedScope, type StorageScope } from "../storage/scope.js";
 
 /** The sentences the window raises, in the place's words. */
 export interface DiscardWords {
   readonly discarded: string;
+  readonly pending?: string;
+  readonly settled?: string;
   readonly undo: string;
   readonly changed: string;
   readonly unsupported: string;
@@ -32,18 +39,59 @@ export interface DiscardWindow {
   readonly refusal: DiscardRefusal | null;
 }
 
-interface Open {
-  readonly shown: EngineDraft | undefined;
-  readonly remove: () => ReturnType<DraftsDoor["discard"]>;
+interface DiscardIntent {
+  readonly shown: DraftDiscardTarget | undefined;
+  readonly until: number;
+  readonly withdrew: boolean;
+  readonly pending: boolean;
+}
+
+const committing = new Set<string>();
+const commitKey = (key: string, id: string) => JSON.stringify([key, id]);
+
+export function draftDiscardKey(scope: StorageScope): string {
+  if (!scopeMayMount(scope)) throw new Error("Draft discard has no owner");
+  return `ohmail.drafts.discard.${scope}`;
+}
+
+interface Open extends DiscardIntent {
   readonly timer: ReturnType<typeof setTimeout>;
   readonly ends: AbortController;
-  readonly withdrew: boolean;
+}
+
+function readIntents(key: string): DiscardIntent[] {
+  try {
+    const stored: unknown = JSON.parse(durableSessionGet(key) ?? "[]");
+    if (!Array.isArray(stored)) return [];
+    return stored.filter(
+      (intent): intent is DiscardIntent =>
+        intent?.shown &&
+        typeof intent.shown.id === "string" &&
+        typeof intent.shown.updatedAt === "string" &&
+        (intent.shown.contentRevision === undefined || typeof intent.shown.contentRevision === "string") &&
+        (intent.shown.pendingCreate === undefined || typeof intent.shown.pendingCreate === "string") &&
+        typeof intent.until === "number" &&
+        Number.isFinite(intent.until) &&
+        typeof intent.withdrew === "boolean" &&
+        typeof intent.pending === "boolean",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeIntent(key: string | null, id: string, intent?: DiscardIntent): void {
+  if (key === null) return;
+  const intents = readIntents(key).filter((entry) => entry.shown?.id !== id);
+  if (intent?.shown) intents.push(intent);
+  if (intents.length > 0) durableSessionSet(key, JSON.stringify(intents), "drafts.discard");
+  else durableSessionRemove(key, "drafts.discard");
 }
 
 /** What the server's answer says, and whether the row stands again. */
 function sayVerdict(
   verdict: PressVerdict,
-  withdrew: boolean,
+  intent: DiscardIntent,
   w: DiscardWords,
   say: UndoToastFn,
   show: (on: boolean) => void,
@@ -63,7 +111,8 @@ function sayVerdict(
       say(w.queued(verdict.wait));
       return;
     case "applied":
-      if (withdrew) say(w.notSent);
+      if (intent.withdrew) say(w.notSent);
+      else if (intent.pending) say(w.discarded);
       return;
     case "silent":
       return;
@@ -76,110 +125,9 @@ function sayVerdict(
   }
 }
 
-interface DiscardRequest {
-  open: RefObject<Map<string, Open>>;
-  asking: RefObject<Set<string>>;
-  mounted: RefObject<boolean>;
-  latest: RefObject<{
-    door: DraftsDoor;
-    report: UndoToastFn;
-    words: DiscardWords;
-    drafts: readonly EngineDraft[];
-  }>;
-  setRefusal: (refusal: DiscardRefusal) => void;
-  changedSincePress: (shown: EngineDraft | undefined) => boolean;
-  commit: (id: string) => void;
-  keepChanged: (id: string) => void;
-  show: (id: string, on: boolean) => void;
-  undo: (id: string) => void;
-}
-
-function useAskDiscard({
-  open,
-  asking,
-  mounted,
-  latest,
-  setRefusal,
-  changedSincePress,
-  commit,
-  keepChanged,
-  show,
-  undo,
-}: DiscardRequest) {
-  return useCallback(
-    (id: string) => {
-      if (open.current.has(id) || asking.current.has(id)) return;
-      const { door: d, drafts: shownDrafts } = latest.current;
-      const shown = shownDrafts.find((row) => row.id === id);
-      const decision = d.decide(id);
-      if (decision.kind === "refuse") {
-        setRefusal({ draftId: id, why: decision.why, at: Date.now() });
-        return;
-      }
-      asking.current.add(id);
-      void d
-        .withdrawWaiting(id)
-        .catch(() => "unknown" as const)
-        .then((answer) => {
-          asking.current.delete(id);
-          if (answer === "already_sent" || answer === "unknown") {
-            if (mounted.current) {
-              setRefusal({
-                draftId: id,
-                why: answer === "already_sent" ? "still-sending" : "cancel-unknown",
-                at: Date.now(),
-              });
-            }
-            return;
-          }
-          if (!mounted.current) return;
-          if (answer === "placeholder-withdrawn") {
-            latest.current.report(latest.current.words.notSent);
-            return;
-          }
-          if (changedSincePress(shown)) {
-            keepChanged(id);
-            return;
-          }
-          const ends = new AbortController();
-          const timer = setTimeout(() => commit(id), UNDO_MS);
-          open.current.set(id, {
-            shown,
-            timer,
-            ends,
-            remove: () => d.discard(id, shown),
-            withdrew: answer === "withdrawn",
-          });
-          show(id, true);
-          const { report: say, words: w } = latest.current;
-          say(w.discarded, {
-            undo: true,
-            action: w.undo,
-            onAction: () => undo(id),
-            duration: UNDO_MS,
-            signal: ends.signal,
-          });
-        });
-    },
-    [asking, changedSincePress, commit, keepChanged, latest, mounted, open, setRefusal, show, undo],
-  );
-}
-
-export function useDiscardWindow(
-  door: DraftsDoor,
-  report: UndoToastFn,
-  words: DiscardWords,
-  drafts: readonly EngineDraft[],
-): DiscardWindow {
+function useHiddenDrafts(mounted: RefObject<AbortController | null>) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const [refusal, setRefusal] = useState<DiscardRefusal | null>(null);
-  const open = useRef(new Map<string, Open>());
-  const asking = useRef(new Set<string>());
-  const mounted = useRef(true);
-  const latest = useRef({ door, report, words, drafts });
-  latest.current = { door, report, words, drafts };
-
-  const show = useCallback((id: string, on: boolean) => {
+  const show = useStableCallback((id: string, on: boolean) => {
     if (!mounted.current) return;
     setHidden((prev) => {
       if (prev.has(id) === on) return prev;
@@ -188,98 +136,240 @@ export function useDiscardWindow(
       else next.delete(id);
       return next;
     });
-  }, []);
+  });
+  return { hidden, show };
+}
 
-  const close = useCallback((id: string) => {
+export function useDiscardWindow(
+  door: DraftsDoor,
+  report: UndoToastFn,
+  words: DiscardWords,
+  drafts: readonly EngineDraft[],
+  scope: StorageScope = null,
+  ready = true,
+): DiscardWindow {
+  const pinned = usePinnedScope(scope);
+  const key = scopeMayMount(pinned) ? draftDiscardKey(pinned) : null;
+  const [refusal, setRefusal] = useState<DiscardRefusal | null>(null);
+  const open = useRef(new Map<string, Open>());
+  const mounted = useRef<AbortController | null>(null);
+  const { hidden, show } = useHiddenDrafts(mounted);
+
+  const close = useStableCallback((id: string) => {
     const held = open.current.get(id);
     if (!held) return;
     open.current.delete(id);
     clearTimeout(held.timer);
     held.ends.abort();
     return held;
-  }, []);
-
-  const keepChanged = useCallback(
-    (id: string) => {
-      show(id, false);
-      latest.current.report(latest.current.words.changed);
-    },
-    [show],
-  );
-
-  const changedSincePress = useCallback((shown: EngineDraft | undefined) => {
-    const current = shown && latest.current.drafts.find((d) => d.id === shown.id);
-    return shown !== undefined && current !== undefined && draftChanged(shown, current);
-  }, []);
-
-  const commit = useCallback(
-    (id: string) => {
-      const held = close(id);
-      if (!held) return;
-      if (changedSincePress(held.shown)) {
-        keepChanged(id);
-        return;
-      }
-      void held
-        .remove()
-        .catch((): PressVerdict => ({ kind: "refused", refusal: undefined }))
-        .then((verdict) => {
-          const { report: say, words: w } = latest.current;
-          if (verdict.kind === "blocked") {
-            show(id, false);
-            if (mounted.current) setRefusal({ draftId: id, why: verdict.why, at: Date.now() });
-            return;
-          }
-          if (verdict.kind === "changed") {
-            keepChanged(id);
-            return;
-          }
-          // Once queued, the engine's own tombstone hides the row until the delete settles.
-          if (verdict.kind === "queued" && held.shown !== undefined) show(id, false);
-          sayVerdict(verdict, held.withdrew, w, say, (on) => show(id, on));
-        });
-    },
-    [changedSincePress, close, keepChanged, show],
-  );
-
-  const undo = useCallback(
-    (id: string) => {
-      if (close(id)) show(id, false);
-    },
-    [close, show],
-  );
-
-  const discard = useAskDiscard({
-    open,
-    asking,
-    mounted,
-    latest,
-    setRefusal,
-    changedSincePress,
-    commit,
-    keepChanged,
-    show,
-    undo,
   });
 
-  useEffect(() => {
-    if (open.current.size === 0) return;
-    for (const [id, held] of open.current) {
-      if (!changedSincePress(held.shown)) continue;
-      close(id);
-      keepChanged(id);
-    }
-  }, [changedSincePress, close, drafts, keepChanged]);
+  const currentRow = (id: string) => drafts.find((d) => d.id === id);
+  const changedSincePress = (shown: DraftDiscardTarget | undefined): boolean => {
+    const current = shown && currentRow(shown.id);
+    return shown !== undefined && current !== undefined && draftChanged(shown, current);
+  };
 
-  /* Leaving the place closes every open window: the deletes go now, as they would have. */
+  const keepChanged = (id: string) => {
+    close(id);
+    writeIntent(key, id);
+    show(id, false);
+    report(words.changed);
+  };
+
+  const commit = useStableCallback((id: string, leaving = false) => {
+    const held = open.current.get(id);
+    if (!held || (!ready && held.shown && !currentRow(id) && !leaving)) return;
+    if (changedSincePress(held.shown)) {
+      keepChanged(id);
+      return;
+    }
+    close(id);
+    const claimed = key === null ? null : commitKey(key, id);
+    if (claimed !== null) committing.add(claimed);
+    void door
+      .discard(id, held.shown)
+      .catch((): PressVerdict => ({ kind: "refused", refusal: undefined }))
+      .then((verdict) => {
+        if (claimed !== null) committing.delete(claimed);
+        writeIntent(key, id);
+        if (verdict.kind === "blocked") {
+          show(id, false);
+          if (mounted.current) setRefusal({ draftId: id, why: verdict.why, at: Date.now() });
+          return;
+        }
+        if (verdict.kind === "changed") {
+          keepChanged(id);
+          return;
+        }
+        if (verdict.kind === "settled") {
+          if (words.settled) report(words.settled);
+          return;
+        }
+        // A queued delete has its own tombstone while the engine retries.
+        if (verdict.kind === "queued" && held.shown !== undefined) show(id, false);
+        sayVerdict(verdict, held, words, report, (on) => show(id, on));
+      });
+  });
+
+  const undo = useStableCallback((id: string) => {
+    const held = open.current.get(id);
+    if (!held) return;
+    if (Date.now() >= held.until) {
+      commit(id);
+      return;
+    }
+    close(id);
+    writeIntent(key, id);
+    show(id, false);
+  });
+
+  const arm = useStableCallback((id: string, intent: DiscardIntent) => {
+    if (open.current.has(id) || (key !== null && committing.has(commitKey(key, id)))) return;
+    if (changedSincePress(intent.shown)) {
+      keepChanged(id);
+      return;
+    }
+    const ends = new AbortController();
+    const remaining = Math.max(0, intent.until - Date.now());
+    const timer = setTimeout(() => commit(id), remaining);
+    open.current.set(id, { ...intent, timer, ends });
+    show(id, true);
+    if (remaining === 0) return;
+    report(intent.pending ? (words.pending ?? words.discarded) : words.discarded, {
+      undo: true,
+      action: words.undo,
+      onAction: () => undo(id),
+      duration: remaining,
+      actionDeadline: intent.until,
+      signal: ends.signal,
+    });
+  });
+
+  const discard = useAskDiscard({ open, mounted, door, currentRow, report, words, setRefusal, key, arm });
+  useDiscardLifetime({ open, mounted, key, arm, close, commit });
+
   useEffect(() => {
-    mounted.current = true;
-    const windows = open.current;
-    return () => {
-      mounted.current = false;
-      for (const id of [...windows.keys()]) commit(id);
-    };
-  }, [commit]);
+    for (const [id, held] of open.current) {
+      if (changedSincePress(held.shown)) keepChanged(id);
+      else if (Date.now() >= held.until) commit(id);
+    }
+  });
 
   return { hidden, discard, refusal };
+}
+
+interface DiscardLifetime {
+  open: RefObject<Map<string, Open>>;
+  mounted: RefObject<AbortController | null>;
+  key: string | null;
+  arm: (id: string, intent: DiscardIntent) => void;
+}
+
+function useAskDiscard({
+  open,
+  mounted,
+  key,
+  arm,
+  door,
+  currentRow,
+  report,
+  words,
+  setRefusal,
+}: DiscardLifetime & {
+  door: DraftsDoor;
+  currentRow: (id: string) => EngineDraft | undefined;
+  report: UndoToastFn;
+  words: DiscardWords;
+  setRefusal: (refusal: DiscardRefusal) => void;
+}) {
+  const asking = useRef(new Set<string>());
+  return useStableCallback((id: string) => {
+    if (
+      open.current.has(id) ||
+      asking.current.has(id) ||
+      (key !== null && committing.has(commitKey(key, id)))
+    )
+      return;
+    const row = currentRow(id);
+    const shown = row && {
+      id,
+      updatedAt: row.updatedAt,
+      contentRevision: row.contentRevision,
+      pendingCreate: row.pendingCreate,
+    };
+    const decision = door.decide(id);
+    if (decision.kind === "refuse") {
+      setRefusal({ draftId: id, why: decision.why, at: Date.now() });
+      return;
+    }
+    const frame = mounted.current;
+    asking.current.add(id);
+    void door
+      .withdrawWaiting(id)
+      .catch(() => "unknown" as const)
+      .then((answer) => {
+        asking.current.delete(id);
+        if (!frame || frame.signal.aborted) return;
+        if (answer === "already_sent" || answer === "unknown") {
+          setRefusal({
+            draftId: id,
+            why: answer === "already_sent" ? "still-sending" : "cancel-unknown",
+            at: Date.now(),
+          });
+          return;
+        }
+        if (answer === "placeholder-withdrawn") {
+          report(words.notSent);
+          return;
+        }
+        const intent = {
+          shown,
+          until: Date.now() + UNDO_MS,
+          withdrew: answer === "withdrawn",
+          pending:
+            words.pending !== undefined && (!browserOnlineNow() || (row !== undefined && isHeld(door, row))),
+        };
+        writeIntent(key, id, intent);
+        arm(id, intent);
+      });
+  });
+}
+
+function useDiscardLifetime({
+  open,
+  mounted,
+  key,
+  arm,
+  close,
+  commit,
+}: DiscardLifetime & {
+  close: (id: string) => void;
+  commit: (id: string, leaving: boolean) => void;
+}) {
+  useEffect(() => {
+    const frame = new AbortController();
+    mounted.current = frame;
+    const windows = open.current;
+    let reloading = false;
+    const pagehide = (event: PageTransitionEvent) => {
+      reloading = !event.persisted;
+    };
+    globalThis.addEventListener("pagehide", pagehide);
+    // Defer restoration past effect setup so a discarded mount cannot consume a stored intent.
+    if (key !== null)
+      queueMicrotask(() => {
+        if (frame.signal.aborted) return;
+        for (const intent of readIntents(key)) arm(intent.shown!.id, intent);
+      });
+    return () => {
+      globalThis.removeEventListener("pagehide", pagehide);
+      frame.abort();
+      mounted.current = null;
+      for (const id of [...windows.keys()]) {
+        if (reloading && key !== null) close(id);
+        else commit(id, true);
+      }
+    };
+  }, [arm, close, commit, key, mounted, open]);
 }

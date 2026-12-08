@@ -1,4 +1,4 @@
-import { rowClickProps } from "./row-clicks.js";
+import { rowClickProps, type RowHoldProps } from "./row-clicks.js";
 import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Avatar, Sign } from "../../base/index.js";
 import { isContextMenuKey, keepsNativeContextMenu } from "../../base/Overlays/menu-place.js";
@@ -54,6 +54,7 @@ export interface RowMark {
 }
 
 export interface RowProps {
+  hold?: RowHoldProps;
   /** Line one: who the row speaks for, as the app names them ("Giulia, Ben", "To Nadja Lehner"). */
   who: string;
   /** The address after the name. With a pointer it is the handle of the contact card. */
@@ -250,6 +251,7 @@ export function Row(props: RowProps) {
       data-leaving={slotted ? undefined : leaving}
       data-receded={props.receded ? "" : undefined}
       data-own={own ? "" : undefined}
+      data-touch-menu={props.hold ? "" : undefined}
       data-preview-wrap={props.previewWrap ? "" : undefined}
       data-tick={tick ? "" : undefined}
       data-swipe-right={props.swipe?.right ? "" : undefined}
@@ -258,6 +260,7 @@ export function Row(props: RowProps) {
       inert={!slotted && leaving !== undefined}
       style={swipe.style}
       {...rowClickProps(selection, press, props.onDoubleOpen)}
+      {...props.hold}
       onKeyDown={key}
       onContextMenu={slotted ? undefined : menu}
     >

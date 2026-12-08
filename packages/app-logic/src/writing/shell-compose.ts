@@ -190,7 +190,13 @@ import {
 } from "./send-lock.js";
 import { offerComposeWindowFiles, takeComposeWindowFiles } from "./compose-window-files.js";
 import { setComposeDoor } from "./compose-door.js";
-import { releaseSendAndDone, type FilingStep } from "./send-release.js";
+import {
+  readFilingUndo,
+  releaseSendAndDone,
+  rememberFilingUndo,
+  takeFilingUndo,
+  type FilingStep,
+} from "./send-release.js";
 import type {
   ComposerPlace,
   ComposerWords,
@@ -206,8 +212,15 @@ import {
   type SignatureState,
 } from "./signature.js";
 import { useStableCallback } from "../press/stable-callback.js";
+import type { ShellDispatch } from "../press/shell-dispatch.js";
 import { UNDO_MS } from "../press/index.js";
-import { draftChanged, type DiscardResult, type WithdrawResult } from "../drafts/door.js";
+import {
+  draftChanged,
+  draftWasSent,
+  type DiscardResult,
+  type DraftDiscardTarget,
+  type WithdrawResult,
+} from "../drafts/door.js";
 import type { StorageScope } from "../storage/scope.js";
 import type { Translator } from "../text/translator.js";
 import { noteReplyPress } from "./sent-reveal.js";
@@ -426,7 +439,7 @@ export interface ShellComposeInput {
   /** Silently dispatch one filing step, keeping its receipt if the outbox will retry it. */
   mutateAndReport: (m: EngineMutation, sentence: null) => Promise<FilingStep>;
   /** The one sentence a Send + Done press earns, with the way back. */
-  toastWithUndo: (sentence: string, inverses: EngineMutation[] | (() => EngineMutation[])) => void;
+  toastWithUndo: ShellDispatch["toastWithUndo"];
   /** The host's mailto: click, or nothing. Required fields: an absent one selects no branch. */
   mailtoDraft: ComposePrefill | null | undefined;
   onMailtoDraftSeeded: (() => void) | undefined;
@@ -494,13 +507,42 @@ export function useShellCompose({
     readonly engine: OhmailEngine;
     readonly scope: StorageScope;
     readonly undoFiles: Map<string, ComposeAttachment[]>;
+    readonly lifetime: AbortController;
   } | null>(null);
   useLayoutEffect(() => {
-    draftFrame.current = { engine, scope, undoFiles: new Map() };
+    const lifetime = new AbortController();
+    draftFrame.current = { engine, scope, undoFiles: new Map(), lifetime };
     return () => {
+      lifetime.abort();
       draftFrame.current = null;
     };
   }, [engine, scope]);
+  const offerFilingUndo = useStableCallback(
+    (
+      sentence: string,
+      pending: NonNullable<ReturnType<typeof rememberFilingUndo>>,
+      fallback: () => EngineMutation[],
+    ) => {
+      const frame = draftFrame.current;
+      if (!frame) return;
+      const { receipt, stored } = pending;
+      toastWithUndo(
+        sentence,
+        () => {
+          if (draftFrame.current !== frame || Date.now() >= receipt.until) return [];
+          return stored ? takeFilingUndo(frame.scope, receipt) : fallback();
+        },
+        undefined,
+        undefined,
+        { engine: frame.engine, signal: frame.lifetime.signal, deadline: receipt.until },
+      );
+    },
+  );
+  const restoreFilingUndo = useStableCallback(() => {
+    const receipt = readFilingUndo(scope);
+    if (receipt) offerFilingUndo(t("reply.toastSentAndDone"), { receipt, stored: true }, () => []);
+  });
+  useEffect(restoreFilingUndo, [engine, scope, restoreFilingUndo]);
   /** The route as it is now, for an ending that arrives after the person moved on. */
   const routeViewRef = useRef(route.view);
   routeViewRef.current = route.view;
@@ -891,6 +933,32 @@ export function useShellCompose({
   /** The restore below has been applied and committed: a door may read the form now. */
   const [composerReady, setComposerReady] = useState(false);
   const [restoreClosedCompose, setRestoreClosedCompose] = useState<(() => void) | undefined>();
+  const [adoptedRestore, setAdoptedRestore] = useState<{ restore: () => void; until: number }>();
+  const adoptedNotice = useRef<{ signal: AbortSignal; shown: boolean } | null>(null);
+  const adoptedSentence = t("compose.recoveredFromClosedTab");
+  const adoptedAction = t("compose.restoreDraft");
+  useEffect(() => {
+    if (!adoptedRestore) return;
+    const notice = new AbortController();
+    adoptedNotice.current = { signal: notice.signal, shown: false };
+    return () => {
+      adoptedNotice.current = null;
+      notice.abort();
+    };
+  }, [adoptedRestore]);
+  useEffect(() => {
+    const notice = adoptedNotice.current;
+    if (!notice || !adoptedRestore || adoptedRestore.until <= Date.now()) return;
+    toast(adoptedSentence, {
+      action: adoptedAction,
+      signal: notice.signal,
+      updateAction: notice.shown,
+      onAction: adoptedRestore.restore,
+      actionDeadline: adoptedRestore.until,
+      duration: adoptedRestore.until - Date.now(),
+    });
+    notice.shown = true;
+  }, [adoptedAction, adoptedRestore, adoptedSentence, toast]);
   const readyWaiters = useRef<Array<() => void> | null>([]);
   const checkSavedComposeBodies = (isCurrent: () => boolean, onChecked: () => void): ReadSavedDraftBody => {
     const checkedBodies = new Map<
@@ -935,7 +1003,6 @@ export function useShellCompose({
     let restoreOffer: ComposeRestoreNotice | undefined;
     let recoveredSession: string | null = null;
     let live = true;
-    let notice: AbortController | undefined;
     const readSavedDraftBody = checkSavedComposeBodies(
       () => live && draftFrame.current === frame,
       () => reconcile(),
@@ -1006,27 +1073,19 @@ export function useShellCompose({
           const session = (recoveredSession = readComposeSession(scope));
           const available = (): boolean =>
             readComposeSession(scope) === session && worthSaving(readComposeDraft(scope));
+          const restore = () => {
+            if (!live || !available() || !canRestore(readComposeRow(scope))) return;
+            restoreOffer = undefined;
+            setAdoptedRestore(undefined);
+            recoveredCopyOpen.current = true;
+            go("compose");
+          };
           restoreOffer = {
             available,
             draftId: () => readComposeRow(scope),
             show: (visible) => {
-              if (!visible) {
-                notice?.abort();
-                notice = undefined;
-                return;
-              }
-              if (notice) return;
-              notice = new AbortController();
-              toast(t("compose.recoveredFromClosedTab"), {
-                action: t("compose.restoreDraft"),
-                signal: notice.signal,
-                onAction: () => {
-                  if (available() && canRestore(readComposeRow(scope))) {
-                    recoveredCopyOpen.current = true;
-                    go("compose");
-                  }
-                },
-              });
+              const until = Date.now() + UNDO_MS;
+              setAdoptedRestore((current) => (visible ? (current ?? { restore, until }) : undefined));
             },
           };
           reconcile();
@@ -1041,7 +1100,6 @@ export function useShellCompose({
       ready();
       stop();
       stopStorage();
-      notice?.abort();
     };
   }, []);
   useEffect(() => {
@@ -2781,7 +2839,10 @@ export function useShellCompose({
           if (draftFrame.current !== releasingBy) return;
           const filing = t(complete ? "reply.toastSentAndDone" : "reply.toastSentFilingIncomplete");
           const take = () => (draftFrame.current === releasingBy ? takeUndo() : []);
-          toastWithUndo(why ? `${filing} ${t(why.key, why.values)}` : filing, undo.length > 0 ? take : undo);
+          const sentence = why ? `${filing} ${t(why.key, why.values)}` : filing;
+          const receipt = complete ? rememberFilingUndo(scope, key, intent.source, undo) : undefined;
+          if (receipt) offerFilingUndo(sentence, receipt, take);
+          else toastWithUndo(sentence, undo.length > 0 ? take : undo);
         },
       });
     },
@@ -4426,13 +4487,36 @@ export function useShellCompose({
     return waiting.every((w) => w.draftId === null) ? "placeholder-withdrawn" : "withdrawn";
   });
 
+  const discardConflict = useStableCallback(async (id: string, code: "draft_changed" | "not_found") => {
+    await engine.syncOnce().catch(() => undefined);
+    const latest = engine.confirmedDraft?.(id) ?? engine.read().get<EngineDraft>("draft", id);
+    return draftWasSent(latest) || code === "not_found" ? "settled" : "changed";
+  });
+  const reportQueuedDiscard = useStableCallback(
+    (id: string, result: MutationResult, frame: typeof draftFrame.current) => {
+      if (draftFrame.current !== frame) return;
+      const code = result.error?.code;
+      if (code === "draft_changed" || code === "not_found") {
+        void discardConflict(id, code).then((outcome) => {
+          if (draftFrame.current === frame)
+            toast(t(outcome === "settled" ? "drafts.discardSettled" : "drafts.discardChanged"));
+        });
+      } else if (result.status === "confirmed") {
+        toast(t("drafts.reportDiscarded"));
+      } else if (code === "discard_unsupported") {
+        toast(t("drafts.discardUnsupported"));
+      }
+    },
+  );
+
   /** The same final check and delete for an editor's immediate Discard and a list's expiring Undo. */
   const discardDraftRow = useStableCallback(
-    async (listed: string, original?: EngineDraft, guardRevision = false): Promise<DiscardResult> => {
+    async (listed: string, original?: DraftDiscardTarget, guardRevision = false): Promise<DiscardResult> => {
       if (guardRevision && !original) return { kind: "refused", refusal: undefined };
       const discardingBy = draftFrame.current;
       const current = engine.read().get<EngineDraft>("draft", listed);
       const shown = guardRevision ? original : undefined;
+      if (shown && draftWasSent(current)) return { kind: "settled" };
       if (shown && current && draftChanged(shown, current)) return { kind: "changed" };
       const listedRow = current ?? original;
       const handle = listedRow ? handleOf(engine, listedRow) : null;
@@ -4443,7 +4527,7 @@ export function useShellCompose({
         if (initial.kind === "refuse") return { kind: "blocked", why: initial.why };
         if (waitingForDiscard(listed).length) return { kind: "blocked", why: "still-sending" };
 
-        clearCreateEditors = discardEditorsOf(listed, readComposeRow(scope), listedRow, handle.key).clearAll;
+        clearCreateEditors = discardEditorsOf(listed, readComposeRow(scope), current, handle.key).clearAll;
         const answer = await engine.withdrawQueued?.(handle.key);
         if (answer === "withdrawn") {
           if (!shown || draftFrame.current === discardingBy) clearCreateEditors(true);
@@ -4470,11 +4554,12 @@ export function useShellCompose({
       if (shown?.pendingCreate !== undefined && (!revision || row?.contentRevision !== revision)) {
         return { kind: "changed" };
       }
-      const version = revision
-        ? { ifContentRevision: revision }
-        : shown
-          ? { ifUpdatedAt: shown.updatedAt }
-          : {};
+      // Resolving a held send changes the row's timestamp even when its content revision stays the same.
+      const updatedAt = shown?.pendingCreate === undefined ? shown?.updatedAt : row?.updatedAt;
+      const version = {
+        ...(revision ? { ifContentRevision: revision } : {}),
+        ...(updatedAt ? { ifUpdatedAt: updatedAt } : {}),
+      };
       // A send may have started while a create was finishing. Check the actual row at deletion.
       const decision = decideDraftDiscard(draftId);
       if (decision.kind === "refuse") return { kind: "blocked", why: decision.why };
@@ -4516,13 +4601,7 @@ export function useShellCompose({
               if (result.status === "confirmed") confirmed();
               if (!shown) return;
               if (result.error?.code === "send_recorded") releaseRefusedCompose();
-              if (draftFrame.current !== discardingBy) return;
-              if (result.error?.code === "draft_changed") {
-                void engine.syncOnce().catch(() => undefined);
-                toast(t("drafts.discardChanged"));
-              } else if (result.error?.code === "discard_unsupported") {
-                toast(t("drafts.discardUnsupported"));
-              }
+              reportQueuedDiscard(draftId, result, discardingBy);
             },
           },
         );
@@ -4531,10 +4610,10 @@ export function useShellCompose({
           releaseRefusedCompose();
           return { kind: "blocked", why: "still-sending" };
         }
-        if (res.error?.code === "draft_changed") {
+        if (res.error?.code === "draft_changed" || (shown && res.error?.code === "not_found")) {
+          const kind = await discardConflict(draftId, res.error.code);
           if (shown && draftFrame.current !== discardingBy) return { kind: "silent" };
-          void engine.syncOnce().catch(() => undefined);
-          return { kind: "changed" };
+          return { kind };
         }
         if (res.status === "confirmed") confirmed();
         return pressVerdict(res);
@@ -4564,6 +4643,9 @@ export function useShellCompose({
       switch (v.kind) {
         case "blocked":
           setDiscardRefusal({ draftId: listed, why: v.why, at: Date.now() });
+          return;
+        case "settled":
+          toast(t("drafts.discardSettled"));
           return;
         case "changed":
           toast(t("drafts.discardChanged"));
@@ -4862,19 +4944,18 @@ export function useShellCompose({
    * answers would make leaving a message feel like a network operation.
    */
   /** Whether Discard would keep the composer's row, and why — the question and the press ask it. */
-  const discardKeepsCompose = useStableCallback((): "held" | "unknown" | null => {
-    const row = autosave.draftId ?? readComposeRow(scope);
-    return discardKeepsRow(
-      holdOf(engine, { lane: COMPOSE_SEND_KEY, draftId: row, session: composeSessionId(scope) }, scope),
-      row,
-    );
-  });
+  const discardKeepsCompose = useStableCallback(
+    (row = autosave.draftId ?? readComposeRow(scope)): "held" | "unknown" | null => {
+      return discardKeepsRow(
+        holdOf(engine, { lane: COMPOSE_SEND_KEY, draftId: row, session: composeSessionId(scope) }, scope),
+        row,
+      );
+    },
+  );
   /**
-   * THE DISCARD, with or without its Undo. `undo` (the new screen's Discard, which asks nothing first): the words on
-   * screen are kept in memory before the first await, and once the row and the buffer are gone the report offers them
-   * back for the undo window. Undo is the new-letter door's own move (`mayReplace`, then `replaceComposer`), so the
-   * autosave keeps them as a new row; nothing is stored for it and nothing replays at launch. A held row is kept and
-   * says so instead, and the three early answers (sent, unknown, unreachable) offer nothing back.
+   * Discard keeps the editor's words for Undo. An untransmitted delete can be withdrawn and the
+   * restored editor can bind its original revision. If the delete has left, Undo keeps the words
+   * as a new draft. An unresolved send still holds its row.
    */
   const abandonCompose = useStableCallback((undo: boolean) => {
     const snapshot = composeRef.current;
@@ -4917,23 +4998,24 @@ export function useShellCompose({
       draftReply?.forget(NEW_LETTER);
       // This message's own press, withdrawn or thrown away with it, owes no door anything.
       if (own) handedPress.current.delete(COMPOSE_SEND_KEY);
-      if (autosave.draftId) writeReplyMeta(`draft:${autosave.draftId}`, {}, scope);
-      void autosave.discard();
+      const discarding = autosave.discard();
       if (keeps !== null) toast(t(keeps === "held" ? "compose.discardHeld" : "compose.discardUnknown"));
-      // A letter holding only a file is a loss too (today's question named it): offered back like one with words.
       else if (undo && (worthSaving(snapshot) || (snapshot.attachments?.length ?? 0) > 0)) {
+        const frame = draftFrame.current;
         const back = (): void => {
-          const may = mayReplace(snapshot);
-          const open = (): void => {
+          const open = async (): Promise<void> => {
+            const withdraw = await discarding.catch(() => undefined);
+            if (draftFrame.current !== frame || !(await mayReplace(snapshot))) return;
+            const before = composeRef.current;
+            const restore = await withdraw?.();
+            if (draftFrame.current !== frame) return;
+            if (composeRef.current !== before && !(await mayReplace(snapshot))) return;
             replaceComposer(snapshot);
+            if (restore && discardKeepsCompose(restore.draftId) === null) restore.bind(snapshot);
             draftReply?.restore(NEW_LETTER);
             go("compose");
           };
-          if (may === true) open();
-          else if (may !== false)
-            void may.then((ok) => {
-              if (ok) open();
-            });
+          void open();
         };
         if (!closesSentLetter) {
           toast(t("compose.toastDiscard"), {

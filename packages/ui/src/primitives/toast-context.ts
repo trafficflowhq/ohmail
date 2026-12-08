@@ -15,6 +15,8 @@ export interface ToastOptions {
   actionUntilPressed?: boolean;
   /** The stored deadline of an action whose window started before the report was shown. */
   actionDeadline?: number;
+  /** Change the words of the standing action identified by `signal`, if it still stands. */
+  updateAction?: boolean;
   /** Keep this local recovery behind a newer report until its original deadline. */
   retainUndo?: boolean;
   /** An independently reversible mail move keeps its button through the report's fade. */

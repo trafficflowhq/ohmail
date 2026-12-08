@@ -496,3 +496,40 @@ describe("the window's words", () => {
     expect(said[4]).not.toBe("");
   });
 });
+
+it("a touch hold opens only the selected draft actions", async () => {
+  const seen = fresh();
+  draw(
+    <Drafts
+      drafts={[
+        draft({ id: "first", subject: "First letter" }),
+        draft({ id: "second", subject: "Second letter" }),
+      ]}
+      seen={seen}
+      phone
+    />,
+  );
+  const first = screen.getByRole("option", { name: /First letter/ });
+  const second = screen.getByRole("option", { name: /Second letter/ });
+  const touch = (el: HTMLElement, type: string) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 90, clientY: 120 });
+    Object.assign(event, { pointerType: "touch", pointerId: 1, isPrimary: true });
+    fireEvent(el, event);
+  };
+  touch(first, "pointerdown");
+  act(() => vi.advanceTimersByTime(760));
+  expect(screen.queryByRole("menu")).toBeNull();
+  touch(first, "pointerup");
+  fireEvent.click(first, { detail: 1 });
+  expect(seen.opened).toEqual([]);
+  const menu = screen.getByRole("menu");
+  expect(within(menu).getByRole("menuitem", { name: "Discard" })).toBeTruthy();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Open" }));
+  expect(seen.opened).toEqual(["first"]);
+  touch(second, "pointerdown");
+  act(() => vi.advanceTimersByTime(80));
+  touch(second, "pointerup");
+  fireEvent.click(second, { detail: 1 });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(seen.opened).toEqual(["first", "second"]);
+});

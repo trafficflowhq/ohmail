@@ -259,6 +259,18 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.drafts.discard.", family: true, store: "sessionStorage", owner: "web",
+    at: ["packages/app-logic/src/drafts/discard-window.ts"],
+    holds: "this tab's pending draft discards with their revisions and expiry, per account",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.writing.filingUndo.", family: true, store: "sessionStorage", owner: "web",
+    at: ["packages/app-logic/src/writing/send-release.ts"],
+    holds: "this tab's expiring filing reversal for a confirmed send, per account",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.compose.composer", store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/writing/compose.ts"],
     holds: "which composer this tab is, an id",

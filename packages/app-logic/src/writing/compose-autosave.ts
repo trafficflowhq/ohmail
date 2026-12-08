@@ -19,18 +19,65 @@ import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type { KeptAsNewDraft, OhmailEngine } from "@ohmail/client-engine";
 import type { ComposeFields, ComposeRowHolds, ReadSavedDraftBody } from "./compose.js";
 import { forwardSourcesForSave } from "./forward-selection.js";
-import { COMPOSE_SEND_KEY, composeBufferFingerprint, replyLanesOf, sendLockOwed, sendNamesRow, sentCopyNotesKey, writeReplyMeta } from "./mail-send.js";
-import { queuedSendForDraft } from "./queued-send-notices.js";
-import { holdOf, recordForEndedSend, releaseSendLockForRow, sendRecordNames, sendRecordsNaming, type Hold } from "./send-lock.js";
 import {
-  alternateOf, clearComposeDraft, clearKnownComposeCopies, clearSavedComposeCopies, clearEndedComposeCopies, clearSupersededComposeCopies,
-  composeBufferMatchesRevision, composeDraftKey, composeOrigin, composeSessionId, composeWordsFingerprint, forwardSourceShape,
-  hasComposeRecoveryDetails, hasLocalDeletedDraftEdits, holdsSig, markComposeRowHolds, parseRecipients, readComposeCreates, readComposeDraft,
-  missingComposeFiles, readComposeRow, readComposeRowHolds, readComposeSession, sameRecipientList, storedComposeDraft, whenComposerReady,
-  signatureOf, versionsOf, worthSaving, writeComposeCreates, writeComposeRow,
+  COMPOSE_SEND_KEY,
+  composeBufferFingerprint,
+  replyLanesOf,
+  sendLockOwed,
+  sendNamesRow,
+  sentCopyNotesKey,
+  writeReplyMeta,
+} from "./mail-send.js";
+import { queuedSendForDraft } from "./queued-send-notices.js";
+import {
+  holdOf,
+  recordForEndedSend,
+  releaseSendLockForRow,
+  sendRecordNames,
+  sendRecordsNaming,
+  type Hold,
+} from "./send-lock.js";
+import {
+  alternateOf,
+  clearComposeDraft,
+  clearKnownComposeCopies,
+  clearSavedComposeCopies,
+  clearEndedComposeCopies,
+  clearSupersededComposeCopies,
+  composeBufferMatchesRevision,
+  composeDraftKey,
+  composeOrigin,
+  composeSessionId,
+  composeWordsFingerprint,
+  forwardSourceShape,
+  hasComposeRecoveryDetails,
+  hasLocalDeletedDraftEdits,
+  holdsSig,
+  markComposeRowHolds,
+  parseRecipients,
+  readComposeCreates,
+  readComposeDraft,
+  missingComposeFiles,
+  readComposeRow,
+  readComposeRowHolds,
+  readComposeSession,
+  sameRecipientList,
+  storedComposeDraft,
+  whenComposerReady,
+  signatureOf,
+  versionsOf,
+  worthSaving,
+  writeComposeCreates,
+  writeComposeRow,
 } from "./compose.js";
 import {
-  STORED_CREATES, copyGoes, createLive, dropCopy, landedOf, landingOf, type CreateClaim,
+  STORED_CREATES,
+  copyGoes,
+  createLive,
+  dropCopy,
+  landedOf,
+  landingOf,
+  type CreateClaim,
 } from "./draft-creates.js";
 
 /** How long the form must be still before it is written to the account. */
@@ -39,7 +86,9 @@ export const AUTOSAVE_DELAY_MS = 2_000;
 /** An effect body run once the composer is settled; its cleanup ends the wait and the body. */
 function afterComposerReady(body: () => (() => void) | void, scope: StorageScope): () => void {
   let stop: (() => void) | void;
-  const off = whenComposerReady(() => { stop = body(); }, scope);
+  const off = whenComposerReady(() => {
+    stop = body();
+  }, scope);
   return () => {
     off();
     if (typeof stop === "function") stop();
@@ -87,23 +136,27 @@ export function reopenWouldOverwrite(buffer: ComposeFields, seeded: ComposeField
   // called empty and had the file dropped. Same idiom as the cancel confirmation's.
   if (!hasContentToSave(buffer) && files === 0) return false;
   if (files > (seeded.attachments?.length ?? 0)) return true;
-  if (JSON.stringify(forwardSourceShape(buffer.forwardSources) ?? [])
-    !== JSON.stringify(forwardSourceShape(seeded.forwardSources) ?? [])) return true;
+  if (
+    JSON.stringify(forwardSourceShape(buffer.forwardSources) ?? []) !==
+    JSON.stringify(forwardSourceShape(seeded.forwardSources) ?? [])
+  )
+    return true;
   if (buffer.subject.trim() !== seeded.subject.trim()) return true;
   if (buffer.body.trim() !== seeded.body.trim()) return true;
   const alternate = alternateOf(buffer.draftVersions);
-  if (alternate && JSON.stringify(alternate) !== JSON.stringify(alternateOf(seeded.draftVersions))) return true;
+  if (alternate && JSON.stringify(alternate) !== JSON.stringify(alternateOf(seeded.draftVersions)))
+    return true;
   /* The parsed addresses AND what did not parse. A half-typed address lives in `invalid`, and it
      is text somebody typed: dropping it silently is the loss this predicate exists to refuse. */
   const addresses = (s: string): string => {
     const parsed = parseRecipients(s);
-    return [
-      ...parsed.addresses.map((a) => a.address.toLowerCase()),
-      ...parsed.invalid.map((v) => v.trim()),
-    ].sort().join(",");
+    return [...parsed.addresses.map((a) => a.address.toLowerCase()), ...parsed.invalid.map((v) => v.trim())]
+      .sort()
+      .join(",");
   };
-  return (["to", "cc", "bcc"] as const)
-    .some((k) => addresses(buffer[k] ?? "") !== addresses(seeded[k] ?? ""));
+  return (["to", "cc", "bcc"] as const).some(
+    (k) => addresses(buffer[k] ?? "") !== addresses(seeded[k] ?? ""),
+  );
 }
 
 /**
@@ -120,21 +173,39 @@ export function reopenWouldOverwrite(buffer: ComposeFields, seeded: ComposeField
 export function worthCreating(f: ComposeFields): boolean {
   if (f.subject.trim() !== "" || f.body.trim() !== "" || f.forwardSources?.length) return true;
   // Recipients the person typed are typed text; a row holds only those that parse.
-  return f.recipientsTyped === true
-    && [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).addresses.length > 0);
+  return (
+    f.recipientsTyped === true &&
+    [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).addresses.length > 0)
+  );
 }
 
 export { holdsSig, sigOf } from "./compose.js";
 
 /** The fields a save writes, as the row holds them: a queued save has landed when the row reads the same. */
-function rowShapeOf(r: {
-  subject: string; body: string | null; html?: string | null; to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
-  attachmentNames?: string[];
-}, parts?: readonly string[] | null, forwardSources?: DraftForwardSource[], alternate?: DraftReplyAlternate | null): string {
+function rowShapeOf(
+  r: {
+    subject: string;
+    body: string | null;
+    html?: string | null;
+    to: EmailAddress[];
+    cc: EmailAddress[];
+    bcc: EmailAddress[];
+    attachmentNames?: string[];
+  },
+  parts?: readonly string[] | null,
+  forwardSources?: DraftForwardSource[],
+  alternate?: DraftReplyAlternate | null,
+): string {
   const who = (xs: EmailAddress[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
   // The kept files, when the save wrote a list: the row holds it only once that save landed.
   return JSON.stringify([
-    r.subject, r.body, r.html || null, who(r.to), who(r.cc), who(r.bcc), r.attachmentNames ?? [],
+    r.subject,
+    r.body,
+    r.html || null,
+    who(r.to),
+    who(r.cc),
+    who(r.bcc),
+    r.attachmentNames ?? [],
     ...(parts === undefined ? [] : [parts === null ? null : [...parts].sort()]),
     ...(forwardSources === undefined ? [] : [forwardSourceShape(forwardSources)]),
     ...(alternate ? [[alternate.shown, alternate.text, alternate.html]] : []),
@@ -166,27 +237,46 @@ function tombstoned(engine: OhmailEngine, draftId: string): boolean {
 
 /** Reconcile recovery storage with confirmed mirror facts, even when no editor owns the row. */
 export function reconcileComposeRecovery(
-  engine: OhmailEngine, owner: StorageScope,
-  { includeCurrent = false, discarded, recoveredSession, readSavedDraftBody }: {
+  engine: OhmailEngine,
+  owner: StorageScope,
+  {
+    includeCurrent = false,
+    discarded,
+    recoveredSession,
+    readSavedDraftBody,
+  }: {
     includeCurrent?: boolean;
     discarded?: string;
     recoveredSession?: string | null;
     readSavedDraftBody?: ReadSavedDraftBody;
   } = {},
 ): boolean {
-  clearKnownComposeCopies(owner, (id, session) => {
-    const row = engine.confirmedDraft?.(id);
-    if (row?.status !== "sent") return id === discarded || tombstoned(engine, id) ? {} : undefined;
-    const press = session === null ? undefined : sendRecordsNaming(COMPOSE_SEND_KEY, id, null, owner)
-      .map(({ key }) => recordForEndedSend(key, owner))
-      .find((candidate) => candidate?.session === session);
-    return { mailboxId: row.mailboxId, fingerprint: press?.bfp };
-  }, includeCurrent);
-  const cleared = clearSupersededComposeCopies(owner, (id) => {
-    const row = engine.confirmedDraft?.(id);
-    if (row?.status !== "draft" || sendNamesRow(engine, COMPOSE_SEND_KEY, id)) return undefined;
-    return { ...row, seq: engine.store?.record?.("draft", id)?.seq };
-  }, includeCurrent, recoveredSession, readSavedDraftBody);
+  clearKnownComposeCopies(
+    owner,
+    (id, session) => {
+      const row = engine.confirmedDraft?.(id);
+      if (row?.status !== "sent") return id === discarded || tombstoned(engine, id) ? {} : undefined;
+      const press =
+        session === null
+          ? undefined
+          : sendRecordsNaming(COMPOSE_SEND_KEY, id, null, owner)
+              .map(({ key }) => recordForEndedSend(key, owner))
+              .find((candidate) => candidate?.session === session);
+      return { mailboxId: row.mailboxId, fingerprint: press?.bfp };
+    },
+    includeCurrent,
+  );
+  const cleared = clearSupersededComposeCopies(
+    owner,
+    (id) => {
+      const row = engine.confirmedDraft?.(id);
+      if (row?.status !== "draft" || sendNamesRow(engine, COMPOSE_SEND_KEY, id)) return undefined;
+      return { ...row, seq: engine.store?.record?.("draft", id)?.seq };
+    },
+    includeCurrent,
+    recoveredSession,
+    readSavedDraftBody,
+  );
   for (const lane of replyLanesOf(owner, "meta")) {
     if (!lane.startsWith("draft:")) continue;
     const id = lane.slice("draft:".length);
@@ -217,24 +307,38 @@ function earlierDraftOfSend(engine: OhmailEngine, scope: StorageScope, row: stri
     if (record?.session !== session || !record.draftId || record.draftId === row) continue;
     const sent = engine.confirmedDraft?.(record.draftId);
     if (sent?.status !== "sent" || !sent.contentRevision) continue;
-    if (copy.contentRevision !== sent.contentRevision && (
-      copy.subject !== sent.subject || copy.mailboxId !== sent.mailboxId
-      || copy.inReplyToMessageId !== sent.inReplyToMessageId
-      || (copy.forwardOfMessageId ?? null) !== (sent.forwardOfMessageId ?? null)
-      || JSON.stringify(copy.forwardParts ?? null) !== JSON.stringify(sent.forwardParts ?? null)
-      || !sameRecipients(copy.to, sent.to) || !sameRecipients(copy.cc, sent.cc) || !sameRecipients(copy.bcc, sent.bcc)
-    )) continue;
+    if (
+      copy.contentRevision !== sent.contentRevision &&
+      (copy.subject !== sent.subject ||
+        copy.mailboxId !== sent.mailboxId ||
+        copy.inReplyToMessageId !== sent.inReplyToMessageId ||
+        (copy.forwardOfMessageId ?? null) !== (sent.forwardOfMessageId ?? null) ||
+        JSON.stringify(copy.forwardParts ?? null) !== JSON.stringify(sent.forwardParts ?? null) ||
+        !sameRecipients(copy.to, sent.to) ||
+        !sameRecipients(copy.cc, sent.cc) ||
+        !sameRecipients(copy.bcc, sent.bcc))
+    )
+      continue;
     return { sent, row: copy };
   }
   return null;
 }
 
 /** Snapshots omit sent text. If revisions differ, use both encodings from the exact sent version. */
-async function matchesDeliveredWords(engine: OhmailEngine, row: EngineDraft, sent: EngineDraft): Promise<boolean> {
+async function matchesDeliveredWords(
+  engine: OhmailEngine,
+  row: EngineDraft,
+  sent: EngineDraft,
+): Promise<boolean> {
   if (row.contentRevision === sent.contentRevision) return true;
   const text = typeof sent.body === "string" ? sent : await engine.readDraftBody(sent.id);
-  return typeof text === "object" && text !== null && text.contentRevision === sent.contentRevision
-    && text.body === row.body && (text.html ?? null) === (row.html ?? null);
+  return (
+    typeof text === "object" &&
+    text !== null &&
+    text.contentRevision === sent.contentRevision &&
+    text.body === row.body &&
+    (text.html ?? null) === (row.html ?? null)
+  );
 }
 
 /**
@@ -257,7 +361,12 @@ export function discardKeepsRow(hold: Hold, row: string | null): "held" | "unkno
 }
 
 /** `kept`: for `changed`, the words on screen reached a new draft (its create confirmed or queued). */
-export interface ComposeElsewhere { why: "sent" | "deleted" | "changed"; typedSince: boolean; earlier: boolean; kept: boolean }
+export interface ComposeElsewhere {
+  why: "sent" | "deleted" | "changed";
+  typedSince: boolean;
+  earlier: boolean;
+  kept: boolean;
+}
 
 export type ComposeFate =
   /**
@@ -265,19 +374,19 @@ export type ComposeFate =
    * did not issue the send — the tab that owned the answer died before it could clear anything.
    */
   | {
-    kind: "sentByMirror";
-    rowId: string | null;
-    toList?: "ohbox" | "drafts";
-    /**
-     * IS THIS SETTLEMENT ABOUT THE MESSAGE THIS COMPOSER IS HOLDING? Decided by the road that
-     * carries it, where the surface's names are still readable — the live path asks
-     * {@link composeStillHolds} at the confirmation, before the clear that spends the session;
-     * the reload path reads the row it is settling straight out of storage. Required rather than
-     * optional: "nobody asked" and "no" are different statements, and reading the first as the
-     * second is what let this arm clear a surface it was never about.
-     */
-    aboutThisCompose: boolean;
-  }
+      kind: "sentByMirror";
+      rowId: string | null;
+      toList?: "ohbox" | "drafts";
+      /**
+       * IS THIS SETTLEMENT ABOUT THE MESSAGE THIS COMPOSER IS HOLDING? Decided by the road that
+       * carries it, where the surface's names are still readable — the live path asks
+       * {@link composeStillHolds} at the confirmation, before the clear that spends the session;
+       * the reload path reads the row it is settling straight out of storage. Required rather than
+       * optional: "nobody asked" and "no" are different statements, and reading the first as the
+       * second is what let this arm clear a surface it was never about.
+       */
+      aboutThisCompose: boolean;
+    }
   /**
    * A send was refused for good and its refusal names the row it was sent from — the adapter's own,
    * for a press that carried none. Nothing was delivered, so the row is an ordinary draft again and
@@ -306,6 +415,17 @@ export type ComposeFlush =
   | { kind: "tooLong" }
   | { kind: "failed"; reason: string | null };
 
+interface RestoreDiscardedCompose {
+  draftId: string;
+  bind: (fields: ComposeFields) => void;
+}
+
+interface SavedCompose {
+  signature: string | null;
+  hash: string | null;
+  mailbox: string | null;
+}
+
 export interface ComposeAutosave {
   /**
    * The row this compose IS, or `null` before the first save. Handed to `composePlan` so the
@@ -328,8 +448,8 @@ export interface ComposeAutosave {
    * The next compose starts a new one.
    */
   release: () => void;
-  /** Delete the row, if there is one. Returns once the mutation has been dispatched. */
-  discard: () => Promise<void>;
+  /** Delete the row. A queued delete can be withdrawn and its row rebound after the editor is restored. */
+  discard: () => Promise<(() => Promise<RestoreDiscardedCompose | null>) | undefined>;
   /**
    * M's fate became known — invariant T's one function. Every ending of a bound compose comes
    * through here, because three endings did not, each arriving at the same wrong state: fate
@@ -556,16 +676,28 @@ export function useComposeAutosave(opts: {
    * See {@link ComposeAutosave.elsewhere}. `at` is the signature of what the row held when the word
    * arrived; `null` = nothing on screen is the row's (words typed before this page learned of it).
    */
-  const [elsewhereAt, setElsewhereAt] = useState<
-    { why: "sent" | "deleted" | "changed"; rowId: string; at: string | null; earlier: boolean; kept?: boolean } | null
-  >(null);
+  const [elsewhereAt, setElsewhereAt] = useState<{
+    why: "sent" | "deleted" | "changed";
+    rowId: string;
+    at: string | null;
+    earlier: boolean;
+    kept?: boolean;
+  } | null>(null);
   /** A restored form the account may not hold yet — see {@link ComposeAutosave.restored}. */
   const openWrite = useRef(false);
   /**
    * AN UPDATE THE OUTBOX TOOK (offline) for the bound row, until the row is seen holding it: then
    * it is what the row holds, as if it had been answered `confirmed`.
    */
-  const pendingLand = useRef<{ row: string; signature: string; hash: string; shape: string; parts?: boolean; sources?: boolean; alternate?: boolean } | null>(null);
+  const pendingLand = useRef<{
+    row: string;
+    signature: string;
+    hash: string;
+    shape: string;
+    parts?: boolean;
+    sources?: boolean;
+    alternate?: boolean;
+  } | null>(null);
   /* THE ROW WAS DELETED ELSEWHERE WHILE A SAVE OF THESE WORDS WAITED UNSEEN: they may be the row's,
      so they are shown and not saved again until they change. Marked, so a reload does the same. */
   const keepUnsure = useCallback((rowId: string, f: ComposeFields, holds: ComposeRowHolds) => {
@@ -592,7 +724,8 @@ export function useComposeAutosave(opts: {
       return;
     }
     // What the row held at this browser's last write is not written back over a newer version.
-    if (holds !== null && holds.row === readComposeRow(owner.current) && holds.sig === holdsSig(buffer)) return;
+    if (holds !== null && holds.row === readComposeRow(owner.current) && holds.sig === holdsSig(buffer))
+      return;
     openWrite.current = true;
   }, [keepUnsure]);
   const [saveRefused, setSaveRefused] = useState(false);
@@ -601,7 +734,9 @@ export function useComposeAutosave(opts: {
    * await, kept while the outbox holds them, and decided by {@link landingOf} when they land. A Send
    * takes them back ({@link ComposeAutosave.sending}); one already on the wire waits for that send.
    */
-  const claims = useRef(new Map<string, CreateClaim & { hash: string; mailbox: string | null; at?: number }>());
+  const claims = useRef(
+    new Map<string, CreateClaim & { hash: string; mailbox: string | null; at?: number }>(),
+  );
   /** This composer's saves of its row the outbox holds (answered `queued`), by key: what each carried. */
   const waitingUpdates = useRef(new Map<string, { sig: string; hash: string; mailbox: string | null }>());
   /** One of them the engine kept as a new draft the server has not made yet: taken when it does. */
@@ -624,68 +759,96 @@ export function useComposeAutosave(opts: {
   const createsOff = useRef<(() => void) | null>(null);
   const watchCreates = useCallback(() => {
     const waits = claims.current.size > 0 || storedKeys.current.size > 0;
-    if (createsOff.current === null && waits) createsOff.current = engine.subscribe(() => resolveRef.current());
-    else if (createsOff.current !== null && !waits) { createsOff.current(); createsOff.current = null; }
+    if (createsOff.current === null && waits)
+      createsOff.current = engine.subscribe(() => resolveRef.current());
+    else if (createsOff.current !== null && !waits) {
+      createsOff.current();
+      createsOff.current = null;
+    }
   }, [engine]);
   /** The message's claims, by key, beside its row in storage: a reload claims them again. */
   const storeClaims = useCallback(() => {
     const keys = [...claims.current].filter(([, c]) => c.binding === epoch.current).map(([k]) => k);
     writeComposeCreates(keys.slice(-STORED_CREATES), owner.current);
   }, []);
-  const unclaim = useCallback((key: string) => {
-    if (claims.current.delete(key)) storeClaims();
-  }, [storeClaims]);
+  const unclaim = useCallback(
+    (key: string) => {
+      if (claims.current.delete(key)) storeClaims();
+    },
+    [storeClaims],
+  );
   /** Take a create back; `hold`: for a Send, whose ending decides one already on the wire. */
-  const takeBack = useCallback((key: string, hold: boolean) => {
-    const c = claims.current.get(key);
-    if (c === undefined) return;
-    if (hold) c.held = true;
-    if (typeof engine.withdrawQueued !== "function") { unclaim(key); return; }
-    void engine.withdrawQueued(key)
-      .then((said) => {
-        if (said === "withdrawn" || (said === "gone" && landedOf(engine, key) === null)) unclaim(key);
-        resolveRef.current();
-      })
-      .catch(() => undefined);
-  }, [engine, unclaim]);
-  const sending = useCallback((firstSave?: string) => {
-    sendsPressed.current += 1;
-    pressedAt.current = epoch.current;
-    // The first save named by this send still has to finish. Retire other creates of this message.
-    for (const [key, c] of [...claims.current]) {
-      if (c.binding !== epoch.current) continue;
-      if (key === firstSave) c.sends = sendsPressed.current;
-      else takeBack(key, true);
-    }
-  }, [takeBack]);
+  const takeBack = useCallback(
+    (key: string, hold: boolean) => {
+      const c = claims.current.get(key);
+      if (c === undefined) return;
+      if (hold) c.held = true;
+      if (typeof engine.withdrawQueued !== "function") {
+        unclaim(key);
+        return;
+      }
+      void engine
+        .withdrawQueued(key)
+        .then((said) => {
+          if (said === "withdrawn" || (said === "gone" && landedOf(engine, key) === null)) unclaim(key);
+          resolveRef.current();
+        })
+        .catch(() => undefined);
+    },
+    [engine, unclaim],
+  );
+  const sending = useCallback(
+    (firstSave?: string) => {
+      sendsPressed.current += 1;
+      pressedAt.current = epoch.current;
+      // The first save named by this send still has to finish. Retire other creates of this message.
+      for (const [key, c] of [...claims.current]) {
+        if (c.binding !== epoch.current) continue;
+        if (key === firstSave) c.sends = sendsPressed.current;
+        else takeBack(key, true);
+      }
+    },
+    [takeBack],
+  );
 
-  const adopt = useCallback((id: string, f: ComposeFields, revision?: string | null) => {
-    moveBinding();
-    reached.current = null;
-    storeClaims();
-    base.current = revision ?? null;
-    pendingLand.current = null;
-    waitingUpdates.current.clear();
-    keptPending.current = null;
-    openWrite.current = false;
-    draftIdRef.current = id;
-    setDraftId(id);
-    // DURABLY, because this hook's state does not survive a reload and the scratch buffer holding
-    // the same message's text does — see `composeRowKey`.
-    writeComposeRow(id, owner.current);
-    saved.current = signatureOf(f);
-    savedHash.current = holdsSig(f);
-    const seq = confirmedComposeSeq(engine, id, revision);
-    markComposeRowHolds({
-      row: id, sig: savedHash.current, fromMailboxId: f.fromMailboxId,
-      ...(revision ? { rev: revision } : {}), ...(seq === undefined ? {} : { seq }),
-    }, owner.current);
-    savedMailbox.current = f.fromMailboxId;
-    // A row taken over is a message this surface holds again — see `abandonedAt`.
-    abandonedAt.current = null;
-    setElsewhereAt(null);
-    setSaveRefused(false);
-  }, [engine, moveBinding]);
+  const adopt = useCallback(
+    (id: string, f: ComposeFields, revision?: string | null, kept?: SavedCompose) => {
+      moveBinding();
+      reached.current = null;
+      storeClaims();
+      base.current = revision ?? null;
+      pendingLand.current = null;
+      waitingUpdates.current.clear();
+      keptPending.current = null;
+      openWrite.current = false;
+      draftIdRef.current = id;
+      setDraftId(id);
+      // DURABLY, because this hook's state does not survive a reload and the scratch buffer holding
+      // the same message's text does — see `composeRowKey`.
+      writeComposeRow(id, owner.current);
+      saved.current = kept ? kept.signature : signatureOf(f);
+      savedHash.current = kept ? kept.hash : holdsSig(f);
+      const seq = confirmedComposeSeq(engine, id, revision);
+      const mailbox = kept ? kept.mailbox : f.fromMailboxId;
+      if (savedHash.current !== null)
+        markComposeRowHolds(
+          {
+            row: id,
+            sig: savedHash.current,
+            fromMailboxId: mailbox,
+            ...(revision ? { rev: revision } : {}),
+            ...(seq === undefined ? {} : { seq }),
+          },
+          owner.current,
+        );
+      savedMailbox.current = mailbox;
+      // A row taken over is a message this surface holds again — see `abandonedAt`.
+      abandonedAt.current = null;
+      setElsewhereAt(null);
+      setSaveRefused(false);
+    },
+    [engine, moveBinding],
+  );
 
   /**
    * THE STANDING ADOPTION'S TEARDOWN, held so {@link release} can end it. The adoption below can
@@ -696,75 +859,98 @@ export function useComposeAutosave(opts: {
    */
   const adoptOff = useRef<(() => void) | null>(null);
 
-  const release = useCallback((keepEditor = false) => {
-    moveBinding(keepEditor);
-    reached.current = null;
-    storeClaims();
-    pendingLand.current = null;
-    waitingUpdates.current.clear();
-    keptPending.current = null;
-    openWrite.current = false;
-    /* THE CLOSE'S FLUSH MAY NOT RESURRECT THIS — see `abandonedAt`. Recorded here rather than at
+  const release = useCallback(
+    (keepEditor = false) => {
+      moveBinding(keepEditor);
+      reached.current = null;
+      storeClaims();
+      pendingLand.current = null;
+      waitingUpdates.current.clear();
+      keptPending.current = null;
+      openWrite.current = false;
+      /* THE CLOSE'S FLUSH MAY NOT RESURRECT THIS — see `abandonedAt`. Recorded here rather than at
        the doors: `discard` releases before it deletes, and every door that lets a message go
        passes through this one function. */
-    abandonedAt.current = signatureOf(fieldsRef.current);
-    /* A RELEASED COMPOSER SUBSCRIBES TO NOTHING — see {@link adoptOff}. Ended here rather than
+      abandonedAt.current = signatureOf(fieldsRef.current);
+      /* A RELEASED COMPOSER SUBSCRIBES TO NOTHING — see {@link adoptOff}. Ended here rather than
        only in the effect's cleanup, which runs on unmount and says nothing about a composer that
        let go of its row while staying on screen. `adopted` is set with it: the question this
        surface was waiting on has an answer now, and the answer is that there is nobody to adopt
        into. */
-    adoptOff.current?.();
-    adoptOff.current = null;
-    adopted.current = true;
-    draftIdRef.current = null;
-    setDraftId(null);
-    writeComposeRow(null, owner.current);
-    saved.current = null;
-    savedHash.current = null;
-    savedMailbox.current = null;
-    base.current = null;
-    setElsewhereAt(null);
-    setSaveRefused(false);
-  }, [moveBinding]);
+      adoptOff.current?.();
+      adoptOff.current = null;
+      adopted.current = true;
+      draftIdRef.current = null;
+      setDraftId(null);
+      writeComposeRow(null, owner.current);
+      saved.current = null;
+      savedHash.current = null;
+      savedMailbox.current = null;
+      base.current = null;
+      setElsewhereAt(null);
+      setSaveRefused(false);
+    },
+    [moveBinding],
+  );
 
   /**
    * LET GO OF A ROW ANOTHER DEVICE ENDED — sent or deleted. No delete, the form stays, the text the
    * row held is not written again, and anything typed after is the next pause's new row.
    */
-  const letGo = useCallback((why: "sent" | "deleted" | "changed", rowId: string, kept?: { at: string }) => {
-    /* WHAT THE ROW HELD AS FAR AS THIS TAB KNOWS, never the form: words typed here that never
+  const letGo = useCallback(
+    (why: "sent" | "deleted" | "changed", rowId: string, kept?: { at: string }) => {
+      /* WHAT THE ROW HELD AS FAR AS THIS TAB KNOWS, never the form: words typed here that never
        reached the row (a pause not yet run, a save refused offline) are text after it ended, and
        they are kept as the new draft by the next pause rather than counted as the row's. After a
        reload only the marker's hash may be known; known by neither, the form is kept (`null`) —
        unless a record of this browser's names the message: then the send was its own. */
-    const form = signatureOf(fieldsRef.current);
-    const own = why === "sent" && sendRecordNames(COMPOSE_SEND_KEY, rowId, composeSessionId(owner.current), owner.current);
-    /* CHANGED: the row holds the other version now, never this tab's words, so nothing on screen is
+      const form = signatureOf(fieldsRef.current);
+      const own =
+        why === "sent" &&
+        sendRecordNames(COMPOSE_SEND_KEY, rowId, composeSessionId(owner.current), owner.current);
+      /* CHANGED: the row holds the other version now, never this tab's words, so nothing on screen is
        the row's and the buffer stays — unless those words were already kept as a new draft. */
-    const recoveryDetails = hasComposeRecoveryDetails(fieldsRef.current);
-    const at = why === "changed" ? kept?.at ?? null
-      : recoveryDetails ? null
-        : saved.current ?? (own || savedHash.current === holdsSig(fieldsRef.current) ? form : null);
-    const holds = readComposeRowHolds(owner.current);
-    const unsure = why === "deleted" && form !== at && holds !== null && holds.row === rowId
-      && holds.pending === holdsSig(fieldsRef.current);
-    release(why === "deleted");
-    if (unsure) {
-      keepUnsure(rowId, fieldsRef.current, holds);
-      return;
-    }
-    abandonedAt.current = at;
-    // Nothing new on screen: the buffer is the row's letter, and a reload must not make it a draft.
-    if (form === at && why !== "changed") clearComposeDraft(owner.current);
-    // Off screen, a letter sent elsewhere is not left in the composer: Compose would open it.
-    if (why === "sent" && !activeRef.current && !recoveryDetails) {
-      void putAwayRef.current(rowId, at, null);
-      return;
-    }
-    setElsewhereAt({ why, rowId, at, earlier: at === null, ...(why === "changed" ? { kept: kept !== undefined } : {}) });
-  }, [release, keepUnsure]);
+      const recoveryDetails = hasComposeRecoveryDetails(fieldsRef.current);
+      const at =
+        why === "changed"
+          ? (kept?.at ?? null)
+          : recoveryDetails
+            ? null
+            : (saved.current ?? (own || savedHash.current === holdsSig(fieldsRef.current) ? form : null));
+      const holds = readComposeRowHolds(owner.current);
+      const unsure =
+        why === "deleted" &&
+        form !== at &&
+        holds !== null &&
+        holds.row === rowId &&
+        holds.pending === holdsSig(fieldsRef.current);
+      release(why === "deleted");
+      if (unsure) {
+        keepUnsure(rowId, fieldsRef.current, holds);
+        return;
+      }
+      abandonedAt.current = at;
+      // Nothing new on screen: the buffer is the row's letter, and a reload must not make it a draft.
+      if (form === at && why !== "changed") clearComposeDraft(owner.current);
+      // Off screen, a letter sent elsewhere is not left in the composer: Compose would open it.
+      if (why === "sent" && !activeRef.current && !recoveryDetails) {
+        void putAwayRef.current(rowId, at, null);
+        return;
+      }
+      setElsewhereAt({
+        why,
+        rowId,
+        at,
+        earlier: at === null,
+        ...(why === "changed" ? { kept: kept !== undefined } : {}),
+      });
+    },
+    [release, keepUnsure],
+  );
   /** Late-bound: the write it needs is declared below. */
-  const putAwayRef = useRef<(rowId: string, at: string | null, from: ComposeFields | null) => Promise<void>>(async () => {});
+  const putAwayRef = useRef<(rowId: string, at: string | null, from: ComposeFields | null) => Promise<void>>(
+    async () => {},
+  );
   /** The mount found a letter sent elsewhere off screen: its words go once a sending mailbox is known. */
   const owedAway = useRef<{ rowId: string; from: ComposeFields } | null>(null);
 
@@ -792,8 +978,9 @@ export function useComposeAutosave(opts: {
     if (receipt !== undefined) return receipt;
     const session = composeSessionId(ownerScope);
     if (session === null) return;
-    return sendRecordsNaming(COMPOSE_SEND_KEY, rowId, session, ownerScope)
-      .find(({ key, bfp }) => bfp === fingerprint && recordForEndedSend(key, ownerScope)?.session === session)?.key;
+    return sendRecordsNaming(COMPOSE_SEND_KEY, rowId, session, ownerScope).find(
+      ({ key, bfp }) => bfp === fingerprint && recordForEndedSend(key, ownerScope)?.session === session,
+    )?.key;
   }, []);
   const settleMirrorSend = useCallback((rowId: string, key?: string) => {
     settleComposeRef.current({ kind: "sentByMirror", rowId, aboutThisCompose: true });
@@ -801,64 +988,77 @@ export function useComposeAutosave(opts: {
   }, []);
   /* Not before this page knows which composer it is: a duplicated tab would adopt the original's
      row, and a dead tab's unit is taken by the same wait. */
-  useEffect(() => afterComposerReady(() => {
-    if (adopted.current) return;
-    const held = readComposeRow(owner.current);
-    if (held === null) {
-      adopted.current = true;
-      return;
-    }
-    let checkedEarlierCopy = false;
-    async function discardEarlierCopy(session: string, row: EngineDraft, sent: EngineDraft): Promise<void> {
-      checkedEarlierCopy = true;
-      adopted.current = true;
-      const stillHeld = () => readComposeRow(owner.current) === row.id && readComposeSession(owner.current) === session;
-      const stillMatches = () => composeBufferMatchesRevision(readComposeDraft(owner.current), readComposeRowHolds(owner.current), row);
-      const proved = await matchesDeliveredWords(engine, row, sent);
-      if (!stillHeld()) return;
-      const result = proved && stillMatches()
-        ? await dropCopy(engine, COMPOSE_SEND_KEY, row.id, sent.id, owner.current, row.contentRevision)
-        : null;
-      if (!stillHeld()) return;
-      if (result?.status !== "confirmed") {
-        adopted.current = false;
-        settle();
-        return;
-      }
-      clearSavedComposeCopies(row, owner.current);
-      releaseSendLockForRow(COMPOSE_SEND_KEY, sent.id, session, sendLockOwed(engine), owner.current);
-      if (!stillMatches()) {
-        goneAtStart(true);
-        return;
-      }
-      release();
-      clearComposeDraft(owner.current);
-      onEmptiedRef.current?.();
-    }
-    /** `true` = the question is answered, whichever way; `false` = the mirror cannot say yet. */
-    const settle = (): boolean => {
-      /**
-       * ── ONE ADOPTER PER DRAFT ROW, AND THE REGISTRY IS `composeRowKey` ITSELF ─────────────
-       *
-       * `held` was read when the wait began. If this composer has since taken another row — or
-       * let go of the one it had — then the id in hand belongs to a message nobody here is
-       * holding, and adopting it would point every later save and every Discard at that message
-       * while showing somebody else's text. Dropped BY NAME rather than retried: the question is
-       * answered, and the answer is that this surface is not the one to answer it.
-       */
-      if (readComposeRow(owner.current) !== held) {
-        adopted.current = true;
-        return true;
-      }
-      const session = readComposeSession(owner.current);
-      if (!checkedEarlierCopy && session !== null) {
-        const copy = earlierDraftOfSend(engine, owner.current, held, session);
-        if (copy) {
-          void discardEarlierCopy(session, copy.row, copy.sent);
-          return true;
+  useEffect(
+    () =>
+      afterComposerReady(() => {
+        if (adopted.current) return;
+        const held = readComposeRow(owner.current);
+        if (held === null) {
+          adopted.current = true;
+          return;
         }
-      }
-      /* A message we are still waiting on is neither adopted nor dropped:
+        let checkedEarlierCopy = false;
+        async function discardEarlierCopy(
+          session: string,
+          row: EngineDraft,
+          sent: EngineDraft,
+        ): Promise<void> {
+          checkedEarlierCopy = true;
+          adopted.current = true;
+          const stillHeld = () =>
+            readComposeRow(owner.current) === row.id && readComposeSession(owner.current) === session;
+          const stillMatches = () =>
+            composeBufferMatchesRevision(
+              readComposeDraft(owner.current),
+              readComposeRowHolds(owner.current),
+              row,
+            );
+          const proved = await matchesDeliveredWords(engine, row, sent);
+          if (!stillHeld()) return;
+          const result =
+            proved && stillMatches()
+              ? await dropCopy(engine, COMPOSE_SEND_KEY, row.id, sent.id, owner.current, row.contentRevision)
+              : null;
+          if (!stillHeld()) return;
+          if (result?.status !== "confirmed") {
+            adopted.current = false;
+            settle();
+            return;
+          }
+          clearSavedComposeCopies(row, owner.current);
+          releaseSendLockForRow(COMPOSE_SEND_KEY, sent.id, session, sendLockOwed(engine), owner.current);
+          if (!stillMatches()) {
+            goneAtStart(true);
+            return;
+          }
+          release();
+          clearComposeDraft(owner.current);
+          onEmptiedRef.current?.();
+        }
+        /** `true` = the question is answered, whichever way; `false` = the mirror cannot say yet. */
+        const settle = (): boolean => {
+          /**
+           * ── ONE ADOPTER PER DRAFT ROW, AND THE REGISTRY IS `composeRowKey` ITSELF ─────────────
+           *
+           * `held` was read when the wait began. If this composer has since taken another row — or
+           * let go of the one it had — then the id in hand belongs to a message nobody here is
+           * holding, and adopting it would point every later save and every Discard at that message
+           * while showing somebody else's text. Dropped BY NAME rather than retried: the question is
+           * answered, and the answer is that this surface is not the one to answer it.
+           */
+          if (readComposeRow(owner.current) !== held) {
+            adopted.current = true;
+            return true;
+          }
+          const session = readComposeSession(owner.current);
+          if (!checkedEarlierCopy && session !== null) {
+            const copy = earlierDraftOfSend(engine, owner.current, held, session);
+            if (copy) {
+              void discardEarlierCopy(session, copy.row, copy.sent);
+              return true;
+            }
+          }
+          /* A message we are still waiting on is neither adopted nor dropped:
          the row is kept written down and the question left open. Dropping it
          let the next pause mint a second row for this one message (the
          measured duplicate); adopting it would point every PUT, and a
@@ -868,138 +1068,166 @@ export function useComposeAutosave(opts: {
          send stays named by the session, which refuses the press. `false`
          for `unknown` too, so the engine's notifications ask again: the
          record can resolve while this compose is still on screen. */
-      const hold = holdOf(engine, {
-        lane: COMPOSE_SEND_KEY, draftId: held, session: composeSessionId(owner.current),
-      }, owner.current);
-      /* ── A ROW THE SERVER CALLS `sent` IS OVER, AND HOLDING IT IS THE FALSE STATE ──────────
+          const hold = holdOf(
+            engine,
+            {
+              lane: COMPOSE_SEND_KEY,
+              draftId: held,
+              session: composeSessionId(owner.current),
+            },
+            owner.current,
+          );
+          /* ── A ROW THE SERVER CALLS `sent` IS OVER, AND HOLDING IT IS THE FALSE STATE ──────────
          The one status that settles rather than parks. The send committed and `/sync` brought the
          row back; the tab that owned the answer died before it could release the record, so this
          mount arrives holding a delivered message. Keeping it would leave the surface parked on a
          send that is finished — and would put "we couldn't confirm this" over it. The row is let
          go of and the record is settled on the mirror's own word, which is what the confirmed path
          does with the answer it received. */
-      if ((hold.kind === "parked" && hold.status === "sent") || engine.confirmedDraft?.(held)?.status === "sent") {
-        /* ANOTHER DEVICE'S SEND — no record of this browser's names the message — AND WORDS THIS
+          // prettier-ignore
+          if ((hold.kind === "parked" && hold.status === "sent") || engine.confirmedDraft?.(held)?.status === "sent") {
+            /* ANOTHER DEVICE'S SEND — no record of this browser's names the message — AND WORDS THIS
            ROW NEVER HELD: a tab closed or offline inside the pause, reopened after the send. The
            buffer is not what the row held at this browser's last write (or that is not known), so
            the words are kept as a new draft and said. This browser's own send settles below. */
-        const buffer = readComposeDraft(owner.current);
-        const holds = readComposeRowHolds(owner.current);
-        const press = restoredPressFor(held, buffer);
-        const recoveryDetails = hasComposeRecoveryDetails(buffer);
-        const differsFromSaved = recoveryDetails || holds?.row !== held || holds.sig !== holdsSig(buffer);
-        const ownSend = press !== undefined || sendRecordNames(COMPOSE_SEND_KEY, held, session, owner.current);
-        if (worthSaving(buffer) && (buffer.draftVersions !== undefined || (!ownSend && differsFromSaved))) {
-          adopted.current = true;
-          moveBinding();
-          writeComposeRow(null, owner.current);
-          saved.current = null;
-          abandonedAt.current = null;
-          // Off screen they go to Drafts from the buffer (the form may not hold them yet).
-          if (!activeRef.current) {
-            openWrite.current = false;
-            if (!recoveryDetails) owedAway.current = { rowId: held, from: buffer };
-          }
-          setElsewhereAt({ why: "sent", rowId: held, at: null, earlier: true });
-          return true;
-        }
-        /* INVARIANT T(b). This arm used to release the record and drop the held row and stop
+            const buffer = readComposeDraft(owner.current);
+            const holds = readComposeRowHolds(owner.current);
+            const press = restoredPressFor(held, buffer);
+            const recoveryDetails = hasComposeRecoveryDetails(buffer);
+            const differsFromSaved = recoveryDetails || holds?.row !== held || holds.sig !== holdsSig(buffer);
+            const ownSend =
+              press !== undefined || sendRecordNames(COMPOSE_SEND_KEY, held, session, owner.current);
+            if (
+              worthSaving(buffer) &&
+              (buffer.draftVersions !== undefined || (!ownSend && differsFromSaved))
+            ) {
+              adopted.current = true;
+              moveBinding();
+              writeComposeRow(null, owner.current);
+              saved.current = null;
+              abandonedAt.current = null;
+              // Off screen they go to Drafts from the buffer (the form may not hold them yet).
+              if (!activeRef.current) {
+                openWrite.current = false;
+                if (!recoveryDetails) owedAway.current = { rowId: held, from: buffer };
+              }
+              setElsewhereAt({ why: "sent", rowId: held, at: null, earlier: true });
+              return true;
+            }
+            /* INVARIANT T(b). This arm used to release the record and drop the held row and stop
            there — which left the DELIVERED TEXT in the form with the projection reading idle, and
            the next ordinary press minted a second Idempotency-Key for a message the mirror says
            was already sent. It is the live confirmed path's ending now, from the same function. */
-        adopted.current = true;
-        /* THE ROW THIS MOUNT IS HOLDING IS THE MESSAGE — it was read out of storage a moment ago
+            adopted.current = true;
+            /* THE ROW THIS MOUNT IS HOLDING IS THE MESSAGE — it was read out of storage a moment ago
            and the refusal above proves it is still written there, so the identity is exact. */
-        settleMirrorSend(held, press);
-        return true;
-      }
-      if (tombstoned(engine, held)) {
-        goneAtStart();
-        return true;
-      }
-      if (hold.kind === "unknown") askServer();
-      if (hold.kind !== "free") return false;
-      adopted.current = true;
-      moveBinding();
-      // What the row holds is known here only as the marker's hash, and only for this row.
-      const marked = readComposeRowHolds(owner.current);
-      savedHash.current = marked !== null && marked.row === held ? marked.sig : null;
-      base.current = marked !== null && marked.row === held ? marked.rev ?? null : null;
-      // The stored copy is what the row held at this browser's last write: nothing to write back.
-      const buffer = readComposeDraft(owner.current);
-      if (savedHash.current !== null && savedHash.current === holdsSig(buffer)) saved.current = signatureOf(buffer);
-      draftIdRef.current = held;
-      setDraftId(held);
-      // `saved` stays `null` on purpose: what the account holds for this row is not known to this
-      // mount, so the first change writes an UPDATE to it rather than being deduped away.
-      return true;
-    };
-    /* A ROW DELETED WHILE THIS TAB WAS CLOSED: absent from the mirror once a drain of this page has
+            settleMirrorSend(held, press);
+            return true;
+          }
+          if (tombstoned(engine, held)) {
+            goneAtStart();
+            return true;
+          }
+          if (hold.kind === "unknown") askServer();
+          if (hold.kind !== "free") return false;
+          adopted.current = true;
+          moveBinding();
+          // What the row holds is known here only as the marker's hash, and only for this row.
+          const marked = readComposeRowHolds(owner.current);
+          savedHash.current = marked !== null && marked.row === held ? marked.sig : null;
+          base.current = marked !== null && marked.row === held ? (marked.rev ?? null) : null;
+          // The stored copy is what the row held at this browser's last write: nothing to write back.
+          const buffer = readComposeDraft(owner.current);
+          if (savedHash.current !== null && savedHash.current === holdsSig(buffer))
+            saved.current = signatureOf(buffer);
+          draftIdRef.current = held;
+          setDraftId(held);
+          // `saved` stays `null` on purpose: what the account holds for this row is not known to this
+          // mount, so the first change writes an UPDATE to it rather than being deduped away.
+          return true;
+        };
+        /* A ROW DELETED WHILE THIS TAB WAS CLOSED: absent from the mirror once a drain of this page has
        completed, it is asked of the server once. Gone, the stored letter is cleared when it holds
        nothing the row did not, and kept as a new draft otherwise; never written back to the row. */
-    let asked = false;
-    function askServer(): void {
-      if (asked || engine.read().get("draft", held!) != null || typeof engine.draftOnServer !== "function") return;
-      if ((engine.drainsCompleted?.() ?? 0) === 0) return;
-      asked = true;
-      void engine.draftOnServer(held!).then((answer) => {
-        if (answer !== "gone") return;
-        reconcileComposeRecovery(engine, owner.current, { discarded: held! });
-        if (!adopted.current && readComposeRow(owner.current) === held) goneAtStart();
-      });
-    }
-    function goneAtStart(editedDuringCleanup = false): void {
-      adopted.current = true;
-      moveBinding();
-      adoptOff.current?.();
-      adoptOff.current = null;
-      saved.current = null;
-      savedHash.current = null;
-      const buffer = readComposeDraft(owner.current);
-      const holds = readComposeRowHolds(owner.current);
-      const ours = holds !== null && holds.row === held;
-      if (!worthSaving(buffer) || (!editedDuringCleanup && ours && holds.sig === holdsSig(buffer)
-        && !hasComposeRecoveryDetails(buffer))) {
-        openWrite.current = false;
-        clearComposeDraft(owner.current);
-        onEmptiedRef.current?.();
-        return;
-      }
-      writeComposeRow(null, owner.current);
-      if (ours && holds.pending === holdsSig(buffer)) {
-        keepUnsure(held!, buffer, holds);
-        return;
-      }
-      abandonedAt.current = null;
-      setElsewhereAt({ why: "deleted", rowId: held!, at: null, earlier: true });
-    }
-    if (settle()) return;
-    let off: (() => void) | null = engine.subscribe(() => {
-      if (settle()) {
-        off?.();
-        off = null;
-        adoptOff.current = null;
-      }
-    });
-    /* HANDED TO `release` — see {@link adoptOff}. Assigned after the subscription rather than
+        let asked = false;
+        function askServer(): void {
+          if (
+            asked ||
+            engine.read().get("draft", held!) != null ||
+            typeof engine.draftOnServer !== "function"
+          )
+            return;
+          if ((engine.drainsCompleted?.() ?? 0) === 0) return;
+          asked = true;
+          void engine.draftOnServer(held!).then((answer) => {
+            if (answer !== "gone") return;
+            reconcileComposeRecovery(engine, owner.current, { discarded: held! });
+            if (!adopted.current && readComposeRow(owner.current) === held) goneAtStart();
+          });
+        }
+        function goneAtStart(editedDuringCleanup = false): void {
+          adopted.current = true;
+          moveBinding();
+          adoptOff.current?.();
+          adoptOff.current = null;
+          saved.current = null;
+          savedHash.current = null;
+          const buffer = readComposeDraft(owner.current);
+          const holds = readComposeRowHolds(owner.current);
+          const ours = holds !== null && holds.row === held;
+          if (
+            !worthSaving(buffer) ||
+            (!editedDuringCleanup &&
+              ours &&
+              holds.sig === holdsSig(buffer) &&
+              !hasComposeRecoveryDetails(buffer))
+          ) {
+            openWrite.current = false;
+            clearComposeDraft(owner.current);
+            onEmptiedRef.current?.();
+            return;
+          }
+          writeComposeRow(null, owner.current);
+          if (ours && holds.pending === holdsSig(buffer)) {
+            keepUnsure(held!, buffer, holds);
+            return;
+          }
+          abandonedAt.current = null;
+          setElsewhereAt({ why: "deleted", rowId: held!, at: null, earlier: true });
+        }
+        if (settle()) return;
+        let off: (() => void) | null = engine.subscribe(() => {
+          if (settle()) {
+            off?.();
+            off = null;
+            adoptOff.current = null;
+          }
+        });
+        /* HANDED TO `release` — see {@link adoptOff}. Assigned after the subscription rather than
        inside it so there is never a moment where the wait exists and nothing can end it. */
-    adoptOff.current = () => {
-      off?.();
-      off = null;
-    };
-    return () => {
-      off?.();
-      off = null;
-      adoptOff.current = null;
-    };
-  }, owner.current), [engine, moveBinding, release, restorePass]);
+        adoptOff.current = () => {
+          off?.();
+          off = null;
+        };
+        return () => {
+          off?.();
+          off = null;
+          adoptOff.current = null;
+        };
+      }, owner.current),
+    [engine, moveBinding, release, restorePass],
+  );
 
   const discard = useCallback(async () => {
     const id = draftIdRef.current ?? readComposeRow(owner.current);
     const session = readComposeSession(owner.current);
     // The message ends here: its creates are taken back, and one already on the wire is dropped when it lands.
     ended.current.add(epoch.current);
-    for (const [key, c] of [...claims.current]) if (c.binding === epoch.current) { c.held = false; takeBack(key, false); }
+    for (const [key, c] of [...claims.current])
+      if (c.binding === epoch.current) {
+        c.held = false;
+        takeBack(key, false);
+      }
     /**
      * A held row is released, never deleted — invariant S(2). The guard is here, in the primitive,
      * rather than at each door: `cancelCompose` calls this, so does {@link
@@ -1008,31 +1236,56 @@ export function useComposeAutosave(opts: {
      * record the send happened — deleting it on an abandoned compose is how a delivered message
      * stops being findable (the client half of the server's `send_recorded` 409). `unknown` is
      * refused: a browser that cannot read its own record has no evidence the row is free, and a
-     * delete cannot be taken back.
+     * delete that has reached the server cannot be taken back.
      */
-    const hold = holdOf(engine, {
-      lane: COMPOSE_SEND_KEY, draftId: id ?? readComposeRow(owner.current), session: composeSessionId(owner.current),
-    }, owner.current);
+    const hold = holdOf(
+      engine,
+      {
+        lane: COMPOSE_SEND_KEY,
+        draftId: id ?? readComposeRow(owner.current),
+        session: composeSessionId(owner.current),
+      },
+      owner.current,
+    );
     if (hold.kind !== "free") {
       // Let go of it without deleting: the form is being abandoned, the row is not.
       release();
       return;
     }
+    const kept: SavedCompose = {
+      signature: saved.current,
+      hash: savedHash.current,
+      mailbox: savedMailbox.current,
+    };
     release();
     clearEndedComposeCopies({ draftId: id, session }, owner.current);
     if (!id) return;
     const row = engine.confirmedDraft?.(id);
     const revision = row?.contentRevision;
-    await engine.mutate({ kind: "draft_discard", draftId: id, ...(revision ? { ifContentRevision: revision } : {}) }, {
-      onSettled: (result) => {
-        if (result.status === "confirmed" && row) clearSavedComposeCopies(row, owner.current);
+    const result = await engine.mutate(
+      { kind: "draft_discard", draftId: id, ...(revision ? { ifContentRevision: revision } : {}) },
+      {
+        onSettled: (result) => {
+          if (result.status !== "confirmed") return;
+          if (row) clearSavedComposeCopies(row, owner.current);
+          writeReplyMeta(`draft:${id}`, {}, owner.current);
+        },
       },
-    });
-    // The row's life ends here for every caller — the compose cancel, and `settled`'s
-    // phantom-copy branch — so the editor meta keyed to it (the signature block's state,
-    // `mail-send.ts`) dies with it rather than accumulating in storage.
-    writeReplyMeta(`draft:${id}`, {}, owner.current);
-  }, [engine, release, takeBack]);
+    );
+    if (result.status !== "queued") return;
+    return async (): Promise<RestoreDiscardedCompose | null> => {
+      if ((await engine.withdrawQueued?.(result.key).catch(() => "unknown")) !== "withdrawn") return null;
+      return {
+        draftId: id,
+        bind: (fields) => {
+          const current = engine.confirmedDraft?.(id);
+          if (row && current && current.contentRevision === revision && current.updatedAt === row.updatedAt) {
+            adopt(id, fields, revision, kept);
+          }
+        },
+      };
+    };
+  }, [adopt, engine, release, takeBack]);
 
   /**
    * ── INVARIANT T's ONE FUNCTION ──────────────────────────────────────────────────────────────
@@ -1041,6 +1294,7 @@ export function useComposeAutosave(opts: {
    * resolving row or CLEARING the way the live path clears — never populated behind an idle
    * projection, which is the state all three reviewed sequences arrived at.
    */
+  // prettier-ignore
   const settleCompose = useCallback((fate: ComposeFate) => {
     if (fate.kind === "refusedWithRow") {
       /* Only a composer holding no row takes it: one that holds another, or has one written down
@@ -1125,8 +1379,8 @@ export function useComposeAutosave(opts: {
   sendInFlightRef.current = sendInFlight;
   /** Whether the lane's send carries this composer's message: a create always, a row it names, or a press under this binding. */
   const carried = (row: string | null): boolean =>
-    (sendInFlightRef.current && (row === null || pressedAt.current === epoch.current))
-    || (row !== null && sendNamesRow(engine, COMPOSE_SEND_KEY, row));
+    (sendInFlightRef.current && (row === null || pressedAt.current === epoch.current)) ||
+    (row !== null && sendNamesRow(engine, COMPOSE_SEND_KEY, row));
   /**
    * THIS COMPOSER IS GONE: its mount ended (the scope did, an account's sign-out). Set by the cleanup declared above
    * the belt, so it is set before the belt's leaving save. A save of a composer that is gone still goes to the
@@ -1145,8 +1399,10 @@ export function useComposeAutosave(opts: {
    */
   // A first save can give a detached letter its row. An update answering after close must leave
   // the saved marker alone so the next page can recognize words another device never saw.
-  const unitStands = (creating = false): boolean => !composerGone.current
-    || (creating ? storedComposeDraft(owner.current)
+  const unitStands = (creating = false): boolean =>
+    !composerGone.current ||
+    (creating
+      ? storedComposeDraft(owner.current)
       : localStorageDoor("compose.draft").get(composeDraftKey(owner.current)) !== null);
   /** The save on the wire, so a flush arriving mid-round-trip waits it out instead of deduping. */
   const inFlightP = useRef<Promise<void> | null>(null);
@@ -1159,40 +1415,41 @@ export function useComposeAutosave(opts: {
    * stated on screen for as long as they stand, so a close over one of them loses nothing
    * silently.
    */
-  const writeNow = useCallback(async (asNew = false, fork = false, from?: ComposeFields): Promise<ComposeFlush> => {
-    const f = from ?? fieldsRef.current;
-    const row = asNew ? null : draftIdRef.current;
-    // A substitute sender is written on a create only — see `keepRowMailbox`.
-    const mailbox = row !== null && keepRowMailboxRef.current ? null : mailboxRef.current;
-    if (!hasContentToSave(f)) return { kind: "nothing" };
-    const signature = signatureOf(f);
-    // THE MESSAGE THIS SURFACE LET GO OF, UNCHANGED SINCE — see `abandonedAt`.
-    if (signature === abandonedAt.current) return { kind: "nothing" };
-    // A moved sending mailbox is a change on its own — see `savedMailbox`. Only for a row that
-    // exists (a create carries the mailbox anyway) and only against a KNOWN base.
-    const mailboxMoved = row !== null && mailbox !== null
-      && savedMailbox.current !== null && mailbox !== savedMailbox.current;
-    if (signature === saved.current && !mailboxMoved) return { kind: "nothing" };
-    /* ── THE CEILING IS STATED BEFORE THE PUT, NOT DISCOVERED AS A 413 ────────────────────────
+  const writeNow = useCallback(
+    async (asNew = false, fork = false, from?: ComposeFields): Promise<ComposeFlush> => {
+      const f = from ?? fieldsRef.current;
+      const row = asNew ? null : draftIdRef.current;
+      // A substitute sender is written on a create only — see `keepRowMailbox`.
+      const mailbox = row !== null && keepRowMailboxRef.current ? null : mailboxRef.current;
+      if (!hasContentToSave(f)) return { kind: "nothing" };
+      const signature = signatureOf(f);
+      // THE MESSAGE THIS SURFACE LET GO OF, UNCHANGED SINCE — see `abandonedAt`.
+      if (signature === abandonedAt.current) return { kind: "nothing" };
+      // A moved sending mailbox is a change on its own — see `savedMailbox`. Only for a row that
+      // exists (a create carries the mailbox anyway) and only against a KNOWN base.
+      const mailboxMoved =
+        row !== null && mailbox !== null && savedMailbox.current !== null && mailbox !== savedMailbox.current;
+      if (signature === saved.current && !mailboxMoved) return { kind: "nothing" };
+      /* ── THE CEILING IS STATED BEFORE THE PUT, NOT DISCOVERED AS A 413 ────────────────────────
        The server refuses EITHER half past `DRAFT_BODY_MAX_BYTES`, so both halves go through one
        predicate over the effective body: a ceiling a surface states for one half of a message and
        not the other is a rule a person cannot learn. Nothing is taken away from the author — the
        text stays in the form and in the scratch buffer, `saved` is not advanced, and the first
        edit back under the ceiling saves it all. `draftNoteKey` renders this one. */
-    if (draftOverCeiling(f.body, f.html)) return { kind: "tooLong" };
-    // A create with no mailbox would be a 400 the user cannot act on, and the From line is
-    // already saying there is nowhere to send from. Nothing is written until there is.
-    if (row === null && !mailbox) return { kind: "nothing" };
-    // A RECIPIENT IS NOT A MESSAGE — see {@link worthCreating}. Only the create arm; an existing
-    // row keeps saving whatever the form holds, empty subject and body included.
-    if (row === null && !worthCreating(f)) return { kind: "nothing" };
-    if (inFlight.current) return { kind: "nothing" };
-    const forwardSources = forwardSourcesForSave(f.forwardSources);
-    const alternate = alternateOf(f.draftVersions);
-    if (alternate && draftOverCeiling(alternate.text, alternate.html)) return { kind: "tooLong" };
-    // A buffer from before originals were saved on the account needs to read them first.
-    if (f.forwardSources !== undefined && forwardSources === undefined) return { kind: "nothing" };
-    /* `parked`, NOT "anything but free" — the difference is a compose that can still save. A row
+      if (draftOverCeiling(f.body, f.html)) return { kind: "tooLong" };
+      // A create with no mailbox would be a 400 the user cannot act on, and the From line is
+      // already saying there is nowhere to send from. Nothing is written until there is.
+      if (row === null && !mailbox) return { kind: "nothing" };
+      // A RECIPIENT IS NOT A MESSAGE — see {@link worthCreating}. Only the create arm; an existing
+      // row keeps saving whatever the form holds, empty subject and body included.
+      if (row === null && !worthCreating(f)) return { kind: "nothing" };
+      if (inFlight.current) return { kind: "nothing" };
+      const forwardSources = forwardSourcesForSave(f.forwardSources);
+      const alternate = alternateOf(f.draftVersions);
+      if (alternate && draftOverCeiling(alternate.text, alternate.html)) return { kind: "tooLong" };
+      // A buffer from before originals were saved on the account needs to read them first.
+      if (f.forwardSources !== undefined && forwardSources === undefined) return { kind: "nothing" };
+      /* `parked`, NOT "anything but free" — the difference is a compose that can still save. A row
        the MIRROR cannot name (deleted on another device, or a mirror still loading) answers
        `unknown`, and refusing the write on it would stall the surface for good: nothing would ever
        be written to the account again while that id sat in storage. The measured duplicate is the
@@ -1200,223 +1457,286 @@ export function useComposeAutosave(opts: {
        Asked at WRITE time and not only when the timer was armed: two seconds pass in between, and
        a compose with an armed save was measured being replaced by the reopen of a row the server
        holds as unconfirmed. */
-    const hold = holdOf(engine, {
-      lane: COMPOSE_SEND_KEY, draftId: readComposeRow(owner.current), session: sessionNow(),
-    }, owner.current);
-    if (hold.kind === "parked") return { kind: "nothing" };
-    // A row written in the recovery unit owns this message while mount adoption is pending.
-    if (row === null && !asNew && readComposeRow(owner.current) !== null) return { kind: "nothing" };
-    /* ── AND NOTHING IS WRITTEN WHILE THIS MESSAGE'S SEND IS ON ITS WAY ───────────────────────
+      const hold = holdOf(
+        engine,
+        {
+          lane: COMPOSE_SEND_KEY,
+          draftId: readComposeRow(owner.current),
+          session: sessionNow(),
+        },
+        owner.current,
+      );
+      if (hold.kind === "parked") return { kind: "nothing" };
+      // A row written in the recovery unit owns this message while mount adoption is pending.
+      if (row === null && !asNew && readComposeRow(owner.current) !== null) return { kind: "nothing" };
+      /* ── AND NOTHING IS WRITTEN WHILE THIS MESSAGE'S SEND IS ON ITS WAY ───────────────────────
        The send carries the words pressed. A create here would be a SECOND row for the message (the
        press beat the first save, so the adapter makes one), and a save of the row lands after the
        send's answer: the hand-off's close and a send longer than the pause both wrote it, and the
        sent row stayed in Drafts. The send's own row reaches this hook through its `entityId`.
        Another draft opened while an earlier letter's send waits is not that message: its row saves. */
-    // A replay can finish the first save and wake autosave before React sees the waiting send.
-    if (!fork && carried(row)) return { kind: "nothing" };
-    inFlight.current = true;
-    const era = epoch.current;
-    const sendsAt = sendsPressed.current;
-    const seq = ++writeSeq.current;
-    // A create's key is minted here and claimed before the await: a door asks for it while it waits.
-    const key = row === null ? crypto.randomUUID() : undefined;
-    if (key !== undefined) {
-      claims.current.set(key, { sig: signature, hash: holdsSig(f), mailbox, binding: era, sends: sendsAt, held: false, seq, at: Date.now() });
-      inAirKey.current = key;
-      storeClaims();
-      watchCreates();
-    }
-    /* A 404 to a PUT is the server's word only when the mirror held the row: an absent row is
+      // A replay can finish the first save and wake autosave before React sees the waiting send.
+      if (!fork && carried(row)) return { kind: "nothing" };
+      inFlight.current = true;
+      const era = epoch.current;
+      const sendsAt = sendsPressed.current;
+      const seq = ++writeSeq.current;
+      // A create's key is minted here and claimed before the await: a door asks for it while it waits.
+      const key = row === null ? crypto.randomUUID() : undefined;
+      if (key !== undefined) {
+        claims.current.set(key, {
+          sig: signature,
+          hash: holdsSig(f),
+          mailbox,
+          binding: era,
+          sends: sendsAt,
+          held: false,
+          seq,
+          at: Date.now(),
+        });
+        inAirKey.current = key;
+        storeClaims();
+        watchCreates();
+      }
+      /* A 404 to a PUT is the server's word only when the mirror held the row: an absent row is
        refused locally with the same 404 (a resync between pages), and absence is not a delete. */
-    const mirrored = row !== null && engine.read().get("draft", row) != null;
-    let gone = false;
-    let changed = false;
-    let sentAlready = false;
-    let outcome: ComposeFlush = { kind: "failed", reason: null };
-    const run = (async () => {
-      try {
-        /* Parsed HERE and not by `composePlan`, because the two answer different questions. The
+      const mirrored = row !== null && engine.read().get("draft", row) != null;
+      let gone = false;
+      let changed = false;
+      let sentAlready = false;
+      let outcome: ComposeFlush = { kind: "failed", reason: null };
+      const run = (async () => {
+        try {
+          /* Parsed HERE and not by `composePlan`, because the two answer different questions. The
            plan refuses to SEND anything when one address is unparseable — a half-typed address
            must not go on the wire. A draft is a thing somebody is still writing, so the
            recipients that DO parse are stored and the rest stay in the form, where the text
            they were typed as is the only faithful record of them. */
-        const to = parseRecipients(f.to).addresses;
-        const cc = parseRecipients(f.cc ?? "").addresses;
-        const bcc = parseRecipients(f.bcc ?? "").addresses;
-        const attachmentNames = missingComposeFiles(f);
-        const hadFiles = row !== null && engine.read().get<EngineDraft>("draft", row)?.attachmentNames?.length;
-        const stated = row !== null ? base.current : null;
-        const result = await engine.mutate({
-          kind: "draft_save",
-          draftId: row,
-          // The version these words were written on: a row moved off it refuses them.
-          ...(stated ? { ifContentRevision: stated } : {}),
-          // The mailbox rides CREATE and UPDATE alike: on an update it re-homes the row to
-          // the current From resolution, which is what makes a pick taken after the first
-          // keystroke real on the account rather than cosmetic in this tab.
-          ...(mailbox ? { mailboxId: mailbox } : {}),
-          // The message a forward carries, so the row reopened anywhere still forwards it.
-          ...(f.forwardOf ? { forwardOfMessageId: f.forwardOf } : {}),
-          // The kept files, only when there is a list: no screen clears another device's choice.
-          ...(f.forwardOf && f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}),
-          ...(forwardSources !== undefined ? { forwardSources } : {}),
-          ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
-          ...(attachmentNames.length || hadFiles ? { attachmentNames } : {}),
-          subject: f.subject,
-          body: f.body,
-          html: f.html ? f.html : null,
-          to, cc, bcc,
-        }, key !== undefined ? { key } : {});
-        if (key !== undefined) inAirKey.current = null;
-        // Answered here: only a create the outbox holds stays claimed.
-        if (key !== undefined && result.status !== "queued" && result.status !== "confirmed") unclaim(key);
-        /* A ROLLED-BACK WRITE IS THE ONE THE CLOSE MAY NOT LEAVE ON: the account does not hold
+          const to = parseRecipients(f.to).addresses;
+          const cc = parseRecipients(f.cc ?? "").addresses;
+          const bcc = parseRecipients(f.bcc ?? "").addresses;
+          const attachmentNames = missingComposeFiles(f);
+          const hadFiles =
+            row !== null && engine.read().get<EngineDraft>("draft", row)?.attachmentNames?.length;
+          const stated = row !== null ? base.current : null;
+          const result = await engine.mutate(
+            {
+              kind: "draft_save",
+              draftId: row,
+              // The version these words were written on: a row moved off it refuses them.
+              ...(stated ? { ifContentRevision: stated } : {}),
+              // The mailbox rides CREATE and UPDATE alike: on an update it re-homes the row to
+              // the current From resolution, which is what makes a pick taken after the first
+              // keystroke real on the account rather than cosmetic in this tab.
+              ...(mailbox ? { mailboxId: mailbox } : {}),
+              // The message a forward carries, so the row reopened anywhere still forwards it.
+              ...(f.forwardOf ? { forwardOfMessageId: f.forwardOf } : {}),
+              // The kept files, only when there is a list: no screen clears another device's choice.
+              ...(f.forwardOf && f.forwardParts ? { forwardParts: [...f.forwardParts] } : {}),
+              ...(forwardSources !== undefined ? { forwardSources } : {}),
+              ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
+              ...(attachmentNames.length || hadFiles ? { attachmentNames } : {}),
+              subject: f.subject,
+              body: f.body,
+              html: f.html ? f.html : null,
+              to,
+              cc,
+              bcc,
+            },
+            key !== undefined ? { key } : {},
+          );
+          if (key !== undefined) inAirKey.current = null;
+          // Answered here: only a create the outbox holds stays claimed.
+          if (key !== undefined && result.status !== "queued" && result.status !== "confirmed") unclaim(key);
+          /* A ROLLED-BACK WRITE IS THE ONE THE CLOSE MAY NOT LEAVE ON: the account does not hold
            this message and nothing here will try again. `queued` is not that — the verb is
            durable in the outbox before it reaches the wire, so it is on its way and the composer
            may go. */
-        if (result.status === "rolled_back") {
-          gone = mirrored && era === epoch.current
-            && (result.error?.status === 404 || result.error?.code === "not_found");
-          changed = row !== null && era === epoch.current && result.error?.code === "draft_changed";
-          // The row was already sent: the send carried the message, so there is nothing to refuse.
-          sentAlready = row !== null && era === epoch.current && result.error?.code === "draft_sent";
-          if (sentAlready) { outcome = { kind: "nothing" }; return; }
-          if (!gone && era === epoch.current) setSaveRefused(true);
-          // A waiting update of these words is no longer what the row will hold.
-          if (era === epoch.current && pendingLand.current?.row === row) {
-            pendingLand.current = null;
-            const prev = readComposeRowHolds(owner.current);
-            if (unitStands()) {
-              markComposeRowHolds({
-                row, sig: savedHash.current ?? (prev?.row === row ? prev.sig : ""), ...(base.current ? { rev: base.current } : {}),
-              }, owner.current);
+          if (result.status === "rolled_back") {
+            gone =
+              mirrored &&
+              era === epoch.current &&
+              (result.error?.status === 404 || result.error?.code === "not_found");
+            changed = row !== null && era === epoch.current && result.error?.code === "draft_changed";
+            // The row was already sent: the send carried the message, so there is nothing to refuse.
+            sentAlready = row !== null && era === epoch.current && result.error?.code === "draft_sent";
+            if (sentAlready) {
+              outcome = { kind: "nothing" };
+              return;
             }
+            if (!gone && era === epoch.current) setSaveRefused(true);
+            // A waiting update of these words is no longer what the row will hold.
+            if (era === epoch.current && pendingLand.current?.row === row) {
+              pendingLand.current = null;
+              const prev = readComposeRowHolds(owner.current);
+              if (unitStands()) {
+                markComposeRowHolds(
+                  {
+                    row,
+                    sig: savedHash.current ?? (prev?.row === row ? prev.sig : ""),
+                    ...(base.current ? { rev: base.current } : {}),
+                  },
+                  owner.current,
+                );
+              }
+            }
+            outcome = { kind: "failed", reason: result.error?.message ?? null };
+            return;
           }
-          outcome = { kind: "failed", reason: result.error?.message ?? null };
-          return;
-        }
-        if (era === epoch.current) setSaveRefused(false);
-        // A create after the row moved elsewhere: the words on screen are kept, and may be said so.
-        if (row === null && era === epoch.current) {
-          setElsewhereAt((e) => (e !== null && e.why === "changed" && e.kept !== true ? { ...e, kept: true } : e));
-        }
-        if (result.status !== "confirmed") {
-          /* A CREATE THE OUTBOX HOLDS (offline): no row until it lands, and this message's send
+          if (era === epoch.current) setSaveRefused(false);
+          // A create after the row moved elsewhere: the words on screen are kept, and may be said so.
+          if (row === null && era === epoch.current) {
+            setElsewhereAt((e) =>
+              e !== null && e.why === "changed" && e.kept !== true ? { ...e, kept: true } : e,
+            );
+          }
+          if (result.status !== "confirmed") {
+            /* A CREATE THE OUTBOX HOLDS (offline): no row until it lands, and this message's send
              takes it back (`sending`) — at once when the send went while this was answered. */
-          if (key !== undefined && result.status === "queued" && sendsPressed.current !== sendsAt
-            && claims.current.get(key)?.held !== true) {
-            takeBack(key, true);
-          }
-          // An update the outbox holds: if the row moves meanwhile, the engine keeps it as a new draft.
-          if (row !== null && result.status === "queued" && era === epoch.current) {
-            const hash = holdsSig(f);
-            waitingUpdates.current.set(result.key, { sig: signature, hash, mailbox });
-            pendingLand.current = {
-              row, signature, hash,
-              shape: rowShapeOf({ subject: f.subject, body: f.body, html: f.html, to, cc, bcc, attachmentNames }, f.forwardOf && f.forwardParts ? f.forwardParts : undefined, forwardSources, alternate),
-              parts: Boolean(f.forwardOf && f.forwardParts),
-              sources: forwardSources !== undefined,
-              alternate: alternate !== undefined,
-            };
-            const prev = readComposeRowHolds(owner.current);
-            if (unitStands()) {
-              markComposeRowHolds({
-                row, sig: savedHash.current ?? (prev?.row === row ? prev.sig : ""), pending: hash,
-                ...(base.current ? { rev: base.current } : {}),
-              }, owner.current);
+            if (
+              key !== undefined &&
+              result.status === "queued" &&
+              sendsPressed.current !== sendsAt &&
+              claims.current.get(key)?.held !== true
+            ) {
+              takeBack(key, true);
             }
+            // An update the outbox holds: if the row moves meanwhile, the engine keeps it as a new draft.
+            if (row !== null && result.status === "queued" && era === epoch.current) {
+              const hash = holdsSig(f);
+              waitingUpdates.current.set(result.key, { sig: signature, hash, mailbox });
+              pendingLand.current = {
+                row,
+                signature,
+                hash,
+                shape: rowShapeOf(
+                  { subject: f.subject, body: f.body, html: f.html, to, cc, bcc, attachmentNames },
+                  f.forwardOf && f.forwardParts ? f.forwardParts : undefined,
+                  forwardSources,
+                  alternate,
+                ),
+                parts: Boolean(f.forwardOf && f.forwardParts),
+                sources: forwardSources !== undefined,
+                alternate: alternate !== undefined,
+              };
+              const prev = readComposeRowHolds(owner.current);
+              if (unitStands()) {
+                markComposeRowHolds(
+                  {
+                    row,
+                    sig: savedHash.current ?? (prev?.row === row ? prev.sig : ""),
+                    pending: hash,
+                    ...(base.current ? { rev: base.current } : {}),
+                  },
+                  owner.current,
+                );
+              }
+            }
+            openWrite.current = false;
+            outcome = { kind: "saved" };
+            return;
           }
-          openWrite.current = false;
-          outcome = { kind: "saved" };
-          return;
-        }
-        /* THE FORM WAS ABANDONED WHILE THIS WAS IN FLIGHT — see `epoch`. A CREATE is undone,
+          /* THE FORM WAS ABANDONED WHILE THIS WAS IN FLIGHT — see `epoch`. A CREATE is undone,
            because the row it just made belongs to a message that has been discarded, sent or
            replaced and nothing on screen will ever refer to it again. An UPDATE is left alone:
            `discard` already deleted that row (the delete is what the user asked for), and
            `release` deliberately keeps it (a send turned it into a sent message). */
-        if (era !== epoch.current) {
-          if (key !== undefined) unclaim(key);
-          if (row === null && result.entityId) {
-            await engine.mutate({ kind: "draft_discard", draftId: result.entityId });
+          if (era !== epoch.current) {
+            if (key !== undefined) unclaim(key);
+            if (row === null && result.entityId) {
+              await engine.mutate({ kind: "draft_discard", draftId: result.entityId });
+            }
+            outcome = { kind: "nothing" };
+            return;
           }
-          outcome = { kind: "nothing" };
-          return;
-        }
-        // ADOPTED, not assumed. `entityId` is the server's id and is present only on a
-        // confirmed create; without it the next pass would create a second row, which is the
-        // whole failure this hook exists to avoid.
-        // The row and its holds stand beside the letter, or not at all — see `unitStands`.
-        const unit = unitStands(row === null);
-        if (row === null && result.entityId) {
-          // A close awaiting this create can save again before React commits the id.
-          draftIdRef.current = result.entityId;
-          setDraftId(result.entityId);
-          // Beside the state, for the reload — see the adoption effect above.
-          if (unit) writeComposeRow(result.entityId, owner.current);
-          /* NOTHING IS WRITTEN ONTO A RECORD HERE, and the reason is worth stating because an
+          // ADOPTED, not assumed. `entityId` is the server's id and is present only on a
+          // confirmed create; without it the next pass would create a second row, which is the
+          // whole failure this hook exists to avoid.
+          // The row and its holds stand beside the letter, or not at all — see `unitStands`.
+          const unit = unitStands(row === null);
+          if (row === null && result.entityId) {
+            // A close awaiting this create can save again before React commits the id.
+            draftIdRef.current = result.entityId;
+            setDraftId(result.entityId);
+            // Beside the state, for the reload — see the adoption effect above.
+            if (unit) writeComposeRow(result.entityId, owner.current);
+            /* NOTHING IS WRITTEN ONTO A RECORD HERE, and the reason is worth stating because an
              earlier version of this did exactly that. A save cannot reach this line while an
              unresolved record names the message — the refusal above answers it at write time —
              so a row created here belongs to a message nothing is waiting on. The row a record
              needs to know about is the one this surface was ALREADY holding when the record was
              written, and that is bound where the record is written (`mail-send.ts`). */
-        }
-        saved.current = signature;
-        savedHash.current = holdsSig(f);
-        reached.current = seq;
-        pendingLand.current = null;
-        if (result.revision) base.current = result.revision;
-        const savedRow = row ?? result.entityId;
-        if (savedRow && unit) {
-          const savedSeq = result.revision && result.seq !== null && result.seq > 0
-            ? result.seq : confirmedComposeSeq(engine, savedRow, result.revision);
-          markComposeRowHolds({
-            row: savedRow, sig: savedHash.current, fromMailboxId: f.fromMailboxId, ...(base.current ? { rev: base.current } : {}),
-            ...(savedSeq === undefined ? {} : { seq: savedSeq }),
-          }, owner.current);
-        }
-        if (key !== undefined) unclaim(key);
-        if (mailbox) savedMailbox.current = mailbox;
-        openWrite.current = false;
-        outcome = { kind: "saved" };
-      } catch (err) {
-        /* The text is still in the form and still in the local buffer, and `saved` is not
+          }
+          saved.current = signature;
+          savedHash.current = holdsSig(f);
+          reached.current = seq;
+          pendingLand.current = null;
+          if (result.revision) base.current = result.revision;
+          const savedRow = row ?? result.entityId;
+          if (savedRow && unit) {
+            const savedSeq =
+              result.revision && result.seq !== null && result.seq > 0
+                ? result.seq
+                : confirmedComposeSeq(engine, savedRow, result.revision);
+            markComposeRowHolds(
+              {
+                row: savedRow,
+                sig: savedHash.current,
+                fromMailboxId: f.fromMailboxId,
+                ...(base.current ? { rev: base.current } : {}),
+                ...(savedSeq === undefined ? {} : { seq: savedSeq }),
+              },
+              owner.current,
+            );
+          }
+          if (key !== undefined) unclaim(key);
+          if (mailbox) savedMailbox.current = mailbox;
+          openWrite.current = false;
+          outcome = { kind: "saved" };
+        } catch (err) {
+          /* The text is still in the form and still in the local buffer, and `saved` is not
            advanced, so the next change tries again. The PAUSE says nothing about it — a draft
            that could not be written is not worth a sentence while somebody is typing — but the
            CLOSE does: it is the last moment at which saying nothing would be a loss. */
-        outcome = { kind: "failed", reason: err instanceof Error ? err.message : null };
-      } finally {
-        inFlight.current = false;
-        if (key !== undefined && inAirKey.current === key) inAirKey.current = null;
+          outcome = { kind: "failed", reason: err instanceof Error ? err.message : null };
+        } finally {
+          inFlight.current = false;
+          if (key !== undefined && inAirKey.current === key) inAirKey.current = null;
+        }
+      })();
+      inFlightP.current = run;
+      await run;
+      if (inFlightP.current === run) inFlightP.current = null;
+      // THE SERVER SAYS THE ROW IS GONE: let go of it, and what this save carried becomes the new row.
+      if (gone && row !== null && draftIdRef.current === row) {
+        letGo("deleted", row);
+        return writeNow(true);
       }
-    })();
-    inFlightP.current = run;
-    await run;
-    if (inFlightP.current === run) inFlightP.current = null;
-    // THE SERVER SAYS THE ROW IS GONE: let go of it, and what this save carried becomes the new row.
-    if (gone && row !== null && draftIdRef.current === row) {
-      letGo("deleted", row);
-      return writeNow(true);
-    }
-    // SENT ELSEWHERE: let go of the row, as its `sent` arriving by `/sync` does; never a new row here.
-    if (sentAlready && row !== null && draftIdRef.current === row
-      && !sendRecordNames(COMPOSE_SEND_KEY, row, sessionNow(), owner.current)) {
-      const press = restoredPressFor(row);
-      if (press === undefined) letGo("sent", row);
-      else settleMirrorSend(row, press);
-      return { kind: "nothing" };
-    }
-    /* THE ROW MOVED ELSEWHERE SINCE THESE WORDS' VERSION: never overwritten, never merged. The
+      // SENT ELSEWHERE: let go of the row, as its `sent` arriving by `/sync` does; never a new row here.
+      if (
+        sentAlready &&
+        row !== null &&
+        draftIdRef.current === row &&
+        !sendRecordNames(COMPOSE_SEND_KEY, row, sessionNow(), owner.current)
+      ) {
+        const press = restoredPressFor(row);
+        if (press === undefined) letGo("sent", row);
+        else settleMirrorSend(row, press);
+        return { kind: "nothing" };
+      }
+      /* THE ROW MOVED ELSEWHERE SINCE THESE WORDS' VERSION: never overwritten, never merged. The
        other version stays the row's; what was typed here becomes a new draft. */
-    if (changed && row !== null && draftIdRef.current === row) {
-      letGo("changed", row);
-      const next = await writeNow(true, true);
-      onForkedRef.current?.(next.kind === "saved");
-      return next.kind === "saved" ? { kind: "forked" } : next;
-    }
-    resolveRef.current();
-    return outcome;
-  }, [engine, letGo, watchCreates, storeClaims, unclaim, takeBack, restoredPressFor, settleMirrorSend]);
+      if (changed && row !== null && draftIdRef.current === row) {
+        letGo("changed", row);
+        const next = await writeNow(true, true);
+        onForkedRef.current?.(next.kind === "saved");
+        return next.kind === "saved" ? { kind: "forked" } : next;
+      }
+      resolveRef.current();
+      return outcome;
+    },
+    [engine, letGo, watchCreates, storeClaims, unclaim, takeBack, restoredPressFor, settleMirrorSend],
+  );
   /** The new draft of a fork: after any save on the wire, past the send-in-flight guard. */
   const forkNow = useCallback(async (): Promise<ComposeFlush> => {
     const pending = inFlightP.current;
@@ -1430,8 +1750,9 @@ export function useComposeAutosave(opts: {
   const writeNowRef = useRef(writeNow);
   writeNowRef.current = writeNow;
   /** The words a save holds for this message: its row's (bound before the render shows it), or a create on its way. */
-  const keptNow = (sig: string): boolean => (saved.current === sig && readComposeRow(owner.current) !== null)
-    || [...claims.current.values()].some((c) => c.binding === epoch.current && c.sig === sig);
+  const keptNow = (sig: string): boolean =>
+    (saved.current === sig && readComposeRow(owner.current) !== null) ||
+    [...claims.current.values()].some((c) => c.binding === epoch.current && c.sig === sig);
   /**
    * A LETTER SENT ELSEWHERE, OFF SCREEN: the composer ends holding nothing, so Compose opens a blank
    * letter. Nothing typed since (`at`, what the row held) is simply let go; words typed since, or not
@@ -1447,7 +1768,10 @@ export function useComposeAutosave(opts: {
     };
     // The account can store the displayed body, but the recovery buffer owns its alternate and files.
     if (hasComposeRecoveryDetails(f)) return;
-    if (sig === at || !worthSaving(f)) { emptied(); return; }
+    if (sig === at || !worthSaving(f)) {
+      emptied();
+      return;
+    }
     const era = epoch.current;
     // A save already on the wire decides first: it may have kept the words, or its answer may be late.
     const pending = inFlightP.current;
@@ -1474,8 +1798,11 @@ export function useComposeAutosave(opts: {
     if (!hasContentToSave(fields)) return;
     const signature = signatureOf(fields);
     const mailboxMoved =
-      draftId !== null && mailboxId !== null && !keepRowMailbox &&
-      savedMailbox.current !== null && mailboxId !== savedMailbox.current;
+      draftId !== null &&
+      mailboxId !== null &&
+      !keepRowMailbox &&
+      savedMailbox.current !== null &&
+      mailboxId !== savedMailbox.current;
     if (signature === saved.current && !mailboxMoved) return;
     /* Whether to ARM, asked over the same refusals {@link writeNow} asks again when it fires:
        there is nothing to wait two seconds for when the write would be refused either way, and
@@ -1483,10 +1810,13 @@ export function useComposeAutosave(opts: {
     if (draftOverCeiling(fields.body, fields.html)) return;
     if (draftId === null && !mailboxId) return;
     if (draftId === null && !worthCreating(fields)) return;
+    // prettier-ignore
     if (holdOf(engine, {
       lane: COMPOSE_SEND_KEY, draftId: readComposeRow(owner.current), session: composeSessionId(owner.current),
     }, owner.current).kind === "parked") return;
-    const timer = window.setTimeout(() => { void writeNow(); }, AUTOSAVE_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      void writeNow();
+    }, AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
     // `elsewhereAt`: a row let go of at mount changes no other input, and its words wait on this.
   }, [engine, fields, mailboxId, keepRowMailbox, active, draftId, sendInFlight, writeNow, elsewhereAt]);
@@ -1501,8 +1831,13 @@ export function useComposeAutosave(opts: {
         while (inFlightP.current !== null) await inFlightP.current;
         const snapshot = fieldsRef.current;
         // Reconnect adopts this create and saves the buffer on its row.
-        if (draftIdRef.current === null && !draftOverCeiling(snapshot.body, snapshot.html)
-          && [...claims.current].some(([key, claim]) => claim.binding === epoch.current && createLive(engine, key))) {
+        if (
+          draftIdRef.current === null &&
+          !draftOverCeiling(snapshot.body, snapshot.html) &&
+          [...claims.current].some(
+            ([key, claim]) => claim.binding === epoch.current && createLive(engine, key),
+          )
+        ) {
           return { kind: "nothing" };
         }
         const result = await writeNow();
@@ -1511,7 +1846,9 @@ export function useComposeAutosave(opts: {
         if (fieldsRef.current === snapshot) return keptCopy ? { kind: "forked" } : result;
       }
     };
-    flushing.current = keepLatest().finally(() => { flushing.current = null; });
+    flushing.current = keepLatest().finally(() => {
+      flushing.current = null;
+    });
     return flushing.current;
   }, [engine, writeNow]);
 
@@ -1532,12 +1869,17 @@ export function useComposeAutosave(opts: {
    */
   useEffect(() => {
     if (!active) return;
-    return () => { void flush(); };
+    return () => {
+      void flush();
+    };
   }, [active, flush]);
   useEffect(() => {
     const o = owedAway.current;
     // Opened on screen first: the note shows, and the close below puts the letter away.
-    if (o === null || active) { owedAway.current = null; return; }
+    if (o === null || active) {
+      owedAway.current = null;
+      return;
+    }
     if (mailboxId === null) return;
     owedAway.current = null;
     void putAwayRef.current(o.rowId, null, o.from);
@@ -1581,12 +1923,22 @@ export function useComposeAutosave(opts: {
       const land = pendingLand.current;
       if (land !== null && land.row === draftId) {
         const r = engine.store?.get?.<EngineDraft>("draft", draftId);
-        if (r != null && rowShapeOf(r, land.parts === true ? r.forwardParts ?? null : undefined,
-          land.sources === true ? r.forwardSources : undefined, land.alternate ? r.replyAlternate : undefined) === land.shape) {
+        if (
+          r != null &&
+          rowShapeOf(
+            r,
+            land.parts === true ? (r.forwardParts ?? null) : undefined,
+            land.sources === true ? r.forwardSources : undefined,
+            land.alternate ? r.replyAlternate : undefined,
+          ) === land.shape
+        ) {
           pendingLand.current = null;
           saved.current = land.signature;
           savedHash.current = land.hash;
-          markComposeRowHolds({ row: draftId, sig: land.hash, ...(base.current ? { rev: base.current } : {}) }, owner.current);
+          markComposeRowHolds(
+            { row: draftId, sig: land.hash, ...(base.current ? { rev: base.current } : {}) },
+            owner.current,
+          );
         }
       }
       if (draftIdRef.current !== draftId || sendInFlightRef.current) return;
@@ -1605,10 +1957,17 @@ export function useComposeAutosave(opts: {
         letGo("deleted", draftId);
         return;
       }
-      if (engine.read().get("draft", draftId) != null) { seenLive = true; absentAsOf = undefined; return; }
+      if (engine.read().get("draft", draftId) != null) {
+        seenLive = true;
+        absentAsOf = undefined;
+        return;
+      }
       if (!seenLive || asked || typeof engine.draftOnServer !== "function") return;
       const asOf = engine.freshness?.().asOf ?? null;
-      if (absentAsOf === undefined) { absentAsOf = asOf; return; }
+      if (absentAsOf === undefined) {
+        absentAsOf = asOf;
+        return;
+      }
       if (asOf === null || asOf === absentAsOf) return;
       asked = true;
       void engine.draftOnServer(draftId).then((answer) => {
@@ -1628,54 +1987,67 @@ export function useComposeAutosave(opts: {
    * elsewhere meanwhile. This composer's own edit: it takes the new draft, so later words go there
    * and not to a third. Each is said once — by the composer's alert on screen, otherwise a toast.
    */
-  const keptAsNew = useCallback((entries: readonly KeptAsNewDraft[]): void => {
-    const say = (key: string, onScreen: boolean): void => {
-      if (keptSaid.has(key)) return;
-      keptSaid.add(key);
-      if (!onScreen) onKeptAsNewRef.current?.();
-    };
-    for (const k of entries) {
-      const waited = waitingUpdates.current.get(k.key);
-      const mine = waited !== undefined && draftIdRef.current === k.from;
-      const pending = keptPending.current?.key === k.key && draftIdRef.current === null ? keptPending.current : null;
-      if (!mine && pending === null) { say(k.key, false); continue; }
-      if (k.row === null) {
-        if (!mine) continue;
-        letGo("changed", k.from, { at: waited!.sig });
-        keptPending.current = { key: k.key, ...waited! };
+  const keptAsNew = useCallback(
+    (entries: readonly KeptAsNewDraft[]): void => {
+      const say = (key: string, onScreen: boolean): void => {
+        if (keptSaid.has(key)) return;
+        keptSaid.add(key);
+        if (!onScreen) onKeptAsNewRef.current?.();
+      };
+      for (const k of entries) {
+        const waited = waitingUpdates.current.get(k.key);
+        const mine = waited !== undefined && draftIdRef.current === k.from;
+        const pending =
+          keptPending.current?.key === k.key && draftIdRef.current === null ? keptPending.current : null;
+        if (!mine && pending === null) {
+          say(k.key, false);
+          continue;
+        }
+        if (k.row === null) {
+          if (!mine) continue;
+          letGo("changed", k.from, { at: waited!.sig });
+          keptPending.current = { key: k.key, ...waited! };
+          say(k.key, activeRef.current);
+          continue;
+        }
+        const w = mine ? waited! : pending!;
+        adoptOff.current?.();
+        adoptOff.current = null;
+        adopted.current = true;
+        moveBinding();
+        reached.current = null;
+        storeClaims();
+        waitingUpdates.current.clear();
+        keptPending.current = null;
+        openWrite.current = false;
+        draftIdRef.current = k.row;
+        setDraftId(k.row);
+        writeComposeRow(k.row, owner.current);
+        saved.current = w.sig;
+        savedHash.current = w.hash;
+        savedMailbox.current = w.mailbox;
+        base.current = k.revision ?? engine.read().get<EngineDraft>("draft", k.row)?.contentRevision ?? null;
+        markComposeRowHolds(
+          { row: k.row, sig: w.hash, ...(base.current ? { rev: base.current } : {}) },
+          owner.current,
+        );
+        abandonedAt.current = null;
+        setElsewhereAt({ why: "changed", rowId: k.from, at: null, earlier: true, kept: true });
         say(k.key, activeRef.current);
-        continue;
       }
-      const w = mine ? waited! : pending!;
-      adoptOff.current?.();
-      adoptOff.current = null;
-      adopted.current = true;
-      moveBinding();
-      reached.current = null;
-      storeClaims();
-      waitingUpdates.current.clear();
-      keptPending.current = null;
-      openWrite.current = false;
-      draftIdRef.current = k.row;
-      setDraftId(k.row);
-      writeComposeRow(k.row, owner.current);
-      saved.current = w.sig;
-      savedHash.current = w.hash;
-      savedMailbox.current = w.mailbox;
-      base.current = k.revision ?? engine.read().get<EngineDraft>("draft", k.row)?.contentRevision ?? null;
-      markComposeRowHolds({ row: k.row, sig: w.hash, ...(base.current ? { rev: base.current } : {}) }, owner.current);
-      abandonedAt.current = null;
-      setElsewhereAt({ why: "changed", rowId: k.from, at: null, earlier: true, kept: true });
-      say(k.key, activeRef.current);
-    }
-  }, [engine, letGo, moveBinding, storeClaims]);
+    },
+    [engine, letGo, moveBinding, storeClaims],
+  );
 
-  const elsewhere = elsewhereAt === null ? null : {
-    why: elsewhereAt.why,
-    typedSince: elsewhereAt.at === null || signatureOf(fields) !== elsewhereAt.at,
-    earlier: elsewhereAt.earlier,
-    kept: elsewhereAt.kept === true,
-  };
+  const elsewhere =
+    elsewhereAt === null
+      ? null
+      : {
+          why: elsewhereAt.why,
+          typedSince: elsewhereAt.at === null || signatureOf(fields) !== elsewhereAt.at,
+          earlier: elsewhereAt.earlier,
+          kept: elsewhereAt.kept === true,
+        };
 
   const notSent = useCallback(() => {
     // Refused or withdrawn: a create the press held is this message's again, as if no Send went.
@@ -1688,23 +2060,35 @@ export function useComposeAutosave(opts: {
     resolveRef.current();
   }, []);
 
-  const holdsCreate = useCallback((key: string): boolean => claims.current.get(key)?.binding === epoch.current, []);
-  const awaitCreate = useCallback((key: string, f: ComposeFields) => {
-    release();
-    abandonedAt.current = null;
-    claims.current.set(key, {
-      sig: signatureOf(f), hash: holdsSig(f), mailbox: f.fromMailboxId, binding: epoch.current,
-      sends: sendsPressed.current, held: false, seq: writeSeq.current,
-    });
-    saved.current = signatureOf(f);
-    savedHash.current = holdsSig(f);
-    storeClaims();
-    watchCreates();
-    resolveRef.current();
-  }, [release, storeClaims, watchCreates]);
+  const holdsCreate = useCallback(
+    (key: string): boolean => claims.current.get(key)?.binding === epoch.current,
+    [],
+  );
+  const awaitCreate = useCallback(
+    (key: string, f: ComposeFields) => {
+      release();
+      abandonedAt.current = null;
+      claims.current.set(key, {
+        sig: signatureOf(f),
+        hash: holdsSig(f),
+        mailbox: f.fromMailboxId,
+        binding: epoch.current,
+        sends: sendsPressed.current,
+        held: false,
+        seq: writeSeq.current,
+      });
+      saved.current = signatureOf(f);
+      savedHash.current = holdsSig(f);
+      storeClaims();
+      watchCreates();
+      resolveRef.current();
+    },
+    [release, storeClaims, watchCreates],
+  );
   /** Claims a reload found stored for the message in the buffer, once this engine shows them. */
   restoreClaimsRef.current = () => {
-    for (const key of readComposeCreates(owner.current)) if (!claims.current.has(key)) storedKeys.current.add(key);
+    for (const key of readComposeCreates(owner.current))
+      if (!claims.current.has(key)) storedKeys.current.add(key);
     watchCreates();
     resolveRef.current();
   };
@@ -1718,7 +2102,13 @@ export function useComposeAutosave(opts: {
       if (createLive(engine, key)) {
         storedKeys.current.delete(key);
         claims.current.set(key, {
-          sig: "", hash: "", mailbox: null, binding: epoch.current, sends: sendsPressed.current, held: false, seq: -1,
+          sig: "",
+          hash: "",
+          mailbox: null,
+          binding: epoch.current,
+          sends: sendsPressed.current,
+          held: false,
+          seq: -1,
         });
       } else if ((engine.drainsCompleted?.() ?? 0) > 0) storedKeys.current.delete(key);
     }
@@ -1730,11 +2120,19 @@ export function useComposeAutosave(opts: {
         continue;
       }
       const row = draftIdRef.current ?? readComposeRow(owner.current);
-      const at = landingOf(c, { binding: epoch.current, ended: ended.current, sends: sendsPressed.current, row });
+      const at = landingOf(c, {
+        binding: epoch.current,
+        ended: ended.current,
+        sends: sendsPressed.current,
+        row,
+      });
       if (at === "wait") continue;
       unclaim(key);
       if (at === "keep") continue;
-      if (at === "drop") { dropCopy(engine, COMPOSE_SEND_KEY, made.id, sentRow.current, owner.current); continue; }
+      if (at === "drop") {
+        dropCopy(engine, COMPOSE_SEND_KEY, made.id, sentRow.current, owner.current);
+        continue;
+      }
       if (at === "take") {
         setDraftId(made.id);
         draftIdRef.current = made.id;
@@ -1743,7 +2141,11 @@ export function useComposeAutosave(opts: {
         base.current = made.revision;
         if (unitStands(true)) {
           writeComposeRow(made.id, owner.current);
-          if (c.hash !== "") markComposeRowHolds({ row: made.id, sig: c.hash, ...(made.revision ? { rev: made.revision } : {}) }, owner.current);
+          if (c.hash !== "")
+            markComposeRowHolds(
+              { row: made.id, sig: c.hash, ...(made.revision ? { rev: made.revision } : {}) },
+              owner.current,
+            );
         }
         if (c.mailbox) savedMailbox.current = c.mailbox;
         openWrite.current = false;
@@ -1761,10 +2163,17 @@ export function useComposeAutosave(opts: {
     if (pending) await pending;
     if (draftIdRef.current === null) return;
     await writeNow();
-    if (copyGoes(c, reached.current, saved.current)) dropCopy(engine, COMPOSE_SEND_KEY, copy, sentRow.current, owner.current);
+    if (copyGoes(c, reached.current, saved.current))
+      dropCopy(engine, COMPOSE_SEND_KEY, copy, sentRow.current, owner.current);
   };
   /* Subscribed only while a create waits: a composer with none is woken by nothing. */
-  useEffect(() => () => { createsOff.current?.(); createsOff.current = null; }, [engine]);
+  useEffect(
+    () => () => {
+      createsOff.current?.();
+      createsOff.current = null;
+    },
+    [engine],
+  );
 
   /* `settled` is defined below `settleCompose` and is called from inside it — through a ref, so
      the two are not forced into one declaration order by a dependency cycle. */
@@ -1777,41 +2186,81 @@ export function useComposeAutosave(opts: {
   const firstSave = (): { key: string; at?: number } | null => {
     if (rowNow() !== null) return null;
     const ours = (key: string): boolean => claims.current.get(key)?.binding === epoch.current;
-    const key = inAirKey.current !== null && ours(inAirKey.current) ? inAirKey.current
-      : engine.inFlightMutations?.().find(({ key, mutation }) =>
-        mutation.kind === "draft_save" && mutation.draftId === null && ours(key))?.key;
+    const key =
+      inAirKey.current !== null && ours(inAirKey.current)
+        ? inAirKey.current
+        : engine
+            .inFlightMutations?.()
+            .find(
+              ({ key, mutation }) => mutation.kind === "draft_save" && mutation.draftId === null && ours(key),
+            )?.key;
     return key === undefined ? null : { key, at: claims.current.get(key)?.at };
   };
   const holdsOnScreen = (): boolean => {
     const f = fieldsRef.current;
     if (!hasContentToSave(f)) return true;
     // A recipient that does not parse is on no row: only the screen holds it.
-    if ([f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0)) return false;
+    if ([f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0))
+      return false;
     const sig = signatureOf(f);
     // The row's or a create's, an update on the outbox, or the message let go of unchanged.
     if (keptNow(sig) || pendingLand.current?.signature === sig) return true;
     if (abandonedAt.current === sig) return !hasLocalDeletedDraftEdits(owner.current);
     // The row marker: what the bound row held at this browser's last write (a launch, before adoption).
     const marked = readComposeRowHolds(owner.current);
-    if (marked !== null && marked.row === readComposeRow(owner.current) && marked.sig === holdsSig(f)
-      && marked.pending === undefined && marked.gone !== true) return true;
-    const hold = holdOf(engine, { lane: COMPOSE_SEND_KEY, draftId: readComposeRow(owner.current), session: composeSessionId(owner.current) }, owner.current);
+    if (
+      marked !== null &&
+      marked.row === readComposeRow(owner.current) &&
+      marked.sig === holdsSig(f) &&
+      marked.pending === undefined &&
+      marked.gone !== true
+    )
+      return true;
+    const hold = holdOf(
+      engine,
+      {
+        lane: COMPOSE_SEND_KEY,
+        draftId: readComposeRow(owner.current),
+        session: composeSessionId(owner.current),
+      },
+      owner.current,
+    );
     if (hold.kind !== "parked") return false;
     /* The words a send answered unverified carried, as its press recorded them (`SendLock.bfp`): its own
        save wrote them, a signature folded in, before the send went. Files are on no row. */
-    const pressed = (f.attachments?.length ?? 0) === 0 && holdsSig(readComposeDraft(owner.current)) === holdsSig(f)
-      ? composeBufferFingerprint(owner.current) : null;
-    if (pressed !== null && sendRecordsNaming(COMPOSE_SEND_KEY, readComposeRow(owner.current), composeSessionId(owner.current), owner.current)
-      .some((r) => r.unverified && r.bfp === pressed)) return true;
+    const pressed =
+      (f.attachments?.length ?? 0) === 0 && holdsSig(readComposeDraft(owner.current)) === holdsSig(f)
+        ? composeBufferFingerprint(owner.current)
+        : null;
+    if (
+      pressed !== null &&
+      sendRecordsNaming(
+        COMPOSE_SEND_KEY,
+        readComposeRow(owner.current),
+        composeSessionId(owner.current),
+        owner.current,
+      ).some((r) => r.unverified && r.bfp === pressed)
+    )
+      return true;
     // A park's row holds what it held; words typed since are on no row, as its saves are refused.
     const row = hold.draftId ?? readComposeRow(owner.current);
     const d = row !== null ? engine.read().get<EngineDraft>("draft", row) : undefined;
-    const line = (xs: readonly EmailAddress[] | null | undefined): string => (xs ?? []).map((a) => a.address).join(", ");
-    return typeof d?.body === "string" && !reopenWouldOverwrite(f, {
-      ...f, attachments: [], forwardSources: d.forwardSources,
-      draftVersions: versionsOf(d.replyAlternate, { text: d.body, html: d.html ?? "" }),
-      to: line(d.to), cc: line(d.cc), bcc: line(d.bcc), subject: d.subject ?? "", body: d.body,
-    });
+    const line = (xs: readonly EmailAddress[] | null | undefined): string =>
+      (xs ?? []).map((a) => a.address).join(", ");
+    return (
+      typeof d?.body === "string" &&
+      !reopenWouldOverwrite(f, {
+        ...f,
+        attachments: [],
+        forwardSources: d.forwardSources,
+        draftVersions: versionsOf(d.replyAlternate, { text: d.body, html: d.html ?? "" }),
+        to: line(d.to),
+        cc: line(d.cc),
+        bcc: line(d.bcc),
+        subject: d.subject ?? "",
+        body: d.body,
+      })
+    );
   };
   const adoptionAnswered = (): boolean => adopted.current;
   const rowHoldsOnScreen = (): boolean => {
@@ -1827,8 +2276,30 @@ export function useComposeAutosave(opts: {
   }, []);
 
   return {
-    draftId, adopt, release, discard, flush, firstSave, rowNow, sending, notSent, holdsCreate, awaitCreate, restored, settled, settleCompose, elsewhere, saveRefused, epochNow,
-    editorEpochNow, baseNow, keptAsNew, holdsOnScreen, adoptionAnswered, rowHoldsOnScreen, endWaiting,
+    draftId,
+    adopt,
+    release,
+    discard,
+    flush,
+    firstSave,
+    rowNow,
+    sending,
+    notSent,
+    holdsCreate,
+    awaitCreate,
+    restored,
+    settled,
+    settleCompose,
+    elsewhere,
+    saveRefused,
+    epochNow,
+    editorEpochNow,
+    baseNow,
+    keptAsNew,
+    holdsOnScreen,
+    adoptionAnswered,
+    rowHoldsOnScreen,
+    endWaiting,
     recoverDeletedDraft: elsewhere?.why === "deleted" && hasLocalDeletedDraftEdits(owner.current),
   };
 }

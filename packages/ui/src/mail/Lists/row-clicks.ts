@@ -1,6 +1,17 @@
-import type { MouseEvent } from "react";
+import type { HTMLAttributes, MouseEvent } from "react";
 import { keepsNativeContextMenu } from "../../base/index.js";
 import type { RowProps } from "./Row.js";
+
+/** Capture handlers for a list's touch hold. */
+export type RowHoldProps = Pick<
+  HTMLAttributes<HTMLDivElement>,
+  | "onPointerDownCapture"
+  | "onPointerMoveCapture"
+  | "onPointerUpCapture"
+  | "onPointerCancelCapture"
+  | "onClickCapture"
+  | "onContextMenuCapture"
+>;
 
 export function rowClickProps(
   selection: RowProps["selection"],

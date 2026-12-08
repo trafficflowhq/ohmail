@@ -84,6 +84,7 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
   };
   const model = useDraftsList({
     drafts: composer.drafts,
+    scope: owner,
     scheduled,
     settled: state.settled,
     owed: draftsOwed(state),

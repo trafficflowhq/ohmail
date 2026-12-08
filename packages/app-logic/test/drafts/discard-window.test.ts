@@ -241,3 +241,51 @@ describe("what the server answers", () => {
     }
   });
 });
+
+describe("a revision-qualified discard in the same tab", () => {
+  it.each(["Undo", "expiry", "another edit"] as const)(
+    "a reload preserves the remaining discard window (%s)",
+    async (ending) => {
+      const w = world();
+      const shown = {
+        id: "saved",
+        contentRevision: "first",
+        updatedAt: new Date(Date.UTC(2026, 11, 8)).toISOString(),
+      } as EngineDraft;
+      let drafts = [shown];
+      const mountTab = () =>
+        renderHook(() =>
+          useDiscardWindow(
+            w.door,
+            (message, options) => w.said.push({ message, options }),
+            WORDS,
+            drafts,
+            "account-test",
+          ),
+        );
+      window.sessionStorage.clear();
+      const before = mountTab();
+      act(() => before.result.current.discard(shown.id));
+      await flush();
+      act(() => vi.advanceTimersByTime(3_000));
+      act(() => window.dispatchEvent(new Event("pagehide")));
+      before.unmount();
+      expect(w.discards).toEqual([]);
+
+      if (ending === "another edit") drafts = [{ ...shown, contentRevision: "second" }];
+      const after = mountTab();
+      await flush();
+      expect(after.result.current.hidden.has(shown.id)).toBe(ending !== "another edit");
+      if (ending === "Undo") {
+        act(() => w.said.at(-1)?.options?.onAction?.());
+        expect(after.result.current.hidden.has(shown.id)).toBe(false);
+      }
+      act(() => vi.advanceTimersByTime(UNDO_MS - 3_001));
+      expect(w.discards).toEqual([]);
+      act(() => vi.advanceTimersByTime(1));
+      await flush();
+      expect(w.discards).toEqual(ending === "expiry" ? [shown.id] : []);
+      after.unmount();
+    },
+  );
+});

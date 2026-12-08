@@ -102,7 +102,7 @@ describe("a row's server-answered ending releases its record, whichever window p
         const outcome = verb === "Send again" ? "not_arrived" : "arrived";
         expect(endings).toEqual([
           verb === "Delete"
-            ? { kind: "draft_discard", draftId: id, ifContentRevision: revision }
+            ? { kind: "draft_discard", draftId: id, ifContentRevision: revision, ifUpdatedAt: saved?.updatedAt }
             : { kind: "draft_resolve", draftId: id, outcome, ifUpdatedAt: saved?.updatedAt },
         ]);
         if (verb === "Send again") {

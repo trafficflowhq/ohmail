@@ -21,11 +21,18 @@ const held = (): HTMLElement | null => document.querySelector(".toast-held");
 const notice = (): HTMLElement => document.querySelectorAll<HTMLElement>('[role="status"]')[1]!;
 const undoButton = (): HTMLButtonElement | null => document.querySelector(".toast-held .toast-act");
 const lift = (): string => held()?.style.getPropertyValue("--toast-lift") ?? "";
-const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const tick = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
 beforeEach(() => {
   vi.useFakeTimers();
-  render(<ToastHost><Grab /></ToastHost>);
+  render(
+    <ToastHost>
+      <Grab />
+    </ToastHost>,
+  );
 });
 afterEach(() => {
   cleanup();
@@ -99,7 +106,9 @@ describe("a notice inside an Undo window", () => {
 describe("an Undo whose window closed early is withdrawn by its owner", () => {
   it("aborting the signal takes the capsule and its button out at once, and leaves the notice", () => {
     const ends = new AbortController();
-    act(() => say("Filed.", { action: "Undo", onAction: () => undefined, duration: UNDO_MS, signal: ends.signal }));
+    act(() =>
+      say("Filed.", { action: "Undo", onAction: () => undefined, duration: UNDO_MS, signal: ends.signal }),
+    );
     act(() => say("Could not be saved."));
     act(() => ends.abort());
     expect(held(), "no dead Undo above the act's own outcome").toBeNull();
@@ -108,10 +117,23 @@ describe("an Undo whose window closed early is withdrawn by its owner", () => {
 
   it("a stale abort never takes the capsule that replaced it", () => {
     const first = new AbortController();
-    act(() => say("Filed A.", { action: "Undo", onAction: () => undefined, duration: UNDO_MS, signal: first.signal }));
-    act(() => say("Filed B.", { action: "Undo", onAction: () => undefined, duration: UNDO_MS }));
+    const second = new AbortController();
+    const undoSecond = vi.fn();
+    act(() =>
+      say("Filed A.", { action: "Undo", onAction: () => undefined, duration: UNDO_MS, signal: first.signal }),
+    );
+    act(() =>
+      say("Filed B.", { action: "Undo", onAction: undoSecond, duration: UNDO_MS, signal: second.signal }),
+    );
+    act(() => say("A wurde abgelegt.", { action: "Rückgängig", signal: first.signal, updateAction: true }));
+    expect(held()?.textContent).toContain("Filed B.");
     act(() => first.abort());
     expect(held()?.textContent).toContain("Filed B.");
+    act(() => say("B wurde abgelegt.", { action: "Rückgängig", signal: second.signal, updateAction: true }));
+    expect(held()?.textContent).toContain("B wurde abgelegt.");
+    expect(undoButton()?.textContent).toBe("Rückgängig");
+    fireEvent.click(undoButton()!);
+    expect(undoSecond).toHaveBeenCalledTimes(1);
   });
 });
 
