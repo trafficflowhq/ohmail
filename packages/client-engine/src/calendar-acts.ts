@@ -197,9 +197,10 @@ export interface DayAnswer {
 function dayAnswerOf(
   record: CalendarEventRecord | undefined,
   act: CalendarEventAct | null,
+  answerChanged = false,
 ): Pick<DayAnswer, "at" | "answer"> | null {
   return act?.kind === "calendar_event_answer" && act.scope.kind === "occurrence" &&
-    act.eventId === record?.id && record.recurrenceId === "" && (!act.copy || sameAttendeeCopy(record, act))
+    record && (act.eventId === record.id || answerChanged) && record.recurrenceId === "" && (!act.copy || sameAttendeeCopy(record, act))
     ? { at: act.scope.at, answer: act.answer }
     : null;
 }
@@ -241,6 +242,7 @@ export function eventsWithWrites(
   for (const r of records) {
     if (!r.repeat) continue;
     for (const mark of r.writes) {
+      if (mark.reason === "answer_changed") continue;
       const act = mark.act;
       const child = act?.kind === "calendar_event_update" || act?.kind === "calendar_event_answer" ? original.get(act.eventId) : undefined;
       if (!child?.recurrenceId || child.uid !== r.uid || child.calendarId !== r.calendarId) continue;
@@ -288,24 +290,24 @@ export function eventsWithWrites(
     const all = provider?.marks ?? [];
     const days = new Map<string, DayAnswer>();
     for (const w of all) {
-      const act = dayAnswerOf(record, w.act);
+      const act = dayAnswerOf(record, w.act, w.reason === "answer_changed");
       if (act === null) continue;
       const waiting = w.state === "pending";
       days.set(act.at, {
         at: act.at,
-        answer: waiting || w.reason === "answer_unconfirmed" ? act.answer : null,
+        answer: w.reason === "answer_changed" ? "none" : waiting || w.reason === "answer_unconfirmed" ? act.answer : null,
         waiting: waiting ? "provider" : null,
         refusal: waiting ? null : w.reason,
         refusedWriteId: waiting ? null : w.id,
         ...(waiting && w.replyUnconfirmed && { replyUnconfirmed: true }),
-        ...(!waiting && { asked: act.answer }),
+        ...(!waiting && w.reason !== "answer_changed" && { asked: act.answer }),
       });
     }
     for (const { act: done } of device) {
       const act = dayAnswerOf(record, done);
       if (act !== null) days.set(act.at, { at: act.at, answer: act.answer, waiting: "device", refusal: null, refusedWriteId: null });
     }
-    const marks = days.size === 0 ? all : all.filter((w) => dayAnswerOf(record, w.act) === null);
+    const marks = days.size === 0 ? all : all.filter((w) => dayAnswerOf(record, w.act, w.reason === "answer_changed") === null);
     const answer = localAnswers.has(record.id) ? undefined : provider?.answer;
     const lastRefused = [...marks].reverse().find((w) => w.state === "refused" &&
       (w.reason !== "answer_unconfirmed" || w === answer));

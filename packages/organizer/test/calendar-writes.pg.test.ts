@@ -832,6 +832,11 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       masterVersion: "series-original",
       current: "notResponded",
       revision: 0,
+      movedDays: 0,
+      daySubject: series.subject,
+      dayShowAs: undefined as string | undefined,
+      cancelled: false,
+      weakTags: false,
       delta: undefined as { response: string; revision: number; copies?: number } | undefined,
       competing: undefined as { response: string; revision: number } | undefined,
       modification: "ordered" as "ordered" | "tied" | "absent",
@@ -873,6 +878,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       missing: false,
       removed: false as false | "delta" | "whole",
       beforePost: async () => {},
+      afterReceipt: async () => {},
       beforePoint: async () => {},
       stopBeforeTransport: false,
       send: async (): Promise<number | "timeout"> => 202,
@@ -915,8 +921,22 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
           }),
           onlineMeeting,
           type: revision ? "exception" : "occurrence",
+          subject: response.daySubject,
+          showAs: response.dayShowAs,
           changeKey: `day-${revision}`,
+          ...(response.weakTags && { "@odata.etag": `W/"day-${revision}"` }),
           originalStart: "2026-10-06T07:30:00Z",
+          ...(response.movedDays > 0 && {
+            start: {
+              ...start,
+              dateTime: new Date(Date.UTC(2026, 9, 6 + response.movedDays, 7, 30)).toISOString().slice(0, -1),
+            },
+            end: {
+              ...end,
+              dateTime: new Date(Date.UTC(2026, 9, 6 + response.movedDays, 8, 30)).toISOString().slice(0, -1),
+            },
+          }),
+          ...(response.cancelled && { isCancelled: true }),
           responseStatus: { response: status },
           ...(response.modification !== "absent" && {
             lastModifiedDateTime: new Date(
@@ -1056,7 +1076,14 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
                   value: (response.includeLaterInstance
                     ? [later]
                     : [response.instanceReplacement ? replacement : current]
-                  ).map(listedForm(false)),
+                  )
+                    .filter(
+                      (instance) =>
+                        !response.movedDays ||
+                        Date.parse(instance.start.dateTime + "Z") <
+                          Date.parse(uri.searchParams.get("endDateTime")!),
+                    )
+                    .map(listedForm(false)),
                 }
               : path.endsWith("/later-day")
                 ? later
@@ -1100,6 +1127,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
           await response.beforePost();
           await req.beforeDispatch?.();
           if (response.stopBeforeTransport) return { arrived: false, reason: "timeout", notDispatched: true };
+          await response.afterReceipt();
           posts.push(path);
         }
         const missing =
@@ -1178,7 +1206,11 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
           providerId: calEvents.providerId,
           updatedAt: calEvents.updatedAt,
           answer: calEvents.myAnswer,
+          status: calEvents.status,
           version: calEvents.versionTag,
+          callLink: calEvents.callLink,
+          occurrenceAt: calEvents.occurrenceAt,
+          startsAt: calEvents.startsAt,
         })
         .from(calEvents)
         .where(eq(calEvents.accountId, seeded.accountId));
@@ -1197,20 +1229,45 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       if (kind !== "either") expect(outcome).toMatchObject({ kind });
       return outcome;
     };
-    const queue = async (answer: string, whole = false, key = "quarterly-answer", after?: string) => {
+    const queue = async (
+      answer: string,
+      whole = false,
+      key = "quarterly-answer",
+      after?: string,
+      reviewed = false,
+    ) => {
       const master = (await read()).find(({ providerId }) => providerId === series.id)!;
-      return press(
+      const selectedDay = response.instanceReplacement ? "replacement-day" : "first-day";
+      const child = reviewed
+        ? (await read()).find(({ providerId }) => providerId === selectedDay)!
+        : undefined;
+      const occurrence = String(Date.UTC(2026, 9, 6, 7, 30));
+      const row = await press(
         seeded.accountId,
         key,
         {
           kind: "calendar_event_answer",
-          eventId: master.id,
-          base: master.updatedAt.toISOString(),
-          scope: whole ? { kind: "record" } : { kind: "occurrence", at: String(Date.UTC(2026, 9, 6, 7, 30)) },
+          eventId: child?.id ?? master.id,
+          base: child
+            ? `${child.updatedAt.toISOString()}/${master.updatedAt.toISOString()}`
+            : master.updatedAt.toISOString(),
+          scope: whole ? { kind: "record" } : { kind: "occurrence", at: occurrence },
           answer,
         },
         after,
       );
+      if (child) {
+        const exception = { id: child.id, providerId: child.providerId, version: child.version, occurrence };
+        await w.db
+          .update(calWrites)
+          .set({
+            eventId: master.id,
+            baseVersionTag: master.version,
+            payload: sql`${calWrites.payload} || ${JSON.stringify({ exception })}::jsonb`,
+          })
+          .where(eq(calWrites.id, row.id));
+      }
+      return row;
     };
     const writes = () =>
       w.db
@@ -1841,6 +1898,77 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
   });
 
+  it("answers a reviewed Outlook exception moved a week from its original slot and keeps the reply through later reads", async () => {
+    const { response, posts, read, turn, queue, writes, due, restart } = await quarterlyWorld();
+    response.master = "tentativelyAccepted";
+    response.current = "tentativelyAccepted";
+    response.revision = 1;
+    response.weakTags = true;
+    response.projectPointRead = true;
+    response.listsLeaveOut = true;
+    await turn();
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({
+      answer: "tentative",
+      version: 'W/"day-1"',
+    });
+
+    response.current = "notResponded";
+    response.revision = 2;
+    response.movedDays = 7;
+    response.dayShowAs = "tentative";
+    await due();
+    await turn();
+    expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({
+      answer: "none",
+      version: 'W/"day-2"',
+      occurrenceAt: new Date(Date.UTC(2026, 9, 6, 7, 30)),
+      startsAt: new Date(Date.UTC(2026, 9, 13, 7, 30)),
+    });
+    await queue("accepted", false, "reviewed-move", undefined, true);
+    await turn();
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
+    expect(await writes()).toEqual([{ state: "pending", reason: null }]);
+
+    restart();
+    response.missing = true;
+    response.instanceReplacement = true;
+    response.deltaIncludesDays = false;
+    response.current = "accepted";
+    response.dayShowAs = "busy";
+    response.revision = 3;
+    await due();
+    await turn();
+    expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+    response.deltaIncludesDays = true;
+    response.replacement = true;
+    response.tombstone = true;
+    response.revision = 4;
+    await due();
+    await turn();
+    expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+    expect((await read()).find(({ providerId }) => providerId === "replacement-day")).toMatchObject({
+      answer: "accepted",
+      version: 'W/"day-4"',
+      callLink: "https://meeting.invalid/join",
+      startsAt: new Date(Date.UTC(2026, 9, 13, 7, 30)),
+    });
+    expect((await read()).find(({ providerId }) => providerId === "series")?.answer).toBe("tentative");
+
+    await queue("tentative", false, "raced-move", undefined, true);
+    response.revision = 5;
+    response.movedDays = 8;
+    response.current = "notResponded";
+    await turn();
+    expect((await writes()).at(-1)).toEqual({ state: "refused", reason: "version_stale" });
+    await due();
+    await turn();
+    await queue("accepted", false, "cancelled-move", undefined, true);
+    response.cancelled = true;
+    await turn();
+    expect((await writes()).at(-1)).toEqual({ state: "refused", reason: "version_stale" });
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
+  });
+
   it("shows one day answered Yes in Outlook on that day alone when the reading's pages leave out its original start", async () => {
     const { response, posts, read, turn, writes } = await quarterlyWorld();
     response.master = "tentativelyAccepted";
@@ -1864,6 +1992,75 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     });
     expect(await writes()).toEqual([]);
     expect(posts).toEqual([]);
+  });
+
+  it.each(["moved", "cancelled", "edited"] as const)(
+    "refuses a reviewed Outlook answer when the day is %s after the receipt",
+    async (changed) => {
+      const { seeded, response, posts, turn, queue, writes, read, due, restart } = await quarterlyWorld();
+      response.revision = 1;
+      response.movedDays = 7;
+      await turn();
+      const write = await queue("accepted", false, "reviewed-day", undefined, true);
+      response.deltaIncludesDays = false;
+      response.afterReceipt = async () => {
+        const [row] = await w.db
+          .select({ payload: calWrites.payload })
+          .from(calWrites)
+          .where(and(eq(calWrites.accountId, seeded.accountId), eq(calWrites.id, write.id)));
+        expect(row?.payload).toMatchObject({ answerDispatch: { phase: "sending", id: "first-day" } });
+        if (changed === "moved") response.movedDays = 8;
+        if (changed === "cancelled") response.cancelled = true;
+        if (changed === "edited") response.daySubject = "Revised workshop";
+        response.revision = 2;
+      };
+      response.send = async () => {
+        response.current = "accepted";
+        return 202;
+      };
+      await turn();
+      expect(await writes()).toEqual([{ state: "refused", reason: "answer_changed" }]);
+      expect((await read()).find(({ providerId }) => providerId === "first-day")).toMatchObject({
+        status: changed === "cancelled" ? "cancelled" : "confirmed",
+        startsAt: new Date(Date.UTC(2026, 9, changed === "moved" ? 14 : 13, 7, 30)),
+      });
+      restart();
+      response.deltaIncludesDays = true;
+      response.revision = 3;
+      await due();
+      await turn();
+      expect(await writes()).toEqual([{ state: "refused", reason: "answer_changed" }]);
+      expect((await read()).find(({ providerId }) => providerId === "first-day")?.status).toBe(
+        changed === "cancelled" ? "cancelled" : "confirmed",
+      );
+      expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
+    },
+  );
+
+  it("uses the series list to verify a reviewed Outlook exception's alternate series ID", async () => {
+    const { response, posts, queue, turn, writes } = await quarterlyWorld();
+    response.revision = 1;
+    response.movedDays = 7;
+    await turn();
+    await queue("accepted", false, "reviewed-alias", undefined, true);
+    response.daySeriesSpelling = "alternate-series";
+    response.pointSeriesSpelling = "another-series";
+    response.unavailableSeriesSpelling = response.daySeriesSpelling;
+    response.deltaIncludesDays = false;
+    await turn();
+    expect(posts).toEqual([]);
+    expect(await writes()).toEqual([{ state: "refused", reason: "version_stale" }]);
+
+    response.pointSeriesSpelling = undefined;
+    await queue("accepted", false, "verified-alias", undefined, true);
+    response.send = async () => {
+      response.current = "accepted";
+      response.revision = 2;
+      return 202;
+    };
+    await turn();
+    expect(posts).toEqual(["/v1.0/me/events/first-day/accept"]);
+    expect((await writes()).at(-1)).toEqual({ state: "applied", reason: null });
   });
 
   it.each(["timeout", "worker stop"] as const)(

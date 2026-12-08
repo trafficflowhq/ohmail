@@ -30,6 +30,7 @@ import { letter } from "../reader/support/fake-mail.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { draftOfRecord, eventChanges, patchOnScope } from "../../src/calendar/edit-draft.js";
 import type { CalendarEventFace } from "../../src/calendar/faces.js";
+import type { DayAnswer } from "@ohmail/client-engine/calendar-acts";
 import type { EditableEvent } from "../../src/calendar/editable-event.js";
 import { reviewedEventAct } from "../../src/calendar/event-action-act.js";
 import { changedTimes } from "../../src/calendar/event-time-change.js";
@@ -3763,7 +3764,7 @@ describe("an invitation already answered", () => {
           refusal,
           refusedWriteId: "w-day",
         };
-  const openDay = (record: CalendarEventRecord, answer?: ReturnType<typeof dayAnswer>, day = at) => {
+  const openDay = (record: CalendarEventRecord, answer?: DayAnswer, day = at) => {
     const world = openWithMailboxes(
       record,
       async () => [mailbox(guest.address)],
@@ -3795,7 +3796,7 @@ describe("an invitation already answered", () => {
 
   it.each(["Yes", "Maybe"])("offers a single answer of %s on a changed occurrence", async (answer) => {
     const series = daily({ myAnswer: "none" });
-    const world = openDay(series);
+    const world = openDay(series, dayAnswer("refused"));
     const changed = meeting({
       id: "changed-day",
       recurrenceId: String(at),
@@ -3808,6 +3809,9 @@ describe("an invitation already answered", () => {
       endsAt: new Date(at + 7_200_000).toISOString(),
     });
     act(() => world.put("calendar_event", changed.id, changed));
+    expect(
+      await screen.findByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
     const press = vi.fn(async () => ({ key: "answer" }));
     world.port.press = press;
     fireEvent.click(await screen.findByRole("button", { name: answer }));
@@ -3926,11 +3930,86 @@ describe("an invitation already answered", () => {
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("to answer")).toBeTruthy();
     expect((await screen.findByRole("button", { name: "Yes" })).getAttribute("aria-pressed")).toBe("false");
-    expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
+    expect(
+      card.getByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
     cleanup();
     openDay(daily({ myAnswer: "none" }), dayAnswer("refused"), at + 86_400_000);
     const other = within(await screen.findByRole("dialog", { name: "Kiln check" }));
-    expect(other.queryByText("this meeting changed after you answered — answer again")).toBeNull();
+    expect(
+      other.queryByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeNull();
+  });
+
+  it("explains a refused Yes on the invitation card in a sentence", async () => {
+    const refusal = { ...dayAnswer("refused"), refusal: "version_unknown" as const };
+    openDay(daily({ myAnswer: "none" }), refusal);
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(card.getByText("The calendar's copy could not be read, so nothing was sent.")).toBeTruthy();
+  });
+
+  it("asks the attendee to look again when the calendar cannot verify an answer", async () => {
+    openDay(daily({ myAnswer: "none" }), dayAnswer("refused"));
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(
+      card.getByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
+    expect(card.queryByText("this meeting changed after you answered — answer again")).toBeNull();
+  });
+
+  it.each(["confirmed", "cancelled"] as const)("shows a %s occurrence after a reply race", async (status) => {
+    const series = daily({ myAnswer: "tentative" });
+    const world = openDay(series, {
+      ...dayAnswer("refused"),
+      refusal: "answer_changed",
+      answer: "none",
+    });
+    const day = meeting({
+      id: "moved-day",
+      uid: series.uid,
+      recurrenceId: String(at),
+      repeat: null,
+      organizer,
+      invitees: [guest],
+      status,
+      myAnswer: "accepted",
+      occurrenceAt: new Date(at).toISOString(),
+      startsAt: new Date(at + 3_600_000).toISOString(),
+      endsAt: new Date(at + 7_200_000).toISOString(),
+    });
+    act(() => world.put("calendar_event", day.id, day));
+    const card = within(await screen.findByRole("dialog", { name: day.title }));
+    if (status === "cancelled") {
+      expect(card.getByText("cancelled")).toBeTruthy();
+      expect(card.queryByRole("button", { name: "Yes" })).toBeNull();
+    } else {
+      expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
+      expect(card.getByText("to answer")).toBeTruthy();
+      const yes = await card.findByRole("button", { name: "Yes" });
+      expect(yes.getAttribute("aria-pressed")).toBe("false");
+      const press = vi.fn(async () => ({ key: "new-answer" }));
+      world.port.press = press;
+      fireEvent.click(yes);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "This event" }));
+      expect(press).toHaveBeenCalledWith(expect.objectContaining({ eventId: day.id, answer: "accepted" }));
+    }
+  });
+
+  it("does not answer a single invitation revision that has not been shown", async () => {
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+    const yes = await screen.findByRole("button", { name: "Yes" });
+    const press = vi.fn(async () => ({ key: "answer" }));
+    world.port.press = press;
+    const events = world.port.events;
+    world.port.events = () =>
+      events().map((item) => ({
+        ...item,
+        record: { ...item.record, updatedAt: new Date(Date.parse(record.updatedAt) + 10_000).toISOString() },
+      }));
+    fireEvent.click(yes);
+    expect(await screen.findByText(/The event has changed/)).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
   });
 });
 

@@ -73,7 +73,8 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
   }, []);
   useLayoutEffect(() => setConfirmed(null), [invitation.answeredAt]);
 
-  const providerCopy = record && !view.personal && view.current ? provider.invitation(record.id) : null;
+  const providerCopy =
+    record && !view.personal && view.current && provider.invitation(record.id) ? record : null;
   const answer =
     confirmed ?? (providerCopy ? view.answer : mailAnswerOf(invitation.answer, view.copy?.mailAnswer));
   const { canFile, maySave, failed, waiting, save } = useInvitationFiling(props, answer, port, view, live);
@@ -90,7 +91,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     setReplyNotice(null);
     try {
       if (providerCopy) {
-        await provider.answer(providerCopy.id, value);
+        await provider.answerRecord(providerCopy, value, placed ? placed.seriesUpdatedAt : undefined);
         return;
       }
       const result = await props.reply(

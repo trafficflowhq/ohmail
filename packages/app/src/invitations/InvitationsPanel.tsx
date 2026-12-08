@@ -187,10 +187,16 @@ function useInvitationActions(
     let outcome: AnswerOutcome;
     try {
       outcome = await pressAnswer(port, row, value);
+    } catch {
+      report(e("refusal.unknown"));
+      return;
     } finally {
       out.current.delete(row.recordId);
     }
-    if (!outcome.pressed) return commands.event(null);
+    if (!outcome.pressed) {
+      report(e(outcome.say ?? "refusal.gone"));
+      return;
+    }
     if (outcome.verdict?.kind !== "taken") {
       if (outcome.say !== null) report(e(outcome.say));
       return;

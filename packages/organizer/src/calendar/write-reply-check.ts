@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   calCalendars,
   calEvents,
@@ -82,7 +82,10 @@ export async function checkOutlookReplies(
               eq(calWrites.state, "refused"),
               or(
                 eq(calWrites.refusal, "answer_unconfirmed"),
-                sql`${calWrites.payload} ->> 'resendsReply' = 'true'`,
+                and(
+                  sql`${calWrites.payload} ->> 'resendsReply' = 'true'`,
+                  ne(calWrites.refusal, "answer_changed"),
+                ),
               ),
             ),
           ),
@@ -164,6 +167,7 @@ export async function checkOutlookReplies(
         result.items,
         dispatch?.id ?? source,
         false,
+        result.answerChanged,
       );
       if (typeof settled !== "string") continue;
       staleReply = settled === "stale_reply";

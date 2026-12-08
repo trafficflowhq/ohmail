@@ -23,6 +23,8 @@
       "notKept": "Der Kalender würde diese Änderung nicht so behalten.",
       "inviteesUnsupported": "Dieser Kalender kann keine Einladungen senden.",
       "stale": "Anderswo geändert",
+      "answerStale": "Der Termin konnte in der angezeigten Fassung nicht beantwortet werden. Sieh ihn dir erneut an und antworte noch einmal.",
+      "answerChanged": "Der Termin wurde geändert, während deine Antwort gesendet wurde. Sieh ihn dir erneut an und antworte noch einmal.",
       "answerUnconfirmed": "Es ist unklar, ob deine Antwort gesendet wurde.",
       "versionUnknown": "Die Fassung des Kalenders war nicht lesbar, darum wurde nichts gesendet.",
       "earlier": "Eine frühere Änderung dieses Termins wurde nicht gespeichert, darum wurde diese nicht gesendet.",

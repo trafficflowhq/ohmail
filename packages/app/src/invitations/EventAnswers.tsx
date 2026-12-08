@@ -3,10 +3,11 @@ import {
   viewOnlyOf,
   pressAndHear,
   type CalendarConnectionRecord,
+  type CalendarEventRecord,
   type CalendarPort,
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
-import { invitedByOthers, pressAnswer, type InvitationAnswer } from "@ohmail/app-logic/calendar/invitations";
+import { invitedByOthers, type InvitationAnswer } from "@ohmail/app-logic/calendar/invitations";
 import { NONE } from "../host/index.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useCalendarOwnAddresses } from "../calendar/own-addresses.js";
@@ -57,40 +58,35 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
   const answer = async (
     recordId: string,
     value: InvitationAnswer,
-    reviewed?: {
+    reviewed: {
       base: string;
       seriesBase?: string;
       occurrence: string | null;
       copy?: { calendarId: string; attendee: string };
+      answerAgain?: boolean;
     },
   ) => {
     if (port === NONE) return;
     const current = invitation(recordId);
-    if (pending.current.has(recordId) || !current?.myAnswer || current.myAnswer === value) return;
-    if (reviewed && reviewed.base !== current.updatedAt) {
+    if (pending.current.has(recordId)) return;
+    if (reviewed.base !== current?.updatedAt) {
       report(e("refusal.changed"));
       return;
     }
+    if (!current?.myAnswer || (current.myAnswer === value && !reviewed.answerAgain)) return;
     const request = Symbol();
     pending.current.set(recordId, request);
     try {
-      const outcome = reviewed
-        ? {
-            pressed: true as const,
-            ...(await pressAndHear(port, {
-              kind: "calendar_event_answer",
-              eventId: recordId,
-              base: reviewed.seriesBase ? `${reviewed.base}/${reviewed.seriesBase}` : reviewed.base,
-              answer: value,
-              ...(reviewed.copy && { copy: reviewed.copy }),
-              scope:
-                reviewed.occurrence === null
-                  ? { kind: "record" }
-                  : { kind: "occurrence", at: reviewed.occurrence },
-            })),
-          }
-        : await pressAnswer(port, { recordId }, value);
-      if (pending.current.get(recordId) !== request || !outcome.pressed) return;
+      const outcome = await pressAndHear(port, {
+        kind: "calendar_event_answer",
+        eventId: recordId,
+        base: reviewed.seriesBase ? `${reviewed.base}/${reviewed.seriesBase}` : reviewed.base,
+        answer: value,
+        ...(reviewed.copy && { copy: reviewed.copy }),
+        scope:
+          reviewed.occurrence === null ? { kind: "record" } : { kind: "occurrence", at: reviewed.occurrence },
+      });
+      if (pending.current.get(recordId) !== request) return;
       if (outcome.verdict?.kind === "taken") report(t(`answer.${value}`));
       else if (outcome.say !== null) report(e(outcome.say));
     } catch {
@@ -99,7 +95,20 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
       if (pending.current.get(recordId) === request) pending.current.delete(recordId);
     }
   };
-  return { invitation, answer };
+  const answerRecord = (record: CalendarEventRecord, value: InvitationAnswer, seriesBase?: string) => {
+    const occurrence = record.recurrenceId || null;
+    if (occurrence !== null && !seriesBase) {
+      report(e("refusal.changed"));
+      return;
+    }
+    return answer(record.id, value, {
+      base: record.updatedAt,
+      seriesBase: occurrence === null ? undefined : seriesBase,
+      occurrence,
+      ...(record.hideAttendee && { copy: { calendarId: record.calendarId, attendee: record.hideAttendee } }),
+    });
+  };
+  return { invitation, answer, answerRecord };
 }
 
 export type InvitationActions = ReturnType<typeof useInvitationAnswer>;
@@ -136,26 +145,35 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
   const words = useText("invitations");
   const record = reply.invitation(event.recordId);
   const series = event.ref.occurrence !== null ? reply.invitation(event.ref.event) : null;
-  const answer = record?.myAnswer ? (event.said?.answer ?? record.myAnswer) : null;
+  const answer = record?.myAnswer ? (event.waits ? "none" : (event.said?.answer ?? record.myAnswer)) : null;
   const close = () => {
     setReview(null);
     done?.();
   };
   const choose = (value: InvitationAnswer, anchor: HTMLElement) => {
-    if (!record?.myAnswer) return;
+    if (!record?.myAnswer || !event.updatedAt) return;
     if (series) {
+      if (!event.seriesUpdatedAt) return;
       setReview({
         anchor,
         answer: value,
-        base: record.updatedAt,
-        seriesBase: series.updatedAt,
+        base: event.updatedAt,
+        seriesBase: event.seriesUpdatedAt,
         copy: series.hideAttendee
           ? { calendarId: series.calendarId, attendee: series.hideAttendee }
           : undefined,
       });
     } else {
       done?.();
-      if (event.ref.occurrence === null) void reply.answer(event.recordId, value);
+      if (event.ref.occurrence === null) {
+        void reply.answer(event.recordId, value, {
+          base: event.updatedAt,
+          occurrence: null,
+          ...(record.hideAttendee && {
+            copy: { calendarId: record.calendarId, attendee: record.hideAttendee },
+          }),
+        });
+      }
     }
   };
   const question = review && record && series && (
@@ -181,6 +199,7 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
           base: exception ? review.base : review.seriesBase,
           ...(exception && { seriesBase: review.seriesBase }),
           occurrence: scope === "record" ? null : event.ref.occurrence,
+          answerAgain: scope === "occurrence" && event.answerRefusal === "answer_changed",
           copy: review.copy,
         });
       }}

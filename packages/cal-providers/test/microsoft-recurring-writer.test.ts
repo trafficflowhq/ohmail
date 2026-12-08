@@ -763,7 +763,12 @@ describe("Microsoft recurring event edits", () => {
       signal,
     );
     await expect(first).rejects.toThrow("worker stopped before saving the acknowledgement");
-    expect(saved).toEqual({ phase: "sending", id: day.id, source: master.id });
+    expect(saved).toEqual({
+      phase: "sending",
+      id: day.id,
+      source: master.id,
+      answerSnapshot: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
     const check = () =>
       fixture.writer.answer(connection, cal, target, { ...req, dispatch: saved, retry: true }, signal);
     expect(await check()).toMatchObject({ ok: true, answerPending: true });

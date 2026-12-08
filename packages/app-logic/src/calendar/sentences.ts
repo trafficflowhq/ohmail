@@ -48,6 +48,7 @@ export const FAULT_KEYS = {
   content_refused: "fault.chained",
   expired: "fault.expired",
   answer_unconfirmed: "fault.answerUnconfirmed",
+  answer_changed: "fault.answerChanged",
   unknown: "fault.unknown",
 } as const satisfies Readonly<Record<CalendarWriteFault, `fault.${string}`>>;
 
@@ -79,4 +80,6 @@ export const TAKEN_KEYS = {
 export type CalendarSentenceKey =
   | (typeof FAULT_KEYS)[keyof typeof FAULT_KEYS]
   | (typeof REFUSAL_KEYS)[keyof typeof REFUSAL_KEYS]
-  | (typeof TAKEN_KEYS)[keyof typeof TAKEN_KEYS];
+  | (typeof TAKEN_KEYS)[keyof typeof TAKEN_KEYS]
+  | "refusal.changed"
+  | "fault.answerStale";

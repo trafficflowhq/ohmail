@@ -17,12 +17,45 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { ZoneSource } from "@ohmail/cal-core";
 import {
-  asWriteRefusal, proofPlaceOf, storedObjectFacts, type AnswerDispatch, type Clock, type ProofPlace, type ProviderWord, type ProvenRepeats, type SeriesContinuation, type WriteAnswer, type WriteTarget,
+  asWriteRefusal,
+  proofPlaceOf,
+  storedObjectFacts,
+  type AnswerDispatch,
+  type Clock,
+  type ProofPlace,
+  type ProviderWord,
+  type ProvenRepeats,
+  type SeriesContinuation,
+  type WriteAnswer,
+  type WriteTarget,
 } from "@ohmail/cal-providers";
 import type { Logger } from "@trafficflow/core";
-import { calAttendees, calCalendars, calEvents, calWrites, recordCalendarChanges, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
-  appliedPayloadOf, calendarOriginalOf, connectedAttendee, changedDaysOf, endedDayOf, exceptionBaseOf, oauthIdentityAmbiguous, organizerPrincipalAddress, ownOrganizerAddresses, parseWritePayload, isAttendeeCopy, sharedCopyNeedsProtection, writeRowOf, type CalendarWritePayload, type CalendarTransferProgress,
+  calAttendees,
+  calCalendars,
+  calEvents,
+  calWrites,
+  recordCalendarChanges,
+  type CalendarChange,
+  type LedgerTx,
+  type Tx,
+} from "@trafficflow/db";
+import {
+  appliedPayloadOf,
+  calendarOriginalOf,
+  connectedAttendee,
+  changedDaysOf,
+  endedDayOf,
+  exceptionBaseOf,
+  oauthIdentityAmbiguous,
+  organizerPrincipalAddress,
+  ownOrganizerAddresses,
+  parseWritePayload,
+  isAttendeeCopy,
+  sharedCopyNeedsProtection,
+  writeRowOf,
+  type CalendarWritePayload,
+  type CalendarTransferProgress,
 } from "@trafficflow/db/calendar";
 import { dialect } from "@trafficflow/db/dialect";
 import { restoreCalendarWriteAccess } from "./calendars.js";
@@ -31,9 +64,25 @@ import { timeOfKey } from "./map.js";
 import { calendarEnabledAt } from "./state.js";
 import type { CalendarWriteDrain, CalendarWriteDrainInput, CalendarWriteWait } from "./types.js";
 import { TURN_MS, WORD_PLAN, type CalendarSyncFault } from "./words.js";
-import { REPLY, pressShaped, secondPartHolds, secondPartIsThePress, writeCallOf, type StoredEvent, type WriteWord } from "./write-request.js";
+import {
+  REPLY,
+  pressShaped,
+  secondPartHolds,
+  secondPartIsThePress,
+  writeCallOf,
+  type StoredEvent,
+  type WriteWord,
+} from "./write-request.js";
 import { moveRefusal, retryTransfer, transferPersonalEvent } from "./personal-transfer.js";
-import { refuseInTx, settleApplied, settleGivenBack, settleLater, settleRefused, type ClaimedWrite, type SettleContext } from "./write-settle.js";
+import {
+  refuseInTx,
+  settleApplied,
+  settleGivenBack,
+  settleLater,
+  settleRefused,
+  type ClaimedWrite,
+  type SettleContext,
+} from "./write-settle.js";
 
 /** A claim's lease: a write claimed and never settled (a crash) is owed again after this. */
 export const WRITE_LEASE_MS = 120_000;
@@ -71,7 +120,11 @@ export function writeWait(attempts: number, retryAfterMs: number | null): number
 }
 
 /** What a write's call came to: the writer's answer, or the queue's own refusal of an act no call can be made of. */
-type Outcome = WriteAnswer | ReturnType<typeof moveRefusal> | typeof retryTransfer | { readonly ok: false; readonly reason: "content_refused"; readonly retryAfterMs: null };
+type Outcome =
+  | WriteAnswer
+  | ReturnType<typeof moveRefusal>
+  | typeof retryTransfer
+  | { readonly ok: false; readonly reason: "content_refused"; readonly retryAfterMs: null };
 
 /** The second part of a press, as the first part's claim reads it: its row, and what it asks. */
 interface Second {
@@ -83,9 +136,13 @@ interface Second {
 
 type Claim =
   | {
-      readonly kind: "claimed"; readonly write: ClaimedWrite & { readonly calendarAccess: string }; readonly payload: CalendarWritePayload; readonly event: StoredEvent | null;
+      readonly kind: "claimed";
+      readonly write: ClaimedWrite & { readonly calendarAccess: string };
+      readonly payload: CalendarWritePayload;
+      readonly event: StoredEvent | null;
       readonly to: { readonly providerId: string; readonly needsGrant: boolean } | null;
-      readonly organizer: string | null; readonly principal: string | null;
+      readonly organizer: string | null;
+      readonly principal: string | null;
       /** Whose an event is: the account's mailboxes by the one own set, and the connection's principal; the door asks the same. */
       readonly owners: ReadonlySet<string>;
       /** Where the connection's series are proven: its provider's word, a CalDAV server's own host. */
@@ -106,7 +163,12 @@ type Claim =
       readonly firstEnded: string | null;
     }
   | { readonly kind: "wait"; readonly at: Date }
-  | { readonly kind: "check_access"; readonly calendarId: string; readonly providerId: string; readonly principal: string | null }
+  | {
+      readonly kind: "check_access";
+      readonly calendarId: string;
+      readonly providerId: string;
+      readonly principal: string | null;
+    }
   | { readonly kind: "none" | "off" | "busy" | "gone" };
 
 interface Tally {
@@ -121,7 +183,10 @@ interface Tally {
 }
 
 /** The drain for a worker's calendar turns, made once from what it reads and nothing else. */
-export const calendarWriteDrain = (deps: WriteDrainDeps): CalendarWriteDrain => (input) => drain(deps, input);
+export const calendarWriteDrain =
+  (deps: WriteDrainDeps): CalendarWriteDrain =>
+  (input) =>
+    drain(deps, input);
 
 /** A time a turn can be due at, or none: never an invalid one, never more than an hour on. */
 function dueAt(ms: number | null, now: number): Date | null {
@@ -133,7 +198,15 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
   const started = deps.clock.now();
   const bound = deps.turnMs ?? TURN_MS;
   const word = input.provider.reader.provider;
-  const tally: Tally = { applied: 0, refused: 0, expired: 0, orphaned: 0, unkept: 0, reason: null, wait: null };
+  const tally: Tally = {
+    applied: 0,
+    refused: 0,
+    expired: 0,
+    orphaned: 0,
+    unkept: 0,
+    reason: null,
+    wait: null,
+  };
   const reader = input.provider.reader;
   const checkedAccess = new Set<string>();
   let accessChanges = 0;
@@ -151,10 +224,21 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     let claim = await claimNext(deps, input, tally, checkedAccess);
     if (claim.kind === "check_access") {
       checkedAccess.add(claim.calendarId);
-      const access = await reader.readWriteAccess?.(input.connection, { id: claim.providerId }, claim.principal, input.signal);
+      const access = await reader.readWriteAccess?.(
+        input.connection,
+        { id: claim.providerId },
+        claim.principal,
+        input.signal,
+      );
       if (input.signal.aborted) break;
       if (access === "owner" || access === "writer") {
-        const changed = await restoreCalendarWriteAccess(input.db, input.key, claim.calendarId, claim.providerId, access);
+        const changed = await restoreCalendarWriteAccess(
+          input.db,
+          input.key,
+          claim.calendarId,
+          claim.providerId,
+          access,
+        );
         if (changed === "gone") break;
         accessChanges += changed;
       }
@@ -165,23 +249,48 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
       break;
     }
     if (claim.kind !== "claimed") break;
-    const freshAccess = claim.write.calendarAccess === "reader" && reader.readWriteAccess &&
-      input.provider.writer && claim.payload.act.kind === "calendar_event_create"
-      ? await reader.readWriteAccess(input.connection, { id: claim.write.calendarProviderId }, claim.principal, input.signal)
-      : undefined;
+    const freshAccess =
+      claim.write.calendarAccess === "reader" &&
+      reader.readWriteAccess &&
+      input.provider.writer &&
+      claim.payload.act.kind === "calendar_event_create"
+        ? await reader.readWriteAccess(
+            input.connection,
+            { id: claim.write.calendarProviderId },
+            claim.principal,
+            input.signal,
+          )
+        : undefined;
     if (freshAccess) {
       const { calendarId, calendarProviderId } = claim.write;
       if (freshAccess !== "reader") {
-        const changed = await restoreCalendarWriteAccess(input.db, input.key, calendarId, calendarProviderId, freshAccess);
+        const changed = await restoreCalendarWriteAccess(
+          input.db,
+          input.key,
+          calendarId,
+          calendarProviderId,
+          freshAccess,
+        );
         if (changed === "gone") break;
         accessChanges += changed;
       }
       claim = { ...claim, write: { ...claim.write, calendarAccess: freshAccess } };
     }
-    const answer = freshAccess === null || input.signal.aborted
-      ? accessReadFailure(input.signal)
-      : await carryOut(deps, input, word, claim);
-    const ctx: SettleContext = { db: input.db, key: input.key, word, map: { zones: deps.zones, ownAddresses: claim.owners, principal: claim.principal, ownCalendar: claim.write.calendarAccess === "owner" } };
+    const answer =
+      freshAccess === null || input.signal.aborted
+        ? accessReadFailure(input.signal)
+        : await carryOut(deps, input, word, claim);
+    const ctx: SettleContext = {
+      db: input.db,
+      key: input.key,
+      word,
+      map: {
+        zones: deps.zones,
+        ownAddresses: claim.owners,
+        principal: claim.principal,
+        ownCalendar: claim.write.calendarAccess === "owner",
+      },
+    };
     const step = await settle(ctx, claim, answer, tally, input.signal.aborted);
     if (step === "stop") break;
     if (typeof step === "number") {
@@ -192,13 +301,27 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
   await prune(input);
   if (tally.applied + tally.refused + tally.expired + tally.orphaned > 0) {
     deps.log.info("calendar_writes", {
-      accountId: input.key.accountId, kind: word, applied: tally.applied, refused: tally.refused, expired: tally.expired,
-      count: tally.orphaned, more, ...(tally.reason === null ? {} : { reason: tally.reason }),
+      accountId: input.key.accountId,
+      kind: word,
+      applied: tally.applied,
+      refused: tally.refused,
+      expired: tally.expired,
+      count: tally.orphaned,
+      more,
+      ...(tally.reason === null ? {} : { reason: tally.reason }),
     });
   }
-  if (tally.unkept > 0) deps.log.warn("calendar_objects_refused", { accountId: input.key.accountId, kind: word, count: tally.unkept });
-  return { nextAttemptAt: dueAt(next, deps.clock.now()), ...(tally.wait === null ? {} : { wait: tally.wait }),
-    ...(accessChanges > 0 && { accessChanges }) };
+  if (tally.unkept > 0)
+    deps.log.warn("calendar_objects_refused", {
+      accountId: input.key.accountId,
+      kind: word,
+      count: tally.unkept,
+    });
+  return {
+    nextAttemptAt: dueAt(next, deps.clock.now()),
+    ...(tally.wait === null ? {} : { wait: tally.wait }),
+    ...(accessChanges > 0 && { accessChanges }),
+  };
 }
 
 function observingOutlookReply(op: SQLWrapper, payload: SQLWrapper) {
@@ -211,10 +334,19 @@ function observingOutlookReply(op: SQLWrapper, payload: SQLWrapper) {
  * transaction that reads the account's switch again. A head too old or tried too often is refused
  * `expired` and the next one is looked at; a head that waits (its time, its lease) holds the queue.
  */
-async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, tally: Tally, checkedAccess: ReadonlySet<string>): Promise<Claim> {
+async function claimNext(
+  deps: WriteDrainDeps,
+  input: CalendarWriteDrainInput,
+  tally: Tally,
+  checkedAccess: ReadonlySet<string>,
+): Promise<Claim> {
   const { key } = input;
   const done = await inConnection(input.db, input.key, async ({ tx, held }): Promise<Claim> => {
-    if (oauthIdentityAmbiguous(held.provider, held.organizerAddresses) || await calendarEnabledAt(tx, key.accountId) === null) return { kind: "off" };
+    if (
+      oauthIdentityAmbiguous(held.provider, held.organizerAddresses) ||
+      (await calendarEnabledAt(tx, key.accountId)) === null
+    )
+      return { kind: "off" };
     const provider = input.provider.reader.provider;
     const waiting = sql<boolean>`coalesce(${calWrites.nextAttemptAt} > now(), false)`;
     // A reply to a vanished series has no event left to serialize against. Let other writes
@@ -225,18 +357,37 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
         and ${calEvents.calendarId} = ${calWrites.calendarId}
     )`;
     for (let i = 0; i < EXPIRED_PER_CLAIM; i++) {
-      const [head] = await tx.select({
-        id: calWrites.id, key: calWrites.idempotencyKey, attempts: calWrites.attempts, op: calWrites.op, calendarId: calWrites.calendarId,
-        calendarProviderId: calCalendars.providerId, calendarAccess: calCalendars.access, calendarNativeMove: calCalendars.nativeMove,
-        eventId: calWrites.eventId, baseVersionTag: calWrites.baseVersionTag,
-        payload: calWrites.payload, nextAttemptAt: calWrites.nextAttemptAt, createdAt: calWrites.createdAt,
-        waiting,
-        aged: sql<boolean>`${calWrites.createdAt} < now() - make_interval(secs => ${WRITE_MAX_AGE_MS / 1000})`,
-        spent: sql<boolean>`${calWrites.attempts} >= ${WRITE_MAX_ATTEMPTS}`,
-      }).from(calWrites)
-        .innerJoin(calCalendars, and(eq(calCalendars.id, calWrites.calendarId), eq(calCalendars.accountId, calWrites.accountId)))
-        .where(and(eq(calWrites.accountId, key.accountId), eq(calCalendars.connectionId, key.id), eq(calWrites.state, "pending"),
-          provider === "microsoft" ? sql`not (${observingOutlookReply(calWrites.op, calWrites.payload)} and (
+      const [head] = await tx
+        .select({
+          id: calWrites.id,
+          key: calWrites.idempotencyKey,
+          attempts: calWrites.attempts,
+          op: calWrites.op,
+          calendarId: calWrites.calendarId,
+          calendarProviderId: calCalendars.providerId,
+          calendarAccess: calCalendars.access,
+          calendarNativeMove: calCalendars.nativeMove,
+          eventId: calWrites.eventId,
+          baseVersionTag: calWrites.baseVersionTag,
+          payload: calWrites.payload,
+          nextAttemptAt: calWrites.nextAttemptAt,
+          createdAt: calWrites.createdAt,
+          waiting,
+          aged: sql<boolean>`${calWrites.createdAt} < now() - make_interval(secs => ${WRITE_MAX_AGE_MS / 1000})`,
+          spent: sql<boolean>`${calWrites.attempts} >= ${WRITE_MAX_ATTEMPTS}`,
+        })
+        .from(calWrites)
+        .innerJoin(
+          calCalendars,
+          and(eq(calCalendars.id, calWrites.calendarId), eq(calCalendars.accountId, calWrites.accountId)),
+        )
+        .where(
+          and(
+            eq(calWrites.accountId, key.accountId),
+            eq(calCalendars.connectionId, key.id),
+            eq(calWrites.state, "pending"),
+            provider === "microsoft"
+              ? sql`not (${observingOutlookReply(calWrites.op, calWrites.payload)} and (
             ${calWrites.payload} #>> '{act,scope,kind}' = 'occurrence' or exists (
               select 1 from ${calWrites} as later
               where later.account_id = ${calWrites.accountId} and later.calendar_id = ${calWrites.calendarId}
@@ -262,10 +413,15 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
                     or ${calWrites.payload} #>> '{act,scope,kind}' is distinct from 'occurrence'
                     or earlier.payload #>> '{act,scope,at}' = ${calWrites.payload} #>> '{act,scope,at}'))
               )
-          )` : undefined))
+          )`
+              : undefined,
+          ),
+        )
         .orderBy(
           ...(provider === "microsoft" ? [asc(parkedOrphan)] : []),
-          asc(calWrites.createdAt), asc(sql`coalesce((${calWrites.payload}->'part'->>'n')::int, 1)`), asc(calWrites.id),
+          asc(calWrites.createdAt),
+          asc(sql`coalesce((${calWrites.payload}->'part'->>'n')::int, 1)`),
+          asc(calWrites.id),
         )
         .limit(1);
       if (head === undefined) return { kind: "none" };
@@ -273,66 +429,127 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
       const reply = sentAnswer(payload);
       if (head.waiting) return { kind: "wait", at: head.nextAttemptAt! };
       // Held by another drain this moment: the queue is someone else's for now, and its order is kept.
-      const [locked] = await dialect(tx).skipLocked(tx.select({ id: calWrites.id }).from(calWrites)
-        .where(and(eq(calWrites.id, head.id), eq(calWrites.accountId, key.accountId), eq(calWrites.state, "pending"), eq(calWrites.attempts, head.attempts))), { mode: "update" });
+      const [locked] = await dialect(tx).skipLocked(
+        tx
+          .select({ id: calWrites.id })
+          .from(calWrites)
+          .where(
+            and(
+              eq(calWrites.id, head.id),
+              eq(calWrites.accountId, key.accountId),
+              eq(calWrites.state, "pending"),
+              eq(calWrites.attempts, head.attempts),
+            ),
+          ),
+        { mode: "update" },
+      );
       if (locked === undefined) return { kind: "busy" };
       // The second part of a press goes only after its first is done: a first refused takes it along (a row recorded otherwise).
-      const [first] = payload?.part?.n === 2 && payload.after !== null
-        ? await tx.select({ state: calWrites.state, key: calWrites.idempotencyKey, payload: calWrites.payload }).from(calWrites)
-          .where(and(eq(calWrites.id, payload.after), eq(calWrites.accountId, key.accountId))).limit(1)
-        : [];
+      const [first] =
+        payload?.part?.n === 2 && payload.after !== null
+          ? await tx
+              .select({ state: calWrites.state, key: calWrites.idempotencyKey, payload: calWrites.payload })
+              .from(calWrites)
+              .where(and(eq(calWrites.id, payload.after), eq(calWrites.accountId, key.accountId)))
+              .limit(1)
+          : [];
       const write: ClaimedWrite = {
-        id: head.id, attempts: head.attempts, op: head.op, calendarId: head.calendarId, calendarProviderId: head.calendarProviderId,
-        eventId: head.eventId, baseVersionTag: head.baseVersionTag, provisional: false, copied: payload?.transfer !== undefined,
-        toCalendarId: payload?.act.kind === "calendar_event_move" ? payload.act.toCalendarId : null, kept: appliedPayloadOf(payload?.act ?? null),
+        id: head.id,
+        attempts: head.attempts,
+        op: head.op,
+        calendarId: head.calendarId,
+        calendarProviderId: head.calendarProviderId,
+        eventId: head.eventId,
+        baseVersionTag: head.baseVersionTag,
+        provisional: false,
+        copied: payload?.transfer !== undefined,
+        toCalendarId: payload?.act.kind === "calendar_event_move" ? payload.act.toCalendarId : null,
+        kept: appliedPayloadOf(payload?.act ?? null),
       };
       // A press's second part whose first is done is the repair of a press half carried out (the series ends at the provider, and
       // the days after it are nowhere else): it is never too old to make. Every other write is never sent late.
-      const halfDone = payload?.part?.n === 2 && payload.after !== null && (first === undefined || first.state === "applied");
+      const halfDone =
+        payload?.part?.n === 2 &&
+        payload.after !== null &&
+        (first === undefined || first.state === "applied");
       // A series' end claimed before and too old now is not sent, and is not refused before it is looked at at the provider: its
       // attempt may have landed unheard. It is claimed to be looked at (`late`): the writer reads the member and sends nothing. Found
       // ended exactly where the press ends it, on another version than the press was made on, and the end maybe its own, the row is
       // closed as applied with its day kept: its second part is then the repair of a press half carried out. Otherwise it expires;
       // a read that fails waits as any attempt does; nothing goes late (the third recheck's third finding; the fourth recheck's, of
       // an end that lands as the turn is cut, then the queue's age).
-      const endDay = payload !== null && "scope" in payload.act && payload.act.scope.kind === "following" ? payload.act.scope.at : null;
+      const endDay =
+        payload !== null && "scope" in payload.act && payload.act.scope.kind === "following"
+          ? payload.act.scope.at
+          : null;
       const late = !head.spent && head.aged && endDay !== null && head.attempts > 0 && head.eventId !== null;
-      const legacyAttempt = provider === "microsoft" && payload?.act.kind === "calendar_event_answer" &&
-        payload.answerDispatch === undefined && head.attempts > 0;
+      const legacyAttempt =
+        provider === "microsoft" &&
+        payload?.act.kind === "calendar_event_answer" &&
+        payload.answerDispatch === undefined &&
+        head.attempts > 0;
       const dispatched = payload?.acceptedAnswerId || reply || legacyAttempt;
       const expired = head.spent || (head.aged && !halfDone && !late && !dispatched);
       const finalMove = expired && !!payload?.transfer?.progress;
       if ((expired && !finalMove) || payload === null || (first !== undefined && first.state !== "applied")) {
         const changes: CalendarChange[] = [];
-        const word = payload === null ? "content_refused" : expired
-          ? dispatched ? "answer_unconfirmed" : "expired"
-          : "earlier_refused";
+        const word =
+          payload === null
+            ? "content_refused"
+            : expired
+              ? dispatched
+                ? "answer_unconfirmed"
+                : "expired"
+              : "earlier_refused";
         await refuseInTx(tx, key.accountId, write, word, changes);
         await recordCalendarChanges(tx as unknown as LedgerTx, key.accountId, changes);
         if (word === "expired") tally.expired += 1;
         else tally.refused += 1;
         continue;
       }
-      const readDeleteGuests = payload.act.kind === "calendar_event_update" ||
-        ((payload.act.kind === "calendar_event_delete" || payload.act.kind === "calendar_event_move") && (provider === "google" || provider === "microsoft"));
-      const event = head.eventId === null ? undefined : await storedEventOf(tx, key.accountId, head.calendarId, head.eventId, readDeleteGuests);
+      const readDeleteGuests =
+        payload.act.kind === "calendar_event_update" ||
+        ((payload.act.kind === "calendar_event_delete" || payload.act.kind === "calendar_event_move") &&
+          (provider === "google" || provider === "microsoft"));
+      const event =
+        head.eventId === null
+          ? undefined
+          : await storedEventOf(tx, key.accountId, head.calendarId, head.eventId, readDeleteGuests);
       // A series' row can leave the mirror before the final read of its acknowledged decline.
-      const removedMaster = provider === "microsoft" && payload.act.kind === "calendar_event_answer" &&
-        payload.act.answer === "declined" && payload.act.scope.kind === "record" &&
-        reply?.phase === "accepted" && reply.id === reply.source;
+      const removedMaster =
+        provider === "microsoft" &&
+        payload.act.kind === "calendar_event_answer" &&
+        payload.act.answer === "declined" &&
+        payload.act.scope.kind === "record" &&
+        reply?.phase === "accepted" &&
+        reply.id === reply.source;
       if (event === undefined && head.op !== "create" && !payload.transfer?.progress && !removedMaster) {
         // Its event is gone from the store: a removal is done; anything else has nothing left to change. And so has a removal of
         // days that a press of the queue gave a series of their own since it was recorded (the days from a day on; one day, where a
         // press ended the series at or before it): they stand in that series, and the removal is not shown done.
-        const days = payload.act.kind === "calendar_event_delete" && payload.act.scope.kind !== "record" ? payload.act.scope : null;
-        const movedOn = days !== null && head.eventId !== null
-          && await endedSince(tx, key.accountId, { id: head.id, eventId: head.eventId, createdAt: head.createdAt }, days.kind === "occurrence" ? { day: days.at } : {});
+        const days =
+          payload.act.kind === "calendar_event_delete" && payload.act.scope.kind !== "record"
+            ? payload.act.scope
+            : null;
+        const movedOn =
+          days !== null &&
+          head.eventId !== null &&
+          (await endedSince(
+            tx,
+            key.accountId,
+            { id: head.id, eventId: head.eventId, createdAt: head.createdAt },
+            days.kind === "occurrence" ? { day: days.at } : {},
+          ));
         if (head.op === "delete" && !movedOn) {
-          await tx.update(calWrites).set({ state: "applied", payload: write.kept, nextAttemptAt: null, updatedAt: sql`now()` })
+          await tx
+            .update(calWrites)
+            .set({ state: "applied", payload: write.kept, nextAttemptAt: null, updatedAt: sql`now()` })
             .where(and(eq(calWrites.id, head.id), eq(calWrites.accountId, key.accountId)));
           tally.applied += 1;
         } else {
-          await tx.delete(calWrites).where(and(eq(calWrites.id, head.id), eq(calWrites.accountId, key.accountId)));
+          await tx
+            .delete(calWrites)
+            .where(and(eq(calWrites.id, head.id), eq(calWrites.accountId, key.accountId)));
           tally.orphaned += 1;
         }
         continue;
@@ -345,11 +562,25 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
       // is a new repeat for the whole series recorded before a write of the queue ended it at a day (a press, or those days let
       // go): it was made on the series whole, and written onto the ended one it would give it those days back, twice where a
       // press made them a series of their own.
-      if (head.eventId !== null && (
-        (payload.act.kind === "calendar_event_delete" && payload.act.scope.kind === "following"
-        && await endedSince(tx, key.accountId, { id: head.id, eventId: head.eventId, createdAt: head.createdAt }))
-        || (payload.act.kind === "calendar_event_update" && payload.act.scope.kind === "record" && payload.act.change.repeat !== undefined
-          && await endedSince(tx, key.accountId, { id: head.id, eventId: head.eventId, createdAt: head.createdAt }, { lettingGo: true })))) {
+      if (
+        head.eventId !== null &&
+        ((payload.act.kind === "calendar_event_delete" &&
+          payload.act.scope.kind === "following" &&
+          (await endedSince(tx, key.accountId, {
+            id: head.id,
+            eventId: head.eventId,
+            createdAt: head.createdAt,
+          }))) ||
+          (payload.act.kind === "calendar_event_update" &&
+            payload.act.scope.kind === "record" &&
+            payload.act.change.repeat !== undefined &&
+            (await endedSince(
+              tx,
+              key.accountId,
+              { id: head.id, eventId: head.eventId, createdAt: head.createdAt },
+              { lettingGo: true },
+            ))))
+      ) {
         const changes: CalendarChange[] = [];
         await refuseInTx(tx, key.accountId, write, "version_stale", changes);
         await recordCalendarChanges(tx as unknown as LedgerTx, key.accountId, changes);
@@ -360,8 +591,12 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
       // of their own from this series' record, which the removal would take with it (and, where the press's first part is the one
       // refused, whatever its word, its days themselves): they would be nowhere for good. Refused with it, nothing sent: the press is
       // tried again or let go first, then the removal's retry goes (the fifth recheck's finding; the same behind a press refused whole).
-      if (payload.act.kind === "calendar_event_delete" && payload.act.scope.kind === "record" && head.eventId !== null
-        && await secondPartRefused(tx, key.accountId, head.eventId)) {
+      if (
+        payload.act.kind === "calendar_event_delete" &&
+        payload.act.scope.kind === "record" &&
+        head.eventId !== null &&
+        (await secondPartRefused(tx, key.accountId, head.eventId))
+      ) {
         const changes: CalendarChange[] = [];
         await refuseInTx(tx, key.accountId, write, "earlier_refused", changes);
         await recordCalendarChanges(tx as unknown as LedgerTx, key.accountId, changes);
@@ -369,89 +604,214 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
         continue;
       }
       // Take a fresh grant before claiming an edit that the saved read-only grant would refuse.
-      if (head.calendarAccess === "reader" && !late && payload.act.kind === "calendar_event_update" &&
-          input.provider.reader.readWriteAccess && input.provider.writer !== null && !checkedAccess.has(head.calendarId)) {
-        return { kind: "check_access", calendarId: head.calendarId, providerId: head.calendarProviderId, principal: held.principal };
+      if (
+        head.calendarAccess === "reader" &&
+        !late &&
+        payload.act.kind === "calendar_event_update" &&
+        input.provider.reader.readWriteAccess &&
+        input.provider.writer !== null &&
+        !checkedAccess.has(head.calendarId)
+      ) {
+        return {
+          kind: "check_access",
+          calendarId: head.calendarId,
+          providerId: head.calendarProviderId,
+          principal: held.principal,
+        };
       }
-      const prepared = provider === "microsoft" && payload.act.kind === "calendar_event_answer" &&
-        (payload.acceptedAnswerId !== undefined && event !== undefined || head.attempts === 0 && !payload.answerDispatch);
+      const prepared =
+        provider === "microsoft" &&
+        payload.act.kind === "calendar_event_answer" &&
+        ((payload.acceptedAnswerId !== undefined && event !== undefined) ||
+          (head.attempts === 0 && !payload.answerDispatch));
       if (prepared) {
         const { acceptedAnswerId, ...rest } = payload;
-        payload = { ...rest, answerDispatch: acceptedAnswerId && event
-          ? { phase: "accepted", id: acceptedAnswerId, source: event.providerId }
-          : { phase: "ready" } };
+        payload = {
+          ...rest,
+          answerDispatch:
+            acceptedAnswerId && event
+              ? { phase: "accepted", id: acceptedAnswerId, source: event.providerId }
+              : { phase: "ready" },
+        };
       }
-      const [claimedRow] = await tx.update(calWrites).set({
-        ...(prepared && { payload }), attempts: sql`${calWrites.attempts} + 1`, nextAttemptAt: sql`now() + make_interval(secs => ${WRITE_LEASE_MS / 1000})`, updatedAt: sql`now()`,
-      }).where(and(eq(calWrites.id, head.id), eq(calWrites.accountId, key.accountId), eq(calWrites.attempts, head.attempts), eq(calWrites.state, "pending")))
+      const [claimedRow] = await tx
+        .update(calWrites)
+        .set({
+          ...(prepared && { payload }),
+          attempts: sql`${calWrites.attempts} + 1`,
+          nextAttemptAt: sql`now() + make_interval(secs => ${WRITE_LEASE_MS / 1000})`,
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(calWrites.id, head.id),
+            eq(calWrites.accountId, key.accountId),
+            eq(calWrites.attempts, head.attempts),
+            eq(calWrites.state, "pending"),
+          ),
+        )
         .returning({ attempts: calWrites.attempts });
       if (claimedRow === undefined) return { kind: "busy" };
       const attendeeAddresses = await ownOrganizerAddresses(tx, key.accountId, held.principal);
       const schedulingAddresses = held.organizerAddresses ?? [];
       const owners = new Set([...attendeeAddresses, ...schedulingAddresses]);
-      const exception = payload.exception === undefined ? undefined : await reviewedExceptionOf(
-        tx, key.accountId, head.calendarId, payload, event, owners, head.calendarAccess, head.attempts === 0 && !payload.exception.masterReceipt,
-        input.provider.reader.provider,
-      );
+      const exception =
+        payload.exception === undefined
+          ? undefined
+          : await reviewedExceptionOf(
+              tx,
+              key.accountId,
+              head.calendarId,
+              payload,
+              event,
+              owners,
+              head.calendarAccess,
+              head.attempts === 0 && !payload.exception.masterReceipt,
+              input.provider.reader.provider,
+            );
       let ownInvitee: string | null = null;
       if (event !== undefined && payload.act.kind === "calendar_event_answer") {
-        const people = await tx.select({ address: calAttendees.address, role: calAttendees.role }).from(calAttendees)
+        const people = await tx
+          .select({ address: calAttendees.address, role: calAttendees.role })
+          .from(calAttendees)
           .where(and(eq(calAttendees.accountId, key.accountId), eq(calAttendees.eventId, head.eventId!)));
-        const attendee = connectedAttendee(people.filter(({ role }) => role === "required" || role === "optional")
-          .map(({ address }) => address), held.principal, attendeeAddresses,
-          input.provider.reader.provider === "caldav" ? schedulingAddresses : []);
+        const attendee = connectedAttendee(
+          people
+            .filter(({ role }) => role === "required" || role === "optional")
+            .map(({ address }) => address),
+          held.principal,
+          attendeeAddresses,
+          input.provider.reader.provider === "caldav" ? schedulingAddresses : [],
+        );
         const copy = payload.act.copy;
-        ownInvitee = copy && (copy.calendarId !== head.calendarId || head.calendarAccess !== "owner" ||
-          copy.attendee !== attendee) ? null : attendee;
+        ownInvitee =
+          copy &&
+          (copy.calendarId !== head.calendarId ||
+            head.calendarAccess !== "owner" ||
+            copy.attendee !== attendee)
+            ? null
+            : attendee;
       }
       let to: Extract<Claim, { kind: "claimed" }>["to"] = null;
-      if (write.toCalendarId !== null && payload.act.kind === "calendar_event_move" &&
-          payload.act.toCalendarId === write.toCalendarId && !payload.transfer) {
-        const [dest] = await tx.select({ providerId: calCalendars.providerId, access: calCalendars.access, nativeMove: calCalendars.nativeMove }).from(calCalendars).where(and(
-          eq(calCalendars.id, write.toCalendarId), eq(calCalendars.accountId, key.accountId), eq(calCalendars.connectionId, key.id),
-        )).limit(1);
+      if (
+        write.toCalendarId !== null &&
+        payload.act.kind === "calendar_event_move" &&
+        payload.act.toCalendarId === write.toCalendarId &&
+        !payload.transfer
+      ) {
+        const [dest] = await tx
+          .select({
+            providerId: calCalendars.providerId,
+            access: calCalendars.access,
+            nativeMove: calCalendars.nativeMove,
+          })
+          .from(calCalendars)
+          .where(
+            and(
+              eq(calCalendars.id, write.toCalendarId),
+              eq(calCalendars.accountId, key.accountId),
+              eq(calCalendars.connectionId, key.id),
+            ),
+          )
+          .limit(1);
         // The write door checked MOVE at both ends. A read-only listing doesn't check the
         // destination capability, so let a fresh grant and the provider decide in that case.
         const needsGrant = dest?.access === "reader" && input.provider.reader.readWriteAccess !== undefined;
-        if (dest && (dest.access === "owner" || needsGrant) &&
+        if (
+          dest &&
+          (dest.access === "owner" || needsGrant) &&
           (input.provider.writer?.provider === "google" ||
-            (input.provider.writer?.provider === "caldav" && head.calendarNativeMove && (dest.nativeMove || needsGrant)))) {
+            (input.provider.writer?.provider === "caldav" &&
+              head.calendarNativeMove &&
+              (dest.nativeMove || needsGrant)))
+        ) {
           to = { providerId: dest.providerId, needsGrant };
         }
       }
       let organizer: string | null;
       if (input.provider.reader.provider === "caldav") {
-        const existing = payload.act.kind === "calendar_event_update" ? event?.organizer?.trim().toLowerCase() : null;
+        const existing =
+          payload.act.kind === "calendar_event_update" ? event?.organizer?.trim().toLowerCase() : null;
         organizer = existing
-          ? (schedulingAddresses.includes(existing) ? existing : null)
-          : (schedulingAddresses.find((address) => attendeeAddresses.has(address)) ?? schedulingAddresses[0] ?? null);
+          ? schedulingAddresses.includes(existing)
+            ? existing
+            : null
+          : (schedulingAddresses.find((address) => attendeeAddresses.has(address)) ??
+            schedulingAddresses[0] ??
+            null);
       } else {
         organizer = organizerPrincipalAddress(held.principal) ?? [...attendeeAddresses][0] ?? null;
       }
       // The first of a press's two parts is sent only where its second could be sent after it: else neither is.
       let second: Second | "unreadable" | null = null;
       if (payload.part?.n === 1) {
-        const [next] = await tx.select({ id: calWrites.id, payload: calWrites.payload, createdAt: calWrites.createdAt, createdVersion: calWrites.baseVersionTag }).from(calWrites).where(and(
-          eq(calWrites.accountId, key.accountId), eq(calWrites.idempotencyKey, `${payload.part.of}:2`), eq(calWrites.state, "pending"),
-        )).limit(1);
+        const [next] = await tx
+          .select({
+            id: calWrites.id,
+            payload: calWrites.payload,
+            createdAt: calWrites.createdAt,
+            createdVersion: calWrites.baseVersionTag,
+          })
+          .from(calWrites)
+          .where(
+            and(
+              eq(calWrites.accountId, key.accountId),
+              eq(calWrites.idempotencyKey, `${payload.part.of}:2`),
+              eq(calWrites.state, "pending"),
+            ),
+          )
+          .limit(1);
         const read = next === undefined ? null : parseWritePayload(next.payload);
-        second = next === undefined ? null : read === null ? "unreadable" : { id: next.id, payload: read, createdAt: next.createdAt, createdVersion: next.createdVersion };
+        second =
+          next === undefined
+            ? null
+            : read === null
+              ? "unreadable"
+              : {
+                  id: next.id,
+                  payload: read,
+                  createdAt: next.createdAt,
+                  createdVersion: next.createdVersion,
+                };
       }
       // The second part of a press on a day and the days after it is made from the series it comes from, as the store holds it.
       const from = payload.part?.n === 2 ? payload.part.from : undefined;
-      const source = from === undefined ? undefined : ((await storedEventOf(tx, key.accountId, head.calendarId, from.eventId)) ?? null);
+      const source =
+        from === undefined
+          ? undefined
+          : ((await storedEventOf(tx, key.accountId, head.calendarId, from.eventId)) ?? null);
       // A series' end found at the provider is this write's own only where an earlier attempt of it may have made it (it was
       // claimed before) and no other write may have: never on a write's first attempt.
       const act = payload.act;
       const endsAt = "scope" in act && act.scope.kind === "following" ? act.scope.at : null;
-      const mayBeDone = endsAt !== null && head.attempts > 0 && head.eventId !== null
-        && !(await anotherMayHaveEnded(tx, key.accountId, { id: head.id, eventId: head.eventId }, endsAt));
+      const mayBeDone =
+        endsAt !== null &&
+        head.attempts > 0 &&
+        head.eventId !== null &&
+        !(await anotherMayHaveEnded(tx, key.accountId, { id: head.id, eventId: head.eventId }, endsAt));
       return {
         kind: "claimed",
-        write: { ...write, attempts: claimedRow.attempts, calendarAccess: head.calendarAccess, createdAt: head.createdAt,
+        write: {
+          ...write,
+          attempts: claimedRow.attempts,
+          calendarAccess: head.calendarAccess,
+          createdAt: head.createdAt,
           provisional: event !== undefined && event.providerId === `pending:${head.id}`,
-          series: event !== undefined && writeRowOf(event) === "series" },
-        payload, to, organizer, principal: held.principal, owners, second, source, exception, mayBeDone, late, finalMove, key: head.key, firstKey: first?.key ?? null,
+          series: event !== undefined && writeRowOf(event) === "series",
+        },
+        payload,
+        to,
+        organizer,
+        principal: held.principal,
+        owners,
+        second,
+        source,
+        exception,
+        mayBeDone,
+        late,
+        finalMove,
+        key: head.key,
+        firstKey: first?.key ?? null,
         firstEnded: first !== undefined && first.state === "applied" ? endedDayOf(first.payload) : null,
         place: proofPlaceOf(input.provider.reader.provider, held.serverUrl),
         event: event === undefined ? null : { ...event, ownInvitee },
@@ -469,15 +829,30 @@ async function claimNext(deps: WriteDrainDeps, input: CalendarWriteDrainInput, t
  * that ended the series at or before that day took it along (a day whose key tells no moment is taken for one it took).
  */
 async function endedSince(
-  tx: Tx, accountId: string, head: { readonly id: string; readonly eventId: string; readonly createdAt: Date },
+  tx: Tx,
+  accountId: string,
+  head: { readonly id: string; readonly eventId: string; readonly createdAt: Date },
   o: { readonly day?: string; readonly lettingGo?: boolean } = {},
 ): Promise<boolean> {
-  const ends = await tx.select({ op: calWrites.op, payload: calWrites.payload, updatedAt: calWrites.updatedAt }).from(calWrites).where(and(
-    eq(calWrites.accountId, accountId), eq(calWrites.eventId, head.eventId), eq(calWrites.state, "applied"), sql`${calWrites.id} <> ${head.id}`,
-  ));
+  const ends = await tx
+    .select({ op: calWrites.op, payload: calWrites.payload, updatedAt: calWrites.updatedAt })
+    .from(calWrites)
+    .where(
+      and(
+        eq(calWrites.accountId, accountId),
+        eq(calWrites.eventId, head.eventId),
+        eq(calWrites.state, "applied"),
+        sql`${calWrites.id} <> ${head.id}`,
+      ),
+    );
   return ends.some((e) => {
     const ended = endedDayOf(e.payload);
-    if (ended === null || e.updatedAt.getTime() <= head.createdAt.getTime() || (e.op !== "update" && o.lettingGo !== true)) return false;
+    if (
+      ended === null ||
+      e.updatedAt.getTime() <= head.createdAt.getTime() ||
+      (e.op !== "update" && o.lettingGo !== true)
+    )
+      return false;
     return o.day === undefined || !/^\d{1,16}$/.test(o.day) || Number(ended) <= Number(o.day);
   });
 }
@@ -489,7 +864,9 @@ async function endedSince(
  * sent again.
  */
 async function secondPartRefused(tx: Tx, accountId: string, eventId: string): Promise<boolean> {
-  const refused = await tx.select({ refusal: calWrites.refusal, payload: calWrites.payload }).from(calWrites)
+  const refused = await tx
+    .select({ refusal: calWrites.refusal, payload: calWrites.payload })
+    .from(calWrites)
     .where(and(eq(calWrites.accountId, accountId), eq(calWrites.state, "refused")));
   return refused.some((r) => {
     const part = parseWritePayload(r.payload)?.part;
@@ -507,9 +884,27 @@ async function secondPartRefused(tx: Tx, accountId: string, eventId: string): Pr
  * (the third recheck's first finding). A write that ended nothing there (a day cancelled, found done,
  * a title) made no end; a press never claimed never reached the server.
  */
-async function anotherMayHaveEnded(tx: Tx, accountId: string, head: { readonly id: string; readonly eventId: string }, at: string): Promise<boolean> {
-  const others = await tx.select({ state: calWrites.state, refusal: calWrites.refusal, attempts: calWrites.attempts, payload: calWrites.payload })
-    .from(calWrites).where(and(eq(calWrites.accountId, accountId), eq(calWrites.eventId, head.eventId), sql`${calWrites.id} <> ${head.id}`));
+async function anotherMayHaveEnded(
+  tx: Tx,
+  accountId: string,
+  head: { readonly id: string; readonly eventId: string },
+  at: string,
+): Promise<boolean> {
+  const others = await tx
+    .select({
+      state: calWrites.state,
+      refusal: calWrites.refusal,
+      attempts: calWrites.attempts,
+      payload: calWrites.payload,
+    })
+    .from(calWrites)
+    .where(
+      and(
+        eq(calWrites.accountId, accountId),
+        eq(calWrites.eventId, head.eventId),
+        sql`${calWrites.id} <> ${head.id}`,
+      ),
+    );
   return others.some((o) => {
     if (o.state === "applied") return endedDayOf(o.payload) === at;
     if (o.state !== "pending" || o.attempts <= 0) return false;
@@ -524,53 +919,128 @@ async function anotherMayHaveEnded(tx: Tx, accountId: string, head: { readonly i
  * store holds none.
  */
 async function storedEventOf(
-  tx: Tx, accountId: string, calendarId: string, eventId: string, readDeleteGuests = false,
+  tx: Tx,
+  accountId: string,
+  calendarId: string,
+  eventId: string,
+  readDeleteGuests = false,
 ): Promise<StoredEvent | undefined> {
-  const query = tx.select({
-    providerId: calEvents.providerId, original: calendarOriginalOf(), portableCopy: calEvents.portableCopy, partial: calEvents.partial, uid: calEvents.uid, versionTag: calEvents.versionTag,
-    updatedAt: calEvents.updatedAt, startsAt: calEvents.startsAt, endsAt: calEvents.endsAt,
-    status: calEvents.status, thisAndFuture: calEvents.thisAndFuture,
-    organizer: calEvents.organizer, myAnswer: calEvents.myAnswer,
-    repeatRule: calEvents.repeatRule, recurrenceId: calEvents.recurrenceId, addedDates: calEvents.addedDates, excludedDates: calEvents.excludedDates,
-    startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
-    endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
-  }).from(calEvents).where(and(eq(calEvents.id, eventId), eq(calEvents.accountId, accountId), eq(calEvents.calendarId, calendarId))).limit(1);
+  const query = tx
+    .select({
+      providerId: calEvents.providerId,
+      original: calendarOriginalOf(),
+      portableCopy: calEvents.portableCopy,
+      partial: calEvents.partial,
+      uid: calEvents.uid,
+      versionTag: calEvents.versionTag,
+      updatedAt: calEvents.updatedAt,
+      startsAt: calEvents.startsAt,
+      endsAt: calEvents.endsAt,
+      status: calEvents.status,
+      thisAndFuture: calEvents.thisAndFuture,
+      organizer: calEvents.organizer,
+      myAnswer: calEvents.myAnswer,
+      repeatRule: calEvents.repeatRule,
+      recurrenceId: calEvents.recurrenceId,
+      addedDates: calEvents.addedDates,
+      excludedDates: calEvents.excludedDates,
+      startKind: calEvents.startKind,
+      startLocal: calEvents.startLocal,
+      startZone: calEvents.startZone,
+      endKind: calEvents.endKind,
+      endLocal: calEvents.endLocal,
+      endZone: calEvents.endZone,
+    })
+    .from(calEvents)
+    .where(
+      and(
+        eq(calEvents.id, eventId),
+        eq(calEvents.accountId, accountId),
+        eq(calEvents.calendarId, calendarId),
+      ),
+    )
+    .limit(1);
   const [held] = await (readDeleteGuests ? dialect(tx).forUpdate(query, { mode: "update" }) : query);
   if (held === undefined) return undefined;
   // What the store keeps no field of is read off the stored text, as the door reads it.
   const event = { ...held, ...storedObjectFacts(held.original, held.organizer) };
-  const [changed] = writeRowOf(event) !== "series" ? [] : await tx.select({ n: sql<number>`count(*)::int` }).from(calEvents).where(and(
-    eq(calEvents.accountId, accountId), eq(calEvents.calendarId, calendarId), eq(calEvents.uid, event.uid), sql`${calEvents.recurrenceId} <> ''`,
-  ));
-  const deleteGuests = readDeleteGuests && !held.partial
-    ? await tx.select({ address: calAttendees.address, name: calAttendees.name }).from(calAttendees)
-      .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, eventId)))
-    : undefined;
-  return { ...event, changedDays: changedDaysOf(event, Number(changed?.n ?? 0)), ownInvitee: null, deleteGuests };
+  const [changed] =
+    writeRowOf(event) !== "series"
+      ? []
+      : await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(calEvents)
+          .where(
+            and(
+              eq(calEvents.accountId, accountId),
+              eq(calEvents.calendarId, calendarId),
+              eq(calEvents.uid, event.uid),
+              sql`${calEvents.recurrenceId} <> ''`,
+            ),
+          );
+  const deleteGuests =
+    readDeleteGuests && !held.partial
+      ? await tx
+          .select({ address: calAttendees.address, name: calAttendees.name })
+          .from(calAttendees)
+          .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, eventId)))
+      : undefined;
+  return {
+    ...event,
+    changedDays: changedDaysOf(event, Number(changed?.n ?? 0)),
+    ownInvitee: null,
+    deleteGuests,
+  };
 }
 
 /** The named exception is from the same account, calendar and series. Provider writes still use its recorded tag. */
 async function reviewedExceptionOf(
-  tx: Tx, accountId: string, calendarId: string, payload: CalendarWritePayload,
-  master: StoredEvent | undefined, owners: ReadonlySet<string>, access: string, first: boolean, provider: string,
+  tx: Tx,
+  accountId: string,
+  calendarId: string,
+  payload: CalendarWritePayload,
+  master: StoredEvent | undefined,
+  owners: ReadonlySet<string>,
+  access: string,
+  first: boolean,
+  provider: string,
 ): Promise<NonNullable<WriteTarget["exception"]> | "stale"> {
   const { act, exception } = payload;
-  if (!exception || !master || (act.kind !== "calendar_event_update" && act.kind !== "calendar_event_answer") || writeRowOf(master) !== "series") return "stale";
+  if (
+    !exception ||
+    !master ||
+    (act.kind !== "calendar_event_update" && act.kind !== "calendar_event_answer") ||
+    writeRowOf(master) !== "series"
+  )
+    return "stale";
   const occurrence = timeOfKey(exception.occurrence);
   if (!occurrence) return "stale";
   const paired = exceptionBaseOf(act.base);
   if (act.scope.kind !== "occurrence" && paired === null) return "stale";
   const selected = await storedEventOf(tx, accountId, calendarId, exception.id);
   if (!selected && first) return "stale";
-  if (selected && (selected.uid !== master.uid || selected.recurrenceId !== exception.occurrence ||
-    selected.providerId !== exception.providerId || selected.partial || selected.thisAndFuture ||
-    selected.status === "cancelled" ||
-    (act.kind === "calendar_event_answer"
-      ? !isAttendeeCopy(selected, owners, access, provider) || selected.organizer !== master.organizer || selected.myAnswer === null
-      : isAttendeeCopy(selected, owners, access, provider)))) return "stale";
-  if (first && (selected?.updatedAt?.getTime() !== Date.parse(paired?.[0] ?? act.base) ||
-    selected?.versionTag !== exception.version ||
-    (paired && master.updatedAt?.getTime() !== Date.parse(paired[1])))) return "stale";
+  if (
+    selected &&
+    (selected.uid !== master.uid ||
+      selected.recurrenceId !== exception.occurrence ||
+      selected.providerId !== exception.providerId ||
+      selected.partial ||
+      selected.thisAndFuture ||
+      selected.status === "cancelled" ||
+      (act.kind === "calendar_event_answer"
+        ? !isAttendeeCopy(selected, owners, access, provider) ||
+          selected.organizer !== master.organizer ||
+          selected.myAnswer === null
+        : isAttendeeCopy(selected, owners, access, provider)))
+  )
+    return "stale";
+  if (
+    first &&
+    (selected?.updatedAt?.getTime() !== Date.parse(paired?.[0] ?? act.base) ||
+      selected?.versionTag !== exception.version ||
+      (paired && master.updatedAt?.getTime() !== Date.parse(paired[1])))
+  )
+    return "stale";
   return { id: exception.providerId, version: exception.version, occurrence };
 }
 
@@ -585,24 +1055,41 @@ function accessReadFailure(signal: AbortSignal): Outcome {
 }
 
 async function carryOut(
-  deps: WriteDrainDeps, input: CalendarWriteDrainInput, word: ProviderWord, claim: Extract<Claim, { kind: "claimed" }>,
+  deps: WriteDrainDeps,
+  input: CalendarWriteDrainInput,
+  word: ProviderWord,
+  claim: Extract<Claim, { kind: "claimed" }>,
 ): Promise<Outcome> {
-  const refused = (reason: WriteWord): Outcome => ({ ok: false, reason, retryAfterMs: null } as Outcome);
+  const refused = (reason: WriteWord): Outcome => ({ ok: false, reason, retryAfterMs: null }) as Outcome;
   const writer = input.provider.writer;
   const writable = claim.write.calendarAccess === "owner" || claim.write.calendarAccess === "writer";
   const progress = claim.payload.transfer?.progress;
-  if (writer === null) return claim.finalMove ? moveRefusal("move_unresolved") : progress ? retryTransfer : refused("unsupported");
+  if (writer === null)
+    return claim.finalMove
+      ? moveRefusal("move_unresolved")
+      : progress
+        ? retryTransfer
+        : refused("unsupported");
   const dispatch = sentAnswer(claim.payload);
   const reply = claim.payload.act;
   if (word === "microsoft" && dispatch && reply.kind === "calendar_event_answer") {
     const occurrence = reply.scope.kind === "occurrence" ? timeOfKey(reply.scope.at) : null;
     if (reply.scope.kind === "occurrence" && occurrence === null) return refused("content_refused");
     try {
-      return await writer.answer(input.connection, { id: claim.write.calendarProviderId }, {
-        id: dispatch.source, version: claim.write.baseVersionTag ?? "", text: null, occurrence,
-        ...(occurrence && { recurringSeries: true }),
-        ...(claim.exception && claim.exception !== "stale" ? { exception: claim.exception } : {}),
-      }, { as: claim.event?.ownInvitee ?? "", reply: REPLY[reply.answer], dispatch }, input.signal);
+      return await writer.answer(
+        input.connection,
+        { id: claim.write.calendarProviderId },
+        {
+          id: dispatch.source,
+          version: claim.write.baseVersionTag ?? "",
+          text: null,
+          occurrence,
+          ...(occurrence && { recurringSeries: true }),
+          ...(claim.exception && claim.exception !== "stale" ? { exception: claim.exception } : {}),
+        },
+        { as: claim.event?.ownInvitee ?? "", reply: REPLY[reply.answer], dispatch },
+        input.signal,
+      );
     } catch {
       return refused("unknown");
     }
@@ -613,9 +1100,24 @@ async function carryOut(
   // A press's parts go only as the door records them: no part of a press is sent out of its press (a change of a day and the days
   // after it without its second part, their removal with one, a second part after another than its own first).
   if (claim.second === "unreadable") return refused("content_refused");
-  if (!pressShaped({ act: claim.payload.act, part, key: claim.key, firstKey: claim.firstKey, second: claim.second !== null, firstEnded: claim.firstEnded })) return refused("content_refused");
+  if (
+    !pressShaped({
+      act: claim.payload.act,
+      part,
+      key: claim.key,
+      firstKey: claim.firstKey,
+      second: claim.second !== null,
+      firstEnded: claim.firstEnded,
+    })
+  )
+    return refused("content_refused");
   // A press's second part comes from its series: one that does not say where from would be made of the act's fields alone, and is not sent.
-  if (part?.n === 2 && claim.payload.act.kind === "calendar_event_create" && (part.from === undefined || claim.source === undefined)) return refused("content_refused");
+  if (
+    part?.n === 2 &&
+    claim.payload.act.kind === "calendar_event_create" &&
+    (part.from === undefined || claim.source === undefined)
+  )
+    return refused("content_refused");
   const second = claim.second;
   if (claim.payload.transfer) {
     try {
@@ -628,29 +1130,56 @@ async function carryOut(
   const paired = submitted.kind === "calendar_event_create" ? null : exceptionBaseOf(submitted.base);
   // An occurrence answer whose payload names a reviewed exception is valid for every
   // provider. The writer receives the series plus that exact child target.
-  const reviewedAnswer = submitted.kind === "calendar_event_answer" &&
-    submitted.scope.kind === "occurrence" && claim.payload.exception !== undefined;
-  if ((!claim.exception && (paired || submitted.eventId !== claim.write.eventId)) ||
-    (claim.exception && (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedAnswer)))) return refused("content_refused");
-  const act = claim.exception && claim.write.eventId && submitted.kind !== "calendar_event_create"
-    ? { ...submitted, eventId: claim.write.eventId, base: paired?.[1] ?? claim.event?.updatedAt?.toISOString() ?? submitted.base }
-    : submitted;
+  const reviewedAnswer =
+    submitted.kind === "calendar_event_answer" &&
+    submitted.scope.kind === "occurrence" &&
+    claim.payload.exception !== undefined;
+  if (
+    (!claim.exception && (paired || submitted.eventId !== claim.write.eventId)) ||
+    (claim.exception &&
+      (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedAnswer)))
+  )
+    return refused("content_refused");
+  const act =
+    claim.exception && claim.write.eventId && submitted.kind !== "calendar_event_create"
+      ? {
+          ...submitted,
+          eventId: claim.write.eventId,
+          base: paired?.[1] ?? claim.event?.updatedAt?.toISOString() ?? submitted.base,
+        }
+      : submitted;
   let to = claim.to?.providerId ?? null;
   const reader = input.provider.reader;
   if (claim.to?.needsGrant && reader.readWriteAccess) {
-    const access = await reader.readWriteAccess(input.connection, { id: claim.to.providerId }, claim.principal, input.signal);
+    const access = await reader.readWriteAccess(
+      input.connection,
+      { id: claim.to.providerId },
+      claim.principal,
+      input.signal,
+    );
     if (access === null || input.signal.aborted) return accessReadFailure(input.signal);
     if (access !== "owner") to = null;
   }
   const call = writeCallOf({
-    place: claim.place, act, event: claim.event, base: claim.write.baseVersionTag, organizer: claim.organizer, owners: claim.owners, access: claim.write.calendarAccess, to,
-    zones: deps.zones, now: deps.clock.now(), proven: deps.proven,
+    place: claim.place,
+    act,
+    event: claim.event,
+    base: claim.write.baseVersionTag,
+    organizer: claim.organizer,
+    owners: claim.owners,
+    access: claim.write.calendarAccess,
+    to,
+    zones: deps.zones,
+    now: deps.clock.now(),
+    proven: deps.proven,
     cancellationAttempted: claim.write.attempts > 1 || claim.payload.cancellationAttempted === true,
     firstAttempt: claim.write.attempts === 1 && !claim.payload.exception?.masterReceipt,
     confirmedFollowing: second?.payload.part?.from?.confirmed,
     exception: claim.exception,
     seriesCancellation: claim.payload.seriesCancellation,
-    ...(part?.from === undefined || claim.source === undefined ? {} : { continuation: { from: part.from, source: claim.source } }),
+    ...(part?.from === undefined || claim.source === undefined
+      ? {}
+      : { continuation: { from: part.from, source: claim.source } }),
   });
   if (call.kind === "refuse") return refused(call.reason);
   // What the second part will ask, carried by the first: the writer makes the new series from the copy it ends before it sends
@@ -660,77 +1189,182 @@ async function carryOut(
     const from = second.payload.part?.from;
     if (from === undefined) return refused("content_refused");
     const after = writeCallOf({
-      place: claim.place, act: second.payload.act, event: null, base: null, organizer: claim.organizer, owners: claim.owners, access: claim.write.calendarAccess, to: null, zones: deps.zones,
-      now: deps.clock.now(), proven: deps.proven,
-      continuation: { from, source: claim.event, newRepeat: act.kind === "calendar_event_update" && act.change.repeat != null },
+      place: claim.place,
+      act: second.payload.act,
+      event: null,
+      base: null,
+      organizer: claim.organizer,
+      owners: claim.owners,
+      access: claim.write.calendarAccess,
+      to: null,
+      zones: deps.zones,
+      now: deps.clock.now(),
+      proven: deps.proven,
+      continuation: {
+        from,
+        source: claim.event,
+        newRepeat: act.kind === "calendar_event_update" && act.change.repeat != null,
+      },
     });
     if (after.kind === "refuse") return refused(after.reason);
     if (after.kind !== "continue") return refused("content_refused");
     // The second part is the series the press makes of the series it was made on: its start, its end, its repeat (an end on a day
     // moved with a new time). Where the store holds another copy now (this press's own end, taken in after its answer was lost, or
     // someone else's), the first part's own precondition decides, and the second goes only where the first is found done.
-    if (act.kind !== "calendar_event_update" || !secondPartIsThePress(act, second.payload)) return refused("content_refused");
-    if (claim.event !== null && claim.event.versionTag === claim.write.baseVersionTag && !secondPartHolds(claim.event, act, second.payload, deps.zones)) {
+    if (act.kind !== "calendar_event_update" || !secondPartIsThePress(act, second.payload))
+      return refused("content_refused");
+    if (
+      claim.event !== null &&
+      claim.event.versionTag === claim.write.baseVersionTag &&
+      !secondPartHolds(claim.event, act, second.payload, deps.zones)
+    ) {
       return refused("content_refused");
     }
-    then = { key: { hex: second.id.replaceAll("-", "") }, start: after.start, end: after.end, rule: after.rule, change: after.change,
-      event: after.event, requireExisting: after.requireExisting,
+    then = {
+      key: { hex: second.id.replaceAll("-", "") },
+      start: after.start,
+      end: after.end,
+      rule: after.rule,
+      change: after.change,
+      event: after.event,
+      requireExisting: after.requireExisting,
       ...(after.requireExisting && { createdAtMs: second.createdAt.getTime() }),
-      ...((word === "google" || word === "microsoft") && after.requireExisting && {
-        createdVersion: second.createdVersion ?? undefined,
-        rememberCreatedVersion: async (version: string | null) => {
-          const saved = await inConnection(input.db, input.key, async ({ tx }) => {
-            const [holding] = await dialect(tx).forUpdate(tx.select({ id: calWrites.id }).from(calWrites).where(and(
-              eq(calWrites.accountId, input.key.accountId), eq(calWrites.id, claim.write.id),
-              eq(calWrites.state, "pending"), eq(calWrites.attempts, claim.write.attempts),
-            )).limit(1), { mode: "update" });
-            if (!holding) return false;
-            const [updated] = await tx.update(calWrites).set({ baseVersionTag: version }).where(and(
-              eq(calWrites.accountId, input.key.accountId), eq(calWrites.calendarId, claim.write.calendarId),
-              eq(calWrites.id, second.id), eq(calWrites.state, "pending"),
-            )).returning({ id: calWrites.id });
-            return updated !== undefined;
-          });
-          if (saved !== true) throw new Error("the continuation is no longer queued");
-        },
-      }) };
+      ...((word === "google" || word === "microsoft") &&
+        after.requireExisting && {
+          createdVersion: second.createdVersion ?? undefined,
+          rememberCreatedVersion: async (version: string | null) => {
+            const saved = await inConnection(input.db, input.key, async ({ tx }) => {
+              const [holding] = await dialect(tx).forUpdate(
+                tx
+                  .select({ id: calWrites.id })
+                  .from(calWrites)
+                  .where(
+                    and(
+                      eq(calWrites.accountId, input.key.accountId),
+                      eq(calWrites.id, claim.write.id),
+                      eq(calWrites.state, "pending"),
+                      eq(calWrites.attempts, claim.write.attempts),
+                    ),
+                  )
+                  .limit(1),
+                { mode: "update" },
+              );
+              if (!holding) return false;
+              const [updated] = await tx
+                .update(calWrites)
+                .set({ baseVersionTag: version })
+                .where(
+                  and(
+                    eq(calWrites.accountId, input.key.accountId),
+                    eq(calWrites.calendarId, claim.write.calendarId),
+                    eq(calWrites.id, second.id),
+                    eq(calWrites.state, "pending"),
+                  ),
+                )
+                .returning({ id: calWrites.id });
+              return updated !== undefined;
+            });
+            if (saved !== true) throw new Error("the continuation is no longer queued");
+          },
+        }),
+    };
   }
   const cal = { id: claim.write.calendarProviderId };
-  const exceptionEdit = (word === "google" || word === "microsoft") &&
-    claim.exception && act.kind === "calendar_event_update" && act.scope.kind === "record";
+  const exceptionEdit =
+    (word === "google" || word === "microsoft") &&
+    claim.exception &&
+    act.kind === "calendar_event_update" &&
+    act.scope.kind === "record";
   const saveMasterReceipt: NonNullable<WriteTarget["rememberMasterReceipt"]> = async (receipt) => {
     const saved = await inConnection(input.db, input.key, async ({ tx }) => {
-      const [updated] = await tx.update(calWrites).set({
-        payload: sql`jsonb_set(${calWrites.payload}, '{exception,masterReceipt}', ${JSON.stringify(receipt)}::jsonb)`,
-      }).where(and(eq(calWrites.id, claim.write.id), eq(calWrites.accountId, input.key.accountId),
-        eq(calWrites.calendarId, claim.write.calendarId), eq(calWrites.attempts, claim.write.attempts), eq(calWrites.state, "pending"),
-        sql`${calWrites.payload}->'exception' is not null`,
-        sql`coalesce(${calWrites.payload}->'exception'->'masterReceipt', ${JSON.stringify(receipt)}::jsonb) = ${JSON.stringify(receipt)}::jsonb`,
-      )).returning({ id: calWrites.id });
+      const [updated] = await tx
+        .update(calWrites)
+        .set({
+          payload: sql`jsonb_set(${calWrites.payload}, '{exception,masterReceipt}', ${JSON.stringify(receipt)}::jsonb)`,
+        })
+        .where(
+          and(
+            eq(calWrites.id, claim.write.id),
+            eq(calWrites.accountId, input.key.accountId),
+            eq(calWrites.calendarId, claim.write.calendarId),
+            eq(calWrites.attempts, claim.write.attempts),
+            eq(calWrites.state, "pending"),
+            sql`${calWrites.payload}->'exception' is not null`,
+            sql`coalesce(${calWrites.payload}->'exception'->'masterReceipt', ${JSON.stringify(receipt)}::jsonb) = ${JSON.stringify(receipt)}::jsonb`,
+          ),
+        )
+        .returning({ id: calWrites.id });
       return updated !== undefined;
     });
     if (saved !== true) throw new Error("the master edit is no longer queued");
   };
   try {
     switch (call.kind) {
-      case "create": return await writer.create(input.connection, cal, { key: { hex: claim.write.id.replaceAll("-", "") }, event: call.draft }, input.signal);
-      case "change": return await writer.change(input.connection, cal, call.target.recurringSeries ?
-        { ...call.target, writeKey: { hex: claim.write.id.replaceAll("-", "") },
-          ...(exceptionEdit && { masterReceipt: claim.payload.exception?.masterReceipt, rememberMasterReceipt: saveMasterReceipt }),
-        } : call.target, call.change, input.signal);
-      case "remove": return await writer.remove(input.connection, cal, call.target, input.signal);
-      case "answer": return await writer.answer(input.connection, cal, call.target, {
-        as: call.as, reply: call.reply, ...(claim.write.attempts > 1 && { retry: true }),
-        ...(word === "microsoft" && {
-          dispatch: claim.payload.answerDispatch,
-          rememberDispatch: (dispatch: AnswerDispatch, sent?: Extract<AnswerDispatch, { id: string }>) =>
-            rememberAnswerDispatch(input, claim.write, dispatch, sent,
-              call.reply === "DECLINED" && claim.event?.uid && claim.event.startsAt
-                ? { uid: claim.event.uid, startsAt: claim.event.startsAt.getTime(), endsAt: claim.event.endsAt?.getTime() ?? null }
-                : undefined),
-        }),
-      }, input.signal);
-      case "move": return writer.moveEvent === null ? refused("unsupported") : await writer.moveEvent(input.connection, cal, { id: call.to }, { ...call.target, ...(claim.write.attempts > 1 && { retryMove: true }) }, input.signal);
+      case "create":
+        return await writer.create(
+          input.connection,
+          cal,
+          { key: { hex: claim.write.id.replaceAll("-", "") }, event: call.draft },
+          input.signal,
+        );
+      case "change":
+        return await writer.change(
+          input.connection,
+          cal,
+          call.target.recurringSeries
+            ? {
+                ...call.target,
+                writeKey: { hex: claim.write.id.replaceAll("-", "") },
+                ...(exceptionEdit && {
+                  masterReceipt: claim.payload.exception?.masterReceipt,
+                  rememberMasterReceipt: saveMasterReceipt,
+                }),
+              }
+            : call.target,
+          call.change,
+          input.signal,
+        );
+      case "remove":
+        return await writer.remove(input.connection, cal, call.target, input.signal);
+      case "answer":
+        return await writer.answer(
+          input.connection,
+          cal,
+          call.target,
+          {
+            as: call.as,
+            reply: call.reply,
+            ...(claim.write.attempts > 1 && { retry: true }),
+            ...(word === "microsoft" && {
+              dispatch: claim.payload.answerDispatch,
+              rememberDispatch: (dispatch: AnswerDispatch, sent?: Extract<AnswerDispatch, { id: string }>) =>
+                rememberAnswerDispatch(
+                  input,
+                  claim.write,
+                  dispatch,
+                  sent,
+                  call.reply === "DECLINED" && claim.event?.uid && claim.event.startsAt
+                    ? {
+                        uid: claim.event.uid,
+                        startsAt: claim.event.startsAt.getTime(),
+                        endsAt: claim.event.endsAt?.getTime() ?? null,
+                      }
+                    : undefined,
+                ),
+            }),
+          },
+          input.signal,
+        );
+      case "move":
+        return writer.moveEvent === null
+          ? refused("unsupported")
+          : await writer.moveEvent(
+              input.connection,
+              cal,
+              { id: call.to },
+              { ...call.target, ...(claim.write.attempts > 1 && { retryMove: true }) },
+              input.signal,
+            );
       case "end":
         return await writer.endSeries(
           input.connection,
@@ -744,14 +1378,28 @@ async function carryOut(
           },
           input.signal,
         );
-      case "continue": return await writer.continueSeries(input.connection, cal, {
-        key: { hex: claim.write.id.replaceAll("-", "") }, from: call.from, start: call.start, end: call.end, rule: call.rule,
-        change: call.change, event: call.event, requireExisting: call.requireExisting,
-        ...(call.requireExisting && {
-          createdAtMs: claim.write.createdAt?.getTime(),
-          ...((word === "google" || word === "microsoft") && { createdVersion: claim.write.baseVersionTag ?? undefined }),
-        }),
-      }, input.signal);
+      case "continue":
+        return await writer.continueSeries(
+          input.connection,
+          cal,
+          {
+            key: { hex: claim.write.id.replaceAll("-", "") },
+            from: call.from,
+            start: call.start,
+            end: call.end,
+            rule: call.rule,
+            change: call.change,
+            event: call.event,
+            requireExisting: call.requireExisting,
+            ...(call.requireExisting && {
+              createdAtMs: claim.write.createdAt?.getTime(),
+              ...((word === "google" || word === "microsoft") && {
+                createdVersion: claim.write.baseVersionTag ?? undefined,
+              }),
+            }),
+          },
+          input.signal,
+        );
     }
   } catch {
     return { ok: false, reason: "unknown", retryAfterMs: null };
@@ -759,34 +1407,69 @@ async function carryOut(
 }
 
 async function carryTransfer(
-  deps: WriteDrainDeps, input: CalendarWriteDrainInput, claim: Extract<Claim, { kind: "claimed" }>, sourceWritable: boolean,
+  deps: WriteDrainDeps,
+  input: CalendarWriteDrainInput,
+  claim: Extract<Claim, { kind: "claimed" }>,
+  sourceWritable: boolean,
 ): Promise<Outcome> {
   const { write, payload } = claim;
   const transfer = payload.transfer!;
-  if (!write.toCalendarId || !write.baseVersionTag || !input.provider.writer) return moveRefusal("move_unresolved");
-  if (!transfer.progress && (!claim.event || payload.act.kind !== "calendar_event_move" || payload.act.eventId !== write.eventId ||
+  if (!write.toCalendarId || !write.baseVersionTag || !input.provider.writer)
+    return moveRefusal("move_unresolved");
+  if (
+    !transfer.progress &&
+    (!claim.event ||
+      payload.act.kind !== "calendar_event_move" ||
+      payload.act.eventId !== write.eventId ||
       claim.event.versionTag !== write.baseVersionTag ||
-      claim.event.partial || claim.event.providerId !== transfer.source ||
-      (sharedCopyNeedsProtection(claim.event, claim.owners, write.calendarAccess) && claim.event.organizer !== null) || isAttendeeCopy(claim.event, claim.owners, write.calendarAccess, input.provider.reader.provider))) {
+      claim.event.partial ||
+      claim.event.providerId !== transfer.source ||
+      (sharedCopyNeedsProtection(claim.event, claim.owners, write.calendarAccess) &&
+        claim.event.organizer !== null) ||
+      isAttendeeCopy(claim.event, claim.owners, write.calendarAccess, input.provider.reader.provider))
+  ) {
     return { ok: false, reason: "version_stale", retryAfterMs: null };
   }
-  const destination = await input.moveDestination?.(write.toCalendarId, transfer.progress === undefined) ?? null;
+  const destination =
+    (await input.moveDestination?.(write.toCalendarId, transfer.progress === undefined)) ?? null;
   if (destination === "retry") return accessReadFailure(input.signal);
   const remember = async (progress: CalendarTransferProgress) => {
     const saved = await inConnection(input.db, input.key, async ({ tx }) => {
-      const [row] = await tx.update(calWrites).set({
-        payload: { ...payload, transfer: { ...transfer, progress } },
-      }).where(and(eq(calWrites.accountId, input.key.accountId), eq(calWrites.id, write.id),
-        eq(calWrites.attempts, write.attempts), eq(calWrites.state, "pending"))).returning({ id: calWrites.id });
+      const [row] = await tx
+        .update(calWrites)
+        .set({
+          payload: { ...payload, transfer: { ...transfer, progress } },
+        })
+        .where(
+          and(
+            eq(calWrites.accountId, input.key.accountId),
+            eq(calWrites.id, write.id),
+            eq(calWrites.attempts, write.attempts),
+            eq(calWrites.state, "pending"),
+          ),
+        )
+        .returning({ id: calWrites.id });
       return row !== undefined;
     });
     return saved === true;
   };
   return transferPersonalEvent({
-    source: { writer: input.provider.writer, connection: input.connection, cal: { id: write.calendarProviderId } },
-    destination, transfer, originalVersion: write.baseVersionTag,
-    sourceWritable: sourceWritable && (input.provider.writer.provider !== "microsoft" || claim.event?.portableCopy === true), final: claim.finalMove,
-    key: { hex: write.id.replaceAll("-", "") }, zones: deps.zones, signal: input.signal, remember,
+    source: {
+      writer: input.provider.writer,
+      connection: input.connection,
+      cal: { id: write.calendarProviderId },
+    },
+    destination,
+    transfer,
+    originalVersion: write.baseVersionTag,
+    sourceWritable:
+      sourceWritable &&
+      (input.provider.writer.provider !== "microsoft" || claim.event?.portableCopy === true),
+    final: claim.finalMove,
+    key: { hex: write.id.replaceAll("-", "") },
+    zones: deps.zones,
+    signal: input.signal,
+    remember,
   });
 }
 
@@ -795,23 +1478,36 @@ async function carryTransfer(
  * turn; a number: it ends, and the connection is owed its next turn then.
  */
 async function rememberAnswerDispatch(
-  input: CalendarWriteDrainInput, write: ClaimedWrite, dispatch: AnswerDispatch,
+  input: CalendarWriteDrainInput,
+  write: ClaimedWrite,
+  dispatch: AnswerDispatch,
   sent: Extract<AnswerDispatch, { id: string }> | undefined,
   answerTarget: CalendarWritePayload["answerTarget"],
 ) {
   const saved = await inConnection(input.db, input.key, async ({ tx }) => {
-    const [row] = await tx.update(calWrites).set({
-      payload: sql`(${calWrites.payload} - 'acceptedAnswerId') || ${JSON.stringify({ answerDispatch: dispatch, answerTarget })}::jsonb`,
-      updatedAt: sql`clock_timestamp()`,
-    }).where(and(eq(calWrites.id, write.id), eq(calWrites.accountId, input.key.accountId),
-      eq(calWrites.calendarId, write.calendarId), eq(calWrites.attempts, write.attempts), eq(calWrites.state, "pending"),
-      sent
-        ? sql`${calWrites.payload}->'answerDispatch' = ${JSON.stringify(sent)}::jsonb`
-        : sql`coalesce(${calWrites.payload} #>> '{answerDispatch,phase}', 'ready') = 'ready' and ${calWrites.payload}->>'acceptedAnswerId' is null`,
-    )).returning({ id: calWrites.id });
+    const [row] = await tx
+      .update(calWrites)
+      .set({
+        payload: sql`(${calWrites.payload} - 'acceptedAnswerId') || ${JSON.stringify({ answerDispatch: dispatch, answerTarget })}::jsonb`,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(
+        and(
+          eq(calWrites.id, write.id),
+          eq(calWrites.accountId, input.key.accountId),
+          eq(calWrites.calendarId, write.calendarId),
+          eq(calWrites.attempts, write.attempts),
+          eq(calWrites.state, "pending"),
+          sent
+            ? sql`${calWrites.payload}->'answerDispatch' = ${JSON.stringify(sent)}::jsonb`
+            : sql`coalesce(${calWrites.payload} #>> '{answerDispatch,phase}', 'ready') = 'ready' and ${calWrites.payload}->>'acceptedAnswerId' is null`,
+        ),
+      )
+      .returning({ id: calWrites.id });
     if (row && write.eventId && dispatch.phase !== sent?.phase) {
-      await recordCalendarChanges(tx as unknown as LedgerTx, input.key.accountId,
-        [{ kind: "calendar_event", id: write.eventId, op: "update" }]);
+      await recordCalendarChanges(tx as unknown as LedgerTx, input.key.accountId, [
+        { kind: "calendar_event", id: write.eventId, op: "update" },
+      ]);
     }
     return row !== undefined;
   });
@@ -819,7 +1515,11 @@ async function rememberAnswerDispatch(
 }
 
 async function settle(
-  ctx: SettleContext, claim: Extract<Claim, { kind: "claimed" }>, answer: Outcome, tally: Tally, aborted: boolean,
+  ctx: SettleContext,
+  claim: Extract<Claim, { kind: "claimed" }>,
+  answer: Outcome,
+  tally: Tally,
+  aborted: boolean,
 ): Promise<"next" | "stop" | number> {
   const w = claim.write;
   if ("moveRefusal" in answer || (claim.finalMove && ("pending" in answer || !answer.ok))) {
@@ -833,22 +1533,43 @@ async function settle(
     return due === "gone" ? "stop" : due.getTime();
   }
   if (answer.ok && answer.answerPending) {
-    const due = await settleLater(ctx, w, w.attempts === 1 ? ANSWER_READBACK_MS : writeWait(w.attempts, null));
+    const due = await settleLater(
+      ctx,
+      w,
+      w.attempts === 1 ? ANSWER_READBACK_MS : writeWait(w.attempts, null),
+    );
     return due === "gone" ? "stop" : due.getTime();
   }
   if (answer.ok) {
-    const done = await settleApplied(ctx, w, answer.items, claim.event?.providerId ?? null, answer.written === true);
+    const done = await settleApplied(
+      ctx,
+      w,
+      answer.items,
+      claim.event?.providerId ?? null,
+      answer.written === true,
+      answer.answerChanged,
+    );
     if (typeof done === "string") return "stop";
-    tally.applied += 1;
+    if (answer.answerChanged) {
+      tally.refused += 1;
+      tally.reason = "answer_changed";
+    } else tally.applied += 1;
     tally.unkept += done.unkept;
     return "next";
   }
   if (ctx.word === "microsoft" && w.op === "answer") {
     const dispatched = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
-      const [row] = await tx.select({ payload: calWrites.payload }).from(calWrites).where(and(
-        eq(calWrites.accountId, ctx.key.accountId), eq(calWrites.id, w.id), eq(calWrites.attempts, w.attempts),
-        eq(calWrites.state, "pending"),
-      ));
+      const [row] = await tx
+        .select({ payload: calWrites.payload })
+        .from(calWrites)
+        .where(
+          and(
+            eq(calWrites.accountId, ctx.key.accountId),
+            eq(calWrites.id, w.id),
+            eq(calWrites.attempts, w.attempts),
+            eq(calWrites.state, "pending"),
+          ),
+        );
       return sentAnswer(parseWritePayload(row?.payload)) !== undefined;
     });
     if (dispatched === "gone") return "stop";
@@ -885,7 +1606,8 @@ async function settle(
   }
   if (plan === "retry") {
     // A wait the provider named is the connection's, not this write's alone: nothing more of it is asked before it passes.
-    if (answer.retryAfterMs !== null && answer.retryAfterMs > 0) tally.wait = { word: word as CalendarSyncFault, retryAfterMs: answer.retryAfterMs };
+    if (answer.retryAfterMs !== null && answer.retryAfterMs > 0)
+      tally.wait = { word: word as CalendarSyncFault, retryAfterMs: answer.retryAfterMs };
     if (w.attempts >= WRITE_MAX_ATTEMPTS) {
       tally.refused += 1;
       await settleRefused(ctx, w, word);
@@ -897,7 +1619,6 @@ async function settle(
   tally.refused += 1;
   return (await settleRefused(ctx, w, word)) === "gone" ? "stop" : "next";
 }
-
 
 /**
  * Applied rows past the days their keys are kept for, and refused rows whose event the store no
@@ -912,33 +1633,62 @@ async function settle(
  */
 async function prune(input: CalendarWriteDrainInput): Promise<void> {
   await inConnection(input.db, input.key, async ({ tx }) => {
-    const own = and(eq(calWrites.accountId, input.key.accountId), eq(calCalendars.connectionId, input.key.id));
-    const onCalendar = and(eq(calCalendars.id, calWrites.calendarId), eq(calCalendars.accountId, calWrites.accountId));
-    const named = (await tx.select({ after: sql<string | null>`${calWrites.payload}->>'after'` }).from(calWrites)
-      .where(and(eq(calWrites.accountId, input.key.accountId), inArray(calWrites.state, ["pending", "refused"]))))
+    const own = and(
+      eq(calWrites.accountId, input.key.accountId),
+      eq(calCalendars.connectionId, input.key.id),
+    );
+    const onCalendar = and(
+      eq(calCalendars.id, calWrites.calendarId),
+      eq(calCalendars.accountId, calWrites.accountId),
+    );
+    const named = (
+      await tx
+        .select({ after: sql<string | null>`${calWrites.payload}->>'after'` })
+        .from(calWrites)
+        .where(
+          and(eq(calWrites.accountId, input.key.accountId), inArray(calWrites.state, ["pending", "refused"])),
+        )
+    )
       .flatMap((r) => (r.after === null ? [] : [r.after]))
       .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id));
-    const old = await tx.select({ id: calWrites.id }).from(calWrites)
+    const old = await tx
+      .select({ id: calWrites.id })
+      .from(calWrites)
       .innerJoin(calCalendars, onCalendar)
-      .where(and(
-        own, or(eq(calWrites.state, "applied"), sql`${calWrites.payload} ->> 'replySuperseded' = 'true'`),
-        sql`${calWrites.updatedAt} < now() - make_interval(secs => ${WRITE_APPLIED_KEPT_MS / 1000})`,
-        ...(named.length === 0 ? [] : [notInArray(calWrites.id, named)]),
-        sql`not (${calWrites.payload} ->> 'ended' is not null and exists (select 1 from cal_writes o where o.account_id = ${calWrites.accountId} and o.event_id = ${calWrites.eventId} and o.state in ('pending', 'refused') and o.created_at < ${calWrites.updatedAt}))`,
-      ))
+      .where(
+        and(
+          own,
+          or(eq(calWrites.state, "applied"), sql`${calWrites.payload} ->> 'replySuperseded' = 'true'`),
+          sql`${calWrites.updatedAt} < now() - make_interval(secs => ${WRITE_APPLIED_KEPT_MS / 1000})`,
+          ...(named.length === 0 ? [] : [notInArray(calWrites.id, named)]),
+          sql`not (${calWrites.payload} ->> 'ended' is not null and exists (select 1 from cal_writes o where o.account_id = ${calWrites.accountId} and o.event_id = ${calWrites.eventId} and o.state in ('pending', 'refused') and o.created_at < ${calWrites.updatedAt}))`,
+        ),
+      )
       .limit(WRITE_PRUNE_PER_TURN);
-    const unseen = await tx.select({ id: calWrites.id }).from(calWrites)
+    const unseen = await tx
+      .select({ id: calWrites.id })
+      .from(calWrites)
       .innerJoin(calCalendars, onCalendar)
-      .leftJoin(calEvents, and(eq(calEvents.id, calWrites.eventId), eq(calEvents.accountId, calWrites.accountId)))
-      .where(and(
-        own, eq(calWrites.state, "refused"), isNull(calEvents.id),
-        sql`coalesce(${calWrites.payload} ->> 'replySuperseded', '') <> 'true'`,
-        sql`not (coalesce(${calWrites.payload} #>> '{answerDispatch,phase}', '') = 'accepted'
+      .leftJoin(
+        calEvents,
+        and(eq(calEvents.id, calWrites.eventId), eq(calEvents.accountId, calWrites.accountId)),
+      )
+      .where(
+        and(
+          own,
+          eq(calWrites.state, "refused"),
+          isNull(calEvents.id),
+          sql`coalesce(${calWrites.payload} ->> 'replySuperseded', '') <> 'true'`,
+          sql`not (coalesce(${calWrites.payload} #>> '{answerDispatch,phase}', '') = 'accepted'
           and ${calWrites.payload} #>> '{act,answer}' = 'declined'
           and ${calWrites.updatedAt} >= now() - make_interval(secs => ${WRITE_APPLIED_KEPT_MS / 1000}))`,
-      ))
+        ),
+      )
       .limit(WRITE_PRUNE_PER_TURN);
     const ids = [...old, ...unseen].map((r) => r.id);
-    if (ids.length > 0) await tx.delete(calWrites).where(and(eq(calWrites.accountId, input.key.accountId), inArray(calWrites.id, ids)));
+    if (ids.length > 0)
+      await tx
+        .delete(calWrites)
+        .where(and(eq(calWrites.accountId, input.key.accountId), inArray(calWrites.id, ids)));
   });
 }

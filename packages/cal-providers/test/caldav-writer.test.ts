@@ -6,6 +6,7 @@
  * reached on. The live run at the bench's own server is `caldav.live.ts`'s.
  */
 import {
+  formatInstant,
   formatRRule,
   intlZones,
   plainDate,
@@ -1768,16 +1769,46 @@ describe("CalDAV's writer", () => {
     expect(mila(no.ok ? no.items : [])).toEqual(["DECLINED"]);
     // The organizer moves the event: its next version asks again, and the earlier answer is no answer to it.
     b.dav.put("studio", "glaze.ics", icloud(1, "NEEDS-ACTION", "20261118T083000Z"));
-    const read = await makeReader({
+    const reader = makeReader({
       http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
       clock: { now: () => NOW },
       zones: ZONES,
-    }).readChanges(b.connection, b.cal, null, { limit: 50, cursor: null, window: null }, never);
+    });
+    const read = await reader.readChanges(
+      b.connection,
+      b.cal,
+      null,
+      { limit: 50, cursor: null, window: null },
+      never,
+    );
     if (!read.ok) throw new Error(read.reason);
     expect(mila(read.value.items)).toEqual(["NEEDS-ACTION"]);
     expect(
       read.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.organizer?.email]),
     ).toEqual([[1, "anna@example.test"]]);
+    const updated = read.value.items[0];
+    if (updated?.kind !== "upsert") throw new Error("moved invitation missing");
+    const self = updated.event.attendees.find((person) => person.partstat === "NEEDS-ACTION")?.email;
+    if (!self) throw new Error("invitee missing");
+    const answerMoved = (version: string, original: string | null) =>
+      b.writer.answer(
+        b.connection,
+        b.cal,
+        { id, version, text: original, occurrence: null },
+        { as: self, reply: "ACCEPTED" },
+        never,
+      );
+    expect(word(await answerMoved(held.version, held.text))).toBe("version_stale");
+    expect(word(await answerMoved(updated.version, updated.text))).toBe("ok");
+    const afterAnswer = await reader.readChanges(
+      b.connection,
+      b.cal,
+      null,
+      { limit: 50, cursor: null, window: null },
+      never,
+    );
+    if (!afterAnswer.ok) throw new Error(afterAnswer.reason);
+    expect(mila(afterAnswer.value.items)).toEqual(["ACCEPTED"]);
   });
 
   it("keeps an occurrence answer beside a later whole-series answer after rereading the member", async () => {
@@ -1834,6 +1865,46 @@ describe("CalDAV's writer", () => {
     ).toEqual([
       [null, "TENTATIVE"],
       [occurrence, "ACCEPTED"],
+    ]);
+
+    const previous = second.items[0];
+    const dateAt = (day: number, hour: number) => formatInstant(Date.UTC(2026, 10, day, hour));
+    const moved = previous
+      .text!.replace(`DTSTART:${dateAt(18, 9)}`, `DTSTART:${dateAt(25, 9)}`)
+      .replace(`DTEND:${dateAt(18, 10)}`, `DTEND:${dateAt(25, 10)}`);
+    b.dav.put("studio", "invite-series.ics", moved);
+    const answerDay = (version: string, text: string | null) =>
+      b.writer.answer(
+        b.connection,
+        b.cal,
+        { id, version, text, occurrence, recurringSeries: true, exception: { id, version, occurrence } },
+        { as: "mila@example.test", reply: "DECLINED" },
+        never,
+      );
+    expect(word(await answerDay(previous.version, previous.text))).toBe("version_stale");
+    const reader = makeReader({
+      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+      clock: { now: () => NOW },
+      zones: ZONES,
+    });
+    const read = () =>
+      reader.readChanges(b.connection, b.cal, null, { limit: 50, cursor: null, window: null }, never);
+    const latestRead = await read();
+    if (!latestRead.ok || latestRead.value.items[0]?.kind !== "upsert")
+      throw new Error("moved member missing");
+    const reviewed = latestRead.value.items[0];
+    expect(word(await answerDay(reviewed.version, reviewed.text))).toBe("ok");
+    const readBack = await read();
+    if (!readBack.ok) throw new Error(readBack.reason);
+    expect(
+      readBack.value.items.flatMap((item) =>
+        item.kind === "upsert"
+          ? [[item.event.recurrenceId, item.event.start, item.event.attendees[0]?.partstat]]
+          : [],
+      ),
+    ).toEqual([
+      [null, instant(Date.UTC(2026, 10, 17, 9)), "TENTATIVE"],
+      [occurrence, instant(Date.UTC(2026, 10, 25, 9)), "DECLINED"],
     ]);
   });
 

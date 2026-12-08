@@ -7,7 +7,12 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { type CalendarEventRecord, type CalendarPort, type ZoneSource } from "@ohmail/app-logic/calendar";
+import {
+  calendarRefusalSentence,
+  type CalendarEventRecord,
+  type CalendarPort,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
 import {
   AnswerSwitch,
   EventCard,
@@ -228,6 +233,13 @@ function useReadEventContent({
   const { letters, links } = useEventLetters(event);
   const rows = useEventCardRows(event, host, t, links);
   if (event.replyUnconfirmed) rows.unshift({ label: "", note: e("replyMayNotHaveReachedOrganizer") });
+  else if (event.answerRefusal && event.answerRefusal !== "answer_changed") {
+    const reason =
+      event.answerRefusal === "version_stale"
+        ? "fault.answerStale"
+        : calendarRefusalSentence(event.answerRefusal);
+    rows.unshift({ label: "", note: e(reason) });
+  }
   const proposal = proposalDetails(actions, event, letters, today, current !== null, t);
   if (proposal.row) rows.push(proposal.row);
   if (call) rows.push({ label: call.label, call });
