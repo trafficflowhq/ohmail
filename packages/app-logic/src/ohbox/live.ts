@@ -236,6 +236,7 @@ export function useOhboxLive(
   const acknowledgements = useScreenerAcknowledgements();
   const model = useOhboxList({
     demo,
+    pickScope: demo ? null : scope,
     replyStore: engine.store,
     trashConfirmation: {
       acknowledged: acknowledgements.has("moveToTrash"),

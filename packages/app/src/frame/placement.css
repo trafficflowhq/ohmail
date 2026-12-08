@@ -296,6 +296,11 @@
   bottom: calc(var(--s4) + var(--h-xl) + var(--s3));
 }
 
+/* Keep the end of Ohbox above an actionable report as well as above the dock. */
+.fr-frame[data-rail="dock"]:not([data-letter]):has(> .fr-report [data-report-action]) .ob-scroll[data-phone] {
+  --oh-sheet-foot-offset: var(--fr-report-height, 0px);
+}
+
 .fr-frame:has(> .fr-columns[data-ribbon="push"]) .fr-report {
   right: calc(var(--edge) + var(--s3));
   width: auto;

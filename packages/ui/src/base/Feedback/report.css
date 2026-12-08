@@ -21,9 +21,15 @@
   }
   .oh-report-said {
     min-width: 0;
+  }
+  .oh-report:has(> .oh-button) .oh-report-said {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .oh-report:not(:has(> .oh-button)) .oh-report-said {
+    padding-block: var(--s2);
+    overflow-wrap: anywhere;
   }
   .oh-report .oh-dot {
     --dot-size: 0.4em;

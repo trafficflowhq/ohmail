@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { STORED_KEYS } from "../packages/client-engine/src/stored-keys.js";
 import { composeWindowFilesChannel } from "../packages/app-logic/src/writing/compose-window-files.js";
 import { newEventDraftKey } from "../packages/app/src/calendar/new-event-draft.js";
+import { ohboxPicksKey } from "../packages/app-logic/src/ohbox/picks.js";
 import { routingIntentsKey } from "@ohmail/client-engine";
 import { unsubscribeSeenKey } from "@ohmail/app-logic/screener";
 import { composeDraftKey, composeRowKey, composeSessionKey } from "@ohmail/app-logic/writing/compose";
@@ -71,6 +72,7 @@ const BUILDERS: Record<string, (scope: Scope) => string> = {
 
 /** The families that exist only for an identified account. */
 const KEPT_FOR_SOMEBODY: Record<string, (scope: string) => string> = {
+  ohboxPicks: ohboxPicksKey,
   organizingNoticePutOff: organizingNoticeKey,
   newsScreeningPutOff: (s) => pileNoteNotNowKey("news", s),
   receiptsScreeningPutOff: (s) => pileNoteNotNowKey("receipts", s),

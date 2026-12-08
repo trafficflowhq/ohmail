@@ -50,7 +50,7 @@ import type { NoticeStore } from "./notice-store.js";
 import { NoticeHost } from "./NoticeHost.js";
 import { NoticeMore } from "./NoticeMore.js";
 import { DockRail, SideRail, type RailHostProps } from "./RailHost.js";
-import { ReportHost } from "./ReportHost.js";
+import { measureReport, ReportHost } from "./ReportHost.js";
 import type { useReportSlot } from "./report-slot.js";
 import { useProductArrival } from "./product-arrival.js";
 import { Stage } from "./Stage.js";
@@ -308,7 +308,9 @@ export function FrameParts({
           }}
         />
         {plan.rail === "dock" && !letterUp ? navigation("dock", null) : null}
-        {staged ? null : renderReport(slot, "fr-report")}
+        {staged
+          ? null
+          : renderReport(slot, "fr-report", false, plan.device === "phone" ? measureReport : undefined)}
       </div>
       <RailDrawer
         frame={frame}
@@ -335,9 +337,14 @@ function SeedReviewNotice({ store }: { store: NoticeStore }) {
   );
 }
 
-function renderReport(slot: FramePartsProps["slot"], className: string, hideKeyedUndo = false) {
+function renderReport(
+  slot: FramePartsProps["slot"],
+  className: string,
+  hideKeyedUndo = false,
+  ref?: typeof measureReport,
+) {
   return (
-    <div className={className} data-popover-avoid={className === "fr-report" ? "" : undefined}>
+    <div ref={ref} className={className} data-popover-avoid={className === "fr-report" ? "" : undefined}>
       <ReportHost slot={slot} hideKeyedUndo={hideKeyedUndo} />
     </div>
   );

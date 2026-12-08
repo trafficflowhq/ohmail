@@ -3,6 +3,20 @@ import { useLayoutEffect } from "react";
 import { Report } from "@ohmail/ui/base";
 import type { ReportSlotApi, SlotReport } from "./report-slot.js";
 
+/** Give the compact frame the report stack's height in CSS pixels. */
+export function measureReport(node: HTMLDivElement | null) {
+  const frame = node?.parentElement;
+  if (!node || !frame) return;
+  const measure = () => frame.style.setProperty("--fr-report-height", `${node.offsetHeight}px`);
+  measure();
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  observer?.observe(node);
+  return () => {
+    observer?.disconnect();
+    frame.style.removeProperty("--fr-report-height");
+  };
+}
+
 export function ReportHost({
   slot,
   hideKeyedUndo = false,
