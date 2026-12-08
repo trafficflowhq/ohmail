@@ -31,6 +31,8 @@ export interface FirstRunInput {
   readonly how: "run" | "again" | "add";
   readonly word: string | null;
   readonly list: boolean;
+  readonly scope: string | null;
+  readonly returnToChooser?: () => void;
   /** A dialog for the second factor stands here. */
   readonly factor: boolean;
   /** Leave the stage; the route goes back to the app. */
@@ -191,6 +193,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     rerun,
     add,
     vanished: found.state === "vanished",
+    fromChooser: input.returnToChooser !== undefined,
     choose: found.state === "choose" && (rows ?? NO_ROWS).length > 1,
   });
   const { bulk, ids: mailboxIds } = useInitialSetupMailboxes(input, mailboxId, cursor.claimAnswered);
@@ -209,6 +212,8 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     facts,
     read,
     step: wait.awaiting ? null : cursor.step,
+    scope: input.scope,
+    how,
     mailboxId,
     bulk,
     mailboxIds,
@@ -222,13 +227,8 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
     unreachable: read.mailbox?.unreachable === true,
     importOver: stage.importReallyOver,
   });
-  const decide = useDecide({
-    verbs,
-    step: cursor.step,
-    mailboxId,
-    sender: about.sender,
-    takeover: agree.takeover,
-  });
+  const { sender } = about;
+  const decide = useDecide({ verbs, step: cursor.step, mailboxId, sender, takeover: agree.takeover });
   const sendRef = useRef<StageActions["send"] | null>(null);
   const gated = useGated<GatedAct>((run) => sendRef.current!(run));
   const acts = useStageActions({

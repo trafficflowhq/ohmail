@@ -239,6 +239,7 @@
     "rail_read": "First read",
     "rail_decisions": "First decisions",
     "progressStage": "Step {stage} of 5, {name}",
+    "progressPlan": "Step {stage} of 5, {name}, includes choosing your plan.",
     "progressAccount": "Step {stage} of 5, {name}, {part} of 5",
     "progressMailbox": "Step {stage} of 5, {name}, {part} of 3",
     "expiredNote": "The setup session lasts five minutes and this one has expired.",

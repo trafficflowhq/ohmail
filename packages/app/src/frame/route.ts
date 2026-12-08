@@ -181,6 +181,7 @@ function placeOf(path: string, query: string): Route {
     const list = listOf(query);
     if (mailbox !== null) words.mailbox = mailbox;
     if (list) words.list = "1";
+    if (new URLSearchParams(query).get("chooser") === "1") words.chooser = "1";
     return route("ohbox", { stage: { id: "firstRun", words } });
   }
   if (path === "search") {
@@ -207,9 +208,10 @@ export function routeOf(fragment: string): Route {
   return { ...found, ...selection };
 }
 
-const named = (mailbox: string | undefined, list = false) => {
+const named = (mailbox: string | undefined, list = false, chooser = false) => {
   const query = mailbox === undefined ? new URLSearchParams() : new URLSearchParams({ mailbox });
   if (list) query.set("list", "1");
+  if (chooser) query.set("chooser", "1");
   const text = query.toString();
   return text === "" ? "" : `?${text}`;
 };
@@ -219,7 +221,7 @@ export function fragmentOf(to: Route): string {
   if (isCalendarPlace(to.place)) return calendarFragmentOf(to.place, to);
   if (to.stage?.id === "firstRun") {
     const how = to.stage.words.how;
-    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox, to.stage.words.list === "1")}`;
+    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox, to.stage.words.list === "1", to.stage.words.chooser === "1")}`;
   }
   const tail =
     hasLetterId(to.open) && LISTS_LETTERS.has(to.place) ? `/${to.wholeThread ? "t" : "m"}/${to.open}` : "";

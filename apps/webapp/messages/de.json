@@ -255,6 +255,7 @@
     "rail_read": "Zum ersten Mal lesen",
     "rail_decisions": "Erste Entscheidungen",
     "progressStage": "Schritt {stage} von 5, {name}",
+    "progressPlan": "In Schritt {stage} von 5, {name}, wählst du deinen Tarif.",
     "progressAccount": "Schritt {stage} von 5, {name}, {part} von 5",
     "progressMailbox": "Schritt {stage} von 5, {name}, {part} von 3",
     "expiredNote": "Die Einrichtungssitzung dauert fünf Minuten. Diese ist abgelaufen.",

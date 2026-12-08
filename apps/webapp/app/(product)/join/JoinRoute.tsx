@@ -8,14 +8,16 @@
  * connect wire; the wizard stays what says whose browser this is and what a refused connect means for the setup. The
  * authenticator's picture is the shell's QR code.
  */
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { signupPosture } from "@ohmail/app/doors";
 import { JoinPage, type JoinDoor, type JoinField, type JoinState, type JoinStation } from "@ohmail/app/doors/join";
 import { ConnectForm, type ConnectAsk, type ConnectGuard } from "@ohmail/app/mailboxes/connect";
-import { ApiError, apiConfigured, codeOf } from "../../api-client";
+import { api, ApiError, apiConfigured, codeOf, type ConsentStateWire } from "../../api-client";
+import { EXPECTED_ACCOUNT_HEADER } from "../../signed-out-signal";
 import { SELF_HOST_BUILD } from "../../hello";
 import { PLAN_NAMES } from "../../plan-hint";
+import { deriveOnboardingStep, type OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { QrCode } from "../../shell/QrCode";
 import { WebDoor } from "../door-device";
@@ -33,7 +35,7 @@ const PRESS = { preventDefault() {} } as React.FormEvent;
 
 type AccountOffer = Extract<JoinState, { at: "account" }>["offer"];
 
-function stateOf(c: JoinCeremony, offer: AccountOffer): JoinState {
+function stateOf(c: JoinCeremony, offer: AccountOffer, resumeAt: OnboardingStep | null | undefined): JoinState {
   if (!apiConfigured()) return { at: "unavailable" };
   if (c.fatal) return c.fatalAction === "waitlist" ? { at: "full", said: c.fatal } : { at: "expired", said: c.fatal };
   if (c.unreachable) return { at: "unreachable" };
@@ -62,10 +64,12 @@ function stateOf(c: JoinCeremony, offer: AccountOffer): JoinState {
         link: c.manageUrl ? "ready" : c.planLinkFailed ? "none" : "asking",
       };
     case "done":
+      if (c.connected?.organizeConsentedAt && resumeAt === undefined) return { at: "resolving" };
       return {
         at: "done",
         mailbox: c.connected === null ? null : displayAddress(c.connected.address),
         decisionAhead: c.connected !== null && !c.connected.organizeConsentedAt,
+        resumeAt,
       };
   }
 }
@@ -155,6 +159,43 @@ function useMailboxAsk(c: JoinCeremony): { ask: ConnectAsk; door: ReturnType<typ
   return { ask, door };
 }
 
+/** Read the account's setup answers before announcing completion for an already organized mailbox. */
+function useSetupHandoff(c: JoinCeremony): OnboardingStep | null | undefined {
+  const owner = c.wizardOwner.current;
+  const mailbox = c.step === "done" && c.connected?.organizeConsentedAt ? c.connected : null;
+  const [read, setRead] = useState<{
+    owner: string;
+    mailbox: NonNullable<typeof mailbox>;
+    step: OnboardingStep | null;
+  }>();
+  useEffect(() => {
+    if (owner === null || mailbox === null) return;
+    const read = new AbortController();
+    // Join has its own account binding. Send it to the API before either account read.
+    const opts = { headers: { [EXPECTED_ACCOUNT_HEADER]: owner }, noRefresh: true, signal: read.signal } as const;
+    void Promise.all([
+      api<ConsentStateWire>("/consent", opts).catch(() => null),
+      api<{ aiEnabled: boolean; aiAnswered?: boolean }>("/account/ai", opts).catch(() => null),
+    ])
+      .then(([account, ai]) => {
+        if (read.signal.aborted) return;
+        setRead({
+          owner,
+          mailbox,
+          step: deriveOnboardingStep({
+            door: SELF_HOST_BUILD ? "selfhost" : "cloud",
+            mailbox,
+            account: { onboardingCompletedAt: account?.onboardingCompletedAt },
+            ai: ai?.aiAnswered ? (ai.aiEnabled ? "on" : "off") : "unset",
+            queuedSenders: 0,
+          }),
+        });
+      });
+    return () => read.abort();
+  }, [owner, mailbox]);
+  return read?.owner === owner && read.mailbox === mailbox ? read.step : undefined;
+}
+
 export function JoinRoute(props: JoinProps) {
   const t = useTranslations("join");
   const c = useJoinDoor(props);
@@ -176,8 +217,12 @@ export function JoinRoute(props: JoinProps) {
     code: c.setCode, email: c.setEmail, name: c.setDisplayName, password: c.setPassword, otp: c.setTotpCode,
   };
   const rail = c.needsInvite ? RAIL_BASE : c.step === "verify" ? RAIL_OPEN_LATE_VERIFY : RAIL_OPEN;
+  const state = stateOf(c, offer, useSetupHandoff(c));
+  // The wizard binds an account only after the session read or enrollment grant succeeds.
+  const signedIn = c.wizardOwner.current !== null ||
+    ((state.at === "resolving" || state.at === "unreachable") && props.signedIn === true);
   const door: JoinDoor = {
-    state: stateOf(c, offer),
+    state,
     stations: rail as readonly JoinStation[],
     note: signupPosture(SELF_HOST_BUILD, props.publicSignup ?? false),
     invited: c.needsInvite,
@@ -193,6 +238,7 @@ export function JoinRoute(props: JoinProps) {
     takeSuggestion: () => { if (c.suggestedAddress !== null) c.setEmail(c.suggestedAddress); },
     changeAddress: () => { c.setError(null); c.setStep("account"); },
     signIn: { href: "/login" },
+    signedIn,
     resend: c.resendVerification,
     recheck: () => { void c.bootstrap(); },
     addPasskey: c.enrollPasskey,

@@ -10,7 +10,7 @@ import {
   withTick,
   type Consents,
 } from "../../../src/mailboxes/connect/consents.js";
-import { NO_DETAILS } from "../../../src/mailboxes/connect/refusal.js";
+import { NO_DETAILS, refusalOf } from "../../../src/mailboxes/connect/refusal.js";
 import type { Refusal, RefusedTls } from "../../../src/mailboxes/connect/types.js";
 
 const SHA = `${"7A:".repeat(31)}7A`;
@@ -243,5 +243,27 @@ describe("what a passed test offers", () => {
         { imap: A, smtp: null },
       ),
     ).toEqual([]);
+  });
+});
+
+it("opens both plaintext choices together and requires a separate tick for each server", () => {
+  const details = {
+    reason: "tls",
+    transport: "imap",
+    tls: { kind: "tls_unavailable", plaintext: "offered" },
+    plaintextOffers: ["imap", "smtp"],
+  };
+  const refusal = refusalOf({ status: 422, code: "mailbox_probe_failed", details });
+  const now = { imap: A, smtp: B };
+  const offered = after(NO_CONSENTS, refusal, now);
+  expect(linesOf(offered, now)).toEqual([
+    { kind: "plain", legs: "imap", on: false },
+    { kind: "plain", legs: "smtp", on: false },
+  ]);
+  const incoming = withTick(offered, "plain", "imap", true, now);
+  expect(claimsOf(incoming, now)).toEqual({ imap: { allowInsecure: true }, smtp: {} });
+  expect(claimsOf(withTick(incoming, "plain", "smtp", true, now), now)).toEqual({
+    imap: { allowInsecure: true },
+    smtp: { allowInsecure: true },
   });
 });

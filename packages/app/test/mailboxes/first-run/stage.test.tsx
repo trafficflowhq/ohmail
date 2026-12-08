@@ -148,6 +148,7 @@ function stage(o: {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
 afterEach(cleanup);
@@ -923,14 +924,14 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
     expect(screen.queryByRole("list", { name: O.rail_mailbox })).toBeNull();
   });
 
-  it("shows and says the screen count within the mailbox phase of first setup", async () => {
+  it("shows the whole setup counter and says the screen count within the mailbox phase", async () => {
     stage({ verbs: verbs(), ground: ground({ rows: [] }), connect: fakeDoor().door });
     await settle();
     press(words(O.welcomeStart));
     await settle();
-    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.getByText("2/5")).toBeTruthy();
     expect(
-      screen.getByRole("img", { name: new RegExp(`^Step 1 of 4, ${O.rail_mailbox}, 1 of 3$`) }),
+      screen.getByRole("img", { name: new RegExp(`^Step 2 of 5, ${O.rail_mailbox}, 1 of 3$`) }),
     ).toBeTruthy();
   });
 
@@ -938,7 +939,10 @@ describe("how far the run is: the kit's dots, said as one sentence", () => {
     const v = verbs();
     const s = stage({
       verbs: v,
-      ground: ground({ rows: [] }),
+      ground: ground({
+        rows: [],
+        account: { onboardingCompletedAt: new Date(Date.UTC(2026, 10, 1)).toISOString() },
+      }),
       at: "#/first-run/add",
       connect: fakeDoor().door,
     });
@@ -1045,5 +1049,71 @@ describe("a first run over several connected mailboxes", () => {
     press(words(O.agree));
     await settle();
     expect(s.address.read()).toBe("#/first-run?mailbox=mbx-2");
+  });
+});
+
+describe("resuming mailbox setup", () => {
+  function pickShortWindow() {
+    fireEvent.click(screen.getByRole("button", { name: O.windowYear }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: words(O.win90) }));
+  }
+
+  it("keeps the unconfirmed organizing window through a reload, and clears it on Close setup", async () => {
+    const write = verbs();
+    const options = { ground: ground(), verbs: write };
+    const before = stage(options);
+    pickShortWindow();
+    const preview = heading();
+    expect(preview).toContain(O.win90);
+    const at = before.address.read();
+    cleanup();
+
+    stage({ ...options, at });
+    expect(write.organize).not.toHaveBeenCalled();
+    expect(heading()).toBe(preview);
+    press(words(O.cancel));
+    const dialog = screen.getByRole("dialog", { name: O.cancel });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: words(O.cancelConfirm) }));
+    });
+    cleanup();
+
+    stage({ ...options, at });
+    expect(heading()).toContain(O.windowYear);
+    expect(write.organize).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the mailbox chooser from a targeted rerun", () => {
+    const first = { ...MAILBOX, id: id("first"), address: "first@example.invalid" };
+    const second = { ...MAILBOX, id: id("second"), address: "second@example.invalid" };
+    const write = verbs();
+    const { address } = stage({
+      at: "#/first-run/again",
+      ground: ground({
+        rows: [first, second],
+        account: { onboardingCompletedAt: new Date(Date.UTC(2026, 10, 1)).toISOString() },
+      }),
+      verbs: write,
+    });
+
+    expect(heading()).toBe(O.chooseTitle);
+    fireEvent.click(screen.getByRole("button", { name: first.address }));
+    pickShortWindow();
+    fireEvent.click(screen.getByRole("button", { name: O.back }));
+    expect(heading()).toBe(O.chooseTitle);
+    fireEvent.click(screen.getByRole("button", { name: second.address }));
+    expect(address.read()).toContain("mailbox=second");
+    expect(heading()).toContain(O.windowYear);
+    fireEvent.click(screen.getByRole("button", { name: O.back }));
+    fireEvent.click(screen.getByRole("button", { name: first.address }));
+    expect(heading()).toContain(O.windowYear);
+    expect(write.organize).not.toHaveBeenCalled();
+  });
+
+  it("shows Organize as step three of the whole setup after the join handoff", () => {
+    stage({ ground: ground(), verbs: verbs(), door: "selfhost" });
+    const progress = screen.getByRole("img", { name: /^Step .*Organize/ });
+    expect(progress.getAttribute("aria-label")).toMatch(/^Step 3 of 5, Organize/);
+    expect(progress.previousElementSibling?.textContent).toBe("3/5");
   });
 });

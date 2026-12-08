@@ -2,17 +2,18 @@
  * AGREE, AND THE CLAIM QUESTION BEFORE IT. The consent, the window and the scope ride ONE call
  * (`POST /mailboxes/:id/organize`), so the window step builds that one press; the claim question ("Organize here
  * instead" or "Just read it here") decides only whether it asks for a takeover. The window is pre-filled from what the
- * account stored and 365 days on a first run; what agreeing will screen is read before the press for the window being
+ * account stored and 365 days on a first run, unless the current tab has a pending choice; what agreeing will screen is read before the press for the window being
  * chosen, and read again while the first import still reads mail.
  */
 import { useEffect, useMemo, useState } from "react";
 import type { FirstRunDecisionCount } from "../../doors/first-run-host.js";
 import type { OnboardingFacts, OnboardingStep } from "../../doors/onboarding.js";
 import { holderStopped, takeoverState, type TakeoverState } from "../../reading/reader-holder.js";
+import { durableSessionGet, durableSessionRemove, durableSessionSet } from "../../storage/durable.js";
 import type { MailboxId } from "../connect/types.js";
 import { decisionCountOf } from "./answers.js";
 import type { FirstRunVerbs, Screening } from "./ground.js";
-import { initialWindow, raiseStamp, type WindowChoice } from "./rules.js";
+import { initialWindow, raiseStamp, WINDOWS, type WindowChoice } from "./rules.js";
 import type { GatedAct } from "./use-gated.js";
 
 /** How often the window's count is read again while the first import reads mail: at least this, and ten reads' time. */
@@ -25,6 +26,8 @@ export interface AgreeInput {
   readonly read: OnboardingFacts;
   readonly step: OnboardingStep | null;
   readonly mailboxId: MailboxId | null;
+  readonly scope: string | null;
+  readonly how: "run" | "again" | "add";
   /** Initial setup can authorize every connected mailbox from one screen. */
   readonly bulk: boolean;
   readonly mailboxIds: readonly MailboxId[];
@@ -36,6 +39,7 @@ export interface AgreeInput {
 export interface Agree {
   readonly win: WindowChoice;
   setWin(next: WindowChoice): void;
+  clearWindow(reset?: boolean): void;
   /** The claim question's answer: the person's press, else "here" over a stopped holder or a consented mailbox. */
   readonly choice: "here" | "read" | null;
   choose(next: "here" | "read"): void;
@@ -113,9 +117,29 @@ function useDecisionCounts(
   return { values, ready: !verbs.countDecision || (read !== null && read.key === key) };
 }
 
+const WINDOW_DRAFT_KEY = "ohmail.setup.windowDraft";
+
+function readDraft(scope: string | null): string | null {
+  if (scope === null) return null;
+  const saved = durableSessionGet(WINDOW_DRAFT_KEY);
+  if (saved === null) return null;
+  try {
+    const value: unknown = JSON.parse(saved);
+    const identity: unknown = Array.isArray(value) ? value[0] : null;
+    return Array.isArray(identity) && identity[0] === scope ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useAgree(input: AgreeInput): Agree {
   const { facts, read, mailboxId, claimAnswered, rerun, bulk, mailboxIds } = input;
-  const [win, setWin] = useState<WindowChoice>(() => initialWindow(input.screening));
+  const identity = [input.scope, input.how, mailboxId, facts.account.onboardingCompletedAt];
+  const draftValue = (choice: WindowChoice): string => JSON.stringify([identity, choice]);
+  const [win, setWin] = useState<WindowChoice>(() => {
+    const saved = readDraft(input.scope);
+    return WINDOWS.find((choice) => saved === draftValue(choice)) ?? initialWindow(input.screening);
+  });
   const [picked, setPicked] = useState<"here" | "read" | null>(null);
   const [claimed, setClaimed] = useState(false);
   const [ask, setAsk] = useState<{ mailboxId: MailboxId; floor: string | null } | null>(null);
@@ -145,7 +169,19 @@ export function useAgree(input: AgreeInput): Agree {
 
   return {
     win,
-    setWin,
+    setWin: (next) => {
+      setWin(next);
+      if (input.scope !== null && mailboxId !== null) {
+        durableSessionSet(WINDOW_DRAFT_KEY, draftValue(next), "ui.flag");
+      }
+    },
+    clearWindow: (reset) => {
+      const saved = readDraft(input.scope);
+      if (saved !== null && (mailboxId === null || WINDOWS.some((choice) => saved === draftValue(choice)))) {
+        durableSessionRemove(WINDOW_DRAFT_KEY, "ui.flag");
+      }
+      if (reset) setWin(initialWindow(input.screening));
+    },
     choice,
     choose: setPicked,
     stopped,

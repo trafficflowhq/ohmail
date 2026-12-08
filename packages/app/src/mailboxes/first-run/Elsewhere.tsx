@@ -90,7 +90,7 @@ export function Elsewhere({ run, say, service }: StepProps): ReactNode {
         <Sentence size="xl" level={1} end="hot">
           {title}
         </Sentence>
-        <SettingLine label={label} value={line} />
+        <SettingLine label={label} value={line} wrapValue />
       </Page>
     </StepForm>
   );

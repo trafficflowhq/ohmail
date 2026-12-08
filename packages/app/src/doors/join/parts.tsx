@@ -3,11 +3,13 @@ import type { ReactNode } from "react";
 import { StepDots } from "@ohmail/ui/base";
 import type { Text } from "../../text/index.js";
 import type { JoinDoor, JoinState } from "./door.js";
+import { SETUP_STAGES, setupStageIndex } from "../setup-progress.js";
 import { WayButton } from "../stage/way.js";
 
-export function JoinSignIn({ door, join }: { door: JoinDoor; join: Text }): ReactNode {
+export function JoinSignIn({ door, join, size }: { door: JoinDoor; join: Text; size?: "l" }): ReactNode {
+  if (door.signedIn) return null;
   return (
-    <WayButton way={door.signIn} kind="quiet">
+    <WayButton way={door.signIn} kind="quiet" size={size}>
       {join("signIn")}
     </WayButton>
   );
@@ -38,8 +40,7 @@ export function JoinBack({
 export { refusalOf, SignOutAgain, type Refusal } from "../stage/pending.js";
 
 /** The account screens share one stage dot. Connecting a mailbox moves to the next stage. */
-const ACCOUNT_PART = { invite: 1, account: 1, sent: 2, verify: 2, factor: 3, codes: 4, plan: 5 } as const;
-const STAGES = ["rail_account", "rail_mailbox", "rail_organize", "rail_read", "rail_decisions"] as const;
+const ACCOUNT_PART = { invite: 1, account: 1, sent: 2, verify: 2, factor: 3, codes: 4 } as const;
 
 export function Progress({
   door,
@@ -50,20 +51,31 @@ export function Progress({
   join: Text;
   mailboxPart?: number;
 }): ReactNode {
-  const at = door.state.at;
+  const { state } = door;
+  const at = state.at;
+  const total = SETUP_STAGES.length;
   const stage =
-    door.state.at === "done" ? (door.state.decisionAhead ? 2 : STAGES.length) : at === "mailbox" ? 1 : 0;
+    state.at === "done"
+      ? state.resumeAt
+        ? setupStageIndex(state.resumeAt)
+        : state.decisionAhead
+          ? setupStageIndex("consent")
+          : total
+      : at === "mailbox"
+        ? setupStageIndex("mailbox")
+        : 0;
   const part = stage === 0 && at in ACCOUNT_PART ? ACCOUNT_PART[at as keyof typeof ACCOUNT_PART] : null;
-  if (stage === STAGES.length)
-    return <StepDots label={join("progressComplete")} steps={STAGES.length} at={stage} />;
-  const name = join(STAGES[stage]!);
+  const counter = `${Math.min(stage + 1, total)}/${total}`;
+  if (stage === total)
+    return <StepDots label={join("progressComplete")} steps={total} at={stage} sub={counter} />;
+  const name = join(`rail_${SETUP_STAGES[stage]!}`);
   if (mailboxPart !== undefined) {
     return (
       <StepDots
         label={join("progressMailbox", { stage: stage + 1, name, part: mailboxPart })}
-        steps={STAGES.length}
+        steps={total}
         at={stage}
-        sub={`${mailboxPart}/3`}
+        sub={counter}
       />
     );
   }
@@ -71,9 +83,8 @@ export function Progress({
     part === null
       ? join("progressStage", { stage: stage + 1, name })
       : join("progressAccount", { stage: stage + 1, name, part });
-  return (
-    <StepDots label={said} steps={STAGES.length} at={stage} sub={part === null ? undefined : `${part}/5`} />
-  );
+  const label = at === "plan" ? join("progressPlan", { stage: stage + 1, name }) : said;
+  return <StepDots label={label} steps={total} at={stage} sub={counter} />;
 }
 
 /** What each step hands its part. */

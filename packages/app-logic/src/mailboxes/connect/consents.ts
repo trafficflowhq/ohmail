@@ -4,7 +4,7 @@
  * offers to trust. Under them, the one form's consents as records, read through those rules.
  */
 import { sendingPlaintextOffered } from "../../doors/onboarding.js";
-import { FINGERPRINT, certificateOfferOf as certificateOffered, plaintextOfferOf } from "./refusal.js";
+import { FINGERPRINT, certificateOfferOf as certificateOffered, plaintextOffersOf } from "./refusal.js";
 import type { ConnectProbed, Leg, Refusal } from "./types.js";
 
 export type Protocols = { imap: boolean; smtp: boolean };
@@ -89,9 +89,10 @@ export type HostsNow = Readonly<Record<Leg, string>>;
 /** What a refusal of this press offers, and only for a leg the press dialled. */
 export function offersOfRefusal(refusal: Refusal, sent: Dialled): ConsentOffer[] {
   const offers: ConsentOffer[] = [];
-  const plain = plaintextOfferOf(refusal);
-  const plainHost = plain === null ? null : sent[plain];
-  if (plain !== null && plainHost !== null) offers.push({ kind: "plain", leg: plain, host: plainHost });
+  for (const leg of plaintextOffersOf(refusal)) {
+    const host = sent[leg];
+    if (host !== null) offers.push({ kind: "plain", leg, host });
+  }
   const own = certificateOffered(refusal);
   const ownHost = own === null ? null : sent[own.transport];
   if (own !== null && ownHost !== null)
@@ -120,8 +121,7 @@ export function withOffers(consents: Consents, offers: readonly ConsentOffer[]):
 }
 
 /**
- * What stands after a REFUSED press: its own offers, beside older ones of another kind or leg (two servers that both
- * lack encryption are consented to one after the other). A refusal that offers nothing leaves no offer and no tick:
+ * What stands after a REFUSED press: its own offers, beside older ones of another kind or leg. A refusal that offers nothing leaves no offer and no tick:
  * no line stays ticked beside a sentence that says otherwise, and the server's next refusal offers it again.
  */
 export function afterRefusal(consents: Consents, offers: readonly ConsentOffer[]): Consents {

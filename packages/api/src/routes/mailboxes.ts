@@ -522,7 +522,7 @@ export const mailboxRoutes: Route[] = [
     pattern: "/mailboxes/probe",
     relay: true,
     cost: "connection",
-    options: { stepUp: true },
+    options: { stepUp: true, mailboxSetupStepUp: true },
     handler: async (req, deps) => {
       const body = await readBody<Record<string, unknown>>(req);
       try {
@@ -563,7 +563,7 @@ export const mailboxRoutes: Route[] = [
     // closes.
     cost: "work",
     replay: "guarded",
-    options: { stepUp: true },
+    options: { stepUp: true, mailboxSetupStepUp: true },
     handler: async (req, deps) => {
       const body = await readBody<CreateMailboxBody>(req);
       try {

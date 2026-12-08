@@ -792,7 +792,7 @@ export const GOOGLE_AUTH_REFUSAL: Record<GoogleAuthHint, string> = {
 
 const probeRefused = (
   code: MailboxErrorCode, tls?: ProbeTlsDetail, transport: ProbeTransport = "imap", localServer = false,
-  authHint?: GoogleAuthHint,
+  authHint?: GoogleAuthHint, offersSmtpPlaintext = false,
 ): ServiceError => {
   const r = PROBE_REFUSAL[code];
   const google = code === "auth" && transport === "imap" && !localServer && authHint !== undefined
@@ -811,6 +811,7 @@ const probeRefused = (
     {
       reason: code, transport, ...(tls ? { tls } : {}), ...(localServer ? { localServer: true } : {}),
       ...(google !== undefined ? { authHint } : {}),
+      ...(offersSmtpPlaintext ? { plaintextOffers: ["imap", "smtp"] } : {}),
     },
     r.retryable,
   );
@@ -1508,7 +1509,7 @@ export class MailboxService {
     });
 
     if (verdict.verdict === "refuse") {
-      throw probeRefused(verdict.code, verdict.tls, "imap", verdict.localServer === true, verdict.authHint);
+      throw await this.incomingRefusal(ctx, address, user, input, verdict, opts.smtpProbe);
     }
     // `store_unverified` is reported as a FAILURE here — the one place this method parts company
     // with `create`. There, the verdict means "the server was reached and declined to serve right
@@ -1534,6 +1535,27 @@ export class MailboxService {
       // "sending is fine", and a client that renders the difference needs to see it.
       ...(opts.smtpProbe ? { sending: await this.probeSending(ctx, address, user, input, opts.smtpProbe) } : {}),
     };
+  }
+
+  private async incomingRefusal(
+    ctx: ServiceContext,
+    address: string,
+    user: string,
+    input: Parameters<MailboxService["probeSending"]>[3],
+    verdict: Extract<MailboxProbeVerdict, { verdict: "refuse" }>,
+    smtpProbe?: SmtpProbe,
+  ): Promise<ServiceError> {
+    // Ask the bounded submission probe about TLS without granting plaintext consent for discovery.
+    const sending = verdict.tls?.kind === "tls_unavailable" && verdict.tls.plaintext === "offered"
+      && smtpProbe && input.smtp?.host
+      ? await this.probeSending(ctx, address, user, {
+        ...input,
+        smtp: { ...input.smtp, allowInsecure: undefined },
+      }, smtpProbe).catch(() => null)
+      : null;
+    const offered = sending?.state === "refused" && sending.tls?.kind === "tls_unavailable"
+      && sending.tls.plaintext === "offered";
+    return probeRefused(verdict.code, verdict.tls, "imap", verdict.localServer === true, verdict.authHint, offered);
   }
 
   private async probeSending(
@@ -1663,7 +1685,10 @@ export class MailboxService {
         },
       });
       if (verdict.verdict === "refuse") {
-        throw probeRefused(verdict.code, verdict.tls, "imap", verdict.localServer === true, verdict.authHint);
+        throw await this.incomingRefusal(
+          ctx, address, body.imap.user ?? "", { imap: body.imap, smtp: body.smtp },
+          verdict, opts.smtpProbe,
+        );
       }
       // WHAT IS STORED IS WHAT WAS PROVED. The ladder may have succeeded on a different
       // port/TLS mode than the body carried (or the body carried none), and storing the

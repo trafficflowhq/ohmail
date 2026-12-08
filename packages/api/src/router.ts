@@ -193,6 +193,8 @@ export interface RouteOptions {
   public?: boolean;
   /** Requires a recent 2FA (`withStepUp`); else 403 step_up_required. */
   stepUp?: boolean;
+  /** Testing and adding a mailbox can share one recent factor verification. */
+  mailboxSetupStepUp?: true;
   /** An otherwise locked route may admit an explicitly limited request under a lapsed plan. */
   allowLapsedAccess?: (request: Request) => Promise<boolean>;
   /**

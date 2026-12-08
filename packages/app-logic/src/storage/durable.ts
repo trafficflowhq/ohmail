@@ -17,6 +17,7 @@ export {
   durabilityLost,
   durableProbe,
   durableRemove,
+  durableSessionGet,
   durableSessionRemove,
   durableSessionSet,
   durableSet,

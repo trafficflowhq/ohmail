@@ -35,7 +35,7 @@ export interface DecisionRun {
  * on the consent statement. It waits for the live consent read: the boot cache carries no stamp.
  */
 export function useDecisionReopensOncePerLaunch(
-  routeFirstRun: boolean,
+  blocked: boolean,
   input: DecisionReopenInput,
   go: (run: DecisionRun) => void,
 ): void {
@@ -45,7 +45,7 @@ export function useDecisionReopensOncePerLaunch(
   const open = useStableCallback(go);
   useEffect(() => {
     if (scope === null || decisionAsked(scope)) return;
-    if (routeFirstRun) return;
+    if (blocked) return;
     if (!stage || facts === null || !known) return;
     const left = completedAt === null ? Number.NaN : Date.parse(completedAt);
     const ask = notOrganizingYetOf(facts)?.mailboxes.find((m) => {
@@ -55,5 +55,5 @@ export function useDecisionReopensOncePerLaunch(
     if (ask === undefined) return;
     markDecisionAsked(scope);
     open({ rerun: completedAt !== null, mailboxId: ask.id });
-  }, [completedAt, facts, known, routeFirstRun, stage, scope, open]);
+  }, [blocked, completedAt, facts, known, stage, scope, open]);
 }

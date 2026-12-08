@@ -112,6 +112,15 @@ export function durableRemove(key: string, store: string): DurableWrite {
   }
 }
 
+/** Read a per-tab value when browser storage is available. */
+export function durableSessionGet(key: string): string | null {
+  try {
+    return globalThis.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * THE SAME DOOR FOR THE PER-TAB JAR.
  *
