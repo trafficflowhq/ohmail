@@ -264,7 +264,7 @@
     "progressComplete": "Setup complete"
   },
   "joinInvite": {
-    "reading": "Opening your invite",
+    "reading": "Your invitation is being opened.",
     "progress": "Step 1 of 5, Account, 1 of 3",
     "invited": "You're invited to this ohmail server",
     "account": "I’m <name>,</name> at <email>,</email> with a password of <password></password>.",
@@ -566,6 +566,9 @@
     "sent": "If {email} has an ohmail account, a link is on its way.",
     "expires": "It works for 30 minutes.",
     "sendAgain": "Send a new link",
+    "checkingLink": "Your reset link is being checked.",
+    "checkRefused": "The reset link could not be checked. Try again in a moment.",
+    "retryCheck": "Try again",
     "myPassword": "My new password is <blank></blank>.",
     "onceMore": "once more <blank></blank>.",
     "passwordLabel": "New password",

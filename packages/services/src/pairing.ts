@@ -368,7 +368,7 @@ function isVerifier(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9._~-]{43,128}$/.test(v);
 }
 
-/** What a device-pair link's hash reads as, without spending it. `unknown` for every miss. */
+/** What a pairing link's hash reads as, without spending it. `unknown` for every miss. */
 export type PairLinkState = "live" | "spent" | "expired" | "revoked" | "unknown";
 
 /** The shape `hashToken` writes: sha256, base64url, no padding. Anything else is refused. */
@@ -380,7 +380,9 @@ const TOKEN_HASH_SHAPE = /^[A-Za-z0-9_-]{43}$/;
  * only spender. The same conjuncts as the burn's grant and creator, so a row the redeem would
  * refuse whatever its state reads `unknown`. Consumed wins over revoked wins over expired.
  */
-export async function pairingLinkState(ctx: ServiceContext, tokenHash: unknown): Promise<PairLinkState> {
+export async function pairingLinkState(
+  ctx: ServiceContext, tokenHash: unknown, grant: PairingGrant = "device-pair",
+): Promise<PairLinkState> {
   if (typeof tokenHash !== "string" || !TOKEN_HASH_SHAPE.test(tokenHash)) {
     throw new ServiceError("validation_failed", 400, "tokenHash must be the link's sha256, base64url");
   }
@@ -391,8 +393,8 @@ export async function pairingLinkState(ctx: ServiceContext, tokenHash: unknown):
   }).from(pairingTokens)
     .where(and(
       eq(pairingTokens.tokenHash, tokenHash),
-      eq(pairingTokens.grant, "device-pair"),
-      isNotNull(pairingTokens.createdByUserId),
+      eq(pairingTokens.grant, grant),
+      grant === "device-pair" ? isNotNull(pairingTokens.createdByUserId) : undefined,
     ))
     .limit(1);
   if (!row) return "unknown";

@@ -245,6 +245,7 @@ const OWNER_FREE_EXACT = [
   "/auth/2fa/recovery-codes/verify",
   // The invitation's redeem: it spends the token in its body and writes no cookie. Never `/pair`'s family.
   "/pair/redeem",
+  "/pair/state",
 ] as const;
 
 /**
@@ -1845,6 +1846,8 @@ export const auth = {
   requestPasswordReset: (b: { email: string; locale: "de" | "en" }) =>
     api<{ status: "ok" }>("/auth/password/reset", { method: "POST", body: b }),
 
+  checkPasswordReset: (token: string, signal: AbortSignal) =>
+    api<{ status: "ok" }>("/auth/password/reset/complete", { method: "POST", body: { token, checkOnly: true }, signal }),
   completePasswordReset: (b: { token: string; password: string }) =>
     api<{ status: "ok" }>("/auth/password/reset/complete", { method: "POST", body: b }),
 
@@ -2186,6 +2189,16 @@ export const pair = {
    */
   revoke: (id: string, expectedOwner?: string | null) => api<void>(`/pair/${encodeURIComponent(id)}`, { expectedOwner, method: "DELETE" }),
 
+  async checkInvite(token: string, signal: AbortSignal): Promise<boolean> {
+    if (token.length > 512) return false;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHash = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    const { state } = await api<{ state: string }>("/pair/state", {
+      method: "POST", body: { grant: "invite", tokenHash }, signal,
+    });
+    return state === "live";
+  },
   /**
    * `POST /pair/redeem` with the `invite` grant: a pairing token in, an email-bound invite code out — the client's
    * next move is `auth.register` with that code, which is the existing invite path unchanged. Anonymous by design

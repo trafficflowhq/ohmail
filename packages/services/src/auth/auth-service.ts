@@ -435,6 +435,11 @@ const invalidVerification = (): ServiceError => new ServiceError(
   "sign in and we will send you a fresh one.",
 );
 
+const livePasswordReset = (digest: string, now: Date) => and(
+  eq(loginTokens.tokenHash, digest), eq(loginTokens.purpose, PASSWORD_RESET_PURPOSE),
+  isNull(loginTokens.consumedAt), gt(loginTokens.expiresAt, now),
+);
+
 const invalidPasswordReset = (): ServiceError => new ServiceError(
   "invalid_token", 400, "This link has expired or was already used. Ask for a new one.",
 );
@@ -1248,21 +1253,26 @@ export class AuthService extends SessionLifecycle {
       }, this.deps.afterAnswer);
   }
 
-  /** Burn the link and replace the password together. A reset never establishes a session. */
-  async completePasswordReset(ctx: ServiceContext, b: { token?: unknown; password?: unknown }): Promise<void> {
-    const token = typeof b.token === "string" ? b.token.trim() : "";
+  /** Check that a reset can start without changing the link or credentials. */
+  async checkPasswordReset(ctx: ServiceContext, token: unknown): Promise<void> {
+    await this.findPasswordReset(ctx, token);
+  }
+
+  private async findPasswordReset(ctx: ServiceContext, input: unknown) {
+    const token = typeof input === "string" ? input.trim() : "";
     if (token.length === 0 || token.length > BINDING_KEY_MAX) throw invalidPasswordReset();
     const digest = hashToken(token);
-    const live = (now: Date) => and(
-      eq(loginTokens.tokenHash, digest), eq(loginTokens.purpose, PASSWORD_RESET_PURPOSE),
-      isNull(loginTokens.consumedAt), gt(loginTokens.expiresAt, now),
-    );
     const [row] = await bridgeTx(keyedCredentialDb(ctx, digest))
       .select({ userId: loginTokens.userId, accountId: loginTokens.accountId })
-      .from(loginTokens).where(live(ctx.now())).limit(1);
+      .from(loginTokens).where(livePasswordReset(digest, ctx.now())).limit(1);
     if (!row?.accountId || !row.userId) throw invalidPasswordReset();
-    const { accountId, userId } = row;
-    refuseCrossAccountCredential(ctx, accountId);
+    refuseCrossAccountCredential(ctx, row.accountId);
+    return { digest, accountId: row.accountId, userId: row.userId };
+  }
+
+  /** Burn the link and replace the password together. A reset never establishes a session. */
+  async completePasswordReset(ctx: ServiceContext, b: { token?: unknown; password?: unknown }): Promise<void> {
+    const { digest, accountId, userId } = await this.findPasswordReset(ctx, b.token);
     const subject = { ...credentialContext(ctx, accountId), sessionId: undefined };
     const passwordHash = await this.deps.passwordHasher.hash(requirePassword(b.password));
 
@@ -1271,7 +1281,7 @@ export class AuthService extends SessionLifecycle {
       await lockUserRow(tx, userId);
       const now = txCtx.now();
       const [burned] = await tx.update(loginTokens).set({ consumedAt: now })
-        .where(live(now)).returning({ id: loginTokens.id });
+        .where(livePasswordReset(digest, now)).returning({ id: loginTokens.id });
       if (!burned) throw invalidPasswordReset();
       const [swapped] = await tx.update(credentials).set({ passwordHash, algo: "scrypt", updatedAt: now })
         .where(eq(credentials.userId, userId)).returning({ id: credentials.id });

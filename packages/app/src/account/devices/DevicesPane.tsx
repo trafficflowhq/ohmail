@@ -80,6 +80,7 @@ export function DevicesPane({ model, factor, qr, sheet, phone }: DevicesPaneProp
               kind: "ink",
               disabled: model.working !== null,
               onPress: model.add,
+              guardRepeat: true,
             }
           : { id: "done", icon: "check", label: t("mintedDone"), kind: "ink", onPress: model.done },
       ]}

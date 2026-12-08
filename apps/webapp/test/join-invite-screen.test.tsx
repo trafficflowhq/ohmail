@@ -25,11 +25,13 @@
  * router stubbed, blanks found by the names their labels give them — the
  * setup suite's exact harness.
  */
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
+import { installInviteLinkDigest } from "./fixtures/invite-link-digest.js";
 
 (globalThis as unknown as { React: unknown }).React = React;
 process.env.NEXT_PUBLIC_API_BASE = "/api";
@@ -75,8 +77,10 @@ const REGISTERED: Answer = {
   },
 };
 
+beforeEach(installInviteLinkDigest);
+
 beforeEach(() => {
-  answers = {};
+  answers = { "/api/pair/state": { status: 200, body: { state: "live" } } };
   calls = [];
   replace.mockClear();
   originalFetch = globalThis.fetch;
@@ -180,12 +184,17 @@ describe("the token: fragment in, scrubbed at once, never in any request URL", (
     expect(window.location.hash).toBe("");
   });
 
-  it("the token rides ONLY the redeem's JSON body — no fetch URL ever carries it", async () => {
+  it("only the check carries the hash and only the redeem carries the raw token", async () => {
     answers["/api/pair/redeem"] = REDEEMED;
     answers["/api/auth/register"] = REGISTERED;
     const c = await mountAt(`/join/invite#${TOKEN}`);
     await fillAndSubmit(c);
 
+    const check = calls.find((r) => r.url.includes("/api/pair/state"));
+    expect(check?.body).toEqual({
+      grant: "invite",
+      tokenHash: createHash("sha256").update(TOKEN).digest("base64url"),
+    });
     const redeem = calls.find((r) => r.url.includes("/api/pair/redeem"));
     expect(redeem, "the redeem left").toBeTruthy();
     expect(redeem!.body).toMatchObject({ grant: "invite", token: TOKEN, email: "mara@family.example" });
@@ -194,6 +203,15 @@ describe("the token: fragment in, scrubbed at once, never in any request URL", (
     for (const r of calls) {
       expect(r.url, "a fetch URL carried the pairing token").not.toContain(TOKEN);
     }
+  });
+
+  it("a revoked invitation asks for a fresh one before collecting signup details", async () => {
+    answers["/api/pair/state"] = { status: 200, body: { state: "revoked" } };
+    const c = await mountAt(`/join/invite#${TOKEN}`);
+    expect(blank(c, W.emailLabel)).toBeNull();
+    expect(blank(c, W.passwordLabel)).toBeNull();
+    expect(c.textContent).toContain(W.badToken.slice(0, -1));
+    expect(calls.some(({ url }) => url.includes("/api/pair/redeem"))).toBe(false);
   });
 
   it("a QUERY-borne token is refused — the incomplete-link screen, no form", async () => {
@@ -255,10 +273,11 @@ describe("the ceremony — one submit drives redeem, then register with the mint
     expect(replace).toHaveBeenCalledWith("/join");
   });
 
-  it("a spent or expired token gets THIS form's sentence — the person who invited you, not 'whoever minted it'", async () => {
+  it("an invitation revoked after opening is refused at submit and rechecked when reopened", async () => {
+    const c = await mountAt(`/join/invite#${TOKEN}`);
+    expect(blank(c, W.emailLabel)).not.toBeNull();
     answers["/api/pair/redeem"] = coded(400, "pairing_invalid",
       "That pairing token is not valid. Ask whoever minted it for a fresh one.");
-    const c = await mountAt(`/join/invite#${TOKEN}`);
     await fillAndSubmit(c);
 
     const alert = c.querySelector('[role="alert"]');
@@ -268,6 +287,25 @@ describe("the ceremony — one submit drives redeem, then register with the mint
     // No register rode behind the failed redeem, and the form survives for a fresh link.
     expect(calls.some((r) => r.url.includes("/auth/register"))).toBe(false);
     expect(blank(c, W.emailLabel)).not.toBeNull();
+
+    answers["/api/pair/state"] = { status: 200, body: { state: "revoked" } };
+    await act(async () => {
+      const hashChanged = new Promise<void>((resolve) =>
+        window.addEventListener("hashchange", () => resolve(), { once: true }),
+      );
+      window.location.hash = TOKEN;
+      await hashChanged;
+    });
+
+    const checks = calls.filter(({ url }) => url.includes("/api/pair/state"));
+    expect(checks).toHaveLength(2);
+    expect(checks[1]?.body).toEqual(checks[0]?.body);
+    expect(window.location.hash).toBe("");
+    expect(c.textContent).toContain(W.badToken.slice(0, -1));
+    expect(blank(c, W.emailLabel)).toBeNull();
+    expect(blank(c, W.passwordLabel)).toBeNull();
+    expect(calls.filter(({ url }) => url.includes("/api/pair/redeem"))).toHaveLength(1);
+    expect(calls.some(({ url }) => url.includes("/api/auth/register"))).toBe(false);
   });
 
   it("a register refusal AFTER a successful redeem keeps the minted code — the retry never re-burns the token", async () => {
