@@ -1272,6 +1272,8 @@ export const messageBodies = pgTable("message_bodies", {
   // search documents.
   /** The message's account (mail 0201): `folder_state.account_id`'s pair. */
   accountId: uuid("account_id").notNull(),
+  /** Whether the account’s consent has been published to its cached mirrors. */
+  remoteContentPublished: boolean("remote_content_published").notNull().default(false),
 }, (t) => ({
   uqMessage: unique().on(t.messageId),
   /**

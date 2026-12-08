@@ -211,7 +211,7 @@ export const JUNK_REFILL_BOUND_MS = 15_000;
 
 export function bodyOf(
   reader: EntityReader,
-  m: Pick<EngineMessage, "id" | "snippet"> & { body?: string },
+  m: Pick<EngineMessage, "id" | "snippet"> & Partial<Pick<EngineMessage, "body" | "remoteContent">>,
 ): MessageBody {
   // `html` IS NULL ON EVERY BRANCH BUT ONE, and that is the contract rather than an
   // omission ({@link MessageBody}). The demo's rows carry text and no html; a snippet is not
@@ -248,7 +248,7 @@ export function bodyOf(
       text: rec.text,
       state: "full",
       html: rec.html ?? null,
-      loadedRemoteContent: rec.loadedRemoteContent === true,
+      loadedRemoteContent: m.remoteContent === "loaded" || rec.loadedRemoteContent === true,
       unsubscribe: rec.unsubscribe ?? "no_header",
       unsubscribeUrl: rec.unsubscribeUrl ?? null,
     };

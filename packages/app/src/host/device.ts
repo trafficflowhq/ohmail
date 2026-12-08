@@ -117,6 +117,11 @@ export type AskLeave = (leave: (drop?: () => void) => void, physical?: PhysicalL
 export type AddressMark = "closed" | "open-dialog" | "dismiss-dialog" | "preview" | "dismiss-preview";
 
 /** The address bar, owned by the shell. The frame reads and writes the fragment through it, never `location`. */
+export interface ReaderEntryPosition {
+  readonly square: string;
+  readonly offset: number;
+}
+
 export interface HostAddress {
   /** The current pane holds a leave while a draft differs from its saved value. */
   holdLeave(ask: AskLeave, at: string, leaves?: (next: string) => boolean): () => void;
@@ -125,6 +130,8 @@ export interface HostAddress {
   read(): string;
   /** Whether the reader was explicitly closed in this history entry. */
   readerClosed?(): boolean;
+  readReaderPosition?(scope: string, fragment: string): ReaderEntryPosition | null;
+  keepReaderPosition?(scope: string, fragment: string, position: ReaderEntryPosition): void;
   write(next: string, how: "push" | "replace", mark?: AddressMark): void;
   subscribe(changed: () => void): () => void;
 }

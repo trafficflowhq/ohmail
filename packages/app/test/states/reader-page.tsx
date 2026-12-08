@@ -5,8 +5,12 @@
  * The list beside it is a stand-in drawn from the kit's rows: the reference's "Reading" list is its own catalogue,
  * no place of the product.
  */
+import { useZoneNav } from "@ohmail/app-logic/keys";
+import { useSearchList } from "@ohmail/app-logic/search";
+import type { LocalSearchResult } from "@ohmail/client-engine";
 import { ConsentContext, type ConsentRow } from "@ohmail/app-logic/consent";
 import type { EngineMessage } from "@ohmail/wire";
+import { useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "@ohmail/ui/theme";
 import { GroupHeading, ListHead, Row, Rows } from "@ohmail/ui/mail";
@@ -14,17 +18,23 @@ import type { PictureSeam } from "@ohmail/app-logic/reader";
 import { PresentedMirrorContext } from "@ohmail/app-logic/reading";
 import { markSessionDead } from "@ohmail/app-logic/session/session-truth";
 import { BrowserGeneralPane } from "../../src/settings/browser/GeneralSettings.js";
+import { fragmentAddress } from "../../src/host/browser/address.js";
 import { Frame } from "../../src/frame/Frame.js";
-import { useRailModel } from "../../src/frame/commands.js";
+import { useFrame, useRailModel } from "../../src/frame/commands.js";
 import type { PaneProps, PlaceEntry, RailModel } from "../../src/frame/contract.js";
-import { readerEntry, type ReaderFile, type ReaderFiles } from "../../src/reader/index.js";
+import { NONE } from "../../src/host/index.js";
+import { SearchAbove, SearchList } from "../../src/search/index.js";
+import { blankOf as searchBlank } from "../../src/search/blank.js";
+import { readerEntryFrom, type ReaderFile, type ReaderFiles } from "../../src/reader/index.js";
 import { letterBody } from "./reader-body-part.mjs";
-import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
+import { fillOver, TextProvider, useText, type Messages } from "../../src/text/index.js";
 import { fakeMail } from "../reader/support/fake-mail.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 import { engineLetter, GROUPS, LETTERS, NOW } from "./reader-world.js";
+import searchEn from "../../messages/search.en.json" with { type: "json" };
+import searchDe from "../../messages/search.de.json" with { type: "json" };
 import readerEn from "../../messages/reader.en.json" with { type: "json" };
 import readerDe from "../../messages/reader.de.json" with { type: "json" };
 import sharedEn from "../../messages/shared.en.json" with { type: "json" };
@@ -66,6 +76,7 @@ const room = device === "foldl" ? ROOMS.land : (ROOMS[device as keyof typeof ROO
 const size = { width: window.innerWidth || room.width, height: window.innerHeight || room.height };
 const open = q.get("open");
 const state = q.get("state");
+const searching = q.has("search");
 
 /* The letters, each with the text state its address names. */
 const letters = Object.entries(LETTERS).map(([id, p]) => engineLetter(id, p));
@@ -76,16 +87,26 @@ if (q.get("read") === "1" || squareStates) {
   const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the plan for the open studio.`).join(
     "\n\n",
   );
-  for (const [i, id] of ["rd-a", "rd-b", "rd-c"].entries())
+  const threadIds = q.has("history") ? ["rd-a", "rd-b", "rd-c", "rd-d", "rd-e"] : ["rd-a", "rd-b", "rd-c"];
+  for (const [i, id] of threadIds.entries())
     letters.push({
       ...engineLetter(id, {
-        from: ["Jonas Halter", "Nadja Lehner", "Flurina Caduff"][i]!,
-        address: ["jonas@lichtgrat.example", "nadja@erdton-atelier.example", "flurina@haldenlicht.example"][
-          i
-        ]!,
+        from: ["Jonas Halter", "Nadja Lehner", "Flurina Caduff", "Robin Beck", "Alex Frei"][i]!,
+        address: [
+          "jonas@lichtgrat.example",
+          "nadja@erdton-atelier.example",
+          "flurina@haldenlicht.example",
+          "robin@studio.example",
+          "alex@studio.example",
+        ][i]!,
         subject: "Open studio: the plan",
-        at: ["2026-11-07T09:00", "2026-11-08T09:00", "2026-11-09T09:00"][i]!,
-        text: i === 0 ? LONG : "Agreed, see you there.",
+        at: new Date(Date.UTC(2026, 10, 7 + i, 9)).toISOString().slice(0, 16),
+        text:
+          i === 0
+            ? LONG
+            : i === 2 && q.has("history")
+              ? LONG.replaceAll("the plan for the open studio", "the middle letter")
+              : "Agreed, see you there.",
       }),
       threadId: q.has("solo") ? null : "t-plan",
       ...(squareStates && i === 1 ? { folder: "Sent" } : {}),
@@ -190,7 +211,57 @@ for (const id of ["lt-journal", "lt-order"]) {
     html: `<p>${text}</p><img src="https://pix.newsletter.example/open.gif" width="1" height="1" alt="">`,
   };
 }
+const rendering = q.get("rendering");
+if (rendering && open) {
+  const letter = letters.find((m) => m.id === open)!;
+  (letter as { body?: string }).body = undefined;
+  if (searching) (letter as { subject: string }).subject = "Route notes";
+  const paragraphs = Array.from(
+    { length: 80 },
+    (_, i) => `Survey station ${i + 1} recorded the conditions beside the marsh.`,
+  );
+  const content =
+    rendering === "long"
+      ? paragraphs.map((text) => `<p style="margin-bottom: 38px">${text}</p>`).join("") +
+        (q.has("solo") ? "" : "<blockquote><p>The previous survey recorded the tide.</p></blockquote>")
+      : `<h2>Route notes</h2><p><a href="https://paths.example/outward">https://map.example/outward</a></p>` +
+        `<p><a href="https://paths.example/return">https://map.example/return</a></p>`;
+  const picture =
+    rendering === "css-picture"
+      ? "<style>.map-panel { background-image: url(https://pictures.example/map.png); }</style>" +
+        '<div class="map-panel" style="width: 160px; height: 80px">Map panel</div>'
+      : rendering === "picture"
+        ? '<img src="https://pictures.example/map.png" width="160" height="80" alt="Map">'
+        : "";
+  const pixel =
+    rendering === "picture" || rendering === "tracker" || rendering === "css-picture"
+      ? '<img src="https://pictures.example/pixel.gif" width="1" height="1" alt="">'
+      : "";
+  bodies[open] = {
+    state: "ready",
+    text: rendering === "long" ? paragraphs.join("\n\n") : "Route notes",
+    html: content + picture + pixel,
+  };
+}
 const mail = fakeMail(letters, ["lt-gone"], bodies, TAGS);
+if (searching) {
+  const hit = letters.find((message) => message.id === open);
+  Object.assign(mail.engine, {
+    search: (query: string): LocalSearchResult => ({
+      items:
+        hit?.subject.toLowerCase() === query.toLowerCase() ? [{ message: hit, score: 1, matches: [] }] : [],
+      similar: [],
+      tier: "exact",
+      facets: { folder: {}, sender: [], hasAttachment: { true: 0, false: 0 }, unread: { true: 0, false: 0 } },
+      coverage: { messages: hit ? 1 : 0, full: 0 },
+      indexing: false,
+    }),
+    resetStorePages: () => {},
+    serverSearchAvailable: () => false,
+    searchIndexRevision: () => 0,
+    warmSearchIndex: async () => {},
+  });
+}
 /* `state=session`: the server ended the session while the letter's text was on its way. */
 if (state === "session") markSessionDead();
 /* What the engine was asked to do, for a browser case that reads it. */
@@ -379,32 +450,95 @@ function List({ route }: PaneProps) {
 
 /* The shell's picture door where the requests' case asks for it: each letter's pictures under its own id, on the
    page's own origin, as the web's proxy is. Elsewhere none: the reference's letters carry no pictures here. */
-const pictures: PictureSeam | "none" = hostile
-  ? {
-      proxyFor: (id) => (url) =>
-        `${location.origin}/img?mid=${encodeURIComponent(id)}&u=${encodeURIComponent(url)}`,
-      consented: () => false,
-      consent: () => undefined,
-      auto: true,
-      loadPixels: false,
-      resolvedFor: () => new Map(),
-      needRemote: () => undefined,
-    }
-  : "none";
-const reader = readerEntry({
-  body: letterBody,
-  files,
-  pictures,
-  look: () => undefined,
-  sentCopy: "none",
-  reply: "none",
-  invitation: q.has("invitation") ? () => <button type="button">Show in calendar</button> : "none",
+const accepted = new Set<string>();
+let refreshPictures = () => {};
+const pictures: PictureSeam | "none" =
+  hostile || rendering
+    ? {
+        proxyFor: (id) => (url) =>
+          q.has("refuseMap") && url.endsWith("/map.png")
+            ? ""
+            : `${location.origin}/img?mid=${encodeURIComponent(id)}&u=${encodeURIComponent(url)}`,
+        consented: (id) => accepted.has(id),
+        consent: (id) => {
+          accepted.add(id);
+          refreshPictures();
+        },
+        auto: hostile,
+        loadPixels: q.has("allowPixels"),
+        resolvedFor: () => new Map(),
+        needRemote: () => undefined,
+      }
+    : "none";
+const reader = readerEntryFrom(function useReaderParts() {
+  const [, refresh] = useState(0);
+  refreshPictures = () => refresh((n) => n + 1);
+  return {
+    body: letterBody,
+    files,
+    pictures,
+    look: () => undefined,
+    sentCopy: "none",
+    reply: "none",
+    invitation: q.has("invitation") ? () => <button type="button">Show in calendar</button> : "none",
+  };
 });
 const place: PlaceEntry = {
   id: "ohbox",
   body: "reading",
   rail: { group: "main", icon: "ohbox", label: "title" },
   panes: { kind: "columns", List, Reading: "reader" },
+};
+
+function ReaderSearch({ children }: { children: ReactNode }) {
+  const { host, route, commands } = useFrame();
+  const t = useText("search");
+  const [query, setQuery] = useState("");
+  const boxRef = useRef<HTMLInputElement>(null);
+  const scrollerRef = useRef<HTMLElement>(null);
+  const model = useSearchList({
+    engine: host.engine,
+    scope: host.session.scope,
+    query,
+    onQuery: setQuery,
+    onOpen: ({ message }, words, entered) => commands.go({ ...route, open: message.id, words }, { entered }),
+    openId: route.open,
+    onExit: "none",
+    boxRef,
+    scrollerRef,
+    t,
+    searchBy: "words",
+  });
+  useZoneNav(useText("shortcuts"));
+  return (
+    <SearchAbove
+      model={model}
+      blank={searchBlank(model, t)}
+      beside={{
+        words: {
+          name: (message) => message.from.name,
+          address: (message) => message.from.address,
+          stamp: () => "",
+          place: () => "Ohbox",
+          placeOfFolder: (folder) => folder,
+        },
+        junk: NONE,
+        junkReadable: false,
+        keysShown: true,
+        people: NONE,
+        events: NONE,
+        go: { address: () => {} },
+      }}
+    >
+      {children}
+    </SearchAbove>
+  );
+}
+const search: PlaceEntry = {
+  id: "search",
+  body: "search",
+  rail: null,
+  panes: { kind: "columns", List: SearchList, Reading: "reader", Above: ReaderSearch, keepsOpen: true },
 };
 
 const preferences = q.get("preferences") === "1";
@@ -430,12 +564,21 @@ const look = {
 } as const;
 document.documentElement.setAttribute("data-face", look.face);
 document.documentElement.setAttribute("data-theme", look.scheme);
+const openingFragment = searching
+  ? "#/search"
+  : preferences
+    ? "#/settings"
+    : open
+      ? `#/ohbox/m/${open}`
+      : "#/ohbox";
+const history = q.has("history");
+if (history && !location.hash) window.history.replaceState(null, "", openingFragment);
 const { host } = fakeHost({
   engine: mail.engine,
   service: "managed",
   scope: q.has("otherAccount") ? "other" : "mila",
   /* Trash and Settings stand so the gone letter and the emptied one offer their way there; never opened here. */
-  places: { ohbox: place, trash: { ...place, id: "trash" }, settings },
+  places: { ohbox: place, search, trash: { ...place, id: "trash" }, settings },
   reader,
   /* The way back to a live session stands, so an ended one offers Sign in. */
   recover: () => undefined,
@@ -460,12 +603,16 @@ const { host } = fakeHost({
     },
   ],
   window: fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: q.get("motion") !== "full" }),
-  address: fakeAddress(preferences ? "#/settings" : open ? `#/ohbox/m/${open}` : "#/ohbox"),
+  address: history ? fragmentAddress(window) : fakeAddress(openingFragment),
   appearance: fakeAppearance(look),
 });
 
 createRoot(document.getElementById("root")!).render(
-  <TextProvider locale={lang} messages={words} timeZone="Europe/Zurich">
+  <TextProvider
+    locale={lang}
+    messages={searching ? { ...words, ...(lang === "de" ? searchDe : searchEn) } : words}
+    timeZone="Europe/Zurich"
+  >
     <PresentedMirrorContext.Provider value={mail.engine.read()}>
       <Frame host={host} />
     </PresentedMirrorContext.Provider>

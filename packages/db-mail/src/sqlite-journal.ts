@@ -924,5 +924,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
       "CREATE INDEX IF NOT EXISTS \"folder_state_open_admission_rule_idx\" ON \"folder_state\" (\"account_id\", \"admission_rule_id\", \"message_id\") WHERE \"admission_rule_id\" IS NOT NULL AND \"desired_folder\" = 'INBOX' AND \"last_set_by\" = 'us' AND \"decided_at\" IS NULL;",
       "CREATE INDEX IF NOT EXISTS \"audit_log_account_action_letter_idx\" ON \"audit_log\" (\"account_id\", \"action\", (\"payload\" ->> 'messageId'));"
     ]
+  },
+  {
+    "name": "0244_remote_content_published.sql",
+    "statements": [
+      "ALTER TABLE \"message_bodies\" ADD COLUMN \"remote_content_published\" integer NOT NULL DEFAULT 0;"
+    ]
   }
 ] as const;
