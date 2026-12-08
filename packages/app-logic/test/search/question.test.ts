@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { EngineMessage } from "@ohmail/wire";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { justFinished, parseOperators, withoutOperator } from "../../src/search/operators.js";
 import { onePersonMeant, peopleFor, sharesName } from "../../src/search/people.js";
 import { dayBounds, filtersOf, NO_NARROWING } from "../../src/search/question.js";
+import { narrowingMatch } from "../../src/search/narrowing.js";
 
 /**
  * THE QUESTION BESIDE THE WORDS: what is typed as an operator, the people a text means, and the filters a question
@@ -168,4 +170,13 @@ describe("the filters a question sends", () => {
       dateTo: last.last,
     });
   });
+});
+
+it("keeps a recent undated letter in the date preset's first paint", () => {
+  const { first } = dayBounds("2026-11-09")!;
+  const recent = { date: null, sortAt: first } as EngineMessage;
+  const older = { date: null, sortAt: dayBounds("2026-11-08")!.first } as EngineMessage;
+  const accepts = narrowingMatch({ ...NO_NARROWING, date: { from: "2026-11-09", to: "2026-11-10" } });
+  expect(accepts(recent)).toBe(true);
+  expect(accepts(older)).toBe(false);
 });

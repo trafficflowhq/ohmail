@@ -287,6 +287,7 @@ export default defineConfig({
       /* The Screener cutline probe's range on mail 0157's index, with no planner statistics. */
       "packages/db/test/sqlite-sender-date-index.test.ts",
       "packages/services/test/search-page-fused-date.test.ts",
+      "packages/services/test/search-arrival-date.test.ts",
       "packages/services/test/search-eszett-fold.test.ts",
       "packages/api/test/search.test.ts",
       "packages/api/test/search-date-bounds.test.ts",

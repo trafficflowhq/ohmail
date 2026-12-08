@@ -66,7 +66,7 @@ export interface JunkWire {
   rescue(mailboxId: string, uid: number, uidValidity: string, opts?: { allow?: { sender: string } }): Promise<JunkRescueWire>;
   /** Clear a refused rescue command by its id; the message stays in Junk. */
   dismissRescue(rescueId: string): Promise<unknown>;
-  search(q: string): Promise<JunkSearchWire>;
+  search(q: string, cursor?: string): Promise<JunkSearchWire>;
   sweepPreview(): Promise<JunkSweepWire>;
   sweepRequest(confirmation: string): Promise<JunkSweepWire>;
   /**
@@ -110,7 +110,7 @@ function checkedWire(w: JunkWire): JunkWire {
   return {
     ...w,
     list: (opts) => shaped(w.list(opts), page),
-    search: (q) => shaped(w.search(q), page),
+    search: (q, cursor) => shaped(cursor === undefined ? w.search(q) : w.search(q, cursor), page),
     sweepPreview: () => shaped(w.sweepPreview(), isPreview),
     sweepRequest: (confirmation) => shaped(w.sweepRequest(confirmation), isPreview),
   };
@@ -149,6 +149,7 @@ export interface JunkSearchControl {
   /** Per-mailbox states of the last server search — an `unreachable` one "could not be searched". */
   mailboxes: JunkMailboxWire[];
   truncated: boolean;
+  nextCursor?: string | null;
   /** Ask the server for THIS query now — the human press behind `local`, or a retry after `failed`. */
   searchServer: () => void;
 }
@@ -403,10 +404,12 @@ export function useJunkWindow(
 
   const loadOlder = useStableCallback(() => {
     if (nextCursor === null || olderLoading) return;
+    const gen = generation.current;
     setOlderLoading(true);
     void wire.list({ cursor: nextCursor }).then(
       (page) => {
         setOlderLoading(false);
+        if (gen !== generation.current) return;
         /**
          * AN EPOCH RESET IS A RESTART, NOT AN APPEND. The server STATES which mailbox's cursor
          * it discarded (`reset` on the mailbox row — stated, not inferred, because a reset
@@ -428,6 +431,7 @@ export function useJunkWindow(
           const have = new Set(cur.map(junkKeyOf));
           return [...cur, ...page.items.filter((i) => !have.has(junkKeyOf(i)))];
         });
+        setBoxes(page.mailboxes);
         setNextCursor(page.nextCursor);
       },
       () => {
@@ -462,6 +466,7 @@ export function useJunkWindow(
   const [hits, setHits] = useState<JunkItemWire[]>([]);
   const [searchBoxes, setSearchBoxes] = useState<JunkMailboxWire[]>([]);
   const [truncated, setTruncated] = useState(false);
+  const [searchNextCursor, setSearchNextCursor] = useState<string | null>(null);
   /** What is typed RIGHT NOW — a settling answer applies to the screen only if its term is this. */
   const queryRef = useRef("");
   /**
@@ -469,7 +474,7 @@ export function useJunkWindow(
    * again shows the answer it already earned instead of an empty `local` that the debounce
    * refuses to fill (the answer was discarded while the term stayed marked asked).
    */
-  const answers = useRef(new Map<string, { items: JunkItemWire[]; mailboxes: JunkMailboxWire[]; truncated: boolean }>());
+  const answers = useRef(new Map<string, JunkSearchWire>());
   /**
    * Terms with an ask IN FLIGHT. Without this, leaving a pending term and typing it again finds
    * no cached answer and kicks a SECOND provider search — and whichever finishes last would
@@ -496,10 +501,17 @@ export function useJunkWindow(
     if (term.length === 0 || pendingTerms.current.has(term)) return;
     pendingTerms.current.add(term);
     setSearchPhase("searching");
-    void wire.search(term).then(
+    const held = answers.current.get(term);
+    const cursor = held?.nextCursor ?? undefined;
+    const read = cursor === undefined ? wire.search(term) : wire.search(term, cursor);
+    void read.then(
       (page) => {
         pendingTerms.current.delete(term);
-        const answer = { items: page.items, mailboxes: page.mailboxes, truncated: page.truncated };
+        const reset = new Set(page.mailboxes.filter((box) => box.reset).map((box) => box.id));
+        const previous = cursor === undefined ? [] : (held?.items ?? []).filter((row) => !reset.has(row.mailboxId));
+        const seen = new Set(previous.map(junkKeyOf));
+        const items = [...previous, ...page.items.filter((row) => !seen.has(junkKeyOf(row)))];
+        const answer = { ...page, items };
         answers.current.set(term, answer);
         // The answer reaches the SCREEN iff its term is what is typed right now — a person who
         // left the term and came back mid-flight sees it settle (a generation
@@ -509,14 +521,17 @@ export function useJunkWindow(
         setHits(answer.items);
         setSearchBoxes(answer.mailboxes);
         setTruncated(answer.truncated);
+        setSearchNextCursor(answer.nextCursor ?? null);
         setSearchPhase("done");
       },
       () => {
         pendingTerms.current.delete(term);
         if (queryRef.current.trim() !== term) return;
-        setHits([]);
-        setSearchBoxes([]);
-        setTruncated(false);
+        if (cursor === undefined) {
+          setHits([]);
+          setSearchBoxes([]);
+          setTruncated(false);
+        }
         setSearchPhase("failed");
       },
     );
@@ -535,12 +550,14 @@ export function useJunkWindow(
       setHits(held.items);
       setSearchBoxes(held.mailboxes);
       setTruncated(held.truncated);
+      setSearchNextCursor(held.nextCursor ?? null);
       setSearchPhase("done");
       return;
     }
     setHits([]);
     setSearchBoxes([]);
     setTruncated(false);
+    setSearchNextCursor(null);
     setSearchPhase(term.length === 0 ? "idle" : pendingTerms.current.has(term) ? "searching" : "local");
   });
 
@@ -856,7 +873,7 @@ export function useJunkWindow(
     reload, loadOlder, bodyFor, openBody, rescue, rescuing, dismissRescue,
     search: {
       query, setQuery, phase: searchPhase, hits, localCount: localKept.length,
-      mailboxes: searchBoxes, truncated,
+      mailboxes: searchBoxes, truncated, nextCursor: searchNextCursor,
       searchServer: () => searchServer(),
     },
     sweep: { phase: sweepPhase, preview: sweepPreview, requestedCount: requestedCount.current, requesting, request, dismiss },

@@ -6,9 +6,9 @@ import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
  * A roster pass used to await one attach after another, so one provider's slow dial (107 s on
  * 2026-10-09) held every mailbox behind it unconnected, and held the one serial queue with it. This
  * pool runs them beside each other under three keys, each held from start until the job settles:
- * one of `concurrency` global slots, the provider host (no provider sees a burst from us), and the
+ * one of `concurrency` global slots, one of two slots for the provider host, and the
  * mailbox (never two attaches of one mailbox). Admission is first-in-first-out, skipping a job
- * whose host is busy, so a slow host never blocks the jobs behind it.
+ * whose host has no free slot, so a slow host never blocks the jobs behind it.
  *
  * Scheduling only: no database, no IMAP. The attach itself decides what a deadline or a stop means
  * for its row; the pool only says that one happened and closes the connection under it.
@@ -144,10 +144,12 @@ interface Entry {
   startedAt?: number;
 }
 
+const ATTACHES_PER_PROVIDER = 2;
+
 export class AttachPool {
   private readonly queued: Entry[] = [];
   private readonly running = new Map<string, Entry>();
-  private readonly busyHosts = new Set<string>();
+  private readonly runningByHost = new Map<string, number>();
   private closed = false;
 
   constructor(private readonly opts: AttachPoolOpts) {}
@@ -237,7 +239,7 @@ export class AttachPool {
 
   private pump(): void {
     while (!this.closed && this.running.size < this.opts.concurrency) {
-      const at = this.queued.findIndex((q) => !this.busyHosts.has(q.job.hostKey));
+      const at = this.queued.findIndex((q) => (this.runningByHost.get(q.job.hostKey) ?? 0) < ATTACHES_PER_PROVIDER);
       if (at < 0) return;
       const e = this.queued.splice(at, 1)[0]!;
       this.start(e);
@@ -250,7 +252,7 @@ export class AttachPool {
     e.ticket = ticket;
     e.startedAt = Date.now();
     this.running.set(job.mailboxId, e);
-    this.busyHosts.add(job.hostKey);
+    this.runningByHost.set(job.hostKey, (this.runningByHost.get(job.hostKey) ?? 0) + 1);
     e.timer = setTimeout(() => {
       if (ticket.aborted !== null) return;
       ticket.abort("deadline");
@@ -263,7 +265,9 @@ export class AttachPool {
       .then((fault) => {
         clearTimeout(e.timer);
         this.running.delete(job.mailboxId);
-        this.busyHosts.delete(job.hostKey);
+        const left = this.runningByHost.get(job.hostKey)! - 1;
+        if (left === 0) this.runningByHost.delete(job.hostKey);
+        else this.runningByHost.set(job.hostKey, left);
         if (fault !== null) {
           try { this.opts.onFault(fault); } catch { /* the fault is still reported to `settled` */ }
         }

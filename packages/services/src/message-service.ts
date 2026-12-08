@@ -543,6 +543,9 @@ export function ownedMessages(accountId: string, from: "messages" | "n" | "m" = 
   return sql`${t}.account_id = ${accountId} and ${t}.deleted_at is null`;
 }
 
+/** Read at most this many folder members before choosing the account's arrival walk. */
+const FOLDER_CANDIDATE_LIMIT = 512;
+
 /**
  * MessageService — the read/patch/move surface over `messages`.
  * Reads are account-scoped (a cross-account id is a 404). Every client-visible
@@ -571,9 +574,14 @@ export class MessageService {
       const filters = [
         eq(messages.accountId, ctx.accountId),
         eq(messages.mailboxId, uf.mailboxId),
-        eq(folderState.desiredFolder, uf.folder),
         isNull(messages.deletedAt),
       ];
+      const folder = and(
+        eq(folderState.accountId, ctx.accountId),
+        eq(folderState.desiredFolder, uf.folder),
+        // User folders exclude the primary Inbox, the partial index's predicate.
+        sql`${folderState.desiredFolder} <> 'INBOX'`,
+      )!;
       // The caller's mirror boundary, page one only — the same keyset predicate the cursor
       // builds, from a client-named position instead of a server-minted cursor. VALIDATED at
       // the wire: a non-UUID id would bind against the uuid column and surface as a Postgres
@@ -584,6 +592,9 @@ export class MessageService {
         limit: clampLimit(opts.limit),
         cursor: opts.cursor,
         filters,
+        folder,
+        folderName: uf.folder,
+        mailboxId: uf.mailboxId,
       });
     }
     /**
@@ -898,21 +909,55 @@ export class MessageService {
   }
 
   /**
-   * One keyset page over `messages ⋈ folder_state` — the view walk's exact body, shared with
-   * the folder branch so the two cannot fork on ordering, cursor shape or tombstone handling.
+   * Page a user folder by arrival. A sparse folder supplies its member IDs first. A dense
+   * folder seeks by the arrival index so it can stop once the page is full.
    */
   private async pageOf(
     ctx: ServiceContext,
-    args: { limit: number; cursor?: string; filters: SQL[] },
+    args: { limit: number; cursor?: string; filters: SQL[]; folder: SQL; folderName: string; mailboxId: string },
   ): Promise<Page<MessageDTO>> {
     const filters = [...args.filters];
     if (args.cursor) filters.push(afterKeyset(ctx.db, decodeMsgCursor(args.cursor)));
-    // scoped-by: the caller's filters pin messages.mailboxId to a mailbox proved this account's (uf)
-    const rows = await ctx.db.select({ id: messages.id, key: arrivalKeyOf(ctx.db) }).from(messages)
-      .innerJoin(folderState, eq(folderState.messageId, messages.id))
-      .where(and(...filters))
-      .orderBy(...msgOrder(ctx.db))
-      .limit(args.limit + 1);
+    const messageWhere = and(...filters)!;
+    const d = dialect(ctx.db);
+    const key = arrivalKeyOf(ctx.db);
+    const limit = args.limit + 1;
+    // Equal tuple bounds seek the account and folder together. Independent predicates let the
+    // planner price a deployment-wide folder scan and discard another account's rows afterwards.
+    const folderKey = sql`(${ctx.accountId}::uuid, ${args.folderName}::text)`;
+    // scoped-by: both scopes pin their table to this account. The message scope also pins the mailbox.
+    const rows = d.name === "pg"
+      ? (await d.exec(ctx.db, sql`
+        with folder_ids as materialized (
+          select f.message_id from folder_state f
+          join messages scoped on scoped.id = f.message_id and scoped.account_id = f.account_id
+          where (f.account_id, f.desired_folder) between ${folderKey} and ${folderKey}
+            and f.desired_folder <> 'INBOX'
+            and scoped.account_id = ${ctx.accountId} and scoped.mailbox_id = ${args.mailboxId}
+            and scoped.deleted_at is null
+          order by f.account_id, f.desired_folder, f.message_id limit ${FOLDER_CANDIDATE_LIMIT + 1}
+        ), small as (select count(*) <= ${FOLDER_CANDIDATE_LIMIT} as ok from folder_ids)
+        select id, key from (
+          (select page.id, page.key from folder_ids f
+            cross join lateral (
+              select messages.id, ${key} as key from messages
+              where messages.id = f.message_id and ${messageWhere} offset 0
+            ) page
+            where (select ok from small)
+            order by page.key desc, page.id desc limit ${limit})
+          union all
+          (select messages.id, ${key} as key from messages
+            join folder_state on folder_state.message_id = messages.id
+            where not (select ok from small) and ${messageWhere} and ${args.folder}
+            order by ${key} desc, messages.id desc limit ${limit})
+        ) page order by key desc, id desc
+      `)).map(([id, date]) => ({ id: String(id), key: new Date(instantText(date)) }))
+      // scoped-by: messageWhere binds the account and mailbox, and args.folder binds the folder account.
+      : await ctx.db.select({ id: messages.id, key }).from(messages)
+        .innerJoin(folderState, eq(folderState.messageId, messages.id))
+        .where(and(messageWhere, args.folder))
+        .orderBy(...msgOrder(ctx.db))
+        .limit(limit);
     const pageRows = rows.slice(0, args.limit);
     // The batch, for the reason written at `list`'s own page: round-trips constant in the page
     // size, and `deleted: "include"` so only the round-trips change.
