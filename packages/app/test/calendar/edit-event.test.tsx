@@ -159,6 +159,28 @@ it.each(["version_stale", "expired", "read_only"] as const)(
   },
 );
 
+it.each(["google", "microsoft", "caldav"] as const)(
+  "keeps the remote %s version visible and opens a fresh editor after a refused local edit",
+  async (provider) => {
+    const remote = meeting({ title: "Remote edit" });
+    const world = eventWorld(remote);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+    const events = world.port.events();
+    world.port.events = () =>
+      events.map((event) => ({ ...event, refusal: "version_stale", refusedWriteId: "offline-edit" }));
+    const press = vi.fn(async () => ({ key: "fresh-edit" }));
+    world.port.press = press;
+    mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { words: invitationsEn });
+    const card = within(await screen.findByRole("dialog", { name: remote.title }));
+    expect(card.getByText("changed elsewhere")).toBeTruthy();
+    expect(card.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Edit" }));
+    const edit = within(await screen.findByRole("dialog", { name: "Edit event" }));
+    expect(edit.getByDisplayValue("Remote edit")).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
+  },
+);
+
 it("discards the refused write from its event without removing the event", async () => {
   const world = eventWorld(meeting());
   const events = world.port.events();
@@ -660,6 +682,69 @@ it.each(["google", "microsoft", "caldav"] as const)(
     const card = within(await screen.findByRole("dialog", { name: record.title }));
     fireEvent.click(await card.findByRole("button", { name: "Edit" }));
     expect(screen.getByRole("dialog", { name: "Edit event" })).toBeTruthy();
+  },
+);
+
+it.each(["google", "microsoft", "caldav"] as const)(
+  "offers RSVP on a %s invitation only when the organizer is outside the account",
+  async (provider) => {
+    const alias = { name: "Studio alias", address: ["alias", "example.invalid"].join("@") };
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address), mailbox(alias.address)]);
+    act(() => world.put("calendar_connection", "conn-1", connectionRecord({ provider })));
+    const card = within(await screen.findByRole("dialog", { name: record.title }));
+    const actions = /^(Yes|Maybe|No)$/;
+    expect(await card.findAllByRole("button", { name: actions })).toHaveLength(3);
+
+    for (const own of [guest, alias]) {
+      act(() => world.put("calendar_event", record.id, { ...record, organizer: own }));
+      await waitFor(() => expect(card.queryAllByRole("button", { name: actions })).toEqual([]));
+      expect(card.getByRole("button", { name: "Edit" })).toBeTruthy();
+    }
+  },
+);
+
+it("shows an iCloud cancellation on the invitee copy and removes the RSVP controls", async () => {
+  const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+  act(() =>
+    world.put(
+      "calendar_connection",
+      "conn-1",
+      connectionRecord({ provider: "caldav", serverHost: "caldav.icloud.com" }),
+    ),
+  );
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  expect(await card.findByRole("button", { name: "Yes" })).toBeTruthy();
+  act(() => world.put("calendar_event", record.id, { ...record, status: "cancelled", sequence: 2 }));
+  expect(card.getByText("cancelled")).toBeTruthy();
+  expect(card.queryAllByRole("button", { name: /^(Yes|Maybe|No)$/ })).toEqual([]);
+});
+
+it.each([
+  ["Europe/Zurich", /Graph workshop, 11:00 to 12:00/, /Named workshop, 10:00 to 11:00/],
+  ["America/New_York", /Graph workshop, 05:00 to 06:00/, /Named workshop, 04:00 to 05:00/],
+] as const)(
+  "shows the same Graph fallback instant in %s alongside a named-zone event",
+  (timeZone, fallback, named) => {
+    const record = meeting({
+      title: "Graph workshop",
+      start: { kind: "instant", value: "20261116T100000Z" },
+      end: { kind: "instant", value: "20261116T110000Z" },
+    });
+    const world = eventWorld(record);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "microsoft" }));
+    const control = meeting({
+      id: "named-workshop",
+      uid: "named-workshop",
+      title: "Named workshop",
+      start: { kind: "zoned", value: "20261116T100000", zone: ZURICH },
+      end: { kind: "zoned", value: "20261116T110000", zone: ZURICH },
+    });
+    world.put("calendar_event", control.id, control);
+    mountFrame("#/cal/week/2026-11-16", world, NONE, { timeZone });
+    expect(screen.getByRole("button", { name: fallback })).toBeTruthy();
+    expect(screen.getByRole("button", { name: named })).toBeTruthy();
   },
 );
 
@@ -3108,38 +3193,46 @@ it("duplicates into an unsent draft from the editor actions", async () => {
   expect(draft.getByDisplayValue("09:00")).toBeTruthy();
 });
 
-it("asks the invitee to propose a new time and holds only a mail proposal for Undo", async () => {
-  const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted" });
-  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
-  const hold = vi.fn(async () => ({
-    key: "proposal",
-    deadline: 1000,
-    remainingMs: () => 1000,
-    undo: async () => true,
-  }));
-  world.port.holdProposal = hold;
-  const write = vi.fn(async () => ({ key: "event-write" }));
-  world.port.press = write;
+it.each([
+  { kind: "Google", provider: "google", serverHost: null },
+  { kind: "iCloud", provider: "caldav", serverHost: "caldav.icloud.com" },
+  { kind: "CalDAV", provider: "caldav", serverHost: "dav.studio.test" },
+] as const)(
+  "$kind lets the invitee propose a new time and holds only a mail proposal for Undo",
+  async ({ provider, serverHost }) => {
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+    act(() => world.put("calendar_connection", "conn-1", connectionRecord({ provider, serverHost })));
+    const hold = vi.fn(async () => ({
+      key: "proposal",
+      deadline: 1000,
+      remainingMs: () => 1000,
+      undo: async () => true,
+    }));
+    world.port.holdProposal = hold;
+    const write = vi.fn(async () => ({ key: "event-write" }));
+    world.port.press = write;
 
-  fireEvent.click(await screen.findByRole("button", { name: "Propose a new time" }));
-  expect(await screen.findByRole("toolbar", { name: "Propose this time?" })).toBeTruthy();
-  expect(hold).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Propose", exact: true }));
-  await act(async () => {});
-  expect(hold).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: "calendar_event_propose",
-      recordId: record.id,
-      base: record.updatedAt,
-      occurrence: "",
-      start: { ...record.start, value: "20261116T100000" },
-      end: { ...record.end, value: "20261116T110000" },
-    }),
-    expect.any(Number),
-  );
-  expect(write).not.toHaveBeenCalled();
-  expect(world.port.events().map(({ record }) => record.start)).toEqual([record.start]);
-});
+    fireEvent.click(await screen.findByRole("button", { name: "Propose a new time" }));
+    expect(await screen.findByRole("toolbar", { name: "Propose this time?" })).toBeTruthy();
+    expect(hold).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Propose", exact: true }));
+    await act(async () => {});
+    expect(hold).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_propose",
+        recordId: record.id,
+        base: record.updatedAt,
+        occurrence: "",
+        start: { ...record.start, value: "20261116T100000" },
+        end: { ...record.end, value: "20261116T110000" },
+      }),
+      expect.any(Number),
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(world.port.events().map(({ record }) => record.start)).toEqual([record.start]);
+  },
+);
 
 const proposedTimes = {
   start: { kind: "instant", value: "20261116T130000Z" },
