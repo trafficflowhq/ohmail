@@ -3780,6 +3780,35 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return undefined;
   }
 
+  /**
+   * The highest UID this folder already stores in `[from, through]`, or undefined. From the cursor's
+   * rows, or by halving the range over the paged reader (one row per read, a few dozen at most).
+   */
+  private async highestKnownUid(
+    windows: ImapCursor["knownWindows"], known: readonly KnownEntry[], folder: string, epoch: string,
+    from: number, through: number,
+  ): Promise<number | undefined> {
+    if (through < from) return undefined;
+    if (!windows) {
+      let top: number | undefined;
+      for (const entry of known) if (entry.uid >= from && entry.uid <= through && (top === undefined || entry.uid > top)) top = entry.uid;
+      return top;
+    }
+    let top: number | undefined;
+    let low = from;
+    let high = through;
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      const page = await windows.read(folder, epoch, middle, high, 1);
+      try {
+        const first = page.rows[0]?.uid;
+        if (first !== undefined && first >= middle && first <= high) { top = first; low = first + 1; }
+        else high = middle - 1;
+      } finally { page.release(); }
+    }
+    return top;
+  }
+
   /** The UID of the open folder's last message, asked as `*`. */
   private async lastUid(folder: string): Promise<number | undefined> {
     const row = await this.bounded(this.client.fetchOne("*", { uid: true }), folder);
@@ -5529,10 +5558,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
               ? { messages: Math.max(1, fetchBudget.messages), bytes: Math.max(1, fetchBudget.bytes) }
               : fetchBudget,
             arrivalFrom, uidValidityChanged ? undefined : accountKnownMessageIds,
-            // A letter this folder answered for before: the probe before a suspect is written off.
+            // A letter this folder answered for before and still lists this pass: the probe before
+            // a suspect is written off.
             () => {
               let top: number | undefined;
-              for (const uid of effectiveKnown.keys()) if (top === undefined || uid > top) top = uid;
+              for (const uid of effectiveKnown.keys()) if (currentSet.has(uid) && (top === undefined || uid > top)) top = uid;
               return top;
             },
           );
@@ -5815,9 +5845,22 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (scanResetAfter !== undefined && !incompleteFolders.includes(folder)) hasBacklog = true;
         const scanNextUid = !windowed ? undefined
           : !historyDone && windowHeld ? fromUid : moreWindows ? nextHistoryFrom : scanResetAfter === undefined ? 0 : undefined;
+        // THE FIRST WATERMARK SITS ABOVE THE LETTERS ALREADY STORED, NOT AT UIDNEXT. A folder whose
+        // window sweep began after a newest-first import holds its newest letters already; placed at
+        // UIDNEXT, the watermark turned every letter received since then into history, read at the
+        // very end of the sweep. Above the highest stored letter, the gap is read as arrivals on the
+        // next passes while the sweep goes on below it. Sent keeps its own rule: its sweep climbs
+        // to the top of the folder before it sets one.
+        let firstWatermark = mailboxHigh;
+        if (!isSent && windowed && savedWatermark === 0 && !windowHeld && moreWindows && sameWindowEpoch) {
+          readingLocators = true;
+          const stored = await this.highestKnownUid(windows, prev.known, folder, String(curUidValidity), throughUid + 1, mailboxHigh - 1);
+          readingLocators = false;
+          if (stored !== undefined) firstWatermark = stored + 1;
+        }
         const nextWatermark = !windowed ? undefined : isSent
           ? (windowHeld || moreWindows || arrivalsTruncated ? sentWatermark : (arrivalThrough ?? mailboxHigh - 1) + 1)
-          : savedWatermark === 0 ? (windowHeld ? 0 : mailboxHigh)
+          : savedWatermark === 0 ? (windowHeld ? 0 : firstWatermark)
           : arrivalThrough === undefined || arrivalsTruncated || flagsTruncated ? savedWatermark : arrivalThrough + 1;
         if (arrivalThrough !== undefined && arrivalThrough + 1 < mailboxHigh) {
           hasBacklog = true;

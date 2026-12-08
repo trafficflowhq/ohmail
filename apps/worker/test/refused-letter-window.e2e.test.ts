@@ -364,4 +364,67 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
     expect(await m.failures()).toEqual([]);
   }, 90_000);
+
+  /**
+   * Letters received while the first window was owed sit above the letters already stored. When
+   * that window completes they must arrive on the next pass, not at the end of the history sweep.
+   */
+  it("reads mail received during the stall as arrivals once the first window completes", async () => {
+    const cfg = imapCfg();
+    const h = await makeHarness(cfg);
+    closers.push(() => h.adapter.close());
+    const c = await rawClient(cfg);
+    try {
+      await c.append("INBOX", emlOf({ from: "anna@x.example", subject: "old", messageId: "old-1@x.example" }));
+      for (let i = 2; i <= 1500; i++) {
+        await c.append("INBOX", emlOf({ from: "anna@x.example", subject: `top ${i}`, messageId: `top-${i}@x.example` }));
+      }
+      const lock = await c.getMailboxLock("INBOX");
+      try { await c.messageDelete("2:1490", { uid: true }); } finally { lock.release(); }
+    } finally { await c.logout(); }
+    const deps = {
+      repo: h.repo, adapter: h.adapter, accountId: h.accountId, mailboxId: h.mailboxId,
+      role: "reader" as const, storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
+    };
+    await runSyncCycle(deps);
+    const held = async () => (await h.db.select({ mid: messages.messageIdHeader }).from(messages)
+      .where(eq(messages.mailboxId, h.mailboxId))).map((r) => r.mid ?? "").sort();
+    expect(await held()).toHaveLength(11);
+    const late = await rawClient(cfg);
+    try {
+      await late.append("INBOX", emlOf({ from: "anna@x.example", subject: "stall 1", messageId: "stall-1@x.example" }));
+      await late.append("INBOX", emlOf({ from: "anna@x.example", subject: "stall 2", messageId: "stall-2@x.example" }));
+    } finally { await late.logout(); }
+    // The stalled row and stored history past the cold projection, as on the Exchange mailbox.
+    await h.db.execute(sql`
+      update mailbox_folders set uidnext = 0, scan_next_uid = 1 where mailbox_id = ${h.mailboxId} and folder = 'INBOX'`);
+    await h.db.execute(sql`
+      insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid)
+      select mi.account_id, mi.mailbox_id, mi.message_id, mi.folder, mi.uidvalidity, g
+      from (select * from message_instances where mailbox_id = ${h.mailboxId} and folder = 'INBOX' limit 1) mi
+      cross join generate_series(100000, ${100_000 + KNOWN_COLD_PROJECTION_ROWS + 10}::int) g`);
+    const adapter = new ImapAdapter(cfg);
+    await adapter.connect();
+    closers.push(() => adapter.close());
+    const cache = new KnownSetCache(h.mailboxId, new KnownSetBudget(128 * 1024 * 1024));
+    closers.push(() => cache.drop("test completed"));
+    const cycle = () => runSyncCycle({ ...deps, adapter, knownSet: cache });
+    const inboxRow = async () => (await h.db.select().from(mailboxFolders)
+      .where(and(eq(mailboxFolders.mailboxId, h.mailboxId), eq(mailboxFolders.folder, "INBOX"))))[0]!;
+
+    await cycle();
+    expect(cache.paged).toBe(true);
+    // The first window completed; the watermark sits above the stored letters, not at UIDNEXT.
+    expect(Number((await inboxRow()).uidnext)).toBe(1501);
+    await cycle();
+    expect(await held()).toEqual(expect.arrayContaining(["stall-1@x.example", "stall-2@x.example"]));
+    // Read as arrivals: the history sweep is still far below them.
+    expect(Number((await inboxRow()).scanNextUid)).toBeLessThan(1501);
+    expect(Number((await inboxRow()).uidnext)).toBe(1503);
+    // Nothing read twice.
+    const instances = (await h.db.select({ id: messageInstances.messageId, uid: messageInstances.uid })
+      .from(messageInstances).where(eq(messageInstances.mailboxId, h.mailboxId))).filter((r) => r.uid < 100_000);
+    expect(instances).toHaveLength(13);
+    expect(new Set(instances.map((r) => r.id)).size).toBe(13);
+  }, 120_000);
 });
