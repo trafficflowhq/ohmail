@@ -213,7 +213,12 @@ export function foldersOpenedKey(owner: StorageScope): string {
 }
 
 /** Reader preferences under this prefix are stored per account on this device. */
-export const CALENDAR_EVENT_DRAFT_PREFIX = "ohmail.ui.calendar.newEventDraft.";
+export {
+  CALENDAR_EVENT_DRAFT_PREFIX,
+  calendarEventDraftKey,
+  calendarEventDraftOwner,
+  legacyLetterEventDraftKey,
+} from "./calendar-draft-keys.js";
 export const SUBJECT_DISPLAY_PREFIX = "ohmail.ui.reader.subject:";
 
 export function subjectDisplayKey(owner: StorageScope): string {

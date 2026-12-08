@@ -9,8 +9,8 @@ const KEYBOARD_MIN = 100;
 const SHORT_ROOM = 200;
 
 /** Keep Write inside the visible glass while the system keyboard consumes part of it. */
-export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: boolean): boolean {
-  const [compact, setCompact] = useState(false);
+export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: boolean) {
+  const [layout, setLayout] = useState<"closed" | "open" | "compact">("closed");
   const native = useContext(FrameContext)?.api.host.signals.keyboard ?? NONE;
   useLayoutEffect(() => {
     const sheet = ref.current?.closest<HTMLElement>('.oh-sheet[data-kind="reading"]');
@@ -31,7 +31,7 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
     const clear = () => {
       if (room === 0 && !sheet.hasAttribute("data-writing-keyboard")) return;
       rise = room = 0;
-      setCompact(false);
+      setLayout("closed");
       sheet.removeAttribute("data-writing-keyboard");
       sheet.removeAttribute("data-writing-compact");
       sheet.style.removeProperty("--write-room");
@@ -80,7 +80,7 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
         sheet.style.setProperty("--write-room", `${room}px`);
         sheet.setAttribute("data-writing-keyboard", "");
         sheet.toggleAttribute("data-writing-compact", room < SHORT_ROOM);
-        setCompact(room < SHORT_ROOM);
+        setLayout(room < SHORT_ROOM ? "compact" : "open");
       }
       if (scroll && composer && text) {
         // The envelope and tools take their natural height. The text takes the space left, down to one line.
@@ -125,7 +125,7 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
       clear();
     };
   }, [ref, touch, native]);
-  return compact;
+  return { compact: layout === "compact", writingAboveKeyboard: layout !== "closed" };
 }
 
 function revealCaret(scroll: HTMLElement): void {

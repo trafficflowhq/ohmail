@@ -12,8 +12,11 @@ import {
  * Its sheet (the composer's own, handed by its ref) is brought into view by its bottom edge, where its last line and
  * the foot are. While the conversation or editor is still settling, keep that landing until the person takes over.
  */
-export function useReplyViewport(sheet: RefObject<HTMLElement | null>): void {
-  useWritingViewport(sheet, useContext(FrameContext)?.api.plan.pointer === "coarse");
+export function useReplyViewport(sheet: RefObject<HTMLElement | null>): boolean {
+  const { writingAboveKeyboard } = useWritingViewport(
+    sheet,
+    useContext(FrameContext)?.api.plan.pointer === "coarse",
+  );
   useEffect(() => {
     const editor = sheet.current;
     if (!editor) return;
@@ -63,4 +66,5 @@ export function useReplyViewport(sheet: RefObject<HTMLElement | null>): void {
       editor.removeEventListener("input", onInput);
     };
   }, [sheet]);
+  return writingAboveKeyboard;
 }

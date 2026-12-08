@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { fireEvent } from "@testing-library/react";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
@@ -149,11 +150,16 @@ async function render(): Promise<HTMLElement> {
   root = createRoot(mountPoint);
   await act(async () => {
     root!.render(
-      h(
-        IntlProvider,
-        { locale: "en", messages: messages as never, timeZone: "UTC" },
-        h(ThemeProvider, { storageKey: "ohmail.theme" }, h(ToastHost, null, h(DesktopGate, null))),
-      ),
+      h(IntlProvider, {
+        locale: "en", messages, timeZone: "UTC",
+        children: h(TextProvider, {
+          locale: "en", messages, timeZone: "UTC",
+          children: h(ThemeProvider, {
+            storageKey: "ohmail.theme",
+            children: h(ToastHost, null, h(DesktopGate, null)),
+          }),
+        }),
+      }),
     );
   });
   await settle();

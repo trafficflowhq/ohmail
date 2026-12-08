@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CalendarAct } from "@ohmail/app-logic/calendar";
 import type { ReaderReply } from "../../src/reader/ports.js";
 import { calendar } from "../../src/calendar/entry.js";
+import { startDraft } from "../../src/calendar/event-draft.js";
+import { newEventDraftKey } from "../../src/calendar/new-event-draft.js";
 import { keySheetOver } from "../../src/keys/sheet/index.js";
 import {
   calendarRecord,
@@ -27,6 +29,7 @@ function mailbox(
   lang: "en" | "de" = "en",
   reply?: ReaderReply,
   size?: "phone",
+  extraLetters: ReturnType<typeof letter>[] = [],
 ) {
   const world = mirror({
     enabledAt: UPDATED,
@@ -48,9 +51,10 @@ function mailbox(
     cc: [{ name: "June Potter", address: "june@example.invalid" }],
   });
   if (protectedLetter) message.sensitivity.sensitive = true;
-  const mail = fakeMail([message]);
+  const letters = [message, ...extraLetters];
+  const mail = fakeMail(letters);
   const mounted = mountReader({
-    letters: [message],
+    letters,
     open: message.id,
     lang,
     size,
@@ -77,6 +81,50 @@ function mailbox(
   });
   return { ...mounted, message, press };
 }
+
+it("recovers each main reader letter's own draft without touching the Calendar draft", async () => {
+  const scope = "acct-1";
+  const ordinary = newEventDraftKey(scope);
+  const legacy = (id: string) => `${ordinary}:letter:${id}`;
+  const saved = (title: string) =>
+    JSON.stringify({ draft: { ...startDraft("2026-11-16", 9 * 60), title }, calendar: "cal-1" });
+  localStorage.setItem(ordinary, saved("Calendar plans"));
+  localStorage.setItem(legacy("m1"), saved("First letter plans"));
+  localStorage.setItem(legacy("m2"), saved("Second letter plans"));
+  try {
+    const { address } = mailbox(undefined, false, "en", undefined, undefined, [
+      letter("m2", { unread: false, subject: "A second visit" }),
+    ]);
+    const draft = async () => within(await screen.findByRole("dialog", { name: "New event" }));
+    const title = (form: Awaited<ReturnType<typeof draft>>) =>
+      (form.getByRole("textbox", { name: "New event" }) as HTMLInputElement).value;
+
+    fireEvent.keyDown(document.body, { key: "v" });
+    const first = await draft();
+    expect(title(first)).toBe("First letter plans");
+    expect(localStorage.getItem(legacy("m1"))).toBeNull();
+    expect(localStorage.getItem(newEventDraftKey(scope, "m1"))).toContain("First letter plans");
+    fireEvent.click(first.getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(newEventDraftKey(scope, "m1"))).toBeNull();
+    expect(localStorage.getItem(ordinary)).toBe(saved("Calendar plans"));
+
+    act(() => address.write("#/ohbox/m/m2", "push"));
+    fireEvent.keyDown(document.body, { key: "v" });
+    const second = await draft();
+    expect(title(second)).toBe("Second letter plans");
+    fireEvent.click(second.getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(ordinary)).toBe(saved("Calendar plans"));
+  } finally {
+    for (const key of [
+      ordinary,
+      legacy("m1"),
+      legacy("m2"),
+      newEventDraftKey(scope, "m1"),
+      newEventDraftKey(scope, "m2"),
+    ])
+      localStorage.removeItem(key);
+  }
+});
 
 it("a quick second tap on the reader's More button does not open Calendar", async () => {
   const { address, press } = mailbox(undefined, false, "en", undefined, "phone");
@@ -111,7 +159,7 @@ it("v opens the letter's draft without writing and stays out of text fields", as
   expect(shortcut.querySelector("kbd")?.textContent).toBe("v");
   fireEvent.click(shortcuts.getByRole("button", { name: "Close" }));
   fireEvent.keyDown(document.body, { key: "v" });
-  expect(address.read()).toBe("#/cal/week?panel=new");
+  expect(address.read()).toBe("#/cal/week?panel=new&letter=m1");
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   expect((form.getByRole("textbox", { name: "New event" }) as HTMLInputElement).value).toBe(message.subject);
   expect(form.getByRole("button", { name: "Invite Ben Kiln" })).toBeTruthy();
@@ -216,7 +264,7 @@ it("opens a letter's event draft over the last viewed month", async () => {
   act(() => address.write("#/cal/month/2026-11-16", "push"));
   act(() => address.write("#/ohbox/m/m1", "push"));
   fireEvent.keyDown(document.body, { key: "v" });
-  expect(address.read()).toBe("#/cal/month/2026-11-16?panel=new");
+  expect(address.read()).toBe("#/cal/month/2026-11-16?panel=new&letter=m1");
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   expect(form.getByRole("button", { name: "Event date" }).textContent).toMatch(/16/);
 });
@@ -227,7 +275,7 @@ it("opens a letter's draft over the last calendar search and retains its query",
   act(() => address.write(home, "push"));
   act(() => address.write("#/ohbox/m/m1", "push"));
   fireEvent.keyDown(document.body, { key: "v" });
-  expect(address.read()).toBe("#/cal/find/2026-11-16?panel=new&q=Workshop");
+  expect(address.read()).toBe("#/cal/find/2026-11-16?panel=new&letter=m1&q=Workshop");
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   fireEvent.click(form.getByRole("button", { name: "Cancel" }));
   expect(address.read()).toBe(home);

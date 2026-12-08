@@ -185,7 +185,8 @@ export function RichEditor({
   const keys = useRef({ onChange, onSendKey, onLeaveKey });
   keys.current = { onChange, onSendKey, onLeaveKey };
   const asks = useRef(new Set<() => void>()).current;
-
+  const canEdit = useRef(editable);
+  canEdit.current = editable;
   const original = useRef<ProseMirrorNode | null>(null);
   const historyVisible = useRef(false);
 
@@ -202,13 +203,14 @@ export function RichEditor({
           keydown: (view, event) => editorKeyDown(view, event, keys.current, asks),
         },
         handleDrop: (_view, event, _slice, moved) => !moved && dropCarriesFiles(event.dataTransfer),
-        attributes: {
+        attributes: () => ({
           class: LETTER_TEXT,
           role: "textbox",
           "aria-multiline": "true",
+          "aria-readonly": String(!canEdit.current),
           "aria-label": label,
           "aria-placeholder": placeholder,
-        },
+        }),
       },
       onUpdate: ({ editor: e, transaction }) => {
         const { text, html } = readEditorValue(

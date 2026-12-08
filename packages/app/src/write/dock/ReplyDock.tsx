@@ -29,7 +29,7 @@ export function useReplyDock(
   const compact = docked ? measured : false;
   /* Under a finger the marks wait behind "Aa"; a short window puts them there once it is measured. */
   const [marksShown] = useState(() => !docked || plan?.pointer !== "coarse");
-  useReplyViewport(sheet);
+  const writingAboveKeyboard = useReplyViewport(sheet);
   useThreadAtEnd(docked ? sheet : none);
   const refocus = useRef(false);
   useEffect(() => {
@@ -52,6 +52,7 @@ export function useReplyDock(
   }, [sheet, compact, aside, expanded]);
   return {
     compact,
+    writingAboveKeyboard,
     marksShown,
     expanded,
     setExpanded,

@@ -222,6 +222,7 @@ function ReplyLetter({
           inert={files.previewOpen}
           label={m.label}
           reply
+          scrollMeta={dock.writingAboveKeyboard}
           docked={docked}
           expanded={dock.expanded}
           going={going}

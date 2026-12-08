@@ -92,7 +92,7 @@ describe("host notices in the mounted mail frame", () => {
       Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   }, 30_000);
 
-  it("shows the import offer once above the seed review, then returns the slot to the host", async () => {
+  it("shows the import offer once after the seed review closes, then returns the slot to the host", async () => {
     let declined = false;
     await prepareMailPage({
       ...seedRoutes,
@@ -110,17 +110,22 @@ describe("host notices in the mounted mail frame", () => {
     await tick(1_000);
     const dialog = page.getByRole("dialog", { name: en.frame.landmark.stage });
     const stage = within(dialog);
-    const offer = stage.getByRole("region", { name: en.profileImport.title });
-    const review = stage.getByRole("heading", { level: 1, name: /you wrote to/ });
-    expect(page.getAllByRole("region", { name: en.profileImport.title, hidden: true })).toHaveLength(1);
-    expect(offer.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stage.getByRole("heading", { level: 1, name: /you wrote to/ })).toBeTruthy();
+    expect(page.queryAllByRole("region", { name: en.profileImport.title, hidden: true })).toHaveLength(0);
     expect(hostNotices(dialog)).toHaveLength(0);
+
+    await press(stage.getByRole("button", { name: en.seed.later }));
+    await tick(0);
+    expect(page.queryByRole("dialog", { name: en.frame.landmark.stage })).toBeNull();
+    await tick(1_000);
+    const offer = page.getByRole("region", { name: en.profileImport.title });
+    expect(page.getAllByRole("region", { name: en.profileImport.title, hidden: true })).toHaveLength(1);
+    expect(declined).toBe(false);
+
     await press(within(offer).getByRole("button", { name: en.profileImport.later }));
     await tick(0);
     expect(declined).toBe(true);
-    expect(stage.queryByRole("region", { name: en.profileImport.title })).toBeNull();
-    expect(hostNotices(dialog)).toHaveLength(1);
-    expect(hostNotices(dialog).some((card) => card.compareDocumentPosition(review) &
-      Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(page.queryByRole("region", { name: en.profileImport.title })).toBeNull();
+    expect(hostNotices(page.container)).toHaveLength(1);
   }, 30_000);
 });

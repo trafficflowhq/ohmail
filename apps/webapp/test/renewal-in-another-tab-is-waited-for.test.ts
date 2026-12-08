@@ -268,14 +268,23 @@ describe("a jar another tab renewed is taken, never rotated again", () => {
  */
 describe("a resume splash judges the jar its navigation carried", () => {
   let reloads = 0;
+  let navigations: string[] = [];
   let root: Root | null = null;
   let host: HTMLElement | null = null;
   const real = Object.getOwnPropertyDescriptor(window, "location");
   beforeEach(() => {
     reloads = 0;
+    navigations = [];
     Object.defineProperty(window, "location", {
       configurable: true,
-      value: { origin: "https://mail.example", href: "https://mail.example/", replace() {}, reload() { reloads += 1; } },
+      value: {
+        origin: "https://mail.example",
+        href: "https://mail.example/?connect=calendar#/ohbox",
+        search: "?connect=calendar",
+        hash: "#/ohbox",
+        replace(url: string) { navigations.push(url); },
+        reload() { reloads += 1; },
+      },
     });
   });
   afterEach(async () => {
@@ -340,6 +349,8 @@ describe("a resume splash judges the jar its navigation carried", () => {
     "CONTROL: a jar that has not moved past what the edge saw is presented (%s)", async (_, seen) => {
       await renewedElsewhere();
       await splash(seen ? document.cookie : "");
-      expect([refreshes(), reloads]).toEqual([2, 1]);
+      expect(refreshes()).toBe(2);
+      expect(reloads).toBe(seen ? 1 : 0);
+      expect(navigations).toEqual(seen ? [] : ["/resume?connect=calendar#/ohbox"]);
     });
 });

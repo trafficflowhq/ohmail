@@ -221,6 +221,7 @@ for (const { width, height, zoom, face, modes } of [
     it(`keeps the writing tools and caret visible in a long ${mode} at ${width}x${height} on ${face}`, async () => {
       const phone = width === 390;
       const page = await browser!.newPage({ viewport: { width, height }, hasTouch: phone });
+      page.setDefaultTimeout(5_000);
       try {
         await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
         const params = new URLSearchParams({
@@ -299,9 +300,15 @@ for (const { width, height, zoom, face, modes } of [
         expect((await marks.boundingBox())!.y).toBeCloseTo(toolbarTop, 0);
         const body = page.locator(".oh-composer-scroll");
         expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-        expect(await body.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
+        const signature = page.getByRole("button", { name: en.write.signature.editName, exact: true });
+        expect(await signature.count()).toBe(1);
+        expect(await signature.getAttribute("aria-expanded")).toBe("false");
         if (mode !== "new") {
-          expect(await body.getByRole("button", { name: en.write.history.show }).count()).toBe(1);
+          const history = page
+            .locator(".oh-composer-meta")
+            .getByRole("button", { name: en.write.history.show });
+          expect(await history.count()).toBe(1);
+          expect(await history.getAttribute("aria-expanded")).toBe("false");
         }
         if (phone && height === 844) {
           for (const room of [400, 260, 190]) {
@@ -327,6 +334,14 @@ for (const { width, height, zoom, face, modes } of [
             }),
           ).toBe(true);
         }
+        if (phone && height === 844) {
+          await page.evaluate((h) => {
+            Object.defineProperty(visualViewport!, "height", { configurable: true, get: () => h });
+            visualViewport!.dispatchEvent(new Event("resize"));
+          }, height);
+        }
+        await signature.press("Enter", { timeout: 5_000 });
+        expect(await body.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
       } finally {
         await page.close();
       }
@@ -494,7 +509,16 @@ it("edits, previews and saves signature links and formatting for a new letter", 
     await page.reload();
     expect(await editor.evaluate(markup)).toEqual(expected);
     await page.goto(`${ORIGIN}/?state=draft&device=phone`);
-    expect(await page.locator(".oh-composer-signed .oh-lettertext").evaluate(markup)).toEqual(expected);
+    const edit = page.getByRole("button", { name: en.write.signature.editFormattedName, exact: true });
+    const words = await editor.textContent();
+    expect(await edit.getAttribute("aria-expanded")).toBe("false");
+    expect(await page.locator(".oh-composer-sigwords").textContent()).toContain("Workshop");
+    await edit.click();
+    const field = page.getByRole("textbox", { name: en.write.signature.label, exact: true });
+    expect(await field.evaluate((element) => element === element.ownerDocument.activeElement)).toBe(true);
+    expect(await field.textContent()).toContain("Workshop");
+    expect(await field.locator("a,strong,em,ul").count()).toBe(0);
+    expect(await page.locator(".oh-lettertext[contenteditable=true]").textContent()).toBe(words);
   } finally {
     await page.close();
   }
@@ -655,38 +679,58 @@ it("keeps a typing line, the refusal and the reply's controls above a keyboard w
           Math.max(caret.left - 2, box.left + 2),
           caret.top + caret.height / 2,
         );
-        return (
-          caret.height > 0 &&
-          caret.top >= Math.max(box.top, scroll.top) - 1 &&
-          caret.bottom <= Math.min(box.bottom, scroll.bottom) + 1 &&
-          el.contains(hit)
-        );
+        const hitEditor = el.contains(hit);
+        return {
+          visible:
+            caret.height > 0 &&
+            caret.top >= Math.max(box.top, scroll.top) - 1 &&
+            caret.bottom <= Math.min(box.bottom, scroll.bottom) + 1 &&
+            hitEditor,
+          caret: [caret.top, caret.bottom],
+          editor: [box.top, box.bottom],
+          scroll: [scroll.top, scroll.bottom],
+          hitEditor,
+        };
       });
-    const reachable = (locator: typeof foot) =>
+    const unreachable = (locator: typeof foot) =>
       locator.evaluateAll((all) =>
-        all.every((el) => {
+        all.flatMap((el) => {
           const r = el.getBoundingClientRect();
-          return (
-            r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-          );
+          const x = r.x + r.width / 2;
+          const y = r.y + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return r.height > 0 && el.contains(hit)
+            ? []
+            : [
+                {
+                  name: el.getAttribute("aria-label") ?? el.textContent,
+                  y,
+                  height: r.height,
+                  hit: hit?.className,
+                },
+              ];
         }),
       );
 
     await resize(105);
-    await expect.poll(typingLine, { timeout: 1800 }).toBe(true);
-    expect(await reachable(send)).toBe(true);
+    await expect.poll(typingLine, { timeout: 1800 }).toMatchObject({ visible: true });
+    expect(await unreachable(send)).toEqual([]);
 
     await resize(844);
     const action = (await send.boundingBox())!;
     await page.mouse.click(action.x + action.width / 2, action.y + action.height / 2);
     const refusal = page.getByText(/Too long to send/);
     await refusal.waitFor();
+    // Tap back into the text to reopen the keyboard after pressing Send.
+    await editor.focus();
+    await editor.press("ControlOrMeta+End");
     for (const room of [260, 190]) {
       await resize(room);
-      await expect.poll(typingLine, { timeout: 1800 }).toBe(true);
-      expect(await reachable(foot.locator("button")), `the reply's controls at ${room}`).toBe(true);
-      expect(await reachable(refusal), `the refusal at ${room}`).toBe(true);
-      expect(await reachable(send), `Send at ${room}`).toBe(true);
+      await expect.poll(typingLine, { timeout: 1800 }).toMatchObject({ visible: true });
+      expect(await foot.locator("button").count()).toBeGreaterThan(0);
+      expect(await unreachable(foot.locator("button")), `the reply's controls at ${room}`).toEqual([]);
+      expect(await unreachable(refusal), `the refusal at ${room}`).toEqual([]);
+      expect(await unreachable(send), `Send at ${room}`).toEqual([]);
     }
   } finally {
     await page.close();
@@ -1354,6 +1398,7 @@ it.each([
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?state=draft&device=${device}`);
       await page.locator('html[data-ready="1"]').waitFor();
+      await page.getByRole("button", { name: en.write.signature.editName, exact: true }).click();
       const remove = page.getByRole("button", { name: en.write.signature.remove, exact: true });
       await remove.focus();
 
