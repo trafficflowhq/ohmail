@@ -16,7 +16,7 @@ import { classifyUserPayload, type ClassifierPort, type ClassifierResult } from 
 import { CAP_CONFIDENCE, SCREENER_INPUT_LIMIT, screenerInputSize } from "@trafficflow/core/mail";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { materializeScreenerSuggestion } from "../src/dto/materialize.js";
+import { materializeScreenerSuggestion } from "../src/dto/screener-suggestion.js";
 import { ScreenerService } from "../src/index.js";
 import { FakeAdapter, makeSuggestionCtx, seedMessage } from "./helpers.js";
 
