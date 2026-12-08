@@ -3,6 +3,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
   continuedReply,
+  landsOnFiledIn,
   markSeenOver,
   useColumnVisit,
   useConversationBodies,
@@ -75,14 +76,16 @@ export function useConversationColumn(
   const replyVerbs = useReplyVerbs();
   const replyTarget = useReplyTarget(reply);
   const run = useReplyRunState();
-  const step = run?.at === openId ? run : null;
   const sentJoined = useSentInView({ openId, messages, replying: replyVerbs !== null, column: columnEl });
   const walk = useThreadWalk({
     scroller: scroller.current,
     messages: ordered,
     newestFirst,
     openedId: shownId,
-    initialId: route.place === "search" || route.place === "parked" ? shownId : undefined,
+    initialId:
+      route.place === "search" || route.place === "parked" || landsOnFiledIn(opened, messages)
+        ? shownId
+        : undefined,
     channel: column.wiring?.walk,
     onEnter: column.enter,
     names: READER_DOM,
@@ -141,7 +144,7 @@ export function useConversationColumn(
     column,
     reply,
     replyVerbs,
-    step,
+    step: run?.at === openId ? run : null,
     walk,
     verbs,
     person,

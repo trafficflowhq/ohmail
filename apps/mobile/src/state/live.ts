@@ -33,7 +33,7 @@ import type {
   WithheldMarker,
 } from "@ohmail/wire";
 import { firstContactTime, isSharedProviderDomain, owaInvitationStub, type AbandonedMutation, type OwaInvitationStub } from "@ohmail/client-engine";
-import { authScreens, failedAtGateOf } from "@ohmail/client-engine";
+import { authScreens, failedAtGateOf, landsOnFiledIn } from "@ohmail/client-engine";
 import { lastCheckedAt, type CheckedRow, type FiledPile, type FiledSince } from "@ohmail/client-engine";
 import type { ScheduleFilesAnswer } from "@ohmail/client-engine";
 import { calendarEventsOf, withoutCalendarBodies, type DistinctCalendarEvent } from "@ohmail/client-engine";
@@ -2223,6 +2223,7 @@ export function liveMessage(
   // message screen titles itself History off this, where `place` would say Ohbox.
   if (retired) row.historyPlace = physicalFolderOf(m);
   const thread = threadOf(pres, id);
+  if (landsOnFiledIn(m, thread)) row.filedIn = true;
   if (wholeThread && thread.some(({ id }) => awaitsReplyCopy(engine.store, id))) row.pendingReplyCopy = true;
   const openedAt = thread.findIndex((member) => member.id === id);
   row.earlier = thread

@@ -1208,14 +1208,14 @@ export class MessageService {
           staleFolder = aged && await placementDecidedAfter(bridgeTx(tx), id, floor!);
         }
         if (route.route !== "request" && !staleFolder) {
-          const observed = await this.observedFolder(tx, id, msg.nativeLocator);
+          const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
           // The mailbox that now owes a move, rung AFTER this transaction commits.
           filed = msg.mailboxId;
           // `null` — a filing is not a delete, and this write CLEARS any origin the row carried
           // from an earlier delete. See `upsertDesired`'s own parameter block. The request branch
           // above writes no `folder_state` row, so there is nothing there to clear.
           await this.upsertDesired(tx, id, observed, folder, ctx.now(), null, decisionInstant(floor, ctx.now()));
-          movedFrom = observed;
+          movedFrom = desired ?? observed;
         }
       }
       // Every half this request asked for was decided after its press: nothing was written.
@@ -1513,7 +1513,8 @@ export class MessageService {
       // Write DESIRED state only. observedFolder is the worker's truth — read
       // and PRESERVE it (never overwrite on conflict); the worker flips it when the
       // physical IMAP move lands. NO adapter, NO IMAP here.
-      const { observed, desired } = await this.placement(tx, id, msg.nativeLocator);
+      const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
+      if (from !== null && (desired ?? observed) !== from) return this.stalePress(tx, ctx, id);
       filed = msg.mailboxId;
       // `null` — see the `patch` arm above and `upsertDesired`'s parameter block: a move CLEARS
       // the delete origin, which is what makes a second delete from a new folder honest.
@@ -1526,7 +1527,8 @@ export class MessageService {
       }
       let seqBig = await recordChange(tx, {
         accountId: ctx.accountId, entityType: "message", entityId: id, op: "move",
-        meta: { from: observed, to: folder },
+        // An Undo can change placement before the physical move reaches the mailbox.
+        meta: { from: desired ?? observed, to: folder },
       });
       /* ── THE MOVE MADE IN OHMAIL FEEDS THE ROUTE THAT FILED IT ────────────────────────────
        * The commonest way a person corrects a rule is this press, and it used to teach the
@@ -1923,11 +1925,6 @@ export class MessageService {
     return seqs[seqs.length - 1]!;
   }
 
-  /** The observed folder: the folder_state truth, else the message's native locator, else INBOX. */
-  private async observedFolder(tx: Tx, id: string, nativeLocator: unknown): Promise<string> {
-    return (await this.placement(tx, id, nativeLocator)).observed;
-  }
-
   /**
    * Where this message IS and where it was last DESIRED — one statement, because the move door
    * needs both and they are one row.
@@ -1938,15 +1935,17 @@ export class MessageService {
    * arrival folder as though a route had chosen it.
    */
   private async placement(
-    tx: Tx, id: string, nativeLocator: unknown,
+    tx: Tx, id: string, nativeLocator: unknown, forWrite = false,
   ): Promise<{ observed: string; desired: string | null; trashedFrom: string | null }> {
     // scoped-by: every caller passes an id it loaded by (id, accountId) in this transaction
-    const [fs] = await tx
+    const placement = tx
       .select({
         observedFolder: folderState.observedFolder, desiredFolder: folderState.desiredFolder,
         trashedFrom: folderState.trashedFrom,
       })
       .from(folderState).where(eq(folderState.messageId, id)).limit(1);
+    // Repeated moves must read the placement that the previous writer committed.
+    const [fs] = await (forWrite ? dialect(tx).forUpdate(placement) : placement);
     if (fs) return { observed: fs.observedFolder, desired: fs.desiredFolder, trashedFrom: fs.trashedFrom };
     const loc = (nativeLocator as NativeLocator | null) ?? null;
     return { observed: loc?.folder ?? "INBOX", desired: null, trashedFrom: null };

@@ -80,6 +80,12 @@ export interface MessageDTO {
    */
   openReadAt?: ISODateTime | null;
   /**
+   * When a move last filed this letter into the Ohbox: a Screener answer, a held reply let through, a move from
+   * another place. ABSENT when nothing moved it there (it arrived there), and on a server older than the field. A
+   * letter filed in after its conversation was read is what opening the conversation lands on.
+   */
+  filedInAt?: ISODateTime;
+  /**
    * The mail server holds no copy of this letter that ohmail knows of (mail 0164), and the mirror
    * keeps its only one; a reader can say so. ABSENT when held, and on a server older than the field.
    */

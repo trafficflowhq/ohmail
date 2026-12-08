@@ -362,7 +362,7 @@ function derivedScreenerEffects(
   const moveOf = (msg: EngineMessage): MutationEffect => ({
     type: "message",
     id: msg.id,
-    entity: { ...msg, folder: destination, updatedAt: iso } satisfies EngineMessage,
+    entity: { ...msg, folder: destination, ...filedIn(msg, destination, iso), updatedAt: iso } satisfies EngineMessage,
     move: { from: msg.folder, to: destination },
   });
   /* A SCREEN-OUT OF A LIST'S CLAIMS files those letters alone where the store's queue says so (a list
@@ -472,6 +472,11 @@ function openReadFloor(reader: EntityReader, now: Date): string {
   return new Date(Math.max(now.getTime(), hit.newest + 1)).toISOString();
 }
 
+/** A move into the Ohbox records when it filed the letter there, as the server's move-to-INBOX change row does. */
+function filedIn(msg: EngineMessage, to: string, iso: string): { filedInAt?: string } {
+  return to === FOLDER_OF_VIEW.ohbox && msg.folder !== FOLDER_OF_VIEW.ohbox ? { filedInAt: iso } : {};
+}
+
 export function mutationEffects(reader: EntityReader, m: EngineMutation, ctx: EffectContext): MutationEffect[] {
   const effects = effectsOf(reader, m, ctx);
   if (effects.length === 0 || !("release" in m) || !m.release) return effects;
@@ -497,7 +502,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
         type: "message",
         id: msg.id,
         entity: {
-          ...msg, folder: to, ...(spent ? { triage: spent } : {}), updatedAt: iso,
+          ...msg, folder: to, ...filedIn(msg, to, iso), ...(spent ? { triage: spent } : {}), updatedAt: iso,
         } satisfies EngineMessage,
         move: { from: msg.folder, to },
       }];
