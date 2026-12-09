@@ -195,8 +195,8 @@ export class HistoryPace {
     this.bytes += next - previous;
   }
 
-  recordTurn(elapsed: number): void {
-    if (elapsed >= HISTORY_TURN_MS) {
+  recordTurn(elapsed: number, targetMs = HISTORY_TURN_MS): void {
+    if (elapsed >= targetMs) {
       this.clean = 0;
       if (++this.slow >= 2) this.reduceRate();
     } else {

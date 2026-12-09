@@ -269,6 +269,8 @@ export interface SyncDeps {
    * hosted worker steers it by turn length (`nextTurnMessages`); ABSENT ⇒ the adapter's default.
    */
   batchMessages?: number;
+  /** Duration target for the managed worker’s Exchange backlog turns. */
+  exchangeHistoryTargetMs?: number;
   /** Internal per-turn measurements, created when a log sink is present. */
   imapTurn?: ImapTurnDiagnostics & { commitMs: number; distinctCreates: number };
   /** Only a scheduled reconciliation starts a new historical sweep. */
@@ -1144,7 +1146,7 @@ export async function runSyncCycle(input: SyncDeps): Promise<SyncCycleOutcome> {
     throw err;
   } finally {
     if (turn && input.adapter instanceof ImapAdapter) {
-      await input.adapter.recordSyncTurn(performance.now() - started, turn, backlog);
+      await input.adapter.recordSyncTurn(performance.now() - started, turn, backlog, input.exchangeHistoryTargetMs);
       input.log?.info("imap_sync_turn", {
         accountId: input.accountId, mailboxId: input.mailboxId, ...turn, commitMs: Math.round(turn.commitMs),
       });
@@ -1476,10 +1478,12 @@ async function syncCycleWithin(
     // The bounded whole-projection probe is consumed before opening smaller pages.
     if (cursor.knownWindows) releaseProjection?.();
     batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
+      && deps.exchangeHistoryTargetMs === undefined
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
         ...(deps.batchMessages === undefined ? {} : { messages: deps.batchMessages }),
         ...(deps.imapTurn === undefined ? {} : { diagnostics: deps.imapTurn }),
+        ...(deps.exchangeHistoryTargetMs === undefined ? {} : { exchangeHistoryTargetMs: deps.exchangeHistoryTargetMs }),
         ...(deps.startHistorySweep === undefined ? {} : { startHistorySweep: deps.startHistorySweep }),
       });
   } finally {
