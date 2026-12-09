@@ -130,7 +130,7 @@ export interface FrameInner {
   readonly readerPosition: { current: ReaderPosition | null };
   readonly searchQuery: { current: string };
   readonly searchPosition: { current: SearchPosition | null };
-  readonly searchFocus: Feed<number>;
+  readonly searchFocus: Feed<{ readonly select: boolean } | null>;
   readonly ohboxPosition: { current: { address: string; top: number } | null };
   /** Whether the whole rail stands over the app, and its setter (`commands.rail` is the same setter). */
   readonly railOpen: readonly [boolean, Dispatch<SetStateAction<boolean>>];

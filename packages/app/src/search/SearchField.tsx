@@ -5,7 +5,7 @@
  * stands at its end. A person set stands before the words as one control that lets them go, and so does Backspace
  * in an empty field; what is typed then searches their mail.
  */
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type { SearchListModel } from "@ohmail/app-logic/search";
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
@@ -32,11 +32,15 @@ export function SearchField({
   const focusInitially = useRef(focusOnMount);
   const searchFocus = useSignal(useSearchFocus());
   const seenFocus = useRef(searchFocus);
-  useEffect(() => {
-    if (focusInitially.current || searchFocus !== seenFocus.current) {
-      boxRef.current?.focus({ preventScroll: true });
-    }
+  useLayoutEffect(() => {
+    const request = searchFocus !== seenFocus.current ? searchFocus : null;
+    const first = focusInitially.current;
+    focusInitially.current = false;
     seenFocus.current = searchFocus;
+    if (!first && request === null) return;
+    const box = boxRef.current;
+    box?.focus({ preventScroll: true });
+    if (first || request?.select) box?.select();
   }, [boxRef, searchFocus]);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
